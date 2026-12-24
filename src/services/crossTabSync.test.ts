@@ -2525,3 +2525,163 @@ test('R692: publishCrossTabUpdate reopens BroadcastChannel after postMessage err
     env.restore();
   }
 });
+
+test('R754: rapid (<100ms) non-campaign null clears, higher-revision campaign updates, and rollback beacons dispatch while duplicate echoes stay suppressed', async () => {
+  const { CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY } = await import('./crossTabSync.ts');
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: false });
+  const prevDateNow = Date.now;
+  let fakeNow = 1_700_000_000_000;
+  Date.now = () => fakeNow;
+  try {
+    const targetEvents: CrossTabSyncMessage[] = [];
+    const campaignEvents: CrossTabSyncMessage[] = [];
+    const unsubTargets = subscribeCrossTabStore('trackedTargets', (msg) => targetEvents.push(msg));
+    const unsubCampaign = subscribeCrossTabStore('campaign', (msg) => campaignEvents.push(msg));
+
+    // 1. Non-campaign store: BroadcastChannel update followed within 100ms by:
+    //    (a) duplicate non-null storage update echo -> suppressed
+    //    (b) null storage clear -> MUST dispatch clear
+    //    (c) BroadcastChannel clear followed within 100ms by null storage clear echo -> suppressed
+    env.bcHub.broadcastFromPeer({
+      storeId: 'trackedTargets',
+      revision: 1,
+      sourceTabId: 'tab-peer-a',
+      syncedAt: '2027-11-01T10:00:00.000Z',
+    });
+    assert.equal(targetEvents.length, 1);
+
+    fakeNow += 20;
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_tracked_targets_v1',
+      newValue: JSON.stringify([{ uid: 1 }]),
+    });
+    assert.equal(
+      targetEvents.length,
+      1,
+      'duplicate non-null storage echo within 100ms must stay suppressed',
+    );
+
+    fakeNow += 20;
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_tracked_targets_v1',
+      newValue: null,
+    });
+    assert.equal(
+      targetEvents.length,
+      2,
+      'rapid non-campaign null storage clear within 100ms of update must dispatch clear',
+    );
+    assert.equal(targetEvents[1]?.action, 'clear');
+
+    fakeNow += 20;
+    env.bcHub.broadcastFromPeer({
+      storeId: 'trackedTargets',
+      revision: 0,
+      sourceTabId: 'tab-peer-a',
+      syncedAt: '2027-11-01T10:00:01.000Z',
+      action: 'clear',
+    });
+    assert.equal(targetEvents.length, 3);
+    fakeNow += 10;
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_tracked_targets_v1',
+      newValue: null,
+    });
+    assert.equal(
+      targetEvents.length,
+      3,
+      'duplicate null storage clear echo within 100ms of BroadcastChannel clear must stay suppressed',
+    );
+
+    // 2. Campaign store: BroadcastChannel rev 4 followed within 100ms by:
+    //    (a) identical rev 4 storage echo -> suppressed via lastDeliveredKeyByStore
+    //    (b) legacy/malformed rev 0 storage write -> suppressed via wasRecent
+    //    (c) higher rev 5 storage update -> MUST dispatch
+    //    (d) rollback beacon -> MUST dispatch
+    //    (e) duplicate rollback beacon -> suppressed via rollback:<rev>:<syncedAt>
+    const rev4Ts = '2027-11-01T10:01:00.000Z';
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 4,
+      sourceTabId: 'tab-peer-b',
+      syncedAt: rev4Ts,
+    });
+    assert.equal(campaignEvents.length, 1);
+
+    fakeNow += 15;
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_state_v1',
+      newValue: JSON.stringify({ syncRevision: 4, lastSyncedAt: rev4Ts }),
+    });
+    assert.equal(
+      campaignEvents.length,
+      1,
+      'identical campaign storage echo must stay deduplicated',
+    );
+
+    fakeNow += 15;
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_state_v1',
+      newValue: '{not-valid-json',
+    });
+    assert.equal(
+      campaignEvents.length,
+      1,
+      'legacy/malformed revision-0 storage event within 100ms must stay suppressed',
+    );
+
+    fakeNow += 15;
+    const rev5Ts = '2027-11-01T10:01:01.000Z';
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_state_v1',
+      newValue: JSON.stringify({ syncRevision: 5, lastSyncedAt: rev5Ts }),
+    });
+    assert.equal(
+      campaignEvents.length,
+      2,
+      'higher-revision campaign storage update within 100ms must dispatch',
+    );
+    assert.equal(campaignEvents[1]?.revision, 5);
+    assert.equal(campaignEvents[1]?.action, undefined);
+
+    fakeNow += 15;
+    const rollbackTs = '2027-11-01T10:01:02.000Z';
+    const rollbackPayload = JSON.stringify({
+      storeId: 'campaign',
+      revision: 4,
+      sourceTabId: 'tab-peer-b',
+      syncedAt: rollbackTs,
+      action: 'rollback',
+      beaconSeq: 1,
+    });
+    env.dispatchWinEvent('storage', {
+      key: CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY,
+      newValue: rollbackPayload,
+    });
+    assert.equal(
+      campaignEvents.length,
+      3,
+      'campaign rollback beacon within 100ms of BroadcastChannel delivery must dispatch',
+    );
+    assert.equal(campaignEvents[2]?.action, 'rollback');
+    assert.equal(campaignEvents[2]?.revision, 4);
+
+    // Duplicate rollback beacon with same revision & syncedAt stays deduplicated
+    fakeNow += 10;
+    env.dispatchWinEvent('storage', {
+      key: CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY,
+      newValue: rollbackPayload,
+    });
+    assert.equal(
+      campaignEvents.length,
+      3,
+      'duplicate campaign rollback beacon must stay deduplicated',
+    );
+
+    unsubTargets();
+    unsubCampaign();
+  } finally {
+    Date.now = prevDateNow;
+    env.restore();
+  }
+});

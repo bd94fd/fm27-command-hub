@@ -264,6 +264,7 @@ interface AutoSyncWorkspaceProps {
   onJourneyReportChange?: (report: DeepJourneyReport | null) => void;
   getLatestJourneyReportAsync?: () => Promise<DeepJourneyReport | null>;
   snapshotResetNonce?: number;
+  snapshotHistoryRevision?: number;
   /** Panel the address bar asked for; the mobile Hub applies it on first paint. */
   panel?: HubPanel;
   onPanelChange?: (panel: HubPanel) => void;
@@ -423,6 +424,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   onJourneyReportChange,
   getLatestJourneyReportAsync,
   snapshotResetNonce = 0,
+  snapshotHistoryRevision = 0,
   panel,
   onPanelChange,
   onNavigate,
@@ -628,7 +630,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const { relegatedClubsCount: leagueRelegatedClubsCount } = useRelegatedClubRaids({
     enabled: Boolean(isActive && mobileHubView === 'league'),
     clubName: hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || null,
-    refreshKey: `${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`,
+    refreshKey: `${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}-${snapshotHistoryRevision}`,
   });
   const lastTrackedHubPanelRef = useRef<HubPanel>(activeHubPanel);
   useEffect(() => {
@@ -3158,11 +3160,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       ? `Runway: ${hydratedFmSave.financialRunway.status}`
                       : null
                   }
-                  refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
+                  refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}-${snapshotHistoryRevision}`}
                 />
               )}
               <SaveSnapshotDiffPanel
-                refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
+                refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}-${snapshotHistoryRevision}`}
                 liveMatches={matches}
                 activeBuild={
                   hydratedFmSave?.decodedPayload?.meta?.patchCompatibility?.detectedBuild ??

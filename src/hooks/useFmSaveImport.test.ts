@@ -134,7 +134,7 @@ function makeHarness() {
         state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
         syncDeps();
       },
-      setSnapshotResetNonce: (next) => {
+      setSnapshotHistoryRevision: (next) => {
         state.snapshotResetNonce =
           typeof next === 'function' ? next(state.snapshotResetNonce) : next;
       },
@@ -299,7 +299,7 @@ test('R310: empty-baseline rollback clears partial save data cleanly for both ca
         setHydratedFmSave: (next) => {
           currentHydrated = typeof next === 'function' ? next(currentHydrated) : next;
         },
-        setSnapshotResetNonce: () => {},
+        setSnapshotHistoryRevision: () => {},
         setLatestJourneyReport: () => {},
         setBackgroundSyncStatus: () => {},
         showGlobalToast: (msg) => emptyToasts.push(msg),
@@ -363,7 +363,7 @@ test('R310: stale importEpochRef drops superseded in-flight interim checkpoints 
       ) => {
         state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
       },
-      setSnapshotResetNonce: () => {},
+      setSnapshotHistoryRevision: () => {},
       setLatestJourneyReport: () => {},
       setBackgroundSyncStatus: () => {},
       showGlobalToast: () => {},
@@ -456,7 +456,7 @@ test('R310: save-history persistence builds Journey reports, handles storage-ful
         setHydratedFmSave: (next) => {
           state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
         },
-        setSnapshotResetNonce: (next) => {
+        setSnapshotHistoryRevision: (next) => {
           nonce = typeof next === 'function' ? next(nonce) : next;
         },
         setLatestJourneyReport: (report) => {
@@ -687,7 +687,7 @@ test('R565: save history persistence failure reports to Sentry and emits storage
         setWageSpend: () => {},
         setBalance: () => {},
         setHydratedFmSave: () => {},
-        setSnapshotResetNonce: () => {},
+        setSnapshotHistoryRevision: () => {},
         setLatestJourneyReport: () => {},
         setBackgroundSyncStatus: () => {},
         showGlobalToast: () => {},
@@ -822,7 +822,7 @@ test('R566: repeat .fm sync emits View Save Diff CTA toast + telemetry, whereas 
         setWageSpend: () => {},
         setBalance: () => {},
         setHydratedFmSave: () => {},
-        setSnapshotResetNonce: () => {},
+        setSnapshotHistoryRevision: () => {},
         setLatestJourneyReport: () => {},
         setHasUnreadJourneyDiff: (next) => {
           hasUnreadJourneyDiff = next;
@@ -966,7 +966,7 @@ test('R576: non-interim .fm import calls cancelPendingRestore even outside demo 
     setHydratedFmSave: (next) => {
       hydratedFmSave = typeof next === 'function' ? next(hydratedFmSave) : next;
     },
-    setSnapshotResetNonce: () => {},
+    setSnapshotHistoryRevision: () => {},
     setLatestJourneyReport: () => {},
     setBackgroundSyncStatus: () => {},
     showGlobalToast: () => {},
@@ -1129,7 +1129,7 @@ test('R577: partial checkpoints stay in non-persisted recovery preview with base
       setHydratedFmSave: (next) => {
         state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
       },
-      setSnapshotResetNonce: () => {},
+      setSnapshotHistoryRevision: () => {},
       setLatestJourneyReport: (report) => {
         state.latestJourneyReport = report;
       },
@@ -1303,7 +1303,7 @@ test('R577: useFmSaveImport hook wrapper forwards confirmPartialRecovery and rol
     setWageSpend: () => {},
     setBalance: () => {},
     setHydratedFmSave: () => {},
-    setSnapshotResetNonce: () => {},
+    setSnapshotHistoryRevision: () => {},
     setLatestJourneyReport: () => {},
     setBackgroundSyncStatus: () => {},
     showGlobalToast: (msg) => {
@@ -1415,7 +1415,7 @@ test('R577 follow-up: streaming interim checkpoint with checkpointStage stays no
       setHydratedFmSave: (next) => {
         state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
       },
-      setSnapshotResetNonce: () => {},
+      setSnapshotHistoryRevision: () => {},
       setLatestJourneyReport: () => {},
       setBackgroundSyncStatus: (status) => {
         state.backgroundSyncStatus = status;
@@ -1566,7 +1566,7 @@ test('R625: fmSaveImportRuntime retains recoveryPreview and paused autosave unti
         state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
         depsRef.current.hydratedFmSave = state.hydratedFmSave;
       },
-      setSnapshotResetNonce: () => {},
+      setSnapshotHistoryRevision: () => {},
       setLatestJourneyReport: () => {},
       setBackgroundSyncStatus: (status) => {
         state.backgroundSyncStatus = status;
@@ -1664,7 +1664,7 @@ test('R627: useFmSaveImport evicts rejected fmSaveImportRuntime load and succeed
         hydratedClubName = next.decodedPayload?.meta?.clubName ?? null;
       }
     },
-    setSnapshotResetNonce: () => {},
+    setSnapshotHistoryRevision: () => {},
     setLatestJourneyReport: () => {},
     setBackgroundSyncStatus: () => {},
     showGlobalToast: () => {},
@@ -1995,7 +1995,7 @@ test('R652: Save Library career switch isolates players, matches, progression sn
         state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
         syncDeps();
       },
-      setSnapshotResetNonce: (next) => {
+      setSnapshotHistoryRevision: (next) => {
         state.snapshotResetNonce =
           typeof next === 'function' ? next(state.snapshotResetNonce) : next;
       },
@@ -2228,7 +2228,7 @@ test('R653: importing a real save from Demo Mode writes progression snapshots an
           state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
           syncDeps();
         },
-        setSnapshotResetNonce: (next) => {
+        setSnapshotHistoryRevision: (next) => {
           state.snapshotResetNonce =
             typeof next === 'function' ? next(state.snapshotResetNonce) : next;
           syncDeps();
@@ -2361,7 +2361,7 @@ test('R656: stale expectedImportEpoch drops cancelled interim checkpoint before 
       ) => {
         state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
       },
-      setSnapshotResetNonce: () => {},
+      setSnapshotHistoryRevision: () => {},
       setLatestJourneyReport: () => {},
       setBackgroundSyncStatus: () => {},
       showGlobalToast: () => {},
@@ -2421,7 +2421,7 @@ test('R693: applyDecodedSave and confirmPartialRecovery clear stale activeSaveLi
         state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
         depsRef.current.hydratedFmSave = state.hydratedFmSave;
       },
-      setSnapshotResetNonce: () => {},
+      setSnapshotHistoryRevision: () => {},
       setLatestJourneyReport: () => {},
       setBackgroundSyncStatus: () => {},
       onActiveSaveLibraryKeyChange: (key) => {
@@ -2503,7 +2503,7 @@ test('R693: resetImportBaseline aborts in-flight non-interim applyDecodedSave an
         state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
         depsRef.current.hydratedFmSave = state.hydratedFmSave;
       },
-      setSnapshotResetNonce: () => {
+      setSnapshotHistoryRevision: () => {
         snapshotResetCount += 1;
       },
       setLatestJourneyReport: (report) => {
@@ -2564,7 +2564,11 @@ test('R693: resetImportBaseline aborts in-flight non-interim applyDecodedSave an
   ctrl.resetImportBaseline();
   resolveHistoryPut([]);
   await latestJourneyPromiseRef.current;
-  assert.equal(snapshotResetCount, 0, 'stale journey callback must not bump snapshotResetNonce');
+  assert.equal(
+    snapshotResetCount,
+    0,
+    'stale journey callback must not bump snapshotHistoryRevision',
+  );
   assert.equal(journeyReports.length, 0, 'stale journey callback must not setLatestJourneyReport');
 });
 
@@ -2635,7 +2639,7 @@ test('R693: confirmPartialRecovery persists FM27 build memory to persistent loca
           state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
           depsRef.current.hydratedFmSave = state.hydratedFmSave;
         },
-        setSnapshotResetNonce: () => {},
+        setSnapshotHistoryRevision: () => {},
         setLatestJourneyReport: () => {},
         setBackgroundSyncStatus: () => {},
         showGlobalToast: () => {},
@@ -2701,4 +2705,105 @@ test('R693: confirmPartialRecovery persists FM27 build memory to persistent loca
       }
     }
   }
+});
+
+test('R754: non-interim save import bumps snapshotResetNonce once synchronously and snapshotHistoryRevision once asynchronously after persistAndList', async () => {
+  const { state, preSyncBaselineRef } = makeHarness();
+  let snapshotResetNonce = 0;
+  let snapshotHistoryRevision = 0;
+  let resolveHistoryPut!: (items: []) => void;
+
+  const depsRef: { current: FmSaveImportDeps } = {
+    current: {
+      players: state.players,
+      staff: state.staff,
+      matches: state.matches,
+      saveDate: state.saveDate,
+      nextFixture: state.nextFixture,
+      leagueStandingSub: state.leagueStandingSub,
+      wageSpend: state.wageSpend,
+      balance: state.balance,
+      hydratedFmSave: state.hydratedFmSave,
+      onResetTransientState: () => {
+        snapshotResetNonce += 1;
+      },
+      setPlayers: () => {},
+      setStaff: () => {},
+      setMatches: () => {},
+      setSaveDate: () => {},
+      setNextFixture: () => {},
+      setLeagueStandingSub: () => {},
+      setWageSpend: () => {},
+      setBalance: () => {},
+      setHydratedFmSave: () => {},
+      setSnapshotHistoryRevision: (next) => {
+        snapshotHistoryRevision = typeof next === 'function' ? next(snapshotHistoryRevision) : next;
+      },
+      setLatestJourneyReport: () => {},
+      setBackgroundSyncStatus: () => {},
+      showGlobalToast: () => {},
+    },
+  };
+
+  const { createSaveHistoryPoint } = await import('../services/saveCache.ts');
+  const importEpochRef = { current: 1 };
+  const latestJourneyPromiseRef: { current: Promise<unknown> | null } = { current: null };
+  const ctrl = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    latestJourneyPromiseRef as never,
+    importEpochRef,
+    {
+      saveCache: {
+        createSaveHistoryPoint,
+        putSaveHistoryPoint: async () => true,
+        listSaveHistoryPoints: async () => [],
+        putSaveHistoryPointAndList: () =>
+          new Promise((resolve) => {
+            resolveHistoryPut = resolve;
+          }),
+        buildDeepJourneyReport: () => null as never,
+      },
+    },
+  );
+
+  // 1. Non-interim import resets transient state once synchronously, before IndexedDB resolves
+  await ctrl.applyDecodedSave(makeDecodedPayload('Arsenal', 'Bukayo Saka', '15/03/2027'));
+  assert.equal(
+    snapshotResetNonce,
+    1,
+    'synchronous transient reset must bump snapshotResetNonce once',
+  );
+  assert.equal(
+    snapshotHistoryRevision,
+    0,
+    'snapshotHistoryRevision must not increment before persistAndList resolves',
+  );
+
+  // 2. Async persistAndList completion bumps snapshotHistoryRevision only (no second reset nonce)
+  resolveHistoryPut([]);
+  await latestJourneyPromiseRef.current;
+  assert.equal(
+    snapshotResetNonce,
+    1,
+    'async persistAndList completion must never bump snapshotResetNonce a second time',
+  );
+  assert.equal(
+    snapshotHistoryRevision,
+    1,
+    'async persistAndList completion must bump snapshotHistoryRevision once',
+  );
+
+  // 3. Stale persistAndList after resetImportBaseline bumps neither counter
+  await ctrl.applyDecodedSave(makeDecodedPayload('Chelsea', 'Cole Palmer', '16/03/2027'));
+  assert.equal(snapshotResetNonce, 2);
+  ctrl.resetImportBaseline();
+  resolveHistoryPut([]);
+  await latestJourneyPromiseRef.current;
+  assert.equal(snapshotResetNonce, 2, 'stale persistAndList must not bump snapshotResetNonce');
+  assert.equal(
+    snapshotHistoryRevision,
+    1,
+    'stale persistAndList after resetImportBaseline must not bump snapshotHistoryRevision',
+  );
 });

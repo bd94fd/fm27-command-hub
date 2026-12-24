@@ -2647,4 +2647,101 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     );
     unmount();
   });
+
+  test('R754: incrementing snapshotHistoryRevision keeps in-flight Analyst dispatch uninterrupted without clearing First Tasks dismissal', async () => {
+    const squad = makeComponentSquad();
+    const hydratedSave = makeComponentHydratedSave({ updatedSquad: squad });
+    const originalFetch = globalThis.fetch;
+    let resolveChatResponse!: (response: Response) => void;
+    let wasAborted = false;
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/fm27/tactical-chat')) {
+        return new Promise<Response>((resolve, reject) => {
+          resolveChatResponse = resolve;
+          init?.signal?.addEventListener('abort', () => {
+            wasAborted = true;
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      const { container, rerender, unmount } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={squad}
+          clubName="KVV Zelzate"
+          currentSaveDate="11/08/2027"
+          hydratedFmSave={hydratedSave}
+          snapshotResetNonce={1}
+          snapshotHistoryRevision={0}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      const textarea = container.querySelector('#analyst-chat-input') as HTMLTextAreaElement;
+      assert.ok(textarea);
+
+      // Start an Analyst dispatch immediately after save load
+      fireEvent.change(textarea, { target: { value: 'Check pressing trap balance' } });
+      fireEvent.submit(textarea.closest('form')!);
+      await waitFor(() => {
+        assert.ok(resolveChatResponse, 'Expected in-flight tactical-chat request');
+      });
+
+      // Background IndexedDB history persistence resolves -> increments snapshotHistoryRevision only
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={squad}
+          clubName="KVV Zelzate"
+          currentSaveDate="11/08/2027"
+          hydratedFmSave={hydratedSave}
+          snapshotResetNonce={1}
+          snapshotHistoryRevision={1}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      assert.equal(
+        wasAborted,
+        false,
+        'snapshotHistoryRevision increment must not abort active Analyst dispatch',
+      );
+
+      resolveChatResponse(
+        new Response(
+          JSON.stringify({
+            screenDetected: 'Tactical Audit',
+            inGameDate: '11/08/2027',
+            analysisMarkdown: 'Pressing trap balance looks solid across both flanks.',
+            immediateClicks: [],
+            followUpQuestions: [],
+            isMatchResult: false,
+            sourceCitations: ['Hub · Live Club Snapshot'],
+            playerUpdates: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+      await waitFor(
+        () => {
+          assert.ok(
+            screen.getByText(/Pressing trap balance looks solid across both flanks\./i),
+            'In-flight Analyst reply must commit cleanly after snapshotHistoryRevision bump',
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      unmount();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

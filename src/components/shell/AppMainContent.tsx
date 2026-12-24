@@ -146,6 +146,7 @@ export interface AppMainContentProps {
   latestJourneyReport: DeepJourneyReport | null;
   hasUnreadJourneyDiff?: boolean;
   snapshotResetNonce: number;
+  snapshotHistoryRevision?: number;
   fullSyncRecoveryNonce?: number;
   pendingAnalystPrompt: string | null;
   pendingAnalystPromptSource?: AnalystPromptSourceValue | null;
@@ -273,6 +274,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     latestJourneyReport,
     hasUnreadJourneyDiff = false,
     snapshotResetNonce,
+    snapshotHistoryRevision = 0,
     fullSyncRecoveryNonce = 0,
     pendingAnalystPrompt,
     pendingAnalystPromptSource = null,
@@ -823,6 +825,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   onJourneyReportChange={onJourneyReportChange}
                   getLatestJourneyReportAsync={getLatestJourneyReportAsync}
                   snapshotResetNonce={snapshotResetNonce}
+                  snapshotHistoryRevision={snapshotHistoryRevision}
                   currentSaveDate={saveDate}
                   clubName={clubName}
                   managerName={managerName}
@@ -1045,6 +1048,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onViewChange={onRecruitmentViewChange}
                 externalShortlistDrilldown={pendingShortlistDrilldown}
                 snapshotResetNonce={snapshotResetNonce}
+                snapshotHistoryRevision={snapshotHistoryRevision}
               />
             </Suspense>
           </AppErrorBoundary>

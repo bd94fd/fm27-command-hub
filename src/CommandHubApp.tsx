@@ -380,6 +380,7 @@ export function CommandHubApp({
   }, []);
 
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
+  const [snapshotHistoryRevision, setSnapshotHistoryRevision] = useState<number>(0);
   const sessionStorage = useMemo<StorageLike | null>(
     () => (isDemoMode ? createMemoryStorage() : resolvePersistentBrowserStorage()),
     [isDemoMode, snapshotResetNonce],
@@ -777,6 +778,7 @@ export function CommandHubApp({
     onConflict: setCrossTabConflict,
     onExternalSync: () => {
       resetImportBaselineRef.current?.();
+      resetTransientWorkspaceState();
       setBackgroundSyncStatus(null);
       setActiveSaveLibraryKey(null);
       saveLibraryControlsRef.current?.refreshIfLoaded();
@@ -927,7 +929,7 @@ export function CommandHubApp({
     setWageSpend,
     setBalance,
     setHydratedFmSave,
-    setSnapshotResetNonce,
+    setSnapshotHistoryRevision,
     setLatestJourneyReport,
     setHasUnreadJourneyDiff,
     onOpenJourneyDiff: handleOpenJourneyDiffFromToast,
@@ -949,12 +951,14 @@ export function CommandHubApp({
     resetImportBaseline();
     void persistence.loadLatestFromStorage().then((loaded) => {
       if (loaded) {
+        resetTransientWorkspaceState();
+        setBackgroundSyncStatus(null);
         setActiveSaveLibraryKey(null);
         saveLibraryControlsRef.current?.refreshIfLoaded();
         showGlobalToast('Loaded latest changes from your other tab.', 'info');
       }
     });
-  }, [persistence, resetImportBaseline, showGlobalToast]);
+  }, [persistence, resetImportBaseline, resetTransientWorkspaceState, showGlobalToast]);
 
   const handleRetryPartialRecovery = () => {
     const file = recoveryPreview?.file ?? null;
@@ -1566,7 +1570,13 @@ export function CommandHubApp({
     return () => {
       cancelled = true;
     };
-  }, [isDemoMode, hasHeaderData, snapshotResetNonce, saveLibrary.entries.length]);
+  }, [
+    isDemoMode,
+    hasHeaderData,
+    snapshotResetNonce,
+    snapshotHistoryRevision,
+    saveLibrary.entries.length,
+  ]);
 
   return (
     <CurrencyProvider currencySymbol={currencySymbol}>
@@ -1721,6 +1731,7 @@ export function CommandHubApp({
                 latestJourneyReport={latestJourneyReport}
                 hasUnreadJourneyDiff={hasUnreadJourneyDiff}
                 snapshotResetNonce={snapshotResetNonce}
+                snapshotHistoryRevision={snapshotHistoryRevision}
                 fullSyncRecoveryNonce={fullSyncRecoveryNonce}
                 pendingAnalystPrompt={pendingAnalystPrompt}
                 pendingAnalystPromptSource={pendingAnalystPromptSource}

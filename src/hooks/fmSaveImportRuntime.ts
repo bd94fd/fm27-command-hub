@@ -54,7 +54,7 @@ export interface FmSaveImportDeps {
   setWageSpend: Dispatch<SetStateAction<string>>;
   setBalance: Dispatch<SetStateAction<string>>;
   setHydratedFmSave: Dispatch<SetStateAction<HydratedSaveState | null>>;
-  setSnapshotResetNonce: Dispatch<SetStateAction<number>>;
+  setSnapshotHistoryRevision: Dispatch<SetStateAction<number>>;
   setLatestJourneyReport: (report: DeepJourneyReport | null) => void;
   setHasUnreadJourneyDiff?: (unread: boolean) => void;
   onOpenJourneyDiff?: () => void;
@@ -429,7 +429,7 @@ export function createFmSaveImportController(
           if (importEpochRef.current !== completedEpoch) {
             return null;
           }
-          d.setSnapshotResetNonce((n) => n + 1);
+          d.setSnapshotHistoryRevision((n) => n + 1);
           const pair = selectJourneyPair(items, snapshotPoint.clubName);
           if (pair) {
             const report = buildDeepJourneyReport(
