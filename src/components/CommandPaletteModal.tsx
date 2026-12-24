@@ -29,6 +29,7 @@ import {
   preparePaletteIndex,
   rankPaletteItems,
   rankPreparedPaletteItems,
+  type PreparedPaletteIndex,
 } from '../utils/paletteSearch';
 import { hasPrivacyOptOutSignal, trackFeatureOpen } from '../utils/usageSignals';
 import {
@@ -524,6 +525,44 @@ const EMPTY_RECENT_VIEWS: RecentView[] = [];
  */
 const DEFERRED_PALETTE_ITEM_THRESHOLD = 400;
 
+export interface ResolveCommandPaletteEnterSelectionParams {
+  query: string;
+  effectiveQuery: string;
+  filteredItems: CommandPaletteItem[];
+  safeActiveIndex: number;
+  preparedAllItems: PreparedPaletteIndex<CommandPaletteItem>;
+  searchableItems: CommandPaletteItem[];
+}
+
+export function resolveCommandPaletteEnterSelection({
+  query,
+  effectiveQuery,
+  filteredItems,
+  safeActiveIndex,
+  preparedAllItems,
+  searchableItems,
+}: ResolveCommandPaletteEnterSelectionParams): {
+  item: CommandPaletteItem | undefined;
+  resultIndex: number;
+  usedSearch: boolean;
+} {
+  const isSearchPending = effectiveQuery !== query;
+  const liveItems = isSearchPending
+    ? query.trim()
+      ? rankPreparedPaletteItems(preparedAllItems, query, {
+          totalLimit: 35,
+          perCategoryLimit: 8,
+        })
+      : rankPaletteItems(searchableItems, '', { emptyLimit: 28 })
+    : filteredItems;
+  const resultIndex = isSearchPending ? 0 : safeActiveIndex;
+  return {
+    item: liveItems[resultIndex],
+    resultIndex,
+    usedSearch: query.trim().length > 0,
+  };
+}
+
 const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   isOpen,
   onClose,
@@ -801,19 +840,17 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       return;
     }
     if (e.key === 'Enter' && !e.nativeEvent?.isComposing) {
-      const liveItems = isSearchPending
-        ? query.trim()
-          ? rankPreparedPaletteItems(preparedAllItems, query, {
-              totalLimit: 35,
-              perCategoryLimit: 8,
-            })
-          : rankPaletteItems(searchableItems, '', { emptyLimit: 28 })
-        : filteredItems;
-      const targetIndex = isSearchPending ? 0 : safeActiveIndex;
-      const targetItem = liveItems[targetIndex];
-      if (targetItem) {
+      const { item, resultIndex, usedSearch } = resolveCommandPaletteEnterSelection({
+        query,
+        effectiveQuery,
+        filteredItems,
+        safeActiveIndex,
+        preparedAllItems,
+        searchableItems,
+      });
+      if (item) {
         e.preventDefault();
-        handleSelectItem(targetItem, targetIndex, 'keyboard', query.trim().length > 0);
+        handleSelectItem(item, resultIndex, 'keyboard', usedSearch);
       }
     }
   };

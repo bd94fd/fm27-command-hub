@@ -43,9 +43,14 @@ import {
   type NavigationDescriptor,
   type SelectTabHandler,
 } from '../utils/navigationUrl';
-import { rankPaletteItems } from '../utils/paletteSearch';
+import { preparePaletteIndex, rankPaletteItems } from '../utils/paletteSearch';
 import type { ShortlistAgentQuote } from '../utils/shortlistAgentQuotes';
-import { buildCommandPaletteNavItems, CommandPaletteModal } from './CommandPaletteModal';
+import {
+  buildCommandPaletteNavItems,
+  CommandPaletteModal,
+  resolveCommandPaletteEnterSelection,
+  type CommandPaletteItem,
+} from './CommandPaletteModal';
 import { ScoutTargetDetailModal } from './ScoutTargetDetailModal';
 import { SquadAnalyticsTable } from './SquadAnalyticsTable';
 
@@ -916,5 +921,95 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
       assert.equal(closedCount, 1);
       unmount();
     }
+  });
+
+  test('R753: resolveCommandPaletteEnterSelection resolves live query when deferredQuery lags behind and preserves safeActiveIndex when caught up', () => {
+    const navCalls: NavigationDescriptor[] = [];
+    const recentClicks: string[] = [];
+    let closedCount = 0;
+
+    const navItems = buildCommandPaletteNavItems({
+      playersCount: 25,
+      staffCount: 10,
+      scoutTargetsCount: 450,
+      onSelectTab: (...args) => {
+        navCalls.push(normalizeNavigationTarget(...args));
+      },
+      onOpenKnowledgeBase: () => {},
+      onClose: () => {
+        closedCount += 1;
+      },
+    });
+    const recentItems: CommandPaletteItem[] = [
+      {
+        id: 'recent-squad',
+        category: 'Recent',
+        title: 'Squad Depth Audit (Recent)',
+        subtitle: 'Pick up where you left off',
+        onSelect: () => {
+          recentClicks.push('recent-squad');
+        },
+      },
+    ];
+    const searchableItems = [...recentItems, ...navItems];
+    const preparedAllItems = preparePaletteIndex(navItems);
+    const staleEmptyFiltered = rankPaletteItems(searchableItems, '', { emptyLimit: 28 });
+
+    // 1. Deferred query lags at '' while user has already typed 'Squad Depth Audit'
+    const laggingTyped = resolveCommandPaletteEnterSelection({
+      query: 'Squad Depth Audit',
+      effectiveQuery: '',
+      filteredItems: staleEmptyFiltered,
+      safeActiveIndex: 3,
+      preparedAllItems,
+      searchableItems,
+    });
+    assert.equal(laggingTyped.item?.id, 'nav-squad-depth-audit');
+    assert.equal(laggingTyped.resultIndex, 0);
+    assert.equal(laggingTyped.usedSearch, true);
+    laggingTyped.item?.onSelect();
+    assert.deepEqual(navCalls, [{ tab: 'recruitment', panel: 'audit' }]);
+    assert.equal(closedCount, 1);
+    assert.deepEqual(recentClicks, []);
+
+    // 2. Deferred query lags on previous search while user cleared the input to ''
+    const staleSearchFiltered = [navItems.find((entry) => entry.id === 'nav-squad-depth-audit')!];
+    const laggingCleared = resolveCommandPaletteEnterSelection({
+      query: '',
+      effectiveQuery: 'Squad Depth Audit',
+      filteredItems: staleSearchFiltered,
+      safeActiveIndex: 0,
+      preparedAllItems,
+      searchableItems,
+    });
+    assert.equal(laggingCleared.item?.id, 'recent-squad');
+    assert.equal(laggingCleared.resultIndex, 0);
+    assert.equal(laggingCleared.usedSearch, false);
+
+    // 3. Deferred query lags behind a query with zero matches -> must not select stale item
+    const laggingNoMatch = resolveCommandPaletteEnterSelection({
+      query: 'zzzz-no-such-panel',
+      effectiveQuery: '',
+      filteredItems: staleEmptyFiltered,
+      safeActiveIndex: 0,
+      preparedAllItems,
+      searchableItems,
+    });
+    assert.equal(laggingNoMatch.item, undefined);
+    assert.equal(laggingNoMatch.resultIndex, 0);
+    assert.equal(laggingNoMatch.usedSearch, true);
+
+    // 4. Deferred query caught up -> preserves keyboard-selected safeActiveIndex
+    const caughtUp = resolveCommandPaletteEnterSelection({
+      query: 'staff',
+      effectiveQuery: 'staff',
+      filteredItems: staleEmptyFiltered,
+      safeActiveIndex: 2,
+      preparedAllItems,
+      searchableItems,
+    });
+    assert.equal(caughtUp.item?.id, staleEmptyFiltered[2]?.id);
+    assert.equal(caughtUp.resultIndex, 2);
+    assert.equal(caughtUp.usedSearch, true);
   });
 });
