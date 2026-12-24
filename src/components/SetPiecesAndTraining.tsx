@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
   ArrowDown,
@@ -186,6 +186,46 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   const variantNameInputRef = useRef<HTMLInputElement | null>(null);
   const variantNameDirtyRef = useRef(false);
 
+  const activeCategoryKey: SetPieceCategoryKey | null =
+    activeCategory === 'penalties'
+      ? null
+      : resolveActiveCategoryKey(activeCategory, activePhase, activeFkSubType);
+
+  const activeCategoryMeta = activeCategoryKey ? SET_PIECE_CATEGORY_META[activeCategoryKey] : null;
+
+  const categoryVariants: SetPieceRoutine[] =
+    players.length > 0 && activeCategoryKey
+      ? getEffectiveVariantsForCategory(
+          activeCategoryKey,
+          setPieceSummary.routines,
+          effectiveCustomRoutines,
+        )
+      : [];
+
+  const isCategoryCustomized = Boolean(
+    activeCategoryKey && effectiveCustomRoutines[activeCategoryKey]?.length,
+  );
+
+  const selectionKey = activeCategoryKey ?? 'penalties';
+  const preferredId = selectedRoutineByKey[selectionKey];
+  const activeRoutine =
+    categoryVariants.find((r) => r.id === preferredId) || categoryVariants[0] || null;
+  const activeRoutineId = activeRoutine?.id ?? null;
+  const activeRoutineName = activeRoutine?.name ?? '';
+
+  const [variantNameDraft, setVariantNameDraft] = useState<{
+    id: string | null;
+    value: string;
+  } | null>(null);
+
+  useEffect(() => {
+    variantNameDirtyRef.current = false;
+  }, [activeRoutineId]);
+
+  useEffect(() => {
+    setVariantNameDraft(null);
+  }, [activeRoutineId, activeRoutineName]);
+
   if (players.length === 0) {
     return (
       <EmptyStatePanel
@@ -202,29 +242,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   const displayClub =
     clubName && clubName !== '--' && clubName !== 'Awaiting .fm Save' ? clubName : 'Managed Club';
 
-  const activeCategoryKey: SetPieceCategoryKey | null =
-    activeCategory === 'penalties'
-      ? null
-      : resolveActiveCategoryKey(activeCategory, activePhase, activeFkSubType);
-
-  const activeCategoryMeta = activeCategoryKey ? SET_PIECE_CATEGORY_META[activeCategoryKey] : null;
-
-  const categoryVariants: SetPieceRoutine[] = activeCategoryKey
-    ? getEffectiveVariantsForCategory(
-        activeCategoryKey,
-        setPieceSummary.routines,
-        effectiveCustomRoutines,
-      )
-    : [];
-
-  const isCategoryCustomized = Boolean(
-    activeCategoryKey && effectiveCustomRoutines[activeCategoryKey]?.length,
-  );
-
-  const selectionKey = activeCategoryKey ?? 'penalties';
-  const preferredId = selectedRoutineByKey[selectionKey];
-  const activeRoutine =
-    categoryVariants.find((r) => r.id === preferredId) || categoryVariants[0] || null;
+  const displayedVariantName =
+    variantNameDraft && variantNameDraft.id === activeRoutineId
+      ? variantNameDraft.value
+      : activeRoutineName;
 
   const updateActiveCategoryVariants = (nextVariants: SetPieceRoutine[]) => {
     if (!activeCategoryKey) return;
@@ -1197,17 +1218,23 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       id="set-piece-variant-name"
                       type="text"
                       maxLength={MAX_ROUTINE_NAME_LENGTH}
-                      value={activeRoutine.name}
+                      value={displayedVariantName}
                       onChange={(e) => {
                         const nextName = e.target.value.slice(0, MAX_ROUTINE_NAME_LENGTH);
-                        variantNameDirtyRef.current = true;
-                        handleUpdateActiveRoutine((r) => ({
-                          ...r,
-                          name: nextName,
-                          subType: nextName || r.subType,
-                        }));
+                        if (nextName.trim().length > 0) {
+                          variantNameDirtyRef.current = true;
+                          setVariantNameDraft(null);
+                          handleUpdateActiveRoutine((r) => ({
+                            ...r,
+                            name: nextName,
+                            subType: nextName || r.subType,
+                          }));
+                        } else {
+                          setVariantNameDraft({ id: activeRoutine.id, value: nextName });
+                        }
                       }}
                       onBlur={() => {
+                        setVariantNameDraft(null);
                         if (variantNameDirtyRef.current && activeCategoryKey) {
                           variantNameDirtyRef.current = false;
                           captureEvent('set_piece_routine_edited', {

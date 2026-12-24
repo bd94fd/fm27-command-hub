@@ -107,6 +107,7 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [uncontrolledActiveKey, setUncontrolledActiveKey] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
+  const loadSeqRef = useRef(0);
   const actionSeqRef = useRef(0);
   const activeKey = controlledActiveKey !== undefined ? controlledActiveKey : uncontrolledActiveKey;
   const setActiveKey = controlledSetActiveKey ?? setUncontrolledActiveKey;
@@ -124,19 +125,28 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
 
   const loadEntries = useCallback(
     async (emitOpened: boolean) => {
+      const loadSeq = (loadSeqRef.current += 1);
+      const actionSeq = actionSeqRef.current;
+      const isLoadStale = () =>
+        loadSeqRef.current !== loadSeq || actionSeqRef.current !== actionSeq;
       setLoading(true);
       try {
         const runtime = await loadSaveLibraryRuntime();
+        if (isLoadStale()) return [];
         const next = await runtime.refreshSaveLibraryRuntime({
           loadDeps: resolveDeps,
           showGlobalToast: optsRef.current.showGlobalToast,
           emitOpened,
+          isStale: isLoadStale,
         });
+        if (isLoadStale()) return [];
         hasLoadedRef.current = true;
         setEntries(next);
         return next;
       } finally {
-        setLoading(false);
+        if (loadSeqRef.current === loadSeq) {
+          setLoading(false);
+        }
       }
     },
     [resolveDeps],
@@ -151,8 +161,10 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   }, [refreshLibrary]);
 
   const clearEntries = useCallback(() => {
+    loadSeqRef.current += 1;
     actionSeqRef.current += 1;
     hasLoadedRef.current = false;
+    setLoading(false);
     setBusyKey(null);
     setEntries([]);
   }, []);

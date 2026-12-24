@@ -24,6 +24,7 @@ import type { FormationPresetKey } from '../utils/formationPresetKeys';
 import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPlanner';
 import {
   isMemoryStorage,
+  isQuotaExceededError,
   resolveBrowserStorage,
   resolveIndexedDbFactory,
   resolvePersistentBrowserStorage,
@@ -485,17 +486,21 @@ function isValidSetPieceAssignment(v: unknown): v is SetPieceAssignment {
   );
 }
 
-function isValidSetPieceRoutine(v: unknown): v is SetPieceRoutine {
+function isSetPieceRoutineBase(v: unknown): v is SetPieceRoutine {
   return (
     isPlainObject(v) &&
     isNonEmptyStr(v.id) &&
-    isNonEmptyStr(v.name) &&
+    isStr(v.name) &&
     isStr(v.delivery) &&
     isStr(v.leftTaker) &&
     isStr(v.rightTaker) &&
     Array.isArray(v.assignments) &&
     v.assignments.every(isValidSetPieceAssignment)
   );
+}
+
+function isValidSetPieceRoutine(v: unknown): v is SetPieceRoutine {
+  return isSetPieceRoutineBase(v) && isNonEmptyStr(v.name);
 }
 
 function isValidCustomSetPieceRoutines(v: unknown): v is CustomSetPieceRoutinesByCategory {
@@ -528,9 +533,14 @@ export function normalizeCustomSetPieceRoutines(
     if (!VALID_SET_PIECE_CATEGORIES.has(key) || !Array.isArray(list)) continue;
     const category = key as SetPieceCategoryKey;
     const cleaned = list
-      .filter(isValidSetPieceRoutine)
+      .filter(isSetPieceRoutineBase)
       .slice(0, 3)
-      .map((r): SetPieceRoutine => {
+      .map((r, index): SetPieceRoutine => {
+        const safeName = (
+          r.name.trim() ||
+          (isStr(r.subType) ? r.subType.trim() : '') ||
+          `Variant ${index + 1}`
+        ).slice(0, 64);
         const freq =
           typeof r.frequencyWeight === 'number' && VALID_FREQ_WEIGHTS.has(r.frequencyWeight)
             ? (r.frequencyWeight as SetPieceFrequencyWeight)
@@ -548,7 +558,7 @@ export function normalizeCustomSetPieceRoutines(
         const throwInStyles = sanitizeThrowInStyles(r.throwInStyles);
         return {
           id: r.id.slice(0, 80),
-          name: r.name.slice(0, 64),
+          name: safeName,
           delivery: r.delivery.slice(0, 120),
           leftTaker: r.leftTaker.slice(0, 120),
           rightTaker: r.rightTaker.slice(0, 120),
@@ -1290,6 +1300,20 @@ async function cancelAndDrainQueuedIdbWrites(): Promise<void> {
   }
 }
 
+type SaveCacheDbQuotaModule = Pick<
+  typeof import('./saveCacheDb'),
+  'MAX_CACHED_SAVES' | 'evictOldestCachedSavesForQuota' | 'runWithSaveCacheDb'
+>;
+
+const defaultSaveCacheDbLoader = (): Promise<SaveCacheDbQuotaModule> => import('./saveCacheDb');
+let saveCacheDbLoaderForQuota: () => Promise<SaveCacheDbQuotaModule> = defaultSaveCacheDbLoader;
+
+export function setSaveCacheDbLoaderForTests(
+  loader: (() => Promise<SaveCacheDbQuotaModule>) | null,
+): void {
+  saveCacheDbLoaderForQuota = loader ?? defaultSaveCacheDbLoader;
+}
+
 async function saveSplitFmStateToIndexedDb(
   stateRecord: FmHubPersistedState,
   hydratedRef: HydratedSaveState | null,
@@ -1320,34 +1344,55 @@ async function saveSplitFmStateToIndexedDb(
   const recordWithoutInlineHydrated: FmHubPersistedState =
     stateRecord.hydratedFmSave !== null ? { ...stateRecord, hydratedFmSave: null } : stateRecord;
 
-  const { runIndexedDbWriteWithQuotaRetry } = await import('./saveCacheDb');
-  if (isCancelled()) {
-    return false;
-  }
-
-  const ok = await fm27IdbConnection.runWithDb((db) => {
-    if (isCancelled()) {
-      return Promise.resolve(false);
-    }
-    return runIndexedDbWriteWithQuotaRetry(
-      () => {
-        const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
-        const store = tx.objectStore(IDB_STORE_NAME);
-        store.put(recordWithoutInlineHydrated, FM27_STORAGE_KEY);
-        if (hydratedChanged) {
-          if (hydratedToWrite) {
-            store.put(hydratedToWrite, FM27_HYDRATED_SAVE_KEY);
-          } else {
-            store.delete(FM27_HYDRATED_SAVE_KEY);
+  const attempt = (): Promise<0 | 1 | 2> =>
+    fm27IdbConnection.runWithDb((db) => {
+      if (isCancelled()) return Promise.resolve(0);
+      return new Promise<0 | 1 | 2>((resolve, reject) => {
+        try {
+          const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+          const store = tx.objectStore(IDB_STORE_NAME);
+          store.put(recordWithoutInlineHydrated, FM27_STORAGE_KEY);
+          if (hydratedChanged) {
+            if (hydratedToWrite) store.put(hydratedToWrite, FM27_HYDRATED_SAVE_KEY);
+            else store.delete(FM27_HYDRATED_SAVE_KEY);
           }
+          tx.oncomplete = () => resolve(1);
+          tx.onerror = tx.onabort = () => resolve(isQuotaExceededError(tx.error) ? 2 : 0);
+        } catch (err) {
+          if (isInvalidStateError(err)) {
+            reject(err);
+            return;
+          }
+          const quota = isQuotaExceededError(err);
+          if (!quota) fm27IdbConnection.evict();
+          resolve(quota ? 2 : 0);
         }
-        return tx;
-      },
-      {
-        onNonQuotaCatch: () => fm27IdbConnection.evict(),
-      },
-    );
-  }, false);
+      });
+    }, 0);
+
+  const first = await attempt();
+  let ok = first === 1;
+  if (first === 2 && !isCancelled()) {
+    let evicted = 0;
+    try {
+      const { MAX_CACHED_SAVES, evictOldestCachedSavesForQuota, runWithSaveCacheDb } =
+        await saveCacheDbLoaderForQuota();
+      if (!isCancelled()) {
+        evicted = await runWithSaveCacheDb(
+          (cacheDb) =>
+            evictOldestCachedSavesForQuota(cacheDb, undefined, MAX_CACHED_SAVES, {
+              preserveHistory: true,
+            }),
+          0,
+        );
+      }
+    } catch {
+      evicted = 0;
+    }
+    if (evicted > 0 && !isCancelled()) {
+      ok = (await attempt()) === 1;
+    }
+  }
   if (ok) {
     if (hydratedChanged) lastPersistedHydratedRef = hydratedRef;
   } else if (forceHydratedWrite) {

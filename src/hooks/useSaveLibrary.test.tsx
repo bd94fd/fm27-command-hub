@@ -1266,3 +1266,268 @@ test('R693: saveLibraryRuntime aborts cleanly when stale across async boundaries
   assert.deepEqual(toasts, []);
   assert.ok(entriesUpdates >= 1);
 });
+
+test('R755: deleting last active save still emits save_library_deleted telemetry and toast when resetWorkspaceForClear clears entries and bumps importEpoch', async () => {
+  const harness = createComponentTestHarness();
+  const capturedEvents: Array<{ name: string; props?: Record<string, unknown> }> = [];
+  const toasts: Array<{ msg: string; tone?: string }> = [];
+  let importEpoch = 1;
+  let resetWorkspaceCalls = 0;
+  let resetTransientCalls = 0;
+
+  try {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    setUsageSignalsEnabled(true);
+    await initTelemetry(
+      {
+        posthogKey: 'phc_r755_delete_key',
+        sentryDsn: 'https://public@o1.ingest.sentry.io/1',
+      },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (eventName: string, props?: Record<string, unknown>) => {
+            capturedEvents.push({ name: eventName, props });
+          },
+        }),
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: () => {},
+        }),
+      },
+    );
+
+    let libraryEntries: SaveLibraryEntry[] = [ARSENAL_ENTRY];
+    let hookRef!: ReturnType<typeof mountUseSaveLibrary>;
+
+    const deps: SaveLibraryRuntimeDeps = {
+      listSaveLibraryEntries: async () => [...libraryEntries],
+      loadCachedSaveByKey: async () => null,
+      deleteSaveLibraryEntry: async (key) => {
+        libraryEntries = libraryEntries.filter((e) => e.cacheKey !== key);
+        return true;
+      },
+      assertValidDecodedFmSavePayload: (raw) => raw as DecodedFmSavePayload,
+      clearPersistedFmState: async () => {},
+    };
+
+    hookRef = mountUseSaveLibrary({
+      clubName: 'Arsenal FC',
+      saveDate: '14 Mar 2027',
+      isDemoMode: false,
+      setShowSaveLibrary: () => {},
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      getImportEpoch: () => importEpoch,
+      resetWorkspaceForClear: () => {
+        resetWorkspaceCalls += 1;
+        // Mirrors CommandHubApp.resetWorkspaceForClear: clears library entries AND bumps importEpoch
+        hookRef.current.clearEntries();
+        importEpoch += 1;
+      },
+      resetTransientWorkspaceState: () => {
+        resetTransientCalls += 1;
+      },
+      showGlobalToast: (msg, tone) => {
+        toasts.push({ msg, tone });
+      },
+      loadDeps: async () => deps,
+    });
+
+    await act(async () => {
+      await hookRef.current.refreshLibrary();
+    });
+    assert.equal(hookRef.current.activeKey, 'save-arsenal');
+
+    await act(async () => {
+      await hookRef.current.deleteEntry(ARSENAL_ENTRY);
+    });
+
+    assert.equal(resetWorkspaceCalls, 1);
+    assert.equal(resetTransientCalls, 1);
+    assert.deepEqual(hookRef.current.entries, []);
+    assert.equal(hookRef.current.busyKey, null);
+    assert.ok(
+      capturedEvents.some((ev) => ev.name === 'save_library_deleted'),
+      'Expected save_library_deleted telemetry event after last active save deletion',
+    );
+    assert.match(toasts.at(-1)?.msg ?? '', /Removed Arsenal FC — workspace ready for a new save/i);
+  } finally {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    harness.cleanup();
+  }
+});
+
+test('R755: loadEntries guards against clearEntries, deleteEntry, overlapping loads, and preserves openEntry refresh telemetry', async () => {
+  const harness = createComponentTestHarness();
+  const capturedEvents: Array<{ name: string; props?: Record<string, unknown> }> = [];
+  const toasts: Array<{ msg: string; tone?: string }> = [];
+
+  try {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    setUsageSignalsEnabled(true);
+    await initTelemetry(
+      {
+        posthogKey: 'phc_r755_staleness_key',
+        sentryDsn: 'https://public@o1.ingest.sentry.io/1',
+      },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (eventName: string, props?: Record<string, unknown>) => {
+            capturedEvents.push({ name: eventName, props });
+          },
+        }),
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: () => {},
+        }),
+      },
+    );
+
+    const listResolvers: Array<(entries: SaveLibraryEntry[]) => void> = [];
+    const listRejectors: Array<(err: Error) => void> = [];
+    let libraryEntries: SaveLibraryEntry[] = [ARSENAL_ENTRY, WREXHAM_ENTRY];
+
+    const deps: SaveLibraryRuntimeDeps = {
+      listSaveLibraryEntries: () =>
+        new Promise<SaveLibraryEntry[]>((resolve, reject) => {
+          listResolvers.push(resolve);
+          listRejectors.push(reject);
+        }),
+      loadCachedSaveByKey: async (key) =>
+        key === WREXHAM_ENTRY.cacheKey ? { meta: { clubName: 'Wrexham AFC' }, players: [] } : null,
+      deleteSaveLibraryEntry: async (key) => {
+        libraryEntries = libraryEntries.filter((e) => e.cacheKey !== key);
+        return true;
+      },
+      assertValidDecodedFmSavePayload: (raw) => raw as DecodedFmSavePayload,
+      clearPersistedFmState: async () => {},
+    };
+
+    const hook = mountUseSaveLibrary({
+      clubName: 'Arsenal FC',
+      saveDate: '14 Mar 2027',
+      isDemoMode: false,
+      setShowSaveLibrary: () => {},
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {},
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg, tone) => {
+        toasts.push({ msg, tone });
+      },
+      loadDeps: async () => deps,
+    });
+
+    // 1. Slow loadEntries interrupted by clearEntries: stale read must not restore entries or emit save_library_opened
+    let load1Promise!: Promise<SaveLibraryEntry[]>;
+    await act(async () => {
+      hook.current.openDrawer();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.equal(hook.current.loading, true);
+    assert.equal(listResolvers.length, 1);
+
+    await act(async () => {
+      hook.current.clearEntries();
+    });
+    assert.equal(hook.current.loading, false);
+    assert.deepEqual(hook.current.entries, []);
+
+    await act(async () => {
+      listResolvers[0]([ARSENAL_ENTRY, WREXHAM_ENTRY]);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.deepEqual(hook.current.entries, []);
+    assert.equal(hook.current.loading, false);
+    assert.equal(capturedEvents.filter((ev) => ev.name === 'save_library_opened').length, 0);
+
+    // 2. Overlapping loadEntries: out-of-order first read must not overwrite second read, and stale error skips error toast
+    let secondPromise!: Promise<SaveLibraryEntry[]>;
+    await act(async () => {
+      load1Promise = hook.current.refreshLibrary();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      secondPromise = hook.current.refreshLibrary();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.equal(listResolvers.length, 3);
+
+    await act(async () => {
+      listResolvers[2]([WREXHAM_ENTRY]);
+      await secondPromise;
+    });
+    assert.deepEqual(hook.current.entries, [WREXHAM_ENTRY]);
+    assert.equal(hook.current.loading, false);
+
+    await act(async () => {
+      listRejectors[1](new Error('stale read failed'));
+      await load1Promise;
+    });
+    assert.deepEqual(hook.current.entries, [WREXHAM_ENTRY]);
+    assert.equal(toasts.length, 0);
+
+    // 3. Slow loadEntries interrupted by deleteEntry: stale read skips entries update, but finally still clears loading
+    let staleLoadDuringDelete!: Promise<SaveLibraryEntry[]>;
+    await act(async () => {
+      staleLoadDuringDelete = hook.current.refreshLibrary();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.equal(hook.current.loading, true);
+    const staleIdx = listResolvers.length - 1;
+
+    let deletePromise!: Promise<void>;
+    await act(async () => {
+      deletePromise = hook.current.deleteEntry(WREXHAM_ENTRY);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const deleteListIdx = listResolvers.length - 1;
+    await act(async () => {
+      listResolvers[deleteListIdx]([ARSENAL_ENTRY]);
+      await deletePromise;
+    });
+    assert.deepEqual(hook.current.entries, [ARSENAL_ENTRY]);
+
+    await act(async () => {
+      listResolvers[staleIdx]([ARSENAL_ENTRY, WREXHAM_ENTRY]);
+      await staleLoadDuringDelete;
+    });
+    assert.deepEqual(hook.current.entries, [ARSENAL_ENTRY]);
+    assert.equal(hook.current.loading, false);
+
+    // 4. openEntry calls refreshLibrary() without incrementing actionSeqRef -> save_library_switched still fires
+    let openPromise!: Promise<void>;
+    await act(async () => {
+      openPromise = hook.current.openEntry(WREXHAM_ENTRY);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const openRefreshIdx = listResolvers.length - 1;
+    await act(async () => {
+      listResolvers[openRefreshIdx]([WREXHAM_ENTRY]);
+      await openPromise;
+    });
+    assert.ok(
+      capturedEvents.some((ev) => ev.name === 'save_library_switched'),
+      'Expected save_library_switched telemetry after openEntry refreshes library',
+    );
+  } finally {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    harness.cleanup();
+  }
+});

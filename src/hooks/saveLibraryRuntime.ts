@@ -40,21 +40,26 @@ export interface RefreshSaveLibraryParams {
   loadDeps: () => Promise<SaveLibraryRuntimeDeps>;
   showGlobalToast: (msg: string, tone?: FeedbackTone) => void;
   emitOpened?: boolean;
+  isStale?: () => boolean;
 }
 
 export async function refreshSaveLibraryRuntime({
   loadDeps,
   showGlobalToast,
   emitOpened,
+  isStale,
 }: RefreshSaveLibraryParams): Promise<SaveLibraryEntry[]> {
   try {
     const deps = await loadDeps();
+    if (isStale?.()) return [];
     const next = await deps.listSaveLibraryEntries();
+    if (isStale?.()) return [];
     if (emitOpened) {
       captureEvent('save_library_opened', { entry_count: next.length });
     }
     return next;
   } catch (err) {
+    if (isStale?.()) return [];
     reportWorkflowFailure({
       scope: 'save_library.storage',
       stage: 'list_entries',
@@ -296,7 +301,6 @@ export async function deleteSaveLibraryEntryRuntime({
     } finally {
       resumeAutosave();
     }
-    if (checkPreApplyStale()) return;
     captureEvent('save_library_deleted');
     showGlobalToast(`Removed ${entry.clubName} — workspace ready for a new save.`);
   } catch (err) {

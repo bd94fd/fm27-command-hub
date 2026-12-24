@@ -1161,4 +1161,84 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       }
     }
   });
+
+  test('R755: buffers blank Variant Name edits locally, restores on blur, commits replacements, and resyncs on variant switch or reset', () => {
+    let latestCustom: Record<string, Array<{ id: string; name: string }>> | undefined;
+    let changeCalls = 0;
+
+    function ControlledWrapper() {
+      const [custom, setCustom] =
+        useState<Parameters<typeof SetPiecesAndTraining>[0]['customSetPieceRoutines']>(undefined);
+      return (
+        <SetPiecesAndTraining
+          players={SAMPLE_SQUAD}
+          clubName="AFC Ajax"
+          customSetPieceRoutines={custom}
+          onChangeCustomSetPieceRoutines={(next) => {
+            changeCalls += 1;
+            latestCustom = next as typeof latestCustom;
+            setCustom(next);
+          }}
+        />
+      );
+    }
+
+    render(<ControlledWrapper />);
+
+    const nameInput = screen.getByLabelText(/Variant Name/i) as HTMLInputElement;
+    const readNameValue = () => nameInput.value;
+    const initialName = readNameValue();
+    assert.ok(initialName.trim().length > 0);
+
+    // 1. Clearing to empty or whitespace-only buffers locally without writing blank names to campaign state
+    fireEvent.change(nameInput, { target: { value: '' } });
+    assert.equal(readNameValue(), '');
+    assert.equal(changeCalls, 0);
+
+    fireEvent.change(nameInput, { target: { value: '   ' } });
+    assert.equal(readNameValue(), '   ');
+    assert.equal(changeCalls, 0);
+
+    // 2. Blurring while blank restores the active routine name cleanly
+    fireEvent.blur(nameInput);
+    assert.equal(readNameValue(), initialName);
+    assert.equal(changeCalls, 0);
+
+    // 3. Clearing and typing a replacement commits the non-empty name immediately
+    fireEvent.change(nameInput, { target: { value: '' } });
+    assert.equal(readNameValue(), '');
+    fireEvent.change(nameInput, { target: { value: 'Near Post Blitz' } });
+    assert.equal(readNameValue(), 'Near Post Blitz');
+    assert.equal(changeCalls, 1);
+    assert.equal(latestCustom?.attacking_corners?.[0]?.name, 'Near Post Blitz');
+    fireEvent.blur(nameInput);
+
+    // 4. Clearing draft and then switching variants (and switching back) resyncs to committed names
+    fireEvent.click(screen.getByRole('button', { name: /\+ Clone/i }));
+    const variantGroup = screen.getByRole('group', { name: /Routine variants/i });
+    const variantButtons = Array.from(
+      variantGroup.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    assert.equal(variantButtons.length, 3);
+    const clonedName = readNameValue();
+    assert.ok(clonedName.trim().length > 0);
+
+    fireEvent.change(nameInput, { target: { value: '' } });
+    assert.equal(readNameValue(), '');
+    assert.equal(latestCustom?.attacking_corners?.length, 3);
+    assert.equal(latestCustom?.attacking_corners?.[2]?.name, clonedName);
+
+    fireEvent.click(variantButtons[0]);
+    assert.equal(readNameValue(), 'Near Post Blitz');
+
+    // Switching back to cloned variant shows its committed name, not the stale blank draft
+    fireEvent.click(variantButtons[2]);
+    assert.equal(readNameValue(), clonedName);
+
+    // 5. Clearing draft and clicking Reset Defaults resyncs to auto-generated default name
+    fireEvent.change(nameInput, { target: { value: '' } });
+    assert.equal(readNameValue(), '');
+    fireEvent.click(screen.getByRole('button', { name: /Reset Defaults/i }));
+    assert.equal(readNameValue(), initialName);
+  });
 });
