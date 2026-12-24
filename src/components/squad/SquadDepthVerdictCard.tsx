@@ -41,7 +41,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
   const renderSlot = (slot: DepthTierSlot | null, tierLabel: string, fallback: string) => {
     if (!slot) {
       return (
-        <div className="rounded-md border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 type-meta text-slate-400 flex items-center justify-between gap-2 sm:block">
+        <div className="min-h-[44px] rounded-md border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 type-meta text-slate-400 flex items-center justify-between gap-2 sm:block">
           <div className="type-label uppercase text-slate-500 shrink-0">{tierLabel}</div>
           <div className="sm:mt-0.5">{fallback}</div>
         </div>
@@ -56,7 +56,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
       <button
         type="button"
         onClick={() => fullPlayer && onSelectPlayer?.(fullPlayer)}
-        className="w-full text-left min-h-[40px] sm:min-h-[44px] rounded-md border border-slate-800 bg-slate-950/60 hover:border-emerald-500/40 px-2.5 py-1.5 transition cursor-pointer flex items-center justify-between gap-2 sm:block"
+        className="w-full text-left min-h-[44px] rounded-md border border-slate-800 bg-slate-950/60 hover:border-emerald-500/40 px-2.5 py-1.5 transition cursor-pointer flex items-center justify-between gap-2 sm:block"
       >
         <div className="min-w-0 flex items-center gap-2 sm:block">
           <span className="type-label uppercase text-slate-400 shrink-0 sm:block">{tierLabel}</span>

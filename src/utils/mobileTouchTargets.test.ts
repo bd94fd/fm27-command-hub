@@ -709,3 +709,41 @@ test('R709: secondary drawers, squad tables, and diagnostics enforce 44x44px mob
   );
   assert.doesNotMatch(loanWatchSection, /(?<![:\w-])min-h-\[40px\]/);
 });
+
+test('R760: save sync/proof disclosure controls and Rest-Defence corridor bar enforce 44px mobile targets and responsive wrapping', () => {
+  const liveFmSaveProofCard = readFileSync(
+    new URL('../components/LiveFmSaveProofCard.tsx', import.meta.url),
+    'utf8',
+  );
+  const fmUploadProgressCard = readFileSync(
+    new URL('../components/FmUploadProgressCard.tsx', import.meta.url),
+    'utf8',
+  );
+
+  // LiveFmSaveProofCard: both DisclosureButtons use target-min + desktop-shell:min-h-[36px] without bare min-h-[36px]
+  assert.doesNotMatch(liveFmSaveProofCard, /(?<![:\w-])min-h-\[36px\]/);
+  assert.equal(
+    (liveFmSaveProofCard.match(/target-min desktop-shell:min-h-\[36px\]/g) ?? []).length,
+    2,
+    'Expected target-min desktop-shell:min-h-[36px] on Technical details and Save Reader Info buttons',
+  );
+
+  // FmUploadProgressCard: Technical details button uses target-min + desktop-shell:min-h-[36px] without bare min-h-[36px]
+  assert.doesNotMatch(fmUploadProgressCard, /(?<![:\w-])min-h-\[36px\]/);
+  assert.match(
+    fmUploadProgressCard,
+    /target-min desktop-shell:min-h-\[36px\][\s\S]*?technicalDetailsLabel/,
+  );
+
+  // AutoSyncWorkspace: inline Re-import .fm Save uses ActionButton (44px mobile floor) with compact desktop-shell override
+  assert.match(
+    autoSyncWorkspaceSource,
+    /<ActionButton[\s\S]*?desktop-shell:min-h-\[32px\][\s\S]*?Re-import \.fm Save/,
+  );
+
+  // InteractivePitchBuilder: 5-Lane Rest-Defence bar wraps on mobile (< sm) and restores 5 columns on sm+
+  assert.match(
+    pitchBuilderSource,
+    /grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-1\.5[\s\S]*?col-span-2 sm:col-span-1/,
+  );
+});

@@ -222,7 +222,7 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
             type="button"
             aria-expanded={showTechnicalDetails}
             onClick={() => setShowTechnicalDetails((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-700/70 bg-slate-950/60 hover:bg-slate-900 type-meta font-medium text-slate-300 transition-colors cursor-pointer"
+            className="target-min desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700/70 bg-slate-950/60 hover:bg-slate-900 type-meta font-medium text-slate-300 transition-colors cursor-pointer"
           >
             {showTechnicalDetails ? (
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />

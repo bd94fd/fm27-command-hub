@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R759`)
-- **Roadmap Status:** Complete (`R01`–`R759` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R760`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R760`)
+- **Roadmap Status:** Complete (`R01`–`R760` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R761`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R760`** — Improve Mobile Experience (Wave 3, PR 1 of 2 — Tactics sub-pitch reflow, Squad Planner & Depth Verdict 44px targets, and Save Proof disclosure targets): stacked `PitchInspectStrip.tsx` mobile IP/OOP summary above wrapping equal-width `min-h-[44px]` `Details`/`Edit Role` buttons, replaced fixed 5-column mobile Rest-Defence corridor bar in `InteractivePitchBuilder.tsx` with a responsive 2-2-1 wrapping grid below `sm` (`grid-cols-2 sm:grid-cols-5`, `col-span-2 sm:col-span-1`, overflow-safe `break-words`), and switched `PitchBenchRail.tsx` to rem-scaled `minmax(10.5rem,1fr)` columns with wrapping bottom metadata; added wrapping and `min-h-[44px]` (`desktop-shell:min-h-[30px]`/`[32px]`) to Squad Planner scope and season `ToggleButton` controls in `SquadScatterAndPlannerCharts.tsx`; raised `SquadDepthVerdictCard.tsx` slot buttons and empty fallback rows to `min-h-[44px]` with new `SquadDepthVerdictCard.test.tsx`; and replaced bare `min-h-[36px]` on `Technical details` and `Save Reader Info` controls in `LiveFmSaveProofCard.tsx` and `FmUploadProgressCard.tsx` with `target-min desktop-shell:min-h-[36px]` (keeping R758's accessible 44px mobile `ActionButton` for `Re-import .fm Save` in `AutoSyncWorkspace.tsx`).
 
 - **`Roadmap: R759`** — Maintain Product Excellence (PR 3 of 3, final PR — workspace resets across save switches, Fast Sync fallbacks, and interactive leadership views): keyed `TacticalWarRoom`, `RecruitmentWorkspace`, and `LeagueReportPanel` on `key={snapshotResetNonce}` (preserving `recruitmentView` and `tacticsSubTab`), cleared consumed `recruitmentPanelRequest` / `pendingShortlistDrilldown` / `quoteTarget` / `SetPiecesAndTraining` audit drawer state on save switch, and fixed Bargain Markets blank-query empty state with `Clear filters`; replaced all 3 `LeagueReportPanel` Full Sync fallbacks with `PartialSaveNotice` (`league_report`), added `statsPending` to `LoanWatchItem` omitting zeroed Fast Sync counters in `LoanCard` and `formatLoanWatchForAnalyst` with one inline `PartialSaveNotice` (`loan_watch`), and added Fast Sync `PartialSaveNotice` (`match_log_archive`) + `FilteredEmptyState` (`Reset filters`) in `MatchLogArchive`; threaded `onSelectPlayer` into `CaptaincyAuditPanel`, `ClubGovernanceBanner` leadership alerts/successor, and `LastMatchTacticBlueprintCard` substitutes, replaced `.slice(0, 5)` / `.slice(0, 9)` caps with `DisclosureButton` expand/collapse toggles, renamed `Retired (N)` to `Departed / Retired (N)` in `SaveSnapshotDiffPanel`, and gated binary/PI/FP jargon in `LastMatchTacticBlueprintCard` behind `useDeveloperDiagnostics()`.
 
