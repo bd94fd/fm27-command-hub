@@ -56,7 +56,6 @@ import {
   solveBestXi,
   SolvedSlot,
 } from '../utils/bestXiSolver';
-import { auditStartersForRetraining, rankFormationsForSquad } from '../utils/formationRanker';
 import {
   MAX_CUSTOM_TACTIC_PRESETS,
   type CustomTacticPreset,
@@ -97,7 +96,7 @@ import {
 import { buildRoleWeightKey } from '../utils/roleAttributeFit';
 import { useRoleWeightProfiles } from '../hooks/useRoleWeightProfiles';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
-import { OverlayBoundary } from './LazyBoundary';
+import { LazyBoundary, OverlayBoundary } from './LazyBoundary';
 import {
   buildBenchRailPlayers,
   formatMobileSurname,
@@ -106,20 +105,26 @@ import {
 import {
   buildPitchTileLensBadge,
   findPositionCoverPlayers,
-  findShortlistCoverTargets,
   type PitchLensMode,
   type PitchPhaseToggle,
 } from '../utils/pitchLensHelpers';
-import { readShortlistAgentQuotes } from '../utils/shortlistAgentQuotesSchema';
 import { useCurrency } from '../context/CurrencyContext';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { PitchInspectStrip } from './PitchInspectStrip';
 import { PitchBenchRail } from './PitchBenchRail';
-import { PitchPositionCoverSheet } from './pitch/PitchPositionCoverSheet';
-import { FormationFitRetrainingDrawer } from './pitch/FormationFitRetrainingDrawer';
 import { PresetTeamInstructionsEditor } from './pitch/PresetTeamInstructionsEditor';
 import { PreMatchDiagnosticsPanel } from './pitch/PreMatchDiagnosticsPanel';
 
+const PitchPositionCoverSheet = createRetryableLazy(() =>
+  import('./pitch/PitchPositionCoverSheet').then((m) => ({
+    default: m.PitchPositionCoverSheet,
+  })),
+);
+const FormationFitRetrainingDrawer = createRetryableLazy(() =>
+  import('./pitch/FormationFitRetrainingDrawer').then((m) => ({
+    default: m.FormationFitRetrainingDrawer,
+  })),
+);
 const RoleWeightEditorDrawer = createRetryableLazy(() =>
   import('./pitch/RoleWeightEditorDrawer').then((m) => ({
     default: m.RoleWeightEditorDrawer,
@@ -725,22 +730,6 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     roleWeightStore.activeRoleWeights,
   ]);
 
-  const rankedFormations = useMemo(() => {
-    if (!showFitRetrainingDrawer) return [];
-    return rankFormationsForSquad(players, {
-      excludeInjured: true,
-      excludeSuspended: true,
-      activeSuspensions,
-      nextCompetitionName,
-      minSharpness: sharpnessFilter ? 70 : undefined,
-    });
-  }, [showFitRetrainingDrawer, players, activeSuspensions, nextCompetitionName, sharpnessFilter]);
-
-  const retrainingCandidates = useMemo(() => {
-    if (!showFitRetrainingDrawer) return [];
-    return auditStartersForRetraining(activeSlots);
-  }, [showFitRetrainingDrawer, activeSlots]);
-
   const eligibleSquadPoolCount = useMemo(
     () => Math.max(0, players.length - solved.excludedPlayers.length),
     [players.length, solved.excludedPlayers.length],
@@ -1258,20 +1247,6 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const selectedSlotCoverCandidates = useMemo(
     () => (selectedSlot ? findPositionCoverPlayers(players, selectedSlot) : []),
     [players, selectedSlot],
-  );
-
-  const selectedSlotShortlistCandidates = useMemo(
-    () =>
-      selectedSlot && showCoverSheet
-        ? findShortlistCoverTargets(
-            recruitmentTargets,
-            selectedSlot,
-            readShortlistAgentQuotes(sessionStorage),
-            3,
-            currencySymbol,
-          )
-        : [],
-    [recruitmentTargets, selectedSlot, showCoverSheet, currencySymbol, sessionStorage],
   );
 
   const handleUpdateSlot = (slotId: string, patch: Partial<PersistedCustomSlot>) => {
@@ -1900,18 +1875,35 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
       {/* Collapsible Formation Fit & Retraining Drawer (collapsed by default) */}
       {showFitRetrainingDrawer && (
-        <FormationFitRetrainingDrawer
-          id={fitRetrainingDrawerId}
-          activeShape={activeShape}
-          rankedFormations={rankedFormations}
-          retrainingCandidates={retrainingCandidates}
-          eligiblePlayerCount={eligibleSquadPoolCount}
-          sharpnessFilterActive={sharpnessFilter}
-          onApplyShape={(nextShape) => {
-            onChangeShape(nextShape);
-            setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
-          }}
-        />
+        <LazyBoundary
+          scopeLabel="Formation Fit and Retraining"
+          onClose={() => setActiveDrawer('none')}
+          fallback={
+            <div
+              id={fitRetrainingDrawerId}
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-4 text-xs text-slate-600 dark:text-slate-400"
+            >
+              Loading Formation Fit &amp; Retraining…
+            </div>
+          }
+        >
+          <FormationFitRetrainingDrawer
+            id={fitRetrainingDrawerId}
+            activeShape={activeShape}
+            players={players}
+            activeSlots={activeSlots}
+            activeSuspensions={activeSuspensions}
+            nextCompetitionName={nextCompetitionName}
+            eligiblePlayerCount={eligibleSquadPoolCount}
+            sharpnessFilterActive={sharpnessFilter}
+            onApplyShape={(nextShape) => {
+              onChangeShape(nextShape);
+              setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
+            }}
+          />
+        </LazyBoundary>
       )}
 
       {/* Collapsible Tactic Setup Drawer (collapsed by default on desktop and mobile) */}
@@ -3314,21 +3306,31 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             }}
           />
 
-          <PitchPositionCoverSheet
-            isOpen={showCoverSheet}
-            onClose={() => setShowCoverSheet(false)}
-            slot={selectedSlot}
-            candidates={selectedSlotCoverCandidates}
-            shortlistCandidates={selectedSlotShortlistCandidates}
-            readOnly={effectiveLineupMode === 'bteam'}
-            onSwapIntoSlot={(playerId) => {
-              if (!selectedSlot || effectiveLineupMode === 'bteam') return;
-              handleUpdateSlot(selectedSlot.slotId, { playerId });
-            }}
-            onSelectPlayer={onSelectPlayer}
-            onAskAnalyst={onAskAnalyst}
-            onOpenFullShortlistForSlot={onOpenFullShortlistForSlot}
-          />
+          {showCoverSheet && selectedSlot && (
+            <OverlayBoundary
+              scopeLabel="Position Depth and Cover"
+              size="compact"
+              onClose={() => setShowCoverSheet(false)}
+            >
+              <PitchPositionCoverSheet
+                isOpen={showCoverSheet}
+                onClose={() => setShowCoverSheet(false)}
+                slot={selectedSlot}
+                candidates={selectedSlotCoverCandidates}
+                recruitmentTargets={recruitmentTargets}
+                currencySymbol={currencySymbol}
+                sessionStorage={sessionStorage}
+                readOnly={effectiveLineupMode === 'bteam'}
+                onSwapIntoSlot={(playerId) => {
+                  if (!selectedSlot || effectiveLineupMode === 'bteam') return;
+                  handleUpdateSlot(selectedSlot.slotId, { playerId });
+                }}
+                onSelectPlayer={onSelectPlayer}
+                onAskAnalyst={onAskAnalyst}
+                onOpenFullShortlistForSlot={onOpenFullShortlistForSlot}
+              />
+            </OverlayBoundary>
+          )}
 
           {showRoleWeightsDrawer && selectedSlot && (
             <OverlayBoundary

@@ -733,7 +733,7 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     ]);
   });
 
-  test('R520: keeps Formation Fit & Retraining drawer collapsed by default, ranks all 7 shapes, applies selected shape, and switches to Retraining Audit', () => {
+  test('R520: keeps Formation Fit & Retraining drawer collapsed by default, ranks all 7 shapes, applies selected shape, and switches to Retraining Audit', async () => {
     const squad = makeComponentSquad();
     const retrainSquad = squad.map((player, index) =>
       index === 1
@@ -783,10 +783,14 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
     assert.equal(screen.queryByRole('region', { name: /Formation Fit and Retraining/i }), null);
 
-    // Expand drawer
+    // Expand drawer (lazy-loaded in R750)
     fireEvent.click(toggleBtn);
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
-    const drawer = screen.getByRole('region', { name: /Formation Fit and Retraining/i });
+    const drawer = await screen.findByRole(
+      'region',
+      { name: /Formation Fit and Retraining/i },
+      { timeout: 5000 },
+    );
     assert.ok(drawer);
 
     // All 7 formations are listed in Formation Ranker
@@ -819,7 +823,7 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
   });
 
-  test('R520: shows clean empty state in Retraining Audit when no starters qualify', () => {
+  test('R520: shows clean empty state in Retraining Audit when no starters qualify', async () => {
     const uniformSquad = makeComponentSquad().map((player) => ({
       ...player,
       attributes: Object.fromEntries(
@@ -836,7 +840,9 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Fit & Retraining/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Retraining Audit \(0\)/i }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Retraining Audit \(0\)/i }, { timeout: 5000 }),
+    );
     assert.ok(screen.getByText(/No retraining upside candidates flagged/i));
   });
 
@@ -882,7 +888,7 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     }
   });
 
-  test('R533: FormationFitRetrainingDrawer wraps view switcher and enforces 44px mobile touch targets on drawer buttons', () => {
+  test('R533: FormationFitRetrainingDrawer wraps view switcher and enforces 44px mobile touch targets on drawer buttons', async () => {
     render(
       <StatefulPitchBuilder
         initialPlayers={makeComponentSquad()}
@@ -892,7 +898,11 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Fit & Retraining/i }));
-    const viewGroup = screen.getByRole('group', { name: /Formation Fit and Retraining views/i });
+    const viewGroup = await screen.findByRole(
+      'group',
+      { name: /Formation Fit and Retraining views/i },
+      { timeout: 5000 },
+    );
     assert.ok(viewGroup.className.includes('flex-wrap'));
     assert.ok(viewGroup.className.includes('w-full'));
     assert.ok(viewGroup.className.includes('max-w-full'));

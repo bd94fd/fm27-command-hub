@@ -6,8 +6,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27';
+import type { ActiveSuspensionRecord } from '../types/fmSave';
 import type { SolvedSlot } from './bestXiSolver';
-import { abbreviatePitchRole, findPositionCoverPlayers } from './pitchLensHelpers';
+import {
+  abbreviatePitchRole,
+  buildPitchTileLensBadge,
+  findPositionCoverPlayers,
+} from './pitchLensHelpers';
 
 test('R682: abbreviatePitchRole maps canonical FM27 IP/OOP roles unambiguously', () => {
   assert.equal(abbreviatePitchRole('Inside Full-Back'), 'IFB');
@@ -116,4 +121,78 @@ test('R738: findPositionCoverPlayers excludes wrong-flank players without positi
     ['rb-backup'],
     'Pure D (L) without positionRatings must be excluded from RB cover list',
   );
+});
+
+test('R750: buildPitchTileLensBadge status lens surfaces active competition suspensions', () => {
+  const starter: PlayerRecord = {
+    id: 'sus-1',
+    number: 6,
+    name: 'Joren Peeters',
+    age: 25,
+    position: 'DM (C)',
+    nation: 'BEL',
+    personality: 'Resolute',
+    ipRole: 'Defensive Midfielder',
+    oopRole: 'Screening Defensive Midfielder',
+    ability: 3.5,
+    potential: 3.5,
+    wagePw: 1200,
+    expires: '2028-06-30',
+    status: 'Starter',
+    apps: '14',
+    minutes: 1200,
+    rating: 7.1,
+    goals: 1,
+    xG: 0.8,
+    xGPer90: 0.06,
+    assists: 2,
+    xA: 1.5,
+    xAPer90: 0.11,
+    drbPer90: 0.8,
+    prPassesPer90: 5.2,
+    hdrPct: 62,
+    tckPct: 79,
+    intPer90: 2.3,
+    notes: '',
+    sharpness: 92,
+    attributes: {},
+  };
+  const slot: SolvedSlot = {
+    slotId: 'DM',
+    label: 'DM',
+    positionGroup: 'Defensive Midfielder',
+    flank: 'C',
+    x: 50,
+    y: 62,
+    ipRole: 'Defensive Midfielder',
+    oopRole: 'Screening Defensive Midfielder',
+    player: starter,
+    ipFitPct: 84,
+    oopFitPct: 82,
+    combinedFitPct: 83,
+    isNaturalPosition: true,
+    warnings: [],
+  };
+  const suspensions: ActiveSuspensionRecord[] = [
+    {
+      playerUid: 6001,
+      playerName: 'Joren Peeters',
+      competitionName: 'Challenger Pro League',
+      scope: 'league',
+      matchesRemaining: 1,
+      reason: 'Yellow card accumulation',
+    },
+  ];
+
+  const badge = buildPitchTileLensBadge(
+    'status',
+    slot,
+    'combined',
+    undefined,
+    suspensions,
+    'Challenger Pro League',
+  );
+  assert.equal(badge.text, 'SUS');
+  assert.equal(badge.tone, 'rose');
+  assert.equal(badge.ariaLabel, 'Suspended for next match');
 });

@@ -528,7 +528,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:hooks[\\/]useRoleWeightProfiles\.ts|utils[\\/](?:recruitmentHelpers|clubDnaEngine)\.ts)$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:recruitmentHelpers|clubDnaEngine)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -852,6 +852,36 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'lazy-tactics-drawers',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]pitch[\\/](?:FormationFitRetrainingDrawer|PitchPositionCoverSheet|RoleWeightEditorDrawer)\.tsx|utils[\\/](?:formationRanker|pitchShortlistCover)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-tactics-drawers';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-staff-subtabs',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]staff[\\/](?:HireTargetsPanel|JobMarketPanel)\.tsx|utils[\\/](?:staffHireTargets|jobMarketAdvisor)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-staff-subtabs';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'lazy-fmf-set-piece-codec',
                 includeDependenciesRecursively: false,
                 minSize: 0,
@@ -866,15 +896,31 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'lazy-transfers-subtabs',
+                debugName: 'lazy-transfers-shortlist',
                 includeDependenciesRecursively: false,
+                minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistFilterDrawer|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal|FindSimilarReplacementsDrawer|ReplacementCompareOverlay)\.tsx|ScoutTargetDetailModal\.tsx)|utils[\\/](?:shortlistFilterEngine|shortlistFilterPresets)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]recruitment[\\/](?:ShortlistView|ShortlistFilterDrawer|ShortlistSwitcherStrip)\.tsx|utils[\\/](?:shortlistFilterEngine|shortlistFilterPresets)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'lazy-transfers-subtabs';
+                    return 'lazy-transfers-shortlist';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-transfers-overlays',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:FindSimilarReplacementsDrawer|ReplacementCompareOverlay|SquadAdviceView|AgentQuoteEditorModal)\.tsx|ScoutTargetDetailModal\.tsx))$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-transfers-overlays';
                   }
                   return null;
                 },
@@ -942,7 +988,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:LeagueReportPanel|LeagueTrajectoryChart|RivalSquadDrawer)\.tsx|utils[\\/]divisionComparison\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:LeagueReportPanel|LeagueTrajectoryChart)\.tsx|utils[\\/]divisionComparison\.ts)$/.test(
                       moduleId,
                     )
                   ) {

@@ -22,7 +22,7 @@ import type { BackgroundSyncStatus } from '../components/shell/backgroundSync';
 import { SquadCompareView } from '../components/squad/SquadCompareView';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import { buildVisiblePrefixAriaLabel } from './accessibleName';
-import { findShortlistCoverTargets } from './pitchLensHelpers';
+import { findShortlistCoverTargets } from './pitchShortlistCover';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { SolvedSlot } from './bestXiSolver';
