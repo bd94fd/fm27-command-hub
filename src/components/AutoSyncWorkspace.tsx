@@ -3019,6 +3019,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   wageSpendLabel={wageSpend}
                   saveDate={currentSaveDate}
                   snapshotResetNonce={snapshotResetNonce}
+                  snapshotHistoryRevision={snapshotHistoryRevision}
                   isFastSync={Boolean(hydratedFmSave?.fastSync)}
                   onRequestFullSync={onRequestFullSync}
                 />

@@ -471,6 +471,7 @@ export function attachBidRealismToShortlistAudit(
   options: {
     audit: SquadTransferAuditSummary;
     transferBudgetRemaining?: number | null;
+    pendingBidsTransferBudgetRemaining?: number | null;
     managedClubReputation?: number | null;
     managedClubCountry?: string | null;
     gameDateIso?: string | null;
@@ -481,6 +482,7 @@ export function attachBidRealismToShortlistAudit(
   const {
     audit,
     transferBudgetRemaining = null,
+    pendingBidsTransferBudgetRemaining = null,
     managedClubReputation = null,
     managedClubCountry = null,
     gameDateIso = null,
@@ -494,8 +496,13 @@ export function attachBidRealismToShortlistAudit(
       : audit.clubProfile.isInDebt
         ? 0
         : Math.max(0, Math.round((audit.clubProfile.balanceNum ?? 0) * 0.25));
+  const pendingCashAfterBids =
+    typeof pendingBidsTransferBudgetRemaining === 'number' &&
+    Number.isFinite(pendingBidsTransferBudgetRemaining)
+      ? Math.max(0, pendingBidsTransferBudgetRemaining)
+      : null;
 
-  const contextKey = `${currencySymbol}|${availableTransferCash}|${audit.clubProfile.isInDebt ? 1 : 0}|${managedClubReputation ?? ''}|${managedClubCountry ?? ''}|${gameDateIso ?? ''}`;
+  const contextKey = `${currencySymbol}|${availableTransferCash}|${pendingCashAfterBids ?? ''}|${audit.clubProfile.isInDebt ? 1 : 0}|${managedClubReputation ?? ''}|${managedClubCountry ?? ''}|${gameDateIso ?? ''}`;
   const cachedSummary = getCachedBidRealismEntry(BID_REALISM_SUMMARY_CACHE, summary, contextKey);
   if (cachedSummary) {
     return cachedSummary;
@@ -509,9 +516,13 @@ export function attachBidRealismToShortlistAudit(
       return cachedItem;
     }
 
+    const effectiveTransferCash =
+      pendingCashAfterBids !== null
+        ? Math.min(availableTransferCash, pendingCashAfterBids)
+        : availableTransferCash;
     const bidEstimate = estimateTargetBid(item.target, {
       currencySymbol,
-      availableTransferCash,
+      availableTransferCash: effectiveTransferCash,
       isInDebt: audit.clubProfile.isInDebt,
       managedClubCountry,
       gameDateIso,
@@ -540,6 +551,14 @@ export function attachBidRealismToShortlistAudit(
       ) {
         const leverageBits = [bidEstimate.instalmentTip, bidEstimate.sellOnTip].filter(Boolean);
         dealStructureAdvice = `Est. opening bid ${bidEstimate.openingBidLabel}, walk-away cap ${bidEstimate.walkAwayLabel}.${leverageBits.length > 0 ? ` ${leverageBits[0]}` : ''}`;
+      }
+      if (
+        item.budget.dealRoute === 'cash_fee' &&
+        pendingCashAfterBids !== null &&
+        typeof bidEstimate.openingBid === 'number' &&
+        bidEstimate.openingBid > pendingCashAfterBids
+      ) {
+        dealStructureAdvice = `${dealStructureAdvice} Warning: open pending bids leave ${formatClubMoney(pendingCashAfterBids, currencySymbol)} remaining if they complete.`;
       }
     }
 

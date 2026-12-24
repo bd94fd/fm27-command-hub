@@ -97,6 +97,9 @@ import {
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { useCompareTray } from '../context/CompareTrayContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { usePriorSnapshots } from '../hooks/usePriorSnapshots';
+import { buildPostDealBudgetLedger } from '../utils/postDealBudgetLedger';
+import type { MonthlyFinance } from '../types/fmSave';
 import { MISSING_VALUE } from '../utils/formatting';
 import type { AuditView, ShortlistDrilldownState } from './recruitment/recruitmentTypes';
 import { AUDIT_VIEWS, coerceAuditView } from './recruitment/recruitmentTypes';
@@ -160,6 +163,7 @@ interface RecruitmentWorkspaceProps {
   transferWindows?: TransferWindowInfo | null;
   activeTransferOffers?: ActiveTransferOffer[];
   agreedDeals?: AgreedIncomingDeal[];
+  monthlyFinances?: MonthlyFinance[] | null;
   competitionRules?: CompetitionRegistrationRules | null;
   divisionBenchmarks?: DivisionBenchmarks | null;
   governance?: ClubGovernanceState | null;
@@ -224,6 +228,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   transferWindows = null,
   activeTransferOffers = [],
   agreedDeals = [],
+  monthlyFinances = null,
   competitionRules = null,
   divisionBenchmarks = null,
   governance = null,
@@ -431,12 +436,60 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   const resolvedMonthlyBurnRate =
     finances?.monthlyBurnRate ?? financialRunway?.monthlyBurnRate ?? null;
 
+  const priorSnapshots = usePriorSnapshots({
+    clubName,
+    enabled: players.length > 0,
+    snapshotResetNonce,
+    snapshotHistoryRevision,
+  });
+
+  const postDealBudgetLedger = useMemo(
+    () =>
+      buildPostDealBudgetLedger({
+        transferBudgetRemaining: financesTransferBudgetRemaining ?? null,
+        wagePayrollWeekly: financesWagePayrollWeekly ?? null,
+        wageBudgetWeekly: financesWageBudgetWeekly ?? null,
+        monthlyFinances,
+        players,
+        agreedDeals,
+        activeTransferOffers,
+        shortlistTargets: scoutedTargets,
+        priorSnapshots,
+        clubName,
+        saveDate,
+        currencySymbol,
+      }),
+    [
+      financesTransferBudgetRemaining,
+      financesWagePayrollWeekly,
+      financesWageBudgetWeekly,
+      monthlyFinances,
+      players,
+      agreedDeals,
+      activeTransferOffers,
+      scoutedTargets,
+      priorSnapshots,
+      clubName,
+      saveDate,
+      currencySymbol,
+    ],
+  );
+
+  const reconciledTransferBudgetRemaining =
+    postDealBudgetLedger.afterSettledAndAgreed.transferBudget ??
+    financesTransferBudgetRemaining ??
+    null;
+  const pendingBidsTransferBudgetRemaining =
+    postDealBudgetLedger.pendingIncomingFeesOut > 0
+      ? postDealBudgetLedger.ifPendingBidsComplete.transferBudget
+      : null;
+
   const normalizedFinances = useMemo<ClubFinancialInput>(
     () => ({
       balanceNum: financesBalanceNum,
       wagePayrollWeekly: financesWagePayrollWeekly,
       wageBudgetWeekly: financesWageBudgetWeekly,
-      transferBudgetRemaining: financesTransferBudgetRemaining,
+      transferBudgetRemaining: reconciledTransferBudgetRemaining,
       balanceLabel: balance,
       wageSpendLabel: wageSpend,
       monthlyBurnRate: resolvedMonthlyBurnRate,
@@ -445,7 +498,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       financesBalanceNum,
       financesWagePayrollWeekly,
       financesWageBudgetWeekly,
-      financesTransferBudgetRemaining,
+      reconciledTransferBudgetRemaining,
       balance,
       wageSpend,
       resolvedMonthlyBurnRate,
@@ -849,13 +902,15 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         lastMatchTactic,
         clubDnaWeights,
         customRoleWeights: activeRoleWeights,
-        transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+        transferBudgetRemaining: reconciledTransferBudgetRemaining,
+        pendingBidsTransferBudgetRemaining,
         managedClubCountry: clubCountry,
         gameDateIso,
       }),
       {
         audit,
-        transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+        transferBudgetRemaining: reconciledTransferBudgetRemaining,
+        pendingBidsTransferBudgetRemaining,
         managedClubReputation: clubReputation,
         managedClubCountry: clubCountry,
         gameDateIso,
@@ -941,6 +996,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     transferWindows,
     activeTransferOffers,
     agreedDeals,
+    postDealBudgetLedger,
     financialRunway,
     audit,
     registrationCheck,

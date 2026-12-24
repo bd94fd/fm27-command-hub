@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R763`)
-- **Roadmap Status:** Complete (`R01`–`R763` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R764`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R764`)
+- **Roadmap Status:** Complete (`R01`–`R764` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R765`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R764`** — Unified Post-Deal Budget Ledger with prior-snapshot diffing: added pure `buildPostDealBudgetLedger` / `selectPriorCutoffSnapshot` / `parseActiveTransferOfferCommitment` (`src/utils/postDealBudgetLedger.ts`) and lazy `usePriorSnapshots` (`src/hooks/usePriorSnapshots.ts`), persisted `transferBudgetRemaining` on `SaveHistoryPoint`, passed summed `AgreedIncomingDeal.transferFee` as `transferFeeOut` in `projectedWageRoom.ts`, rendered the three-stage progression strip and expandable itemized commitments table in `HubFinancesPanel.tsx`, and threaded reconciled Stage 2/Stage 3 transfer budget and pending-bid exposure across `RecruitmentHeader.tsx`, `shortlistAdviceEngine.ts`, `shortlistBidRealism.ts`, `tacticalAnalystContext.ts`, and `useAnalystDispatch.ts` with full unit, component, and cross-surface parity coverage.
 
 - **`Roadmap: R763`** — Ensure Web Accessibility (PR 2 of 2, final PR — WCAG 2.2 keyboard file trigger, toggle state/grouping, Best XI screen-reader lineup, and disclosure panels): replaced the non-focusable `<label htmlFor="fm27-trainer-import">` in `SquadTrainingView.tsx` with a ref-backed native `<button type="button">` delegating to `#fm27-trainer-import` (`tabIndex={-1}`, `aria-hidden="true"`, `focus-visible` ring, `aria-hidden` icon) and migrated mobile 7-day selector buttons to `ToggleButton`; wrapped all three categorical filter strips in `SquadFilterDrawer.tsx` in `role="group"` with descriptive `aria-label`s and migrated all 14 filter buttons to `ToggleButton`, bringing `LEGACY_STATELESS_TOGGLE_CAPS` in `DisclosureToggleButtons.test.ts` to zero entries; added a `useId()`-linked `aria-describedby` visually hidden `<ol>` lineup list to `BestXiPitchCard.tsx` (gating arrival status on `displayLegend` and omitting null ratings); and migrated the `New` profile and `Import JSON` triggers in `RoleWeightEditorDrawer.tsx` to `DisclosureButton` with `useId()`-backed `controlsId` attributes.
 

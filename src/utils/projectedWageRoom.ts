@@ -15,7 +15,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { AgreedIncomingDeal } from '../types/fmSave';
-import { formatWeeklyAmount } from './clubFinances';
+import { formatClubMoney, formatWeeklyAmount } from './clubFinances';
 import {
   EXPIRING_CONTRACT_WINDOW_MONTHS,
   resolvePlayerContractMonthsLeft,
@@ -74,6 +74,9 @@ export interface ProjectedWageRoomSummary {
   agreedIncomingCount: number;
   agreedIncomingWeekly: number;
   agreedIncomingLabel: string;
+  agreedIncomingTransferFees: number;
+  agreedIncomingTransferFeesLabel: string;
+  projectedBalanceAfterAgreedFees: number | null;
   agreedIncomingDeals: AgreedIncomingDeal[];
   projectedWageRoomWeekly: number | null;
   projectedWageRoomLabel: string;
@@ -148,6 +151,18 @@ export function buildProjectedWageRoomSummary(
     agreedIncomingWeekly > 0
       ? `-${formatWeeklyAmount(agreedIncomingWeekly, currencySymbol)}`
       : formatWeeklyAmount(0, currencySymbol);
+  const agreedIncomingTransferFees = agreedIncomingDeals.reduce(
+    (sum, d) =>
+      sum +
+      (typeof d.transferFee === 'number' && Number.isFinite(d.transferFee) && d.transferFee > 0
+        ? Math.round(d.transferFee)
+        : 0),
+    0,
+  );
+  const agreedIncomingTransferFeesLabel =
+    agreedIncomingTransferFees > 0
+      ? `-${formatClubMoney(agreedIncomingTransferFees, currencySymbol)}`
+      : formatClubMoney(0, currencySymbol);
 
   const hasBudgetAndPayroll =
     typeof input.wageBudgetWeekly === 'number' &&
@@ -172,7 +187,7 @@ export function buildProjectedWageRoomSummary(
       // Negative wage delta = wage saving -> moves monthly net UP and headroom UP.
       // Positive wage delta = incoming commitment -> moves monthly net DOWN and headroom DOWN.
       wageDeltaWeekly: netWageDeltaWeekly,
-      transferFeeOut: 0,
+      transferFeeOut: agreedIncomingTransferFees,
       transferFeeIn: 0,
       sponsorshipDeltaAnnual: 0,
     },
@@ -213,6 +228,9 @@ export function buildProjectedWageRoomSummary(
     agreedIncomingCount,
     agreedIncomingWeekly: Math.round(agreedIncomingWeekly),
     agreedIncomingLabel,
+    agreedIncomingTransferFees: Math.round(agreedIncomingTransferFees),
+    agreedIncomingTransferFeesLabel,
+    projectedBalanceAfterAgreedFees: scenario.available ? scenario.balanceAfter : null,
     agreedIncomingDeals,
     projectedWageRoomWeekly,
     projectedWageRoomLabel: formatHeadroomRoomLabel(projectedWageRoomWeekly, currencySymbol),

@@ -17,6 +17,10 @@ import {
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
 import { formatActiveTransferOffersSummary } from '../../utils/activeTransferOffersSummary';
+import {
+  buildPostDealBudgetLedger,
+  type PostDealBudgetLedger,
+} from '../../utils/postDealBudgetLedger';
 import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
 import type {
   ActiveTransferOffer,
@@ -45,6 +49,7 @@ interface RecruitmentHeaderProps {
   transferWindows: TransferWindowInfo | null;
   activeTransferOffers?: ActiveTransferOffer[];
   agreedDeals?: AgreedIncomingDeal[];
+  postDealBudgetLedger?: PostDealBudgetLedger | null;
   financialRunway: FinancialRunway | null;
   audit: SquadAudit;
   registrationCheck: RegistrationCheck | null;
@@ -83,6 +88,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   transferWindows,
   activeTransferOffers = [],
   agreedDeals = [],
+  postDealBudgetLedger: postDealBudgetLedgerProp = null,
   financialRunway,
   audit,
   registrationCheck,
@@ -111,6 +117,20 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
     activeTransferOffers,
     currencySymbol,
   );
+  const postDealBudgetLedger =
+    postDealBudgetLedgerProp ??
+    buildPostDealBudgetLedger({
+      transferBudgetRemaining: clubProfile.transferBudgetRemaining ?? null,
+      wagePayrollWeekly: clubProfile.wagePayrollWeekly,
+      wageBudgetWeekly: clubProfile.wageBudgetWeekly,
+      players,
+      agreedDeals,
+      activeTransferOffers,
+      shortlistTargets: scoutedTargets,
+      clubName,
+      saveDate,
+      currencySymbol,
+    });
   const projectedWageRoom = buildProjectedWageRoomSummary({
     players,
     agreedDeals,
@@ -162,16 +182,34 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
     return headroomRounded > 0 ? `${compactDelta} under cap` : `${compactDelta} over cap`;
   })();
 
+  const transferBudgetSublabel = (() => {
+    if (
+      !postDealBudgetLedger.available ||
+      postDealBudgetLedger.afterSettledAndAgreed.transferBudget === null
+    ) {
+      return null;
+    }
+    const committedPart = `Transfer Budget: ${postDealBudgetLedger.afterSettledAndAgreed.transferBudgetLabel}`;
+    if (postDealBudgetLedger.pendingIncomingFeesOut > 0) {
+      return `${committedPart} (${postDealBudgetLedger.ifPendingBidsComplete.transferBudgetLabel} if open bids complete)`;
+    }
+    return committedPart;
+  })();
+
   const kpiItems: InlineMetricItem[] = [
     {
       id: 'balance-wage',
       label: 'Bank Balance & Wage Cap',
       value: clubProfile.balanceLabel,
       valueClassName: clubProfile.isInDebt ? 'text-rose-400' : 'text-emerald-400',
-      sublabel:
+      sublabel: [
         projectedWageRoom.available && projectedWageRoom.expiringReliefWeekly > 0
           ? `${compactWageComplianceLabel} · Post-≤${projectedWageRoom.maxMonths}m: ${compactProjectedWageRoomLabel}`
           : compactWageComplianceLabel,
+        transferBudgetSublabel,
+      ]
+        .filter(Boolean)
+        .join(' · '),
       sublabelClassName: 'font-mono tabular-nums text-slate-300',
     },
     {
@@ -285,9 +323,17 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           {activeOffersSummary && (
             <span
               title={activeOffersSummary}
-              className="rounded-md border px-2 py-0.5 type-meta font-mono font-semibold bg-amber-500/15 text-amber-300 border-amber-500/40"
+              className={`rounded-md border px-2 py-0.5 type-meta font-mono font-semibold tabular-nums ${
+                postDealBudgetLedger.pendingBidsExhaustBudget
+                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                  : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+              }`}
             >
               Active Bids ({activeTransferOffers.length})
+              {postDealBudgetLedger.pendingIncomingFeesOut > 0 &&
+              postDealBudgetLedger.ifPendingBidsComplete.transferBudget !== null
+                ? ` · ${postDealBudgetLedger.ifPendingBidsComplete.transferBudgetLabel} left`
+                : ''}
             </span>
           )}
           {financialRunway && (

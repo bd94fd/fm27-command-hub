@@ -1,4 +1,13 @@
-import { FinancialRunway, MonthlyFinance, SponsorshipDeal } from '../types/fmSave';
+import type { PlayerRecord } from '../types/fm27';
+import {
+  ActiveTransferOffer,
+  AgreedIncomingDeal,
+  FinancialRunway,
+  MonthlyFinance,
+  RecruitmentTarget,
+  SponsorshipDeal,
+} from '../types/fmSave';
+import type { SaveHistoryPoint } from '../services/saveCache';
 import { formatDisplayDate } from './dateFormat';
 import { MISSING_VALUE } from './displayValue';
 import {
@@ -14,6 +23,7 @@ import {
   type LoanSemanticsPlayer,
 } from './loanSemantics';
 import { formatClubMoney, formatSignedClubMoney, formatWeeklyAmount } from './moneyFormat';
+import { buildPostDealBudgetLedger, type PostDealBudgetLedger } from './postDealBudgetLedger';
 import { computeWeeklyStaffPayroll, formatWeeklyStaffPayroll } from './staffRatings';
 
 export { formatClubMoney, formatSignedClubMoney, formatWeeklyAmount };
@@ -347,6 +357,17 @@ export interface ClubFinancesPanelInput extends CanonicalClubFinancesInput {
   sponsorships?: SponsorshipDeal[] | null;
   scoutingBudget?: number | null;
   scoutingBudgetRemaining?: number | null;
+  players?: ReadonlyArray<
+    Pick<PlayerRecord, 'id' | 'uid' | 'name' | 'wagePw' | 'onTrial' | 'onLoan' | 'loanDetails'>
+  > | null;
+  agreedDeals?: ReadonlyArray<AgreedIncomingDeal> | null;
+  activeTransferOffers?: ReadonlyArray<ActiveTransferOffer> | null;
+  shortlistTargets?: ReadonlyArray<
+    Pick<RecruitmentTarget, 'uid' | 'name' | 'currentWagePw' | 'demandedWageEur'>
+  > | null;
+  priorSnapshots?: ReadonlyArray<SaveHistoryPoint> | null;
+  clubName?: string | null;
+  saveDate?: string | null;
 }
 
 export interface SponsorshipPanelRow {
@@ -443,6 +464,7 @@ export interface ClubFinancesPanelData {
     combinedKnownWeeklyPayrollLabel: string;
   };
   sponsorships: SponsorshipPanelRow[];
+  postDealBudgetLedger?: PostDealBudgetLedger;
 }
 
 const SHORT_MONTH_NAMES = [
@@ -791,6 +813,9 @@ export interface FinancesPanelSaveSources {
     wageComplianceLabel?: string | null;
     financialRunway?: FinancialRunway | null;
     updatedStaff?: ReadonlyArray<{ wagePw?: number | null }> | null;
+    agreedDeals?: ReadonlyArray<AgreedIncomingDeal> | null;
+    activeTransferOffers?: ReadonlyArray<ActiveTransferOffer> | null;
+    saveDateLabel?: string | null;
     decodedPayload?: {
       finances?: {
         balance?: number | null;
@@ -799,19 +824,35 @@ export interface FinancesPanelSaveSources {
         transferBudgetRemaining?: number | null;
       } | null;
       meta?: {
+        clubName?: string | null;
         balance?: number | null;
         scoutingBudget?: number | null;
         scoutingBudgetRemaining?: number | null;
       } | null;
       monthlyFinances?: MonthlyFinance[] | null;
       sponsorships?: ReadonlyArray<SponsorshipDeal> | null;
+      agreedDeals?: ReadonlyArray<AgreedIncomingDeal> | null;
+      activeTransferOffers?: ReadonlyArray<ActiveTransferOffer> | null;
+      shortlistTargets?: ReadonlyArray<
+        Pick<RecruitmentTarget, 'uid' | 'name' | 'currentWagePw' | 'demandedWageEur'>
+      > | null;
     } | null;
   } | null;
-  players: ReadonlyArray<Omit<LoanSemanticsPlayer, 'wagePw'> & { wagePw?: number | null }>;
+  players: ReadonlyArray<
+    Omit<LoanSemanticsPlayer, 'wagePw'> & {
+      id?: string;
+      uid?: number;
+      name?: string;
+      wagePw?: number | null;
+    }
+  >;
   staff?: ReadonlyArray<{ wagePw?: number | null }> | null;
   balanceLabel?: string | null;
   wageSpendLabel?: string | null;
   currencySymbol?: CurrencySymbol | null;
+  priorSnapshots?: ReadonlyArray<SaveHistoryPoint> | null;
+  saveDate?: string | null;
+  clubName?: string | null;
 }
 
 /** Formats decoded club scouting budget & remaining headroom cleanly; returns `--` when absent. */
@@ -867,6 +908,26 @@ export function buildFinancesPanelFromSave(
     scoutingBudget: decoded?.meta?.scoutingBudget ?? null,
     scoutingBudgetRemaining: decoded?.meta?.scoutingBudgetRemaining ?? null,
     currencySymbol: sources.currencySymbol ?? undefined,
+    players: sources.players
+      .filter(
+        (p): p is typeof p & { name: string } => typeof p.name === 'string' && p.name.length > 0,
+      )
+      .map((p, idx) => ({
+        id: p.id ?? String(p.uid ?? idx),
+        uid: p.uid,
+        name: p.name,
+        wagePw: p.wagePw ?? 0,
+        onTrial: p.onTrial,
+        onLoan: p.onLoan,
+        loanDetails: p.loanDetails,
+      })),
+    agreedDeals: sources.hydratedSave?.agreedDeals ?? decoded?.agreedDeals ?? null,
+    activeTransferOffers:
+      decoded?.activeTransferOffers ?? sources.hydratedSave?.activeTransferOffers ?? null,
+    shortlistTargets: decoded?.shortlistTargets ?? null,
+    priorSnapshots: sources.priorSnapshots ?? null,
+    clubName: sources.clubName ?? decoded?.meta?.clubName ?? null,
+    saveDate: sources.saveDate ?? sources.hydratedSave?.saveDateLabel ?? null,
   });
 }
 
@@ -937,6 +998,20 @@ export function buildClubFinancesPanel(input: ClubFinancesPanelInput): ClubFinan
     scoutingBudgetRemaining,
     currencySymbol,
   );
+  const postDealBudgetLedger = buildPostDealBudgetLedger({
+    transferBudgetRemaining: canonical.transferBudgetRemaining,
+    wagePayrollWeekly: canonical.wagePayrollWeekly,
+    wageBudgetWeekly: canonical.wageBudgetWeekly,
+    monthlyFinances: input.monthlyFinances ?? null,
+    players: input.players ?? null,
+    agreedDeals: input.agreedDeals ?? null,
+    activeTransferOffers: input.activeTransferOffers ?? null,
+    shortlistTargets: input.shortlistTargets ?? null,
+    priorSnapshots: input.priorSnapshots ?? null,
+    clubName: input.clubName ?? null,
+    saveDate: input.saveDate ?? null,
+    currencySymbol: sym,
+  });
 
   return {
     currencySymbol,
@@ -976,5 +1051,6 @@ export function buildClubFinancesPanel(input: ClubFinancesPanelInput): ClubFinan
       combinedKnownWeeklyPayrollLabel,
     },
     sponsorships,
+    postDealBudgetLedger,
   };
 }

@@ -14,6 +14,7 @@ import {
 } from '../../test/domTestHarness';
 import { makeComponentSquad } from '../../test/componentFixtures';
 import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../../utils/clubFinances';
+import { buildPostDealBudgetLedger } from '../../utils/postDealBudgetLedger';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import { HubFinancesPanel } from './HubFinancesPanel';
 
@@ -373,5 +374,88 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
     assert.ok(buttons.length >= 1);
     fireEvent.click(buttons[0]);
     assert.equal(importCalls, 1);
+  });
+
+  test('R764: renders Post-Deal Budget Ledger three-stage strip, expandable commitments table, and no-prior-snapshot note', () => {
+    const base = makeBaseFinancesData();
+    const squad = makeComponentSquad();
+    const ledger = buildPostDealBudgetLedger({
+      transferBudgetRemaining: 14_500_000,
+      wagePayrollWeekly: 100_000,
+      wageBudgetWeekly: 142_000,
+      players: squad,
+      saveDate: '15/08/2027',
+      agreedDeals: [
+        {
+          playerUid: 901,
+          playerName: 'Agreed Winger',
+          position: 'AML',
+          age: 22,
+          fromClub: 'PSV',
+          dealType: 'transfer',
+          transferDate: '2028-01-01',
+          weeklyWage: 20_000,
+          transferFee: 3_300_000,
+        },
+      ],
+      activeTransferOffers: [
+        {
+          id: 1,
+          direction: 'incoming',
+          playerUid: 902,
+          playerName: 'Pending Striker',
+          otherClubName: 'FC Porto',
+          fee: 4_500_000,
+          installmentsTotal: 1_500_000,
+          appearanceFeesTotal: 600_000,
+          status: 'Pending',
+        },
+      ],
+      priorSnapshots: [],
+      currencySymbol: '£',
+    });
+    const populatedData: ClubFinancesPanelData = {
+      ...base,
+      cash: {
+        ...base.cash,
+        balanceAmount: 22_000_000,
+      },
+      payroll: {
+        ...base.payroll,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 142_000,
+        wageHeadroomWeekly: 42_000,
+      },
+      postDealBudgetLedger: ledger,
+    };
+
+    render(
+      <HubFinancesPanel
+        data={populatedData}
+        players={squad}
+        saveDate="15/08/2027"
+        priorSnapshots={[]}
+      />,
+    );
+
+    const ledgerSection = screen.getByTestId('post-deal-budget-ledger');
+    assert.ok(ledgerSection);
+    assert.ok(screen.getAllByText(/Post-Deal Transfer & Wage Budget/i).length >= 1);
+    assert.ok(screen.getAllByText(/Monthly Record/i).length >= 1);
+    assert.ok(screen.getAllByText(/After Settled & Agreed/i).length >= 1);
+    assert.ok(screen.getAllByText(/If Pending Bids Complete/i).length >= 1);
+    assert.ok(screen.getAllByText(/No prior snapshot/i).length >= 1);
+
+    // Toggle expandable commitments table (starts expanded on initial render when <=5 items or toggleable)
+    const toggleButton = screen.getByRole('button', { name: /(Show|Hide) commitments/i });
+    const initiallyExpanded = toggleButton.getAttribute('aria-expanded') === 'true';
+    if (!initiallyExpanded) {
+      fireEvent.click(toggleButton);
+      assert.equal(toggleButton.getAttribute('aria-expanded'), 'true');
+    }
+    assert.ok(screen.getByText('Agreed Winger'));
+    assert.ok(screen.getByText('Pending Striker'));
+    fireEvent.click(toggleButton);
+    assert.equal(toggleButton.getAttribute('aria-expanded'), 'false');
   });
 });

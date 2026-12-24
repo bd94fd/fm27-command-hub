@@ -23,6 +23,7 @@ export interface SaveHistoryPointDraft {
   monthlyBurnRate: number | null;
   wagePayrollWeekly: number | null;
   wageBudgetWeekly: number | null;
+  transferBudgetRemaining: number | null;
   leaguePosition: number | null;
   played: number | null;
   won: number | null;
@@ -148,6 +149,7 @@ export function buildSaveHistoryPointDraft(
     monthlyBurnRate: hydrated.financialRunway?.monthlyBurnRate ?? null,
     wagePayrollWeekly: decoded.finances?.wagePayrollWeekly ?? null,
     wageBudgetWeekly: decoded.finances?.wageBudgetWeekly ?? null,
+    transferBudgetRemaining: decoded.finances?.transferBudgetRemaining ?? null,
     leaguePosition: standing?.position ?? parseLeaguePosition(hydrated.leagueStandingLabel),
     played: standing?.played ?? null,
     won: standing?.won ?? null,
