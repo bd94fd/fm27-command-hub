@@ -50,7 +50,7 @@ export const PitchBenchRail: React.NamedExoticComponent<PitchBenchRailProps> = R
         </div>
 
         {/* 2-row horizontal swipeable bench rail on mobile; compact multi-column grid on desktop */}
-        <div className="grid grid-rows-2 grid-flow-col auto-cols-[minmax(144px,1fr)] sm:grid-rows-none sm:grid-flow-row sm:grid-cols-3 gap-1.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory pb-1 sm:pb-0 -mx-0.5 px-0.5">
+        <div className="grid grid-rows-2 grid-flow-col auto-cols-[minmax(min(9.5rem,100%),1fr)] sm:grid-rows-none sm:grid-flow-row sm:grid-cols-3 gap-1.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory pb-1 sm:pb-0 -mx-0.5 px-0.5">
           {benchEntries.map((entry) => {
             const p = entry.player;
             const fit = selectedSlot
@@ -84,7 +84,7 @@ export const PitchBenchRail: React.NamedExoticComponent<PitchBenchRailProps> = R
                       ? `Select to put ${p.name} (${p.position}) into ${selectedSlot.label} (${fitPct}% fit)`
                       : `${p.name} (${p.position})`
                 }
-                className={`snap-start min-h-[54px] rounded-lg border px-2.5 py-1.5 text-left transition flex flex-col justify-between gap-1 ${
+                className={`snap-start min-h-[54px] min-w-0 rounded-lg border px-2.5 py-1.5 text-left transition flex flex-col justify-between gap-1 ${
                   readOnly
                     ? 'border-slate-800 bg-slate-900/70 opacity-75 cursor-default'
                     : isNaturalFit
@@ -92,8 +92,8 @@ export const PitchBenchRail: React.NamedExoticComponent<PitchBenchRailProps> = R
                       : 'border-slate-800 bg-slate-900/70 hover:border-slate-600 active:scale-[0.98] cursor-pointer'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-xs font-bold text-slate-100 truncate">
+                <div className="flex items-center justify-between gap-1.5 min-w-0">
+                  <span className="min-w-0 text-xs font-bold text-slate-100 truncate">
                     {formatMobileSurname(p.name)}
                   </span>
                   {selectedSlot && (
@@ -106,19 +106,19 @@ export const PitchBenchRail: React.NamedExoticComponent<PitchBenchRailProps> = R
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-1 text-2xs font-mono">
-                  <div className="flex items-center gap-1 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-2xs font-mono min-w-0">
+                  <div className="flex flex-wrap items-center gap-1 min-w-0">
                     <span
                       title={p.position}
-                      className="rounded-md bg-slate-800 px-1 py-0.5 text-slate-300 truncate max-w-[60px] sm:max-w-none"
+                      className="rounded-md bg-slate-800 px-1 py-0.5 text-slate-300 truncate max-w-20 sm:max-w-none"
                     >
                       {p.position}
                     </span>
-                    <span className="text-amber-400 font-semibold tabular-nums">
+                    <span className="text-amber-400 font-semibold tabular-nums shrink-0 whitespace-nowrap">
                       {(p.ability || 0).toFixed(1)}★
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0 whitespace-nowrap">
                     {entry.cupBanOnly && (
                       <span className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 type-pitch-chip text-amber-300">
                         CUP

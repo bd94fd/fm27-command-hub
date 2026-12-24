@@ -1540,29 +1540,26 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
             </div>
 
             {canFilterXi && (
-              <div className="inline-flex rounded-lg border surface-recessed p-0.5 self-start shrink-0">
-                <ToggleButton
-                  pressed={effectiveScope === 'xi'}
-                  onClick={() => setPlannerScope('xi')}
-                  className={`px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
-                    effectiveScope === 'xi'
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Active XI ({xiFilteredSlots.length})
-                </ToggleButton>
-                <ToggleButton
-                  pressed={effectiveScope === 'all'}
-                  onClick={() => setPlannerScope('all')}
-                  className={`px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
-                    effectiveScope === 'all'
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  All Positions ({seasonSlots.length})
-                </ToggleButton>
+              <div className="flex flex-wrap max-w-full gap-1 sm:inline-flex sm:shrink-0 rounded-lg border surface-recessed p-0.5 self-start">
+                {(
+                  [
+                    ['xi', `Active XI (${xiFilteredSlots.length})`],
+                    ['all', `All Positions (${seasonSlots.length})`],
+                  ] as const
+                ).map(([scopeKey, label]) => (
+                  <ToggleButton
+                    key={scopeKey}
+                    pressed={effectiveScope === scopeKey}
+                    onClick={() => setPlannerScope(scopeKey)}
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center justify-center max-w-full px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
+                      effectiveScope === scopeKey
+                        ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {label}
+                  </ToggleButton>
+                ))}
               </div>
             )}
           </div>
@@ -1578,7 +1575,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                     key={offset}
                     pressed={isSelected}
                     onClick={() => setSelectedSeason(offset)}
-                    className={`rounded-md border px-3 py-1 type-meta font-medium transition-colors ${
+                    className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center max-w-full rounded-md border px-3 py-1 type-meta font-medium transition-colors ${
                       isSelected
                         ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
                         : 'surface-recessed text-slate-400 hover:border-slate-700 hover:text-slate-200'

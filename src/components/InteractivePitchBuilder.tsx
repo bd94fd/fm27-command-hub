@@ -3672,9 +3672,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
           {/* 5-Lane Rest-Defence Corridor Status Bar (tappable on mobile) */}
           <div className="space-y-2">
-            <div className="grid grid-cols-5 gap-1.5">
-              {restDefenseMatrix.lanes.map((lane) => {
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-1.5">
+              {restDefenseMatrix.lanes.map((lane, laneIndex) => {
                 const isActiveLane = selectedLaneName === lane.lane;
+                const isLastLane = laneIndex === restDefenseMatrix.lanes.length - 1;
                 const badgeCls =
                   lane.status === 'Secure'
                     ? 'border-emerald-500/35 bg-emerald-950/30 text-emerald-300'
@@ -3690,14 +3691,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       setSelectedLaneName((curr) => (curr === lane.lane ? null : lane.lane))
                     }
                     title={lane.detail}
-                    className={`min-h-[44px] desktop-shell:min-h-0 flex flex-col justify-center rounded-lg border px-1.5 sm:px-2 py-1.5 text-center transition cursor-pointer ${badgeCls} ${
+                    className={`min-h-[44px] desktop-shell:min-h-0 flex flex-col justify-center items-center min-w-0 overflow-hidden ${isLastLane ? 'col-span-2 sm:col-span-1 ' : ''}rounded-lg border px-2 py-1.5 text-center transition cursor-pointer ${badgeCls} ${
                       isActiveLane ? 'ring-2 ring-white/80' : ''
                     }`}
                   >
-                    <div className="type-pitch-chip sm:text-2xs font-bold truncate">
+                    <div className="w-full type-pitch-chip sm:text-2xs font-bold leading-tight break-words">
                       {lane.lane}
                     </div>
-                    <div className="type-pitch-chip sm:text-2xs">
+                    <div className="w-full type-pitch-chip sm:text-2xs leading-tight break-words">
                       {lane.status} ({lane.coverageCount})
                     </div>
                   </DisclosureButton>

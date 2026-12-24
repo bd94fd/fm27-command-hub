@@ -171,4 +171,43 @@ describe('PitchBenchRail component tests', () => {
     assert.equal(noSlotBtn.disabled, true);
     assert.equal(noSlotBtn.getAttribute('title'), 'Raheem Sterling (AM (RL))');
   });
+
+  test('R760: uses rem-scaled mobile bench columns and wrapping bottom metadata row for 200% zoom', () => {
+    const benchEntries: BenchRailEntry[] = [
+      {
+        player: makeComponentPlayer({
+          id: 'bench-zoom-1',
+          name: 'Gabriel Magalhaes',
+          position: 'D (C)',
+          ability: 4.0,
+        }),
+        isGoalkeeper: false,
+        isSurplus: false,
+        stamina: 14,
+        durabilityLabel: 'Durable',
+        cupBanOnly: true,
+      },
+    ];
+
+    render(
+      <PitchBenchRail
+        benchEntries={benchEntries}
+        selectedSlot={makeSlot()}
+        onAssignToSelectedSlot={() => {}}
+      />,
+    );
+
+    const rail = screen.getByTestId('pitch-bench-rail');
+    const grid = rail.querySelector('[class*="grid-rows-2"]');
+    assert.ok(grid, 'Expected 2-row mobile bench grid');
+    assert.ok(grid.className.includes('auto-cols-[minmax(min(9.5rem,100%),1fr)]'));
+    assert.ok(!grid.className.includes('144px'));
+
+    const staminaEl = screen.getByText('Sta 14');
+    const metaRow = staminaEl.parentElement?.parentElement;
+    assert.ok(metaRow);
+    assert.ok(metaRow.className.includes('flex-wrap'));
+    assert.ok(screen.getByTitle('D (C)').className.includes('max-w-20'));
+    assert.ok(screen.getByTitle('D (C)').className.includes('sm:max-w-none'));
+  });
 });

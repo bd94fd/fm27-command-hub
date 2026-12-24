@@ -182,4 +182,35 @@ describe('R723 PitchInspectStrip interactions', () => {
     assert.ok(screen.getAllByText('Unassigned Slot').length >= 1);
     assert.equal(screen.queryByRole('button', { name: /View Card/i }), null);
   });
+
+  test('R760: stacks mobile IP/OOP role summary above wrapping 44px Details and Edit Role buttons', () => {
+    render(
+      <PitchInspectStrip
+        slot={makeInspectSlot({
+          ipRole: 'Channel Forward',
+          oopRole: 'Central Outlet Centre Forward',
+        })}
+        restNode={undefined}
+        onJumpToEditor={() => {}}
+      />,
+    );
+
+    const roleSummary = screen.getByText(
+      'IP: Channel Forward · OOP: Central Outlet Centre Forward',
+    );
+    assert.ok(roleSummary.className.includes('break-words'));
+    assert.ok(roleSummary.className.includes('min-w-0'));
+
+    const detailsBtn = screen.getByRole('button', { name: /Details/i });
+    const editRoleBtn = screen.getByRole('button', { name: /Edit Role/i });
+    assert.ok(detailsBtn.className.includes('min-h-[44px]'));
+    assert.ok(detailsBtn.className.includes('flex-1'));
+    assert.ok(editRoleBtn.className.includes('min-h-[44px]'));
+    assert.ok(editRoleBtn.className.includes('flex-1'));
+
+    const actionRow = detailsBtn.parentElement;
+    assert.ok(actionRow);
+    assert.ok(actionRow.className.includes('flex-wrap'));
+    assert.ok(!actionRow.className.includes('shrink-0'));
+  });
 });
