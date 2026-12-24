@@ -963,4 +963,78 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R761: competition scope cards stack below sm, wrap stat rows, keep 44px touch floor, and preserve aria-pressed filtering', () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0]!;
+    const matches = [
+      {
+        ...baseMatch,
+        id: 'league-1',
+        competition: 'Belgian First National',
+        result: 'W' as const,
+        score: '3 - 1',
+        xGFor: 2.45,
+        xGAgainst: 0.72,
+      },
+      {
+        ...baseMatch,
+        id: 'cup-1',
+        eventNumber: (baseMatch.eventNumber ?? 1) + 1,
+        competition: 'Belgian Cup',
+        result: 'D' as const,
+        score: '1 - 1',
+        xGFor: 1.2,
+        xGAgainst: 1.05,
+      },
+    ];
+
+    render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="KVV Zelzate"
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+      />,
+    );
+
+    const friendliesCard = screen.getByRole('button', { name: /Friendlies.*0 GP/i });
+    const scopeGrid = friendliesCard.parentElement;
+    assert.ok(scopeGrid, 'Expected competition scope card grid');
+    const gridTokens = scopeGrid.className.split(/\s+/);
+    assert.ok(gridTokens.includes('grid-cols-1'), 'Scope cards must stack on narrow mobile');
+    assert.ok(gridTokens.includes('sm:grid-cols-3'), 'Scope cards must stay 3-column from sm+');
+    assert.equal(gridTokens.includes('grid-cols-3'), false);
+
+    const scopeCards = Array.from(scopeGrid.querySelectorAll('button')) as HTMLButtonElement[];
+    assert.equal(scopeCards.length, 3, 'Expected League, Cup, and Friendlies scope cards');
+    const [leagueCard, cupCard] = scopeCards;
+    assert.ok(leagueCard && cupCard);
+
+    for (const card of scopeCards) {
+      const tokens = card.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'), 'Scope card must keep 44px touch height floor');
+      assert.ok(tokens.includes('min-w-0'), 'Scope card must include min-w-0');
+    }
+
+    // Stat row wraps safely on narrow/zoomed screens
+    const xgdSpan = screen.getByText(/xGD \+1\.73/);
+    const statRow = xgdSpan.parentElement;
+    assert.ok(statRow);
+    const statTokens = statRow.className.split(/\s+/);
+    assert.ok(statTokens.includes('flex-wrap'));
+    assert.ok(statTokens.includes('gap-x-2'));
+    assert.ok(statTokens.includes('gap-y-0.5'));
+
+    // Match count badge stays shrink-0
+    const countSpan = leagueCard.querySelector('.shrink-0');
+    assert.ok(countSpan);
+
+    // Interactive aria-pressed filtering still toggles cleanly
+    assert.equal(leagueCard.getAttribute('aria-pressed'), 'false');
+    fireEvent.click(leagueCard);
+    assert.equal(leagueCard.getAttribute('aria-pressed'), 'true');
+    fireEvent.click(leagueCard);
+    assert.equal(leagueCard.getAttribute('aria-pressed'), 'false');
+  });
 });

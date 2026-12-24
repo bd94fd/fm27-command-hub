@@ -830,8 +830,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           )}
         </div>
 
-        {/* Clickable Competition Scope Cards (3-up compact row on mobile & desktop) */}
-        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-xs">
+        {/* Clickable Competition Scope Cards (stacked below sm, 3-up from sm upward) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-xs">
           {(
             [
               {
@@ -872,7 +872,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 onClick={() =>
                   setCompFilter((curr) => (curr === card.id ? 'competitive' : card.id))
                 }
-                className={`rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
+                className={`min-h-[44px] rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
                   isActive ? card.activeCls : card.idleCls
                 }`}
               >
@@ -885,7 +885,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 {card.rec.played === 0 ? (
                   <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">0 GP</div>
                 ) : (
-                  <div className="mt-1 flex items-baseline justify-between gap-1 sm:gap-2 font-mono tabular-nums text-xs sm:text-sm">
+                  <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums text-xs sm:text-sm">
                     <span className="text-slate-900 dark:text-white font-semibold">
                       {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:
                       {card.rec.goalsAgainst})

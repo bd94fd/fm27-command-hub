@@ -633,4 +633,46 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     assert.ok(screen.getByText('Box-to-Box Playmaker'));
     assert.ok(screen.getByText('Deep-Lying Playmaker'));
   });
+
+  test('R761: drawer tablist wraps on zoomed mobile with desktop-shell:grid-cols-3 and drawer badges use whitespace-normal', () => {
+    renderKnowledgeBase({ developerDiagnosticsEnabled: true });
+
+    const tablist = screen.getByRole('tablist');
+    const tablistTokens = tablist.className.split(/\s+/);
+    assert.ok(tablistTokens.includes('flex'));
+    assert.ok(tablistTokens.includes('flex-wrap'));
+    assert.ok(tablistTokens.includes('desktop-shell:grid'));
+    assert.ok(tablistTokens.includes('desktop-shell:grid-cols-3'));
+    assert.equal(tablistTokens.includes('grid-cols-3'), false);
+
+    for (const tabName of ['Mechanics', 'Roles', 'Playbook']) {
+      const tab = screen.getByRole('tab', { name: tabName });
+      const tokens = tab.className.split(/\s+/);
+      assert.ok(tokens.includes('flex-1'));
+      assert.ok(tokens.includes('min-w-fit'));
+      assert.ok(tokens.includes('max-w-full'));
+      assert.ok(tokens.includes('min-h-[44px]'));
+      assert.ok(tokens.includes('desktop-shell:min-h-[36px]'));
+    }
+
+    // Entry category badge and verification tier badge wrap inside min-w-0 row
+    const firstEntryCard = harness.document.querySelector('[id^="kb-entry-"]');
+    assert.ok(firstEntryCard, 'Expected at least one knowledge base entry card');
+    const categoryBadge = firstEntryCard.querySelector('span.uppercase.tracking-wider');
+    assert.ok(categoryBadge, 'Expected entry category StatusBadge');
+    const categoryTokens = categoryBadge.className.split(/\s+/);
+    assert.ok(categoryTokens.includes('whitespace-normal'));
+    assert.ok(categoryTokens.includes('max-w-full'));
+    assert.equal(categoryTokens.includes('whitespace-nowrap'), false);
+    assert.ok(categoryBadge.parentElement?.className.split(/\s+/).includes('min-w-0'));
+
+    // Role phase badge also wraps inside Roles tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+    const phaseBadges = screen.getAllByText(/In Possession \(IP\)|Out of Possession \(OOP\)/);
+    assert.ok(phaseBadges.length > 0);
+    const phaseTokens = phaseBadges[0]!.className.split(/\s+/);
+    assert.ok(phaseTokens.includes('whitespace-normal'));
+    assert.ok(phaseTokens.includes('max-w-full'));
+    assert.equal(phaseTokens.includes('whitespace-nowrap'), false);
+  });
 });

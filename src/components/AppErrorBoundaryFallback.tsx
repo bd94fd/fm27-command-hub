@@ -205,7 +205,13 @@ function OverlayErrorDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center short-viewport:py-2"
+      style={{
+        paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))',
+        paddingRight: 'calc(1rem + env(safe-area-inset-right, 0px))',
+        paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
+        paddingLeft: 'calc(1rem + env(safe-area-inset-left, 0px))',
+      }}
       onClick={() => onClose?.()}
     >
       <div
@@ -213,9 +219,9 @@ function OverlayErrorDialog({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleSurfaceKeyDown}
-        className="w-full max-w-lg rounded-2xl bg-slate-900 border border-rose-500/30 shadow-2xl shadow-black/70 overflow-hidden text-slate-100 focus:outline-none"
+        className="w-full max-w-lg rounded-2xl bg-slate-900 border border-rose-500/30 shadow-2xl shadow-black/70 flex flex-col max-h-[90dvh] short-viewport:max-h-full overflow-y-auto overscroll-contain text-slate-100 focus:outline-none"
       >
-        <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-4 flex items-center justify-between gap-4">
+        <div className="shrink-0 px-5 sm:px-6 pt-5 sm:pt-6 pb-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
               <AlertTriangle className="h-5 w-5 text-rose-400" aria-hidden="true" />
@@ -237,7 +243,7 @@ function OverlayErrorDialog({
           )}
         </div>
 
-        <div className="px-5 sm:px-6 pb-5 sm:pb-6 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pb-5 sm:pb-6 space-y-4">
           <p className="text-sm text-slate-300 leading-relaxed">
             Your original <code className="font-mono text-emerald-300">.fm</code> save file on disk
             is untouched. Reload this overlay to try again, copy a diagnostic report, or close it to
@@ -252,7 +258,7 @@ function OverlayErrorDialog({
           />
         </div>
 
-        <div className="px-5 sm:px-6 py-4 surface-recessed border-t border-slate-800/80 flex flex-wrap items-center gap-2.5">
+        <div className="shrink-0 px-5 sm:px-6 py-4 surface-recessed border-t border-slate-800/80 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={onRetry}

@@ -396,10 +396,13 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
           </p>
 
           {/* Drawer Tab Switcher */}
-          <div {...drawerTablist.getTablistProps()} className="grid grid-cols-3 gap-2">
+          <div
+            {...drawerTablist.getTablistProps()}
+            className="flex flex-wrap gap-2 desktop-shell:grid desktop-shell:grid-cols-3"
+          >
             <button
               {...drawerTablist.getTabProps('mechanics', 0)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-fit max-w-full inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'mechanics'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -410,7 +413,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             </button>
             <button
               {...drawerTablist.getTabProps('roles', 1)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-fit max-w-full inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'roles'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -421,7 +424,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             </button>
             <button
               {...drawerTablist.getTabProps('playbook', 2)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-fit max-w-full inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'playbook'
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                   : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -649,7 +652,11 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <div className="text-xs font-bold text-white">{item.title}</div>
                             {developerDiagnosticsEnabled && item.verificationTier && itemTier && (
-                              <StatusBadge tone={getVerificationTierTone(item.verificationTier)}>
+                              <StatusBadge
+                                tone={getVerificationTierTone(item.verificationTier)}
+                                wrap
+                                className="max-w-full"
+                              >
                                 {itemTier.label}
                               </StatusBadge>
                             )}
@@ -733,12 +740,20 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <StatusBadge tone="positive" className="uppercase tracking-wider">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <StatusBadge
+                              tone="positive"
+                              wrap
+                              className="max-w-full uppercase tracking-wider"
+                            >
                               {entry.category}
                             </StatusBadge>
                             {developerDiagnosticsEnabled && (
-                              <StatusBadge tone={getVerificationTierTone(entry.verificationTier)}>
+                              <StatusBadge
+                                tone={getVerificationTierTone(entry.verificationTier)}
+                                wrap
+                                className="max-w-full"
+                              >
                                 {tierInfo.label}
                               </StatusBadge>
                             )}
@@ -989,7 +1004,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         <StatusBadge
                           tone={role.phase === 'IP' ? 'positive' : 'info'}
                           size="sm"
-                          className="uppercase tracking-wider font-bold"
+                          wrap
+                          className="max-w-full uppercase tracking-wider font-bold"
                         >
                           {role.phase === 'IP' ? 'In Possession (IP)' : 'Out of Possession (OOP)'}
                         </StatusBadge>

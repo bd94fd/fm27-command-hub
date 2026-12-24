@@ -352,11 +352,11 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                       {row.recommendation}
                     </p>
 
-                    <div className="flex flex-col gap-1.5 desktop-shell:flex-row desktop-shell:items-center shrink-0">
+                    <div className="flex flex-col gap-1.5 desktop-shell:flex-row desktop-shell:items-center min-w-0 desktop-shell:shrink-0">
                       <div
                         role="group"
                         aria-label={`Plan for ${row.name}`}
-                        className={`grid ${row.kind === 'staff' ? 'grid-cols-2' : 'grid-cols-3'} desktop-shell:inline-flex items-center gap-1.5 shrink-0`}
+                        className={`grid ${row.kind === 'staff' ? 'grid-cols-2' : 'grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))]'} desktop-shell:inline-flex items-center gap-1.5 min-w-0 desktop-shell:shrink-0`}
                       >
                         {DECISION_LABELS.filter((option) =>
                           isContractDecisionAllowed(row.kind, option.id),
@@ -370,7 +370,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                               type="button"
                               aria-pressed={isActive}
                               onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
-                              className={`min-h-11 desktop-shell:min-h-8 rounded-lg px-3 desktop-shell:px-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              className={`min-h-11 desktop-shell:min-h-8 min-w-0 rounded-lg px-2 text-xs font-semibold transition-colors cursor-pointer desktop-shell:whitespace-nowrap ${
                                 isActive
                                   ? `border ${option.active}`
                                   : isSuggested

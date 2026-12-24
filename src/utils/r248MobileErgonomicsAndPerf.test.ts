@@ -156,10 +156,10 @@ test('R248: KnowledgeBasePanel uses 44px IconButton close, 3-col ARIA tablist wi
     /<button[^>]*min-h-\[44px\][^>]*min-w-\[44px\][^>]*aria-label="Close knowledge base"/,
   );
 
-  // 3-column ARIA tablist with concise labels
+  // Responsive ARIA tablist (wrapping mobile flex + 3-column desktop-shell grid) with concise labels
   assert.match(
     html,
-    /role="tablist"[^>]*aria-label="Knowledge base sections"[^>]*class="grid grid-cols-3/,
+    /role="tablist"[^>]*aria-label="Knowledge base sections"[^>]*class="flex flex-wrap gap-2 desktop-shell:grid desktop-shell:grid-cols-3"/,
   );
   assert.match(html, /role="tab"[^>]*>[\s\S]*?<span>Mechanics<\/span>/);
   assert.match(html, /role="tab"[^>]*>[\s\S]*?<span>Roles<\/span>/);
