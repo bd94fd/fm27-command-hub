@@ -22,6 +22,7 @@ import {
 } from '../utils/decoderVersion.ts';
 import { HUB_TOKEN_STORAGE_KEY, resetHubAuthPromptStateForTests } from '../utils/hubAuth.ts';
 import { USAGE_PREFERENCE_STORAGE_KEY } from '../utils/usageSignals.ts';
+import { measureAsyncWithGuardrail } from '../testUtils/timingGuardrail.ts';
 
 const VALID_FMF_HEADER = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]);
 
@@ -1456,33 +1457,36 @@ test('R388: prevalidateFmSaveFile and decodeFmSaveWithServerFirst reject empty a
   let fetchCalls = 0;
   let workerFallbackCalls = 0;
 
-  const startedAt = performance.now();
-  await assert.rejects(
-    () =>
-      decodeFmSaveWithServerFirst(
-        malformedFile,
-        undefined,
-        { fileName: 'corrupted-export.fm' },
-        {
-          fetchImpl: (async () => {
-            fetchCalls += 1;
-            throw new Error('Must not call /api/fm27/decode-save/init');
-          }) as typeof fetch,
-          browserFallback: async () => {
-            workerFallbackCalls += 1;
-            return makeDecodedPayload('Should Not Run');
-          },
+  await measureAsyncWithGuardrail({
+    label: 'fast pre-validation rejection',
+    budgetMs: 2000,
+    run: () =>
+      assert.rejects(
+        () =>
+          decodeFmSaveWithServerFirst(
+            malformedFile,
+            undefined,
+            { fileName: 'corrupted-export.fm' },
+            {
+              fetchImpl: (async () => {
+                fetchCalls += 1;
+                throw new Error('Must not call /api/fm27/decode-save/init');
+              }) as typeof fetch,
+              browserFallback: async () => {
+                workerFallbackCalls += 1;
+                return makeDecodedPayload('Should Not Run');
+              },
+            },
+          ),
+        (err: unknown) => {
+          assert.ok(err instanceof FmSavePrevalidationError);
+          assert.equal(err.code, 'not_fm_save');
+          assert.match(err.message, /NotAFmSaveError/);
+          assert.match(err.technicalDetail, /2700 bytes/);
+          return true;
         },
       ),
-    (err: unknown) => {
-      assert.ok(err instanceof FmSavePrevalidationError);
-      assert.equal(err.code, 'not_fm_save');
-      assert.match(err.message, /NotAFmSaveError/);
-      assert.match(err.technicalDetail, /2700 bytes/);
-      return true;
-    },
-  );
-  const elapsedMs = performance.now() - startedAt;
+  });
 
   assert.equal(
     fetchCalls,
@@ -1490,10 +1494,6 @@ test('R388: prevalidateFmSaveFile and decodeFmSaveWithServerFirst reject empty a
     'Malformed .fm must make zero requests to /api/fm27/decode-save/init',
   );
   assert.equal(workerFallbackCalls, 0, 'Malformed .fm must trigger zero Pyodide worker boot steps');
-  assert.ok(
-    elapsedMs < 2000,
-    `Expected fast pre-validation rejection (< 2000ms CI-safe guardrail), got ${elapsedMs.toFixed(1)}ms`,
-  );
 });
 
 test('R484: purgeStaleDecoderRuntimeCache deletes zero entries when offline or when active version is not yet cached', async () => {

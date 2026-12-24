@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { measureAsyncWithGuardrail } from '../src/testUtils/timingGuardrail.ts';
 
 import {
   DEFAULT_HOST,
@@ -228,28 +229,33 @@ test('with-prod-server fails immediately with captured logs when server exits ea
     );
 
     let stderrText = '';
-    const startedAt = Date.now();
-    const exitCode = await runWithProdServer({
-      port,
-      readyPath: '/api/health',
-      timeoutSeconds: 15,
-      pollIntervalMs: 50,
-      logFile,
-      serverEntry: crashingServer,
-      command: process.execPath,
-      commandArgs: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(sentinelFile)}, '1')`],
-      cwd: tempDir,
-      stderr: {
-        write: (chunk: string) => {
-          stderrText += chunk;
-        },
-      },
-      commandStdio: 'ignore',
+    const { result: exitCode } = await measureAsyncWithGuardrail({
+      label: 'with-prod-server early exit failure',
+      budgetMs: 5000,
+      run: () =>
+        runWithProdServer({
+          port,
+          readyPath: '/api/health',
+          timeoutSeconds: 15,
+          pollIntervalMs: 50,
+          logFile,
+          serverEntry: crashingServer,
+          command: process.execPath,
+          commandArgs: [
+            '-e',
+            `require('node:fs').writeFileSync(${JSON.stringify(sentinelFile)}, '1')`,
+          ],
+          cwd: tempDir,
+          stderr: {
+            write: (chunk: string) => {
+              stderrText += chunk;
+            },
+          },
+          commandStdio: 'ignore',
+        }),
     });
-    const elapsedMs = Date.now() - startedAt;
 
     assert.equal(exitCode, 1);
-    assert.ok(elapsedMs < 5000, `Expected immediate failure on early exit, took ${elapsedMs}ms`);
     assert.match(stderrText, /exited early \(exit code 7\)/);
     assert.match(stderrText, /FATAL_BOOT_CRASH: missing bundle asset/);
     assert.match(readFileSync(logFile, 'utf8'), /FATAL_BOOT_CRASH: missing bundle asset/);

@@ -16,6 +16,7 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { makeComponentHydratedSave, makeComponentSquad } from '../test/componentFixtures';
+import { measureAsyncWithGuardrail } from '../testUtils/timingGuardrail';
 import { DECODE_TARGET_STORAGE_KEY } from '../utils/decodeTarget';
 import { FM27_CHAT_STORAGE_KEY } from '../services/chatStorage';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
@@ -176,20 +177,14 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     fireEvent.change(composer, { target: { value: 'How should we set up against Lommel SK?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
 
-    await waitFor(
-      () => {
-        assert.ok(
-          harness.fetchStub.calls.some((call) => call.url.includes('/api/fm27/tactical-chat')),
-        );
-      },
-      { timeout: 4000 },
-    );
-    await waitFor(
-      () => {
-        assert.ok(screen.getByText(/Keep Seppe Claes anchoring the pivot/));
-      },
-      { timeout: 4000 },
-    );
+    await waitFor(() => {
+      assert.ok(
+        harness.fetchStub.calls.some((call) => call.url.includes('/api/fm27/tactical-chat')),
+      );
+    });
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Keep Seppe Claes anchoring the pivot/));
+    });
     await act(async () => {
       await harness.flushMicrotasks(10);
     });
@@ -549,14 +544,11 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       />,
     );
 
-    await waitFor(
-      () => {
-        assert.ok(screen.getByText('Cash & Runway'));
-        assert.ok(screen.getByText('Bank Balance'));
-        assert.ok(screen.getByText('Weekly Payroll Breakdown'));
-      },
-      { timeout: 4000 },
-    );
+    await waitFor(() => {
+      assert.ok(screen.getByText('Cash & Runway'));
+      assert.ok(screen.getByText('Bank Balance'));
+      assert.ok(screen.getByText('Weekly Payroll Breakdown'));
+    });
     assert.equal(
       screen.queryByText(
         /Import a \.fm save file to inspect cash runway, weekly payroll, sponsorship deals/,
@@ -651,24 +643,22 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         type: 'application/octet-stream',
       });
 
-      const startedAt = performance.now();
-      fireEvent.change(fileInput, { target: { files: [malformedFile] } });
-
-      await waitFor(() => {
-        const alerts = screen.getAllByRole('alert');
-        assert.equal(
-          alerts.length,
-          1,
-          'Must render exactly one inline error alert without duplication',
-        );
-        assert.ok(alerts[0].textContent?.includes(SAVE_IMPORT_ERROR_COPY.not_fm_save));
+      await measureAsyncWithGuardrail({
+        label: 'fast pre-validation rejection',
+        budgetMs: 2000,
+        run: async () => {
+          fireEvent.change(fileInput, { target: { files: [malformedFile] } });
+          await waitFor(() => {
+            const alerts = screen.getAllByRole('alert');
+            assert.equal(
+              alerts.length,
+              1,
+              'Must render exactly one inline error alert without duplication',
+            );
+            assert.ok(alerts[0].textContent?.includes(SAVE_IMPORT_ERROR_COPY.not_fm_save));
+          });
+        },
       });
-      const elapsedMs = performance.now() - startedAt;
-
-      assert.ok(
-        elapsedMs < 2000,
-        `Expected fast pre-validation rejection (< 2000ms CI-safe guardrail), got ${elapsedMs.toFixed(1)}ms`,
-      );
       assert.equal(
         harness.fetchStub.calls.some((c) => c.url.includes('/api/fm27/decode-save/init')),
         false,
@@ -959,12 +949,9 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     fireEvent.change(composer, { target: { value: 'How do we trap Lommel SK wide?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
 
-    await waitFor(
-      () => {
-        assert.ok(screen.getByText(/Force Lommel SK wide into the touchline/));
-      },
-      { timeout: 4000 },
-    );
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Force Lommel SK wide into the touchline/));
+    });
 
     // Copy Analyst reply -> writes formatted markdown + immediate clicks to clipboard
     const copyReplyBtn = screen.getByTitle('Copy this Analyst reply');
@@ -2150,13 +2137,10 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         />,
       );
 
-      await waitFor(
-        () => {
-          assert.equal(clearedCount, 1);
-          assert.ok(finishBodies.length >= 1, 'Expected decode-save/finish request');
-        },
-        { timeout: 5000 },
-      );
+      await waitFor(() => {
+        assert.equal(clearedCount, 1);
+        assert.ok(finishBodies.length >= 1, 'Expected decode-save/finish request');
+      });
 
       assert.equal(
         finishBodies[0].fastSync,
@@ -2550,22 +2534,16 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       />,
     );
 
-    await waitFor(
-      () => {
-        assert.equal(chatCalls, 1, 'Expected automatic briefing to dispatch to tactical-chat');
-      },
-      { timeout: 5000 },
-    );
-    const retryBtn = await screen.findByRole('button', { name: /Retry/i }, { timeout: 5000 });
+    await waitFor(() => {
+      assert.equal(chatCalls, 1, 'Expected automatic briefing to dispatch to tactical-chat');
+    });
+    const retryBtn = await screen.findByRole('button', { name: /Retry/i });
     fireEvent.click(retryBtn);
 
-    await waitFor(
-      () => {
-        assert.equal(chatCalls, 2);
-        assert.ok(screen.getByText(/Retry briefing succeeded cleanly\./i));
-      },
-      { timeout: 5000 },
-    );
+    await waitFor(() => {
+      assert.equal(chatCalls, 2);
+      assert.ok(screen.getByText(/Retry briefing succeeded cleanly\./i));
+    });
     unmount();
   });
 
@@ -2689,16 +2667,13 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     const { rerender, unmount } = render(<DemoToRealShell file={null} />);
     rerender(<DemoToRealShell file={fmFile} />);
 
-    await waitFor(
-      () => {
-        assert.equal(chatCalls, 1, 'Expected post-import briefing to dispatch');
-        assert.ok(
-          screen.getByText(/First real-save AI Analyst briefing persisted cleanly\./i),
-          'Initial real-save briefing must commit to live chat UI',
-        );
-      },
-      { timeout: 5000 },
-    );
+    await waitFor(() => {
+      assert.equal(chatCalls, 1, 'Expected post-import briefing to dispatch');
+      assert.ok(
+        screen.getByText(/First real-save AI Analyst briefing persisted cleanly\./i),
+        'Initial real-save briefing must commit to live chat UI',
+      );
+    });
 
     assert.equal(
       loadClubChatHistory(realClubKey, demoStorage).length,
@@ -2795,15 +2770,12 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         ),
       );
 
-      await waitFor(
-        () => {
-          assert.ok(
-            screen.getByText(/Pressing trap balance looks solid across both flanks\./i),
-            'In-flight Analyst reply must commit cleanly after snapshotHistoryRevision bump',
-          );
-        },
-        { timeout: 5000 },
-      );
+      await waitFor(() => {
+        assert.ok(
+          screen.getByText(/Pressing trap balance looks solid across both flanks\./i),
+          'In-flight Analyst reply must commit cleanly after snapshotHistoryRevision bump',
+        );
+      });
 
       unmount();
     } finally {

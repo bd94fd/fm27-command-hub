@@ -61,7 +61,7 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
     });
 
     // Initial share-link boot renders SharedReportView inside #root
-    const clubHeading = await screen.findByText('KVV Zelzate', {}, { timeout: 5000 });
+    const clubHeading = await screen.findByText('KVV Zelzate');
     assert.ok(clubHeading);
 
     // Entering the hub via the "Open FM27 Command Hub" button invokes handleEnterHub -> activateHubRuntime

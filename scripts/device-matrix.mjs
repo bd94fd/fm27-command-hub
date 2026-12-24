@@ -29,9 +29,11 @@ import {
   MIN_INPUT_FONT_PX,
   STATE_KEY,
   buildDeviceMatrixProbe,
+  classifyMatrixHttpErrors,
   clearBrowserCaches,
   collectTabFailures,
   parseMatrixArgs,
+  reportMatrixResults,
 } from './lib/device-matrix-helpers.mjs';
 
 const MIN_TAP_PX = 36;
@@ -236,6 +238,8 @@ async function run() {
     for (const profile of profiles) {
       const url = `${args.url}/?tab=hub&matrix=${profile.name}`;
       client.consoleErrors.length = 0;
+      client.httpErrors.length = 0;
+      client.httpErrorDetails.length = 0;
       await client.navigate('about:blank', 200);
       const shim = await applyProfile(client.send, client.evaluate, profile, url, seed);
 
@@ -256,8 +260,10 @@ async function run() {
       }
 
       entry.pwa = await readPwaState(client.evaluate);
-      entry.httpErrors = [...new Set(client.httpErrors)].slice(0, 5);
+      await client.waitForHttpErrorBodies();
+      const classifiedHttp = classifyMatrixHttpErrors(client.httpErrorDetails);
       client.httpErrors.length = 0;
+      client.httpErrorDetails.length = 0;
       for (const identifier of shim.shimIds) {
         await client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
       }
@@ -278,11 +284,8 @@ async function run() {
       if (entry.consoleErrors.length > 0) {
         entry.failures.push(`console: ${entry.consoleErrors[0]}`);
       }
-      const analystEnv = entry.httpErrors.filter((line) =>
-        /tactical-chat|\/api\/fm27\//.test(line),
-      );
-      entry.unexercised = analystEnv;
-      entry.httpErrors = entry.httpErrors.filter((line) => !analystEnv.includes(line));
+      entry.unexercised = classifiedHttp.unexercised;
+      entry.httpErrors = classifiedHttp.httpErrors;
       if (entry.httpErrors.length > 0) entry.failures.push(`http: ${entry.httpErrors[0]}`);
       results.push(entry);
     }
@@ -291,33 +294,35 @@ async function run() {
     if (stopBrowser) stopBrowser();
   }
 
-  if (args.json) {
-    console.log(JSON.stringify({ profiles: results }, null, 2));
-  } else {
-    for (const entry of results) {
-      const status = entry.failures.length === 0 ? 'PASS' : 'FAIL';
-      const overflow = Math.max(...entry.tabs.map((tab) => tab.overflowX));
-      const smallest = Math.min(...entry.tabs.map((tab) => tab.smallCount));
-      console.log(
-        `${status} ${entry.profile.padEnd(18)} (${entry.note}${entry.seeded ? ', loaded save' : ''}) ` +
-          `overflow=${overflow}px smallTargets=${smallest === 0 ? 0 : 'see below'} ` +
-          `root=${entry.tabs[0].rootFontSize}px standalone=${entry.tabs[0].standalone}`,
-      );
-      if (entry.unexercised?.length > 0) {
-        console.log(
-          `     ~ Analyst API not exercised here (no GEMINI_API_KEY in this environment)`,
+  reportMatrixResults(results, {
+    json: args.json,
+    formatJsonPayload: (entries) => ({ profiles: entries }),
+    formatTextLines: (entries, failed) => {
+      const lines = [];
+      for (const entry of entries) {
+        const status = entry.failures.length === 0 ? 'PASS' : 'FAIL';
+        const overflow = Math.max(...entry.tabs.map((tab) => tab.overflowX));
+        const smallest = Math.min(...entry.tabs.map((tab) => tab.smallCount));
+        lines.push(
+          `${status} ${entry.profile.padEnd(18)} (${entry.note}${entry.seeded ? ', loaded save' : ''}) ` +
+            `overflow=${overflow}px smallTargets=${smallest === 0 ? 0 : 'see below'} ` +
+            `root=${entry.tabs[0].rootFontSize}px standalone=${entry.tabs[0].standalone}`,
         );
+        if (entry.unexercised?.length > 0) {
+          lines.push(
+            `     ~ Analyst API not exercised here (no GEMINI_API_KEY in this environment)`,
+          );
+        }
+        for (const failure of entry.failures) lines.push(`     - ${failure}`);
       }
-      for (const failure of entry.failures) console.log(`     - ${failure}`);
-    }
-    const failed = results.filter((entry) => entry.failures.length > 0);
-    console.log(
-      failed.length === 0
-        ? `PASS: ${results.length} profiles clean`
-        : `FAIL: ${failed.length} of ${results.length} profiles have findings`,
-    );
-    process.exitCode = failed.length === 0 ? 0 : 1;
-  }
+      lines.push(
+        failed.length === 0
+          ? `PASS: ${entries.length} profiles clean`
+          : `FAIL: ${failed.length} of ${entries.length} profiles have findings`,
+      );
+      return lines;
+    },
+  });
 }
 
 run().catch((err) => {

@@ -210,16 +210,12 @@ describe('R580: Standardized undo toasts and armed-confirm guardrails across wor
       fireEvent.click(screen.getByRole('tab', { name: /Shortlist/i }));
     });
 
-    const logQuoteBtn = await screen.findByRole(
-      'button',
-      { name: /Edit Quote/i },
-      { timeout: 3000 },
-    );
+    const logQuoteBtn = await screen.findByRole('button', { name: /Edit Quote/i });
     await act(async () => {
       fireEvent.click(logQuoteBtn);
     });
 
-    const clearBtn = await screen.findByRole('button', { name: /^Clear$/i }, { timeout: 3000 });
+    const clearBtn = await screen.findByRole('button', { name: /^Clear$/i });
     fireEvent.click(clearBtn);
 
     assert.equal(readShortlistAgentQuotes(storage)[String(target.uid)], undefined);

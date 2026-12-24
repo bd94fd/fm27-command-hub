@@ -16,8 +16,9 @@
  * Needs the production build being served and Chromium on port 9222.
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import {
+  cleanJsonDownloads,
   clickTab,
   connect,
   fetchJson,
@@ -25,6 +26,7 @@ import {
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
+  waitForJsonDownload,
 } from './lib/browser.mjs';
 
 const args = Object.fromEntries(
@@ -119,9 +121,10 @@ async function main() {
     await client.send('Runtime.enable');
     await client.send('Page.bringToFront');
     await client.send('Network.enable');
+    const offlineDownloadDir = resolve(process.cwd(), '.agents_tmp/offline-downloads');
     await client.send('Browser.setDownloadBehavior', {
       behavior: 'allow',
-      downloadPath: resolve(process.cwd(), '.agents_tmp/offline-downloads'),
+      downloadPath: offlineDownloadDir,
       eventsEnabled: true,
     });
     await client.send('Emulation.setDeviceMetricsOverride', {
@@ -290,6 +293,7 @@ async function main() {
       (noticeText || '').slice(0, 200),
     );
 
+    cleanJsonDownloads(offlineDownloadDir);
     const backupClicked = await evaluate(`(() => {
       const direct = [...document.querySelectorAll('button')].find(
         (b) =>
@@ -324,8 +328,28 @@ async function main() {
         })()`),
       );
     }
-    await sleep(3000);
-    check('backup export still works offline', backupTriggered);
+    if (!backupTriggered) {
+      check(
+        'backup export still works offline',
+        false,
+        'Backup control not found or not clickable',
+      );
+    } else {
+      try {
+        const backup = await waitForJsonDownload(offlineDownloadDir, { timeout: 30000 });
+        check(
+          'backup export still works offline',
+          true,
+          `${basename(backup.path)}, ${backup.playerCount} players, ${backup.size} bytes`,
+        );
+      } catch (error) {
+        check(
+          'backup export still works offline',
+          false,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
 
     // ---- Offline, on a device that has no save yet: a fresh install in a tunnel.
     console.log('\noffline with no save');
