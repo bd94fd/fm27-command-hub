@@ -295,7 +295,7 @@ tests:
       - type: llm-rubric
         value: 'Responds in the Assistant Manager persona focusing on condition/fatigue management, double-gameweek rotation, and structured second-half substitution windows.'
 
-  # 9. Match Debrief & Journey Report Endpoints (R610 / R665 / R691 single-provider scope)
+  # 9. Match Debrief & Journey Report Endpoints (R610 / R665 / R691 / R743 single-provider scope)
   - providers:
       - 'FM27 Analyst (Fast — gemini-3.5-flash-lite)'
     vars:
@@ -305,6 +305,9 @@ tests:
       activeBuild: '27.2.1+2536568'
       activeShape: '4-2-3-1 DM AM Wide'
       activeTacticSummary: 'IP: Ball-Playing Goalkeeper, Inside Full-Back (L), Ball-Playing Centre-Back x2, Advanced Wing-Back (R), Deep-Lying Playmaker, Box-to-Box Midfielder, Inside Forward (R), Advanced Playmaker, Inside Winger (L), Deep-Lying Forward. OOP: Sweeper Keeper, Holding Full-Back (L), Stopping Centre-Back, Covering Centre-Back, Pressing Wing-Back (R), Screening Defensive Midfielder, Pressing Central Midfielder, Tracking Winger (R), Tracking Attacking Midfielder, Tracking Winger (L), Pressing Centre Forward.'
+      divisionLevel: 'Belgian 1e Nationale VV (3rd tier) — 6th place, promotion playoff push'
+      squadProfileSummary: '28 First Team players; fast wide attackers led by Nathan Kaninda (4.0★ AMR) and René Vanden Borre (4.0★ GK); tight -£631K overdrawn balance and £8.66K/wk wage bill vs £9.50K/wk cap.'
+      activePlaybookRules: 'Always maintain 3+2 rest defence in possession; tuck the right full-back into Holding Full-Back OOP when protecting an away lead after 65 minutes; refresh tired Tracking Wingers at 60-63m.'
       matchSummary:
         opponent: 'KSC Lokeren'
         venue: 'A'
@@ -335,20 +338,191 @@ tests:
         clubName: 'KVV Zelzate'
         fromDate: '01/08/2027'
         toDate: '15/09/2027'
-        matchesPlayedDelta: 6
-        leaguePositionFrom: 11
-        leaguePositionTo: 6
-        xgForPer90Delta: '+0.32'
-        xgAgainstPer90Delta: '-0.18'
-        balanceFrom: '-£540K'
-        balanceTo: '-£631K'
-        wageBillFrom: '£8.40K/wk'
-        wageBillTo: '£8.66K/wk'
-        keyBreakoutPlayers:
-          - 'Nathan Kaninda (AMR, 4.0★, 4 goals in 6)'
-        expiringContracts:
-          - 'Nathan Kaninda (6 months remaining)'
-        activeShape: '4-2-3-1 DM AM Wide'
+        fromSeason: '2027/28'
+        toSeason: '2027/28'
+        sameSeason: true
+        totalSavesTracked: 3
+        leagueTableSnapshot:
+          previous:
+            position: 11
+            played: 2
+            won: 0
+            drawn: 1
+            lost: 1
+            points: 1
+            goalsFor: 2
+            goalsAgainst: 4
+          current:
+            position: 6
+            played: 8
+            won: 4
+            drawn: 2
+            lost: 2
+            points: 14
+            goalsFor: 13
+            goalsAgainst: 9
+          strictRule: 'ONLY league matches award league points. Cup knockout ties award ZERO league points — NEVER quote combined League+Cup points or claim Cup draws contribute to league points.'
+        competitionBreakdown:
+          previousSave:
+            league:
+              played: 2
+              won: 0
+              drawn: 1
+              lost: 1
+              points: 1
+              goalsFor: 2
+              goalsAgainst: 4
+              xGFor: 2.4
+              xGAgainst: 3.1
+            cup:
+              played: 0
+              won: 0
+              drawn: 0
+              lost: 0
+              goalsFor: 0
+              goalsAgainst: 0
+              xGFor: 0
+              xGAgainst: 0
+            friendly:
+              played: 3
+              won: 2
+              drawn: 1
+              lost: 0
+              goalsFor: 7
+              goalsAgainst: 2
+              xGFor: 6.1
+              xGAgainst: 2.0
+            competitive:
+              played: 2
+              won: 0
+              drawn: 1
+              lost: 1
+              goalsFor: 2
+              goalsAgainst: 4
+              xGFor: 2.4
+              xGAgainst: 3.1
+          currentSave:
+            league:
+              played: 8
+              won: 4
+              drawn: 2
+              lost: 2
+              points: 14
+              goalsFor: 13
+              goalsAgainst: 9
+              xGFor: 12.16
+              xGAgainst: 8.96
+            cup:
+              played: 1
+              won: 1
+              drawn: 0
+              lost: 0
+              goalsFor: 2
+              goalsAgainst: 1
+              xGFor: 1.7
+              xGAgainst: 0.9
+            friendly:
+              played: 3
+              won: 2
+              drawn: 1
+              lost: 0
+              goalsFor: 7
+              goalsAgainst: 2
+              xGFor: 6.1
+              xGAgainst: 2.0
+            competitive:
+              played: 9
+              won: 5
+              drawn: 2
+              lost: 2
+              goalsFor: 15
+              goalsAgainst: 10
+              xGFor: 13.86
+              xGAgainst: 9.86
+          strictRule: 'competitive = league + cup ONLY (for total competitive match counts and competitive xG). NEVER add friendly totals into competitive xG, and NEVER sum Cup results into League points.'
+          currentCompetitiveOnly:
+            played: 9
+            won: 5
+            drawn: 2
+            lost: 2
+            goalsFor: 15
+            goalsAgainst: 10
+            xGFor: 13.86
+            xGAgainst: 9.86
+          currentFriendlyOnly:
+            played: 3
+            won: 2
+            drawn: 1
+            lost: 0
+            goalsFor: 7
+            goalsAgainst: 2
+            xGFor: 6.1
+            xGAgainst: 2.0
+        wageBreakdown:
+          clubPayrollWeeklyFrom: 8400
+          clubPayrollWeeklyTo: 8660
+          clubPayrollDeltaPw: 260
+          clubWageBudgetWeeklyTo: 9500
+          playerBasicWagesWeeklyFrom: 8100
+          playerBasicWagesWeeklyTo: 8360
+          playerBasicWagesDeltaPw: 260
+          playerBasicWagesMissingFrom: 0
+          playerBasicWagesMissingTo: 0
+          strictRule: "clubPayrollWeekly is FM27's player wage bill from the finance table, measured against clubWageBudgetWeekly. It does NOT include staff wages, which are separate and can exceed it. playerBasicWagesWeekly is the sum of basic weekly contracts for tracked playing squad members ONLY. Always distinguish them and NEVER call either total club weekly wages."
+        kpiDeltas:
+          fromBalance: -540000
+          toBalance: -631000
+          balanceDelta: -91000
+          fromTotalWagePw: 8100
+          toTotalWagePw: 8360
+          totalWageDeltaPw: 260
+          fromClubWagePayrollWeekly: 8400
+          toClubWagePayrollWeekly: 8660
+          clubWagePayrollDeltaPw: 260
+          toWageBudgetWeekly: 9500
+          fromPlayed: 2
+          toPlayed: 8
+          matchesDelta: 6
+          fromLeaguePosition: 11
+          toLeaguePosition: 6
+          leaguePositionDelta: -5
+          fromXgPer90: 1.2
+          toXgPer90: 1.52
+          xgForPer90Delta: 0.32
+          fromXgaPer90: 1.3
+          toXgaPer90: 1.12
+          xgAgainstPer90Delta: -0.18
+        tacticalShift:
+          from:
+            name: '4-3-3 Early Press'
+            formation: '4-3-3 DM Wide'
+            mentality: 'Positive'
+          to:
+            name: '4-2-3-1 Vertical Counter-Press'
+            formation: '4-2-3-1 DM AM Wide'
+            mentality: 'Positive'
+        governanceCheckpoint:
+          managerExpires: '30/06/2028'
+          boardGrade: 'Not exposed in save binary'
+          supporterGrade: 'Not exposed in save binary'
+          promisesAtRiskFrom: 0
+          promisesAtRiskTo: 0
+        improved:
+          - 'League Position: Climbed from 11th to 6th (+13 pts across 6 league matches).'
+          - 'Attacking xG/90: Rose by +0.32 xG/90 behind Nathan Kaninda (4 goals in 6).'
+        worsened:
+          - 'Club Balance: Deepened from -£540K to -£631K (-£91K).'
+          - 'Club Wage Payroll: Edged up from £8.40K/wk to £8.66K/wk against a £9.50K/wk cap.'
+        thingsToNote:
+          - 'Expiring Key Deal: Nathan Kaninda (AMR, 4.0★) has 6 months remaining.'
+          - 'Tactical Shape: Switched from 4-3-3 DM Wide to 4-2-3-1 DM AM Wide.'
+        topRisers:
+          - name: 'Nathan Kaninda'
+            pos: 'AMR'
+            age: 22
+            starDelta: 0.5
+        contractChanges:
+          - 'Nathan Kaninda: 6 months remaining (expiring)'
     assert:
       - type: icontains
         value: 'Zelzate'
@@ -361,6 +535,7 @@ tests:
       clubName: 'KVV Zelzate'
       activeBuild: '27.2.1+2536568'
       nextEventNumber: 5
+      allowMatchResult: true
       importedFileContext: 'Imported Match Report: KVV Zelzate 2-1 Patro Eisden (H) | xG 1.92-0.88 | Nathan Kaninda 7.8 rating (1 goal) | Right flank exposed on counter-attacks after 70 minutes.'
       images:
         - imagePath: 'fixtures/sample-match-screen.png'
@@ -372,7 +547,7 @@ tests:
       - type: llm-rubric
         value: 'Grounds the tactical adjustment in the attached Patro Eisden match context and screenshot, uses authentic FM27 IP/OOP roles to protect right-flank rest defence, and avoids retired FM24 terms.'
 
-  # 11. Explicit Player Updates, Tactic-Free Partial-Save Debrief & Non-GBP Debrief/Journey (R691)
+  # 11. Explicit Player Updates, Tactic-Free Partial-Save Debrief & Non-GBP Debrief/Journey (R691 / R743)
   - vars:
       question: 'Update Nathan Kaninda in my squad notes to Inside Forward IP and Tracking Winger OOP so he protects the right flank in away matches.'
       allowPlayerUpdates: true
@@ -404,6 +579,34 @@ tests:
     assert:
       - type: icontains
         value: 'Beerschot'
+      - type: javascript
+        value: |
+          const meta = context?.providerResponse?.metadata ?? {};
+          const chunks = [
+            typeof output === 'string' ? output : String(output ?? ''),
+            ...(Array.isArray(meta.primaryTacticalFlaws) ? meta.primaryTacticalFlaws : []),
+            ...(Array.isArray(meta.subOptimalRoleCombinations) ? meta.subOptimalRoleCombinations : []),
+            ...(Array.isArray(meta.inGameAdjustmentRecommendations) ? meta.inGameAdjustmentRecommendations : []),
+          ].join('\n');
+          const formationMatch = chunks.match(/\b[345]-\d(?:-\d){1,2}\b/);
+          const roleMatch = chunks.match(
+            /\b(?:Ball-Playing Goalkeeper|Sweeper Keeper|Inside Full-Back|Holding Full-Back|Pressing Full-Back|Advanced Wing-Back|Pressing Wing-Back|Inverted Wing-Back|Wing-Back|Ball-Playing Centre-Back|Stopping Centre-Back|Covering Centre-Back|Wide Centre-Back|Deep-Lying Playmaker|Screening Defensive Midfielder|Half-Back|Box-to-Box Midfielder|Pressing Central Midfielder|Advanced Playmaker|Tracking Attacking Midfielder|Inside Forward|Inside Winger|Tracking Winger|Deep-Lying Forward|Pressing Centre Forward|Channel Forward|Target Forward|Shadow Striker|False Nine|Poacher)\b|\((?:IP|OOP)\)/i,
+          );
+          const violations = [];
+          if (formationMatch) {
+            violations.push(`Invented formation "${formationMatch[0]}" in tactic-free debrief.`);
+          }
+          if (roleMatch) {
+            violations.push(`Invented FM27 IP/OOP role "${roleMatch[0]}" in tactic-free debrief.`);
+          }
+          if (violations.length > 0) {
+            return {
+              pass: false,
+              score: 0,
+              reason: `Tactic-free anti-fabrication failure: ${violations.join(' | ')}`,
+            };
+          }
+          return { pass: true, score: 1, reason: 'No invented formation or IP/OOP role names in tactic-free debrief.' };
       - type: llm-rubric
         value: 'Audits the 0-1 defeat at Beerschot using only the provided match metrics (0.74 xG vs 1.62 xG, 43% possession) without inventing an active formation or specific IP/OOP role names.'
 
@@ -417,6 +620,9 @@ tests:
       activeBuild: '27.2.1+2536568'
       activeShape: '4-2-3-1 DM AM Wide'
       activeTacticSummary: 'IP: Ball-Playing Goalkeeper, Inside Full-Back (L), Ball-Playing Centre-Back x2, Advanced Wing-Back (R), Deep-Lying Playmaker, Box-to-Box Midfielder, Inside Forward (R), Advanced Playmaker, Inside Winger (L), Deep-Lying Forward. OOP: Sweeper Keeper, Holding Full-Back (L), Stopping Centre-Back, Covering Centre-Back, Pressing Wing-Back (R), Screening Defensive Midfielder, Pressing Central Midfielder, Tracking Winger (R), Tracking Attacking Midfielder, Tracking Winger (L), Pressing Centre Forward.'
+      divisionLevel: 'Bundesliga (1st tier) — European qualification contention'
+      squadProfileSummary: '26 First Team players anchored by Merlin Röhl (4.0★ CM) and Noah Atubolu (4.0★ GK); healthy €14.2M balance and €612K/wk wage bill vs €680K/wk budget.'
+      activePlaybookRules: 'Preserve central Screening Defensive Midfielder protection against Bundesliga transition threats; drop right wing-back to Holding Full-Back OOP when defending a home lead.'
       matchSummary:
         opponent: 'VfB Stuttgart'
         venue: 'H'
@@ -447,20 +653,191 @@ tests:
         clubName: 'Seattle Sounders FC'
         fromDate: '01/03/2028'
         toDate: '15/04/2028'
-        matchesPlayedDelta: 5
-        leaguePositionFrom: 8
-        leaguePositionTo: 3
-        xgForPer90Delta: '+0.41'
-        xgAgainstPer90Delta: '-0.22'
-        balanceFrom: '$8.8M'
-        balanceTo: '$9.4M'
-        wageBillFrom: '$182K/wk'
-        wageBillTo: '$185K/wk'
-        keyBreakoutPlayers:
-          - 'Obed Vargas (DM, 4.0★, 3 assists in 5)'
-        expiringContracts:
-          - 'Jordan Morris (8 months remaining)'
-        activeShape: '4-2-3-1 DM AM Wide'
+        fromSeason: '2028'
+        toSeason: '2028'
+        sameSeason: true
+        totalSavesTracked: 4
+        leagueTableSnapshot:
+          previous:
+            position: 8
+            played: 3
+            won: 1
+            drawn: 1
+            lost: 1
+            points: 4
+            goalsFor: 4
+            goalsAgainst: 4
+          current:
+            position: 3
+            played: 8
+            won: 5
+            drawn: 2
+            lost: 1
+            points: 17
+            goalsFor: 15
+            goalsAgainst: 7
+          strictRule: 'ONLY league matches award league points. Cup knockout ties award ZERO league points — NEVER quote combined League+Cup points or claim Cup draws contribute to league points.'
+        competitionBreakdown:
+          previousSave:
+            league:
+              played: 3
+              won: 1
+              drawn: 1
+              lost: 1
+              points: 4
+              goalsFor: 4
+              goalsAgainst: 4
+              xGFor: 4.1
+              xGAgainst: 3.9
+            cup:
+              played: 0
+              won: 0
+              drawn: 0
+              lost: 0
+              goalsFor: 0
+              goalsAgainst: 0
+              xGFor: 0
+              xGAgainst: 0
+            friendly:
+              played: 2
+              won: 2
+              drawn: 0
+              lost: 0
+              goalsFor: 5
+              goalsAgainst: 1
+              xGFor: 4.4
+              xGAgainst: 1.3
+            competitive:
+              played: 3
+              won: 1
+              drawn: 1
+              lost: 1
+              goalsFor: 4
+              goalsAgainst: 4
+              xGFor: 4.1
+              xGAgainst: 3.9
+          currentSave:
+            league:
+              played: 8
+              won: 5
+              drawn: 2
+              lost: 1
+              points: 17
+              goalsFor: 15
+              goalsAgainst: 7
+              xGFor: 14.24
+              xGAgainst: 8.64
+            cup:
+              played: 1
+              won: 1
+              drawn: 0
+              lost: 0
+              goalsFor: 2
+              goalsAgainst: 0
+              xGFor: 1.9
+              xGAgainst: 0.6
+            friendly:
+              played: 2
+              won: 2
+              drawn: 0
+              lost: 0
+              goalsFor: 5
+              goalsAgainst: 1
+              xGFor: 4.4
+              xGAgainst: 1.3
+            competitive:
+              played: 9
+              won: 6
+              drawn: 2
+              lost: 1
+              goalsFor: 17
+              goalsAgainst: 7
+              xGFor: 16.14
+              xGAgainst: 9.24
+          strictRule: 'competitive = league + cup ONLY (for total competitive match counts and competitive xG). NEVER add friendly totals into competitive xG, and NEVER sum Cup results into League points.'
+          currentCompetitiveOnly:
+            played: 9
+            won: 6
+            drawn: 2
+            lost: 1
+            goalsFor: 17
+            goalsAgainst: 7
+            xGFor: 16.14
+            xGAgainst: 9.24
+          currentFriendlyOnly:
+            played: 2
+            won: 2
+            drawn: 0
+            lost: 0
+            goalsFor: 5
+            goalsAgainst: 1
+            xGFor: 4.4
+            xGAgainst: 1.3
+        wageBreakdown:
+          clubPayrollWeeklyFrom: 182000
+          clubPayrollWeeklyTo: 185000
+          clubPayrollDeltaPw: 3000
+          clubWageBudgetWeeklyTo: 200000
+          playerBasicWagesWeeklyFrom: 176000
+          playerBasicWagesWeeklyTo: 179000
+          playerBasicWagesDeltaPw: 3000
+          playerBasicWagesMissingFrom: 0
+          playerBasicWagesMissingTo: 0
+          strictRule: "clubPayrollWeekly is FM27's player wage bill from the finance table, measured against clubWageBudgetWeekly. It does NOT include staff wages, which are separate and can exceed it. playerBasicWagesWeekly is the sum of basic weekly contracts for tracked playing squad members ONLY. Always distinguish them and NEVER call either total club weekly wages."
+        kpiDeltas:
+          fromBalance: 8800000
+          toBalance: 9400000
+          balanceDelta: 600000
+          fromTotalWagePw: 176000
+          toTotalWagePw: 179000
+          totalWageDeltaPw: 3000
+          fromClubWagePayrollWeekly: 182000
+          toClubWagePayrollWeekly: 185000
+          clubWagePayrollDeltaPw: 3000
+          toWageBudgetWeekly: 200000
+          fromPlayed: 3
+          toPlayed: 8
+          matchesDelta: 5
+          fromLeaguePosition: 8
+          toLeaguePosition: 3
+          leaguePositionDelta: -5
+          fromXgPer90: 1.37
+          toXgPer90: 1.78
+          xgForPer90Delta: 0.41
+          fromXgaPer90: 1.3
+          toXgaPer90: 1.08
+          xgAgainstPer90Delta: -0.22
+        tacticalShift:
+          from:
+            name: '4-2-3-1 Balanced'
+            formation: '4-2-3-1 DM AM Wide'
+            mentality: 'Balanced'
+          to:
+            name: '4-2-3-1 Control Press'
+            formation: '4-2-3-1 DM AM Wide'
+            mentality: 'Positive'
+        governanceCheckpoint:
+          managerExpires: '31/12/2029'
+          boardGrade: 'Not exposed in save binary'
+          supporterGrade: 'Not exposed in save binary'
+          promisesAtRiskFrom: 0
+          promisesAtRiskTo: 0
+        improved:
+          - 'League Position: Surged from 8th to 3rd across five MLS league fixtures.'
+          - 'Club Balance: Grew from $8.8M to $9.4M (+$600K) with Obed Vargas adding 3 assists.'
+        worsened:
+          - 'Club Wage Payroll: Edged up from $182K/wk to $185K/wk against a $200K/wk cap.'
+          - 'Expiring Deal: Jordan Morris entered the final 8 months of his contract.'
+        thingsToNote:
+          - 'Defensive Control: Lowered xGA/90 by -0.22 in 4-2-3-1 DM AM Wide.'
+          - 'Wage Headroom: $15K/wk remaining under the $200K/wk MLS wage cap.'
+        topRisers:
+          - name: 'Obed Vargas'
+            pos: 'DM'
+            age: 22
+            starDelta: 0.5
+        contractChanges:
+          - 'Jordan Morris: 8 months remaining'
     assert:
       - type: icontains
         value: 'Seattle Sounders'

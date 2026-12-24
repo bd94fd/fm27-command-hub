@@ -13,6 +13,7 @@ import { ANALYST_CITATION_SECTIONS } from '../../src/utils/analystCitations.ts';
 const CANONICAL_CITATION_SET = new Set(ANALYST_CITATION_SECTIONS);
 const VALID_MATCH_VENUES = new Set(['H', 'A']);
 const VALID_MATCH_RESULTS = new Set(['W', 'D', 'L']);
+const VALID_PLAYER_STATUSES = new Set(['Starter', 'Rotation', 'Youth', 'Surplus', 'Injured']);
 const NUMBERED_LIST_PREFIX_PATTERN = /^\s*\d+\s*[.)]\s+/;
 
 function isPlainObject(value) {
@@ -66,6 +67,19 @@ function validateMatchMetricFields(record, prefix, violations) {
   validateNumericBound(record.passCompletion, `${prefix}.passCompletion`, 0, 100, violations);
 }
 
+function validatePlayerNumericBound(value, fieldPath, min, max, violations) {
+  if (value === undefined) return;
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    violations.push(`${fieldPath} must be a finite number when provided.`);
+    return;
+  }
+  if (value < min || (max !== undefined && value > max)) {
+    violations.push(
+      `${fieldPath} (${value}) is outside the valid range ${max !== undefined ? `${min}..${max}` : `>= ${min}`}.`,
+    );
+  }
+}
+
 function validatePlayerUpdates(playerUpdates, violations) {
   for (let i = 0; i < playerUpdates.length; i += 1) {
     const item = playerUpdates[i];
@@ -86,6 +100,31 @@ function validatePlayerUpdates(playerUpdates, violations) {
     if (item.oopRole !== undefined && !isNonEmptyString(item.oopRole)) {
       violations.push(`${itemPath}.oopRole must be a non-empty string when provided.`);
     }
+    if (
+      item.status !== undefined &&
+      (typeof item.status !== 'string' || !VALID_PLAYER_STATUSES.has(item.status))
+    ) {
+      violations.push(
+        `${itemPath}.status must be one of ${Array.from(VALID_PLAYER_STATUSES).join(', ')} when provided.`,
+      );
+    }
+    validatePlayerNumericBound(item.condition, `${itemPath}.condition`, 1, 100, violations);
+    validatePlayerNumericBound(item.rating, `${itemPath}.rating`, 0, 10, violations);
+    validatePlayerNumericBound(item.goalsAdded, `${itemPath}.goalsAdded`, 0, undefined, violations);
+    validatePlayerNumericBound(
+      item.assistsAdded,
+      `${itemPath}.assistsAdded`,
+      0,
+      undefined,
+      violations,
+    );
+    validatePlayerNumericBound(
+      item.minutesAdded,
+      `${itemPath}.minutesAdded`,
+      0,
+      undefined,
+      violations,
+    );
   }
 }
 
@@ -135,10 +174,15 @@ export default function assertFm27AnalystContract(_output, context) {
     if (!isNonEmptyStringArray(metadata.followUpQuestions)) {
       violations.push('metadata.followUpQuestions must be a non-empty array of strings.');
     }
-    if (metadata.isMatchResult !== undefined && typeof metadata.isMatchResult !== 'boolean') {
-      violations.push('metadata.isMatchResult must be a boolean when provided.');
+    if (typeof metadata.isMatchResult !== 'boolean') {
+      violations.push('metadata.isMatchResult must be a boolean.');
     }
     if (metadata.isMatchResult === true) {
+      if (vars.allowMatchResult !== true) {
+        violations.push(
+          'Pure Q&A turn emitted unexpected isMatchResult: true (set vars.allowMatchResult: true for match-result submissions).',
+        );
+      }
       if (!isPlainObject(metadata.matchFields)) {
         violations.push(
           'metadata.matchFields must be a valid object when metadata.isMatchResult is true.',
@@ -147,15 +191,21 @@ export default function assertFm27AnalystContract(_output, context) {
         validateMatchMetricFields(metadata.matchFields, 'metadata.matchFields', violations);
       }
     }
-    if (metadata.playerUpdates !== undefined) {
+    if (vars.allowPlayerUpdates === true) {
+      if (!Array.isArray(metadata.playerUpdates) || metadata.playerUpdates.length === 0) {
+        violations.push(
+          'metadata.playerUpdates must be a non-empty array when vars.allowPlayerUpdates is true.',
+        );
+      } else {
+        validatePlayerUpdates(metadata.playerUpdates, violations);
+      }
+    } else if (metadata.playerUpdates !== undefined) {
       if (!Array.isArray(metadata.playerUpdates)) {
         violations.push('metadata.playerUpdates must be an array when provided.');
-      } else if (vars.allowPlayerUpdates !== true && metadata.playerUpdates.length > 0) {
+      } else if (metadata.playerUpdates.length > 0) {
         violations.push(
           `Pure Q&A turn emitted unexpected playerUpdates (${metadata.playerUpdates.length} item(s)).`,
         );
-      } else if (vars.allowPlayerUpdates === true) {
-        validatePlayerUpdates(metadata.playerUpdates, violations);
       }
     }
   } else if (endpoint === 'match-debrief') {

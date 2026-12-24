@@ -1166,6 +1166,7 @@ describe('Fm27AnalystProvider contract', () => {
               notes: 'Track back on away matches.',
             },
           ],
+          isMatchResult: false,
         },
       },
     });

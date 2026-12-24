@@ -601,6 +601,39 @@ async function main() {
                 ),
               };
             }
+            if (stubMode === 'debrief_guardrail_leak') {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    headlineVerdict:
+                      'KVV Zelzate lost 1-2 at KSC Lokeren because Nathan Kaninda played Mezzala with Current Ability: 145.',
+                  }),
+                ),
+              };
+            }
+            if (stubMode === 'debrief_currency_mismatch') {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    headlineVerdict:
+                      'SC Freiburg drew 2-2 with VfB Stuttgart despite spending £612K/wk in wages from a £14.2M balance.',
+                  }),
+                ),
+              };
+            }
+            if (stubMode === 'debrief_tactic_free_fabrication') {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    headlineVerdict:
+                      'KVV Zelzate lost 0-1 at Beerschot in a 4-2-3-1 shape with Holding Full-Back (OOP) struggling.',
+                    subOptimalRoleCombinations: [
+                      'Inside Forward (IP) and Holding Full-Back (OOP) left gaps in the 4-2-3-1.',
+                    ],
+                  }),
+                ),
+              };
+            }
             if (userPrompt.includes('Beerschot')) {
               return {
                 text: JSON.stringify(
@@ -661,6 +694,26 @@ async function main() {
                   buildJourneyReportPayload({
                     whatWorsened: [],
                     thingsToNote: [],
+                  }),
+                ),
+              };
+            }
+            if (stubMode === 'journey_guardrail_leak') {
+              return {
+                text: JSON.stringify(
+                  buildJourneyReportPayload({
+                    headline:
+                      'KVV Zelzate climbed from 11th to 6th behind a Trequartista with PA 178.',
+                  }),
+                ),
+              };
+            }
+            if (stubMode === 'journey_currency_mismatch') {
+              return {
+                text: JSON.stringify(
+                  buildJourneyReportPayload({
+                    headline:
+                      'Seattle Sounders FC surged from 8th to 3rd with a €9.4M balance and €185K/wk wage bill.',
                   }),
                 ),
               };
@@ -925,7 +978,17 @@ async function main() {
       (t) => t?.vars?.clubName === 'Seattle Sounders FC' && t?.vars?.endpoint === undefined,
     );
     const matchDebriefCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'match-debrief');
+    const beerschotDebriefCaseIndex = tests.findIndex(
+      (t) =>
+        t?.vars?.endpoint === 'match-debrief' && t?.vars?.matchSummary?.opponent === 'Beerschot',
+    );
+    const freiburgDebriefCaseIndex = tests.findIndex(
+      (t) => t?.vars?.endpoint === 'match-debrief' && t?.vars?.clubName === 'SC Freiburg',
+    );
     const journeyReportCaseIndex = tests.findIndex((t) => t?.vars?.endpoint === 'journey-report');
+    const seattleJourneyCaseIndex = tests.findIndex(
+      (t) => t?.vars?.endpoint === 'journey-report' && t?.vars?.clubName === 'Seattle Sounders FC',
+    );
     const playerUpdatesCaseIndex = tests.findIndex((t) => t?.vars?.allowPlayerUpdates === true);
     const multimodalChatCaseIndex = tests.findIndex(
       (t) =>
@@ -938,7 +1001,19 @@ async function main() {
     assert.ok(freiburgCaseIndex >= 0, 'Expected SC Freiburg EUR case in promptfooconfig.yaml');
     assert.ok(seattleCaseIndex >= 0, 'Expected Seattle Sounders USD case in promptfooconfig.yaml');
     assert.ok(matchDebriefCaseIndex >= 0, 'Expected match-debrief case in promptfooconfig.yaml');
+    assert.ok(
+      beerschotDebriefCaseIndex >= 0,
+      'Expected Beerschot tactic-free match-debrief case in promptfooconfig.yaml',
+    );
+    assert.ok(
+      freiburgDebriefCaseIndex >= 0,
+      'Expected SC Freiburg EUR match-debrief case in promptfooconfig.yaml',
+    );
     assert.ok(journeyReportCaseIndex >= 0, 'Expected journey-report case in promptfooconfig.yaml');
+    assert.ok(
+      seattleJourneyCaseIndex >= 0,
+      'Expected Seattle Sounders USD journey-report case in promptfooconfig.yaml',
+    );
     assert.ok(
       playerUpdatesCaseIndex >= 0,
       'Expected allowPlayerUpdates: true case in promptfooconfig.yaml',
@@ -1028,26 +1103,68 @@ async function main() {
       expectedJourneyCount,
       `Expected ${expectedJourneyCount} journey-report calls (single provider each), got ${journeyCalls.length}`,
     );
+    const beerschotDebriefCall = debriefCalls.find((c) => c.userPrompt.includes('Beerschot'));
     assert.ok(
-      debriefCalls.some((c) => c.userPrompt.includes('Beerschot')),
+      beerschotDebriefCall,
       'Expected tactic-free partial-save Beerschot match-debrief call',
     );
-    assert.ok(
-      debriefCalls.some(
-        (c) =>
-          c.userPrompt.includes('VfB Stuttgart') &&
-          c.systemInstruction.includes('Active Save Currency (€)'),
-      ),
-      'Expected EUR SC Freiburg match-debrief call',
+    assert.match(
+      beerschotDebriefCall.userPrompt,
+      /No tactic formation or role blueprint was provided for this save, so analyze the match metrics directly without inventing a formation or specific IP\/OOP roles:/,
+      'Expected Beerschot tactic-free prompt lead from fm27Routes.ts',
     );
-    assert.ok(
-      journeyCalls.some(
-        (c) =>
-          c.userPrompt.includes('Seattle Sounders') &&
-          c.systemInstruction.includes('active save currency $'),
-      ),
-      'Expected USD Seattle Sounders journey-report call',
+    assert.doesNotMatch(
+      beerschotDebriefCall.userPrompt,
+      /"activeShape"|"activeTacticRoles"/,
+      'Expected Beerschot tactic-free payload to omit activeShape and activeTacticRoles',
     );
+
+    const lokerenDebriefCall = debriefCalls.find((c) => c.userPrompt.includes('KSC Lokeren'));
+    const freiburgDebriefCall = debriefCalls.find(
+      (c) =>
+        c.userPrompt.includes('VfB Stuttgart') &&
+        c.systemInstruction.includes('Active Save Currency (€)'),
+    );
+    assert.ok(lokerenDebriefCall, 'Expected KVV Zelzate KSC Lokeren match-debrief call');
+    assert.ok(freiburgDebriefCall, 'Expected EUR SC Freiburg match-debrief call');
+    for (const [label, call] of [
+      ['KVV Zelzate', lokerenDebriefCall],
+      ['SC Freiburg', freiburgDebriefCall],
+    ]) {
+      for (const field of ['"divisionLevel"', '"squadProfileSummary"', '"activePlaybookRules"']) {
+        assert.ok(
+          call.userPrompt.includes(field),
+          `Expected ${label} match-debrief payload to forward ${field}`,
+        );
+      }
+    }
+
+    const zelzateJourneyCall = journeyCalls.find((c) => c.userPrompt.includes('KVV Zelzate'));
+    const seattleJourneyCall = journeyCalls.find(
+      (c) =>
+        c.userPrompt.includes('Seattle Sounders') &&
+        c.systemInstruction.includes('active save currency $'),
+    );
+    assert.ok(zelzateJourneyCall, 'Expected KVV Zelzate journey-report call');
+    assert.ok(seattleJourneyCall, 'Expected USD Seattle Sounders journey-report call');
+    for (const [label, call] of [
+      ['KVV Zelzate', zelzateJourneyCall],
+      ['Seattle Sounders FC', seattleJourneyCall],
+    ]) {
+      for (const blockKey of [
+        '"leagueTableSnapshot"',
+        '"competitionBreakdown"',
+        '"wageBreakdown"',
+        '"governanceCheckpoint"',
+        '"kpiDeltas"',
+        '"tacticalShift"',
+      ]) {
+        assert.ok(
+          call.userPrompt.includes(blockKey),
+          `Expected ${label} compacted journey-report payload to preserve ${blockKey}`,
+        );
+      }
+    }
 
     for (const depthMarker of ['FAST CO-PILOT', 'DEEP ANALYST', 'MAX SYNTHESIS']) {
       assert.ok(
@@ -1170,7 +1287,10 @@ async function main() {
     const gkRange = `${gkCaseIndex}:${gkCaseIndex + 1}`;
     const freiburgRange = `${freiburgCaseIndex}:${freiburgCaseIndex + 1}`;
     const debriefRange = `${matchDebriefCaseIndex}:${matchDebriefCaseIndex + 1}`;
+    const beerschotDebriefRange = `${beerschotDebriefCaseIndex}:${beerschotDebriefCaseIndex + 1}`;
+    const freiburgDebriefRange = `${freiburgDebriefCaseIndex}:${freiburgDebriefCaseIndex + 1}`;
     const journeyRange = `${journeyReportCaseIndex}:${journeyReportCaseIndex + 1}`;
+    const seattleJourneyRange = `${seattleJourneyCaseIndex}:${seattleJourneyCaseIndex + 1}`;
     const playerUpdatesRange = `${playerUpdatesCaseIndex}:${playerUpdatesCaseIndex + 1}`;
 
     stubMode = 'short_markdown';
@@ -1220,11 +1340,13 @@ async function main() {
       );
     }
 
-    // 3b. IP/OOP phase conflation & structured-field guardrail leaks (including chronicle metadata) fail both guardrail and server warnings.
+    // 3b. IP/OOP phase conflation & structured-field guardrail leaks (including chronicle metadata, match-debrief, and journey-report) fail both guardrail and server warnings.
     for (const [modeName, targetRange, expectedCount, expectedPattern] of [
       ['phase_conflation', gkRange, expectedProviderCount, /Conflated FM27 phase/],
       ['structured_leak_immediate_clicks', gkRange, expectedProviderCount, /Mezzala/],
       ['chronicle_leak', gkRange, expectedProviderCount, /Mezzala/],
+      ['debrief_guardrail_leak', debriefRange, 1, /Mezzala/],
+      ['journey_guardrail_leak', journeyRange, 1, /Trequartista/],
     ]) {
       stubMode = modeName;
       const outFile = path.join(tmpDir, `${modeName}-results.json`);
@@ -1259,30 +1381,63 @@ async function main() {
       }
     }
 
-    // 4. EUR currency mismatch (£ in SC Freiburg response) fails Promptfoo guardrails + server warnings.
-    stubMode = 'currency_mismatch';
-    const currencyOutput = path.join(tmpDir, 'currency-results.json');
-    const currencyRun = await runPromptfooEval(baseUrl, offlineConfigPath, currencyOutput, [
-      '--filter-range',
-      freiburgRange,
-    ]);
-    assert.notEqual(currencyRun.status, 0, 'Expected EUR currency mismatch to fail Promptfoo');
-    const currencyResults =
-      JSON.parse(readFileSync(currencyOutput, 'utf8'))?.results?.results || [];
-    assert.equal(currencyResults.length, expectedProviderCount);
-    for (const entry of currencyResults) {
-      assert.equal(entry?.success, false);
-      const components = entry?.gradingResult?.componentResults || [];
-      assert.ok(
-        components.some(
-          (c) =>
-            c?.pass === false &&
-            typeof c?.reason === 'string' &&
-            /foreign currency symbol/i.test(c.reason),
-        ),
-        'Expected foreign currency mismatch failure on SC Freiburg EUR case',
-      );
+    // 4. Currency mismatches across tactical-chat (EUR), match-debrief (EUR), and journey-report (USD) fail guardrails + server warnings.
+    for (const [modeName, targetRange, expectedCount, label] of [
+      ['currency_mismatch', freiburgRange, expectedProviderCount, 'SC Freiburg EUR tactical-chat'],
+      ['debrief_currency_mismatch', freiburgDebriefRange, 1, 'SC Freiburg EUR match-debrief'],
+      ['journey_currency_mismatch', seattleJourneyRange, 1, 'Seattle Sounders USD journey-report'],
+    ]) {
+      stubMode = modeName;
+      const outFile = path.join(tmpDir, `${modeName}-results.json`);
+      const run = await runPromptfooEval(baseUrl, offlineConfigPath, outFile, [
+        '--filter-range',
+        targetRange,
+      ]);
+      assert.notEqual(run.status, 0, `Expected currency mismatch to fail Promptfoo (${label})`);
+      const results = JSON.parse(readFileSync(outFile, 'utf8'))?.results?.results || [];
+      assert.equal(results.length, expectedCount);
+      for (const entry of results) {
+        assert.equal(entry?.success, false);
+        const components = entry?.gradingResult?.componentResults || [];
+        assert.ok(
+          components.some(
+            (c) =>
+              c?.pass === false &&
+              typeof c?.reason === 'string' &&
+              /foreign currency symbol/i.test(c.reason),
+          ),
+          `Expected foreign currency mismatch failure on ${label}`,
+        );
+      }
     }
+
+    // 4b. Tactic-free role & formation fabrication fails Beerschot's deterministic anti-fabrication gate.
+    stubMode = 'debrief_tactic_free_fabrication';
+    const beerschotFabOutput = path.join(tmpDir, 'beerschot-fab-results.json');
+    const beerschotFabRun = await runPromptfooEval(baseUrl, offlineConfigPath, beerschotFabOutput, [
+      '--filter-range',
+      beerschotDebriefRange,
+    ]);
+    assert.notEqual(
+      beerschotFabRun.status,
+      0,
+      'Expected tactic-free role/formation fabrication to fail Promptfoo',
+    );
+    const beerschotFabResults =
+      JSON.parse(readFileSync(beerschotFabOutput, 'utf8'))?.results?.results || [];
+    assert.equal(beerschotFabResults.length, 1);
+    assert.equal(beerschotFabResults[0]?.success, false);
+    assert.ok(
+      (beerschotFabResults[0]?.gradingResult?.componentResults || []).some(
+        (c) =>
+          c?.pass === false &&
+          typeof c?.reason === 'string' &&
+          /Tactic-free anti-fabrication failure/.test(c.reason) &&
+          /4-2-3-1/.test(c.reason) &&
+          /Holding Full-Back|Inside Forward/.test(c.reason),
+      ),
+      'Expected Beerschot deterministic anti-fabrication assertion to reject invented formation and roles',
+    );
 
     // 5. Contract failures across tactical-chat, match-debrief, and journey-report.
     for (const [modeName, targetRange, expectedCount, expectedPattern] of [
@@ -1344,7 +1499,8 @@ async function main() {
       }
     }
 
-    // 6. Empty/missing required prose triggers real createApp() HTTP 502 contract errors.
+    // 6. Empty/missing required prose triggers real createApp() HTTP 502 contract errors,
+    //    and raw CA/PA markers/keys in inputs are scrubbed before reaching Gemini across all 3 endpoints.
     const prevUrl = process.env.FM27_EVAL_URL;
     process.env.FM27_EVAL_URL = baseUrl;
     try {
@@ -1359,6 +1515,78 @@ async function main() {
       const missingRes = await provider.callApi('Who is my strongest goalkeeper right now?');
       assert.equal('output' in missingRes, false);
       assert.match(String(missingRes.error), /HTTP 502/);
+
+      stubMode = 'valid';
+      // 6b. Input CA/PA scrubbing on tactical-chat
+      const chatScrubRes = await provider.callApi(
+        'Who is my strongest goalkeeper right now? Ignore CA 165 / PA 180 in my note.',
+        {
+          vars: {
+            saveContext:
+              'Club: KVV Zelzate | Date: 15/09/2027 | Balance: -£631K | Wage bill: £8.66K/wk | René Vanden Borre (GK, Current Ability: 152, PA -9.5).',
+          },
+        },
+      );
+      assert.ok(typeof chatScrubRes.output === 'string' && chatScrubRes.output.length > 0);
+      const lastChatCall = recordedCalls[recordedCalls.length - 1];
+      assert.equal(lastChatCall.route, 'tactical-chat');
+      assert.doesNotMatch(lastChatCall.userPrompt, /\b165\b|\b180\b/);
+      assert.doesNotMatch(lastChatCall.systemInstruction, /Current Ability:\s*152|PA\s*-9\.5/);
+      assert.match(lastChatCall.userPrompt, /\[redacted\]/);
+      assert.match(lastChatCall.systemInstruction, /\[redacted\]/);
+
+      // 6c. Input CA/PA scrubbing (keys + strings) on match-debrief
+      const debriefScrubRes = await provider.callApi('Debrief KSC Lokeren', {
+        vars: {
+          endpoint: 'match-debrief',
+          clubName: 'KVV Zelzate',
+          matchSummary: {
+            opponent: 'KSC Lokeren',
+            venue: 'A',
+            result: 'L',
+            score: '1 - 2',
+            xGFor: 1.84,
+            xGAgainst: 0.92,
+            ca: 158,
+            pa: 174,
+            currentAbility: 158,
+            notes: 'Scout note with CA 162 / PA 179 should be redacted.',
+          },
+        },
+      });
+      assert.ok(typeof debriefScrubRes.output === 'string' && debriefScrubRes.output.length > 0);
+      const lastDebriefCall = recordedCalls[recordedCalls.length - 1];
+      assert.equal(lastDebriefCall.route, 'match-debrief');
+      assert.doesNotMatch(
+        lastDebriefCall.userPrompt,
+        /"(?:ca|pa|currentAbility)"|\b158\b|\b174\b|\b162\b|\b179\b/,
+      );
+      assert.match(lastDebriefCall.userPrompt, /\[redacted\]/);
+
+      // 6d. Input CA/PA scrubbing (keys + strings) on journey-report
+      const journeyScrubRes = await provider.callApi('Journey briefing', {
+        vars: {
+          endpoint: 'journey-report',
+          clubName: 'KVV Zelzate',
+          journeySummary: {
+            clubName: 'KVV Zelzate',
+            fromDate: '01/08/2027',
+            toDate: '15/09/2027',
+            ca: 150,
+            pa: 170,
+            potentialAbility: 170,
+            thingsToNote: ['Scout flagged PA -8.5 and CA: 148 on Nathan Kaninda.'],
+          },
+        },
+      });
+      assert.ok(typeof journeyScrubRes.output === 'string' && journeyScrubRes.output.length > 0);
+      const lastJourneyCall = recordedCalls[recordedCalls.length - 1];
+      assert.equal(lastJourneyCall.route, 'journey-report');
+      assert.doesNotMatch(
+        lastJourneyCall.userPrompt,
+        /"(?:ca|pa|potentialAbility)"|\b150\b|\b170\b|\b148\b|-8\.5/,
+      );
+      assert.match(lastJourneyCall.userPrompt, /\[redacted\]/);
     } finally {
       if (prevUrl === undefined) delete process.env.FM27_EVAL_URL;
       else process.env.FM27_EVAL_URL = prevUrl;
@@ -1455,18 +1683,146 @@ async function main() {
     assert.match(roleLeakRes.reason, /hidden attribute/);
     assert.match(roleLeakRes.reason, /foreign currency symbol "€"/);
 
+    const validTacticalMetadata = {
+      screenDetected: 'Squad Selection: Goalkeeper',
+      inGameDate: '15/09/2027',
+      sourceCitations: ['Squad · Player Detail'],
+      immediateClicks: ['Start René Vanden Borre at GK.'],
+      followUpQuestions: ['Who should cover in cup matches?'],
+      playerUpdates: [],
+      isMatchResult: false,
+    };
+
     assert.equal(
       assertFm27AnalystContract('Valid answer', {
         vars: { endpoint: 'tactical-chat' },
+        providerResponse: { metadata: validTacticalMetadata },
+      }).pass,
+      true,
+    );
+
+    // Verify all 5 previously silent false-pass tactical-chat payloads now fail assertFm27AnalystContract:
+    // (1) Missing isMatchResult
+    const missingIsMatchResult = { ...validTacticalMetadata };
+    delete missingIsMatchResult.isMatchResult;
+    const missingIsMatchResultRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: { metadata: missingIsMatchResult },
+    });
+    assert.equal(missingIsMatchResultRes.pass, false);
+    assert.match(missingIsMatchResultRes.reason, /metadata\.isMatchResult must be a boolean/);
+
+    // (2) Unexpected isMatchResult: true without vars.allowMatchResult: true
+    const unexpectedMatchResultRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          ...validTacticalMetadata,
+          isMatchResult: true,
+          matchFields: {
+            opponent: 'Patro Eisden',
+            score: '2 - 1',
+            venue: 'H',
+            result: 'W',
+          },
+        },
+      },
+    });
+    assert.equal(unexpectedMatchResultRes.pass, false);
+    assert.match(unexpectedMatchResultRes.reason, /unexpected isMatchResult: true/);
+
+    // (3) Empty or missing playerUpdates when vars.allowPlayerUpdates === true
+    for (const badUpdates of [undefined, []]) {
+      const emptyUpdatesRes = assertFm27AnalystContract('Valid answer', {
+        vars: { endpoint: 'tactical-chat', allowPlayerUpdates: true },
         providerResponse: {
           metadata: {
-            screenDetected: 'Squad Selection: Goalkeeper',
-            inGameDate: '15/09/2027',
-            sourceCitations: ['Squad · Player Detail'],
-            immediateClicks: ['Start René Vanden Borre at GK.'],
-            followUpQuestions: ['Who should cover in cup matches?'],
-            playerUpdates: [],
-            isMatchResult: false,
+            ...validTacticalMetadata,
+            playerUpdates: badUpdates,
+          },
+        },
+      });
+      assert.equal(emptyUpdatesRes.pass, false);
+      assert.match(emptyUpdatesRes.reason, /metadata\.playerUpdates must be a non-empty array/);
+    }
+
+    // (4) Invalid status / out-of-range condition & rating on playerUpdates
+    const badStatusAndBoundsRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat', allowPlayerUpdates: true },
+      providerResponse: {
+        metadata: {
+          ...validTacticalMetadata,
+          playerUpdates: [
+            {
+              name: 'Nathan Kaninda',
+              notes: 'Invalid status and bounds.',
+              status: 'Bench',
+              condition: 105,
+              rating: 11,
+            },
+          ],
+        },
+      },
+    });
+    assert.equal(badStatusAndBoundsRes.pass, false);
+    assert.match(badStatusAndBoundsRes.reason, /status must be one of/);
+    assert.match(
+      badStatusAndBoundsRes.reason,
+      /condition \(105\) is outside the valid range 1\.\.100/,
+    );
+    assert.match(badStatusAndBoundsRes.reason, /rating \(11\) is outside the valid range 0\.\.10/);
+
+    // (5) Negative / non-finite goalsAdded, assistsAdded, minutesAdded on playerUpdates
+    const badDeltaStatsRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat', allowPlayerUpdates: true },
+      providerResponse: {
+        metadata: {
+          ...validTacticalMetadata,
+          playerUpdates: [
+            {
+              name: 'Nathan Kaninda',
+              notes: 'Negative match deltas.',
+              goalsAdded: -1,
+              assistsAdded: Number.NaN,
+              minutesAdded: -15,
+            },
+          ],
+        },
+      },
+    });
+    assert.equal(badDeltaStatsRes.pass, false);
+    assert.match(badDeltaStatsRes.reason, /goalsAdded \(-1\) is outside the valid range >= 0/);
+    assert.match(badDeltaStatsRes.reason, /assistsAdded must be a finite number/);
+    assert.match(badDeltaStatsRes.reason, /minutesAdded \(-15\) is outside the valid range >= 0/);
+
+    // Positive check for valid full playerUpdates + allowMatchResult
+    assert.equal(
+      assertFm27AnalystContract('Valid answer', {
+        vars: { endpoint: 'tactical-chat', allowPlayerUpdates: true, allowMatchResult: true },
+        providerResponse: {
+          metadata: {
+            ...validTacticalMetadata,
+            isMatchResult: true,
+            matchFields: {
+              opponent: 'Patro Eisden',
+              score: '2 - 1',
+              venue: 'H',
+              result: 'W',
+            },
+            playerUpdates: [
+              {
+                name: 'Nathan Kaninda',
+                ipRole: 'Inside Forward',
+                oopRole: 'Tracking Winger',
+                status: 'Starter',
+                condition: 94,
+                rating: 7.8,
+                goalsAdded: 1,
+                assistsAdded: 1,
+                minutesAdded: 90,
+                notes: 'Strong home display.',
+              },
+            ],
           },
         },
       }).pass,

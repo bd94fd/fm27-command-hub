@@ -5440,4 +5440,383 @@ describe('offlineBriefingEngine', () => {
       'player_evaluation',
     );
   });
+
+  it('R743: renders decoded budgets, positive/negative wage headroom, and cash runway in form_and_finances while keeping full_briefing compact', () => {
+    const squad: PlayerRecord[] = [
+      makePlayer({ id: 'gk-1', name: 'Jan Keeper', position: 'GK', positionRatings: { GK: 20 } }),
+      makePlayer({ id: 'st-1', name: 'Lars Striker', position: 'ST', positionRatings: { ST: 20 } }),
+    ];
+
+    // 1. Populated EUR finances + Warning runway
+    const populatedRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KVK Ninove (H)',
+      leagueStandingSub: '3rd in 1e Nationale',
+      wageSpend: '€18.4K/wk',
+      balance: '€245K',
+      players: squad,
+      matches: [],
+      userQuery: 'How are our finances, wage budget, and cash runway looking?',
+      hydratedFmSave: {
+        balanceLabel: '€245K',
+        wageComplianceLabel: '€18.4K / €20.0K/wk (+€1.60K/wk)',
+        financialRunway: {
+          currentBalance: 245000,
+          monthlyBurnRate: -18500,
+          runwayMonths: 13,
+          status: 'Warning',
+        },
+        decodedPayload: {
+          meta: {
+            clubName: 'KVV Zelzate',
+            managerName: 'Bobby Dean',
+            gameDateDmy: '15/09/2027',
+            gameDateIso: '2027-09-15',
+            saveName: 'zelzate.fm',
+          },
+          finances: {
+            balance: 245000,
+            wagePayrollWeekly: 18400,
+            wageBudgetWeekly: 20000,
+            transferBudgetRemaining: 50000,
+            currencySymbol: '€',
+          },
+          players: [],
+          staff: [],
+          playedMatches: [],
+          upcomingFixtures: [],
+        },
+      } as never,
+    });
+
+    assert.equal(populatedRes.screenDetected, 'Local Briefing — Form & Finances');
+    assert.match(populatedRes.analysisMarkdown, /Budgets & Wage Headroom:/);
+    assert.match(populatedRes.analysisMarkdown, /Transfer Budget Remaining €50K/);
+    assert.match(populatedRes.analysisMarkdown, /Weekly Wage Budget €20\.0K\/wk/);
+    assert.match(populatedRes.analysisMarkdown, /Weekly Wage Headroom \+€1\.60K\/wk/);
+    assert.match(populatedRes.analysisMarkdown, /Cash Runway:/);
+    assert.match(populatedRes.analysisMarkdown, /Status Warning/);
+    assert.match(populatedRes.analysisMarkdown, /Monthly Burn -€18,500\/mo/);
+    assert.match(populatedRes.analysisMarkdown, /Runway 13 months remaining/);
+    assert.doesNotMatch(populatedRes.analysisMarkdown, /\b(NaN|undefined|null)\b/);
+    assert.equal(populatedRes.accuracyWarnings, undefined);
+    assert.equal(
+      checkFm27ResponseWarnings(populatedRes.analysisMarkdown, { expectedCurrencySymbol: '€' })
+        .passed,
+      true,
+    );
+
+    // 2. Negative weekly wage headroom + positive cashflow sentinel (999) in USD
+    const overBudgetRes = buildOfflineTacticalBriefing({
+      clubName: 'Seattle Sounders FC',
+      saveDate: '04/03/2028',
+      nextFixture: 'LAFC (H)',
+      leagueStandingSub: '4th in Western Conference',
+      wageSpend: '$215K/wk',
+      balance: '$9.40M',
+      players: squad,
+      matches: [],
+      userQuery: 'Check our club finances and wage headroom',
+      hydratedFmSave: {
+        balanceLabel: '$9.40M',
+        wageComplianceLabel: '$215.0K / $200.0K/wk (-$15.0K/wk)',
+        financialRunway: {
+          currentBalance: 9400000,
+          monthlyBurnRate: 120000,
+          runwayMonths: 999,
+          status: 'Healthy',
+        },
+        decodedPayload: {
+          meta: {
+            clubName: 'Seattle Sounders FC',
+            managerName: 'Coach',
+            gameDateDmy: '04/03/2028',
+            gameDateIso: '2028-03-04',
+            saveName: 'sounders.fm',
+          },
+          finances: {
+            balance: 9400000,
+            wagePayrollWeekly: 215000,
+            wageBudgetWeekly: 200000,
+            transferBudgetRemaining: 0,
+            currencySymbol: '$',
+          },
+          players: [],
+          staff: [],
+          playedMatches: [],
+          upcomingFixtures: [],
+        },
+      } as never,
+    });
+
+    assert.match(overBudgetRes.analysisMarkdown, /Transfer Budget Remaining \$0/);
+    assert.match(overBudgetRes.analysisMarkdown, /Weekly Wage Budget \$200\.0K\/wk/);
+    assert.match(overBudgetRes.analysisMarkdown, /Weekly Wage Headroom -\$15\.0K\/wk/);
+    assert.match(overBudgetRes.analysisMarkdown, /Status Healthy/);
+    assert.match(overBudgetRes.analysisMarkdown, /Monthly Burn \$120,000\/mo/);
+    assert.match(overBudgetRes.analysisMarkdown, /Runway Cashflow Positive/);
+    assert.doesNotMatch(overBudgetRes.analysisMarkdown, /\b(NaN|undefined|null)\b/);
+    assert.equal(overBudgetRes.accuracyWarnings, undefined);
+    assert.equal(
+      checkFm27ResponseWarnings(overBudgetRes.analysisMarkdown, { expectedCurrencySymbol: '$' })
+        .passed,
+      true,
+    );
+
+    // 3. Missing decoded.finances and missing financialRunway emit no NaN/undefined/null or invented figures
+    const missingFinanceRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KVK Ninove (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£8.66K/wk',
+      balance: '-£631K',
+      players: squad,
+      matches: [],
+      userQuery: 'How are our finances looking?',
+      hydratedFmSave: {
+        financialRunway: null,
+        decodedPayload: {
+          meta: {
+            clubName: 'KVV Zelzate',
+            managerName: 'Bobby Dean',
+            gameDateDmy: '15/09/2027',
+            gameDateIso: '2027-09-15',
+            saveName: 'partial.fm',
+          },
+          players: [],
+          staff: [],
+          playedMatches: [],
+          upcomingFixtures: [],
+        },
+      } as never,
+    });
+
+    assert.doesNotMatch(missingFinanceRes.analysisMarkdown, /Budgets & Wage Headroom:/);
+    assert.doesNotMatch(missingFinanceRes.analysisMarkdown, /Cash Runway:/);
+    assert.doesNotMatch(missingFinanceRes.analysisMarkdown, /\b(NaN|undefined|null)\b/);
+    assert.equal(missingFinanceRes.accuracyWarnings, undefined);
+
+    // 4. Default full_briefing remains compact and omits expanded finance lines
+    const fullBriefingRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KVK Ninove (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18.4K/wk',
+      balance: '€245K',
+      players: squad,
+      matches: [],
+      hydratedFmSave: {
+        balanceLabel: '€245K',
+        financialRunway: {
+          currentBalance: 245000,
+          monthlyBurnRate: -18500,
+          runwayMonths: 13,
+          status: 'Warning',
+        },
+        decodedPayload: {
+          meta: {
+            clubName: 'KVV Zelzate',
+            managerName: 'Bobby Dean',
+            gameDateDmy: '15/09/2027',
+            gameDateIso: '2027-09-15',
+            saveName: 'zelzate.fm',
+          },
+          finances: {
+            balance: 245000,
+            wagePayrollWeekly: 18400,
+            wageBudgetWeekly: 20000,
+            transferBudgetRemaining: 50000,
+            currencySymbol: '€',
+          },
+          players: [],
+          staff: [],
+          playedMatches: [],
+          upcomingFixtures: [],
+        },
+      } as never,
+    });
+
+    assert.equal(fullBriefingRes.screenDetected, 'Offline DoF & Tactical Briefing');
+    assert.doesNotMatch(fullBriefingRes.analysisMarkdown, /Budgets & Wage Headroom:/);
+    assert.doesNotMatch(fullBriefingRes.analysisMarkdown, /Cash Runway:/);
+  });
+
+  it('R743: renders all four non-corner set-piece categories with visible attributes and clean empty-attribute fallbacks', () => {
+    const specialists: PlayerRecord[] = [
+      makePlayer({
+        id: 'sp-1',
+        name: 'Joris Penalty',
+        position: 'ST',
+        preferredFoot: 'Right',
+        attributes: {
+          pace: 14,
+          acceleration: 14,
+          stamina: 14,
+          jumpingReach: 14,
+          determination: 15,
+          passing: 12,
+          finishing: 16,
+          tackling: 7,
+          firstTouch: 14,
+          decisions: 14,
+          workRate: 13,
+          offTheBall: 15,
+          penalties: 17,
+          composure: 16,
+          freeKicks: 11,
+          technique: 14,
+          crossing: 10,
+          corners: 10,
+          longThrows: 8,
+          strength: 13,
+        },
+      }),
+      makePlayer({
+        id: 'sp-2',
+        name: 'Milan Deadball',
+        position: 'AMC',
+        preferredFoot: 'Left',
+        leftFoot: 20,
+        rightFoot: 9,
+        attributes: {
+          pace: 13,
+          acceleration: 13,
+          stamina: 14,
+          jumpingReach: 10,
+          determination: 14,
+          passing: 15,
+          finishing: 12,
+          tackling: 9,
+          firstTouch: 15,
+          decisions: 14,
+          workRate: 13,
+          offTheBall: 13,
+          penalties: 13,
+          composure: 14,
+          freeKicks: 17,
+          technique: 16,
+          crossing: 16,
+          corners: 16,
+          longThrows: 7,
+          strength: 10,
+        },
+      }),
+      makePlayer({
+        id: 'sp-3',
+        name: 'Bram Catapult',
+        position: 'DR',
+        preferredFoot: 'Right',
+        attributes: {
+          pace: 15,
+          acceleration: 15,
+          stamina: 16,
+          jumpingReach: 16,
+          determination: 15,
+          passing: 12,
+          finishing: 7,
+          tackling: 15,
+          firstTouch: 12,
+          decisions: 13,
+          workRate: 15,
+          offTheBall: 11,
+          penalties: 9,
+          composure: 11,
+          freeKicks: 10,
+          technique: 11,
+          crossing: 13,
+          corners: 11,
+          longThrows: 18,
+          strength: 17,
+        },
+      }),
+    ];
+
+    const spRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KVK Ninove (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18.4K/wk',
+      balance: '€245K',
+      players: specialists,
+      matches: [],
+      userQuery: 'Who should take our penalties, free kicks, long throws, and corners?',
+    });
+
+    assert.equal(spRes.screenDetected, 'Local Briefing — Set Pieces');
+    assert.match(spRes.analysisMarkdown, /Penalty Takers:.*Joris Penalty \(Pen 17, Cmp 16\)/);
+    assert.match(
+      spRes.analysisMarkdown,
+      /Direct Free-Kick Takers:.*Milan Deadball \(FK 17, Tec 16\)/,
+    );
+    assert.match(
+      spRes.analysisMarkdown,
+      /Wide Free-Kick Takers:.*Milan Deadball \(FK 17, Cro 16\)/,
+    );
+    assert.match(spRes.analysisMarkdown, /Long-Throw Takers:.*Bram Catapult \(LTh 18, Str 17\)/);
+    assert.doesNotMatch(spRes.analysisMarkdown, /\b(NaN|undefined|null)\b/);
+    assert.equal(spRes.accuracyWarnings, undefined);
+    assert.equal(
+      checkFm27ResponseWarnings(spRes.analysisMarkdown, { expectedCurrencySymbol: '€' }).passed,
+      true,
+    );
+
+    // Compact full_briefing omits the four non-corner set-piece taker lines
+    const fullRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KVK Ninove (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18.4K/wk',
+      balance: '€245K',
+      players: specialists,
+      matches: [],
+    });
+    assert.doesNotMatch(fullRes.analysisMarkdown, /Penalty Takers:/);
+    assert.doesNotMatch(fullRes.analysisMarkdown, /Direct Free-Kick Takers:/);
+    assert.doesNotMatch(fullRes.analysisMarkdown, /Wide Free-Kick Takers:/);
+    assert.doesNotMatch(fullRes.analysisMarkdown, /Long-Throw Takers:/);
+
+    // Empty-attribute outfielders fall back cleanly to `--` with zero NaN/undefined/null
+    const emptyAttrPlayers: PlayerRecord[] = [
+      makePlayer({
+        id: 'empty-1',
+        name: 'No Attr Outfielder',
+        position: 'MC',
+        attributes: {},
+      }),
+    ];
+    const emptyAttrRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      nextFixture: 'KVK Ninove (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18.4K/wk',
+      balance: '€245K',
+      players: emptyAttrPlayers,
+      matches: [],
+      userQuery: 'Who should take our set pieces?',
+    });
+    assert.match(
+      emptyAttrRes.analysisMarkdown,
+      /Penalty Takers:.*No Attr Outfielder \(Pen --, Cmp --\)/,
+    );
+    assert.match(
+      emptyAttrRes.analysisMarkdown,
+      /Direct Free-Kick Takers:.*No Attr Outfielder \(FK --, Tec --\)/,
+    );
+    assert.match(
+      emptyAttrRes.analysisMarkdown,
+      /Wide Free-Kick Takers:.*No Attr Outfielder \(FK --, Cro --\)/,
+    );
+    assert.match(
+      emptyAttrRes.analysisMarkdown,
+      /Long-Throw Takers:.*No Attr Outfielder \(LTh --, Str --\)/,
+    );
+    assert.doesNotMatch(emptyAttrRes.analysisMarkdown, /\b(NaN|undefined|null)\b/);
+    assert.equal(emptyAttrRes.accuracyWarnings, undefined);
+  });
 });
