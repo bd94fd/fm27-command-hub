@@ -60,34 +60,9 @@ const MAX_TOC_DEPTH = 4;
 const MAX_HANDLER_STRING_BYTES = 100;
 const REV60_GROUP_COUNT = 8;
 
-export const SP_EXTENSIONS: Readonly<Record<SetPieceCategoryKey, SetPieceFmfExtension>> = {
-  attacking_corners: '.acspr',
-  defending_corners: '.dcspr',
-  attacking_fk_direct: '.afkspr',
-  attacking_fk_wide: '.afkspr',
-  attacking_fk_indirect: '.afkspr',
-  defending_fk_direct: '.dfkspr',
-  defending_fk_wide: '.dfkspr',
-  defending_fk_indirect: '.dfkspr',
-  attacking_throw_ins: '.tispr',
-  defending_throw_ins: '.tispr',
-};
+const HANDLER_SUFFIX = '_ROUTINE_TYPE_HANDLER';
 
-/** Exact FM27 `_data/details.aom` `*_ROUTINE_TYPE_HANDLER` strings across all 10 categories. */
-export const SP_HANDLERS: Readonly<Record<SetPieceCategoryKey, string>> = {
-  defending_corners: 'DEFEND_CORNER_ROUTINE_TYPE_HANDLER',
-  defending_fk_direct: 'DEFEND_FREE_KICK_ROUTINE_TYPE_HANDLER',
-  defending_fk_wide: 'DEFEND_ID_WIDE_FREE_KICK_ROUTINE_TYPE_HANDLER',
-  defending_fk_indirect: 'DEFEND_ID_DEEP_FREE_KICK_ROUTINE_TYPE_HANDLER',
-  defending_throw_ins: 'DEFEND_LONG_THROW_IN_ROUTINE_TYPE_HANDLER',
-  attacking_corners: 'ATTACK_CORNER_ROUTINE_TYPE_HANDLER',
-  attacking_fk_direct: 'ATTACK_FREE_KICK_ROUTINE_TYPE_HANDLER',
-  attacking_fk_wide: 'ATTACK_ID_WIDE_FREE_KICK_ROUTINE_TYPE_HANDLER',
-  attacking_fk_indirect: 'ATTACK_ID_DEEP_FREE_KICK_ROUTINE_TYPE_HANDLER',
-  attacking_throw_ins: 'THROW_IN_ROUTINE_TYPE_HANDLER',
-};
-
-export const SET_PIECE_PACK_HANDLER = 'SET_PIECE_PACK_ROUTINE_TYPE_HANDLER';
+export const SET_PIECE_PACK_HANDLER = `SET_PIECE_PACK${HANDLER_SUFFIX}`;
 
 export interface SetPieceCategorySpec {
   readonly kind: number;
@@ -100,121 +75,103 @@ export interface SetPieceCategorySpec {
   readonly strategyKind: 'corner_target' | 'free_kick_risk' | 'defensive_line' | null;
 }
 
-export const SP_CATEGORY_SPECS: Readonly<Record<SetPieceCategoryKey, SetPieceCategorySpec>> = {
-  defending_corners: {
-    kind: 0,
-    category: 'defending_corners',
-    label: 'Defending Corners',
-    extension: '.dcspr',
-    handler: SP_HANDLERS.defending_corners,
-    hasSwing: false,
-    hasStrategy: false,
-    strategyKind: null,
-  },
-  defending_fk_direct: {
-    kind: 1,
-    category: 'defending_fk_direct',
-    label: 'Defending Direct Free Kicks',
-    extension: '.dfkspr',
-    handler: SP_HANDLERS.defending_fk_direct,
-    hasSwing: false,
-    hasStrategy: false,
-    strategyKind: null,
-  },
-  defending_fk_wide: {
-    kind: 2,
-    category: 'defending_fk_wide',
-    label: 'Defending Wide Free Kicks',
-    extension: '.dfkspr',
-    handler: SP_HANDLERS.defending_fk_wide,
-    hasSwing: false,
-    hasStrategy: true,
-    strategyKind: 'defensive_line',
-  },
-  defending_fk_indirect: {
-    kind: 3,
-    category: 'defending_fk_indirect',
-    label: 'Defending Indirect Free Kicks',
-    extension: '.dfkspr',
-    handler: SP_HANDLERS.defending_fk_indirect,
-    hasSwing: false,
-    hasStrategy: true,
-    strategyKind: 'defensive_line',
-  },
-  defending_throw_ins: {
-    kind: 4,
-    category: 'defending_throw_ins',
-    label: 'Defending Throw-ins',
-    extension: '.tispr',
-    handler: SP_HANDLERS.defending_throw_ins,
-    hasSwing: false,
-    hasStrategy: false,
-    strategyKind: null,
-  },
-  attacking_corners: {
-    kind: 5,
-    category: 'attacking_corners',
-    label: 'Attacking Corners',
-    extension: '.acspr',
-    handler: SP_HANDLERS.attacking_corners,
-    hasSwing: true,
-    hasStrategy: true,
-    strategyKind: 'corner_target',
-  },
-  attacking_fk_direct: {
-    kind: 6,
-    category: 'attacking_fk_direct',
-    label: 'Attacking Direct Free Kicks',
-    extension: '.afkspr',
-    handler: SP_HANDLERS.attacking_fk_direct,
-    hasSwing: false,
-    hasStrategy: true,
-    strategyKind: 'free_kick_risk',
-  },
-  attacking_fk_wide: {
-    kind: 7,
-    category: 'attacking_fk_wide',
-    label: 'Attacking Wide Free Kicks',
-    extension: '.afkspr',
-    handler: SP_HANDLERS.attacking_fk_wide,
-    hasSwing: true,
-    hasStrategy: true,
-    strategyKind: 'free_kick_risk',
-  },
-  attacking_fk_indirect: {
-    kind: 8,
-    category: 'attacking_fk_indirect',
-    label: 'Attacking Indirect Free Kicks',
-    extension: '.afkspr',
-    handler: SP_HANDLERS.attacking_fk_indirect,
-    hasSwing: false,
-    hasStrategy: true,
-    strategyKind: 'free_kick_risk',
-  },
-  attacking_throw_ins: {
-    kind: 9,
-    category: 'attacking_throw_ins',
-    label: 'Attacking Throw-ins',
-    extension: '.tispr',
-    handler: SP_HANDLERS.attacking_throw_ins,
-    hasSwing: false,
-    hasStrategy: false,
-    strategyKind: null,
-  },
-};
+const SP_SPEC_ROWS: readonly (readonly [
+  SetPieceCategoryKey,
+  string,
+  SetPieceFmfExtension,
+  string,
+  boolean,
+  SetPieceCategorySpec['strategyKind'],
+])[] = [
+  ['defending_corners', 'Defending Corners', '.dcspr', 'DEFEND_CORNER', false, null],
+  [
+    'defending_fk_direct',
+    'Defending Direct Free Kicks',
+    '.dfkspr',
+    'DEFEND_FREE_KICK',
+    false,
+    null,
+  ],
+  [
+    'defending_fk_wide',
+    'Defending Wide Free Kicks',
+    '.dfkspr',
+    'DEFEND_ID_WIDE_FREE_KICK',
+    false,
+    'defensive_line',
+  ],
+  [
+    'defending_fk_indirect',
+    'Defending Indirect Free Kicks',
+    '.dfkspr',
+    'DEFEND_ID_DEEP_FREE_KICK',
+    false,
+    'defensive_line',
+  ],
+  ['defending_throw_ins', 'Defending Throw-ins', '.tispr', 'DEFEND_LONG_THROW_IN', false, null],
+  ['attacking_corners', 'Attacking Corners', '.acspr', 'ATTACK_CORNER', true, 'corner_target'],
+  [
+    'attacking_fk_direct',
+    'Attacking Direct Free Kicks',
+    '.afkspr',
+    'ATTACK_FREE_KICK',
+    false,
+    'free_kick_risk',
+  ],
+  [
+    'attacking_fk_wide',
+    'Attacking Wide Free Kicks',
+    '.afkspr',
+    'ATTACK_ID_WIDE_FREE_KICK',
+    true,
+    'free_kick_risk',
+  ],
+  [
+    'attacking_fk_indirect',
+    'Attacking Indirect Free Kicks',
+    '.afkspr',
+    'ATTACK_ID_DEEP_FREE_KICK',
+    false,
+    'free_kick_risk',
+  ],
+  ['attacking_throw_ins', 'Attacking Throw-ins', '.tispr', 'THROW_IN', false, null],
+];
 
-export const SP_HANDLER_TO_CATEGORY: Readonly<Record<string, SetPieceCategoryKey>> = {
-  [SP_HANDLERS.defending_corners]: 'defending_corners',
-  [SP_HANDLERS.defending_fk_direct]: 'defending_fk_direct',
-  [SP_HANDLERS.defending_fk_wide]: 'defending_fk_wide',
-  [SP_HANDLERS.defending_fk_indirect]: 'defending_fk_indirect',
-  [SP_HANDLERS.defending_throw_ins]: 'defending_throw_ins',
-  [SP_HANDLERS.attacking_corners]: 'attacking_corners',
-  [SP_HANDLERS.attacking_fk_direct]: 'attacking_fk_direct',
-  [SP_HANDLERS.attacking_fk_wide]: 'attacking_fk_wide',
-  [SP_HANDLERS.attacking_fk_indirect]: 'attacking_fk_indirect',
-  [SP_HANDLERS.attacking_throw_ins]: 'attacking_throw_ins',
-};
+const extensionsMap = {} as Record<SetPieceCategoryKey, SetPieceFmfExtension>;
+const handlersMap = {} as Record<SetPieceCategoryKey, string>;
+const specsMap = {} as Record<SetPieceCategoryKey, SetPieceCategorySpec>;
+const handlerToCategoryMap: Record<string, SetPieceCategoryKey> = {};
+
+SP_SPEC_ROWS.forEach(
+  ([category, label, extension, handlerPrefix, hasSwing, strategyKind], kind) => {
+    const handler = `${handlerPrefix}${HANDLER_SUFFIX}`;
+    extensionsMap[category] = extension;
+    handlersMap[category] = handler;
+    handlerToCategoryMap[handler] = category;
+    specsMap[category] = {
+      kind,
+      category,
+      label,
+      extension,
+      handler,
+      hasSwing,
+      hasStrategy: strategyKind !== null,
+      strategyKind,
+    };
+  },
+);
+
+export const SP_EXTENSIONS: Readonly<Record<SetPieceCategoryKey, SetPieceFmfExtension>> =
+  extensionsMap;
+
+/** Exact FM27 `_data/details.aom` `*_ROUTINE_TYPE_HANDLER` strings across all 10 categories. */
+export const SP_HANDLERS: Readonly<Record<SetPieceCategoryKey, string>> = handlersMap;
+
+export const SP_CATEGORY_SPECS: Readonly<Record<SetPieceCategoryKey, SetPieceCategorySpec>> =
+  specsMap;
+
+export const SP_HANDLER_TO_CATEGORY: Readonly<Record<string, SetPieceCategoryKey>> =
+  handlerToCategoryMap;
 
 const ROLE_GROUP_LABELS: readonly string[] = [
   'Aerial Target',
@@ -1838,6 +1795,64 @@ function auditSingleRoutineSlots(
     return { pick: null, exhaustedPool: true };
   };
 
+  const makeRow = (
+    slot: DecodedFmfRoutineSlot,
+    specialistName: string,
+    visibleMetrics: string,
+    status: 'match' | 'gap',
+    fitReason: string,
+  ): ImportedRoutineAuditRow => ({
+    slotCode: slot.slotCode,
+    roleGroup: slot.groupLabel,
+    instruction: slot.instruction,
+    specialistName,
+    visibleMetrics,
+    status,
+    fitReason,
+  });
+
+  const makeUnassigned = (
+    slot: DecodedFmfRoutineSlot,
+    exhaustedPool: boolean,
+    emptyMetrics: string,
+    exhaustedRole: string,
+    emptyReason: string,
+  ): ImportedRoutineAuditRow =>
+    makeRow(
+      slot,
+      'Unassigned',
+      exhaustedPool ? 'Squad depth shortage' : emptyMetrics,
+      'gap',
+      exhaustedPool
+        ? `All eligible ${exhaustedRole} are already assigned to other slots in this routine`
+        : emptyReason,
+    );
+
+  const makePairAudit = (
+    slot: DecodedFmfRoutineSlot,
+    name: string,
+    l1: string,
+    v1: number | null,
+    l2: string,
+    v2: number | null,
+    missingReason: string,
+    matchReason: string,
+    gapReason: string,
+  ): ImportedRoutineAuditRow => {
+    const metrics = `${l1} ${formatAuditAttr(v1)}, ${l2} ${formatAuditAttr(v2)}`;
+    if (v1 === null || v2 === null) {
+      return makeRow(slot, name, metrics, 'gap', missingReason);
+    }
+    const isMatch = (v1 + v2) / 2 >= 14;
+    return makeRow(
+      slot,
+      name,
+      metrics,
+      isMatch ? 'match' : 'gap',
+      isMatch ? matchReason : gapReason,
+    );
+  };
+
   return slots.map((slot) => {
     // Select specialist pool by role group strictly using visible 1-20 attributes.
     // Assignment tracking is shared across the entire routine so no player fills
@@ -1845,198 +1860,124 @@ function auditSingleRoutineSlots(
     if (slot.groupId === 0 || slot.groupId === 6) {
       const { pick, exhaustedPool } = pickNextAvailable(specialists.aerialThreats);
       if (!pick) {
-        return {
-          slotCode: slot.slotCode,
-          roleGroup: slot.groupLabel,
-          instruction: slot.instruction,
-          specialistName: 'Unassigned',
-          visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No aerial specialist',
-          status: 'gap',
-          fitReason: exhaustedPool
-            ? 'All eligible aerial specialists are already assigned to other slots in this routine'
-            : 'No outfield aerial threat available in squad',
-        };
+        return makeUnassigned(
+          slot,
+          exhaustedPool,
+          'No aerial specialist',
+          'aerial specialists',
+          'No outfield aerial threat available in squad',
+        );
       }
-      if (pick.jumpingReach === null || pick.heading === null) {
-        return {
-          slotCode: slot.slotCode,
-          roleGroup: slot.groupLabel,
-          instruction: slot.instruction,
-          specialistName: pick.name,
-          visibleMetrics: `JR ${formatAuditAttr(pick.jumpingReach)}, Hdr ${formatAuditAttr(pick.heading)}`,
-          status: 'gap',
-          fitReason: 'Missing decoded aerial attributes (JR/Hdr)',
-        };
-      }
-      const avg = (pick.jumpingReach + pick.heading) / 2;
-      const isMatch = avg >= 14;
-      return {
-        slotCode: slot.slotCode,
-        roleGroup: slot.groupLabel,
-        instruction: slot.instruction,
-        specialistName: pick.name,
-        visibleMetrics: `JR ${pick.jumpingReach}, Hdr ${pick.heading}`,
-        status: isMatch ? 'match' : 'gap',
-        fitReason: isMatch ? 'Strong aerial fit (JR/Hdr >= 14)' : 'Aerial gap (JR/Hdr < 14)',
-      };
+      return makePairAudit(
+        slot,
+        pick.name,
+        'JR',
+        pick.jumpingReach,
+        'Hdr',
+        pick.heading,
+        'Missing decoded aerial attributes (JR/Hdr)',
+        'Strong aerial fit (JR/Hdr >= 14)',
+        'Aerial gap (JR/Hdr < 14)',
+      );
     }
 
     if (slot.groupId === 3 || slot.groupId === 7) {
       const { pick, exhaustedPool } = pickNextAvailable(specialists.recoveryDefenders);
       if (!pick) {
-        return {
-          slotCode: slot.slotCode,
-          roleGroup: slot.groupLabel,
-          instruction: slot.instruction,
-          specialistName: 'Unassigned',
-          visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No recovery defender',
-          status: 'gap',
-          fitReason: exhaustedPool
-            ? 'All eligible recovery defenders are already assigned to other slots in this routine'
-            : 'No recovery defender available in squad',
-        };
+        return makeUnassigned(
+          slot,
+          exhaustedPool,
+          'No recovery defender',
+          'recovery defenders',
+          'No recovery defender available in squad',
+        );
       }
-      if (pick.pace === null || pick.acceleration === null) {
-        return {
-          slotCode: slot.slotCode,
-          roleGroup: slot.groupLabel,
-          instruction: slot.instruction,
-          specialistName: pick.name,
-          visibleMetrics: `Pac ${formatAuditAttr(pick.pace)}, Acc ${formatAuditAttr(pick.acceleration)}`,
-          status: 'gap',
-          fitReason: 'Missing decoded recovery pace attributes (Pac/Acc)',
-        };
-      }
-      const avg = (pick.pace + pick.acceleration) / 2;
-      const isMatch = avg >= 14;
-      return {
-        slotCode: slot.slotCode,
-        roleGroup: slot.groupLabel,
-        instruction: slot.instruction,
-        specialistName: pick.name,
-        visibleMetrics: `Pac ${pick.pace}, Acc ${pick.acceleration}`,
-        status: isMatch ? 'match' : 'gap',
-        fitReason: isMatch ? 'Strong recovery pace (Pac/Acc >= 14)' : 'Recovery pace gap (< 14)',
-      };
+      return makePairAudit(
+        slot,
+        pick.name,
+        'Pac',
+        pick.pace,
+        'Acc',
+        pick.acceleration,
+        'Missing decoded recovery pace attributes (Pac/Acc)',
+        'Strong recovery pace (Pac/Acc >= 14)',
+        'Recovery pace gap (< 14)',
+      );
     }
 
     if (slot.groupId === 4) {
       const { pick, exhaustedPool } = pickNextAvailable(specialists.defensiveMarkers);
       if (!pick) {
-        return {
-          slotCode: slot.slotCode,
-          roleGroup: slot.groupLabel,
-          instruction: slot.instruction,
-          specialistName: 'Unassigned',
-          visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No marker',
-          status: 'gap',
-          fitReason: exhaustedPool
-            ? 'All eligible defensive markers are already assigned to other slots in this routine'
-            : 'No defensive marker available in squad',
-        };
+        return makeUnassigned(
+          slot,
+          exhaustedPool,
+          'No marker',
+          'defensive markers',
+          'No defensive marker available in squad',
+        );
       }
-      if (pick.marking === null || pick.positioning === null) {
-        return {
-          slotCode: slot.slotCode,
-          roleGroup: slot.groupLabel,
-          instruction: slot.instruction,
-          specialistName: pick.name,
-          visibleMetrics: `Mrk ${formatAuditAttr(pick.marking)}, Pos ${formatAuditAttr(pick.positioning)}`,
-          status: 'gap',
-          fitReason: 'Missing decoded marking attributes (Mrk/Pos)',
-        };
-      }
-      const avg = (pick.marking + pick.positioning) / 2;
-      const isMatch = avg >= 14;
-      return {
-        slotCode: slot.slotCode,
-        roleGroup: slot.groupLabel,
-        instruction: slot.instruction,
-        specialistName: pick.name,
-        visibleMetrics: `Mrk ${pick.marking}, Pos ${pick.positioning}`,
-        status: isMatch ? 'match' : 'gap',
-        fitReason: isMatch ? 'Strong marking fit (Mrk/Pos >= 14)' : 'Marking gap (< 14)',
-      };
+      return makePairAudit(
+        slot,
+        pick.name,
+        'Mrk',
+        pick.marking,
+        'Pos',
+        pick.positioning,
+        'Missing decoded marking attributes (Mrk/Pos)',
+        'Strong marking fit (Mrk/Pos >= 14)',
+        'Marking gap (< 14)',
+      );
     }
 
     if (slot.groupId === 5) {
       if (category === 'attacking_throw_ins' || category === 'defending_throw_ins') {
         const { pick, exhaustedPool } = pickNextAvailable(specialists.longThrowTakers);
         if (pick) {
+          const metrics = `LTh ${formatAuditAttr(pick.longThrows)}, Str ${formatAuditAttr(pick.strength)}`;
           if (pick.longThrows === null) {
-            return {
-              slotCode: slot.slotCode,
-              roleGroup: slot.groupLabel,
-              instruction: slot.instruction,
-              specialistName: pick.name,
-              visibleMetrics: `LTh ${formatAuditAttr(pick.longThrows)}, Str ${formatAuditAttr(pick.strength)}`,
-              status: 'gap',
-              fitReason: 'Missing decoded long-throw attribute (LTh)',
-            };
+            return makeRow(
+              slot,
+              pick.name,
+              metrics,
+              'gap',
+              'Missing decoded long-throw attribute (LTh)',
+            );
           }
           const isMatch = pick.longThrows >= 14;
-          return {
-            slotCode: slot.slotCode,
-            roleGroup: slot.groupLabel,
-            instruction: slot.instruction,
-            specialistName: pick.name,
-            visibleMetrics: `LTh ${pick.longThrows}, Str ${formatAuditAttr(pick.strength)}`,
-            status: isMatch ? 'match' : 'gap',
-            fitReason: isMatch ? 'Long-throw specialist (LTh >= 14)' : 'Limited long throw (< 14)',
-          };
+          return makeRow(
+            slot,
+            pick.name,
+            metrics,
+            isMatch ? 'match' : 'gap',
+            isMatch ? 'Long-throw specialist (LTh >= 14)' : 'Limited long throw (< 14)',
+          );
         }
         if (exhaustedPool) {
-          return {
-            slotCode: slot.slotCode,
-            roleGroup: slot.groupLabel,
-            instruction: slot.instruction,
-            specialistName: 'Unassigned',
-            visibleMetrics: 'Squad depth shortage',
-            status: 'gap',
-            fitReason:
-              'All eligible long-throw specialists are already assigned to other slots in this routine',
-          };
+          return makeUnassigned(slot, true, '', 'long-throw specialists', '');
         }
       }
       const deliveryPool = [...specialists.rightFootTakers, ...specialists.leftFootTakers];
       const { pick, exhaustedPool } = pickNextAvailable(deliveryPool);
       if (pick) {
-        if (pick.corners === null || pick.crossing === null) {
-          return {
-            slotCode: slot.slotCode,
-            roleGroup: slot.groupLabel,
-            instruction: slot.instruction,
-            specialistName: pick.name,
-            visibleMetrics: `Cor ${formatAuditAttr(pick.corners)}, Cro ${formatAuditAttr(pick.crossing)}`,
-            status: 'gap',
-            fitReason: 'Missing decoded delivery attributes (Cor/Cro)',
-          };
-        }
-        const avg = (pick.corners + pick.crossing) / 2;
-        const isMatch = avg >= 14;
-        return {
-          slotCode: slot.slotCode,
-          roleGroup: slot.groupLabel,
-          instruction: slot.instruction,
-          specialistName: pick.name,
-          visibleMetrics: `Cor ${pick.corners}, Cro ${pick.crossing}`,
-          status: isMatch ? 'match' : 'gap',
-          fitReason: isMatch
-            ? 'Strong delivery specialist (>= 14)'
-            : 'Delivery attribute gap (< 14)',
-        };
+        return makePairAudit(
+          slot,
+          pick.name,
+          'Cor',
+          pick.corners,
+          'Cro',
+          pick.crossing,
+          'Missing decoded delivery attributes (Cor/Cro)',
+          'Strong delivery specialist (>= 14)',
+          'Delivery attribute gap (< 14)',
+        );
       }
-      return {
-        slotCode: slot.slotCode,
-        roleGroup: slot.groupLabel,
-        instruction: slot.instruction,
-        specialistName: 'Unassigned',
-        visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No delivery specialist',
-        status: 'gap',
-        fitReason: exhaustedPool
-          ? 'All eligible set-piece takers are already assigned to other slots in this routine'
-          : 'No delivery specialist available in squad',
-      };
+      return makeUnassigned(
+        slot,
+        exhaustedPool,
+        'No delivery specialist',
+        'set-piece takers',
+        'No delivery specialist available in squad',
+      );
     }
 
     // Group 1 (Box Threat) / Group 2 (Creator): use direct/wide FK technical specialists
@@ -2046,64 +1987,38 @@ function auditSingleRoutineSlots(
     > = slot.groupId === 1 ? specialists.directFreeKickTakers : specialists.wideFreeKickTakers;
     const { pick, exhaustedPool } = pickNextAvailable(techPool);
     if (!pick) {
-      return {
-        slotCode: slot.slotCode,
-        roleGroup: slot.groupLabel,
-        instruction: slot.instruction,
-        specialistName: 'Unassigned',
-        visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No technical specialist',
-        status: 'gap',
-        fitReason: exhaustedPool
-          ? 'All eligible technical specialists are already assigned to other slots in this routine'
-          : 'No squad specialist available for this slot',
-      };
+      return makeUnassigned(
+        slot,
+        exhaustedPool,
+        'No technical specialist',
+        'technical specialists',
+        'No squad specialist available for this slot',
+      );
     }
     if ('longShots' in pick) {
-      if (pick.longShots === null || pick.technique === null) {
-        return {
-          slotCode: slot.slotCode,
-          roleGroup: slot.groupLabel,
-          instruction: slot.instruction,
-          specialistName: pick.name,
-          visibleMetrics: `LSh ${formatAuditAttr(pick.longShots)}, Tec ${formatAuditAttr(pick.technique)}`,
-          status: 'gap',
-          fitReason: 'Missing decoded edge-of-box attributes (LSh/Tec)',
-        };
-      }
-      const avg = (pick.longShots + pick.technique) / 2;
-      const isMatch = avg >= 14;
-      return {
-        slotCode: slot.slotCode,
-        roleGroup: slot.groupLabel,
-        instruction: slot.instruction,
-        specialistName: pick.name,
-        visibleMetrics: `LSh ${pick.longShots}, Tec ${pick.technique}`,
-        status: isMatch ? 'match' : 'gap',
-        fitReason: isMatch ? 'Strong edge-of-box threat (>= 14)' : 'Edge-of-box gap (< 14)',
-      };
+      return makePairAudit(
+        slot,
+        pick.name,
+        'LSh',
+        pick.longShots,
+        'Tec',
+        pick.technique,
+        'Missing decoded edge-of-box attributes (LSh/Tec)',
+        'Strong edge-of-box threat (>= 14)',
+        'Edge-of-box gap (< 14)',
+      );
     }
-    if (pick.passing === null || pick.crossing === null) {
-      return {
-        slotCode: slot.slotCode,
-        roleGroup: slot.groupLabel,
-        instruction: slot.instruction,
-        specialistName: pick.name,
-        visibleMetrics: `Pas ${formatAuditAttr(pick.passing)}, Cro ${formatAuditAttr(pick.crossing)}`,
-        status: 'gap',
-        fitReason: 'Missing decoded creator attributes (Pas/Cro)',
-      };
-    }
-    const avg = (pick.passing + pick.crossing) / 2;
-    const isMatch = avg >= 14;
-    return {
-      slotCode: slot.slotCode,
-      roleGroup: slot.groupLabel,
-      instruction: slot.instruction,
-      specialistName: pick.name,
-      visibleMetrics: `Pas ${pick.passing}, Cro ${pick.crossing}`,
-      status: isMatch ? 'match' : 'gap',
-      fitReason: isMatch ? 'Strong creator fit (>= 14)' : 'Creator attribute gap (< 14)',
-    };
+    return makePairAudit(
+      slot,
+      pick.name,
+      'Pas',
+      pick.passing,
+      'Cro',
+      pick.crossing,
+      'Missing decoded creator attributes (Pas/Cro)',
+      'Strong creator fit (>= 14)',
+      'Creator attribute gap (< 14)',
+    );
   });
 }
 

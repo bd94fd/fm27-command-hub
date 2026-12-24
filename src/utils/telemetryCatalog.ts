@@ -337,16 +337,14 @@ const RULE_ENUMS: Record<string, readonly string[]> = {
   F: USAGE_FEATURES,
   T: USAGE_TRANSPORTS,
   A: AI_FAILURE_REASONS,
-  ...Object.fromEntries(
-    Object.entries(ACTIVATION_ENUM_SPECS).map(([code, list]) => [code, E(list)]),
-  ),
-  ...Object.fromEntries(
-    RULE_ENUM_SPEC.split('\n').map((line) => {
-      const idx = line.indexOf(':');
-      return [line.slice(0, idx), E(line.slice(idx + 1))];
-    }),
-  ),
 };
+for (const [code, list] of Object.entries(ACTIVATION_ENUM_SPECS)) {
+  RULE_ENUMS[code] = E(list);
+}
+for (const line of RULE_ENUM_SPEC.split('\n')) {
+  const idx = line.indexOf(':');
+  RULE_ENUMS[line.slice(0, idx)] = E(line.slice(idx + 1));
+}
 
 const CATALOG_SPEC = `section_viewed:section=S
 feature_opened:feature=F,transport=T

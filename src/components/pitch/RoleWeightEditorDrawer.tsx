@@ -66,63 +66,24 @@ const WEIGHT_CATEGORY_TABS: readonly { id: WeightCategoryTab; label: string }[] 
 
 const WEIGHT_CATEGORY_TAB_IDS: readonly WeightCategoryTab[] = WEIGHT_CATEGORY_TABS.map((t) => t.id);
 
+const ALL_ATTRIBUTE_KEYS = Object.keys(FM27_ATTRIBUTE_LABELS) as PlayerAttributeKey[];
+const splitAttrKeys = (list: string): readonly PlayerAttributeKey[] =>
+  list.split('|') as PlayerAttributeKey[];
+
 const CATEGORY_ATTRIBUTE_KEYS: Readonly<Record<WeightCategoryTab, readonly PlayerAttributeKey[]>> =
   {
-    physical: [
-      'acceleration',
-      'agility',
-      'balance',
-      'jumpingReach',
-      'naturalFitness',
-      'pace',
-      'stamina',
-      'strength',
-    ],
-    mental: [
-      'aggression',
-      'anticipation',
-      'bravery',
-      'composure',
-      'concentration',
-      'decisions',
-      'determination',
-      'flair',
-      'leadership',
-      'offTheBall',
-      'positioning',
-      'teamwork',
-      'vision',
-      'workRate',
-    ],
-    technical: [
-      'corners',
-      'crossing',
-      'dribbling',
-      'finishing',
-      'firstTouch',
-      'freeKicks',
-      'heading',
-      'longShots',
-      'longThrows',
-      'marking',
-      'passing',
-      'penalties',
-      'tackling',
-      'technique',
-    ],
-    goalkeeping: [
-      'aerialReach',
-      'commandOfArea',
-      'communication',
-      'eccentricity',
-      'handling',
-      'kicking',
-      'oneOnOnes',
-      'punching',
-      'reflexes',
-      'rushingOut',
-      'throwing',
-    ],
+    physical: splitAttrKeys(
+      'acceleration|agility|balance|jumpingReach|naturalFitness|pace|stamina|strength',
+    ),
+    mental: splitAttrKeys(
+      'aggression|anticipation|bravery|composure|concentration|decisions|determination|flair|leadership|offTheBall|positioning|teamwork|vision|workRate',
+    ),
+    technical: splitAttrKeys(
+      'corners|crossing|dribbling|finishing|firstTouch|freeKicks|heading|longShots|longThrows|marking|passing|penalties|tackling|technique',
+    ),
+    goalkeeping: splitAttrKeys(
+      'aerialReach|commandOfArea|communication|eccentricity|handling|kicking|oneOnOnes|punching|reflexes|rushingOut|throwing',
+    ),
   };
 
 function findFm27RoleItem(roleName: string, phase: RoleWeightPhaseKey): Fm27RoleItem | undefined {
@@ -243,11 +204,8 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
 
   const modifiedKeys = useMemo(() => {
     const changed = new Set<PlayerAttributeKey>();
-    const allKeys = Object.keys(FM27_ATTRIBUTE_LABELS) as PlayerAttributeKey[];
-    for (const key of allKeys) {
-      const defVal = defaultWeights[key] ?? 0;
-      const curVal = draftWeights[key] ?? 0;
-      if (Math.abs(curVal - defVal) > 1e-6) {
+    for (const key of ALL_ATTRIBUTE_KEYS) {
+      if (Math.abs((draftWeights[key] ?? 0) - (defaultWeights[key] ?? 0)) > 1e-6) {
         changed.add(key);
       }
     }
@@ -256,15 +214,9 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
 
   const hasUnsavedChanges = useMemo(() => {
     const baseline = persistedWeights ?? defaultWeights;
-    const allKeys = Object.keys(FM27_ATTRIBUTE_LABELS) as PlayerAttributeKey[];
-    for (const key of allKeys) {
-      const baseVal = baseline[key] ?? 0;
-      const curVal = draftWeights[key] ?? 0;
-      if (Math.abs(curVal - baseVal) > 1e-6) {
-        return true;
-      }
-    }
-    return false;
+    return ALL_ATTRIBUTE_KEYS.some(
+      (key) => Math.abs((draftWeights[key] ?? 0) - (baseline[key] ?? 0)) > 1e-6,
+    );
   }, [persistedWeights, defaultWeights, draftWeights]);
 
   const categoryModifiedCounts = useMemo(() => {
@@ -340,7 +292,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
       onResetRoleWeights(selectedPhase, activeRoleName);
     } else {
       const pruned: RoleAttributeWeightMap = {};
-      for (const key of Object.keys(FM27_ATTRIBUTE_LABELS) as PlayerAttributeKey[]) {
+      for (const key of ALL_ATTRIBUTE_KEYS) {
         const val = draftWeights[key] ?? 0;
         if (val > 0 || (defaultWeights[key] ?? 0) > 0) {
           pruned[key] = clampRoleAttributeWeight(val);
@@ -358,6 +310,22 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
     onCreateProfile(trimmed);
     setNewProfileName('');
     setShowNewProfileForm(false);
+  };
+
+  const reportDrawerFailure = (
+    message: string,
+    scope: 'role_weight_profiles.export' | 'role_weight_profiles.import',
+    stage: string,
+    error: unknown,
+    event:
+      | { name: 'role_weight_profile_export_failed'; properties: Record<string, never> }
+      | {
+          name: 'role_weight_profile_import_failed';
+          properties: { source: 'file'; reason: 'file_read_error' };
+        },
+  ) => {
+    setImportStatus({ tone: 'critical', message });
+    reportWorkflowFailure({ scope, stage, error, event });
   };
 
   const handleExportJson = () => {
@@ -385,19 +353,13 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
         role_count: Object.keys(exportTarget.roles).length,
       });
     } catch (error) {
-      setImportStatus({
-        tone: 'critical',
-        message: 'Could not export the role weight profile. Please try again.',
-      });
-      reportWorkflowFailure({
-        scope: 'role_weight_profiles.export',
-        stage: 'download_json',
+      reportDrawerFailure(
+        'Could not export the role weight profile. Please try again.',
+        'role_weight_profiles.export',
+        'download_json',
         error,
-        event: {
-          name: 'role_weight_profile_export_failed',
-          properties: {},
-        },
-      });
+        { name: 'role_weight_profile_export_failed', properties: {} },
+      );
     } finally {
       if (url) {
         URL.revokeObjectURL(url);
@@ -434,19 +396,16 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
       applyImportResult(onImportProfileJson(text, 'file'), false);
     };
     reader.onerror = () => {
-      setImportStatus({
-        tone: 'critical',
-        message: 'Could not read the selected role weight profile file.',
-      });
-      reportWorkflowFailure({
-        scope: 'role_weight_profiles.import',
-        stage: 'read_file',
-        error: reader.error ?? new Error('Failed to read role weight profile file'),
-        event: {
+      reportDrawerFailure(
+        'Could not read the selected role weight profile file.',
+        'role_weight_profiles.import',
+        'read_file',
+        reader.error ?? new Error('Failed to read role weight profile file'),
+        {
           name: 'role_weight_profile_import_failed',
           properties: { source: 'file', reason: 'file_read_error' },
         },
-      });
+      );
     };
     reader.readAsText(file);
     event.target.value = '';

@@ -435,7 +435,11 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
-                  if (/[\\/]src[\\/]utils[\\/]mentoringOptimizer\.ts$/.test(moduleId)) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:mentoringOptimizer|mentoringMapAndMarket|captaincyAudit)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
                     return 'shared-lazy-mentoring-engine';
                   }
                   return null;
@@ -745,17 +749,6 @@ for arg in sys.argv[1:]:
                     )
                   ) {
                     return 'lazy-squad-training';
-                  }
-                  return null;
-                },
-              },
-              {
-                debugName: 'lazy-mentoring-market',
-                includeDependenciesRecursively: false,
-                minSize: 0,
-                name(moduleId) {
-                  if (/[\\/]src[\\/]utils[\\/]mentoringMapAndMarket\.ts$/.test(moduleId)) {
-                    return 'lazy-mentoring-market';
                   }
                   return null;
                 },

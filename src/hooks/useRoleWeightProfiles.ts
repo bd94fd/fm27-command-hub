@@ -89,21 +89,19 @@ export function useRoleWeightProfiles(
   );
   const storeRef = useRef<StoredRoleWeightProfiles>(store);
 
-  // Re-hydrate when club, storage adapter, or session reset nonce changes
-  useEffect(() => {
+  const hydrate = useCallback(() => {
     const hydrated = readRoleWeightProfilesStore(storage);
     storeRef.current = hydrated;
     setStore(hydrated);
-  }, [storage, clubKey, session.sessionResetNonce]);
+  }, [storage]);
+
+  // Re-hydrate when club, storage adapter, or session reset nonce changes
+  useEffect(() => {
+    hydrate();
+  }, [hydrate, clubKey, session.sessionResetNonce]);
 
   // Subscribe to cross-tab invalidations
-  useEffect(() => {
-    return subscribeCrossTabStore('roleWeightProfiles', () => {
-      const hydrated = readRoleWeightProfilesStore(storage);
-      storeRef.current = hydrated;
-      setStore(hydrated);
-    });
-  }, [storage]);
+  useEffect(() => subscribeCrossTabStore('roleWeightProfiles', hydrate), [hydrate]);
 
   const commitStore = useCallback(
     (
@@ -116,8 +114,7 @@ export function useRoleWeightProfiles(
       if (next === prev) return false;
       storeRef.current = next;
       setStore(next);
-      const result = writeRoleWeightProfilesStore(next, storage);
-      if (!result.ok) {
+      if (!writeRoleWeightProfilesStore(next, storage).ok) {
         reportWorkflowFailure({
           scope: 'role_weight_profiles.storage',
           stage,
@@ -277,50 +274,52 @@ export function useRoleWeightProfiles(
     [clubKey, commitStore],
   );
 
-  const resetRoleWeights = useCallback(
-    (phase: RoleWeightPhaseKey, roleName: string) => {
-      const roleKey = buildRoleWeightKey(phase, roleName);
+  const updateActiveProfileRoles = useCallback(
+    (
+      stage: string,
+      mutateRoles: (
+        roles: Record<string, RoleAttributeWeightMap>,
+      ) => Record<string, RoleAttributeWeightMap>,
+    ): boolean => {
       const now = new Date().toISOString();
-      const changed = commitStore(
+      return commitStore(
         (prev) => {
           const cur = getClubRoleWeightState(prev, clubKey);
           if (cur.activeProfileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID) return prev;
-          const profiles = cur.profiles.map((p) => {
-            if (p.id !== cur.activeProfileId) return p;
-            const nextRoles = { ...p.roles };
-            delete nextRoles[roleKey];
-            return { ...p, updatedAt: now, roles: nextRoles };
-          });
+          const profiles = cur.profiles.map((p) =>
+            p.id === cur.activeProfileId
+              ? { ...p, updatedAt: now, roles: mutateRoles(p.roles) }
+              : p,
+          );
           return withClubState(prev, clubKey, { ...cur, profiles });
         },
         'put',
-        'reset_role_weights',
+        stage,
       );
-      if (changed) {
-        captureEvent('role_weight_profile_reset', { scope: 'role', phase });
-      }
     },
     [clubKey, commitStore],
   );
 
+  const resetRoleWeights = useCallback(
+    (phase: RoleWeightPhaseKey, roleName: string) => {
+      const roleKey = buildRoleWeightKey(phase, roleName);
+      const changed = updateActiveProfileRoles('reset_role_weights', (roles) => {
+        const nextRoles = { ...roles };
+        delete nextRoles[roleKey];
+        return nextRoles;
+      });
+      if (changed) {
+        captureEvent('role_weight_profile_reset', { scope: 'role', phase });
+      }
+    },
+    [updateActiveProfileRoles],
+  );
+
   const resetAllRoles = useCallback(() => {
-    const now = new Date().toISOString();
-    const changed = commitStore(
-      (prev) => {
-        const cur = getClubRoleWeightState(prev, clubKey);
-        if (cur.activeProfileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID) return prev;
-        const profiles = cur.profiles.map((p) =>
-          p.id === cur.activeProfileId ? { ...p, updatedAt: now, roles: {} } : p,
-        );
-        return withClubState(prev, clubKey, { ...cur, profiles });
-      },
-      'put',
-      'reset_all_roles',
-    );
-    if (changed) {
+    if (updateActiveProfileRoles('reset_all_roles', () => ({}))) {
       captureEvent('role_weight_profile_reset', { scope: 'all_roles' });
     }
-  }, [clubKey, commitStore]);
+  }, [updateActiveProfileRoles]);
 
   const deleteProfile = useCallback(
     (profileId: string) => {

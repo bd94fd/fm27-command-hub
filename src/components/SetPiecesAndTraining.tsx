@@ -298,6 +298,18 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     }
   };
 
+  const handleReorderPriority = (list: number[], fromIndex: number, toIndex: number) =>
+    handleUpdateActiveRoutine(
+      (r) => ({ ...r, roleGroupPriority: reorderRoleGroupPriority(list, fromIndex, toIndex) }),
+      'priority',
+    );
+
+  const handleSlotTaskChange = (slotIndex: number, which: 'main' | 'backup', taskId: number) =>
+    handleUpdateActiveRoutine(
+      (r) => updateRoutineSlotTask(r, slotIndex, which, taskId),
+      which === 'main' ? 'main_task' : 'backup_task',
+    );
+
   const handleThrowInStyleChange = (
     third: keyof SetPieceThrowInThirdStyles,
     style: SetPieceThrowInStyle,
@@ -632,6 +644,22 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     importFileInputRef.current?.click();
   };
 
+  const reportFmfImportFailure = (
+    stage: string,
+    reason: SetPieceFmfImportFailureReasonValue,
+    error: unknown,
+  ) => {
+    reportWorkflowFailure({
+      scope: 'set_pieces.fmf_import',
+      stage,
+      error,
+      event: {
+        name: 'set_piece_fmf_import_failed',
+        properties: { reason },
+      },
+    });
+  };
+
   const handleImportRoutineFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -647,22 +675,6 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       setAuditDrawerOpen(true);
       return;
     }
-
-    const reportFmfImportFailure = (
-      stage: string,
-      reason: SetPieceFmfImportFailureReasonValue,
-      error: unknown,
-    ) => {
-      reportWorkflowFailure({
-        scope: 'set_pieces.fmf_import',
-        stage,
-        error,
-        event: {
-          name: 'set_piece_fmf_import_failed',
-          properties: { reason },
-        },
-      });
-    };
 
     let codec: typeof import('../utils/fmfSetPieceExporter');
     try {
@@ -1446,17 +1458,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                               onDragOver={(e) => e.preventDefault()}
                               onDrop={() => {
                                 if (draggedPriorityIndex !== null && draggedPriorityIndex !== idx) {
-                                  handleUpdateActiveRoutine(
-                                    (r) => ({
-                                      ...r,
-                                      roleGroupPriority: reorderRoleGroupPriority(
-                                        list,
-                                        draggedPriorityIndex,
-                                        idx,
-                                      ),
-                                    }),
-                                    'priority',
-                                  );
+                                  handleReorderPriority(list, draggedPriorityIndex, idx);
                                 }
                                 setDraggedPriorityIndex(null);
                               }}
@@ -1483,19 +1485,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   type="button"
                                   disabled={idx === 0}
                                   aria-label={`Move ${def.label} up`}
-                                  onClick={() =>
-                                    handleUpdateActiveRoutine(
-                                      (r) => ({
-                                        ...r,
-                                        roleGroupPriority: reorderRoleGroupPriority(
-                                          list,
-                                          idx,
-                                          idx - 1,
-                                        ),
-                                      }),
-                                      'priority',
-                                    )
-                                  }
+                                  onClick={() => handleReorderPriority(list, idx, idx - 1)}
                                   className="min-h-[44px] min-w-[36px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
                                   <ArrowUp className="h-3 w-3" aria-hidden="true" />
@@ -1504,19 +1494,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   type="button"
                                   disabled={idx === list.length - 1}
                                   aria-label={`Move ${def.label} down`}
-                                  onClick={() =>
-                                    handleUpdateActiveRoutine(
-                                      (r) => ({
-                                        ...r,
-                                        roleGroupPriority: reorderRoleGroupPriority(
-                                          list,
-                                          idx,
-                                          idx + 1,
-                                        ),
-                                      }),
-                                      'priority',
-                                    )
-                                  }
+                                  onClick={() => handleReorderPriority(list, idx, idx + 1)}
                                   className="min-h-[44px] min-w-[36px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
                                   <ArrowDown className="h-3 w-3" aria-hidden="true" />
@@ -1600,16 +1578,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   aria-label={`Main task for ${a.code} (mobile)`}
                                   value={a.taskId ?? 0}
                                   onChange={(e) =>
-                                    handleUpdateActiveRoutine(
-                                      (r) =>
-                                        updateRoutineSlotTask(
-                                          r,
-                                          idx,
-                                          'main',
-                                          Number(e.target.value),
-                                        ),
-                                      'main_task',
-                                    )
+                                    handleSlotTaskChange(idx, 'main', Number(e.target.value))
                                   }
                                   className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 >
@@ -1628,16 +1597,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   aria-label={`Backup task for ${a.code} (mobile)`}
                                   value={a.backupTaskId ?? 0}
                                   onChange={(e) =>
-                                    handleUpdateActiveRoutine(
-                                      (r) =>
-                                        updateRoutineSlotTask(
-                                          r,
-                                          idx,
-                                          'backup',
-                                          Number(e.target.value),
-                                        ),
-                                      'backup_task',
-                                    )
+                                    handleSlotTaskChange(idx, 'backup', Number(e.target.value))
                                   }
                                   className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 >
@@ -1701,16 +1661,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                 aria-label={`Main task for ${a.code}`}
                                 value={a.taskId ?? 0}
                                 onChange={(e) =>
-                                  handleUpdateActiveRoutine(
-                                    (r) =>
-                                      updateRoutineSlotTask(
-                                        r,
-                                        a._rowIndex,
-                                        'main',
-                                        Number(e.target.value),
-                                      ),
-                                    'main_task',
-                                  )
+                                  handleSlotTaskChange(a._rowIndex, 'main', Number(e.target.value))
                                 }
                                 className="w-full min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                               >
@@ -1732,15 +1683,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                 aria-label={`Backup task for ${a.code}`}
                                 value={a.backupTaskId ?? 0}
                                 onChange={(e) =>
-                                  handleUpdateActiveRoutine(
-                                    (r) =>
-                                      updateRoutineSlotTask(
-                                        r,
-                                        a._rowIndex,
-                                        'backup',
-                                        Number(e.target.value),
-                                      ),
-                                    'backup_task',
+                                  handleSlotTaskChange(
+                                    a._rowIndex,
+                                    'backup',
+                                    Number(e.target.value),
                                   )
                                 }
                                 className="w-full min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
