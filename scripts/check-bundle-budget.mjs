@@ -956,8 +956,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-chronicle-export',
       prefix: 'shared-lazy-chronicle-export-',
-      // R764: +~3.5 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff.
-      maxIncrementalGzipBytes: 76 * 1024,
+      // R767: +~2.5 KiB from Season Recap 7-formation comparison, squad grades, and loaned-out export sections (~3.2 KiB headroom).
+      maxIncrementalGzipBytes: 80 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^offlineBriefingEngine-/,

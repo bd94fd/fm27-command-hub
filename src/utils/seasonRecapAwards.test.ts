@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { DecodedLoanedOutPlayer } from '../types/fmSave';
 import {
   buildSeasonRecapPrompt,
   buildSeasonRecapReport,
+  classifySeasonPositionGroup,
   formatSeasonRecapForAnalyst,
+  mapScoreToSeasonGrade,
 } from './seasonRecapAwards.ts';
 
 function mkMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
@@ -452,4 +455,189 @@ test('R659: buildSeasonRecapReport excludes NaN, null, 0, and negative ages from
   assert.equal(ypots.winnerName, 'Real U21');
   assert.equal(ypots.statHighlight, '20y · 7.15 avg');
   assert.doesNotMatch(ypots.statHighlight, /nully/);
+});
+
+test('R767: deterministic 0-100 S-F grading, edge cases (low mins, missing ratings, zero loanees), and strict loan separation', () => {
+  // Deterministic S-F thresholds
+  assert.equal(mapScoreToSeasonGrade(105), 'S');
+  assert.equal(mapScoreToSeasonGrade(88), 'S');
+  assert.equal(mapScoreToSeasonGrade(80), 'A');
+  assert.equal(mapScoreToSeasonGrade(70), 'B');
+  assert.equal(mapScoreToSeasonGrade(58), 'C');
+  assert.equal(mapScoreToSeasonGrade(45), 'D');
+  assert.equal(mapScoreToSeasonGrade(30), 'F');
+  assert.equal(mapScoreToSeasonGrade(-10), 'F');
+
+  // Position group classification
+  assert.equal(classifySeasonPositionGroup('GK'), 'GK');
+  assert.equal(classifySeasonPositionGroup('D (C)'), 'DEF');
+  assert.equal(classifySeasonPositionGroup('DM, M (C)'), 'MID');
+  assert.equal(classifySeasonPositionGroup('ST (C)'), 'FWD');
+  assert.equal(classifySeasonPositionGroup(''), 'MID');
+
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'p-star',
+      uid: 1,
+      name: 'Jamie Tartt',
+      position: 'ST (C)',
+      rating: 7.55,
+      minutes: 3100,
+      goals: 24,
+      assists: 9,
+      xG: 18.0,
+      ability: 4.5,
+    }),
+    mkPlayer({
+      id: 'p-cameo',
+      uid: 2,
+      name: 'Cameo Sub',
+      position: 'AM (L)',
+      rating: 7.5,
+      minutes: 35,
+      goals: 0,
+      assists: 0,
+      xG: 0,
+      ability: 2.5,
+    }),
+    mkPlayer({
+      id: 'p-unrated',
+      uid: 3,
+      name: 'Unrated Reserve',
+      position: 'D (C)',
+      rating: null,
+      minutes: 0,
+      goals: 0,
+      assists: 0,
+      xG: 0,
+      ability: 2.0,
+    }),
+    mkPlayer({
+      id: 'p-unrated-played',
+      uid: 4,
+      name: 'Unrated Regular',
+      position: 'GK',
+      rating: null,
+      minutes: 900,
+      goals: 0,
+      assists: 0,
+      xG: 0,
+      ability: 3.0,
+    }),
+    mkPlayer({
+      id: 'p-trial',
+      uid: 5,
+      name: 'Trialist Ignored',
+      position: 'ST (C)',
+      rating: 8.5,
+      minutes: 1500,
+      goals: 20,
+      onTrial: true,
+    }),
+  ];
+
+  const loansOut: DecodedLoanedOutPlayer[] = [
+    {
+      uid: 901,
+      name: 'Moe Bumbercatch',
+      position: 'M (C)',
+      primaryPosition: 'CM',
+      age: 20,
+      abilityStars: 3.5,
+      potentialStars: 4.5,
+      loanClub: 'Watford',
+      loanClubUid: 55,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 1,
+      parentContractEnd: '30/06/2029',
+      parentContractMonthsLeft: 25,
+      parentWagePw: 5000,
+      borrowerWagePw: 5000,
+      wageSharePct: 100,
+      apps: '28 (3)',
+      minutes: 2450,
+      rating: 7.42,
+      goals: 7,
+      assists: 9,
+    },
+    {
+      uid: 902,
+      name: 'Unused Loanee',
+      position: 'D (R)',
+      age: 19,
+      abilityStars: 2.0,
+      potentialStars: 3.5,
+      loanClub: 'Salford City',
+      loanClubUid: 56,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 1,
+      parentContractEnd: '30/06/2028',
+      parentContractMonthsLeft: 13,
+      parentWagePw: 1200,
+      borrowerWagePw: 600,
+      wageSharePct: 50,
+      apps: '0',
+      minutes: 0,
+      rating: null,
+      goals: 0,
+      assists: 0,
+    },
+  ];
+
+  const report = buildSeasonRecapReport({
+    clubName: 'AFC Richmond',
+    saveDate: '2027-05-24',
+    players: squad,
+    matches: [mkMatch({ result: 'W', score: '3-0' })],
+    loansOut,
+  });
+
+  const grades = report.squadGrades ?? [];
+  const loanees = report.loanedOutGrades ?? [];
+  assert.equal(grades.length, 4, 'trialists must be excluded from squad grades');
+  assert.equal(loanees.length, 2);
+
+  // Every score strictly 0-100, deterministic grade, zero raw CA/PA
+  for (const p of [...grades, ...loanees]) {
+    assert.ok(p.score >= 0 && p.score <= 100, `score out of bounds: ${p.score}`);
+    assert.equal(p.grade, mapScoreToSeasonGrade(p.score));
+    assert.ok(p.rationale.length > 0);
+    assert.ok(!/\bCA\b|\bPA\b/.test(p.rationale), 'rationale must contain zero raw CA/PA');
+  }
+
+  // Star starter outscores 35-minute cameo despite similar avg rating
+  const star = grades.find((g) => g.id === 'p-star');
+  const cameo = grades.find((g) => g.id === 'p-cameo');
+  const unrated = grades.find((g) => g.id === 'p-unrated');
+  assert.ok(star && cameo && unrated);
+  assert.equal(star.grade, 'S');
+  assert.ok(star.score > cameo.score + 15, 'low minutes must dampen cameo rating');
+  assert.ok(unrated.score <= 52, 'unrated unused player should not receive high grade');
+
+  // Strict loan separation: loaned-out players never appear in active squadGrades or active awards
+  assert.ok(grades.every((g) => g.name !== 'Moe Bumbercatch'));
+  assert.ok(report.awards.every((a) => a.winnerName !== 'Moe Bumbercatch'));
+
+  // Analyst & prompt summaries include squad grades and loaned-out performers
+  const analystText = formatSeasonRecapForAnalyst(report);
+  assert.match(analystText, /SQUAD GRADES \(4 players/);
+  assert.match(analystText, /LOANED-OUT PERFORMERS \(2\): Moe Bumbercatch/);
+  assert.ok(!/\bCA\s*[:=]|\bPA\s*[:=]/i.test(analystText));
+
+  const prompt = buildSeasonRecapPrompt(report);
+  assert.match(prompt, /Top Graded Squad Players \(4 total\): Jamie Tartt/);
+  assert.match(prompt, /Loaned-Out Standout \(2 away\): Moe Bumbercatch at Watford/);
+
+  // Zero loanees handled cleanly
+  const noLoansReport = buildSeasonRecapReport({
+    clubName: 'AFC Richmond',
+    saveDate: '2027-05-24',
+    players: squad,
+    matches: [mkMatch({ result: 'W', score: '2-0' })],
+    loansOut: [],
+  });
+  assert.deepEqual(noLoansReport.loanedOutGrades, []);
+  assert.doesNotMatch(formatSeasonRecapForAnalyst(noLoansReport), /LOANED-OUT PERFORMERS/);
 });

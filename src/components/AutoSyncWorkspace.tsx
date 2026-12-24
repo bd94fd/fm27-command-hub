@@ -3159,6 +3159,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 saveDate={hydratedFmSave?.saveDateLabel || '--'}
                 players={players}
                 matches={matches}
+                loansOut={hydratedFmSave?.loansOut ?? null}
                 leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
                 bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
                 runwayLabel={

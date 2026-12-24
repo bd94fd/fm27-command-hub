@@ -7,7 +7,12 @@
  * on all user-authored and save strings, and zero raw CA/PA values.
  */
 
-import type { SeasonRecapReport } from './seasonRecapAwards';
+import type {
+  GradedLoanedOutPlayer,
+  GradedSquadPlayer,
+  SeasonGradeLetter,
+  SeasonRecapReport,
+} from './seasonRecapAwards';
 import type { EnrichedChronicleChapter } from './saveChronicle';
 import { formatBestXiMarkdownTable, renderBestXiPitchSvgString } from './bestXiPitch';
 
@@ -50,7 +55,7 @@ const DEMO_NOTICE_MARKDOWN =
 const DEMO_FOOTER_MARKDOWN = '_Demo Mode sample club data (not from a personal FM27 save file)._';
 
 const OFFLINE_MAGAZINE_CSS =
-  '*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;background:#0b1326;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}.wrap{max-width:920px;margin:0 auto}.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:20px 22px;margin-bottom:18px}.eyebrow,.kpi-value,.award-stat,.badge,.stars{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc}.demo-notice{display:inline-block;margin:10px 0 4px;padding:5px 10px;border-radius:6px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.14);color:#fcd34d;font-size:12px;font-weight:600}h1{margin:6px 0;font-size:26px;color:#f8fafc}h2{margin:0 0 10px;font-size:19px;color:#f8fafc}h3{margin:0 0 6px;font-size:16px;color:#f8fafc}.meta{font-size:13px;color:#94a3b8}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}.kpi,.award,.panel{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px 12px}.award{padding:12px 14px}.kpi-label,.award-title,.panel-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8}.kpi-value{margin-top:4px;font-size:16px;font-weight:700;color:#f8fafc}.awards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}.cols{margin-top:12px}.award-title{color:#fbbf24;font-weight:700}.award-winner{margin-top:4px;font-size:15px;font-weight:700;color:#f8fafc}.award-stat{margin-top:2px;font-size:12px;color:#34d399}.award-note{margin:6px 0 0;font-size:13px;color:#cbd5e1}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #38bdf8;background:#0f172a;color:#cbd5e1;font-style:italic}.badges{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;background:#1e293b;border:1px solid #334155;color:#e2e8f0}.badge-emerald{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}.badge-sky{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.35);color:#7dd3fc}.badge-amber{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#fcd34d}.badge-rose{background:rgba(244,63,94,.14);border-color:rgba(244,63,94,.35);color:#fda4af}.panel-title{margin-bottom:6px}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;border-bottom:1px solid #1e293b}.row:last-child{border-bottom:0}.stars{color:#fbbf24}.narrative p{margin:8px 0;color:#e2e8f0;font-size:14px}.pitch-card{margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px}.pitch-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.pitch-title-wrap{display:flex;align-items:center;gap:8px}.pitch-title{font-size:14px;font-weight:700;color:#f8fafc}.pitch-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#cbd5e1}.pitch-legend-item{display:inline-flex;align-items:center;gap:5px}.pitch-dot{display:inline-block;width:9px;height:9px;border-radius:999px;background:#131b2e}.pitch-dot-ret{border:2px solid #4edea3}.pitch-dot-new{border:2px solid #f59e0b}.pitch-svg{display:block;max-width:440px;margin:0 auto;height:auto}footer{margin-top:24px;text-align:center;font-size:12px;color:#64748b}';
+  '*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;background:#0b1326;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}.wrap{max-width:920px;margin:0 auto}.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:20px 22px;margin-bottom:18px}.eyebrow,.kpi-value,.award-stat,.badge,.stars,.num{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc}.demo-notice{display:inline-block;margin:10px 0 4px;padding:5px 10px;border-radius:6px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.14);color:#fcd34d;font-size:12px;font-weight:600}h1{margin:6px 0;font-size:26px;color:#f8fafc}h2{margin:0 0 10px;font-size:19px;color:#f8fafc}h3{margin:0 0 6px;font-size:16px;color:#f8fafc}.meta{font-size:13px;color:#94a3b8}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}.kpi,.award,.panel{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px 12px}.award{padding:12px 14px}.kpi-label,.award-title,.panel-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8}.kpi-value{margin-top:4px;font-size:16px;font-weight:700;color:#f8fafc}.awards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}.cols{margin-top:12px}.award-title{color:#fbbf24;font-weight:700}.award-winner{margin-top:4px;font-size:15px;font-weight:700;color:#f8fafc}.award-stat{margin-top:2px;font-size:12px;color:#34d399}.award-note{margin:6px 0 0;font-size:13px;color:#cbd5e1}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #38bdf8;background:#0f172a;color:#cbd5e1;font-style:italic}.badges{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;background:#1e293b;border:1px solid #334155;color:#e2e8f0}.badge-emerald{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}.badge-sky{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.35);color:#7dd3fc}.badge-amber{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#fcd34d}.badge-rose{background:rgba(244,63,94,.14);border-color:rgba(244,63,94,.35);color:#fda4af}.panel-title{margin-bottom:6px}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;border-bottom:1px solid #1e293b}.row:last-child{border-bottom:0}.stars{color:#fbbf24}.narrative p{margin:8px 0;color:#e2e8f0;font-size:14px}.pitch-card{margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px}.pitch-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.pitch-title-wrap{display:flex;align-items:center;gap:8px}.pitch-title{font-size:14px;font-weight:700;color:#f8fafc}.pitch-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#cbd5e1}.pitch-legend-item{display:inline-flex;align-items:center;gap:5px}.pitch-dot{display:inline-block;width:9px;height:9px;border-radius:999px;background:#131b2e}.pitch-dot-ret{border:2px solid #4edea3}.pitch-dot-new{border:2px solid #f59e0b}.pitch-svg{display:block;max-width:440px;margin:0 auto;height:auto}.tbl-wrap{overflow-x:auto;margin-top:10px}table.data-tbl{width:100%;border-collapse:collapse;font-size:12.5px}table.data-tbl th{text-align:left;padding:8px 10px;border-bottom:1px solid #334155;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;white-space:nowrap}table.data-tbl td{padding:8px 10px;border-bottom:1px solid #1e293b;vertical-align:top;color:#e2e8f0}table.data-tbl tr:last-child td{border-bottom:0}.num{text-align:right;white-space:nowrap}footer{margin-top:24px;text-align:center;font-size:12px;color:#64748b}';
 
 function renderHtmlDoc(title: string, body: string, footerNote: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${OFFLINE_MAGAZINE_CSS}</style></head><body><main class="wrap">${body}<footer>Generated offline by FM27 Command Hub · ${footerNote}</footer></main></body></html>`;
@@ -109,6 +114,54 @@ function renderParagraphsHtml(text: string): string {
     .join('')}</div>`;
 }
 
+function gradeBadgeClass(grade: SeasonGradeLetter): string {
+  if (grade === 'S' || grade === 'A') return 'badge badge-emerald';
+  if (grade === 'B') return 'badge badge-sky';
+  if (grade === 'C') return 'badge badge-amber';
+  return 'badge badge-rose';
+}
+
+function renderFormationComparisonHtml(
+  comparison: SeasonRecapReport['formationComparison'],
+): string {
+  if (!comparison || comparison.rankings.length === 0) return '';
+  const rows = comparison.rankings
+    .map((rank, index) => {
+      const tags: string[] = [];
+      if (rank.isOptimal) tags.push('<span class="badge badge-emerald">Optimal</span>');
+      if (rank.isActiveTactic) tags.push('<span class="badge badge-sky">Active Tactic</span>');
+      const deltaText =
+        rank.deltaVsActive === 0
+          ? 'Baseline'
+          : `${rank.deltaVsActive > 0 ? '+' : ''}${rank.deltaVsActive} pts`;
+      return `<tr><td class="num">#${index + 1}</td><td>${escapeHtml(rank.formation)} ${tags.join(' ')}</td><td class="num">${rank.totalScore} pts</td><td class="num">${escapeHtml(deltaText)}</td></tr>`;
+    })
+    .join('');
+  return `<section class="card"><h2>Best XI Formation Comparison</h2><div class="tbl-wrap"><table class="data-tbl"><thead><tr><th class="num">Rank</th><th>Formation</th><th class="num">Score</th><th class="num">vs Active</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+
+function renderSquadGradesHtml(grades: ReadonlyArray<GradedSquadPlayer>): string {
+  if (grades.length === 0) return '';
+  const rows = grades
+    .map(
+      (p) =>
+        `<tr><td><strong>${escapeHtml(p.name)}</strong> <span class="badge">${escapeHtml(p.position)}</span></td><td><span class="${gradeBadgeClass(p.grade)}">${p.grade}</span></td><td class="num">${p.score}</td><td class="num">${p.rating !== null ? p.rating.toFixed(2) : '--'}</td><td class="num">${p.minutes.toLocaleString()}</td><td class="num">${p.goals} / ${p.assists}</td><td>${escapeHtml(p.rationale)}</td></tr>`,
+    )
+    .join('');
+  return `<section class="card"><h2>Full Squad Grades (${grades.length})</h2><div class="tbl-wrap"><table class="data-tbl"><thead><tr><th>Player</th><th>Grade</th><th class="num">Score</th><th class="num">Avg Rating</th><th class="num">Mins</th><th class="num">G / A</th><th>Rationale</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+
+function renderLoanedOutHtml(loanees: ReadonlyArray<GradedLoanedOutPlayer>): string {
+  if (loanees.length === 0) return '';
+  const rows = loanees
+    .map(
+      (l) =>
+        `<tr><td><strong>${escapeHtml(l.name)}</strong> <span class="badge">${escapeHtml(l.position)}</span></td><td>${escapeHtml(l.loanClub ?? 'Loan Club')}${l.loanEnd ? `<div class="meta">Ends ${escapeHtml(l.loanEnd)}</div>` : ''}</td><td><span class="${gradeBadgeClass(l.grade)}">${l.grade}</span></td><td class="num">${l.score}</td><td class="num">${l.rating !== null ? l.rating.toFixed(2) : '--'}</td><td class="num">${escapeHtml(l.appearances)} (${l.minutes.toLocaleString()}m)</td><td class="num">${l.goals} / ${l.assists}</td><td>${escapeHtml(l.rationale)}</td></tr>`,
+    )
+    .join('');
+  return `<section class="card"><h2>Loaned-Out Players (${loanees.length})</h2><div class="tbl-wrap"><table class="data-tbl"><thead><tr><th>Player</th><th>Loan Club</th><th>Grade</th><th class="num">Score</th><th class="num">Avg Rating</th><th class="num">Apps / Mins</th><th class="num">G / A</th><th>Rationale</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+
 export interface SeasonRecapExportOptions {
   isDemoMode?: boolean;
 }
@@ -128,9 +181,13 @@ export function buildSeasonRecapHtml(
           .join('')}</div>`
       : '<p class="meta">No season awards recorded yet.</p>';
 
-  const bestXiHtml = report.bestXi
-    ? `<section class="card">${renderBestXiPitchSvgString(report.bestXi, { title: 'Season Best XI' })}</section>`
+  const featuredBestXi = report.formationComparison?.optimalLineup ?? report.bestXi ?? null;
+  const bestXiHtml = featuredBestXi
+    ? `<section class="card">${renderBestXiPitchSvgString(featuredBestXi, { title: 'Season Best XI' })}</section>`
     : '';
+  const formationComparisonHtml = renderFormationComparisonHtml(report.formationComparison);
+  const squadGradesHtml = renderSquadGradesHtml(report.squadGrades ?? []);
+  const loanedOutHtml = renderLoanedOutHtml(report.loanedOutGrades ?? []);
 
   const eyebrow = isDemoMode
     ? 'FM27 Command Hub · DEMO SAMPLE CLUB · Season Recap &amp; Awards'
@@ -142,7 +199,7 @@ export function buildSeasonRecapHtml(
 
   return renderHtmlDoc(
     `${report.clubName} — Season Recap & Awards`,
-    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${bestXiHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>`,
+    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${bestXiHtml}${formationComparisonHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>${squadGradesHtml}${loanedOutHtml}`,
     footerNote,
   );
 }
@@ -177,13 +234,36 @@ export function buildSeasonRecapMarkdown(
     );
   }
 
-  if (report.bestXi) {
+  const featuredBestXi = report.bestXi ?? report.formationComparison?.optimalLineup ?? null;
+  if (featuredBestXi) {
     lines.push(
-      ...formatBestXiMarkdownTable(report.bestXi, {
-        heading: `## Season Best XI (${report.bestXi.formation})`,
+      ...formatBestXiMarkdownTable(featuredBestXi, {
+        heading: `## Season Best XI (${featuredBestXi.formation})`,
         includeArrivalColumn: false,
       }),
     );
+  }
+
+  if (report.formationComparison && report.formationComparison.rankings.length > 0) {
+    lines.push(
+      '## Best XI Formation Comparison',
+      '',
+      '| Rank | Formation | Score | vs Active | Tags |',
+      '| --- | --- | --- | --- | --- |',
+    );
+    report.formationComparison.rankings.forEach((rank, index) => {
+      const tags: string[] = [];
+      if (rank.isOptimal) tags.push('Optimal');
+      if (rank.isActiveTactic) tags.push('Active Tactic');
+      const deltaText =
+        rank.deltaVsActive === 0
+          ? 'Baseline'
+          : `${rank.deltaVsActive > 0 ? '+' : ''}${rank.deltaVsActive} pts`;
+      lines.push(
+        `| #${index + 1} | ${rank.formation} | ${rank.totalScore} pts | ${deltaText} | ${tags.join(', ') || '--'} |`,
+      );
+    });
+    lines.push('');
   }
 
   lines.push('## Season Awards', '');
@@ -198,6 +278,40 @@ export function buildSeasonRecapMarkdown(
         '',
       );
     }
+  }
+
+  const squadGrades = report.squadGrades ?? [];
+  if (squadGrades.length > 0) {
+    lines.push(
+      `## Squad Grades (${squadGrades.length})`,
+      '',
+      '| Player | Pos | Grade | Score | Avg Rating | Mins | G/A | Rationale |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    );
+    for (const p of squadGrades) {
+      const rating = p.rating !== null ? p.rating.toFixed(2) : '--';
+      lines.push(
+        `| ${p.name} | ${p.position} | ${p.grade} | ${p.score} | ${rating} | ${p.minutes} | ${p.goals}/${p.assists} | ${p.rationale} |`,
+      );
+    }
+    lines.push('');
+  }
+
+  const loanedOutGrades = report.loanedOutGrades ?? [];
+  if (loanedOutGrades.length > 0) {
+    lines.push(
+      `## Loaned-Out Players (${loanedOutGrades.length})`,
+      '',
+      '| Player | Pos | Loan Club | Loan End | Grade | Score | Avg Rating | Apps / Mins | G/A | Rationale |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    );
+    for (const l of loanedOutGrades) {
+      const rating = l.rating !== null ? l.rating.toFixed(2) : '--';
+      lines.push(
+        `| ${l.name} | ${l.position} | ${l.loanClub ?? '--'} | ${l.loanEnd ?? '--'} | ${l.grade} | ${l.score} | ${rating} | ${l.appearances} (${l.minutes}m) | ${l.goals}/${l.assists} | ${l.rationale} |`,
+      );
+    }
+    lines.push('');
   }
 
   if (isDemoMode) {

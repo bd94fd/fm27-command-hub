@@ -2019,11 +2019,13 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       saveDate: hydratedFmSave?.saveDateLabel || saveDate,
       players,
       matches,
+      loansOut: hydratedFmSave?.loansOut ?? null,
       leagueStanding: decoded?.leagueStanding ?? null,
       bankBalance: decoded?.finances?.balance ?? null,
       runwayLabel: hydratedFmSave?.financialRunway?.status
         ? `Runway: ${hydratedFmSave.financialRunway.status}`
         : null,
+      tacticFormation: hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null,
       currencySymbol,
     });
     if (seasonRecap.hasData) {

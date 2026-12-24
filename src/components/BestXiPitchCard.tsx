@@ -7,7 +7,7 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CHART_COLORS } from '../design/chartTokens';
-import type { BestXiLineup } from '../utils/bestXiPitch';
+import type { BestXiFormationComparison, BestXiLineup } from '../utils/bestXiPitch';
 import { ToggleButton } from './ToggleButton';
 import { StatusBadge } from './ui/StatusBadge';
 
@@ -18,6 +18,9 @@ export interface BestXiPitchCardProps {
   title?: string;
   showLegend?: boolean;
   testId?: string;
+  formationComparison?: BestXiFormationComparison | null;
+  selectedFormation?: string | null;
+  onSelectFormation?: (formation: string) => void;
 }
 
 export type BestXiViewMode = 'pitch' | 'list';
@@ -111,11 +114,15 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
   title = 'Best XI',
   showLegend,
   testId = 'best-xi-pitch-card',
+  formationComparison,
+  selectedFormation,
+  onSelectFormation,
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const lineupDescriptionId = useId();
   const [preferListView, setPreferListView] = useState<boolean>(() => detectCompactOrZoomedCard(0));
   const [viewOverride, setViewOverride] = useState<BestXiViewMode | null>(null);
+  const [internalFormation, setInternalFormation] = useState<string | null>(null);
 
   useEffect(() => {
     const el = cardRef.current;
@@ -145,13 +152,31 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
     };
   }, []);
 
-  if (!lineup || lineup.slots.length < 11) {
+  const rankings = formationComparison?.rankings ?? [];
+  const activeFormationKey =
+    selectedFormation ??
+    internalFormation ??
+    lineup?.formation ??
+    formationComparison?.optimalFormation ??
+    null;
+  const matchedRanking =
+    rankings.length > 0 && activeFormationKey
+      ? (rankings.find((r) => r.formation === activeFormationKey) ?? null)
+      : null;
+  const effectiveLineup = matchedRanking?.lineup ?? lineup;
+
+  if (!effectiveLineup || effectiveLineup.slots.length < 11) {
     return null;
   }
 
-  const displayLegend = showLegend ?? lineup.hasNewArrivals;
+  const handleSelectFormation = (formation: string) => {
+    setInternalFormation(formation);
+    onSelectFormation?.(formation);
+  };
+
+  const displayLegend = showLegend ?? effectiveLineup.hasNewArrivals;
   const activeView: BestXiViewMode = viewOverride ?? (preferListView ? 'list' : 'pitch');
-  const groupedLines = groupBestXiSlotsByLine(lineup.slots);
+  const groupedLines = groupBestXiSlotsByLine(effectiveLineup.slots);
 
   return (
     <div
@@ -163,8 +188,13 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{title}</span>
           <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 font-mono type-meta text-sky-700 dark:text-sky-300">
-            {lineup.formation}
+            {effectiveLineup.formation}
           </span>
+          {typeof effectiveLineup.totalScore === 'number' && rankings.length > 0 && (
+            <StatusBadge tone="positive" size="xs">
+              {effectiveLineup.totalScore} pts
+            </StatusBadge>
+          )}
         </div>
 
         <div
@@ -197,6 +227,58 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
         </div>
       </div>
 
+      {rankings.length > 0 && (
+        <div
+          role="group"
+          aria-label="Best XI formation comparison"
+          data-testid={`${testId}-formation-strip`}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
+        >
+          {rankings.map((rank, index) => {
+            const isSelected = rank.formation === effectiveLineup.formation;
+            return (
+              <ToggleButton
+                key={rank.formation}
+                pressed={isSelected}
+                onClick={() => handleSelectFormation(rank.formation)}
+                className={`min-h-[44px] desktop-shell:min-h-[36px] w-full text-left rounded-lg border px-3 py-2 transition cursor-pointer flex flex-col gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  isSelected
+                    ? 'border-sky-500/60 bg-sky-500/15 text-slate-900 dark:text-white'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <span className="font-mono type-meta font-semibold truncate">
+                    #{index + 1} {rank.formation}
+                  </span>
+                  <span className="font-mono type-meta font-bold tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
+                    {rank.totalScore}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {rank.isOptimal && (
+                    <StatusBadge tone="positive" size="xs" wrap>
+                      Optimal
+                    </StatusBadge>
+                  )}
+                  {rank.isActiveTactic && (
+                    <StatusBadge tone="info" size="xs" wrap>
+                      Active
+                    </StatusBadge>
+                  )}
+                  {!rank.isActiveTactic && (
+                    <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums">
+                      {rank.deltaVsActive >= 0 ? `+${rank.deltaVsActive}` : rank.deltaVsActive} vs
+                      active
+                    </span>
+                  )}
+                </div>
+              </ToggleButton>
+            );
+          })}
+        </div>
+      )}
+
       {displayLegend && (
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5 type-meta text-slate-600 dark:text-slate-300">
@@ -211,7 +293,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
               className="w-2.5 h-2.5 rounded-full border-2 border-amber-400 bg-slate-900 shrink-0"
               aria-hidden="true"
             />
-            <span>New arrival ({lineup.newArrivalCount})</span>
+            <span>New arrival ({effectiveLineup.newArrivalCount})</span>
           </span>
         </div>
       )}
@@ -220,7 +302,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
         <div
           data-testid={`${testId}-list`}
           role="region"
-          aria-label={`${title} (${lineup.formation}) formation list`}
+          aria-label={`${title} (${effectiveLineup.formation}) formation list`}
           className="space-y-2"
         >
           {groupedLines.map(({ line, slots }) => (
@@ -278,7 +360,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
             <svg
               viewBox={`0 0 ${BEST_XI_PITCH_WIDTH} ${BEST_XI_PITCH_HEIGHT}`}
               role="img"
-              aria-label={`${title} (${lineup.formation})`}
+              aria-label={`${title} (${effectiveLineup.formation})`}
               aria-describedby={lineupDescriptionId}
               className="w-full h-auto rounded-xl border border-slate-700/70 select-none"
             >
@@ -343,7 +425,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                 strokeWidth={1.2}
               />
 
-              {lineup.slots.map((slot) => {
+              {effectiveLineup.slots.map((slot) => {
                 const { cx, cy } = computeBestXiPitchNodePosition(slot);
                 const ringColor = slot.isNewArrival
                   ? CHART_COLORS.amber[500]
@@ -415,7 +497,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
           </div>
           <div id={lineupDescriptionId} className="sr-only">
             <ol>
-              {lineup.slots.map((slot) => {
+              {effectiveLineup.slots.map((slot) => {
                 const playerName = slot.name || slot.shortName;
                 const parts = [`${slot.label}: ${playerName}`];
                 if (slot.rating !== null) {
