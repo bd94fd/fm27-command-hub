@@ -617,3 +617,122 @@ test('R757: Save Chronicle HTML and Markdown include Demo Mode banners/disclaime
     richDemoMd.endsWith('_Demo Mode sample club data (not from a personal FM27 save file)._\n'),
   );
 });
+
+test('R767: Season Recap HTML and Markdown export formation comparison, full squad grades, and loaned-out players with strict escaping and zero raw CA/PA', () => {
+  const report = makeRecapReport({
+    formationComparison: {
+      activeFormation: '4-3-3 DM Wide',
+      optimalFormation: '4-2-3-1 DM AM Wide',
+      activeLineup: {
+        formation: '4-3-3 DM Wide',
+        slots: [],
+        hasNewArrivals: false,
+        newArrivalCount: 0,
+        totalScore: 824,
+      },
+      optimalLineup: {
+        formation: '4-2-3-1 DM AM Wide',
+        slots: [],
+        hasNewArrivals: false,
+        newArrivalCount: 0,
+        totalScore: 842,
+      },
+      rankings: [
+        {
+          formation: '4-2-3-1 DM AM Wide',
+          lineup: {
+            formation: '4-2-3-1 DM AM Wide',
+            slots: [],
+            hasNewArrivals: false,
+            newArrivalCount: 0,
+            totalScore: 842,
+          },
+          totalScore: 842,
+          deltaVsActive: 18,
+          isOptimal: true,
+          isActiveTactic: false,
+        },
+        {
+          formation: '4-3-3 DM Wide',
+          lineup: {
+            formation: '4-3-3 DM Wide',
+            slots: [],
+            hasNewArrivals: false,
+            newArrivalCount: 0,
+            totalScore: 824,
+          },
+          totalScore: 824,
+          deltaVsActive: 0,
+          isOptimal: false,
+          isActiveTactic: true,
+        },
+      ],
+    },
+    squadGrades: [
+      {
+        id: 'p1',
+        uid: 1,
+        name: 'Jamie <script>Tartt</script>',
+        position: 'ST',
+        positionGroup: 'FWD',
+        age: 24,
+        score: 92,
+        grade: 'S',
+        rating: 7.48,
+        minutes: 3120,
+        appearances: '36',
+        goals: 24,
+        assists: 9,
+        xG: 19.2,
+        abilityStars: 4.5,
+        potentialStars: 4.5,
+        onLoan: false,
+        rationale: 'Elite 7.48 avg rating across 3,120 mins; clinical 24G / 9A.',
+      },
+    ],
+    loanedOutGrades: [
+      {
+        uid: 901,
+        name: 'Moe Bumbercatch',
+        position: 'CM',
+        positionGroup: 'MID',
+        age: 20,
+        loanClub: 'Watford & <Co>',
+        loanEnd: '30/06/2027',
+        loanMonthsLeft: 1,
+        score: 82,
+        grade: 'A',
+        rating: 7.14,
+        appearances: '28',
+        minutes: 2200,
+        goals: 5,
+        assists: 7,
+        abilityStars: 3.5,
+        potentialStars: 4.5,
+        rationale: 'Strong 7.14 avg rating over 2,200 mins at Watford & <Co>.',
+      },
+    ],
+  });
+
+  const html = buildSeasonRecapHtml(report);
+  assert.ok(html.includes('Best XI Formation Comparison'));
+  assert.ok(html.includes('4-2-3-1 DM AM Wide'));
+  assert.ok(html.includes('842 pts'));
+  assert.ok(html.includes('+18 pts'));
+  assert.ok(html.includes('Full Squad Grades (1)'));
+  assert.ok(html.includes('Jamie &lt;script&gt;Tartt&lt;/script&gt;'));
+  assert.equal(html.includes('<script>Tartt'), false, 'HTML export must escape player names');
+  assert.ok(html.includes('Loaned-Out Players (1)'));
+  assert.ok(html.includes('Watford &amp; &lt;Co&gt;'));
+  const withoutXmlns = html.replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, '');
+  assert.ok(!/https?:\/\//i.test(withoutXmlns), 'HTML export must have zero external requests');
+  assert.ok(!/\bCA\s*[:=]|\bPA\s*[:=]/i.test(html), 'HTML export must contain zero raw CA/PA');
+
+  const md = buildSeasonRecapMarkdown(report);
+  assert.ok(md.includes('## Best XI Formation Comparison'));
+  assert.ok(md.includes('| #1 | 4-2-3-1 DM AM Wide | 842 pts | +18 pts | Optimal |'));
+  assert.ok(md.includes('## Squad Grades (1)'));
+  assert.ok(md.includes('## Loaned-Out Players (1)'));
+  assert.ok(md.includes('Moe Bumbercatch'));
+  assert.ok(!/\bCA\s*[:=]|\bPA\s*[:=]/i.test(md), 'Markdown export must contain zero raw CA/PA');
+});

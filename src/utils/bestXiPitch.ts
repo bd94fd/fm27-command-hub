@@ -46,6 +46,24 @@ export interface BestXiLineup {
   slots: BestXiSlotPlayer[];
   hasNewArrivals: boolean;
   newArrivalCount: number;
+  totalScore?: number;
+}
+
+export interface BestXiFormationRank {
+  formation: string;
+  lineup: BestXiLineup;
+  totalScore: number;
+  deltaVsActive: number;
+  isOptimal: boolean;
+  isActiveTactic: boolean;
+}
+
+export interface BestXiFormationComparison {
+  activeFormation: string;
+  optimalFormation: string;
+  rankings: BestXiFormationRank[];
+  activeLineup: BestXiLineup;
+  optimalLineup: BestXiLineup;
 }
 
 export interface SelectBestXiOptions {
@@ -319,6 +337,7 @@ export function selectBestXiLineup(
 
   const usedUids = new Set<number>();
   const assignedByIndex = new Map<number, BestXiSlotPlayer>();
+  let totalScoreSum = 0;
 
   for (const slot of orderedSlots) {
     let bestItem: (typeof eligible)[number] | null = null;
@@ -338,6 +357,7 @@ export function selectBestXiLineup(
     }
 
     if (!bestItem) return null;
+    totalScoreSum += bestTotal;
     const c = bestItem.candidate;
     usedUids.add(c.uid);
     const cleanRating =
@@ -371,6 +391,74 @@ export function selectBestXiLineup(
     slots,
     hasNewArrivals: newArrivalCount > 0,
     newArrivalCount,
+    totalScore: Math.round(totalScoreSum),
+  };
+}
+
+/**
+ * Evaluates all 7 formation presets in `FORMATION_SLOT_COORDS`, ranks them by
+ * total lineup score descending (preferring the active tactic on exact ties,
+ * then canonical preset order), and flags both the optimal and active tactic
+ * formations. Returns null when fewer than 11 eligible players exist.
+ */
+export function compareBestXiFormations(
+  candidates: ReadonlyArray<BestXiCandidateInput>,
+  options: SelectBestXiOptions = {},
+): BestXiFormationComparison | null {
+  const presetFormations = Object.keys(FORMATION_SLOT_COORDS);
+  const activeFormation = resolveBestXiFormation(options.tacticFormation);
+
+  const rawEntries: Array<{
+    formation: string;
+    lineup: BestXiLineup;
+    totalScore: number;
+    isActiveTactic: boolean;
+    presetIndex: number;
+  }> = [];
+
+  for (let i = 0; i < presetFormations.length; i += 1) {
+    const formation = presetFormations[i];
+    const lineup = selectBestXiLineup(candidates, {
+      ...options,
+      tacticFormation: formation,
+    });
+    if (!lineup) return null;
+    rawEntries.push({
+      formation,
+      lineup,
+      totalScore: lineup.totalScore ?? 0,
+      isActiveTactic: formation === activeFormation,
+      presetIndex: i,
+    });
+  }
+
+  if (rawEntries.length === 0) return null;
+
+  const activeEntry = rawEntries.find((entry) => entry.isActiveTactic) ?? rawEntries[0];
+  const activeScore = activeEntry.totalScore;
+
+  rawEntries.sort((a, b) => {
+    if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+    if (a.isActiveTactic !== b.isActiveTactic) return a.isActiveTactic ? -1 : 1;
+    return a.presetIndex - b.presetIndex;
+  });
+
+  const rankings: BestXiFormationRank[] = rawEntries.map((entry, idx) => ({
+    formation: entry.formation,
+    lineup: entry.lineup,
+    totalScore: entry.totalScore,
+    deltaVsActive: entry.totalScore - activeScore,
+    isOptimal: idx === 0,
+    isActiveTactic: entry.isActiveTactic,
+  }));
+
+  const optimalEntry = rankings[0];
+  return {
+    activeFormation: activeEntry.formation,
+    optimalFormation: optimalEntry.formation,
+    rankings,
+    activeLineup: activeEntry.lineup,
+    optimalLineup: optimalEntry.lineup,
   };
 }
 

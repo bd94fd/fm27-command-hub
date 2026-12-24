@@ -3,11 +3,25 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo } from 'react';
-import { Award, Download, FileText, Sparkles, Trophy } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowUpDown,
+  Award,
+  Download,
+  FileText,
+  PlaneTakeoff,
+  Sparkles,
+  Trophy,
+  Users,
+} from 'lucide-react';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
+import { ScrollableTableRegion } from './ScrollableTableRegion';
+import { ToggleButton } from './ToggleButton';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { DecodedLoanedOutPlayer } from '../types/fmSave';
 import { useCurrency } from '../context/CurrencyContext';
+import { useRovingTablist } from '../hooks/useRovingTablist';
 import { feedback } from '../utils/feedbackBus';
 import { downloadTextFile } from '../utils/reportDelivery';
 import {
@@ -18,6 +32,10 @@ import {
 import {
   buildSeasonRecapPrompt,
   buildSeasonRecapReport,
+  type GradedLoanedOutPlayer,
+  type GradedSquadPlayer,
+  type SeasonGradeLetter,
+  type SeasonPositionGroup,
   type SeasonRecapLeagueSnapshot,
 } from '../utils/seasonRecapAwards';
 import { BestXiPitchCard } from './BestXiPitchCard';
@@ -27,6 +45,7 @@ export interface SeasonRecapAwardsCardProps {
   saveDate: string;
   players: PlayerRecord[];
   matches: MatchLogEntry[];
+  loansOut?: ReadonlyArray<DecodedLoanedOutPlayer> | null;
   leagueStanding?: SeasonRecapLeagueSnapshot | null;
   bankBalance?: number | null;
   runwayLabel?: string | null;
@@ -35,11 +54,81 @@ export interface SeasonRecapAwardsCardProps {
   onAskAnalyst?: (prompt: string) => void;
 }
 
+type RecapTabId = 'overview' | 'best_xi' | 'squad_grades' | 'loaned_out';
+type GradeFilterValue = 'ALL' | 'S' | 'A' | 'B' | 'C' | 'D-F';
+type PositionFilterValue = 'ALL' | SeasonPositionGroup;
+type SquadSortKey = 'score' | 'rating' | 'minutes' | 'ga';
+
+const RECAP_TAB_IDS: readonly RecapTabId[] = ['overview', 'best_xi', 'squad_grades', 'loaned_out'];
+const POSITION_FILTER_OPTIONS: ReadonlyArray<{ id: PositionFilterValue; label: string }> = [
+  { id: 'ALL', label: 'All Positions' },
+  { id: 'GK', label: 'GK' },
+  { id: 'DEF', label: 'DEF' },
+  { id: 'MID', label: 'MID' },
+  { id: 'FWD', label: 'FWD' },
+];
+
+function getGradeBadgeClasses(grade: SeasonGradeLetter): string {
+  if (grade === 'S' || grade === 'A') {
+    return 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300';
+  }
+  if (grade === 'B') {
+    return 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300';
+  }
+  if (grade === 'C') {
+    return 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300';
+  }
+  return 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300';
+}
+
+function getScoreBarColor(grade: SeasonGradeLetter): string {
+  if (grade === 'S' || grade === 'A') return 'bg-emerald-400';
+  if (grade === 'B') return 'bg-sky-400';
+  if (grade === 'C') return 'bg-amber-400';
+  return 'bg-rose-400';
+}
+
+function getRatingTextClass(rating: number | null): string {
+  if (rating === null) return 'text-slate-500 dark:text-slate-400';
+  if (rating >= 7.15) return 'text-emerald-700 dark:text-emerald-300';
+  if (rating >= 6.85) return 'text-slate-900 dark:text-slate-100';
+  return 'text-slate-600 dark:text-slate-400';
+}
+
+function matchesGradeFilter(grade: SeasonGradeLetter, filter: GradeFilterValue): boolean {
+  if (filter === 'ALL') return true;
+  if (filter === 'D-F') return grade === 'D' || grade === 'F';
+  return grade === filter;
+}
+
+function sortSquadPlayers(
+  rows: ReadonlyArray<GradedSquadPlayer>,
+  sortBy: SquadSortKey,
+  sortDir: 'desc' | 'asc',
+): GradedSquadPlayer[] {
+  const dir = sortDir === 'desc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    let diff = 0;
+    if (sortBy === 'score') {
+      diff = b.score - a.score;
+    } else if (sortBy === 'rating') {
+      diff = (b.rating ?? -1) - (a.rating ?? -1);
+    } else if (sortBy === 'minutes') {
+      diff = b.minutes - a.minutes;
+    } else {
+      diff = b.goals + b.assists - (a.goals + a.assists);
+    }
+    if (diff !== 0) return diff * dir;
+    return b.score - a.score || a.name.localeCompare(b.name);
+  });
+}
+
 export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
   clubName,
   saveDate,
   players,
   matches,
+  loansOut,
   leagueStanding,
   bankBalance,
   runwayLabel,
@@ -48,6 +137,13 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
   onAskAnalyst,
 }) => {
   const { currencySymbol } = useCurrency();
+  const [activeTab, setActiveTab] = useState<RecapTabId>('overview');
+  const [selectedFormation, setSelectedFormation] = useState<string | null>(null);
+  const [gradeFilter, setGradeFilter] = useState<GradeFilterValue>('ALL');
+  const [positionFilter, setPositionFilter] = useState<PositionFilterValue>('ALL');
+  const [sortBy, setSortBy] = useState<SquadSortKey>('score');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+
   const report = useMemo(
     () =>
       buildSeasonRecapReport({
@@ -55,6 +151,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
         saveDate,
         players,
         matches,
+        loansOut,
         leagueStanding,
         bankBalance,
         runwayLabel,
@@ -66,6 +163,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
       saveDate,
       players,
       matches,
+      loansOut,
       leagueStanding,
       bankBalance,
       runwayLabel,
@@ -74,9 +172,65 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
     ],
   );
 
+  const tablist = useRovingTablist<RecapTabId>({
+    items: RECAP_TAB_IDS,
+    activeId: activeTab,
+    onChange: setActiveTab,
+    ariaLabel: 'Season recap sections',
+    idPrefix: 'season-recap',
+  });
+
+  const squadGrades = report.squadGrades ?? [];
+  const loanedOutGrades = report.loanedOutGrades ?? [];
+  const formationComparison = report.formationComparison ?? null;
+  const formationCount = formationComparison?.rankings.length ?? 0;
+
+  const gradeCounts = useMemo(() => {
+    const counts = { S: 0, A: 0, B: 0, C: 0, 'D-F': 0 };
+    for (const p of squadGrades) {
+      if (p.grade === 'D' || p.grade === 'F') {
+        counts['D-F'] += 1;
+      } else {
+        counts[p.grade] += 1;
+      }
+    }
+    return counts;
+  }, [squadGrades]);
+
+  const filteredSquadGrades = useMemo(() => {
+    const filtered = squadGrades.filter(
+      (p) =>
+        matchesGradeFilter(p.grade, gradeFilter) &&
+        (positionFilter === 'ALL' || p.positionGroup === positionFilter),
+    );
+    return sortSquadPlayers(filtered, sortBy, sortDir);
+  }, [squadGrades, gradeFilter, positionFilter, sortBy, sortDir]);
+
   if (!report.hasData) {
     return null;
   }
+
+  const activeFormationKey =
+    selectedFormation ?? formationComparison?.optimalFormation ?? report.bestXi?.formation ?? null;
+  const activeBestXiLineup =
+    (formationComparison && activeFormationKey
+      ? formationComparison.rankings.find((r) => r.formation === activeFormationKey)?.lineup
+      : null) ??
+    formationComparison?.optimalLineup ??
+    report.bestXi ??
+    null;
+
+  const topFormationRank = formationComparison?.rankings[0] ?? null;
+  const topLoanedOutPlayer: GradedLoanedOutPlayer | null = loanedOutGrades[0] ?? null;
+
+  const handleColumnSort = (column: SquadSortKey) => {
+    if (sortBy === column) {
+      setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortBy(column);
+      setSortDir('desc');
+    }
+  };
 
   const handleExportHtml = () => {
     const html = buildSeasonRecapHtml(report, { isDemoMode });
@@ -112,10 +266,90 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
     }
   };
 
+  const tabLabels: Record<RecapTabId, string> = {
+    overview: 'Overview & Awards',
+    best_xi: formationCount > 0 ? `Best XI Lab (${formationCount})` : 'Best XI Lab',
+    squad_grades: `Squad Grades (${squadGrades.length})`,
+    loaned_out: `Loaned Out (${loanedOutGrades.length})`,
+  };
+
+  const gradeFilterOptions: ReadonlyArray<{ id: GradeFilterValue; label: string }> = [
+    { id: 'ALL', label: 'All' },
+    { id: 'S', label: `S (${gradeCounts.S})` },
+    { id: 'A', label: `A (${gradeCounts.A})` },
+    { id: 'B', label: `B (${gradeCounts.B})` },
+    { id: 'C', label: `C (${gradeCounts.C})` },
+    { id: 'D-F', label: `D-F (${gradeCounts['D-F']})` },
+  ];
+
+  const renderSideSummaryCards = () => (
+    <aside aria-label="Season recap highlights" className="flex flex-col gap-3">
+      {topFormationRank && formationComparison && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 sm:p-4 space-y-2">
+          <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+            Best XI Formation Leader
+          </div>
+          <div className="inline-flex rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 font-mono type-meta font-semibold text-sky-700 dark:text-sky-300">
+            {topFormationRank.formation}
+          </div>
+          <div className="font-mono text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+            {topFormationRank.totalScore} pts
+          </div>
+          <p className="font-mono type-meta text-emerald-700 dark:text-emerald-300">
+            {topFormationRank.isActiveTactic
+              ? `Matches active ${formationComparison.activeFormation}`
+              : `${topFormationRank.deltaVsActive >= 0 ? '+' : ''}${topFormationRank.deltaVsActive} vs active ${formationComparison.activeFormation}`}
+          </p>
+          <button
+            type="button"
+            onClick={() => setActiveTab('best_xi')}
+            className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
+          >
+            Compare all {formationCount} formations →
+          </button>
+        </div>
+      )}
+
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 sm:p-4 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="type-label uppercase text-slate-500 dark:text-slate-400">
+            Loaned-Out Top Performer
+          </span>
+          <PlaneTakeoff className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
+        </div>
+        {topLoanedOutPlayer ? (
+          <>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {topLoanedOutPlayer.name}
+            </div>
+            <p className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
+              {topLoanedOutPlayer.position} ·{' '}
+              {topLoanedOutPlayer.rating !== null
+                ? `${topLoanedOutPlayer.rating.toFixed(2)} Avg Rating`
+                : 'Unrated'}{' '}
+              · {topLoanedOutPlayer.score} Score
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveTab('loaned_out')}
+              className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
+            >
+              View in Loaned Out ({loanedOutGrades.length}) →
+            </button>
+          </>
+        ) : (
+          <p className="type-body text-slate-500 dark:text-slate-400">
+            No club-owned players currently away on loan.
+          </p>
+        )}
+      </div>
+    </aside>
+  );
+
   return (
     <section
       aria-label="Season Recap and Awards"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 sm:p-4 space-y-3"
+      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3 sm:p-4 space-y-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
@@ -140,7 +374,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
           <button
             type="button"
             onClick={handleExportHtml}
-            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
             <span>Export HTML</span>
@@ -148,7 +382,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
           <button
             type="button"
             onClick={handleExportMarkdown}
-            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
           >
             <FileText
               className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
@@ -160,7 +394,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
             <button
               type="button"
               onClick={() => onAskAnalyst(buildSeasonRecapPrompt(report))}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               <span>AI Season Story</span>
@@ -172,68 +406,591 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
       {/* Compact Competitive Summary Strip (2x2 on mobile so Clean Sheets never truncates) */}
       {report.record.played > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-            <div className="type-label uppercase text-slate-400">Record</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
+            <div className="type-label uppercase text-slate-500 dark:text-slate-400">Record</div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
               {report.record.wins}-{report.record.draws}-{report.record.losses}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-            <div className="type-label uppercase text-slate-400">PPG</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-emerald-300 tabular-nums">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
+            <div className="type-label uppercase text-slate-500 dark:text-slate-400">PPG</div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
               {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-            <div className="type-label uppercase text-slate-400">Goals</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
+            <div className="type-label uppercase text-slate-500 dark:text-slate-400">Goals</div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
               {report.record.goalsFor}:{report.record.goalsAgainst}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-            <div className="type-label uppercase text-slate-400">Clean Sheets</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-sky-300 tabular-nums">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
+            <div className="type-label text-slate-500 dark:text-slate-400">Clean Sheets</div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-sky-700 dark:text-sky-300 tabular-nums">
               {report.record.cleanSheets}
             </div>
           </div>
         </div>
       )}
 
-      {/* Season Best XI Pitch */}
-      {report.bestXi && (
-        <BestXiPitchCard
-          lineup={report.bestXi}
-          title="Season Best XI"
-          testId="season-recap-best-xi-pitch"
-        />
+      {/* 4-Tab Horizontal Navigation Bar */}
+      <div
+        {...tablist.getTablistProps()}
+        className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar"
+      >
+        {RECAP_TAB_IDS.map((tabId, index) => {
+          const isSelected = activeTab === tabId;
+          return (
+            <button
+              key={tabId}
+              {...tablist.getTabProps(tabId, index)}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 font-mono text-xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                isSelected
+                  ? 'border-sky-500 text-sky-600 dark:text-sky-400'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              {tabLabels[tabId]}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tab 1: Overview & Awards */}
+      {activeTab === 'overview' && (
+        <div {...tablist.getPanelProps('overview')} className="space-y-3">
+          {report.awards.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {report.awards.map((award) => (
+                <div
+                  key={award.id}
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1"
+                >
+                  <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-500 dark:text-amber-400">
+                    <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{award.title}</span>
+                  </div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                    {award.winnerName}
+                    {award.position ? (
+                      <span className="ml-1 font-mono type-meta font-normal text-slate-500 dark:text-slate-400">
+                        ({award.position})
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="font-mono type-meta text-emerald-700 dark:text-emerald-300">
+                    {award.statHighlight}
+                  </div>
+                  <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {award.rationale}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="type-body text-slate-500 dark:text-slate-400">
+              No season awards recorded yet. Play competitive fixtures to unlock club awards.
+            </p>
+          )}
+
+          {(topFormationRank || topLoanedOutPlayer) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {topFormationRank && formationComparison && (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+                      Top Best XI Formation
+                    </div>
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {topFormationRank.formation}{' '}
+                      <span className="font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        ({topFormationRank.totalScore} pts)
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('best_xi')}
+                    className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 font-mono type-meta font-semibold text-sky-700 dark:text-sky-300 cursor-pointer"
+                  >
+                    Open Best XI Lab →
+                  </button>
+                </div>
+              )}
+
+              {topLoanedOutPlayer && (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+                      Loaned-Out Leader
+                    </div>
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {topLoanedOutPlayer.name}{' '}
+                      <span className="font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        ({topLoanedOutPlayer.grade} · {topLoanedOutPlayer.score})
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('loaned_out')}
+                    className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 font-mono type-meta font-semibold text-amber-700 dark:text-amber-300 cursor-pointer"
+                  >
+                    View Loaned Out ({loanedOutGrades.length}) →
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
-      {/* Magazine Awards Grid */}
-      {report.awards.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {report.awards.map((award) => (
-            <div
-              key={award.id}
-              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-1"
-            >
-              <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-amber-400">
-                <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{award.title}</span>
-              </div>
-              <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                {award.winnerName}
-                {award.position ? (
-                  <span className="ml-1 font-mono type-meta font-normal text-slate-400">
-                    ({award.position})
-                  </span>
-                ) : null}
-              </div>
-              <div className="font-mono type-meta text-emerald-300">{award.statHighlight}</div>
-              <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">
-                {award.rationale}
+      {/* Tab 2: Best XI Lab */}
+      {activeTab === 'best_xi' && (
+        <div {...tablist.getPanelProps('best_xi')} className="space-y-3">
+          {activeBestXiLineup ? (
+            <BestXiPitchCard
+              lineup={activeBestXiLineup}
+              title="Season Best XI"
+              testId="season-recap-best-xi-pitch"
+              formationComparison={formationComparison}
+              selectedFormation={activeBestXiLineup.formation}
+              onSelectFormation={setSelectedFormation}
+            />
+          ) : (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-1">
+              <Users className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Need at least 11 active squad players to compare Best XI formations.
               </p>
             </div>
-          ))}
+          )}
+        </div>
+      )}
+
+      {/* Tab 3: Squad Grades */}
+      {activeTab === 'squad_grades' && (
+        <div
+          {...tablist.getPanelProps('squad_grades')}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
+        >
+          <div className="lg:col-span-9 space-y-3 min-w-0">
+            {/* Toolbar: Grade chips + Position group + Sort */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
+              <div role="group" aria-label="Filter by grade tier" className="flex flex-wrap gap-1">
+                {gradeFilterOptions.map((opt) => {
+                  const isActive = gradeFilter === opt.id;
+                  return (
+                    <ToggleButton
+                      key={opt.id}
+                      pressed={isActive}
+                      onClick={() => setGradeFilter(opt.id)}
+                      className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
+                        isActive
+                          ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300 font-semibold'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </ToggleButton>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Filter by position group"
+                  className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1"
+                >
+                  {POSITION_FILTER_OPTIONS.map((opt) => {
+                    const isActive = positionFilter === opt.id;
+                    return (
+                      <ToggleButton
+                        key={opt.id}
+                        pressed={isActive}
+                        onClick={() => setPositionFilter(opt.id)}
+                        className={`min-h-[44px] desktop-shell:min-h-[30px] px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
+                          isActive
+                            ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </ToggleButton>
+                    );
+                  })}
+                </div>
+
+                <label className="sr-only" htmlFor="season-recap-grade-sort">
+                  Sort squad grades by
+                </label>
+                <select
+                  id="season-recap-grade-sort"
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value as SquadSortKey);
+                    setSortDir('desc');
+                  }}
+                  className="min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 font-mono type-meta text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <option value="score">Sort: Score</option>
+                  <option value="rating">Sort: Avg Rating</option>
+                  <option value="minutes">Sort: Mins</option>
+                  <option value="ga">Sort: G / A</option>
+                </select>
+              </div>
+            </div>
+
+            <div
+              aria-live="polite"
+              className="type-meta font-mono text-slate-500 dark:text-slate-400"
+            >
+              Showing {filteredSquadGrades.length} of {squadGrades.length} active squad players
+            </div>
+
+            {filteredSquadGrades.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-2">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  No squad players match the selected grade and position filters.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGradeFilter('ALL');
+                    setPositionFilter('ALL');
+                  }}
+                  className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+                <ScrollableTableRegion label="Active squad season grades">
+                  <table className="w-full text-left border-collapse">
+                    <caption className="sr-only">
+                      Active squad season grades and performance rationale
+                    </caption>
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
+                        <th
+                          scope="col"
+                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                        >
+                          Player &amp; Position
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-center"
+                        >
+                          Grade
+                        </th>
+                        <th
+                          scope="col"
+                          aria-sort={
+                            sortBy === 'score'
+                              ? sortDir === 'desc'
+                                ? 'descending'
+                                : 'ascending'
+                              : 'none'
+                          }
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleColumnSort('score')}
+                            className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          >
+                            <span>Score</span>
+                            <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </th>
+                        <th
+                          scope="col"
+                          aria-sort={
+                            sortBy === 'rating'
+                              ? sortDir === 'desc'
+                                ? 'descending'
+                                : 'ascending'
+                              : 'none'
+                          }
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleColumnSort('rating')}
+                            className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          >
+                            <span>Avg Rating</span>
+                            <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </th>
+                        <th
+                          scope="col"
+                          aria-sort={
+                            sortBy === 'minutes'
+                              ? sortDir === 'desc'
+                                ? 'descending'
+                                : 'ascending'
+                              : 'none'
+                          }
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleColumnSort('minutes')}
+                            className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          >
+                            <span>Mins</span>
+                            <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </th>
+                        <th
+                          scope="col"
+                          aria-sort={
+                            sortBy === 'ga'
+                              ? sortDir === 'desc'
+                                ? 'descending'
+                                : 'ascending'
+                              : 'none'
+                          }
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleColumnSort('ga')}
+                            className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          >
+                            <span>G / A</span>
+                            <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                        >
+                          Rationale
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
+                      {filteredSquadGrades.map((player) => (
+                        <tr
+                          key={player.id}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
+                        >
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                {player.name}
+                              </span>
+                              <StatusBadge tone="info" size="xs">
+                                {player.position}
+                              </StatusBadge>
+                              {player.onLoan && (
+                                <StatusBadge tone="info" size="xs">
+                                  Loan In
+                                </StatusBadge>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-2 text-center">
+                            <span
+                              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(player.grade)}`}
+                            >
+                              {player.grade}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
+                                {player.score}
+                              </span>
+                              <div
+                                className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                                aria-hidden="true"
+                              >
+                                <div
+                                  className={`h-full rounded-full ${getScoreBarColor(player.grade)}`}
+                                  style={{ width: `${player.score}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                          <td
+                            className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(player.rating)}`}
+                          >
+                            {player.rating !== null ? player.rating.toFixed(2) : '--'}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                            {player.minutes.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                            {player.goals} / {player.assists}
+                          </td>
+                          <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400 max-w-xs">
+                            {player.rationale}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollableTableRegion>
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-3">{renderSideSummaryCards()}</div>
+        </div>
+      )}
+
+      {/* Tab 4: Loaned Out */}
+      {activeTab === 'loaned_out' && (
+        <div {...tablist.getPanelProps('loaned_out')} className="space-y-3">
+          {loanedOutGrades.length === 0 ? (
+            <div
+              data-testid="season-recap-loans-empty"
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-1"
+            >
+              <PlaneTakeoff className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                No loaned-out players recorded in this save.
+              </p>
+              <p className="type-body text-slate-500 dark:text-slate-400">
+                Club-owned players sent out on loan appear here separately from active squad Best XI
+                and season awards.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+              <ScrollableTableRegion label="Loaned-out players season grades">
+                <table className="w-full text-left border-collapse">
+                  <caption className="sr-only">
+                    Loaned-out players season grades and performance rationale
+                  </caption>
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
+                      <th
+                        scope="col"
+                        className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                      >
+                        Player &amp; Position
+                      </th>
+                      <th
+                        scope="col"
+                        className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                      >
+                        Loan Club &amp; End
+                      </th>
+                      <th
+                        scope="col"
+                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-center"
+                      >
+                        Grade
+                      </th>
+                      <th
+                        scope="col"
+                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                      >
+                        Score
+                      </th>
+                      <th
+                        scope="col"
+                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                      >
+                        Avg Rating
+                      </th>
+                      <th
+                        scope="col"
+                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                      >
+                        Apps / Mins
+                      </th>
+                      <th
+                        scope="col"
+                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                      >
+                        G / A
+                      </th>
+                      <th
+                        scope="col"
+                        className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                      >
+                        Rationale
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
+                    {loanedOutGrades.map((loanee) => (
+                      <tr
+                        key={loanee.uid}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
+                      >
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {loanee.name}
+                            </span>
+                            <StatusBadge tone="info" size="xs">
+                              {loanee.position}
+                            </StatusBadge>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <div className="text-xs font-medium text-slate-900 dark:text-slate-100">
+                            {loanee.loanClub ?? 'Loan Club'}
+                          </div>
+                          {loanee.loanEnd && (
+                            <div className="font-mono type-meta text-slate-500 dark:text-slate-400">
+                              Ends {loanee.loanEnd}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-center">
+                          <span
+                            className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(loanee.grade)}`}
+                          >
+                            {loanee.grade}
+                          </span>
+                        </td>
+                        <td className="py-3 px-2 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
+                              {loanee.score}
+                            </span>
+                            <div
+                              className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                              aria-hidden="true"
+                            >
+                              <div
+                                className={`h-full rounded-full ${getScoreBarColor(loanee.grade)}`}
+                                style={{ width: `${loanee.score}%` }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td
+                          className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(loanee.rating)}`}
+                        >
+                          {loanee.rating !== null ? loanee.rating.toFixed(2) : '--'}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                          {loanee.appearances} · {loanee.minutes.toLocaleString()}m
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                          {loanee.goals} / {loanee.assists}
+                        </td>
+                        <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400 max-w-xs">
+                          {loanee.rationale}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollableTableRegion>
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  compareBestXiFormations,
   escapeBestXiHtml,
   formatBestXiMarkdownTable,
   formatShortPitchName,
@@ -13,6 +14,7 @@ import {
   resolveBestXiFormation,
   selectBestXiLineup,
 } from './bestXiPitch';
+import { FORMATION_SLOT_COORDS } from './formationCoords';
 import {
   buildSaveChronicleHtml,
   buildSaveChronicleMarkdown,
@@ -267,5 +269,57 @@ describe('bestXiPitch (R716)', () => {
       ],
     });
     assert.match(chapterMd, /### Chapter Best XI \(4-3-3 DM Wide\)/);
+  });
+
+  test('R767: compareBestXiFormations evaluates all 7 presets, sorts descending, flags optimal/active, and breaks ties deterministically', () => {
+    const squad = makeFullSquad();
+    const comparison = compareBestXiFormations(squad, { tacticFormation: '4-4-2' });
+    assert.ok(comparison);
+    assert.equal(comparison.rankings.length, Object.keys(FORMATION_SLOT_COORDS).length);
+    assert.equal(comparison.rankings.length, 7);
+    assert.equal(comparison.activeFormation, '4-4-2');
+
+    // Descending totalScore order
+    for (let i = 1; i < comparison.rankings.length; i += 1) {
+      assert.ok(
+        comparison.rankings[i - 1].totalScore >= comparison.rankings[i].totalScore,
+        'rankings must be sorted by totalScore descending',
+      );
+    }
+
+    // Optimal and active tactic flags
+    assert.equal(comparison.rankings[0].isOptimal, true);
+    assert.equal(comparison.rankings[0].formation, comparison.optimalFormation);
+    assert.equal(
+      comparison.rankings.filter((r) => r.isOptimal).length,
+      1,
+      'exactly one formation should be flagged optimal',
+    );
+    const activeRank = comparison.rankings.find((r) => r.isActiveTactic);
+    assert.ok(activeRank);
+    assert.equal(activeRank.formation, '4-4-2');
+    assert.equal(activeRank.deltaVsActive, 0);
+    assert.equal(
+      comparison.rankings[0].deltaVsActive,
+      comparison.rankings[0].totalScore - activeRank.totalScore,
+    );
+
+    // Tie-breaking: uniform multi-position squad scores identically across formations -> active tactic wins tie
+    const versatileSquad = Array.from({ length: 11 }, (_, idx) =>
+      makeSquadPlayer(
+        100 + idx,
+        idx === 0 ? 'Keeper One' : `Versatile ${idx}`,
+        idx === 0 ? 'GK' : 'D/WB/DM/M/AM/ST (RLC)',
+        { rating: 7.2, minutes: 2000, goals: 3, assists: 3, ability: 3.5 },
+      ),
+    );
+    const tied = compareBestXiFormations(versatileSquad, { tacticFormation: '3-5-2' });
+    assert.ok(tied);
+    assert.equal(tied.rankings[0].formation, '3-5-2');
+    assert.equal(tied.rankings[0].isOptimal, true);
+    assert.equal(tied.rankings[0].isActiveTactic, true);
+
+    // Fewer than 11 eligible players returns null
+    assert.equal(compareBestXiFormations(squad.slice(0, 5)), null);
   });
 });
