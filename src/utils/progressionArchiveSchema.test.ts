@@ -381,4 +381,133 @@ describe('progressionArchiveSchema', () => {
     assert.equal(sparse.transferValue, null);
     assert.equal(sparse.transferValueState, undefined);
   });
+
+  test('R774: normalizeFormerPlayersMap rejects invalid inputs, falls back status to retired_or_removed, trims fields, clamps abilityStars, and caps at 150 entries', () => {
+    // Build a 160-entry map to verify the 150-entry cap
+    const oversizedFormerPlayers: Record<string, unknown> = {};
+    for (let i = 1; i <= 160; i += 1) {
+      oversizedFormerPlayers[String(5000 + i)] = {
+        uid: 5000 + i,
+        name: `Departed ${i}`,
+        position: 'MC',
+        age: 24,
+        status: 'at_new_club',
+        currentClub: 'Club X',
+        attributes: { passing: 13 },
+      };
+    }
+
+    const normalized = normalizeProgressionArchive([
+      {
+        saveDate: '01/01/2028',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2028-01-01T10:00:00Z',
+        players: {},
+        formerPlayers: 'not-a-record',
+      },
+      {
+        saveDate: '01/02/2028',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2028-02-01T10:00:00Z',
+        players: {},
+        formerPlayers: {
+          badPrimitive: 'invalid',
+          zeroUid: { uid: 0, name: 'Zero' },
+          negUid: { uid: -4, name: 'Neg' },
+          nanKey: { name: 'NaN Key' },
+        },
+      },
+      {
+        saveDate: '01/03/2028',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2028-03-01T10:00:00Z',
+        players: {},
+        formerPlayers: {
+          '3001': {
+            uid: 3001.4,
+            name: '  Lukas Peeters  ',
+            position: '  ST (C)  ',
+            age: 25.6,
+            status: 'on_loan',
+            currentClub: '  KV Kortrijk  ',
+            parentClub: '  KVV Zelzate  ',
+            onLoan: true,
+            isFreeAgent: false,
+            abilityStars: 7.5, // clamped to 5
+            attributes: { finishing: 15, pace: 99 },
+          },
+          '3002': {
+            // uid omitted -> falls back to key '3002'
+            name: '   ',
+            position: '   ',
+            age: Number.NaN,
+            status: 'bogus_status', // falls back to retired_or_removed
+            currentClub: '   ',
+            parentClub: '   ',
+            isFreeAgent: true,
+            abilityStars: 0, // <= 0 omitted
+            attributes: { passing: 12 },
+          },
+          '3003': {
+            uid: 3003,
+            name: 'Valid Stars',
+            position: 'DC',
+            age: 27,
+            status: 'free_agent',
+            abilityStars: 3.5,
+            attributes: {},
+          },
+        },
+      },
+      {
+        saveDate: '01/04/2028',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2028-04-01T10:00:00Z',
+        players: {},
+        formerPlayers: oversizedFormerPlayers,
+      },
+    ]);
+
+    assert.equal(normalized.length, 4);
+    assert.equal(normalized[0].formerPlayers, undefined);
+    assert.equal(normalized[1].formerPlayers, undefined);
+
+    const fp = normalized[2].formerPlayers;
+    assert.ok(fp);
+    assert.deepEqual(Object.keys(fp).sort(), ['3001', '3002', '3003']);
+
+    assert.deepEqual(fp[3001], {
+      uid: 3001,
+      name: 'Lukas Peeters',
+      position: 'ST (C)',
+      age: 26,
+      status: 'on_loan',
+      currentClub: 'KV Kortrijk',
+      onLoan: true,
+      parentClub: 'KVV Zelzate',
+      abilityStars: 5,
+      attributes: { finishing: 15, pace: 20 },
+    });
+
+    assert.deepEqual(fp[3002], {
+      uid: 3002,
+      name: '',
+      position: '',
+      age: 0,
+      status: 'retired_or_removed',
+      isFreeAgent: true,
+      attributes: { passing: 12 },
+    });
+    assert.equal('currentClub' in fp[3002], false);
+    assert.equal('parentClub' in fp[3002], false);
+    assert.equal('abilityStars' in fp[3002], false);
+
+    assert.equal(fp[3003].status, 'free_agent');
+    assert.equal(fp[3003].abilityStars, 3.5);
+
+    // 150-entry cap enforced
+    const capped = normalized[3].formerPlayers;
+    assert.ok(capped);
+    assert.equal(Object.keys(capped).length, 150);
+  });
 });

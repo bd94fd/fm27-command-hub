@@ -1675,6 +1675,17 @@ export function buildShortlistActiveFilterBadges(
     });
   }
 
+  if (advancedFilters.hideAgreedFutureTransfers === true) {
+    badges.push({
+      label: 'Hide Future Contract Entries',
+      tone: 'amber',
+      relaxAction: {
+        kind: 'clear_hide_agreed_transfers',
+        label: 'Show Future Contract Entries',
+      },
+    });
+  }
+
   if (advancedFilters.hasReleaseClause === true) {
     badges.push({
       label: 'Has Release Clause',

@@ -1339,4 +1339,130 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       'Unmounting PitchCanvasLayer must cancel pending rAF',
     );
   });
+
+  test('R774: toggles Ball Sim overlays, zone grid, keyboard/pointer ball moves, Reset Ball, and swapMode click suppression', () => {
+    render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+
+    // Initially Ball Sim is off
+    assert.equal(screen.queryByTestId('ball-sim-svg'), null);
+    assert.equal(screen.queryByTestId('pitch-ball-token'), null);
+    assert.equal(screen.queryByTestId('zone-overload-grid-toggle'), null);
+
+    // 1. Toggle Ball Sim on -> ball-sim-svg, pitch-ball-token, zone-overload-grid-toggle appear
+    const ballSimToggle = screen.getByTestId('ball-sim-toggle');
+    fireEvent.click(ballSimToggle);
+    assert.equal(ballSimToggle.getAttribute('aria-pressed'), 'true');
+    assert.ok(screen.getByTestId('ball-sim-svg'));
+    const ballToken = screen.getByTestId('pitch-ball-token') as HTMLButtonElement;
+    assert.match(ballToken.getAttribute('aria-label') ?? '', /X 50%, Y 42%/);
+
+    // 2. Toggle 15-Zone Overload Grid on and verify pitch-zone-overload-grid renders
+    const gridToggle = screen.getByTestId('zone-overload-grid-toggle');
+    assert.equal(screen.queryByTestId('pitch-zone-overload-grid'), null);
+    fireEvent.click(gridToggle);
+    assert.equal(gridToggle.getAttribute('aria-pressed'), 'true');
+    assert.ok(screen.getByTestId('pitch-zone-overload-grid'));
+
+    // 3. Switch to Out of Possession phase -> ball-sim-loe-line and ball-sim-presser-vector render
+    fireEvent.click(screen.getByRole('button', { name: 'OOP' }));
+    assert.ok(screen.getByTestId('ball-sim-loe-line'));
+    assert.ok(screen.getByTestId('ball-sim-presser-vector'));
+
+    // 4. Keyboard arrow nudging on pitch-ball-token
+    fireEvent.keyDown(ballToken, { key: 'ArrowRight' });
+    assert.match(ballToken.getAttribute('aria-label') ?? '', /X 55%, Y 42%/);
+    fireEvent.keyDown(ballToken, { key: 'ArrowUp' });
+    assert.match(ballToken.getAttribute('aria-label') ?? '', /X 55%, Y 37%/);
+
+    // 5. Pointer drag updates on pitch-ball-token
+    const pitchCanvas = ballToken.parentElement as HTMLElement;
+    assert.ok(pitchCanvas, 'Expected pitch canvas container');
+    pitchCanvas.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 600,
+        right: 400,
+        bottom: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    fireEvent.pointerDown(ballToken, { pointerId: 1, clientX: 220, clientY: 222 });
+    fireEvent.pointerMove(ballToken, { pointerId: 1, clientX: 300, clientY: 180 });
+    act(() => {
+      harness.animationFrame.flush();
+    });
+    fireEvent.pointerUp(ballToken, { pointerId: 1, clientX: 300, clientY: 180 });
+    assert.match(ballToken.getAttribute('aria-label') ?? '', /X 75%, Y 30%/);
+
+    // 6. Reset Ball restores default coordinates (50%, 42%)
+    fireEvent.click(screen.getByTestId('ball-sim-reset'));
+    assert.match(ballToken.getAttribute('aria-label') ?? '', /X 50%, Y 42%/);
+
+    // 7. swapMode suppresses pitch-background clicks and disables ball token
+    fireEvent.click(screen.getByRole('button', { name: /Swap Players/i }));
+    assert.equal(ballToken.disabled, true);
+    fireEvent.click(pitchCanvas, { clientX: 100, clientY: 100 });
+    assert.match(
+      ballToken.getAttribute('aria-label') ?? '',
+      /X 50%, Y 42%/,
+      'Clicking pitch background in swapMode must not move simulation ball',
+    );
+  });
+
+  test('R774: launches RoleWeightEditorDrawer from open-role-weights-btn and PitchInspectStrip and updates label to Weights (Custom)', async () => {
+    render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+
+    // Select ST slot so slot editor & PitchInspectStrip are active
+    const stTile = getPitchTileBySlotPrefix(harness.document, 'ST');
+    fireEvent.click(stTile);
+
+    // 1. Open RoleWeightEditorDrawer via open-role-weights-btn
+    const weightsBtn = screen.getByTestId('open-role-weights-btn');
+    assert.match(weightsBtn.textContent ?? '', /Role Weights/);
+    fireEvent.click(weightsBtn);
+
+    const drawer = await waitFor(() => screen.getByRole('dialog', { name: /Role Weight Editor/i }));
+    assert.ok(drawer, 'Expected RoleWeightEditorDrawer dialog to open from open-role-weights-btn');
+
+    // Adjust first slider and save custom weights -> button label updates to Weights (Custom)
+    const slider = drawer.querySelector('input[type="range"]') as HTMLInputElement | null;
+    assert.ok(slider, 'Expected attribute weight range slider inside RoleWeightEditorDrawer');
+    const nextVal = slider.value === '5' ? '4.5' : '5';
+    fireEvent.change(slider, { target: { value: nextVal } });
+
+    const saveBtn = screen.getByTestId('save-role-weights-btn');
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('dialog', { name: /Role Weight Editor/i }), null);
+      assert.match(
+        screen.getByTestId('open-role-weights-btn').textContent ?? '',
+        /Weights \(Custom\)/,
+      );
+    });
+
+    // 2. Launch RoleWeightEditorDrawer from PitchInspectStrip
+    const inspectStrip = screen.getByTestId('pitch-inspect-strip');
+    const stripButtons = Array.from(inspectStrip.querySelectorAll('button')) as HTMLButtonElement[];
+    const detailsBtn = stripButtons.find((b) => /Details/i.test(b.textContent ?? ''));
+    assert.ok(detailsBtn, 'Expected Details toggle inside PitchInspectStrip');
+    fireEvent.click(detailsBtn);
+
+    const expandedStripButtons = Array.from(
+      inspectStrip.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    const stripWeightsBtn = expandedStripButtons.find((b) =>
+      /Edit Custom Role Weights|Role Weights/i.test(b.textContent ?? ''),
+    );
+    assert.ok(stripWeightsBtn, 'Expected Role Weights trigger inside PitchInspectStrip');
+    assert.match(stripWeightsBtn.textContent ?? '', /Edit Custom Role Weights/);
+    fireEvent.click(stripWeightsBtn);
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('dialog', { name: /Role Weight Editor/i }));
+    });
+  });
 });

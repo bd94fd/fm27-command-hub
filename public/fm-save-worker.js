@@ -20,6 +20,7 @@ const MAX_MEMFS_BUFFER_BYTES = 64 * 1024 * 1024;
 let pyodide = null;
 let bootPromise = null;
 let mapperModule = null;
+let activeParseLock = false;
 const activeBootReplies = new Set();
 let latestBootStage = null;
 
@@ -81,9 +82,9 @@ async function ensureBooted(reply, origin) {
       });
 
       const resolvedOrigin = origin || self.location.origin;
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=99', resolvedOrigin).href;
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=99', resolvedOrigin).href;
-      const mapperUrl = new URL('/fm-save-mapper.py?v=99', resolvedOrigin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=100', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=100', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=100', resolvedOrigin).href;
 
       // Kick off independent asset fetches (wheel + SHA-256 verification and the
       // three versioned Python scripts) immediately so they run in parallel with
@@ -278,6 +279,17 @@ self.onmessage = async (event) => {
   }
 
   if ((type === 'parse_fm' || type === 'parse') && (file || buffer)) {
+    if (activeParseLock) {
+      reply({
+        type: 'error',
+        errorCode: 'parse_busy',
+        message: 'Another save import is already running. Wait for it to finish and try again.',
+        technicalDetail:
+          'Rejected overlapping parse_fm request while an active parse holds the worker lock.',
+      });
+      return;
+    }
+    activeParseLock = true;
     let instance = null;
     let activeStep = 'Initialization';
     let tempBufferPath = null;
@@ -694,6 +706,7 @@ self.onmessage = async (event) => {
     } finally {
       cleanupTempBuffer();
       if (instance) safeUnmount(instance);
+      activeParseLock = false;
     }
   }
 };

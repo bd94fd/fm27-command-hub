@@ -4498,3 +4498,222 @@ test('R693: useFmFileIngest passes persistent browser storage to recordFm27Build
     }
   }
 });
+
+test('R774: forwards historicalPlayerUids, bypasses in Demo Mode, tolerates collector errors, and aborts when superseded', async () => {
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+
+  const decodedPayload = {
+    meta: {
+      game: 'FM27',
+      build: '27.2.1',
+      knownBuild: true,
+      saveName: 'former_test.fm',
+      clubUid: 4165,
+      clubName: 'KVV Zelzate',
+      managerName: 'Coach Test',
+      balance: 250_000,
+      gameDateDmy: '14/03/2027',
+      gameDateIso: '2027-03-14',
+      fmsaveVersion: '0.24.0',
+      fastSync: false,
+    },
+    players: [{ uid: 1, name: 'Alex Mercer', position: 'ST (C)', attributes: { finishing: 15 } }],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+    warnings: [],
+    extractionWarnings: [],
+  } as unknown as DecodedFmSavePayload;
+
+  // 1. Normal mode: collects historical UIDs with clubName and forwards to decodeFmSaveFile
+  const collectedClubs: Array<string | undefined> = [];
+  const forwardedUids: Array<number[] | undefined> = [];
+  const captured1 = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const ingestNormal = useFmFileIngest(
+    makeOptions(captured1, {
+      isDemoMode: false,
+      latestJourneyReport: {
+        clubName: 'KVV Zelzate',
+      } as FmFileIngestOptions['latestJourneyReport'],
+      messageInput: 'hold auto dispatch',
+      onApplyDecodedFmSave: async () =>
+        ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
+          ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
+        >,
+      deps: {
+        fmSaveReader: {
+          decodeFmSaveFile: async (_file, _onStage, opts) => {
+            forwardedUids.push(
+              typeof opts === 'object' && opts ? opts.historicalPlayerUids : undefined,
+            );
+            return decodedPayload;
+          },
+          cancelFmSaveDecode: () => {},
+          createUploadController,
+          warmBrowserDecoder: () => {},
+          prevalidateFmSaveFile: async () => {},
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r774-normal',
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => true,
+          collectHistoricalClubPlayerUids: async (clubName) => {
+            collectedClubs.push(clubName);
+            return [2001, 2002, 2003];
+          },
+        },
+      },
+    }),
+  );
+  await ingestNormal([makeFile('former_normal.fm')]);
+  assert.deepEqual(collectedClubs, ['KVV Zelzate']);
+  assert.deepEqual(forwardedUids, [[2001, 2002, 2003]]);
+
+  // 2. Demo mode bypass: collectHistoricalClubPlayerUids is NOT called and historicalPlayerUids is omitted
+  let demoCollectorCalls = 0;
+  const demoForwarded: Array<number[] | undefined> = [];
+  const captured2 = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const ingestDemo = useFmFileIngest(
+    makeOptions(captured2, {
+      isDemoMode: true,
+      latestJourneyReport: { clubName: 'Demo FC' } as FmFileIngestOptions['latestJourneyReport'],
+      messageInput: 'hold auto dispatch',
+      onApplyDecodedFmSave: async () =>
+        ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
+          ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
+        >,
+      deps: {
+        fmSaveReader: {
+          decodeFmSaveFile: async (_file, _onStage, opts) => {
+            demoForwarded.push(
+              typeof opts === 'object' && opts ? opts.historicalPlayerUids : undefined,
+            );
+            return decodedPayload;
+          },
+          cancelFmSaveDecode: () => {},
+          createUploadController,
+          warmBrowserDecoder: () => {},
+          prevalidateFmSaveFile: async () => {},
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r774-demo',
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => true,
+          collectHistoricalClubPlayerUids: async () => {
+            demoCollectorCalls += 1;
+            return [9999];
+          },
+        },
+      },
+    }),
+  );
+  await ingestDemo([makeFile('former_demo.fm')]);
+  assert.equal(demoCollectorCalls, 0, 'Demo Mode must skip collectHistoricalClubPlayerUids');
+  assert.deepEqual(demoForwarded, [undefined]);
+
+  // 3. Non-fatal collector error: decode still proceeds without historicalPlayerUids
+  const errForwarded: Array<number[] | undefined> = [];
+  const captured3 = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const ingestErr = useFmFileIngest(
+    makeOptions(captured3, {
+      isDemoMode: false,
+      messageInput: 'hold auto dispatch',
+      onApplyDecodedFmSave: async () =>
+        ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
+          ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
+        >,
+      deps: {
+        fmSaveReader: {
+          decodeFmSaveFile: async (_file, _onStage, opts) => {
+            errForwarded.push(
+              typeof opts === 'object' && opts ? opts.historicalPlayerUids : undefined,
+            );
+            return decodedPayload;
+          },
+          cancelFmSaveDecode: () => {},
+          createUploadController,
+          warmBrowserDecoder: () => {},
+          prevalidateFmSaveFile: async () => {},
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r774-err',
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => true,
+          collectHistoricalClubPlayerUids: async () => {
+            throw new Error('IndexedDB unavailable');
+          },
+        },
+      },
+    }),
+  );
+  await ingestErr([makeFile('former_err.fm')]);
+  assert.deepEqual(errForwarded, [undefined]);
+  assert.equal(
+    captured3.errors.filter((e) => typeof e === 'string' && e.trim().length > 0).length,
+    0,
+    'collectHistoricalClubPlayerUids failure must be non-fatal',
+  );
+
+  // 4. Superseded abort: when superseded while collecting UIDs, decodeFmSaveFile is never called for the superseded run
+  let releaseCollect!: (uids: number[]) => void;
+  const collectGate = new Promise<number[]>((resolve) => {
+    releaseCollect = resolve;
+  });
+  let collectCallCount = 0;
+  const decodedFileNames: string[] = [];
+  const captured4 = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const ingestSuperseded = useFmFileIngest(
+    makeOptions(captured4, {
+      isDemoMode: false,
+      messageInput: 'hold auto dispatch',
+      onApplyDecodedFmSave: async () =>
+        ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
+          ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
+        >,
+      deps: {
+        fmSaveReader: {
+          decodeFmSaveFile: async (file) => {
+            decodedFileNames.push(file.name);
+            return decodedPayload;
+          },
+          cancelFmSaveDecode: () => {},
+          createUploadController,
+          warmBrowserDecoder: () => {},
+          prevalidateFmSaveFile: async () => {},
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async (file) =>
+            `fp-r774-${file instanceof File ? file.name : 'blob'}`,
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => true,
+          collectHistoricalClubPlayerUids: () => {
+            collectCallCount += 1;
+            return collectCallCount === 1 ? collectGate : Promise.resolve([4001]);
+          },
+        },
+      },
+    }),
+  );
+  const firstIngest = ingestSuperseded([makeFile('former_superseded_1.fm')]);
+  await new Promise((r) => setTimeout(r, 10));
+  // Start a newer ingest run to supersede the first run while it is awaiting UID collection
+  const secondIngest = ingestSuperseded([makeFile('former_superseded_2.fm')]);
+  await secondIngest;
+  releaseCollect([3001, 3002]);
+  await firstIngest;
+  assert.deepEqual(
+    decodedFileNames,
+    ['former_superseded_2.fm'],
+    'superseded ingest must abort before calling decodeFmSaveFile',
+  );
+});
