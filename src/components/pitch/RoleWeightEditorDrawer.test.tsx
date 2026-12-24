@@ -807,4 +807,151 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     assert.match(chooseFileBtn.className, /\bpx-3\b/);
     assert.match(chooseFileBtn.className, /\brounded-lg\b/);
   });
+
+  test('R756: useRoleWeightProfiles syncs sibling hooks in the same tab, isolates Demo Mode memory storage, and rolls back with quota warning on write failure', async () => {
+    const { subscribeFeedback, __resetFeedbackBusForTests } =
+      await import('../../utils/feedbackBus');
+    const { subscribeRoleWeightProfilesUpdates } =
+      await import('../../utils/roleWeightProfilesSchema');
+
+    __resetFeedbackBusForTests();
+
+    const backingPersistent = new Map<string, string>();
+    const persistentStorage = {
+      getItem: (k: string) => backingPersistent.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backingPersistent.set(k, v);
+      },
+      removeItem: (k: string) => {
+        backingPersistent.delete(k);
+      },
+    };
+    const demoStorage = createMemoryStorage();
+
+    const hookARef: { current: UseRoleWeightProfilesResult | null } = { current: null };
+    const hookBRef: { current: UseRoleWeightProfilesResult | null } = { current: null };
+    const demoARef: { current: UseRoleWeightProfilesResult | null } = { current: null };
+    const demoBRef: { current: UseRoleWeightProfilesResult | null } = { current: null };
+
+    function SiblingHarness() {
+      hookARef.current = useRoleWeightProfiles('club:kvv-zelzate', persistentStorage);
+      hookBRef.current = useRoleWeightProfiles('club:kvv-zelzate', persistentStorage);
+      demoARef.current = useRoleWeightProfiles('club:kvv-zelzate', demoStorage);
+      demoBRef.current = useRoleWeightProfiles('club:kvv-zelzate', demoStorage);
+      return null;
+    }
+
+    render(<SiblingHarness />);
+
+    // 1. Same-tab edit in hookA immediately syncs hookB without affecting Demo Mode hooks
+    act(() => {
+      hookARef.current!.saveRoleWeights('in', 'Centre Forward', { finishing: 5, pace: 4 });
+    });
+    assert.deepEqual(hookBRef.current!.activeRoleWeights, {
+      'in::Centre Forward': { finishing: 5, pace: 4 },
+    });
+    assert.equal(hookBRef.current!.hasAnyCustomWeights, true);
+    assert.deepEqual(demoARef.current!.activeRoleWeights, {});
+    assert.deepEqual(demoBRef.current!.activeRoleWeights, {});
+
+    // 2. Demo Mode same-tab edit syncs demoB without affecting persistent hooks
+    act(() => {
+      demoARef.current!.saveRoleWeights('out', 'Tracking Winger', { workRate: 5, stamina: 4.5 });
+    });
+    assert.deepEqual(demoBRef.current!.activeRoleWeights, {
+      'out::Tracking Winger': { workRate: 5, stamina: 4.5 },
+    });
+    assert.deepEqual(hookBRef.current!.activeRoleWeights, {
+      'in::Centre Forward': { finishing: 5, pace: 4 },
+    });
+
+    // 3. Direct unsubscribe cleans up listener set cleanly
+    let directHits = 0;
+    const unsubDirect = subscribeRoleWeightProfilesUpdates(() => {
+      directHits += 1;
+    }, persistentStorage);
+    act(() => {
+      hookARef.current!.resetRoleWeights('in', 'Centre Forward');
+    });
+    assert.equal(directHits, 1);
+    assert.deepEqual(hookBRef.current!.activeRoleWeights, {});
+    unsubDirect();
+
+    // 4. QuotaExceededError during mutation keeps last persisted state and emits quota warning toast
+    let failWrites = false;
+    const quotaBacking = new Map<string, string>();
+    const quotaStorage = {
+      getItem: (k: string) => quotaBacking.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if (failWrites) {
+          const err = new Error('QuotaExceededError');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        quotaBacking.set(k, v);
+      },
+      removeItem: (k: string) => {
+        quotaBacking.delete(k);
+      },
+    };
+
+    const quotaRef: { current: UseRoleWeightProfilesResult | null } = { current: null };
+    function QuotaHarness() {
+      quotaRef.current = useRoleWeightProfiles('club:quota-fc', quotaStorage);
+      return null;
+    }
+
+    render(<QuotaHarness />);
+
+    act(() => {
+      quotaRef.current!.saveRoleWeights('in', 'Centre Forward', { finishing: 4.5 });
+    });
+    const persistedProfileId = quotaRef.current!.activeProfileId;
+    const persistedCount = quotaRef.current!.profiles.length;
+    assert.equal(persistedCount, 1);
+
+    const feedbackMessages: Array<{ tone: string; text: string }> = [];
+    const unsubFeedback = subscribeFeedback((msg) => {
+      feedbackMessages.push({ tone: msg.tone, text: msg.text });
+    });
+
+    try {
+      failWrites = true;
+      act(() => {
+        quotaRef.current!.saveRoleWeights('in', 'Centre Forward', { finishing: 1, pace: 5 });
+      });
+
+      // Previous persisted state must remain intact
+      assert.equal(quotaRef.current!.activeProfileId, persistedProfileId);
+      assert.equal(quotaRef.current!.profiles.length, persistedCount);
+      assert.deepEqual(quotaRef.current!.activeRoleWeights, {
+        'in::Centre Forward': { finishing: 4.5 },
+      });
+
+      // Quota warning toast must have fired
+      assert.ok(
+        feedbackMessages.some(
+          (m) =>
+            m.tone === 'error' &&
+            /Role weight profiles/i.test(m.text) &&
+            /browser storage is full/i.test(m.text),
+        ),
+        `Expected quota warning toast, got: ${JSON.stringify(feedbackMessages)}`,
+      );
+
+      // Importing JSON while storage is full returns ok: false and does not commit
+      const validJson = exportRoleWeightProfileJson({
+        name: 'Blocked Import',
+        roles: { 'in::Centre Forward': { pace: 5 } },
+      });
+      let importResult: ReturnType<UseRoleWeightProfilesResult['importProfileJson']> | null = null;
+      act(() => {
+        importResult = quotaRef.current!.importProfileJson(validJson, 'paste');
+      });
+      assert.equal(importResult!.ok, false);
+      assert.equal(quotaRef.current!.profiles.length, persistedCount);
+    } finally {
+      unsubFeedback();
+    }
+  });
 });

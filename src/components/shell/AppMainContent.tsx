@@ -723,50 +723,52 @@ function AppMainContentInner(props: AppMainContentProps) {
       )}
 
       {mobileHomeOpen && isMobileViewport && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              aria-live="polite"
-              aria-label="Loading Club Home"
-              className="desktop-shell:hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
-            >
-              <span className="sr-only">Loading Club Home...</span>
-              <div className="h-5 w-44 rounded-md bg-slate-200 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
-              <div className="h-24 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 animate-pulse motion-reduce:animate-none" />
-            </div>
-          }
-        >
-          <MobileClubHome
-            clubName={clubName}
-            saveDate={saveDate}
-            hasSave={hasSave}
-            isColdStartHydrated={isColdStartHydrated}
-            isDemoMode={isDemoMode}
-            hydrated={hydratedFmSave}
-            importCoverage={importCoverage}
-            latestJourneyReport={latestJourneyReport}
-            hasUnreadJourneyDiff={hasUnreadJourneyDiff}
-            players={players}
-            matches={matches}
-            staff={staff}
-            leagueRecordLabel={leagueRecordLabel}
-            leagueStandingSub={hydratedFmSave?.leagueStandingLabel || leagueStandingSub}
-            nextFixture={nextFixture}
-            balance={balance}
-            wageSpend={wageSpend}
-            activeShape={activeShape}
-            onOpenSection={onOpenMobileSection}
-            onSelectPlayer={onSelectPlayer}
-            onAskAnalystPrompt={onAskAnalystPrompt}
-            onQuickSync={onQuickSync}
-            onRequestFullSync={handleRequestFullSync}
-            onTrySampleClub={sampleClubAction}
-            isLoadingSampleClub={isLoadingSampleClub}
-            onOpenKnowledgeBase={onOpenKnowledgeBase}
-            onOpenShare={onOpenShare}
-          />
-        </Suspense>
+        <AppErrorBoundary scopeLabel="Club Home" headingLevel={1}>
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-live="polite"
+                aria-label="Loading Club Home"
+                className="desktop-shell:hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+              >
+                <span className="sr-only">Loading Club Home...</span>
+                <div className="h-5 w-44 rounded-md bg-slate-200 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
+                <div className="h-24 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 animate-pulse motion-reduce:animate-none" />
+              </div>
+            }
+          >
+            <MobileClubHome
+              clubName={clubName}
+              saveDate={saveDate}
+              hasSave={hasSave}
+              isColdStartHydrated={isColdStartHydrated}
+              isDemoMode={isDemoMode}
+              hydrated={hydratedFmSave}
+              importCoverage={importCoverage}
+              latestJourneyReport={latestJourneyReport}
+              hasUnreadJourneyDiff={hasUnreadJourneyDiff}
+              players={players}
+              matches={matches}
+              staff={staff}
+              leagueRecordLabel={leagueRecordLabel}
+              leagueStandingSub={hydratedFmSave?.leagueStandingLabel || leagueStandingSub}
+              nextFixture={nextFixture}
+              balance={balance}
+              wageSpend={wageSpend}
+              activeShape={activeShape}
+              onOpenSection={onOpenMobileSection}
+              onSelectPlayer={onSelectPlayer}
+              onAskAnalystPrompt={onAskAnalystPrompt}
+              onQuickSync={onQuickSync}
+              onRequestFullSync={handleRequestFullSync}
+              onTrySampleClub={sampleClubAction}
+              isLoadingSampleClub={isLoadingSampleClub}
+              onOpenKnowledgeBase={onOpenKnowledgeBase}
+              onOpenShare={onOpenShare}
+            />
+          </Suspense>
+        </AppErrorBoundary>
       )}
 
       <ClubBaselineStrip

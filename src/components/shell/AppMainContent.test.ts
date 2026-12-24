@@ -1785,3 +1785,52 @@ test('R696: AppMainContent threads shortlist/rival/player callbacks and handleOp
   (ws.props.onOpenShortlist as () => void)();
   assert.deepEqual(tabCalls, [['recruitment', 'shortlist']]);
 });
+
+test('R756: AppMainContent wraps MobileClubHome inside a local AppErrorBoundary (scopeLabel="Club Home", headingLevel=1)', async () => {
+  const { AppErrorBoundary } = await import('../AppErrorBoundary');
+  const originalWindow = globalThis.window;
+  const fakeWindow = {
+    innerWidth: 390,
+    matchMedia: () => ({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  Object.defineProperty(globalThis, 'window', {
+    value: fakeWindow,
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    const shellHarness = createComponentHarness(AppMainContent);
+    const tree = shellHarness.render(
+      makeAppMainProps({
+        activeTab: 'sync',
+        mobileHomeOpen: true,
+        hydratedFmSave: makeMinimalHydratedSave(),
+      }),
+    );
+    const boundaryProps = findElementProps(
+      tree,
+      (el) => el.type === AppErrorBoundary && el.props.scopeLabel === 'Club Home',
+    );
+    assert.ok(boundaryProps, 'Expected local AppErrorBoundary with scopeLabel="Club Home"');
+    assert.equal(boundaryProps.headingLevel, 1);
+  } finally {
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        value: originalWindow,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+});

@@ -13,8 +13,26 @@ import type { LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSav
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { ShortlistAuditSummary } from '../utils/shortlistAdviceEngine';
 import type { StorageLike } from '../utils/browserStorage';
+import { resolveClubKey } from '../utils/clubKey';
 import type { ClubDnaPillarWeights } from '../utils/clubDnaWeightsSchema';
 import type { ShortlistAgentQuoteMap } from '../utils/shortlistAgentQuotesSchema';
+
+type OverlayShortlistAuditModules = readonly [
+  typeof import('../utils/transferAudit'),
+  typeof import('../utils/shortlistAdviceEngine'),
+  typeof import('../utils/clubDnaEngine'),
+  typeof import('../utils/shortlistAgentQuotes'),
+  typeof import('../utils/roleWeightProfilesSchema'),
+];
+
+const loadDefaultOverlayShortlistAuditModules = (): Promise<OverlayShortlistAuditModules> =>
+  Promise.all([
+    import('../utils/transferAudit'),
+    import('../utils/shortlistAdviceEngine'),
+    import('../utils/clubDnaEngine'),
+    import('../utils/shortlistAgentQuotes'),
+    import('../utils/roleWeightProfilesSchema'),
+  ]);
 
 export interface UseOverlayShortlistAuditOptions {
   enabled: boolean;
@@ -23,9 +41,12 @@ export interface UseOverlayShortlistAuditOptions {
   hydratedFmSave: HydratedSaveState | null;
   liveLastMatchTactic: LastMatchTacticBlueprint | null;
   saveDate: string;
+  clubKey?: string;
   storage?: StorageLike | null;
   clubDnaWeights?: ClubDnaPillarWeights;
   agentQuotes?: ShortlistAgentQuoteMap;
+  /** Optional test hook for simulating dynamic import rejections deterministically. */
+  loadModules?: () => Promise<OverlayShortlistAuditModules>;
 }
 
 export function useOverlayShortlistAudit({
@@ -35,12 +56,38 @@ export function useOverlayShortlistAudit({
   hydratedFmSave,
   liveLastMatchTactic,
   saveDate,
+  clubKey,
   storage,
   clubDnaWeights,
   agentQuotes,
+  loadModules = loadDefaultOverlayShortlistAuditModules,
 }: UseOverlayShortlistAuditOptions): ShortlistAuditSummary | null {
   const [auditSummary, setAuditSummary] = useState<ShortlistAuditSummary | null>(null);
+  const [roleWeightRevision, setRoleWeightRevision] = useState(0);
   const quotedTargetCacheRef = useRef<WeakMap<RecruitmentTarget, RecruitmentTarget>>(new WeakMap());
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+
+    void import('../utils/roleWeightProfilesSchema')
+      .then((roleWeightsMod) => {
+        if (cancelled) return;
+        unsubscribe = roleWeightsMod.subscribeRoleWeightProfilesUpdates(() => {
+          setRoleWeightRevision((rev) => rev + 1);
+        }, storage);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        console.warn('[useOverlayShortlistAudit] Failed to subscribe to role weight updates:', err);
+      });
+
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [enabled, storage]);
 
   useEffect(() => {
     if (players.length === 0 || candidateTargets.length === 0) {
@@ -53,62 +100,68 @@ export function useOverlayShortlistAudit({
 
     let cancelled = false;
 
-    void Promise.all([
-      import('../utils/transferAudit'),
-      import('../utils/shortlistAdviceEngine'),
-      import('../utils/clubDnaEngine'),
-      import('../utils/shortlistAgentQuotes'),
-      import('../utils/roleWeightProfilesSchema'),
-    ]).then(([transferAuditMod, shortlistMod, dnaMod, quotesMod, roleWeightsMod]) => {
-      if (cancelled) return;
-      const decodedFinances = hydratedFmSave?.decodedPayload?.finances;
-      const finances =
-        decodedFinances || hydratedFmSave?.canonicalBalanceNum !== undefined
-          ? {
-              balanceNum: hydratedFmSave?.canonicalBalanceNum ?? decodedFinances?.balance ?? null,
-              wagePayrollWeekly: decodedFinances?.wagePayrollWeekly ?? null,
-              wageBudgetWeekly: decodedFinances?.wageBudgetWeekly ?? null,
-              transferBudgetRemaining: decodedFinances?.transferBudgetRemaining ?? null,
-              monthlyBurnRate: hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
-            }
-          : undefined;
+    void loadModules()
+      .then(([transferAuditMod, shortlistMod, dnaMod, quotesMod, roleWeightsMod]) => {
+        if (cancelled) return;
+        const decodedFinances = hydratedFmSave?.decodedPayload?.finances;
+        const finances =
+          decodedFinances || hydratedFmSave?.canonicalBalanceNum !== undefined
+            ? {
+                balanceNum: hydratedFmSave?.canonicalBalanceNum ?? decodedFinances?.balance ?? null,
+                wagePayrollWeekly: decodedFinances?.wagePayrollWeekly ?? null,
+                wageBudgetWeekly: decodedFinances?.wageBudgetWeekly ?? null,
+                transferBudgetRemaining: decodedFinances?.transferBudgetRemaining ?? null,
+                monthlyBurnRate: hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
+              }
+            : undefined;
 
-      const effectiveTargets = agentQuotes
-        ? quotesMod.stabilizeQuotedTargets(
-            candidateTargets,
-            quotesMod.applyAgentQuotesToTargets(candidateTargets, agentQuotes),
-            quotedTargetCacheRef.current,
-          )
-        : candidateTargets;
+        const effectiveTargets = agentQuotes
+          ? quotesMod.stabilizeQuotedTargets(
+              candidateTargets,
+              quotesMod.applyAgentQuotesToTargets(candidateTargets, agentQuotes),
+              quotedTargetCacheRef.current,
+            )
+          : candidateTargets;
 
-      const audit = transferAuditMod.buildSquadTransferAudit(
-        players,
-        saveDate,
-        finances,
-        hydratedFmSave?.divisionBenchmarks ?? null,
-      );
-      const roleWeightStore = roleWeightsMod.readRoleWeightProfilesStore(storage);
-      const roleWeightClubKey =
-        hydratedFmSave?.decodedPayload?.meta?.clubName?.trim().toLowerCase() || 'general';
-      const activeRoleWeights = roleWeightsMod.getActiveRoleWeightMapForClub(
-        roleWeightStore,
-        roleWeightClubKey,
-      );
-      const summary = shortlistMod.evaluateInGameShortlist({
-        shortlistTargets: effectiveTargets,
-        squadPlayers: players,
-        audit,
-        divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
-        lastMatchTactic: liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null,
-        clubDnaWeights: clubDnaWeights ?? dnaMod.loadPersistedClubDnaWeights(storage),
-        customRoleWeights: activeRoleWeights,
-        transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
-        managedClubCountry:
-          hydratedFmSave?.clubCountry ?? hydratedFmSave?.decodedPayload?.meta?.clubCountry ?? null,
-        gameDateIso: hydratedFmSave?.decodedPayload?.meta?.gameDateIso ?? null,
+        const audit = transferAuditMod.buildSquadTransferAudit(
+          players,
+          saveDate,
+          finances,
+          hydratedFmSave?.divisionBenchmarks ?? null,
+        );
+        const roleWeightStore = roleWeightsMod.readRoleWeightProfilesStore(storage);
+        const roleWeightClubKey =
+          clubKey?.trim() ||
+          resolveClubKey(
+            hydratedFmSave?.decodedPayload?.meta?.clubName ?? null,
+            hydratedFmSave?.decodedPayload?.meta?.clubUid ?? null,
+          );
+        const activeRoleWeights = roleWeightsMod.getActiveRoleWeightMapForClub(
+          roleWeightStore,
+          roleWeightClubKey,
+        );
+        const summary = shortlistMod.evaluateInGameShortlist({
+          shortlistTargets: effectiveTargets,
+          squadPlayers: players,
+          audit,
+          divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
+          lastMatchTactic: liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null,
+          clubDnaWeights: clubDnaWeights ?? dnaMod.loadPersistedClubDnaWeights(storage),
+          customRoleWeights: activeRoleWeights,
+          transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
+          managedClubCountry:
+            hydratedFmSave?.clubCountry ??
+            hydratedFmSave?.decodedPayload?.meta?.clubCountry ??
+            null,
+          gameDateIso: hydratedFmSave?.decodedPayload?.meta?.gameDateIso ?? null,
+        });
+        setAuditSummary(summary);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        console.warn('[useOverlayShortlistAudit] Failed to load shortlist audit modules:', err);
+        setAuditSummary(null);
       });
-      setAuditSummary(summary);
-    });
 
     return () => {
       cancelled = true;
@@ -120,9 +173,12 @@ export function useOverlayShortlistAudit({
     hydratedFmSave,
     liveLastMatchTactic,
     saveDate,
+    clubKey,
     storage,
     clubDnaWeights,
     agentQuotes,
+    roleWeightRevision,
+    loadModules,
   ]);
 
   return auditSummary;
