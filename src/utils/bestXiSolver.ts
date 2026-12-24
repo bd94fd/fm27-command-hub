@@ -1290,6 +1290,128 @@ function evaluatePlayerForSlotCore(
   return { ipFitPct, oopFitPct, combinedFitPct, selectionScore, isNaturalPosition };
 }
 
+export interface ResolvedSlotEvaluationContext {
+  readonly positionGroup: string;
+  readonly ipRole: Fm27RoleItem;
+  readonly oopRole: Fm27RoleItem;
+  readonly flank?: 'L' | 'C' | 'R';
+}
+
+export interface NaturalPositionCandidate {
+  readonly primaryPosition?: string | null;
+  readonly secondaryPositions?: readonly string[];
+  readonly positionRatings?: Record<string, number> | null;
+  readonly classifiedPrimarySlot?: string;
+}
+
+export function resolveSlotEvaluationContext(
+  positionGroup: string,
+  ipRoleName: string,
+  oopRoleName: string,
+  flank?: 'L' | 'C' | 'R',
+): ResolvedSlotEvaluationContext {
+  return {
+    positionGroup,
+    ipRole: findIpRole(ipRoleName, positionGroup),
+    oopRole: findOopRole(oopRoleName, positionGroup),
+    flank,
+  };
+}
+
+/**
+ * Evaluates a candidate's natural-position compatibility for a pitch slot before
+ * allocating a full PlayerRecord (R752). Mirrors buildScoutTargetPlayerRecord's
+ * rating-20 fallback for the classified primaryPosition so partial positionRatings
+ * never produce false negatives. Returns the indexed upper-case ratings map when
+ * natural (for reuse in evaluatePlayerForResolvedSlot), or null when non-natural.
+ */
+export function resolveNaturalPositionRatingsForSlot(
+  candidate: NaturalPositionCandidate,
+  positionGroup: string,
+  flank?: 'L' | 'C' | 'R',
+): ReadonlyMap<string, number> | null {
+  const exactSlot =
+    candidate.classifiedPrimarySlot ??
+    normalizeCanonicalPositionCode(candidate.primaryPosition || '') ??
+    'MC';
+  const slotKey = exactSlot === 'STC' ? 'ST' : exactSlot;
+  const rawRatings = candidate.positionRatings;
+  const needsSlotFallback = !rawRatings || typeof rawRatings[slotKey] !== 'number';
+  const needsStcFallback =
+    (exactSlot === 'STC' || exactSlot === 'ST') &&
+    (!rawRatings || typeof rawRatings.STC !== 'number');
+
+  let upper: ReadonlyMap<string, number>;
+  const existing = rawRatings ? indexPositionRatingsUpper(rawRatings) : null;
+  if (!needsSlotFallback && !needsStcFallback && existing) {
+    upper = existing;
+  } else {
+    const merged = new Map<string, number>(existing ?? undefined);
+    if (needsSlotFallback) {
+      merged.set(slotKey, 20);
+    }
+    if (needsStcFallback) {
+      merged.set('STC', 20);
+    }
+    upper = merged;
+  }
+
+  const position = candidate.primaryPosition || 'MC';
+  const secondaryPositions = candidate.secondaryPositions
+    ? [...candidate.secondaryPositions]
+    : undefined;
+  const fam = getFlankAwareFamiliarity(
+    { position, secondaryPositions, positionRatings: rawRatings } as PlayerRecord,
+    positionGroup,
+    flank,
+    upper,
+  );
+  const isNatural =
+    fam !== null
+      ? fam >= 15
+      : doesPlayerMatchRolePositionGroup(
+          position,
+          secondaryPositions,
+          positionGroup,
+          undefined,
+          flank,
+        );
+
+  return isNatural ? upper : null;
+}
+
+export function isNaturalPositionCandidateForSlot(
+  candidate: NaturalPositionCandidate,
+  positionGroup: string,
+  flank?: 'L' | 'C' | 'R',
+): boolean {
+  return resolveNaturalPositionRatingsForSlot(candidate, positionGroup, flank) !== null;
+}
+
+export function evaluatePlayerForResolvedSlot(
+  player: PlayerRecord,
+  resolvedSlot: ResolvedSlotEvaluationContext,
+  customRoleWeights?: RoleWeightOverridesMap | null,
+  preIndexedRatings?: ReadonlyMap<string, number> | null,
+): SlotScore {
+  const upperRatings =
+    preIndexedRatings !== undefined
+      ? preIndexedRatings
+      : indexPositionRatingsUpper(player.positionRatings);
+  const isGk = resolveIsGoalkeeperFromIndexedRatings(player.position, upperRatings);
+  return evaluatePlayerForSlotCore(
+    player,
+    resolvedSlot.positionGroup,
+    resolvedSlot.ipRole,
+    resolvedSlot.oopRole,
+    resolvedSlot.flank,
+    upperRatings,
+    isSurplusPlayer(player),
+    isGk,
+    customRoleWeights,
+  );
+}
+
 export function evaluatePlayerForSlot(
   player: PlayerRecord,
   positionGroup: string,
@@ -1298,19 +1420,9 @@ export function evaluatePlayerForSlot(
   flank?: 'L' | 'C' | 'R',
   customRoleWeights?: RoleWeightOverridesMap | null,
 ): SlotScore {
-  const ipRole = findIpRole(ipRoleName, positionGroup);
-  const oopRole = findOopRole(oopRoleName, positionGroup);
-  const upperRatings = indexPositionRatingsUpper(player.positionRatings);
-  const isGk = resolveIsGoalkeeperFromIndexedRatings(player.position, upperRatings);
-  return evaluatePlayerForSlotCore(
+  return evaluatePlayerForResolvedSlot(
     player,
-    positionGroup,
-    ipRole,
-    oopRole,
-    flank,
-    upperRatings,
-    isSurplusPlayer(player),
-    isGk,
+    resolveSlotEvaluationContext(positionGroup, ipRoleName, oopRoleName, flank),
     customRoleWeights,
   );
 }

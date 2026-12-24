@@ -51,250 +51,254 @@ export interface PitchPositionCoverSheetProps {
   onOpenFullShortlistForSlot?: (slot: SolvedSlot) => void;
 }
 
-export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = ({
-  isOpen,
-  onClose,
-  slot,
-  candidates,
-  shortlistCandidates,
-  recruitmentTargets,
-  currencySymbol = DEFAULT_CURRENCY_SYMBOL,
-  sessionStorage = null,
-  readOnly = false,
-  onSwapIntoSlot,
-  onSelectPlayer,
-  onAskAnalyst,
-  onOpenFullShortlistForSlot,
-}) => {
-  const [compareCandidate, setCompareCandidate] = useState<PlayerRecord | null>(null);
-  const [compareShortlistTarget, setCompareShortlistTarget] = useState<RecruitmentTarget | null>(
-    null,
-  );
-
-  const resolvedShortlistCandidates = useMemo(() => {
-    if (shortlistCandidates !== undefined) return shortlistCandidates;
-    if (!isOpen || !slot || !recruitmentTargets?.length) return EMPTY_SHORTLIST_CANDIDATES;
-    return findShortlistCoverTargets(
-      recruitmentTargets,
-      slot,
-      readShortlistAgentQuotes(sessionStorage),
-      3,
-      currencySymbol,
+export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCoverSheetProps> =
+  React.memo(function PitchPositionCoverSheet({
+    isOpen,
+    onClose,
+    slot,
+    candidates,
+    shortlistCandidates,
+    recruitmentTargets,
+    currencySymbol = DEFAULT_CURRENCY_SYMBOL,
+    sessionStorage = null,
+    readOnly = false,
+    onSwapIntoSlot,
+    onSelectPlayer,
+    onAskAnalyst,
+    onOpenFullShortlistForSlot,
+  }) {
+    const [compareCandidate, setCompareCandidate] = useState<PlayerRecord | null>(null);
+    const [compareShortlistTarget, setCompareShortlistTarget] = useState<RecruitmentTarget | null>(
+      null,
     );
-  }, [shortlistCandidates, isOpen, slot, recruitmentTargets, sessionStorage, currencySymbol]);
 
-  const shortlistComparison = useMemo(() => {
-    if (!compareShortlistTarget || !slot?.player) return null;
-    return {
-      target: compareShortlistTarget,
-      starter: slot.player,
-      comparison: buildTargetVsStarterComparison(compareShortlistTarget, slot.player),
-    };
-  }, [compareShortlistTarget, slot]);
+    const resolvedShortlistCandidates = useMemo(() => {
+      if (shortlistCandidates !== undefined) return shortlistCandidates;
+      if (!isOpen || !slot || !recruitmentTargets?.length) return EMPTY_SHORTLIST_CANDIDATES;
+      return findShortlistCoverTargets(
+        recruitmentTargets,
+        slot,
+        readShortlistAgentQuotes(sessionStorage),
+        3,
+        currencySymbol,
+      );
+    }, [shortlistCandidates, isOpen, slot, recruitmentTargets, sessionStorage, currencySymbol]);
 
-  if (!isOpen || !slot) return null;
+    const shortlistComparison = useMemo(() => {
+      if (!compareShortlistTarget || !slot?.player) return null;
+      return {
+        target: compareShortlistTarget,
+        starter: slot.player,
+        comparison: buildTargetVsStarterComparison(compareShortlistTarget, slot.player),
+      };
+    }, [compareShortlistTarget, slot]);
 
-  return (
-    <>
-      <MobileSheetFrame
-        isOpen={isOpen}
-        onClose={onClose}
-        ariaLabel={`Position cover for ${slot.label}`}
-        closeAriaLabel="Close position cover"
-        maxWidthClass="sm:max-w-lg"
-        bodyClassName="p-3.5 sm:p-4 space-y-4"
-        header={
-          <div className="min-w-0">
-            <div className="type-label text-emerald-400 flex items-center gap-1.5">
-              <Shield aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-              Position Depth &amp; Cover · {slot.label}
+    if (!isOpen || !slot) return null;
+
+    return (
+      <>
+        <MobileSheetFrame
+          isOpen={isOpen}
+          onClose={onClose}
+          ariaLabel={`Position cover for ${slot.label}`}
+          closeAriaLabel="Close position cover"
+          maxWidthClass="sm:max-w-lg"
+          bodyClassName="p-3.5 sm:p-4 space-y-4"
+          header={
+            <div className="min-w-0">
+              <div className="type-label text-emerald-400 flex items-center gap-1.5">
+                <Shield aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                Position Depth &amp; Cover · {slot.label}
+              </div>
+              <SectionHeading level={3} scale="card" className="text-white truncate mt-0.5">
+                {slot.player
+                  ? `Cover for ${slot.player.name} (${slot.combinedFitPct}% Fit)`
+                  : `Available Cover for ${slot.label}`}
+              </SectionHeading>
             </div>
-            <SectionHeading level={3} scale="card" className="text-white truncate mt-0.5">
-              {slot.player
-                ? `Cover for ${slot.player.name} (${slot.combinedFitPct}% Fit)`
-                : `Available Cover for ${slot.label}`}
-            </SectionHeading>
-          </div>
-        }
-      >
-        {candidates.length === 0 ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-5 text-center text-xs text-slate-400">
-            No additional squad cover found for <strong>{slot.label}</strong>.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {candidates.map((item) => (
-              <div key={item.player.id} className="space-y-1.5">
-                <MobilePlayerCard
-                  player={item.player}
-                  verdictLabel={
-                    item.isNaturalPosition
-                      ? `Natural · ${item.combinedFitPct}%`
-                      : `Cover · ${item.combinedFitPct}%`
-                  }
-                  verdictTone={item.isNaturalPosition ? 'emerald' : 'sky'}
-                  onSelect={(p) => {
-                    if (onSelectPlayer) {
-                      onClose();
-                      onSelectPlayer(p);
+          }
+        >
+          {candidates.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-5 text-center text-xs text-slate-400">
+              No additional squad cover found for <strong>{slot.label}</strong>.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {candidates.map((item) => (
+                <div key={item.player.id} className="space-y-1.5">
+                  <MobilePlayerCard
+                    player={item.player}
+                    verdictLabel={
+                      item.isNaturalPosition
+                        ? `Natural · ${item.combinedFitPct}%`
+                        : `Cover · ${item.combinedFitPct}%`
                     }
-                  }}
-                  onCompare={slot.player ? (p) => setCompareCandidate(p) : undefined}
-                />
-                {!readOnly && onSwapIntoSlot && (
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSwapIntoSlot(item.player.id);
+                    verdictTone={item.isNaturalPosition ? 'emerald' : 'sky'}
+                    onSelect={(p) => {
+                      if (onSelectPlayer) {
                         onClose();
-                      }}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
-                    >
-                      <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                      Swap into {slot.label}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {(resolvedShortlistCandidates.length > 0 || onOpenFullShortlistForSlot) && (
-          <section
-            aria-label={`Shortlist fits for ${slot.label}`}
-            className="pt-3 border-t border-slate-800 space-y-2.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="type-label text-sky-400 flex items-center gap-1.5">
-                <UserPlus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                Shortlist Fits ({resolvedShortlistCandidates.length})
-              </div>
-              <span className="type-meta text-slate-400 truncate">
-                {slot.ipRole} / {slot.oopRole}
-              </span>
-            </div>
-
-            {resolvedShortlistCandidates.length > 0 && (
-              <div className="space-y-2">
-                {resolvedShortlistCandidates.map((item) => {
-                  const { target } = item;
-                  const quoteBadgeTone: SemanticTone =
-                    item.quoteBadge?.tone === 'emerald'
-                      ? 'positive'
-                      : item.quoteBadge?.tone === 'amber'
-                        ? 'warning'
-                        : 'critical';
-
-                  return (
-                    <div
-                      key={target.uid}
-                      className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs font-bold text-white truncate">
-                              {target.name}
-                            </span>
-                            <span className="type-meta font-mono text-slate-400">
-                              {target.primaryPosition}
-                              {target.age !== null ? ` · ${target.age}y` : ''}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 type-meta text-slate-400 truncate">
-                            {target.currentClub || 'Free Agent'} · {item.dealLabel} ·{' '}
-                            {item.wageLabel}
-                          </div>
-                        </div>
-                        <div className="flex flex-col items-end gap-1 shrink-0">
-                          <StatusBadge tone={item.isNaturalPosition ? 'positive' : 'info'}>
-                            {item.isNaturalPosition ? 'Natural' : 'Cover'} · {item.combinedFitPct}%
-                          </StatusBadge>
-                          {item.fitDeltaVsStarter !== null && item.fitDeltaVsStarter > 0 && (
-                            <span className="type-meta font-semibold text-emerald-400">
-                              +{item.fitDeltaVsStarter}% vs Starter
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          {item.quoteBadge && (
-                            <StatusBadge tone={quoteBadgeTone}>{item.quoteBadge.label}</StatusBadge>
-                          )}
-                        </div>
-                        {slot.player && (
-                          <button
-                            type="button"
-                            onClick={() => setCompareShortlistTarget(target)}
-                            aria-label={`VS Starter: compare ${target.name} with ${slot.player.name}`}
-                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer"
-                          >
-                            <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                            VS Starter
-                          </button>
-                        )}
-                      </div>
+                        onSelectPlayer(p);
+                      }
+                    }}
+                    onCompare={slot.player ? (p) => setCompareCandidate(p) : undefined}
+                  />
+                  {!readOnly && onSwapIntoSlot && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSwapIntoSlot(item.player.id);
+                          onClose();
+                        }}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+                      >
+                        <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                        Swap into {slot.label}
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
 
-            {onOpenFullShortlistForSlot && (
-              <div className="pt-1 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenFullShortlistForSlot(slot);
-                  }}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 px-3.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
-                >
-                  <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                  Open Full Shortlist for {slot.label}
-                </button>
+          {(resolvedShortlistCandidates.length > 0 || onOpenFullShortlistForSlot) && (
+            <section
+              aria-label={`Shortlist fits for ${slot.label}`}
+              className="pt-3 border-t border-slate-800 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="type-label text-sky-400 flex items-center gap-1.5">
+                  <UserPlus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  Shortlist Fits ({resolvedShortlistCandidates.length})
+                </div>
+                <span className="type-meta text-slate-400 truncate">
+                  {slot.ipRole} / {slot.oopRole}
+                </span>
               </div>
-            )}
-          </section>
-        )}
-      </MobileSheetFrame>
 
-      {slot.player && compareCandidate && (
-        <OverlayBoundary
-          scopeLabel="Quick Compare"
-          size="lg"
-          onClose={() => setCompareCandidate(null)}
-        >
-          <QuickCompareSheet
-            mode="squad"
-            isOpen={Boolean(compareCandidate)}
+              {resolvedShortlistCandidates.length > 0 && (
+                <div className="space-y-2">
+                  {resolvedShortlistCandidates.map((item) => {
+                    const { target } = item;
+                    const quoteBadgeTone: SemanticTone =
+                      item.quoteBadge?.tone === 'emerald'
+                        ? 'positive'
+                        : item.quoteBadge?.tone === 'amber'
+                          ? 'warning'
+                          : 'critical';
+
+                    return (
+                      <div
+                        key={target.uid}
+                        className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-bold text-white truncate">
+                                {target.name}
+                              </span>
+                              <span className="type-meta font-mono text-slate-400">
+                                {target.primaryPosition}
+                                {target.age !== null ? ` · ${target.age}y` : ''}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 type-meta text-slate-400 truncate">
+                              {target.currentClub || 'Free Agent'} · {item.dealLabel} ·{' '}
+                              {item.wageLabel}
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <StatusBadge tone={item.isNaturalPosition ? 'positive' : 'info'}>
+                              {item.isNaturalPosition ? 'Natural' : 'Cover'} · {item.combinedFitPct}
+                              %
+                            </StatusBadge>
+                            {item.fitDeltaVsStarter !== null && item.fitDeltaVsStarter > 0 && (
+                              <span className="type-meta font-semibold text-emerald-400">
+                                +{item.fitDeltaVsStarter}% vs Starter
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            {item.quoteBadge && (
+                              <StatusBadge tone={quoteBadgeTone}>
+                                {item.quoteBadge.label}
+                              </StatusBadge>
+                            )}
+                          </div>
+                          {slot.player && (
+                            <button
+                              type="button"
+                              onClick={() => setCompareShortlistTarget(target)}
+                              aria-label={`VS Starter: compare ${target.name} with ${slot.player.name}`}
+                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                            >
+                              <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                              VS Starter
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {onOpenFullShortlistForSlot && (
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenFullShortlistForSlot(slot);
+                    }}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 px-3.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                  >
+                    <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    Open Full Shortlist for {slot.label}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+        </MobileSheetFrame>
+
+        {slot.player && compareCandidate && (
+          <OverlayBoundary
+            scopeLabel="Quick Compare"
+            size="lg"
             onClose={() => setCompareCandidate(null)}
-            leftPlayer={slot.player}
-            rightPlayer={compareCandidate}
-            onAskAnalyst={onAskAnalyst}
-          />
-        </OverlayBoundary>
-      )}
+          >
+            <QuickCompareSheet
+              mode="squad"
+              isOpen={Boolean(compareCandidate)}
+              onClose={() => setCompareCandidate(null)}
+              leftPlayer={slot.player}
+              rightPlayer={compareCandidate}
+              onAskAnalyst={onAskAnalyst}
+            />
+          </OverlayBoundary>
+        )}
 
-      {slot.player && shortlistComparison && (
-        <OverlayBoundary
-          scopeLabel="Quick Compare"
-          size="lg"
-          onClose={() => setCompareShortlistTarget(null)}
-        >
-          <QuickCompareSheet
-            mode="shortlist"
-            isOpen={Boolean(compareShortlistTarget)}
+        {slot.player && shortlistComparison && (
+          <OverlayBoundary
+            scopeLabel="Quick Compare"
+            size="lg"
             onClose={() => setCompareShortlistTarget(null)}
-            activeComparison={shortlistComparison}
-            onAskAnalyst={onAskAnalyst}
-          />
-        </OverlayBoundary>
-      )}
-    </>
-  );
-};
+          >
+            <QuickCompareSheet
+              mode="shortlist"
+              isOpen={Boolean(compareShortlistTarget)}
+              onClose={() => setCompareShortlistTarget(null)}
+              activeComparison={shortlistComparison}
+              onAskAnalyst={onAskAnalyst}
+            />
+          </OverlayBoundary>
+        )}
+      </>
+    );
+  });

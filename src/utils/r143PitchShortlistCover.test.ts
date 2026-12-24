@@ -4,8 +4,14 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
-import type { SolvedSlot } from './bestXiSolver';
+import {
+  evaluatePlayerForSlot,
+  isNaturalPositionCandidateForSlot,
+  type SolvedSlot,
+} from './bestXiSolver';
 import { findShortlistCoverTargets } from './pitchShortlistCover';
+import { buildScoutTargetPlayerRecord } from './recruitmentHelpers';
+import { measureWithGuardrail } from '../testUtils/timingGuardrail';
 import { PitchPositionCoverSheet } from '../components/pitch/PitchPositionCoverSheet';
 import { mapSolvedSlotToBucketCode } from '../components/recruitment/recruitmentTypes';
 import type { ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
@@ -316,4 +322,273 @@ test('R369: mapSolvedSlotToBucketCode maps tactical slots cleanly and PitchPosit
   assert.match(html, /Open Full Shortlist for ST/);
   assert.match(html, /Channel Forward \/ Central Outlet Centre Forward/);
   assert.doesNotMatch(html, /\bCA\s*:\s*\d+|\bPA\s*:\s*\d+/);
+});
+
+function referenceUnfilteredScan(
+  targets: readonly RecruitmentTarget[],
+  slot: SolvedSlot,
+  quotes: ShortlistAgentQuoteMap = {},
+  limit = 3,
+): Array<{
+  uid: number;
+  combinedFitPct: number;
+  ipFitPct: number;
+  oopFitPct: number;
+  isNaturalPosition: boolean;
+  fitDeltaVsStarter: number | null;
+}> {
+  const matches = [];
+  for (const target of targets) {
+    if (target.transferValueState === 'capped') continue;
+    const quote = quotes[String(target.uid)];
+    if (quote?.interest === 'not_interested') continue;
+    const adapter = buildScoutTargetPlayerRecord(target);
+    const score = evaluatePlayerForSlot(
+      adapter,
+      slot.positionGroup,
+      slot.ipRole,
+      slot.oopRole,
+      slot.flank,
+    );
+    if (!score.isNaturalPosition && score.combinedFitPct < 60) continue;
+    const interestBoost = quote?.interest === 'interested' ? 4 : 0;
+    const naturalBoost = score.isNaturalPosition ? 8 : 0;
+    matches.push({
+      uid: target.uid,
+      name: target.name,
+      combinedFitPct: score.combinedFitPct,
+      ipFitPct: score.ipFitPct,
+      oopFitPct: score.oopFitPct,
+      isNaturalPosition: score.isNaturalPosition,
+      fitDeltaVsStarter: slot.player ? score.combinedFitPct - slot.combinedFitPct : null,
+      sortScore: score.combinedFitPct + naturalBoost + interestBoost,
+    });
+  }
+  matches.sort((a, b) => {
+    if (b.sortScore !== a.sortScore) return b.sortScore - a.sortScore;
+    if (b.combinedFitPct !== a.combinedFitPct) return b.combinedFitPct - a.combinedFitPct;
+    return a.name.localeCompare(b.name);
+  });
+  return matches.slice(0, limit).map(({ name: _name, sortScore: _sortScore, ...rest }) => rest);
+}
+
+test('R752: findShortlistCoverTargets matches unfiltered reference scan across ST, GK, DC, FB, and Winger slots including partial positionRatings and tie-breaks', () => {
+  const slots: SolvedSlot[] = [
+    makeSlot(makeStarter()),
+    {
+      ...makeSlot(makeStarter({ position: 'GK' })),
+      slotId: 'GK',
+      label: 'GK',
+      positionGroup: 'Goalkeeper',
+      flank: 'C',
+      ipRole: 'Ball-Playing Goalkeeper',
+      oopRole: 'Sweeper Keeper',
+    },
+    {
+      ...makeSlot(makeStarter({ position: 'D (C)' })),
+      slotId: 'DCL',
+      label: 'DC',
+      positionGroup: 'Centre-Back',
+      flank: 'C',
+      ipRole: 'Ball-Playing Centre-Back',
+      oopRole: 'Centre-Back',
+    },
+    {
+      ...makeSlot(makeStarter({ position: 'D (L)' })),
+      slotId: 'DL',
+      label: 'DL',
+      positionGroup: 'Full-Back / Wing-Back',
+      flank: 'L',
+      ipRole: 'Wing-Back',
+      oopRole: 'Full-Back',
+    },
+    {
+      ...makeSlot(makeStarter({ position: 'AM (R)' })),
+      slotId: 'AMR',
+      label: 'RW',
+      positionGroup: 'Wide Midfielder / Winger',
+      flank: 'R',
+      ipRole: 'Winger',
+      oopRole: 'Tracking Winger',
+    },
+  ];
+
+  const pool: RecruitmentTarget[] = [
+    // Exact ST with partial positionRatings omitting ST/STC (must still match via primaryPosition fallback)
+    makeTarget({
+      uid: 501,
+      name: 'Alpha Striker',
+      primaryPosition: 'ST (C)',
+      positionRatings: { MC: 10 },
+      attributes: { pace: 16, finishing: 16, offTheBall: 16, composure: 15, acceleration: 16 },
+    }),
+    // Identical attributes to test alphabetical tie-break
+    makeTarget({
+      uid: 502,
+      name: 'Beta Striker',
+      primaryPosition: 'ST (C)',
+      positionRatings: { ST: 20 },
+      attributes: { pace: 16, finishing: 16, offTheBall: 16, composure: 15, acceleration: 16 },
+    }),
+    makeTarget({
+      uid: 503,
+      name: 'Gamma Striker',
+      primaryPosition: 'ST (C)',
+      positionRatings: { ST: 16 },
+      attributes: { pace: 15, finishing: 15, offTheBall: 15, composure: 14, acceleration: 15 },
+    }),
+    makeTarget({
+      uid: 504,
+      name: 'Natural Keeper',
+      primaryPosition: 'GK',
+      positionRatings: { GK: 20 },
+      attributes: { reflexes: 16, handling: 16, oneOnOnes: 15, aerialReach: 15, positioning: 15 },
+    }),
+    makeTarget({
+      uid: 505,
+      name: 'Partial Keeper',
+      primaryPosition: 'GK',
+      positionRatings: { DC: 5 },
+      attributes: { reflexes: 15, handling: 15, oneOnOnes: 14, aerialReach: 14, positioning: 14 },
+    }),
+    makeTarget({
+      uid: 506,
+      name: 'Solid Centre-Back',
+      primaryPosition: 'D (C)',
+      positionRatings: { DC: 20 },
+      attributes: { tackling: 16, marking: 16, positioning: 16, heading: 15, strength: 15 },
+    }),
+    makeTarget({
+      uid: 507,
+      name: 'Left Full-Back',
+      primaryPosition: 'D (L)',
+      positionRatings: { DL: 19, WBL: 17, DR: 8 },
+      attributes: { pace: 15, acceleration: 15, tackling: 14, crossing: 14, stamina: 15 },
+    }),
+    makeTarget({
+      uid: 508,
+      name: 'Right Full-Back',
+      primaryPosition: 'D (R)',
+      positionRatings: { DR: 20, WBR: 18, DL: 7 },
+      attributes: { pace: 16, acceleration: 16, tackling: 15, crossing: 15, stamina: 16 },
+    }),
+    makeTarget({
+      uid: 509,
+      name: 'Right Winger',
+      primaryPosition: 'AM (R)',
+      positionRatings: { AMR: 20, MR: 16, AML: 9 },
+      attributes: { pace: 17, acceleration: 17, dribbling: 16, crossing: 15, flair: 15 },
+    }),
+    makeTarget({
+      uid: 510,
+      name: 'Left Winger',
+      primaryPosition: 'AM (L)',
+      positionRatings: { AML: 20, ML: 18, AMR: 6 },
+      attributes: { pace: 17, acceleration: 17, dribbling: 16, crossing: 15, flair: 15 },
+    }),
+    // Non-natural primary ST explicitly rated low at ST/STC
+    makeTarget({
+      uid: 511,
+      name: 'Low-Familiarity ST',
+      primaryPosition: 'ST (C)',
+      positionRatings: { ST: 10, STC: 10, MC: 20 },
+      attributes: { pace: 19, finishing: 19, offTheBall: 19, composure: 19, acceleration: 19 },
+    }),
+  ];
+
+  const quotes: ShortlistAgentQuoteMap = {
+    '503': {
+      targetUid: 503,
+      interest: 'interested',
+      dealType: 'permanent',
+      quotedWagePw: 300,
+      quotedFee: 100_000,
+      updatedAt: '2027-10-10',
+    },
+  };
+
+  for (const slot of slots) {
+    const actual = findShortlistCoverTargets(pool, slot, quotes, 3).map((r) => ({
+      uid: r.target.uid,
+      combinedFitPct: r.combinedFitPct,
+      ipFitPct: r.ipFitPct,
+      oopFitPct: r.oopFitPct,
+      isNaturalPosition: r.isNaturalPosition,
+      fitDeltaVsStarter: r.fitDeltaVsStarter,
+    }));
+    const expected = referenceUnfilteredScan(pool, slot, quotes, 3);
+    assert.deepEqual(actual, expected, `Parity mismatch on slot ${slot.slotId}`);
+  }
+
+  assert.equal(
+    isNaturalPositionCandidateForSlot(pool[0], 'Striker', 'C'),
+    true,
+    'Partial positionRatings omitting ST must still classify primaryPosition ST as natural',
+  );
+  assert.equal(
+    isNaturalPositionCandidateForSlot(pool[3], 'Striker', 'C'),
+    false,
+    'GK must not classify as natural for Striker slot',
+  );
+});
+
+test('R752: incompatible targets skip buildScoutTargetPlayerRecord and 2,000-target shortlist completes within timing budget', () => {
+  const slot = makeSlot(makeStarter());
+  let incompatibleAttributeReads = 0;
+
+  const incompatibleGk = makeTarget({
+    uid: 9001,
+    name: 'Guarded Keeper',
+    primaryPosition: 'GK',
+    positionRatings: { GK: 20 },
+  });
+  Object.defineProperty(incompatibleGk, 'attributes', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      incompatibleAttributeReads += 1;
+      return { reflexes: 16 };
+    },
+  });
+
+  const naturalSt = makeTarget({
+    uid: 9002,
+    name: 'Natural Striker',
+    primaryPosition: 'ST (C)',
+    positionRatings: { ST: 20 },
+  });
+
+  const guardResults = findShortlistCoverTargets([incompatibleGk, naturalSt], slot, {}, 3);
+  assert.equal(guardResults.length, 1);
+  assert.equal(guardResults[0].target.uid, 9002);
+  assert.equal(
+    incompatibleAttributeReads,
+    0,
+    'Incompatible targets must be pre-filtered before buildScoutTargetPlayerRecord reads attributes',
+  );
+
+  const positions = ['GK', 'D (C)', 'D (L)', 'D (R)', 'DM', 'M (C)', 'AM (L)', 'AM (R)', 'ST (C)'];
+  const largePool: RecruitmentTarget[] = Array.from({ length: 2000 }, (_, i) => {
+    const pos = positions[i % positions.length];
+    return makeTarget({
+      uid: 10_000 + i,
+      name: `Shortlist Player ${String(i).padStart(4, '0')}`,
+      primaryPosition: pos,
+      attributes: {
+        pace: 10 + (i % 9),
+        acceleration: 10 + ((i + 2) % 9),
+        finishing: 10 + ((i + 3) % 9),
+        offTheBall: 10 + ((i + 4) % 9),
+        composure: 10 + ((i + 5) % 9),
+      },
+    });
+  });
+
+  const { result: top3 } = measureWithGuardrail({
+    label: 'R752 2,000-target findShortlistCoverTargets',
+    run: () => findShortlistCoverTargets(largePool, slot, {}, 3),
+    budgetMs: 250,
+  });
+
+  assert.equal(top3.length, 3);
 });
