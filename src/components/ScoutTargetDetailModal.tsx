@@ -448,20 +448,20 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                   {(shortlistAdvice.bidEstimate.openingBidLabel ||
                     shortlistAdvice.bidEstimate.askingRangeLabel ||
                     shortlistAdvice.bidEstimate.walkAwayLabel) && (
-                    <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
-                      <div className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2 font-mono tabular-nums">
+                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
                         <div className="type-meta font-sans text-slate-400">Opening Bid</div>
                         <div className="mt-0.5 text-xs font-bold text-emerald-300">
                           {shortlistAdvice.bidEstimate.openingBidLabel ?? MISSING_VALUE}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
                         <div className="type-meta font-sans text-slate-400">Est. Asking</div>
                         <div className="mt-0.5 text-xs font-bold text-white">
                           {shortlistAdvice.bidEstimate.askingRangeLabel ?? MISSING_VALUE}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
                         <div className="type-meta font-sans text-slate-400">Walk-Away Cap</div>
                         <div className="mt-0.5 text-xs font-bold text-amber-300">
                           {shortlistAdvice.bidEstimate.walkAwayLabel ?? MISSING_VALUE}

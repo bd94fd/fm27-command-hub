@@ -293,6 +293,58 @@ describe('R367: shortlist dismissal schema, default exclusion, quick actions, an
     assert.ok((savedQuote as ShortlistAgentQuote).dismissedAt);
   });
 
+  test('R761: AgentQuoteEditorModal uses rem-scaled auto-fit grids and min-w-0/max-w-full form bounds', () => {
+    const target = makeTarget({ uid: 202, name: 'Estevao Willian' });
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <AgentQuoteEditorModal
+          target={target}
+          existingQuote={null}
+          onClose={() => {}}
+          onSave={() => {}}
+          onClear={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    const form = harness.document.querySelector('form');
+    assert.ok(form, 'Expected agent quote form to render');
+    const formTokens = form.className.split(/\s+/);
+    assert.ok(formTokens.includes('min-w-0'));
+    assert.ok(formTokens.includes('max-w-full'));
+
+    const interestBtn = screen.getByRole('button', { name: 'Interested' });
+    const interestGrid = interestBtn.parentElement;
+    assert.ok(interestGrid);
+    const interestGridTokens = interestGrid.className.split(/\s+/);
+    assert.ok(
+      interestGridTokens.includes('grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))]'),
+    );
+    assert.equal(interestGridTokens.includes('grid-cols-3'), false);
+
+    const dealBtn = screen.getByRole('button', { name: 'Permanent' });
+    const dealGrid = dealBtn.parentElement;
+    assert.ok(dealGrid);
+    const dealGridTokens = dealGrid.className.split(/\s+/);
+    assert.ok(dealGridTokens.includes('grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))]'));
+    assert.equal(dealGridTokens.includes('grid-cols-3'), false);
+
+    for (const label of [
+      'Interested',
+      'Unsure',
+      'Not Interested',
+      'Free',
+      '1-Yr Loan',
+      'Permanent',
+    ]) {
+      const btn = screen.getByRole('button', { name: label });
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'), `"${label}" must keep 44px mobile touch height`);
+      assert.ok(tokens.includes('min-w-0'), `"${label}" must include min-w-0`);
+    }
+  });
+
   test('ShortlistView hides unavailable/dismissed targets by default, toggles reveal with count, and supports quick dismiss/restore', () => {
     const activeTarget = makeTarget({ uid: 301, name: 'Active Midfielder' });
     const cappedTarget = makeTarget({

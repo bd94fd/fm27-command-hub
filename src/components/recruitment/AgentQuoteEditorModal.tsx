@@ -168,7 +168,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
       ariaLabel={`Log FM27 Agent Quote for ${target.name}`}
       closeAriaLabel="Close agent quote editor"
       maxWidthClass="sm:max-w-md"
-      bodyClassName="p-4 space-y-4"
+      bodyClassName="min-w-0 max-w-full p-4 space-y-4"
       header={
         <div className="min-w-0">
           <div className="type-label font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
@@ -181,13 +181,13 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
         </div>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="min-w-0 max-w-full space-y-4">
         {/* Interest */}
         <div className="space-y-1.5">
           <div className="type-label font-bold uppercase tracking-wider text-slate-400">
             Player Interest (from Scout Report / Agent)
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-1.5">
             {(
               [
                 {
@@ -212,7 +212,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
                 type="button"
                 aria-pressed={interest === opt.id}
                 onClick={() => handleInterestChange(opt.id)}
-                className={`min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition cursor-pointer ${
+                className={`min-h-[44px] min-w-0 rounded-xl border px-2 text-xs font-semibold transition cursor-pointer ${
                   interest === opt.id
                     ? opt.cls
                     : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
@@ -226,8 +226,8 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
 
         {/* Dismissal Reason Picker */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="type-label font-bold uppercase tracking-wider text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 type-label font-bold uppercase tracking-wider text-slate-400">
               Dismiss Target from Active Shortlist
             </div>
             {interest !== 'not_interested' && (
@@ -282,7 +282,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
           <div className="type-label font-bold uppercase tracking-wider text-slate-400">
             Deal Type
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-1.5">
             {(
               [
                 { id: 'free', label: 'Free' },
@@ -295,7 +295,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
                 type="button"
                 aria-pressed={dealType === opt.id}
                 onClick={() => setDealType(opt.id)}
-                className={`min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition cursor-pointer ${
+                className={`min-h-[44px] min-w-0 rounded-xl border px-2 text-xs font-semibold transition cursor-pointer ${
                   dealType === opt.id
                     ? 'border-sky-500/50 bg-sky-500/20 text-sky-200'
                     : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'

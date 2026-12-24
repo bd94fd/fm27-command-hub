@@ -430,4 +430,56 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
       assert.ok(tokens.includes('whitespace-normal'), `Tab "${label}" should allow text wrapping`);
     }
   });
+
+  test('R761: Bid Estimator summary cards use rem-scaled auto-fit grid instead of fixed grid-cols-3', () => {
+    const target = makeTarget();
+    const advice: ShortlistTargetAdvice = {
+      ...makeShortlistAdvice(target),
+      bidEstimate: {
+        estimatedAskingLow: 240_000,
+        estimatedAskingHigh: 320_000,
+        openingBid: 180_000,
+        walkAwayCap: 360_000,
+        openingBidLabel: '£180k',
+        askingRangeLabel: '£240k–£320k',
+        walkAwayLabel: '£360k',
+        basisNote: 'Anchored to contract length and squad role.',
+        instalmentTip: null,
+        sellOnTip: null,
+        u24TribunalWarning: null,
+        fifaMinorWarning: null,
+      },
+    };
+
+    render(
+      <ScoutTargetDetailModal
+        target={target}
+        agentQuote={null}
+        shortlistAdvice={advice}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
+        squadPlayers={makeComponentSquad()}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    const openingLabel = screen.getByText('Opening Bid');
+    const openingCard = openingLabel.parentElement;
+    assert.ok(openingCard);
+    assert.ok(openingCard.className.split(/\s+/).includes('min-w-0'));
+
+    const cardsGrid = openingCard.parentElement;
+    assert.ok(cardsGrid);
+    const gridTokens = cardsGrid.className.split(/\s+/);
+    assert.ok(
+      gridTokens.includes('grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))]'),
+      `Expected rem-scaled auto-fit grid on Bid Estimator cards, got: ${cardsGrid.className}`,
+    );
+    assert.equal(gridTokens.includes('grid-cols-3'), false);
+    assert.ok(screen.getByText('£180k'));
+    assert.ok(screen.getByText('£240k–£320k'));
+    assert.ok(screen.getByText('£360k'));
+  });
 });

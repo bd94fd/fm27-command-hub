@@ -76,7 +76,7 @@ describe('ContractExpiryCentre staff action controls (R331)', () => {
     harness.cleanup();
   });
 
-  test('renders Renew/Sell/Release in grid-cols-3 for player rows and only Renew/Release in grid-cols-2 for staff rows', () => {
+  test('renders Renew/Sell/Release in rem-scaled auto-fit grid for player rows and only Renew/Release in grid-cols-2 for staff rows', () => {
     const calls: Array<{ rowKey: string; decision: ContractDecision | null }> = [];
     const summary = buildContractExpiryCentre({
       players: [makePlayerAdvice()],
@@ -98,17 +98,34 @@ describe('ContractExpiryCentre staff action controls (R331)', () => {
     );
 
     const playerGroup = screen.getByRole('group', { name: 'Plan for Sam Peeters' });
-    assert.ok(playerGroup.className.includes('grid-cols-3'));
-    assert.equal(playerGroup.className.includes('grid-cols-2'), false);
+    const playerGroupTokens = playerGroup.className.split(/\s+/);
+    assert.ok(
+      playerGroupTokens.includes('grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))]'),
+      `Expected rem-scaled auto-fit grid on player group, got: ${playerGroup.className}`,
+    );
+    assert.ok(playerGroupTokens.includes('desktop-shell:inline-flex'));
+    assert.equal(playerGroupTokens.includes('grid-cols-3'), false);
+    assert.equal(playerGroupTokens.includes('grid-cols-2'), false);
     const playerButtons = within(playerGroup).getAllByRole('button');
     assert.deepEqual(
       playerButtons.map((btn) => btn.textContent?.replace(/\s*•\s*$/, '').trim()),
       ['Renew', 'Sell', 'Release'],
     );
+    for (const btn of playerButtons) {
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-11'), 'Player decision button must keep 44px mobile height');
+      assert.ok(tokens.includes('min-w-0'), 'Player decision button must include min-w-0');
+      assert.equal(
+        tokens.includes('whitespace-nowrap'),
+        false,
+        'Player decision button must allow mobile wrapping at 200% zoom',
+      );
+    }
 
     const staffGroup = screen.getByRole('group', { name: 'Plan for Dirk De Vries' });
     assert.ok(staffGroup.className.includes('grid-cols-2'));
     assert.equal(staffGroup.className.includes('grid-cols-3'), false);
+    assert.equal(staffGroup.className.includes('auto-fit'), false);
     const staffButtons = within(staffGroup).getAllByRole('button');
     assert.deepEqual(
       staffButtons.map((btn) => btn.textContent?.trim()),

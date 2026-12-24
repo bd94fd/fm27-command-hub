@@ -451,4 +451,49 @@ describe('AppErrorBoundary interactive component tests', () => {
     assert.equal(stableLoads, 1);
     assert.equal(mountCount, 1);
   });
+
+  test('R761: OverlayErrorDialog caps height to viewport and enables vertical scrolling on mobile and short viewports', async () => {
+    render(
+      <AppErrorBoundary scopeLabel="FM27 Knowledge Base" mode="overlay" onClose={() => {}}>
+        <CrashingChild
+          shouldThrow
+          message="Long overlay stack trace details for mobile zoom check"
+        />
+      </AppErrorBoundary>,
+    );
+
+    const dialog = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    const backdropTokens = dialog.className.split(/\s+/);
+    assert.ok(backdropTokens.includes('short-viewport:py-2'));
+    assert.ok(dialog.style.paddingTop.includes('env(safe-area-inset-top'));
+    assert.ok(dialog.style.paddingBottom.includes('env(safe-area-inset-bottom'));
+
+    const surface = dialog.firstElementChild as HTMLElement | null;
+    assert.ok(surface, 'Expected overlay modal surface');
+    const surfaceTokens = surface.className.split(/\s+/);
+    assert.ok(surfaceTokens.includes('flex'));
+    assert.ok(surfaceTokens.includes('flex-col'));
+    assert.ok(surfaceTokens.includes('max-h-[90dvh]'));
+    assert.ok(surfaceTokens.includes('short-viewport:max-h-full'));
+    assert.ok(surfaceTokens.includes('overflow-y-auto'));
+    assert.ok(surfaceTokens.includes('overscroll-contain'));
+    assert.equal(surfaceTokens.includes('overflow-hidden'), false);
+
+    const [header, body, footer] = Array.from(surface.children) as HTMLElement[];
+    assert.ok(header && body && footer);
+    assert.ok(header.className.split(/\s+/).includes('shrink-0'));
+    assert.ok(footer.className.split(/\s+/).includes('shrink-0'));
+    const bodyTokens = body.className.split(/\s+/);
+    assert.ok(bodyTokens.includes('flex-1'));
+    assert.ok(bodyTokens.includes('min-h-0'));
+    assert.ok(bodyTokens.includes('overflow-y-auto'));
+    assert.ok(bodyTokens.includes('overscroll-contain'));
+
+    // Recovery controls remain reachable and technical details still expand cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'Technical details' }));
+    assert.ok(screen.getByText('Long overlay stack trace details for mobile zoom check'));
+    assert.ok(screen.getByRole('button', { name: 'Reload View' }));
+    assert.ok(screen.getByRole('button', { name: 'Copy Error Report' }));
+    assert.ok(screen.getByRole('button', { name: 'Close Overlay' }));
+  });
 });
