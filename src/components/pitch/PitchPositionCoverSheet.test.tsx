@@ -17,7 +17,8 @@ import { makeComponentPlayer } from '../../test/componentFixtures';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SolvedSlot } from '../../utils/bestXiSolver';
-import type { PositionCoverCandidate, ShortlistCoverCandidate } from '../../utils/pitchLensHelpers';
+import type { PositionCoverCandidate } from '../../utils/pitchLensHelpers';
+import type { ShortlistCoverCandidate } from '../../utils/pitchShortlistCover';
 import { PitchPositionCoverSheet } from './PitchPositionCoverSheet';
 
 function makeSlot(withPlayer = true): SolvedSlot {
@@ -223,5 +224,49 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /Open Full Shortlist for ST/i }));
     assert.equal(openedShortlistFor.length, 1);
     assert.equal(openedShortlistFor[0]!.slotId, 'ST');
+  });
+
+  test('R750: computes shortlist cover targets internally when recruitmentTargets is passed without precomputed shortlistCandidates', () => {
+    const slot: SolvedSlot = {
+      ...makeSlot(true),
+      positionGroup: 'Striker',
+    };
+    const target: RecruitmentTarget = {
+      uid: 9101,
+      name: 'Wout Vermeulen',
+      age: 22,
+      nationality: 'BEL',
+      primaryPosition: 'ST (C)',
+      currentClub: 'KV Kortrijk',
+      shortlistOrigin: 'in_game_shortlist',
+      currentWagePw: 1200,
+      transferValue: 400000,
+      isFreeAgent: false,
+      contractExpiryMonths: 18,
+      demandedWageEur: 1300,
+      attributes: {
+        pace: 15,
+        acceleration: 15,
+        finishing: 15,
+        offTheBall: 15,
+        composure: 14,
+        firstTouch: 14,
+        decisions: 14,
+      },
+    };
+
+    render(
+      <PitchPositionCoverSheet
+        isOpen={true}
+        onClose={() => {}}
+        slot={slot}
+        candidates={[]}
+        recruitmentTargets={[target]}
+        currencySymbol="€"
+      />,
+    );
+
+    assert.ok(screen.getByText('Wout Vermeulen'));
+    assert.ok(screen.getByText(/Shortlist Fits \(1\)/i));
   });
 });

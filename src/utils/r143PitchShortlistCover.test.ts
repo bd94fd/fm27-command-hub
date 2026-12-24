@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { SolvedSlot } from './bestXiSolver';
-import { findShortlistCoverTargets } from './pitchLensHelpers';
+import { findShortlistCoverTargets } from './pitchShortlistCover';
 import { PitchPositionCoverSheet } from '../components/pitch/PitchPositionCoverSheet';
 import { mapSolvedSlotToBucketCode } from '../components/recruitment/recruitmentTypes';
 import type { ShortlistAgentQuoteMap } from './shortlistAgentQuotes';

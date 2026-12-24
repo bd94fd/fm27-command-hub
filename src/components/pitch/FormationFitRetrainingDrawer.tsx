@@ -3,10 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
+import type { PlayerRecord } from '../../types/fm27';
+import type { ActiveSuspensionRecord } from '../../types/fmSave';
+import type { SolvedSlot } from '../../utils/bestXiSolver';
 import type { FormationPresetKey } from '../../utils/formationPresetKeys';
-import type { RankedFormationEntry, RetrainingAuditCandidate } from '../../utils/formationRanker';
+import { auditStartersForRetraining, rankFormationsForSquad } from '../../utils/formationRanker';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
@@ -17,8 +20,10 @@ export type FitRetrainingDrawerView = 'ranker' | 'retraining';
 export interface FormationFitRetrainingDrawerProps {
   id: string;
   activeShape: FormationPresetKey;
-  rankedFormations: readonly RankedFormationEntry[];
-  retrainingCandidates: readonly RetrainingAuditCandidate[];
+  players: PlayerRecord[];
+  activeSlots: readonly SolvedSlot[];
+  activeSuspensions?: ActiveSuspensionRecord[];
+  nextCompetitionName?: string | null;
   eligiblePlayerCount: number;
   sharpnessFilterActive: boolean;
   onApplyShape: (shape: FormationPresetKey) => void;
@@ -27,13 +32,32 @@ export interface FormationFitRetrainingDrawerProps {
 export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawerProps> = ({
   id,
   activeShape,
-  rankedFormations,
-  retrainingCandidates,
+  players,
+  activeSlots,
+  activeSuspensions,
+  nextCompetitionName,
   eligiblePlayerCount,
   sharpnessFilterActive,
   onApplyShape,
 }) => {
   const [activeView, setActiveView] = useState<FitRetrainingDrawerView>('ranker');
+
+  const rankedFormations = useMemo(
+    () =>
+      rankFormationsForSquad(players, {
+        excludeInjured: true,
+        excludeSuspended: true,
+        activeSuspensions,
+        nextCompetitionName,
+        minSharpness: sharpnessFilterActive ? 70 : undefined,
+      }),
+    [players, activeSuspensions, nextCompetitionName, sharpnessFilterActive],
+  );
+
+  const retrainingCandidates = useMemo(
+    () => auditStartersForRetraining(activeSlots),
+    [activeSlots],
+  );
 
   return (
     <section

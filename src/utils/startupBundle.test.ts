@@ -1213,3 +1213,102 @@ test('R543: SetPiecesAndTraining lazy-loads FMF codec and audit drawer, and tact
     );
   }
 });
+
+test('R750: InteractivePitchBuilder lazy-loads tactics drawers, pitchLensHelpers drops recruitmentHelpers, and transfers/LeagueReport chunks stay decoupled', () => {
+  const pitchBuilderSource = readFileSync(
+    new URL('../components/InteractivePitchBuilder.tsx', import.meta.url),
+    'utf8',
+  );
+  const pitchLensSource = readFileSync(new URL('./pitchLensHelpers.ts', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(
+    pitchBuilderSource,
+    /^import\s+[^;]*from\s+['"]\.\/pitch\/(?:FormationFitRetrainingDrawer|PitchPositionCoverSheet)['"]/m,
+    'InteractivePitchBuilder.tsx must lazy-load FormationFitRetrainingDrawer and PitchPositionCoverSheet',
+  );
+  assert.doesNotMatch(
+    pitchBuilderSource,
+    /^import\s+(?!type\b)[^;]*from\s+['"]\.\.\/utils\/formationRanker['"]/m,
+    'InteractivePitchBuilder.tsx must not statically import formationRanker',
+  );
+  assert.doesNotMatch(
+    pitchBuilderSource,
+    /\bfindShortlistCoverTargets\b/,
+    'InteractivePitchBuilder.tsx must not import or call findShortlistCoverTargets directly',
+  );
+  assert.match(pitchBuilderSource, /const PitchPositionCoverSheet = createRetryableLazy\(/);
+  assert.match(pitchBuilderSource, /const FormationFitRetrainingDrawer = createRetryableLazy\(/);
+
+  assert.doesNotMatch(
+    pitchLensSource,
+    /from\s+['"]\.\/recruitmentHelpers['"]/,
+    'pitchLensHelpers.ts must not statically import recruitmentHelpers',
+  );
+  assert.doesNotMatch(
+    pitchLensSource,
+    /\bfindShortlistCoverTargets\b/,
+    'pitchLensHelpers.ts must not define or re-export findShortlistCoverTargets',
+  );
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const assetJsNames = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  const readStaticDeps = (chunkName: string): string[] => {
+    const code = readFileSync(path.join(distAssetsDir, chunkName), 'utf8');
+    return [
+      ...new Set([
+        ...[...code.matchAll(/from\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+        ...[...code.matchAll(/import\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+      ]),
+    ];
+  };
+
+  assert.equal(
+    assetJsNames.some((name) => name.startsWith('lazy-transfers-subtabs-')),
+    false,
+    'Retired lazy-transfers-subtabs chunk must not be emitted',
+  );
+
+  for (const prefix of [
+    'lazy-transfers-shortlist-',
+    'lazy-transfers-overlays-',
+    'RivalSquadDrawer-',
+    'lazy-tactics-drawers-',
+  ]) {
+    assert.ok(
+      assetJsNames.some((name) => name.startsWith(prefix)),
+      `Expected standalone lazy chunk ${prefix}*.js in dist/assets`,
+    );
+  }
+
+  const overlaysChunk = assetJsNames.find((name) => name.startsWith('lazy-transfers-overlays-'))!;
+  assert.equal(
+    readStaticDeps(overlaysChunk).some((dep) => dep.startsWith('lazy-transfers-shortlist-')),
+    false,
+    `${overlaysChunk} must not statically import lazy-transfers-shortlist`,
+  );
+
+  const leagueReportChunk = assetJsNames.find((name) => name.startsWith('LeagueReportPanel-'))!;
+  assert.equal(
+    readStaticDeps(leagueReportChunk).some((dep) => dep.startsWith('RivalSquadDrawer-')),
+    false,
+    `${leagueReportChunk} must not statically import RivalSquadDrawer`,
+  );
+
+  const tacticsChunk = assetJsNames.find((name) => name.startsWith('TacticalWarRoom-'))!;
+  const tacticsDeps = readStaticDeps(tacticsChunk);
+  assert.equal(
+    tacticsDeps.some((dep) =>
+      /^(?:recruitmentHelpers-|shared-lazy-squad-controls-|lazy-tactics-drawers-)/.test(dep),
+    ),
+    false,
+    `${tacticsChunk} must not statically import recruitmentHelpers, shared-lazy-squad-controls, or lazy-tactics-drawers: ${tacticsDeps.join(', ')}`,
+  );
+});

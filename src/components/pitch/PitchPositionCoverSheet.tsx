@@ -14,8 +14,14 @@ import { ArrowLeftRight, ExternalLink, GitCompare, Shield, UserPlus } from 'luci
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SolvedSlot } from '../../utils/bestXiSolver';
-import type { PositionCoverCandidate, ShortlistCoverCandidate } from '../../utils/pitchLensHelpers';
+import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from '../../utils/formatting';
+import type { PositionCoverCandidate } from '../../utils/pitchLensHelpers';
+import {
+  findShortlistCoverTargets,
+  type ShortlistCoverCandidate,
+} from '../../utils/pitchShortlistCover';
 import { buildTargetVsStarterComparison } from '../../utils/recruitmentHelpers';
+import { readShortlistAgentQuotes } from '../../utils/shortlistAgentQuotesSchema';
 import { OverlayBoundary } from '../LazyBoundary';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
@@ -35,6 +41,9 @@ export interface PitchPositionCoverSheetProps {
   slot: SolvedSlot | undefined;
   candidates: PositionCoverCandidate[];
   shortlistCandidates?: ShortlistCoverCandidate[];
+  recruitmentTargets?: readonly RecruitmentTarget[];
+  currencySymbol?: CurrencySymbol;
+  sessionStorage?: Parameters<typeof readShortlistAgentQuotes>[0];
   readOnly?: boolean;
   onSwapIntoSlot?: (playerId: string) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
@@ -47,7 +56,10 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
   onClose,
   slot,
   candidates,
-  shortlistCandidates = EMPTY_SHORTLIST_CANDIDATES,
+  shortlistCandidates,
+  recruitmentTargets,
+  currencySymbol = DEFAULT_CURRENCY_SYMBOL,
+  sessionStorage = null,
   readOnly = false,
   onSwapIntoSlot,
   onSelectPlayer,
@@ -58,6 +70,18 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
   const [compareShortlistTarget, setCompareShortlistTarget] = useState<RecruitmentTarget | null>(
     null,
   );
+
+  const resolvedShortlistCandidates = useMemo(() => {
+    if (shortlistCandidates !== undefined) return shortlistCandidates;
+    if (!isOpen || !slot || !recruitmentTargets?.length) return EMPTY_SHORTLIST_CANDIDATES;
+    return findShortlistCoverTargets(
+      recruitmentTargets,
+      slot,
+      readShortlistAgentQuotes(sessionStorage),
+      3,
+      currencySymbol,
+    );
+  }, [shortlistCandidates, isOpen, slot, recruitmentTargets, sessionStorage, currencySymbol]);
 
   const shortlistComparison = useMemo(() => {
     if (!compareShortlistTarget || !slot?.player) return null;
@@ -137,7 +161,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
           </div>
         )}
 
-        {(shortlistCandidates.length > 0 || onOpenFullShortlistForSlot) && (
+        {(resolvedShortlistCandidates.length > 0 || onOpenFullShortlistForSlot) && (
           <section
             aria-label={`Shortlist fits for ${slot.label}`}
             className="pt-3 border-t border-slate-800 space-y-2.5"
@@ -145,16 +169,16 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
             <div className="flex items-center justify-between gap-2">
               <div className="type-label text-sky-400 flex items-center gap-1.5">
                 <UserPlus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                Shortlist Fits ({shortlistCandidates.length})
+                Shortlist Fits ({resolvedShortlistCandidates.length})
               </div>
               <span className="type-meta text-slate-400 truncate">
                 {slot.ipRole} / {slot.oopRole}
               </span>
             </div>
 
-            {shortlistCandidates.length > 0 && (
+            {resolvedShortlistCandidates.length > 0 && (
               <div className="space-y-2">
-                {shortlistCandidates.map((item) => {
+                {resolvedShortlistCandidates.map((item) => {
                   const { target } = item;
                   const quoteBadgeTone: SemanticTone =
                     item.quoteBadge?.tone === 'emerald'
