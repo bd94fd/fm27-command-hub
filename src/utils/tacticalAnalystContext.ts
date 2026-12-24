@@ -88,9 +88,11 @@ import { scrubRawCaPaTokens } from './caPaPrivacy';
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import {
   applyAgentQuotesToTargets,
+  buildResolvedAgentQuoteMap,
   formatAgentQuotesForAnalyst,
   readShortlistAgentQuotes,
 } from './shortlistAgentQuotes';
+import { mergeRecruitmentTargets } from './recruitmentTargetMerge';
 import {
   buildCashflowLedgerSummary,
   buildSponsorshipPanelRows,
@@ -245,6 +247,7 @@ export interface LiveAnalystStateInput {
   staff?: StaffRecord[];
   recruitmentCases?: RecruitmentCase[];
   trackedTargets?: RecruitmentTarget[];
+  importedScoutingTargets?: RecruitmentTarget[];
   latestJourneyReport?: DeepJourneyReport | null;
   userQuery?: string;
   recentHistory?: Array<{ role: 'user' | 'assistant'; text: string }>;
@@ -1730,9 +1733,23 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   }
 
   const inGameShortlist: RecruitmentTarget[] = decoded?.recruitmentTargets || [];
-  const effectiveShortlistTargets: RecruitmentTarget[] =
-    inGameShortlist.length > 0 ? inGameShortlist : trackedTargets;
+  const importedScoutingTargets: RecruitmentTarget[] = state.importedScoutingTargets || [];
+  const allShortlistSourceTargets: RecruitmentTarget[] = [
+    ...inGameShortlist,
+    ...trackedTargets,
+    ...importedScoutingTargets,
+  ];
+  const effectiveShortlistTargets: RecruitmentTarget[] = mergeRecruitmentTargets(
+    inGameShortlist,
+    trackedTargets,
+    importedScoutingTargets,
+  );
   const storedAgentQuotes = readShortlistAgentQuotes(state.storage);
+  const resolvedAgentQuotes = buildResolvedAgentQuoteMap(
+    effectiveShortlistTargets,
+    storedAgentQuotes,
+    allShortlistSourceTargets,
+  );
   const activeOffersLine = formatActiveTransferOffersSummary(
     decoded?.activeTransferOffers,
     currencySymbol,
@@ -1740,7 +1757,11 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   if (effectiveShortlistTargets.length > 0 || recruitmentCases.length > 0 || activeOffersLine) {
     const quotedShortlistTargets =
       effectiveShortlistTargets.length > 0
-        ? applyAgentQuotesToTargets(effectiveShortlistTargets, storedAgentQuotes)
+        ? applyAgentQuotesToTargets(
+            effectiveShortlistTargets,
+            storedAgentQuotes,
+            allShortlistSourceTargets,
+          )
         : effectiveShortlistTargets;
     const clubDnaWeights =
       effectiveShortlistTargets.length > 0 ? loadPersistedClubDnaWeights(state.storage) : undefined;
@@ -1763,7 +1784,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       userQuery: state.userQuery,
       recentHistory: state.recentHistory,
       currencySymbol,
-      agentQuotes: storedAgentQuotes,
+      agentQuotes: resolvedAgentQuotes,
       managedClubCountry,
       gameDateIso,
     });
@@ -2313,6 +2334,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     storedAgentQuotes,
     650,
     currencySymbol,
+    allShortlistSourceTargets,
   );
   if (agentQuotesBlock) {
     blocks.push({
@@ -2325,6 +2347,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
           storedAgentQuotes,
           260,
           currencySymbol,
+          allShortlistSourceTargets,
         ) || undefined,
     });
   }

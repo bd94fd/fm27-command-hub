@@ -27,6 +27,7 @@ import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { StorageLike } from '../utils/browserStorage';
 import { isDeveloperDiagnosticsEnabled } from '../utils/developerDiagnostics';
 import { mergeAnalystCitations } from '../utils/analystCitations';
+import { buildPreFlightFailureSignature } from '../utils/analystFeedHelpers';
 import type { PreFlightPayloadValidationResult } from '../utils/analystPayload';
 import type { AnalystChatResponse } from '../utils/analystResponse';
 import {
@@ -145,6 +146,7 @@ export interface AnalystDispatchOptions {
   >;
   staff?: StaffRecord[];
   trackedTargets?: RecruitmentTarget[];
+  importedScoutingTargets?: RecruitmentTarget[];
   turns: ChatTurnPayload[];
   updateTurnsForClub: (
     targetClubKey: string,
@@ -218,6 +220,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     setPreFlightDispatchValidation,
     staff,
     trackedTargets,
+    importedScoutingTargets,
     turns,
     updateTurnsForClub,
     wageSpend,
@@ -592,6 +595,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         staff,
         recruitmentCases,
         trackedTargets,
+        importedScoutingTargets,
         latestJourneyReport:
           journeyReportOverride !== undefined ? journeyReportOverride : latestJourneyReport,
         userQuery: finalPrompt,
@@ -677,7 +681,12 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       if (effectivePlayers.length > 0 || Boolean(latestHydratedSave)) {
         setPreFlightDispatchValidation(preFlightValidation);
         if (!preFlightValidation.valid) {
-          setDismissedPreFlightSignature(null);
+          const nextFailureSignature = buildPreFlightFailureSignature(
+            preFlightValidation.missingFields,
+            effectiveSaveDate,
+            effectivePlayers.length,
+          );
+          setDismissedPreFlightSignature((prev) => (prev === nextFailureSignature ? prev : null));
         }
       }
 

@@ -3363,3 +3363,119 @@ test('R693: useAnalystDispatch resolves live sessionStorageRef and isDemoModeRef
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R742: useAnalystDispatch preserves dismissedPreFlightSignature when failure signature is unchanged and resets when signature changes', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        screenDetected: 'Hub',
+        inGameDate: '15/09/2027',
+        analysisMarkdown: 'Hold shape.',
+        immediateClicks: [],
+        followUpQuestions: [],
+        isMatchResult: false,
+        chronicleTitle: '',
+        chronicleOutcomeMetric: '',
+        playerUpdates: [],
+        matchFields: null,
+        sourceCitations: [],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )) as typeof fetch;
+
+  try {
+    const captured: ChatTurnPayload[] = [];
+    const hydratedWithUnmappedFixture = makeHydratedSave({
+      saveDateLabel: '15/09/2027',
+      nextFixtureLabel: '--',
+      leagueStandingLabel: '#6 · 9 pts (5 GP)',
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Bobby Dean',
+          clubUid: 42,
+          gameDateIso: '2027-09-15',
+          gameDateDmy: '15/09/2027',
+        },
+        extractionWarnings: [],
+        leagueStanding: {
+          position: 6,
+          played: 5,
+          won: 3,
+          drawn: 0,
+          lost: 2,
+          goalsFor: 7,
+          goalsAgainst: 5,
+          goalDiff: 2,
+          points: 9,
+          teamCount: 16,
+        },
+        upcomingFixtures: [
+          {
+            dateIso: '2027-09-18',
+            dateDmy: '18/09/2027',
+            opponent: 'KAA Gent',
+            venue: 'A',
+            competition: 'League',
+          },
+        ],
+      } as never,
+    });
+
+    // Failure signature for missing nextOpponent + squadRoleFits (0 players) on 15/09/2027
+    let dismissedSignature: string | null = 'nextOpponent,squadRoleFits:15/09/2027:0';
+    const setDismissedPreFlightSignature: React.Dispatch<React.SetStateAction<string | null>> = (
+      action,
+    ) => {
+      dismissedSignature = typeof action === 'function' ? action(dismissedSignature) : action;
+    };
+
+    const dispatchSame = useAnalystDispatch(
+      makeOptions(captured, {
+        currentSaveDate: '15/09/2027',
+        nextFixture: '--',
+        leagueStandingSub: '#6 of 16 (9 Pts)',
+        hydratedFmSave: hydratedWithUnmappedFixture,
+        setDismissedPreFlightSignature,
+      }),
+    );
+
+    const out1 = await dispatchSame({
+      promptText: 'First follow-up after dismissing banner',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(out1.status, 'completed');
+    assert.equal(
+      dismissedSignature,
+      'nextOpponent,squadRoleFits:15/09/2027:0',
+      'Dismissed pre-flight signature must persist when failure signature is unchanged',
+    );
+
+    // When the save date changes, the failure signature changes so dismissal resets to null
+    const dispatchChangedDate = useAnalystDispatch(
+      makeOptions(captured, {
+        currentSaveDate: '22/09/2027',
+        nextFixture: '--',
+        leagueStandingSub: '#6 of 16 (9 Pts)',
+        hydratedFmSave: hydratedWithUnmappedFixture,
+        setDismissedPreFlightSignature,
+      }),
+    );
+
+    const out2 = await dispatchChangedDate({
+      promptText: 'Turn on new save date',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(out2.status, 'completed');
+    assert.equal(
+      dismissedSignature,
+      null,
+      'Dismissed pre-flight signature must reset when failure signature changes',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

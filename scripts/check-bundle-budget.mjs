@@ -888,7 +888,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: lazy-analyst-panels',
       prefix: 'lazy-analyst-panels-',
-      maxIncrementalGzipBytes: 277 * 1024,
+      // R742: +0.3 KiB from composable CA/PA privacy patterns, season-aware pre-flight checks, and cross-UID agent quote lookup.
+      maxIncrementalGzipBytes: 278 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,

@@ -1,4 +1,5 @@
 import type { PlayerRecord } from '../types/fm27';
+import { scrubRawCaPaTokens } from './caPaPrivacy';
 import {
   hasRetiredFm24Duty,
   isIpOnlyFm27Role,
@@ -103,7 +104,7 @@ export function sanitizeAnalystPlayerUpdate(
 
   const update: AnalystPlayerUpdate = {
     name,
-    notes: hasStringNotes ? (value.notes as string) : '',
+    notes: hasStringNotes ? scrubRawCaPaTokens(value.notes as string) : '',
   };
   let hasValidNonNoteField = false;
 
@@ -234,15 +235,18 @@ function parseMatchResult(value: unknown, issues: string[]): 'W' | 'D' | 'L' | n
 
 function parseMatchFields(value: unknown, issues: string[]): AnalystMatchFields | null {
   if (!isRecord(value)) return null;
-  const opponent = text(value.opponent);
-  const score = text(value.score);
+  const opponent = scrubRawCaPaTokens(text(value.opponent));
+  const score = scrubRawCaPaTokens(text(value.score));
   if (!opponent || !score) return null;
 
   const venue = parseMatchVenue(value.venue, issues);
   const result = parseMatchResult(value.result, issues);
   if (!venue || !result) return null;
 
-  const optionalText = (input: unknown): string | null => text(input) || null;
+  const optionalText = (input: unknown): string | null => {
+    const valueText = text(input);
+    return valueText ? scrubRawCaPaTokens(valueText) : null;
+  };
   const boundedNumber = (
     field: string,
     rawVal: unknown,
@@ -391,7 +395,8 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
     };
   }
 
-  const analysisMarkdown = typeof raw.analysisMarkdown === 'string' ? raw.analysisMarkdown : '';
+  const analysisMarkdown =
+    typeof raw.analysisMarkdown === 'string' ? scrubRawCaPaTokens(raw.analysisMarkdown) : '';
   if (typeof raw.analysisMarkdown !== 'string') issues.push('analysisMarkdown was not a string');
 
   const rawUpdates = Array.isArray(raw.playerUpdates) ? raw.playerUpdates : [];
@@ -430,11 +435,11 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
     screenDetected: text(raw.screenDetected),
     inGameDate: text(raw.inGameDate),
     analysisMarkdown,
-    immediateClicks: stringList(raw.immediateClicks),
-    followUpQuestions: stringList(raw.followUpQuestions),
+    immediateClicks: stringList(raw.immediateClicks).map(scrubRawCaPaTokens),
+    followUpQuestions: stringList(raw.followUpQuestions).map(scrubRawCaPaTokens),
     isMatchResult,
-    chronicleTitle: text(raw.chronicleTitle),
-    chronicleOutcomeMetric: text(raw.chronicleOutcomeMetric),
+    chronicleTitle: scrubRawCaPaTokens(text(raw.chronicleTitle)),
+    chronicleOutcomeMetric: scrubRawCaPaTokens(text(raw.chronicleOutcomeMetric)),
     playerUpdates,
     matchFields,
     sourceCitations: stringList(raw.sourceCitations),

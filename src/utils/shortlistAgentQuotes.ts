@@ -11,6 +11,7 @@
 
 import type { RecruitmentTarget } from '../types/fmSave';
 import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
+import { normalizeRecruitmentTargetName } from './recruitmentTargetMerge';
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
   formatAgentQuoteBadge,
@@ -197,17 +198,74 @@ export function isShortlistTargetUnavailableOrDismissed(
   return getShortlistUnavailableReason(target, quote) !== null;
 }
 
+function buildQuoteByNormalizedName(
+  quotes: ShortlistAgentQuoteMap,
+  targets: readonly RecruitmentTarget[],
+  aliasTargets?: readonly RecruitmentTarget[],
+): Map<string, ShortlistAgentQuote> {
+  const byName = new Map<string, ShortlistAgentQuote>();
+  const register = (list: readonly RecruitmentTarget[] | undefined) => {
+    if (!list || list.length === 0) return;
+    for (const target of list) {
+      if (!target) continue;
+      const quote = quotes[String(target.uid)];
+      if (!quote) continue;
+      const normalized = normalizeRecruitmentTargetName(target.name);
+      if (normalized && !byName.has(normalized)) {
+        byName.set(normalized, quote);
+      }
+    }
+  };
+  register(targets);
+  register(aliasTargets);
+  return byName;
+}
+
+/**
+ * Resolves a quote map keyed by each canonical target's UID, falling back to
+ * quotes logged under an alternate UID for the same normalized player name
+ * (e.g. a pinned target later matched to a fresh in-game save UID).
+ */
+export function buildResolvedAgentQuoteMap(
+  targets: readonly RecruitmentTarget[],
+  quotes: ShortlistAgentQuoteMap,
+  aliasTargets?: readonly RecruitmentTarget[],
+): ShortlistAgentQuoteMap {
+  if (Object.keys(quotes).length === 0 || targets.length === 0) return quotes;
+  const quoteByName = buildQuoteByNormalizedName(quotes, targets, aliasTargets);
+  if (quoteByName.size === 0) return quotes;
+
+  let resolved: ShortlistAgentQuoteMap | null = null;
+  for (const target of targets) {
+    const uidKey = String(target.uid);
+    if (quotes[uidKey]) continue;
+    const normalized = normalizeRecruitmentTargetName(target.name);
+    if (!normalized) continue;
+    const fallbackQuote = quoteByName.get(normalized);
+    if (!fallbackQuote) continue;
+    if (!resolved) {
+      resolved = { ...quotes };
+    }
+    resolved[uidKey] = fallbackQuote;
+  }
+  return resolved ?? quotes;
+}
+
 /**
  * Overlay user-logged FM27 Agent quotes onto a copy of shortlisted targets for
- * live budget evaluation without mutating decoded save state.
+ * live budget evaluation without mutating decoded save state. Resolves quotes
+ * by direct UID first, then falls back to matching normalized player names
+ * across `targets` and optional `aliasTargets`.
  */
 export function applyAgentQuotesToTargets(
   targets: readonly RecruitmentTarget[],
   quotes: ShortlistAgentQuoteMap,
+  aliasTargets?: readonly RecruitmentTarget[],
 ): RecruitmentTarget[] {
   if (Object.keys(quotes).length === 0) return [...targets];
+  const resolvedQuotes = buildResolvedAgentQuoteMap(targets, quotes, aliasTargets);
   return targets.map((target) => {
-    const quote = quotes[String(target.uid)];
+    const quote = resolvedQuotes[String(target.uid)];
     if (!quote) return target;
 
     const nextDemandedWageEur =
@@ -462,19 +520,29 @@ export function keepDismissedAgentQuoteHidden(
 /**
  * Shared formatter injecting user-verified FM27 Agent quotes into the live AI
  * Analyst prompt context. Returns null when no quotes are logged (0 chars cost).
+ * Resolves quotes by direct UID first, then falls back to normalized player
+ * name across `aliasTargets` so quotes logged under a different UID still surface.
  */
 export function formatAgentQuotesForAnalyst(
   targets: readonly RecruitmentTarget[],
   quotes: ShortlistAgentQuoteMap,
   maxChars = 650,
   currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+  aliasTargets?: readonly RecruitmentTarget[],
 ): string | null {
+  const resolvedQuotes = buildResolvedAgentQuoteMap(targets, quotes, aliasTargets);
   const entries: string[] = [];
-  const targetByUid = new Map(targets.map((t) => [String(t.uid), t]));
+  const seenUids = new Set<string>();
+  const seenNames = new Set<string>();
 
-  for (const [uidStr, quote] of Object.entries(quotes)) {
-    const target = targetByUid.get(uidStr);
-    if (!target) continue;
+  for (const target of targets) {
+    const uidKey = String(target.uid);
+    const quote = resolvedQuotes[uidKey];
+    if (!quote) continue;
+    const normalized = normalizeRecruitmentTargetName(target.name);
+    if (seenUids.has(uidKey) || (normalized && seenNames.has(normalized))) continue;
+    seenUids.add(uidKey);
+    if (normalized) seenNames.add(normalized);
     const badge = formatAgentQuoteBadge(quote, currencySymbol);
     const feeBit =
       quote.dealType === 'loan_1yr' && quote.quotedFee !== null && quote.quotedFee > 0

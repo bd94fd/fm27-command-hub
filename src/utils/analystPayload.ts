@@ -36,6 +36,7 @@ export interface AnalystRequiredFieldAudit {
     value: string | null;
     source: 'decoded_fm_save' | 'fallback_state' | 'missing';
     decodedExpected: string | null;
+    preSeason?: boolean;
   };
   nextOpponent: {
     ok: boolean;
@@ -43,6 +44,7 @@ export interface AnalystRequiredFieldAudit {
     competition: string | null;
     source: 'decoded_fm_save' | 'fallback_state' | 'missing';
     decodedExpected: string | null;
+    offSeasonEmpty?: boolean;
   };
   squadRoleFits: {
     ok: boolean;
@@ -251,11 +253,10 @@ export function diagnoseTacticalAnalystPayload(
     decodedStanding && typeof decodedStanding.position === 'number'
       ? `#${decodedStanding.position} (${decodedStanding.points} pts, ${decodedStanding.played} GP)`
       : state.hydratedFmSave?.leagueRecordLabel || null;
+  const standingNotBlank =
+    Boolean(standingValue) && standingValue !== '--' && standingValue !== '-- · --';
   const standingMeaningful =
-    Boolean(standingValue) &&
-    standingValue !== '--' &&
-    standingValue !== '-- · --' &&
-    !standingValue!.startsWith('0GP (0W-0D-0L, 0Pts) · --');
+    standingNotBlank && !standingValue!.startsWith('0GP (0W-0D-0L, 0Pts) · --');
   const posPattern =
     typeof decodedStanding?.position === 'number' && Number.isFinite(decodedStanding.position)
       ? new RegExp(`#${decodedStanding.position}(?!\\d)`)
@@ -264,13 +265,24 @@ export function diagnoseTacticalAnalystPayload(
     typeof decodedStanding?.points === 'number' && Number.isFinite(decodedStanding.points)
       ? new RegExp(`(?<!\\d)${decodedStanding.points}\\s*pts\\b`, 'i')
       : null;
+  const decodedIsPreSeason =
+    Boolean(decodedStanding) &&
+    typeof decodedStanding?.played === 'number' &&
+    decodedStanding.played === 0;
+  const standingHasZeroGpSignal = Boolean(
+    standingValue && /(?:\b0\s*GP\b|\b0\s*pts\b)/i.test(standingValue),
+  );
   const standingMatchesDecoded =
     !decodedStanding ||
     !standingValue ||
     Boolean(posPattern?.test(standingValue)) ||
-    Boolean(ptsPattern?.test(standingValue));
+    Boolean(ptsPattern?.test(standingValue)) ||
+    (decodedIsPreSeason && standingHasZeroGpSignal);
+  const standingPreSeasonMapped = decodedIsPreSeason && standingNotBlank && standingMatchesDecoded;
   const standingOk =
-    Boolean(standingValue) && (standingMeaningful || !hasDecodedFmSave) && standingMatchesDecoded;
+    Boolean(standingValue) &&
+    (standingMeaningful || standingPreSeasonMapped || !hasDecodedFmSave) &&
+    standingMatchesDecoded;
   if (hasDecodedFmSave && !standingOk) {
     warnings.push(
       `Club standing mapping issue: emitted "${standingValue ?? 'MISSING'}" (expected from decoded save: ${decodedStandingExpected ?? 'standing data'}).`,
@@ -280,7 +292,12 @@ export function diagnoseTacticalAnalystPayload(
   // 3. Next Opponent Audit
   const nextMatch = liveAppContext.match(/^Next:\s*(.+)$/m);
   const nextValue = nextMatch ? nextMatch[1].trim() : null;
-  const decodedNextFixture = decoded?.upcomingFixtures?.[0] ?? null;
+  const decodedUpcomingFixtures = decoded?.upcomingFixtures;
+  const decodedHasEmptyUpcomingFixtures =
+    hasDecodedFmSave &&
+    Array.isArray(decodedUpcomingFixtures) &&
+    decodedUpcomingFixtures.length === 0;
+  const decodedNextFixture = decodedUpcomingFixtures?.[0] ?? null;
   const decodedNextOpponent = decodedNextFixture?.opponent ?? null;
   const nextCompetition = decodedNextFixture?.competition ?? null;
   const nextHasOpponent =
@@ -291,9 +308,11 @@ export function diagnoseTacticalAnalystPayload(
   const nextMatchesDecoded =
     !decodedNextOpponent ||
     (Boolean(nextValue) && nextValue!.toLowerCase().includes(decodedNextOpponent.toLowerCase()));
+  const nextOffSeasonEmpty = decodedHasEmptyUpcomingFixtures && !nextHasOpponent;
   const nextOk =
     (!decodedNextOpponent && nextHasOpponent) ||
     (Boolean(decodedNextOpponent) && nextMatchesDecoded) ||
+    nextOffSeasonEmpty ||
     (!hasDecodedFmSave && state.players.length === 0);
   if (decodedNextOpponent && !nextMatchesDecoded) {
     warnings.push(
@@ -302,8 +321,8 @@ export function diagnoseTacticalAnalystPayload(
   } else if (
     hasDecodedFmSave &&
     !nextHasOpponent &&
-    decoded?.upcomingFixtures &&
-    decoded.upcomingFixtures.length > 0
+    decodedUpcomingFixtures &&
+    decodedUpcomingFixtures.length > 0
   ) {
     warnings.push(
       `Next fixture was present in decoded save but not mapped into LIVE CLUB SNAPSHOT.`,
@@ -512,6 +531,7 @@ export function diagnoseTacticalAnalystPayload(
             ? 'fallback_state'
             : 'missing',
         decodedExpected: decodedStandingExpected,
+        ...(standingPreSeasonMapped ? { preSeason: true } : {}),
       },
       nextOpponent: {
         ok: nextOk,
@@ -523,6 +543,7 @@ export function diagnoseTacticalAnalystPayload(
             ? 'fallback_state'
             : 'missing',
         decodedExpected: decodedNextOpponent,
+        ...(nextOffSeasonEmpty ? { offSeasonEmpty: true } : {}),
       },
       squadRoleFits: {
         ok: squadRoleFitsOk,
@@ -736,6 +757,26 @@ const PREFLIGHT_REQUIRED_KEYS: PreFlightRequiredFieldKey[] = [
 ];
 
 export const BOARD_PROMISES_NONE_LABEL = 'None active / not exposed in this FM27 build';
+export const PRE_SEASON_STANDING_LABEL = 'Pre-season (0 GP — no league matches played yet)';
+export const OFF_SEASON_NO_FIXTURES_LABEL =
+  'No upcoming fixtures scheduled (off-season / between competitions)';
+
+export interface PreFlightInformationalField {
+  informational: true;
+  present: false;
+  detail: string;
+  value?: string | null;
+}
+
+function isInformationalFieldValue(value: unknown): value is PreFlightInformationalField {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (value as Record<string, unknown>).informational === true &&
+    typeof (value as Record<string, unknown>).detail === 'string'
+  );
+}
 
 function isDiagnosticsReport(
   input: PreFlightAnalystPayload | AnalystPayloadDiagnosticsReport,
@@ -781,31 +822,45 @@ function isPresentPayloadValue(value: unknown): boolean {
  * `squadRoleFits`, `boardPromises`) from a diagnostics report, returning `null`
  * for any field that failed extraction or is missing from the decoded save payload.
  */
+const makeInformationalField = (
+  detail: string,
+  value: string | null,
+): PreFlightInformationalField => ({
+  informational: true,
+  present: false,
+  detail,
+  value,
+});
+
 export function extractPreFlightPayloadFields(
   report: AnalystPayloadDiagnosticsReport,
 ): Record<PreFlightRequiredFieldKey, unknown> {
   const { clubStanding, nextOpponent, squadRoleFits, boardPromises } = report.requiredData;
 
-  const standingPayload =
-    clubStanding.ok &&
-    clubStanding.value &&
-    clubStanding.source !== 'missing' &&
-    !isPlaceholderString(clubStanding.value)
-      ? clubStanding.value
-      : null;
+  const standingPayload: unknown =
+    clubStanding.ok && clubStanding.preSeason
+      ? makeInformationalField(PRE_SEASON_STANDING_LABEL, clubStanding.value)
+      : clubStanding.ok &&
+          clubStanding.value &&
+          clubStanding.source !== 'missing' &&
+          !isPlaceholderString(clubStanding.value)
+        ? clubStanding.value
+        : null;
 
-  const nextOpponentPayload =
-    nextOpponent.ok &&
-    nextOpponent.value &&
-    nextOpponent.source !== 'missing' &&
-    !isPlaceholderString(nextOpponent.value)
-      ? {
-          opponent: nextOpponent.decodedExpected ?? nextOpponent.value,
-          label: nextOpponent.value,
-          competition: nextOpponent.competition,
-          source: nextOpponent.source,
-        }
-      : null;
+  const nextOpponentPayload: unknown =
+    nextOpponent.ok && nextOpponent.offSeasonEmpty
+      ? makeInformationalField(OFF_SEASON_NO_FIXTURES_LABEL, nextOpponent.value)
+      : nextOpponent.ok &&
+          nextOpponent.value &&
+          nextOpponent.source !== 'missing' &&
+          !isPlaceholderString(nextOpponent.value)
+        ? {
+            opponent: nextOpponent.decodedExpected ?? nextOpponent.value,
+            label: nextOpponent.value,
+            competition: nextOpponent.competition,
+            source: nextOpponent.source,
+          }
+        : null;
 
   const squadRoleFitsPayload =
     squadRoleFits.ok && squadRoleFits.warRoomSectionPresent && squadRoleFits.warRoomFilledSlots > 0
@@ -901,9 +956,10 @@ export function validatePreFlightAnalystPayload(
 
   for (const key of PREFLIGHT_REQUIRED_KEYS) {
     const value = normalized[key];
-    const present = isPresentPayloadValue(value);
+    const informationalValue = isInformationalFieldValue(value) ? value : null;
+    const present = informationalValue ? false : isPresentPayloadValue(value);
     const label = PREFLIGHT_FIELD_LABELS[key];
-    const informational = INFORMATIONAL_PREFLIGHT_KEYS.includes(key);
+    const informational = INFORMATIONAL_PREFLIGHT_KEYS.includes(key) || Boolean(informationalValue);
     fields[key] = {
       key,
       label,
@@ -911,9 +967,11 @@ export function validatePreFlightAnalystPayload(
       informational,
       detail: present
         ? summarizePresentField(key, value)
-        : informational
-          ? BOARD_PROMISES_NONE_LABEL
-          : 'Missing or failed extraction',
+        : informationalValue
+          ? informationalValue.detail
+          : informational
+            ? BOARD_PROMISES_NONE_LABEL
+            : 'Missing or failed extraction',
     };
     if (!present && !informational) {
       missingFields.push(key);
