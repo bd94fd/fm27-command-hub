@@ -279,6 +279,93 @@ function parseMatchFields(value: unknown, issues: string[]): AnalystMatchFields 
   };
 }
 
+export interface ParsedMatchDebriefResponse {
+  headlineVerdict: string;
+  xgAndExecutionAudit: string;
+  primaryTacticalFlaws: string[];
+  subOptimalRoleCombinations: string[];
+  inGameAdjustmentRecommendations: string[];
+  sourceCitations?: string[];
+  accuracyWarnings?: string[];
+}
+
+export interface ParsedJourneyBriefingResponse {
+  headline: string;
+  journeyArc: string;
+  whatImproved: string[];
+  whatWorsened: string[];
+  thingsToNote: string[];
+  tacticalEvolution: string;
+  governanceAndPromisesAudit: string;
+  priorityNextActions: string[];
+  sourceCitations?: string[];
+  accuracyWarnings?: string[];
+  generatedAtIso?: string;
+}
+
+/**
+ * Pure validator/normalizer for `/api/fm27/match-debrief` responses.
+ * Requires a plain object with a non-empty `headlineVerdict` string and a valid
+ * `primaryTacticalFlaws` array, and safely narrows all text and list fields.
+ */
+export function parseMatchDebriefResponse(raw: unknown): ParsedMatchDebriefResponse | null {
+  if (!isRecord(raw)) return null;
+  const headlineVerdict = text(raw.headlineVerdict);
+  if (!headlineVerdict || !Array.isArray(raw.primaryTacticalFlaws)) {
+    return null;
+  }
+
+  const sourceCitations = stringList(raw.sourceCitations);
+  const accuracyWarnings = stringList(raw.accuracyWarnings).map((item) => item.trim());
+
+  return {
+    headlineVerdict,
+    xgAndExecutionAudit: text(raw.xgAndExecutionAudit),
+    primaryTacticalFlaws: stringList(raw.primaryTacticalFlaws),
+    subOptimalRoleCombinations: stringList(raw.subOptimalRoleCombinations),
+    inGameAdjustmentRecommendations: stringList(raw.inGameAdjustmentRecommendations),
+    ...(sourceCitations.length > 0 ? { sourceCitations } : {}),
+    ...(accuracyWarnings.length > 0 ? { accuracyWarnings } : {}),
+  };
+}
+
+/**
+ * Pure validator/normalizer for `/api/fm27/journey-report` responses and cached
+ * IndexedDB briefing payloads. Accepts either a nested `{ briefing }` envelope
+ * or a top-level briefing object, returning `null` unless the resolved record
+ * has a non-empty trimmed `headline`.
+ */
+export function parseJourneyBriefingResponse(raw: unknown): ParsedJourneyBriefingResponse | null {
+  if (!isRecord(raw)) return null;
+  const target = raw.briefing !== undefined ? raw.briefing : raw;
+  if (!isRecord(target)) return null;
+
+  const headline = text(target.headline);
+  if (!headline) return null;
+
+  const rawCitations =
+    target !== raw ? (target.sourceCitations ?? raw.sourceCitations) : target.sourceCitations;
+  const sourceCitations = stringList(rawCitations);
+  const rawWarnings =
+    target !== raw ? (target.accuracyWarnings ?? raw.accuracyWarnings) : target.accuracyWarnings;
+  const accuracyWarnings = stringList(rawWarnings).map((item) => item.trim());
+  const generatedAtIso = text(target.generatedAtIso);
+
+  return {
+    headline,
+    journeyArc: text(target.journeyArc),
+    whatImproved: stringList(target.whatImproved),
+    whatWorsened: stringList(target.whatWorsened),
+    thingsToNote: stringList(target.thingsToNote),
+    tacticalEvolution: text(target.tacticalEvolution),
+    governanceAndPromisesAudit: text(target.governanceAndPromisesAudit),
+    priorityNextActions: stringList(target.priorityNextActions),
+    ...(sourceCitations.length > 0 ? { sourceCitations } : {}),
+    ...(accuracyWarnings.length > 0 ? { accuracyWarnings } : {}),
+    ...(generatedAtIso ? { generatedAtIso } : {}),
+  };
+}
+
 /**
  * The Analyst answer is model output over the network, so nothing in it is trusted.
  * Every field is narrowed here and anything that does not match the documented

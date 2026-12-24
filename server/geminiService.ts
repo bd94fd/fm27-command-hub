@@ -137,9 +137,25 @@ export function isHardDailyQuotaError(err: unknown): boolean {
   return /PerDay|daily|limit:\s*0|exceeded your current quota/i.test(msg);
 }
 
+export function isTransientUpstreamTimeoutError(err: unknown): boolean {
+  if (!err || err instanceof AnalystTimeoutError || err instanceof AnalystAbortedError) {
+    return false;
+  }
+  if (typeof err === 'object') {
+    const status = (err as { status?: unknown }).status;
+    const code = (err as { code?: unknown }).code;
+    if (status === 504 || code === 504 || code === 'DEADLINE_EXCEEDED') {
+      return true;
+    }
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return /\b504\b|DEADLINE_EXCEEDED|gateway\s+timeout|upstream\s+(?:request\s+)?timeout/i.test(msg);
+}
+
 export function isTransientOverloadError(err: unknown): boolean {
   if (!err) return false;
   if (err instanceof AnalystOverloadError) return true;
+  if (isTransientUpstreamTimeoutError(err)) return true;
   if (typeof err === 'object') {
     const status = (err as { status?: unknown }).status;
     const code = (err as { code?: unknown }).code;
@@ -583,9 +599,11 @@ export class GeminiService {
         : timeoutSignal;
       let timerHandle: ReturnType<typeof setTimeout> | undefined;
       let onCallerAbort: (() => void) | undefined;
+      let localDeadlineExpired = false;
       try {
         const timeoutPromise = new Promise<never>((_resolve, reject) => {
           timerHandle = setTimeout(() => {
+            localDeadlineExpired = true;
             reject(new AnalystTimeoutError(timeoutMs));
           }, remainingMs);
         });
@@ -653,8 +671,14 @@ export class GeminiService {
           code: safe.code,
           reason: safe.reason,
         };
-        if (isTimeoutLike(err)) {
-          throw new AnalystTimeoutError(timeoutMs);
+        const remainingAfterErrorMs = Math.min(deadline, capDeadline) - this.now();
+        const isLocalTimeout =
+          err instanceof AnalystTimeoutError ||
+          localDeadlineExpired ||
+          timeoutSignal.aborted ||
+          (!isTransientOverloadError(err) && isTimeoutLike(err) && remainingAfterErrorMs <= 500);
+        if (isLocalTimeout) {
+          throw err instanceof AnalystTimeoutError ? err : new AnalystTimeoutError(timeoutMs);
         }
         throw err;
       } finally {

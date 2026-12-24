@@ -26,6 +26,7 @@ import {
   isQuotaRateLimitError,
   isRetiredGeminiModel,
   isTransientOverloadError,
+  isTransientUpstreamTimeoutError,
   resolveThinkingConfig,
 } from './geminiService.ts';
 
@@ -1657,5 +1658,239 @@ describe('server/geminiService', () => {
       AnalystAbortedError,
     );
     assert.deepEqual(customCalledModels, [DEEP_MODEL_ID]);
+  });
+
+  it('R741: retries and fails over fast_lite on transient upstream 503/504/DEADLINE_EXCEEDED timeouts and returns accurate overload message on exhaustion', async () => {
+    assert.equal(isTransientUpstreamTimeoutError(null), false);
+    assert.equal(isTransientUpstreamTimeoutError(new AnalystTimeoutError(45_000)), false);
+    assert.equal(isTransientUpstreamTimeoutError(new AnalystAbortedError()), false);
+    assert.equal(isTransientUpstreamTimeoutError({ status: 504 }), true);
+    assert.equal(isTransientUpstreamTimeoutError({ code: 'DEADLINE_EXCEEDED' }), true);
+    assert.equal(isTransientUpstreamTimeoutError(new Error('504 Gateway Timeout')), true);
+    assert.equal(isTransientOverloadError({ status: 504 }), true);
+    assert.equal(isTransientOverloadError(new Error('DEADLINE_EXCEEDED')), true);
+    assert.match(
+      formatFriendlyGeminiError({ status: 504, message: '504 Gateway Timeout' }),
+      /temporarily busy due to high demand/i,
+    );
+
+    // 1. fast_lite receives upstream 503 with "timeout" wording -> retries primary twice -> fails over to DEEP_MODEL_ID and succeeds
+    const calledModels: string[] = [];
+    const sleepDelays: number[] = [];
+    let fakeNow = 10_000;
+    const fastFailoverService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async (ms: number) => {
+        sleepDelays.push(ms);
+        fakeNow += ms;
+      },
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            calledModels.push(params.model);
+            fakeNow += 1_000;
+            if (params.model === FAST_MODEL_ID) {
+              const err = new Error(
+                '{"error":{"code":503,"status":"UNAVAILABLE","message":"Upstream request timeout while overloaded"}}',
+              ) as Error & { status?: number };
+              err.status = 503;
+              throw err;
+            }
+            return { text: '{"headlineVerdict":"Recovered via failover"}' };
+          }) as never,
+        },
+      }),
+    });
+
+    const recovered = await fastFailoverService.generateContent(
+      { contents: 'Match debrief' },
+      { reasoningMode: 'fast_lite', timeoutMs: 45_000 },
+    );
+    assert.equal(recovered.text, '{"headlineVerdict":"Recovered via failover"}');
+    assert.equal(recovered.failoverUsed, true);
+    assert.deepEqual(calledModels, [FAST_MODEL_ID, FAST_MODEL_ID, FAST_MODEL_ID, DEEP_MODEL_ID]);
+    assert.deepEqual(sleepDelays, [1500, 3000]);
+
+    // 2. fast_lite receives 504/DEADLINE_EXCEEDED across all models -> throws AnalystOverloadError(503), NOT false 45s AnalystTimeoutError
+    const exhaustedModels: string[] = [];
+    fakeNow = 10_000;
+    const fastExhaustedService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async (ms: number) => {
+        fakeNow += ms;
+      },
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            exhaustedModels.push(params.model);
+            fakeNow += 500;
+            const err = new Error('504 DEADLINE_EXCEEDED: gateway timeout') as Error & {
+              status?: number;
+            };
+            err.status = 504;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () =>
+        fastExhaustedService.generateContent(
+          { contents: 'Match debrief' },
+          { reasoningMode: 'fast_lite', timeoutMs: 45_000 },
+        ),
+      (err: unknown) => {
+        assert.ok(err instanceof AnalystOverloadError, `Expected AnalystOverloadError, got ${err}`);
+        assert.equal(err.status, 503);
+        assert.doesNotMatch(err.message, /timed out after 45s/i);
+        assert.match(err.message, /temporarily busy|high demand/i);
+        return true;
+      },
+    );
+    assert.deepEqual(exhaustedModels, [
+      FAST_MODEL_ID,
+      FAST_MODEL_ID,
+      FAST_MODEL_ID,
+      DEEP_MODEL_ID,
+      DEEP_MODEL_ID,
+      EMERGENCY_OVERLOAD_MODEL_ID,
+      EMERGENCY_OVERLOAD_MODEL_ID,
+      EMERGENCY_LITE_MODEL_ID,
+      EMERGENCY_LITE_MODEL_ID,
+    ]);
+
+    // 3. Remaining budget <= 500ms after upstream 504 skips both retry sleep and failover
+    const budgetModels: string[] = [];
+    const budgetSleeps: number[] = [];
+    fakeNow = 10_000;
+    const tightBudgetService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async (ms: number) => {
+        budgetSleeps.push(ms);
+        fakeNow += ms;
+      },
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            budgetModels.push(params.model);
+            fakeNow += 44_600;
+            const err = new Error('504 Gateway Timeout') as Error & { status?: number };
+            err.status = 504;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () =>
+        tightBudgetService.generateContent(
+          { contents: 'Tight budget debrief' },
+          { reasoningMode: 'fast_lite', timeoutMs: 45_000 },
+        ),
+      (err: unknown) => err instanceof AnalystOverloadError && err.status === 503,
+    );
+    assert.deepEqual(budgetModels, [FAST_MODEL_ID]);
+    assert.deepEqual(budgetSleeps, []);
+  });
+
+  it('R741: retries deep_high primary on upstream 504 before downgrading, preserves local deadline timeout and caller abort', async () => {
+    // 1. deep_high primary gets 504 DEADLINE_EXCEEDED -> retries primary twice before downgrading to FAST_MODEL_ID
+    const deepCalls: string[] = [];
+    const deepSleeps: number[] = [];
+    let fakeNow = 10_000;
+    const deepService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async (ms: number) => {
+        deepSleeps.push(ms);
+        fakeNow += ms;
+      },
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            deepCalls.push(params.model);
+            fakeNow += 1_000;
+            if (params.model === DEEP_MODEL_ID) {
+              const err = new Error('DEADLINE_EXCEEDED: upstream gateway timeout') as Error & {
+                status?: number;
+              };
+              err.status = 504;
+              throw err;
+            }
+            return { text: '{"ok":true,"downgraded":true}' };
+          }) as never,
+        },
+      }),
+    });
+
+    const deepRes = await deepService.generateContent(
+      { contents: 'Deep tactical audit' },
+      { reasoningMode: 'deep_high', timeoutMs: 60_000 },
+    );
+    assert.equal(deepRes.text, '{"ok":true,"downgraded":true}');
+    assert.equal(deepRes.failoverUsed, true);
+    assert.deepEqual(deepCalls, [DEEP_MODEL_ID, DEEP_MODEL_ID, DEEP_MODEL_ID, FAST_MODEL_ID]);
+    assert.deepEqual(deepSleeps, [1500, 3000]);
+
+    // 2. Genuine local deadline timeout on fast_lite still throws AnalystTimeoutError with 0 failover calls
+    const localTimeoutCalls: string[] = [];
+    const localTimeoutService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            localTimeoutCalls.push(params.model);
+            await new Promise((resolve) => setTimeout(resolve, 1_500));
+            return { text: '{}' };
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () =>
+        localTimeoutService.generateContent(
+          { contents: 'Local timeout test' },
+          { reasoningMode: 'fast_lite', timeoutMs: 600 },
+        ),
+      AnalystTimeoutError,
+    );
+    assert.deepEqual(localTimeoutCalls, [FAST_MODEL_ID]);
+
+    // 3. Caller abort during upstream 504 rejects immediately with AnalystAbortedError (0 retries, 0 failovers)
+    const abortCalls: string[] = [];
+    const abortController = new AbortController();
+    const abortService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      sleep: async () => {
+        throw new Error('sleep should not run after caller abort');
+      },
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            abortCalls.push(params.model);
+            abortController.abort();
+            const err = new Error('504 Gateway Timeout') as Error & { status?: number };
+            err.status = 504;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () =>
+        abortService.generateContent(
+          { contents: 'Aborted 504 test' },
+          { reasoningMode: 'fast_lite', abortSignal: abortController.signal },
+        ),
+      AnalystAbortedError,
+    );
+    assert.deepEqual(abortCalls, [FAST_MODEL_ID]);
   });
 });

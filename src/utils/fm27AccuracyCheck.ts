@@ -36,25 +36,7 @@ export const RETIRED_FM24_ROLES = [
   'Attacking Wing-Back',
 ] as const;
 
-export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
-  /\b(Defend|Support|Attack)\s+duty\b/i,
-  /\bDefend\/Support\/Attack\s+dut(?:y|ies)\b/i,
-  /(?<!\b(?:[Ff]ocus(?:ed|ing)?|[Rr]el(?:y|ies|ying|ied)|[Dd]epend(?:s|ing)?|[Cc]oncentrat(?:e|es|ing)|[Cc]ount(?:s|ing)?|[Ee]mphasis(?:e|ze)?|[Ww]ork(?:s|ing)?|[Bb]uild(?:s|ing)?)\s)\b[Oo]n\s+(Defend|Support|Attack)\b(?!\s+(?:and\s+[Dd]efen[cs]e|transitions?|from\s+the)\b)/,
-  /(?<!\b(?:Set\s+Pieces?|Corners?|Free\s+Kicks?|Throw[- ]Ins?|Transitions?|Penalties)\s)\((Defend|Support|Attack)\)/,
-  /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|SK|WCB|BPD|IWB|CWB|SV|MEZ|RPM|REG|CAR|SS|DLF|F9|HB|NCB|IFB|CD|TF|TM|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL)\s*[-–—]\s*(De|Su|At|Defend|Support|Attack)\b/,
-  /(?<!-)\b(?!(?:Corners?|Set\s+Pieces?|Pieces?|Free\s+Kicks?|Kicks?|Throw[- ]Ins?|Transitions?|Penalties|In\s+Possession|Out\s+of\s+Possession|Possession)(?:\s+-\s+|\s*[–—]\s*))[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}(?:(?:\s+-\s+|\s*[–—]\s*)(?:Defend|Support)|(?<!\b[Cc]ounter)(?:\s+-\s+|\s*[–—]\s*)Attack)\b/,
-];
-
-export const RAW_CA_PA_LEAK_PATTERNS: readonly RegExp[] = RAW_CA_PA_PATTERNS;
-
-export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [
-  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|:\d{2}\b|\s*\/\s*(?!20\b)\d+|\s*(?:★|⭐|stars?\b)|\s*[-–]\s*\d|\s+on\s+\d|\s*[-–]\s*(?:year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\b|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|wins?|draws?|loss(?:es)?|defeats?|tackles?|interceptions?|clearances?|blocks?|duels?|fouls?|cards?|saves?|assists?|cross(?:es)?|dribbles?|chances?|corners?|recover(?:y|ies)|clean\s+sheets?|st|nd|rd|th)\b)/i,
-  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\(\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\)/i,
-  /\|\s*(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\|\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\|/i,
-  /(?<!\d[.,-])\b(?:(?:20|1\d|[1-9])\s*\/\s*20\s+(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)|(?:20|1\d|[1-9])\s+(?:consistency|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|sportsmanship|temperament|versatility)|(?:20|1\d)\s+(?:important matches|big matches|pressure))\b/i,
-];
-
-const OOP_ONLY_FM27_ROLES = [
+export const OOP_ONLY_FM27_ROLES = [
   'Line-Holding Keeper',
   'Sweeper Keeper',
   'Covering Centre-Back',
@@ -85,7 +67,7 @@ const OOP_ONLY_FM27_ROLES = [
   'Tracking Centre Forward',
 ] as const;
 
-const IP_ONLY_FM27_ROLES = [
+export const IP_ONLY_FM27_ROLES = [
   'Ball-Playing Goalkeeper',
   'No-Nonsense Goalkeeper',
   'Ball-Playing Centre-Back',
@@ -117,6 +99,62 @@ const IP_ONLY_FM27_ROLES = [
   'Target Forward',
 ] as const;
 
+export const SHARED_FM27_ROLES = [
+  'Goalkeeper',
+  'Centre-Back',
+  'Wide Centre-Back',
+  'Full-Back',
+  'Wing-Back',
+  'Defensive Midfielder',
+  'Central Midfielder',
+  'Wide Midfielder',
+  'Attacking Midfielder',
+  'Winger',
+  'Centre Forward',
+] as const;
+
+function escapeRegexLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildFlexibleRolePattern(role: string): string {
+  return escapeRegexLiteral(role).replace(/-/g, '[-\\s]+');
+}
+
+const KNOWN_ROLE_DUTY_ANCHOR_PATTERN = Array.from(
+  new Set<string>([
+    ...IP_ONLY_FM27_ROLES,
+    ...OOP_ONLY_FM27_ROLES,
+    ...SHARED_FM27_ROLES,
+    ...RETIRED_FM24_ROLES,
+  ]),
+)
+  .sort((a, b) => b.length - a.length)
+  .map((role) => buildFlexibleRolePattern(role))
+  .join('|');
+
+export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
+  /\b(Defend|Support|Attack)\s+duty\b/i,
+  /\bDefend\/Support\/Attack\s+dut(?:y|ies)\b/i,
+  /(?<!\b(?:[Ff]ocus(?:ed|ing)?|[Rr]el(?:y|ies|ying|ied)|[Dd]epend(?:s|ing)?|[Cc]oncentrat(?:e|es|ing)|[Cc]ount(?:s|ing)?|[Ee]mphasis(?:e|ze)?|[Ww]ork(?:s|ing)?|[Bb]uild(?:s|ing)?)\s)\b[Oo]n\s+(Defend|Support|Attack)\b(?!\s+(?:and\s+[Dd]efen[cs]e|transitions?|from\s+the)\b)/,
+  /(?<!\b(?:Set\s+Pieces?|Corners?|Free\s+Kicks?|Throw[- ]Ins?|Transitions?|Penalties)\s)\((Defend|Support|Attack)\)/,
+  /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|SK|WCB|BPD|IWB|CWB|SV|MEZ|RPM|REG|CAR|SS|DLF|F9|HB|NCB|IFB|CD|TF|TM|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL)\s*[-–—]\s*(De|Su|At|Defend|Support|Attack)\b/,
+  new RegExp(
+    `\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s*[-–—]\\s*(?:Defend|Support|Attack)\\b`,
+    'i',
+  ),
+  new RegExp(`\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s*[-–—]\\s*(?:De|Su|At)\\b`),
+];
+
+export const RAW_CA_PA_LEAK_PATTERNS: readonly RegExp[] = RAW_CA_PA_PATTERNS;
+
+export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [
+  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|:\d{2}\b|\s*\/\s*(?!20\b)\d+|\s*(?:★|⭐|stars?\b)|\s*[-–]\s*\d|\s+on\s+\d|\s*[-–]\s*(?:year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\b|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|wins?|draws?|loss(?:es)?|defeats?|tackles?|interceptions?|clearances?|blocks?|duels?|fouls?|cards?|saves?|assists?|cross(?:es)?|dribbles?|chances?|corners?|recover(?:y|ies)|clean\s+sheets?|st|nd|rd|th)\b)/i,
+  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\(\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\)/i,
+  /\|\s*(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)\s*\|\s*(?:20|1\d|[1-9])(?:\s*\/\s*20)?\s*\|/i,
+  /(?<!\d[.,-])\b(?:(?:20|1\d|[1-9])\s*\/\s*20\s+(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)|(?:20|1\d|[1-9])\s+(?:consistency|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|sportsmanship|temperament|versatility)|(?:20|1\d)\s+(?:important matches|big matches|pressure))\b/i,
+];
+
 export function normalizeInlineMarkdown(text: string): string {
   return text.replace(/\*\*|__|`/g, '').replace(/\*/g, '');
 }
@@ -143,14 +181,6 @@ const OOP_ONLY_FM27_ROLE_SET = new Set<string>(
 const IP_ONLY_FM27_ROLE_SET = new Set<string>(
   IP_ONLY_FM27_ROLES.map((role) => normalizeRoleForPhaseLookup(role)),
 );
-
-function escapeRegexLiteral(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function buildFlexibleRolePattern(role: string): string {
-  return escapeRegexLiteral(role).replace(/-/g, '[-\\s]+');
-}
 
 const RETIRED_FM24_ROLE_MATCHERS: ReadonlyArray<{
   role: (typeof RETIRED_FM24_ROLES)[number];
@@ -194,7 +224,7 @@ const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{ role: string; patterns: [RegExp, 
       role,
       patterns: [
         new RegExp(
-          `\\b${flexible}\\b\\s*(?:(?:role\\s*)?(?:\\(\\s*|[:=\\-–—]\\s*)?OOP|(?:role\\s+|\\(\\s*|[:=\\-–—]\\s*)out[- ]of[- ]possession)\\b`,
+          `\\b${flexible}\\b\\s*(?:(?:role\\s*)?(?:\\(\\s*)?OOP\\b|(?:role\\s+|\\(\\s*)out[- ]of[- ]possession\\b|(?:role\\s*)?[:=\\-–—]\\s*(?:OOP|out[- ]of[- ]possession)\\b(?!\\s*[:=]))`,
           'i',
         ),
         new RegExp(
