@@ -391,3 +391,51 @@ test('R567: auto-merge dispatches main CI on immediate merge and cache-cleanup s
   assert.match(cacheCleanupWorkflow, /GITHUB_STEP_SUMMARY/);
   assert.doesNotMatch(cacheCleanupWorkflow, /actions\/checkout/);
 });
+
+test('R776: buildBuiltinCampaignSeed() populates all eight R715/R716 fields with strictly visible FM27 data', () => {
+  const raw = buildBuiltinCampaignSeed();
+  // Visible-only guardrail: zero raw CA/PA or hidden attribute keys anywhere in the built-in seed
+  assert.doesNotMatch(
+    raw,
+    /"(?:currentAbility|potentialAbility|rawCa|rawPa|hiddenAttributes|ambition|professionalism|controversy|injuryProneness)"\s*:/i,
+  );
+
+  const parsed = JSON.parse(raw) as Record<string, unknown>;
+  const players = parsed.players as Array<Record<string, unknown>>;
+  assert.equal(players.length, 14);
+  for (const p of players) {
+    assert.equal(typeof p.teamType, 'number', `${String(p.name)} missing teamType`);
+    assert.equal(typeof p.ownerTeamType, 'number', `${String(p.name)} missing ownerTeamType`);
+  }
+  const unitSet = new Set(players.map((p) => p.teamType));
+  assert.ok(unitSet.has(0), 'seed must include First Team (teamType=0)');
+  assert.ok(unitSet.has(1), 'seed must include Reserves (teamType=1)');
+  assert.ok(unitSet.has(10), 'seed must include U21 (teamType=10)');
+
+  const hydrated = parsed.hydratedFmSave as Record<string, unknown>;
+  const targets = hydrated.shortlistTargets as Array<Record<string, unknown>>;
+  const agreed = targets.filter((t) => t.hasAgreedFutureTransfer === true);
+  assert.ok(agreed.length >= 1, 'seed must include at least one agreed-future-transfer target');
+  assert.equal(typeof agreed[0].agreedTransferClub, 'string');
+  assert.ok(String(agreed[0].agreedTransferClub).length > 0);
+
+  const clvi = hydrated.crossLeagueValueIndex as Record<string, unknown>;
+  assert.ok(clvi && Array.isArray(clvi.leagues) && clvi.leagues.length >= 4);
+  assert.ok(
+    (clvi.leagues as Array<Record<string, unknown>>).some((l) => l.isManagedLeague === true),
+  );
+
+  const former = hydrated.formerPlayers as Array<Record<string, unknown>>;
+  assert.ok(Array.isArray(former) && former.length >= 3);
+  const statuses = new Set(former.map((f) => f.status));
+  assert.ok(statuses.has('at_new_club'));
+  assert.ok(statuses.has('on_loan'));
+  assert.ok(statuses.has('free_agent'));
+
+  const gov = hydrated.governance as Record<string, unknown>;
+  const cap = gov?.captaincy as Record<string, unknown>;
+  assert.equal(typeof cap?.captainUid, 'number');
+  assert.equal(typeof cap?.viceCaptainUid, 'number');
+  assert.ok(players.some((p) => p.uid === cap.captainUid));
+  assert.ok(players.some((p) => p.uid === cap.viceCaptainUid));
+});

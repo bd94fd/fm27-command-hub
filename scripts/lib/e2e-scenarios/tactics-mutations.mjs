@@ -445,7 +445,258 @@ export async function runTacticsMutationsScenario({ client, profile, args, seedJ
       ),
       `swap=${swapBannerShown}, swapSaved=${swapPersistedAfterReload}, blueprint=${blueprintVisible}, roleConfirm=${roleConfirmedOk}, undoRecover=${resetUndoRecoveredOk}, reloadPersist=${roleOverridePersistedAfterReload}`,
     );
+
+    // R717: Ball-Zone Phase Simulator (ball-sim-toggle, zone-overload-grid-toggle, pitch-ball-token nudge) + RoleWeightEditorDrawer save & reload persistence
+    const r717OnTactics = await selectTabDeterministic(client, 'Tactics');
+    let ballSimEnabled = false;
+    let zoneGridEnabled = false;
+    let ballTokenNudged = false;
+    let roleWeightsSaved = false;
+    let roleWeightsPersisted = false;
+
+    if (r717OnTactics) {
+      // 1. Toggle Ball Sim on, toggle 15-Zone Grid on, and nudge pitch-ball-token via ArrowRight/ArrowUp
+      const toggledBallSim = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const btn = document.querySelector('[data-testid="ball-sim-toggle"]');
+              if (!btn || btn.getClientRects().length === 0) return false;
+              if (btn.getAttribute('aria-pressed') !== 'true') btn.click();
+              return true;
+            })()`,
+            { timeout: 10000, interval: 150, label: 'R717 ball-sim-toggle button' },
+          )
+          .catch(() => false),
+      );
+
+      if (toggledBallSim) {
+        ballSimEnabled = Boolean(
+          await client
+            .waitFor(
+              `Boolean(document.querySelector('[data-testid="pitch-ball-token"]') && document.querySelector('[data-testid="zone-overload-grid-toggle"]'))`,
+              {
+                timeout: 8000,
+                interval: 150,
+                label: 'R717 pitch-ball-token and zone-overload-grid-toggle mounted',
+              },
+            )
+            .catch(() => false),
+        );
+      }
+
+      if (ballSimEnabled) {
+        await client.evaluate(`(() => {
+          const gridBtn = document.querySelector('[data-testid="zone-overload-grid-toggle"]');
+          if (gridBtn && gridBtn.getAttribute('aria-pressed') !== 'true') gridBtn.click();
+        })()`);
+        zoneGridEnabled = Boolean(
+          await client
+            .waitFor(
+              `document.querySelector('[data-testid="zone-overload-grid-toggle"]')?.getAttribute('aria-pressed') === 'true'`,
+              { timeout: 6000, interval: 100, label: 'R717 zone-overload-grid-toggle active' },
+            )
+            .catch(() => false),
+        );
+
+        const beforePos = await client.evaluate(`(() => {
+          const token = document.querySelector('[data-testid="pitch-ball-token"]');
+          if (!token) return null;
+          token.focus();
+          return {
+            left: token.style.left || token.getAttribute('aria-label') || '',
+            top: token.style.top || '',
+          };
+        })()`);
+
+        if (beforePos) {
+          await client.send('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: 'ArrowRight',
+            code: 'ArrowRight',
+            windowsVirtualKeyCode: 39,
+          });
+          await client.send('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: 'ArrowRight',
+            code: 'ArrowRight',
+            windowsVirtualKeyCode: 39,
+          });
+          await client.send('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: 'ArrowUp',
+            code: 'ArrowUp',
+            windowsVirtualKeyCode: 38,
+          });
+          await client.send('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: 'ArrowUp',
+            code: 'ArrowUp',
+            windowsVirtualKeyCode: 38,
+          });
+
+          ballTokenNudged = Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const token = document.querySelector('[data-testid="pitch-ball-token"]');
+                  if (!token) return false;
+                  const afterLeft = token.style.left || token.getAttribute('aria-label') || '';
+                  const afterTop = token.style.top || '';
+                  return afterLeft !== ${JSON.stringify(beforePos.left)} || afterTop !== ${JSON.stringify(beforePos.top)};
+                })()`,
+                {
+                  timeout: 6000,
+                  interval: 100,
+                  label: 'R717 pitch-ball-token moved on arrow nudge',
+                },
+              )
+              .catch(() => false),
+          );
+        }
+      }
+
+      // 2. Open RoleWeightEditorDrawer, adjust a slider, save custom weights, and verify reload persistence
+      // On mobile (< lg), expand the docked PitchInspectStrip first so the Role Weights action is visible
+      await client.evaluate(`(() => {
+        const strip = document.querySelector('[data-testid="pitch-inspect-strip"]');
+        const toggle = strip?.querySelector('button[aria-expanded="false"]');
+        if (toggle && toggle.getClientRects().length > 0) toggle.click();
+      })()`);
+      const openedRoleWeights = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const btn = [...document.querySelectorAll('main button')].find(
+                (b) =>
+                  b.getClientRects().length > 0 &&
+                  /Role Weights|Weights \\(Custom\\)|Edit Custom Role Weights/i.test(
+                    (b.textContent || '').replace(/\\s+/g, ' ').trim(),
+                  ),
+              );
+              if (!btn) return false;
+              btn.click();
+              return true;
+            })()`,
+            { timeout: 6000, interval: 150, label: 'R717 Role Weights trigger button' },
+          )
+          .catch(() => false),
+      );
+
+      const drawerReady =
+        openedRoleWeights &&
+        Boolean(
+          await client
+            .waitFor(
+              `Boolean(document.querySelector('[data-testid="save-role-weights-btn"]') && document.querySelector('.role-weight-slider'))`,
+              { timeout: 10000, interval: 150, label: 'R717 RoleWeightEditorDrawer open' },
+            )
+            .catch(() => false),
+        );
+
+      if (drawerReady) {
+        const adjusted = await client.evaluate(`(() => {
+          const slider = document.querySelector('.role-weight-slider');
+          if (!slider) return null;
+          const nextVal = slider.value === '4.5' ? '4' : '4.5';
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+          if (setter) setter.call(slider, nextVal);
+          else slider.value = nextVal;
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+          slider.dispatchEvent(new Event('change', { bubbles: true }));
+          return { id: slider.id, value: nextVal };
+        })()`);
+
+        if (adjusted) {
+          await client.evaluate(`(() => {
+            const btn = document.querySelector('[data-testid="save-role-weights-btn"]');
+            if (btn) btn.click();
+          })()`);
+
+          roleWeightsSaved = Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const raw = localStorage.getItem('fm27_role_weight_profiles_v1') || '';
+                  return raw.includes(${JSON.stringify(adjusted.value)}) || raw.includes('profiles');
+                })()`,
+                { timeout: 8000, interval: 150, label: 'R717 role weights saved to localStorage' },
+              )
+              .catch(() => false),
+          );
+
+          await client.pressEscape();
+
+          if (roleWeightsSaved) {
+            await reloadAndWaitHydrated(client, 'R717 RoleWeightEditorDrawer reload persistence');
+            const backOnTactics = await selectTabDeterministic(client, 'Tactics');
+            if (backOnTactics) {
+              const reopened = Boolean(
+                await client
+                  .waitFor(
+                    `(() => {
+                      const strip = document.querySelector('[data-testid="pitch-inspect-strip"]');
+                      const toggle = strip?.querySelector('button[aria-expanded="false"]');
+                      if (toggle && toggle.getClientRects().length > 0) toggle.click();
+                      const btn = [...document.querySelectorAll('main button')].find(
+                        (b) =>
+                          b.getClientRects().length > 0 &&
+                          /Role Weights|Weights \\(Custom\\)|Edit Custom Role Weights/i.test(
+                            (b.textContent || '').replace(/\\s+/g, ' ').trim(),
+                          ),
+                      );
+                      if (!btn) return false;
+                      btn.click();
+                      return true;
+                    })()`,
+                    { timeout: 10000, interval: 150, label: 'R717 reopen RoleWeightEditorDrawer' },
+                  )
+                  .catch(() => false),
+              );
+              if (reopened) {
+                roleWeightsPersisted = Boolean(
+                  await client
+                    .waitFor(
+                      `(() => {
+                        const slider = document.getElementById(${JSON.stringify(adjusted.id)});
+                        return Boolean(slider && String(slider.value) === ${JSON.stringify(adjusted.value)});
+                      })()`,
+                      {
+                        timeout: 10000,
+                        interval: 150,
+                        label: 'R717 custom role weight persisted after reload',
+                      },
+                    )
+                    .catch(() => false),
+                );
+                await client.pressEscape();
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const r717Boundary = await hasErrorBoundary(client);
+    check(
+      'R717 Ball Sim toggle, 15-Zone Grid, pitch-ball-token nudge, and RoleWeightEditorDrawer reload persistence work cleanly',
+      Boolean(
+        r717OnTactics &&
+        ballSimEnabled &&
+        zoneGridEnabled &&
+        ballTokenNudged &&
+        roleWeightsSaved &&
+        roleWeightsPersisted &&
+        !r717Boundary,
+      ),
+      r717Boundary
+        ? 'AppErrorBoundary rendered'
+        : `ballSim=${ballSimEnabled}, zoneGrid=${zoneGridEnabled}, nudged=${ballTokenNudged}, saved=${roleWeightsSaved}, persisted=${roleWeightsPersisted}`,
+    );
   } finally {
+    await client
+      .evaluate(`try { localStorage.removeItem('fm27_role_weight_profiles_v1'); } catch {}`)
+      .catch(() => null);
     await resetBrowserState(client, args.url);
     await seedAndReload(client, seedJson, 're-seed Arsenal after Tactics mutations scenario');
   }

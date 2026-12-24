@@ -6,7 +6,12 @@
  * RivalSquadDrawer open/close, PoissonMatchOddsBlock, and LeagueTrajectoryChart.
  */
 
-import { hasErrorBoundary, SEEDED_HYDRATED_EXPR } from './helpers.mjs';
+import {
+  hasErrorBoundary,
+  openTransfersShortlistSubTab,
+  SEEDED_HYDRATED_EXPR,
+  setInputValue,
+} from './helpers.mjs';
 
 const VIEW_MODES = [
   { label: 'Standings', expectedText: /Liverpool|Manchester City|Nottingham Forest/i },
@@ -14,6 +19,10 @@ const VIEW_MODES = [
   { label: 'All', expectedText: /Liverpool|Manchester City/i },
   { label: 'Projections', expectedText: /Projected|Title|Arsenal/i },
   { label: 'Season Charts', expectTrajectoryChart: true },
+  {
+    label: 'Bargain Markets',
+    expectedText: /Eredivisie|Liga Portugal|Belgian Pro League|Your League/i,
+  },
 ];
 
 export async function runLeagueRivalsProjectionsScenario({ client, args, check }) {
@@ -200,7 +209,7 @@ export async function runLeagueRivalsProjectionsScenario({ client, args, check }
 
   const boundary = await hasErrorBoundary(client);
   check(
-    'R596 & R603 League Report toggles all five views, opens/closes RivalSquadDrawer, and renders Poisson odds & trajectory chart',
+    'R596, R603 & R715 League Report toggles all six views (including Bargain Markets), opens/closes RivalSquadDrawer, and renders Poisson odds & trajectory chart',
     Boolean(
       panelReady &&
       modeFailures.length === 0 &&
@@ -213,5 +222,215 @@ export async function runLeagueRivalsProjectionsScenario({ client, args, check }
     boundary
       ? 'AppErrorBoundary rendered'
       : `panel=${panelReady}, modeFailures=${modeFailures.join('; ') || 'none'}, trajectory=${trajectoryChartRendered}, rivalOpen=${rivalDrawerOpened}, rivalClose=${rivalDrawerClosed}, poisson=${poissonOddsRendered}`,
+  );
+
+  // R715: Verify TeamType squad unit chips/options on Squad (First Team, Reserves, U21)
+  let squadUnitsOk = false;
+  let squadUnitsDetail = '';
+  const squadTableUrl = new URL('?tab=squad&panel=table', args.url).toString();
+  await client.navigate(squadTableUrl, 0);
+  const onSquad = Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const group = document.querySelector('[role="group"][aria-label="Squad unit filter"]');
+          const select = document.querySelector('select[aria-label="Filter squad unit"]');
+          return Boolean(
+            (group && group.getClientRects().length > 0) ||
+            (select && select.getClientRects().length > 0),
+          );
+        })()`,
+        { timeout: 10000, interval: 150, label: 'Squad TeamType unit filter ready' },
+      )
+      .catch(() => false),
+  );
+  if (onSquad) {
+    const unitState = await client.evaluate(`(async () => {
+      const select = document.querySelector('select[aria-label="Filter squad unit"]');
+      const findChip = (re) =>
+        [...document.querySelectorAll('main button')].find(
+          (b) => b.getClientRects().length > 0 && re.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+        );
+      const selectUnit = (labelRe, optionValue) => {
+        const chip = findChip(labelRe);
+        if (chip) {
+          chip.click();
+          return true;
+        }
+        if (select && select.getClientRects().length > 0) {
+          const opt = [...select.options].find(
+            (o) => o.value === optionValue || labelRe.test(o.textContent || ''),
+          );
+          if (!opt) return false;
+          const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+          if (setter) setter.call(select, opt.value);
+          else select.value = opt.value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }
+        return false;
+      };
+      const waitText = async (re) => {
+        for (let i = 0; i < 20; i += 1) {
+          const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+          if (re.test(text)) return true;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        return false;
+      };
+      const pickedU21 = selectUnit(/^U21\\b/i, 'UNIT:U21');
+      const sawU21 = pickedU21 ? await waitText(/Oleksandr Zinchenko/i) : false;
+      const pickedReserves = selectUnit(/^Reserves\\b/i, 'UNIT:Reserves');
+      const sawReserves = pickedReserves ? await waitText(/Raheem Sterling/i) : false;
+      selectUnit(/^All\\b/i, 'ALL');
+      await waitText(/David Raya|Bukayo Saka/i);
+      return { pickedU21, sawU21, pickedReserves, sawReserves };
+    })()`);
+    squadUnitsOk = Boolean(
+      unitState?.pickedU21 &&
+      unitState?.sawU21 &&
+      unitState?.pickedReserves &&
+      unitState?.sawReserves,
+    );
+    squadUnitsDetail = JSON.stringify(unitState);
+  }
+  const squadBoundary = await hasErrorBoundary(client);
+  check(
+    'R715 Squad TeamType unit chips filter Reserves and U21 players cleanly',
+    Boolean(onSquad && squadUnitsOk && !squadBoundary),
+    squadBoundary ? 'AppErrorBoundary rendered' : squadUnitsDetail || `onSquad=${onSquad}`,
+  );
+
+  // R715: Verify agreed-transfer filter & hidden-search recovery ("Show them") in ShortlistView
+  let agreedFilterOk = false;
+  let agreedFilterDetail = '';
+  const onShortlist = await openTransfersShortlistSubTab(client);
+  if (onShortlist) {
+    // Switch to Surplus / League Pool cohort so Exequiel Palacios (hasAgreedFutureTransfer=true) is in scope
+    await client
+      .waitFor(
+        `(() => {
+          const region = document.querySelector('[role="region"][aria-label="Shortlist switcher"]');
+          if (!region) return false;
+          const btn = [...region.querySelectorAll('button')].find((b) =>
+            /^Surplus \\/ League Pool\\b/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+          );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`,
+        { timeout: 10000, interval: 150, label: 'Surplus / League Pool cohort button' },
+      )
+      .catch(() => false);
+
+    const sawBadgeInitially = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+            return /Exequiel Palacios/i.test(text) && /Future Contract Entry|Atletico Madrid/i.test(text);
+          })()`,
+          { timeout: 10000, interval: 150, label: 'Exequiel Palacios Future Contract Entry badge' },
+        )
+        .catch(() => false),
+    );
+
+    // Open ShortlistFilterDrawer and enable Hide Future Contract Entries
+    let enabledHideFilter = false;
+    if (sawBadgeInitially) {
+      await client.evaluate(`(() => {
+        const btn = [...document.querySelectorAll('main button')].find(
+          (b) =>
+            b.getClientRects().length > 0 &&
+            /^Filters\\b/i.test(
+              (b.getAttribute('aria-label') || b.textContent || '').replace(/\\s+/g, ' ').trim(),
+            ),
+        );
+        if (btn) btn.click();
+      })()`);
+
+      enabledHideFilter = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const sw = [...document.querySelectorAll('button[role="switch"]')].find((b) =>
+                /Hide Future Contract Entries/i.test(b.textContent || b.getAttribute('aria-label') || ''),
+              );
+              if (!sw || sw.getClientRects().length === 0) return false;
+              if (sw.getAttribute('aria-checked') !== 'true') sw.click();
+              return true;
+            })()`,
+            { timeout: 8000, interval: 150, label: 'Hide Future Contract Entries switch' },
+          )
+          .catch(() => false),
+      );
+
+      // Close filter drawer
+      await client.pressEscape();
+    }
+
+    // Search for Exequiel Palacios and verify hidden-search recovery banner ("Show them")
+    let recoveryBannerShown = false;
+    let recoveredTarget = false;
+    if (enabledHideFilter) {
+      const searchSelector =
+        'main input[type="search"], main input[placeholder*="Search" i], main input[aria-label*="Search" i]';
+      const typed = await setInputValue(client, searchSelector, 'Exequiel Palacios');
+      if (typed) {
+        recoveryBannerShown = Boolean(
+          await client
+            .waitFor(
+              `(() => {
+                const btn = [...document.querySelectorAll('main button')].find(
+                  (b) => b.getClientRects().length > 0 && /^Show them$/i.test((b.textContent || '').trim()),
+                );
+                return Boolean(btn);
+              })()`,
+              { timeout: 10000, interval: 150, label: 'Show them hidden-search recovery button' },
+            )
+            .catch(() => false),
+        );
+
+        if (recoveryBannerShown) {
+          await client.evaluate(`(() => {
+            const btn = [...document.querySelectorAll('main button')].find(
+              (b) => b.getClientRects().length > 0 && /^Show them$/i.test((b.textContent || '').trim()),
+            );
+            if (btn) btn.click();
+          })()`);
+
+          recoveredTarget = Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+                  return /Exequiel Palacios/i.test(text) && !/Show them/i.test(text);
+                })()`,
+                {
+                  timeout: 8000,
+                  interval: 150,
+                  label: 'Exequiel Palacios recovered via Show them',
+                },
+              )
+              .catch(() => false),
+          );
+        }
+        // Clear search input to leave clean UI state
+        await setInputValue(client, searchSelector, '');
+      }
+    }
+
+    agreedFilterOk = Boolean(
+      sawBadgeInitially && enabledHideFilter && recoveryBannerShown && recoveredTarget,
+    );
+    agreedFilterDetail = `badge=${sawBadgeInitially}, hideSwitch=${enabledHideFilter}, recoveryBanner=${recoveryBannerShown}, recovered=${recoveredTarget}`;
+  }
+  const shortlistBoundary = await hasErrorBoundary(client);
+  check(
+    'R715 Shortlist agreed-transfer filter hides future-contract target and Show them recovers search match',
+    Boolean(onShortlist && agreedFilterOk && !shortlistBoundary),
+    shortlistBoundary
+      ? 'AppErrorBoundary rendered'
+      : agreedFilterDetail || `onShortlist=${onShortlist}`,
   );
 }

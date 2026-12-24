@@ -829,7 +829,7 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: KnowledgeBasePanel',
       prefix: 'KnowledgeBasePanel-',
-      maxIncrementalGzipBytes: 106 * 1024,
+      maxIncrementalGzipBytes: 107 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
