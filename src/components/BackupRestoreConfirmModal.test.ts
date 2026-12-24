@@ -202,7 +202,7 @@ test('BackupRestoreConfirmModal displays current and incoming companion counts f
   assert.match(legacyHtml, /Not included in this older backup/);
 });
 
-test('BackupRestoreConfirmModal enforces mobile safe-area padding, pinned header/footer, scrollable middle body, flex-wrap footer, and 44px min-h-11 touch targets', () => {
+test('BackupRestoreConfirmModal enforces mobile safe-area padding, outer vertical scroll, minimum scrollable body height, flex-wrap footer, and 44px min-h-11 touch targets', () => {
   const html = renderToStaticMarkup(
     React.createElement(BackupRestoreConfirmModal, {
       pending: makePendingRestore(),
@@ -220,14 +220,15 @@ test('BackupRestoreConfirmModal enforces mobile safe-area padding, pinned header
   assert.match(html, /padding-bottom:calc\(1rem \+ env\(safe-area-inset-bottom, 0px\)\)/);
   assert.match(html, /padding-left:calc\(1rem \+ env\(safe-area-inset-left, 0px\)\)/);
 
-  // Outer dialog constrains height with overflow-hidden while pinning shrink-0 header and footer
+  // Outer dialog enables whole-dialog vertical scrolling (no overflow-hidden) so 200% zoom never clips footer actions
   assert.match(
     html,
-    /role="dialog"[^>]*class="[^"]*max-h-\[90dvh\][^"]*flex-col[^"]*overflow-hidden[^"]*overscroll-contain/,
+    /role="dialog"[^>]*class="[^"]*max-h-\[90dvh\][^"]*flex-col[^"]*overflow-y-auto[^"]*overscroll-contain/,
   );
+  assert.doesNotMatch(html, /role="dialog"[^>]*class="[^"]*overflow-hidden/);
   assert.match(
     html,
-    /data-scrollable-sheet-body="true"[^>]*class="[^"]*flex-1 min-h-0 overflow-y-auto overscroll-contain/,
+    /data-scrollable-sheet-body="true"[^>]*class="[^"]*flex-1 min-h-\[11rem\] desktop-shell:min-h-0 short-viewport:min-h-\[11rem\] overflow-y-auto overscroll-contain/,
   );
 
   // Footer action group wraps and all three buttons use min-h-11 (44px) without min-h-[38px]

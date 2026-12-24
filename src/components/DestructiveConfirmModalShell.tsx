@@ -48,7 +48,7 @@ export const DestructiveConfirmModalShell: React.FC<DestructiveConfirmModalShell
   closeButtonAriaLabel,
   exportAction,
   confirmAction,
-  scrollBehavior = 'pinned',
+  scrollBehavior = 'outer',
   children,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);

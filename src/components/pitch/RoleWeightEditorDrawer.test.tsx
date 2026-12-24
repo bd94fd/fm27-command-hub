@@ -730,4 +730,81 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     );
     assert.match(preview.textContent ?? '', /Live Impact Preview \(Top 3 Squad Fits\)/);
   });
+
+  test('R746: enforces 44px mobile touch targets on sliders, Delete, and Choose File, and prevents New profile form overflow', () => {
+    const squad = makeComponentSquad();
+    const customProfile: RoleWeightProfile = {
+      id: 'p-mobile',
+      name: 'High Press Mobile',
+      updatedAt: '2027-02-14T12:00:00.000Z',
+      roles: { 'in::Channel Forward': { pace: 4.5 } },
+    };
+
+    render(
+      <RoleWeightEditorDrawer
+        isOpen
+        onClose={() => {}}
+        slotLabel="ST"
+        ipRoleName="Channel Forward"
+        oopRoleName="Central Outlet Centre Forward"
+        players={squad}
+        profiles={[customProfile]}
+        activeProfileId={customProfile.id}
+        activeProfile={customProfile}
+        activeRoleWeights={customProfile.roles}
+        onSelectProfile={() => {}}
+        onCreateProfile={() => customProfile}
+        onDeleteProfile={() => {}}
+        onSaveRoleWeights={() => {}}
+        onResetRoleWeights={() => {}}
+        onResetAllWeights={() => {}}
+        onImportProfileJson={() => ({ ok: false as const, error: 'noop' })}
+      />,
+    );
+
+    // Attribute weight sliders use 44px mobile / 36px desktop hit areas with transparent background
+    const sliders = harness.document.querySelectorAll('input[type="range"]');
+    assert.ok(sliders.length > 0, 'Expected attribute weight sliders');
+    for (const slider of Array.from(sliders)) {
+      assert.match(slider.className, /\brole-weight-slider\b/);
+      assert.match(slider.className, /\bmin-h-\[44px\]/);
+      assert.match(slider.className, /\bdesktop-shell:min-h-\[36px\]/);
+      assert.match(slider.className, /\bbg-transparent\b/);
+      assert.doesNotMatch(slider.className, /\bh-2\b/);
+      assert.doesNotMatch(slider.className, /\bbg-slate-700\b/);
+    }
+
+    // Delete profile button meets 44x44px mobile / 36x36px desktop touch target
+    const deleteBtn = screen.getByRole('button', { name: 'Delete profile High Press Mobile' });
+    assert.match(deleteBtn.className, /\bmin-w-\[44px\]/);
+    assert.match(deleteBtn.className, /\bdesktop-shell:min-w-\[36px\]/);
+    assert.match(deleteBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(deleteBtn.className, /\bshrink-0\b/);
+
+    // New profile form wraps safely with min-w-0 w-full input and shrink-0 Create button
+    fireEvent.click(screen.getByRole('button', { name: /New/i }));
+    const nameInput = screen.getByLabelText('New profile name');
+    const createBtn = screen.getByRole('button', { name: 'Create' });
+    const newProfileForm = nameInput.closest('form');
+    assert.ok(newProfileForm, 'Expected New profile form');
+    assert.match(newProfileForm.className, /\bflex-wrap\b/);
+    assert.match(nameInput.className, /\bmin-w-0\b/);
+    assert.match(nameInput.className, /\bw-full\b/);
+    assert.match(createBtn.className, /\bshrink-0\b/);
+
+    // Choose File button uses 44px mobile / 36px desktop target inside a flex-wrap row
+    fireEvent.click(screen.getByRole('button', { name: /Import JSON/i }));
+    const chooseFileBtn = screen.getByRole('button', { name: 'Choose File' });
+    const chooseFileRow = chooseFileBtn.parentElement;
+    assert.ok(chooseFileRow, 'Expected Choose File parent row');
+    assert.match(chooseFileRow.className, /\bflex-wrap\b/);
+    assert.match(chooseFileBtn.className, /\binline-flex\b/);
+    assert.match(chooseFileBtn.className, /\bitems-center\b/);
+    assert.match(chooseFileBtn.className, /\bjustify-center\b/);
+    assert.match(chooseFileBtn.className, /\bshrink-0\b/);
+    assert.match(chooseFileBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(chooseFileBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(chooseFileBtn.className, /\bpx-3\b/);
+    assert.match(chooseFileBtn.className, /\brounded-lg\b/);
+  });
 });

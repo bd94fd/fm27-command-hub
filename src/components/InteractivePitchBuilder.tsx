@@ -2512,7 +2512,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             </div>
 
             {/* Interactive Ball-Zone Simulator Controls */}
-            <div className="flex flex-wrap items-center gap-0.5 shrink-0">
+            <div
+              role="group"
+              aria-label="Ball simulator controls"
+              className="flex flex-wrap items-center gap-0.5 min-w-0 max-w-full w-full md:w-auto md:shrink-0"
+            >
               <ToggleButton
                 pressed={ballSimEnabled}
                 onClick={() => {
@@ -2521,7 +2525,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   captureEvent('tactics_ball_sim_toggled', { enabled: next });
                 }}
                 data-testid="ball-sim-toggle"
-                className={`inline-flex items-center gap-0.5 min-h-[44px] desktop-shell:min-h-[30px] px-1 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-0.5 min-h-[44px] desktop-shell:min-h-[30px] px-1 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-normal sm:whitespace-nowrap ${
                   ballSimEnabled
                     ? 'bg-amber-400/20 border-amber-400/60 text-amber-800 dark:text-amber-200'
                     : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/50'
@@ -2543,7 +2547,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     aria-label="15-Zone Grid"
                     title="Toggle 15-Zone Grid"
                     data-testid="zone-overload-grid-toggle"
-                    className={`inline-flex items-center gap-0.5 min-h-[44px] desktop-shell:min-h-[30px] px-1 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                    className={`inline-flex items-center gap-0.5 min-h-[44px] desktop-shell:min-h-[30px] px-1 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-normal sm:whitespace-nowrap ${
                       showZoneOverloadGrid
                         ? 'bg-sky-500/20 border-sky-400/60 text-sky-800 dark:text-sky-200'
                         : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
@@ -2561,7 +2565,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     aria-label="Reset ball position to centre circle"
                     title="Reset Ball"
                     data-testid="ball-sim-reset"
-                    className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[28px] px-1 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[28px] px-1 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:text-white text-xs font-semibold transition cursor-pointer whitespace-normal sm:whitespace-nowrap"
                   >
                     <RotateCcw aria-hidden="true" className="w-3 h-3 shrink-0" />
                     <span className="sr-only">Reset Ball</span>
@@ -3250,11 +3254,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 role="status"
                 aria-live="polite"
                 data-testid="ball-sim-status"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-x border-b border-emerald-700/40 bg-slate-900 px-3 py-1 text-xs"
+                className="w-full flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-x border-b border-emerald-700/40 bg-slate-900 px-3 py-1.5 text-xs"
               >
                 <div className="flex items-center gap-2 font-mono text-amber-200 min-w-0">
                   <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
-                  <span className="truncate">
+                  <span className="whitespace-normal break-words sm:truncate">
                     Ball: {ballSimScene.activeZoneLabel}
                     {pitchPhaseMode === 'oop'
                       ? ` · ${ballLineOfEngagement}`
