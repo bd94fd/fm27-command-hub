@@ -1519,8 +1519,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                   aria-hidden="true"
                   className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
                 />
-                <span>
-                  Agreed Incoming Deals:{' '}
+                <span title="Decoded from FM27 save contract chains; future contract entries can include unaccepted offers and do not guarantee a confirmed move.">
+                  Future Incoming Contracts (unconfirmed):{' '}
                   <strong className="text-slate-900 dark:text-white">
                     {resolvedAgreedDeals.length}{' '}
                     {resolvedAgreedDeals.length === 1 ? 'player' : 'players'}

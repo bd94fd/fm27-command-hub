@@ -1308,11 +1308,11 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   const hasDecodedAgreedDeals = Array.isArray(agreedDeals) && agreedDeals.length > 0;
   const scopeLine = hasDecodedAgreedDeals
     ? hasDecodedCaptaincy
-      ? `Scope (fmsave ${activeFmsaveVersion}): agreed future transfers/loans (${agreedDeals.length}) and captaincy armbands decoded from save.`
-      : `Scope (fmsave ${activeFmsaveVersion}): agreed future transfers/loans (${agreedDeals.length}) decoded from save; captaincy armbands not decoded — trust manager notes.`
+      ? `Scope (fmsave ${activeFmsaveVersion}): ${agreedDeals.length} unconfirmed future contract record(s) decoded from contract.chain (FM27 saves can include unaccepted offers — verify against manager notes) and captaincy armbands decoded from save.`
+      : `Scope (fmsave ${activeFmsaveVersion}): ${agreedDeals.length} unconfirmed future contract record(s) decoded from contract.chain (FM27 saves can include unaccepted offers — verify against manager notes); captaincy armbands not decoded — trust manager notes.`
     : hasDecodedCaptaincy
-      ? `Scope (fmsave ${activeFmsaveVersion}): no agreed future transfers/loans found in contract.chain — trust manager notes if any exist; captaincy armbands decoded from save.`
-      : `Scope (fmsave ${activeFmsaveVersion}): no agreed future transfers/loans found in contract.chain & captaincy armbands are not decoded in this save — trust manager notes.`;
+      ? `Scope (fmsave ${activeFmsaveVersion}): no future contract records found in contract.chain (unconfirmed records may omit or include unaccepted offers — trust manager notes); captaincy armbands decoded from save.`
+      : `Scope (fmsave ${activeFmsaveVersion}): no future contract records found in contract.chain (unconfirmed records may omit or include unaccepted offers) & captaincy armbands are not decoded in this save — trust manager notes.`;
   const calibrationLines: string[] = [
     `=== CLUB & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY ===`,
     `Level: ${cal.clubTierLabel} | ${cal.standingContextLabel} | Starter Floor: ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Attrs >=${cal.starterAttrBaseline}/20, Standout >=${cal.standoutAttrBaseline}/20${cal.divisionMedianWeeklyWage ? `, DivMed ${currencySymbol}${cal.divisionMedianWeeklyWage}/wk` : ''})`,
@@ -1332,7 +1332,9 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
         return `${d.playerName} [${d.dealType}${fromPart}, ${wagePart}${datePart}]`;
       })
       .join(' | ');
-    calibrationLines.push(`Agreed Incoming Deals: ${dealSummary}`);
+    calibrationLines.push(
+      `Future Incoming Contract Records (unconfirmed — contract.chain can include unaccepted offers): ${dealSummary}`,
+    );
   }
   const rivalClubs = hydratedFmSave?.divisionBenchmarks?.clubSummaries ?? [];
   if (rivalClubs.length > 0) {

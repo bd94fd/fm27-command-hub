@@ -471,7 +471,7 @@ test('R710: ShortlistFilterDrawer keeps inline region semantics on compact viewp
   }
 });
 
-test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilterDrawer, and supports hidden search match recovery', async () => {
+test('R715 / R771: Hide Future Contract Entries defaults off (opt-in), toggles cleanly in ShortlistFilterDrawer, and supports hidden search match recovery', async () => {
   const {
     countHiddenSearchMatches,
     EMPTY_SHORTLIST_ADVANCED_FILTERS,
@@ -479,8 +479,8 @@ test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilte
   } = await import('../../utils/shortlistFilterEngine');
   const { loadShortlistFilterPresets } = await import('../../utils/shortlistFilterPresets');
 
-  // 1. Default filter state hides agreed future transfers
-  assert.equal(EMPTY_SHORTLIST_ADVANCED_FILTERS.hideAgreedFutureTransfers, true);
+  // 1. Default filter state keeps future contract entries visible (opt-in hiding)
+  assert.equal(EMPTY_SHORTLIST_ADVANCED_FILTERS.hideAgreedFutureTransfers, false);
 
   const makeAdvice = (
     overrides: Partial<import('../../types/fmSave').RecruitmentTarget>,
@@ -524,12 +524,13 @@ test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilte
     hasAgreedFutureTransfer: false,
   });
 
+  // Omitted or false filter never hides flagged targets; explicit true hides them
   assert.equal(
     matchesShortlistAdvancedFilters(agreedItem, {
       ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
-      hideAgreedFutureTransfers: true,
+      hideAgreedFutureTransfers: undefined,
     }),
-    false,
+    true,
   );
   assert.equal(
     matchesShortlistAdvancedFilters(agreedItem, {
@@ -539,6 +540,13 @@ test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilte
     true,
   );
   assert.equal(
+    matchesShortlistAdvancedFilters(agreedItem, {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+      hideAgreedFutureTransfers: true,
+    }),
+    false,
+  );
+  assert.equal(
     matchesShortlistAdvancedFilters(openItem, {
       ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
       hideAgreedFutureTransfers: true,
@@ -546,7 +554,7 @@ test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilte
     true,
   );
 
-  // Hidden search match recovery counts agreed-transfer targets matching the user's query
+  // Hidden search match recovery counts future-contract targets matching the user's query when opt-in filter is on
   const hiddenSummary = countHiddenSearchMatches([agreedItem, openItem], 'Modric', {
     hideAgreedFutureTransfers: true,
     hideUnavailableOrDismissed: false,
@@ -561,7 +569,7 @@ test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilte
   });
   assert.equal(emptyQuerySummary.totalHiddenMatches, 0);
 
-  // Legacy preset JSON omitting hideAgreedFutureTransfers defaults to true
+  // Legacy preset JSON omitting hideAgreedFutureTransfers defaults to false, while explicit true is preserved
   const legacyRaw = JSON.stringify([
     {
       id: 'legacy-1',
@@ -576,17 +584,32 @@ test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilte
       attributeRules: [],
       createdAt: '2026-01-01T00:00:00.000Z',
     },
+    {
+      id: 'opt-in-1',
+      name: 'Opt-In Hide Preset',
+      tierFilter: 'ALL',
+      posFilter: 'ALL',
+      ranges: {},
+      hideAgreedFutureTransfers: true,
+      ipRole: 'ALL',
+      oopRole: 'ALL',
+      roleMatchMode: 'fit',
+      roleFitMinPct: 0,
+      attributeRules: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
   ]);
   const legacyParsed = loadShortlistFilterPresets({
     getItem: () => legacyRaw,
   } as unknown as Storage);
-  assert.equal(legacyParsed.length, 1);
-  assert.equal(legacyParsed[0].hideAgreedFutureTransfers, true);
+  assert.equal(legacyParsed.length, 2);
+  assert.equal(legacyParsed[0].hideAgreedFutureTransfers, false);
+  assert.equal(legacyParsed[1].hideAgreedFutureTransfers, true);
 
-  // 2. Drawer switch toggles Hide Agreed Transfers
+  // 2. Drawer switch toggles Hide Future Contract Entries (defaults off)
   const harness = createComponentTestHarness({ width: 1280, height: 900 });
   try {
-    let hideAgreed = true;
+    let hideAgreed = false;
     const setHideAgreed: React.Dispatch<React.SetStateAction<boolean>> = (next) => {
       hideAgreed = typeof next === 'function' ? next(hideAgreed) : next;
     };
@@ -624,10 +647,11 @@ test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilte
       />,
     );
 
-    const agreedSwitch = screen.getByRole('switch', { name: /Hide Agreed Transfers/i });
-    assert.equal(agreedSwitch.getAttribute('aria-checked'), 'true');
+    const agreedSwitch = screen.getByRole('switch', { name: /Hide Future Contract Entries/i });
+    assert.equal(agreedSwitch.getAttribute('aria-checked'), 'false');
+    assert.match(agreedSwitch.getAttribute('title') ?? '', /unaccepted/i);
     fireEvent.click(agreedSwitch);
-    assert.equal(hideAgreed, false);
+    assert.equal(hideAgreed, true);
 
     rerender(
       <ShortlistFilterDrawer
@@ -663,8 +687,10 @@ test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilte
       />,
     );
     assert.equal(
-      screen.getByRole('switch', { name: /Hide Agreed Transfers/i }).getAttribute('aria-checked'),
-      'false',
+      screen
+        .getByRole('switch', { name: /Hide Future Contract Entries/i })
+        .getAttribute('aria-checked'),
+      'true',
     );
   } finally {
     harness.cleanup();

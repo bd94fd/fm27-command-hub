@@ -166,7 +166,7 @@ export function normalizeShortlistFilterPresets(
       nationality: normalizeShortlistNationality(entry.nationality),
       passportFilter: normalizeShortlistPassportFilter(entry.passportFilter),
       hideForeignU18: entry.hideForeignU18 === true,
-      hideAgreedFutureTransfers: entry.hideAgreedFutureTransfers !== false,
+      hideAgreedFutureTransfers: entry.hideAgreedFutureTransfers === true,
       hasReleaseClause: entry.hasReleaseClause === true,
       signingRealism: normalizeShortlistSigningRealism(entry.signingRealism),
       loanRealism: normalizeShortlistLoanRealism(entry.loanRealism),

@@ -872,8 +872,8 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       </CurrencyProvider>,
     );
 
-    // Agreed Incoming Deals strip renders
-    assert.ok(screen.getByText(/Agreed Incoming Deals:/));
+    // Future Incoming Contracts (unconfirmed) strip renders
+    assert.ok(screen.getByText(/Future Incoming Contracts \(unconfirmed\):/));
     assert.ok(screen.getByText(/1 player/));
     assert.ok(screen.getByText(/Projected Wage Room/));
 
@@ -1376,10 +1376,10 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       </CurrencyProvider>,
     );
 
-    // Table mode ('standings'): zone legend, Home/Away splits, and Agreed Incoming Deals bar render
+    // Table mode ('standings'): zone legend, Home/Away splits, and Future Incoming Contracts bar render
     assert.ok(screen.getByText('Home Split'));
     assert.ok(screen.getByText('Promotion (1–2)'));
-    assert.ok(screen.getByText(/Agreed Incoming Deals:/));
+    assert.ok(screen.getByText(/Future Incoming Contracts \(unconfirmed\):/));
 
     // Fallback Import .fm Save button in benchmark card uses neutral secondary styling (not solid emerald)
     const importButtons = screen.getAllByRole('button', { name: 'Import .fm Save' });
@@ -1392,19 +1392,19 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
     assert.equal(screen.queryByText('Home Split'), null);
     assert.equal(screen.queryByText('Promotion (1–2)'), null);
-    assert.equal(screen.queryByText(/Agreed Incoming Deals:/), null);
+    assert.equal(screen.queryByText(/Future Incoming Contracts \(unconfirmed\):/), null);
 
     // Switching to 'charts' also hides table-only strips
     fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
     assert.equal(screen.queryByText('Home Split'), null);
     assert.equal(screen.queryByText('Promotion (1–2)'), null);
-    assert.equal(screen.queryByText(/Agreed Incoming Deals:/), null);
+    assert.equal(screen.queryByText(/Future Incoming Contracts \(unconfirmed\):/), null);
 
     // Switching back to 'finances' restores table-only strips
     fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
     assert.ok(screen.getByText('Home Split'));
     assert.ok(screen.getByText('Promotion (1–2)'));
-    assert.ok(screen.getByText(/Agreed Incoming Deals:/));
+    assert.ok(screen.getByText(/Future Incoming Contracts \(unconfirmed\):/));
   });
 
   test('R715: Bargain Markets mode ranks leagues cheapest first, filters by position & nation, and hands off visible-only prompt to Analyst', () => {

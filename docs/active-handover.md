@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R770`)
-- **Roadmap Status:** Complete (`R01`–`R770` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R771`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R771`)
+- **Roadmap Status:** Complete (`R01`–`R771` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R772`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R771`** — Maintain Verified FM27 Knowledge (`fmsave 0.24.0` sync & opt-in future contract filtering): defaulted `hideAgreedFutureTransfers` to `false` (`=== true` evaluation, legacy presets default `false` while preserving explicit `true`) across `shortlistFilterEngine.ts`, `shortlistFilterPresets.ts`, `shortlistFilterPresetsSchema.ts`, `ShortlistView.tsx`, and `ShortlistFilterDrawer.tsx`; relabeled shortlist badges/tooltips/recovery/empty-state copy, `LeagueReportPanel.tsx`, and `tacticalAnalystContext.ts` with plain-English unconfirmed-offer caveats (`fmsave 0.24.0` `#207`); synced `FM27_SAVE_COMPATIBILITY_MATRIX` row `27.2` `fieldsChanged` with all four verified `0.22.0`–`0.24.0` capability groups and the `#207` caveat, updated the four stale `fmsave 0.21.0` active build-gate labels in `decoderFieldCoverage.ts` and `docs/data-parity-contract-map.md` row 123 to `fmsave 0.24.0`, added the four `recruitmentTargets[]` future-contract fields to decoder coverage, and extended `scripts/check-fmsave-sync.mjs` + unit tests (`ShortlistFilterDrawer.test.tsx`, `LeagueReportPanel.test.tsx`, `r127DynamicsAndAnalyst.test.ts`, `fmsaveSyncGate.test.ts`, `fm27SaveCompatibility.test.ts`) to guard active build-gate version parity.
 
 - **`Roadmap: R770`** — Refine Visual Information Hierarchy (PR 2 of 2, final PR): flattened 13 unflattened top-15 desktop hotspots plus `DestructiveConfirmModalShell.tsx` (replacing non-scrim dark boxes and bare `bg-slate-950` containers with canonical semantic surfaces, normalizing half-step spacing tokens to whole-step Tailwind values, and migrating all 15 ad-hoc inline status pills to `<StatusBadge>`), cleaned up all 85 residual legacy tokens across the 19 pre-R646 `FLATTENED_HOTSPOTS` files, unified `FLATTENED_HOTSPOTS` and `FULL_GUARD_HOTSPOTS` at 54 files with zero violations in `src/utils/designSystem.test.ts`, lowered the six repo-wide zero-slack caps from `574` to `342` (`139 / 17 / 65 / 85 / 18 / 18`), and updated `docs/design-system.md`.
 

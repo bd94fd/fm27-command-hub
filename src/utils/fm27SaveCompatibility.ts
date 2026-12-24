@@ -144,11 +144,16 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
       'Tactics schema 27 with 63-marker patch',
       'Club captaincy 27.2 schema (24, 27)',
       'Governance build-gate unlocks (27.2)',
+      'Verified 27.2.1 PlayerSeasonStats.{average_rating,clearances,penalties_faced,penalties_saved} (including goalkeeper clearances, with goalkeeper tackle counts returning missing values on 27.2.1)',
+      '27.2.0/27.2.1 training weeks and mentoring groups after optional calendar record extensions',
+      'Raw FM27 player fatigue (fmsave 0.23.0+)',
+      'SaveInfo.career_id (fmsave 0.24.0)',
       'Counted contract terms for agent_contract_discussions and pending_contract_renewals (27.2)',
       'Loan offer wage share percentages playingWagePercent / unusedWagePercent (27.2.0 schema 36 only; disabled on 27.2.1 in fmsave 0.24.0)',
       'Promise preferred-position/role labels and board rejection news remain 27.1.1-only (empty on 27.2.0 and 27.2.1 in fmsave 0.24.0)',
+      'contract.chain future start dates do not prove an agreed move because unaccepted offers can carry terms (fmsave 0.24.0, #207)',
     ],
-    note: 'Verified on fmsave 0.24.0 using the native 27.2 layout. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on 27.2.0 but are disabled on 27.2.1; promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1). Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
+    note: 'Verified on fmsave 0.24.0 using the native 27.2 layout. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on 27.2.0 but are disabled on 27.2.1; promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1). In fmsave 0.24.0 (#207), future contract.chain entries can include unaccepted offers and do not prove a confirmed transfer. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
   },
 ];
 

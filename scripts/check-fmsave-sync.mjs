@@ -11,9 +11,11 @@
  *   - .github/workflows/release.yml (requirements-fmsave.txt reference)
  *   - public/fm_layout_patcher.py (_VERIFIED_FM27_BUILD_CORES)
  *   - src/utils/fm27SaveCompatibility.ts (FM27_SAVE_COMPATIBILITY_MATRIX buildPrefixes and verified level)
+ *   - src/utils/decoderFieldCoverage.ts (active build-gate fmsave version clauses)
  *   - src/data/fm27KnowledgeBase.ts (verified FM27 patch entries and dedicated patch entry)
  *   - src/data/fm27PatchVersion.ts & src/data/fm27GuidanceRegistry.ts (VERIFIED_FM27_PATCH constant)
  *   - docs/save-compatibility-matrix.md (Verified status for latest build family)
+ *   - docs/data-parity-contract-map.md (rows 123-124 active build-gate fmsave version clauses)
  *   - docs/upstream-fmsave-watch.md
  *   - docs/release-process.md (fmsave==<version> pins)
  *   - AGENTS.md (fmsave==<version> pins)
@@ -50,10 +52,39 @@ function parseCompatibilityMatrixRows(source) {
   );
   if (!matrixMatch) return [];
 
+  const body = matrixMatch[1];
+  const blocks = [];
+  let depth = 0;
+  let start = -1;
+  let quote = null;
+  for (let i = 0; i < body.length; i += 1) {
+    const ch = body[i];
+    if (quote) {
+      if (ch === '\\') {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '{') {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0 && start !== -1) {
+        blocks.push(body.slice(start, i + 1));
+        start = -1;
+      }
+    }
+  }
+
   const rows = [];
-  const blockRe = /\{[^{}]*\}/g;
-  for (const match of matrixMatch[1].matchAll(blockRe)) {
-    const block = match[0];
+  for (const block of blocks) {
     const idMatch = block.match(/id:\s*'([^']+)'/);
     const levelMatch = block.match(/level:\s*'([^']+)'/);
     const prefixesMatch = block.match(/buildPrefixes:\s*\[([^\]]*)\]/);
@@ -477,6 +508,55 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
         if (badPatchRoles.length > 0) {
           errors.push(
             `src/data/fm27Roles.json: ${badPatchRoles.length} role(s) have patchVerified !== "${expectedPatchVerified}" (e.g. ${badPatchRoles.slice(0, 3).join(', ')})`,
+          );
+        }
+      }
+    }
+  }
+
+  // 13. Active build-gate fmsave version clauses in src/utils/decoderFieldCoverage.ts and docs/data-parity-contract-map.md (rows 123-124)
+  const activeBuildGateVersionRe =
+    /(?:disabled|empty|build-gated)\s+on\s+[^;)\n]*?\bin\s+`?fmsave\s+(\d+\.\d+\.\d+)`?/gi;
+
+  const decoderCoverageSource = await readText('src/utils/decoderFieldCoverage.ts');
+  if (decoderCoverageSource !== null) {
+    const gateVersions = [...decoderCoverageSource.matchAll(activeBuildGateVersionRe)].map(
+      (m) => m[1],
+    );
+    if (gateVersions.length === 0) {
+      errors.push(
+        'src/utils/decoderFieldCoverage.ts: missing active build-gate fmsave <version> clauses',
+      );
+    } else {
+      const drifted = [...new Set(gateVersions.filter((v) => v !== fmsaveVersion))];
+      if (drifted.length > 0) {
+        errors.push(
+          `src/utils/decoderFieldCoverage.ts: active build-gate fmsave version(s) (${drifted.join(', ')}) do not match manifest (${fmsaveVersion})`,
+        );
+      }
+    }
+  }
+
+  const parityMapDoc = await readText('docs/data-parity-contract-map.md');
+  if (parityMapDoc !== null) {
+    const parityRows = parseMarkdownTableRows(parityMapDoc);
+    for (const rowId of ['123', '124']) {
+      const row = parityRows.find((cells) => cells[0] === rowId);
+      if (!row) {
+        errors.push(`docs/data-parity-contract-map.md: missing parity row ${rowId}`);
+        continue;
+      }
+      const rowText = row.join(' | ');
+      const rowGateVersions = [...rowText.matchAll(activeBuildGateVersionRe)].map((m) => m[1]);
+      if (rowGateVersions.length === 0) {
+        errors.push(
+          `docs/data-parity-contract-map.md: row ${rowId} is missing an active build-gate fmsave <version> clause`,
+        );
+      } else {
+        const drifted = [...new Set(rowGateVersions.filter((v) => v !== fmsaveVersion))];
+        if (drifted.length > 0) {
+          errors.push(
+            `docs/data-parity-contract-map.md: row ${rowId} active build-gate fmsave version(s) (${drifted.join(', ')}) do not match manifest (${fmsaveVersion})`,
           );
         }
       }
