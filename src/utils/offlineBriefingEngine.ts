@@ -45,7 +45,11 @@ import {
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { checkFm27ResponseWarnings } from './fm27AccuracyCheck';
 import {
+  formatCompactMoney,
   formatCompactWeeklyWage,
+  formatCompactWeeklyWageOrZero,
+  formatMonthlyMoney,
+  formatSignedWeeklyWageDelta,
   formatStarRating,
   MISSING_VALUE,
   resolveCurrencySymbol,
@@ -75,7 +79,10 @@ import {
   readShortlistAgentQuotes,
   type ShortlistAgentQuoteMap,
 } from './shortlistAgentQuotes';
-import { selectActiveFirstTeamSolverPool } from './analystContextGuards';
+import {
+  formatFinancialRunwayMonthsLabel,
+  selectActiveFirstTeamSolverPool,
+} from './analystContextGuards';
 import { scrubRawCaPaTokens } from './caPaPrivacy';
 import { loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
@@ -1077,6 +1084,97 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     ];
   };
 
+  const getExpandedSetPieceLines = (): string[] => {
+    const setPiecePlan = getSetPiecePlan();
+    const mv = (v: number | null | undefined) => (isFiniteNum(v) ? String(v) : MISSING_VALUE);
+    const lines: string[] = [];
+    if (setPiecePlan.penaltyTakers.length > 0) {
+      lines.push(
+        `- **Penalty Takers:** ${joinTop(
+          setPiecePlan.penaltyTakers,
+          3,
+          (t) => `${t.name} (Pen ${mv(t.penalties)}, Cmp ${mv(t.composure)})`,
+        )}`,
+      );
+    }
+    if (setPiecePlan.directFreeKickTakers.length > 0) {
+      lines.push(
+        `- **Direct Free-Kick Takers:** ${joinTop(
+          setPiecePlan.directFreeKickTakers,
+          3,
+          (t) => `${t.name} (FK ${mv(t.freeKicks)}, Tec ${mv(t.technique)})`,
+        )}`,
+      );
+    }
+    if (setPiecePlan.wideFreeKickTakers.length > 0) {
+      lines.push(
+        `- **Wide Free-Kick Takers:** ${joinTop(
+          setPiecePlan.wideFreeKickTakers,
+          3,
+          (t) => `${t.name} (FK ${mv(t.freeKicks)}, Cro ${mv(t.crossing)})`,
+        )}`,
+      );
+    }
+    if (setPiecePlan.longThrowTakers.length > 0) {
+      lines.push(
+        `- **Long-Throw Takers:** ${joinTop(
+          setPiecePlan.longThrowTakers,
+          3,
+          (t) => `${t.name} (LTh ${mv(t.longThrows)}, Str ${mv(t.strength)})`,
+        )}`,
+      );
+    }
+    return lines;
+  };
+
+  const getExpandedFinanceLines = (): string[] => {
+    const lines: string[] = [];
+    const finances = decoded?.finances;
+    if (finances) {
+      const budgetParts: string[] = [];
+      if (isFiniteNum(finances.transferBudgetRemaining)) {
+        budgetParts.push(
+          `Transfer Budget Remaining ${formatCompactMoney(finances.transferBudgetRemaining, currencySymbol)}`,
+        );
+      }
+      if (isFiniteNum(finances.wageBudgetWeekly) && finances.wageBudgetWeekly >= 0) {
+        budgetParts.push(
+          `Weekly Wage Budget ${formatCompactWeeklyWageOrZero(finances.wageBudgetWeekly, currencySymbol)}`,
+        );
+      }
+      if (isFiniteNum(finances.wageBudgetWeekly) && isFiniteNum(finances.wagePayrollWeekly)) {
+        const headroom = finances.wageBudgetWeekly - finances.wagePayrollWeekly;
+        budgetParts.push(
+          `Weekly Wage Headroom ${formatSignedWeeklyWageDelta(headroom, currencySymbol, 'compact')}`,
+        );
+      }
+      if (budgetParts.length > 0) {
+        lines.push(`- **Budgets & Wage Headroom:** ${budgetParts.join(' | ')}`);
+      }
+    }
+
+    const runway = hydrated?.financialRunway;
+    if (runway) {
+      const runwayParts: string[] = [];
+      if (typeof runway.status === 'string' && runway.status.trim().length > 0) {
+        runwayParts.push(`Status ${runway.status.trim()}`);
+      }
+      if (isFiniteNum(runway.monthlyBurnRate)) {
+        runwayParts.push(
+          `Monthly Burn ${formatMonthlyMoney(runway.monthlyBurnRate, currencySymbol)}`,
+        );
+      }
+      if (isFiniteNum(runway.runwayMonths)) {
+        runwayParts.push(`Runway ${formatFinancialRunwayMonthsLabel(runway.runwayMonths, 'long')}`);
+      }
+      if (runwayParts.length > 0) {
+        lines.push(`- **Cash Runway:** ${runwayParts.join(' | ')}`);
+      }
+    }
+
+    return lines;
+  };
+
   const getTrainingLine = (): string =>
     getXi()[2].length > 0
       ? `- **Tactical Effectiveness Focus:** ${FM27_GUIDANCE_REGISTRY.tacticalEffectivenessFocus.shortDirective}`
@@ -1851,6 +1949,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       const lines = startLines(
         `### ${club} — Set-Piece Specialists & Routines`,
         ...getSetPieceLines(),
+        ...getExpandedSetPieceLines(),
       );
       if (kbSetPieces) {
         for (const fact of extractSafePlaybookFacts(kbSetPieces).slice(0, 2)) {
@@ -1881,6 +1980,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         `### ${club} — Form, Standing & Finances Snapshot`,
         nextFixtureLine,
         ...getSnapshotLines(),
+        ...getExpandedFinanceLines(),
       );
       return respond(
         lines,
