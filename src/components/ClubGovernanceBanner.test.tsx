@@ -541,4 +541,30 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R748: governance KPI strip stacks in 1 column on mobile via gridClassName and wraps without truncate', async () => {
+    const governance = makeGovernance({
+      seasonStatsAvailable: true,
+      promisesAtRiskCount: 0,
+      playerPromiseAudits: [],
+    });
+
+    const { container } = render(<ClubGovernanceBanner governance={governance} />);
+    const dl = container.querySelector('dl[aria-label="Club governance summary"]');
+    assert.ok(dl, 'Expected Club governance summary <dl> strip');
+    const dlClass = dl.getAttribute('class') ?? '';
+    assert.match(dlClass, /\bgrid-cols-1\b/);
+    assert.match(dlClass, /\bsm:grid-cols-2\b/);
+    assert.match(dlClass, /\blg:grid-cols-4\b/);
+    assert.doesNotMatch(dlClass, /\bgrid-cols-2\b(?![\w-])(?<!sm:grid-cols-2)/);
+
+    const cells = Array.from(dl.querySelectorAll('dt, dd'));
+    assert.ok(cells.length >= 8, 'Expected dt and dd nodes in governance KPI strip');
+    for (const cell of cells) {
+      const cls = cell.getAttribute('class') ?? '';
+      assert.match(cls, /\bbreak-words\b/);
+      assert.doesNotMatch(cls, /\btruncate\b/);
+    }
+    await harness.flushMicrotasks(5);
+  });
 });

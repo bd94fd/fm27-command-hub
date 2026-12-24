@@ -287,6 +287,25 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     });
     assert.ok(benchmarksSection.parentElement?.className.includes('lg:col-span-4'));
 
+    // R748: Squad Benchmarks position-group headers and attribute rows wrap safely without fixed w-11 clipping
+    const benchmarkCards = Array.from(
+      benchmarksSection.querySelectorAll('[data-surface="elevated"]'),
+    ) as Element[];
+    assert.ok(benchmarkCards.length > 0, 'Expected at least one Squad Benchmarks position card');
+    for (const card of benchmarkCards) {
+      const headerLeft = card.querySelector('.border-b > div:first-child');
+      assert.ok(headerLeft, 'Expected position-group header container');
+      assert.ok(headerLeft.className.includes('flex-wrap'));
+      assert.ok(headerLeft.className.includes('min-w-0'));
+    }
+    const fixedDeltaSpans = benchmarksSection.querySelectorAll('.w-11');
+    assert.equal(fixedDeltaSpans.length, 0, 'Squad Benchmarks deltas should not use fixed w-11');
+    const flexDeltaSpans = benchmarksSection.querySelectorAll('[class*="min-w-[2.75rem]"]');
+    assert.ok(
+      flexDeltaSpans.length > 0,
+      'Expected min-w-[2.75rem] on Squad Benchmarks delta spans',
+    );
+
     const viewModeGroup = screen.getByRole('group', { name: 'Standings table view mode' });
     assert.ok(viewModeGroup);
     assert.equal(
@@ -1485,13 +1504,72 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Bargain Markets' }));
-    assert.ok(screen.getByTestId('bargain-markets-table'));
+    const bargainTable = screen.getByTestId('bargain-markets-table');
+    assert.ok(bargainTable);
     assert.ok(screen.getByText('Your League'));
-    assert.ok(screen.getByTestId('bargain-market-comparison'));
+    const comparisonCard = screen.getByTestId('bargain-market-comparison');
+    assert.ok(comparisonCard);
+
+    // R748: Bargain Markets sort headers meet 44px mobile touch targets with focus-visible rings
+    for (const sortLabel of ['League', 'Value Index', 'Med Fee', 'Med Wage', 'Sample']) {
+      const sortBtn = screen.getByRole('button', { name: sortLabel });
+      const tokens = sortBtn.className.split(/\s+/);
+      assert.ok(
+        tokens.includes('min-h-[44px]'),
+        `Bargain sort "${sortLabel}" missing min-h-[44px]`,
+      );
+      assert.ok(
+        tokens.includes('min-w-[44px]'),
+        `Bargain sort "${sortLabel}" missing min-w-[44px]`,
+      );
+      assert.ok(
+        tokens.includes('desktop-shell:min-h-[24px]'),
+        `Bargain sort "${sortLabel}" missing desktop-shell:min-h-[24px]`,
+      );
+      assert.ok(
+        tokens.includes('desktop-shell:min-w-[24px]'),
+        `Bargain sort "${sortLabel}" missing desktop-shell:min-w-[24px]`,
+      );
+      assert.ok(
+        tokens.includes('focus-visible:ring-2') &&
+          tokens.includes('focus-visible:ring-emerald-500'),
+        `Bargain sort "${sortLabel}" missing focus-visible emerald ring`,
+      );
+    }
+
+    // R748: Bargain Markets league row buttons meet 44px mobile touch targets
+    const superligaRowBtn = bargainTable.querySelector('tbody button');
+    assert.ok(superligaRowBtn, 'Expected league selection button in Bargain Markets table');
+    const rowTokens = superligaRowBtn.className.split(/\s+/);
+    assert.ok(rowTokens.includes('min-h-[44px]'));
+    assert.ok(rowTokens.includes('desktop-shell:min-h-[36px]'));
+    assert.ok(rowTokens.includes('flex-col'));
+    assert.ok(rowTokens.includes('justify-center'));
+
+    // R748: Comparison card header, metric rows, and auto-fit position breakdown wrap safely
+    const headerRow = comparisonCard.querySelector('.flex-wrap.items-start.justify-between');
+    assert.ok(headerRow, 'Expected flex-wrap on comparison card header row');
+    const deltaSpan = screen.getByText(/-75% vs your division/);
+    assert.ok(deltaSpan.className.includes('min-w-0'));
+    assert.ok(deltaSpan.className.includes('break-words'));
+    assert.ok(deltaSpan.parentElement?.className.includes('flex-wrap'));
+    const posGrid = comparisonCard.querySelector(
+      '[class*="grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]"]',
+    );
+    assert.ok(posGrid, 'Expected rem-based auto-fit grid for position-group breakdown');
+    assert.equal(comparisonCard.querySelector('.grid-cols-2'), null);
+    const posCells = Array.from(posGrid.children) as Element[];
+    assert.equal(posCells.length, 4);
+    for (const cell of posCells) {
+      assert.ok(cell.className.includes('min-w-0'));
+      const labelRow = cell.firstElementChild;
+      assert.ok(labelRow?.className.includes('flex-wrap'));
+      assert.ok(labelRow?.className.includes('gap-x-2'));
+    }
 
     // Superliga is cheapest and auto-selected in comparison card
     assert.ok(screen.getAllByText('Superliga').length >= 2);
-    assert.ok(screen.getByText(/-75% vs your division/));
+    assert.ok(deltaSpan);
 
     // Position filter narrows to MID
     fireEvent.click(screen.getByRole('button', { name: 'MID' }));

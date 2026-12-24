@@ -295,9 +295,10 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
     );
     assert.ok(
       compactHorizontal.includes(
-        'font-mono text-sm sm:text-base font-bold tabular-nums leading-tight truncate text-amber-600 dark:text-amber-300',
+        'font-mono text-sm sm:text-base font-bold tabular-nums leading-tight break-words text-amber-600 dark:text-amber-300',
       ),
     );
+    assert.ok(!compactHorizontal.includes('truncate'));
     assert.ok(!compactHorizontal.includes('type-kpi-value'));
     assert.ok(compactHorizontal.includes('title="Exact: £656,000/wk"'));
 
@@ -316,8 +317,9 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
       React.createElement(InlineMetricStrip, { size: 'summary', items: sampleItems }),
     );
     assert.ok(
-      summaryHorizontal.includes('type-kpi-value truncate text-amber-600 dark:text-amber-300'),
+      summaryHorizontal.includes('type-kpi-value break-words text-amber-600 dark:text-amber-300'),
     );
+    assert.ok(!summaryHorizontal.includes('truncate'));
     assert.ok(!summaryHorizontal.includes('text-sm sm:text-base'));
 
     const summaryStacked = renderToStaticMarkup(

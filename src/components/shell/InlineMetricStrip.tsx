@@ -105,13 +105,13 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
         <div key={item.id} className={`min-w-0 ${item.className ?? ''}`.trim()}>
           <dt
             title={resolveAutoTitle(item.label)}
-            className="type-label text-slate-500 dark:text-slate-400 truncate"
+            className="type-label text-slate-500 dark:text-slate-400 break-words"
           >
             {item.label}
           </dt>
           <dd
             title={resolveAutoTitle(item.value, item.valueTitle)}
-            className={`mt-0.5 ${valueScaleClass} truncate ${
+            className={`mt-0.5 ${valueScaleClass} break-words ${
               item.valueClassName ?? 'text-slate-900 dark:text-white'
             }`}
           >
@@ -120,7 +120,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
           {hasSublabel(item.sublabel) && (
             <dd
               title={resolveAutoTitle(item.sublabel, item.sublabelTitle)}
-              className={`mt-0.5 type-meta leading-snug truncate ${
+              className={`mt-0.5 type-meta leading-snug break-words ${
                 item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
               }`}
             >
