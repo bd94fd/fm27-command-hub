@@ -1,5 +1,6 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { measureWithGuardrail } from '../testUtils/timingGuardrail.ts';
 import {
   buildErrorReport,
   buildOutboundErrorReport,
@@ -173,20 +174,22 @@ describe('error report redaction', () => {
   it('completes in linear time on large repeated punctuation inputs and preserves secret redaction', () => {
     const repeatedDots = 'a.'.repeat(30000);
     const tenXRepeatedDots = 'a.'.repeat(300000);
-    const startMs = performance.now();
-    const bounded = redactSensitiveText(repeatedDots, 6000);
-    const boundedTenX = redactSensitiveText(tenXRepeatedDots, 6000);
-    const elapsedMs = performance.now() - startMs;
+    const {
+      result: { bounded, boundedTenX },
+    } = measureWithGuardrail({
+      label: 'linear-time redaction on repeated punctuation',
+      budgetMs: 2000,
+      run: () => ({
+        bounded: redactSensitiveText(repeatedDots, 6000),
+        boundedTenX: redactSensitiveText(tenXRepeatedDots, 6000),
+      }),
+    });
 
     assert.equal(bounded.length, 6000);
     assert.equal(
       boundedTenX,
       bounded,
       'Pre-redaction truncation must bound work identically regardless of trailing input size',
-    );
-    assert.ok(
-      elapsedMs < 2000,
-      `Expected linear-time redaction within CI-safe guardrail (<2000ms), got ${elapsedMs.toFixed(1)}ms`,
     );
 
     const payloadWithSecrets = [
@@ -202,14 +205,11 @@ describe('error report redaction', () => {
       'a.'.repeat(10000),
     ].join(' ');
 
-    const secretStartMs = performance.now();
-    const redacted = redactSensitiveText(payloadWithSecrets, 6000);
-    const secretElapsedMs = performance.now() - secretStartMs;
-
-    assert.ok(
-      secretElapsedMs < 2000,
-      `Expected linear-time redaction with secrets within CI-safe guardrail (<2000ms), got ${secretElapsedMs.toFixed(1)}ms`,
-    );
+    const { result: redacted } = measureWithGuardrail({
+      label: 'linear-time redaction with secrets',
+      budgetMs: 2000,
+      run: () => redactSensitiveText(payloadWithSecrets, 6000),
+    });
     assert.match(redacted, /status=ok/);
     assert.match(redacted, /api_key="\[redacted\]"/);
     assert.match(redacted, /private_key='\[redacted\]'/);
@@ -248,14 +248,12 @@ describe('error report redaction', () => {
     );
 
     const adversarialDelimiters = 'token.'.repeat(5000) + 'token='.repeat(5000);
-    const startMs = performance.now();
-    const adversarialRedacted = redactSensitiveText(adversarialDelimiters, 6000);
-    const adversarialElapsedMs = performance.now() - startMs;
+    const { result: adversarialRedacted } = measureWithGuardrail({
+      label: 'linear-time redaction on adversarial delimiters',
+      budgetMs: 2000,
+      run: () => redactSensitiveText(adversarialDelimiters, 6000),
+    });
     assert.equal(adversarialRedacted.length, 6000);
-    assert.ok(
-      adversarialElapsedMs < 2000,
-      `Expected linear-time redaction on adversarial delimiters (<2000ms), got ${adversarialElapsedMs.toFixed(1)}ms`,
-    );
   });
 
   it('copies formatted error reports via the shared clipboard helper', async () => {

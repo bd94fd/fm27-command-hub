@@ -919,7 +919,10 @@ async function runLoadedSaveChecks(
   await audit('hub — Journey');
 
   // Audit Squad sub-views (Analytics, Compare, Training, Progress)
-  if (await clickTab(client.evaluate, sleep, 'Squad')) {
+  const squadOpenedForSubTabs = await clickTab(client.evaluate, sleep, 'Squad');
+  if (!squadOpenedForSubTabs) {
+    check('Squad tab opens for sub-tab audit', false, 'navigation did not reach Squad');
+  } else {
     for (const subTab of ['Analytics', 'Compare', 'Training', 'Progress']) {
       const switched = await client.evaluate(`(() => {
         const btn = [...document.querySelectorAll('main [role="tab"]')].find(
@@ -932,12 +935,17 @@ async function runLoadedSaveChecks(
       if (switched) {
         await sleep(500);
         await audit(`Squad — ${subTab}`);
+      } else {
+        check(`Squad — ${subTab} sub-tab opens`, false, 'sub-tab selector not found');
       }
     }
   }
 
   // Audit Staff sub-views (Matrix, Org Chart)
-  if (await clickTab(client.evaluate, sleep, 'Staff')) {
+  const staffOpenedForSubTabs = await clickTab(client.evaluate, sleep, 'Staff');
+  if (!staffOpenedForSubTabs) {
+    check('Staff tab opens for sub-tab audit', false, 'navigation did not reach Staff');
+  } else {
     for (const subTab of [
       { label: 'Matrix', re: '^(Training & Dept Matrix|Matrix)$' },
       { label: 'Org Chart', re: '^Org Chart$' },
@@ -945,7 +953,7 @@ async function runLoadedSaveChecks(
       const switched = await client.evaluate(`(() => {
         const re = new RegExp(${JSON.stringify(subTab.re)}, 'i');
         const btn = [...document.querySelectorAll('main [role="tab"]')].find(
-          (el) => el.getClientRects().length > 0 && re.test((el.textContent || '').trim()),
+          (el) => el.getClientRects().length > 0 && re.test((el.innerText || el.textContent || '').trim()),
         );
         if (!btn) return false;
         btn.click();
@@ -954,6 +962,8 @@ async function runLoadedSaveChecks(
       if (switched) {
         await sleep(500);
         await audit(`Staff — ${subTab.label}`);
+      } else {
+        check(`Staff — ${subTab.label} sub-tab opens`, false, 'sub-tab selector not found');
       }
     }
   }
@@ -1008,6 +1018,12 @@ async function runLoadedSaveChecks(
         }${
           closed.focusControls ? `[aria-controls=${closed.focusControls}]` : ''
         }, More button ${closed.moreButtonExists ? 'present' : 'missing'}`,
+      );
+    } else {
+      check(
+        'Escape closes the More sheet and focus returns to More',
+        false,
+        'mobile More sheet did not open',
       );
     }
   }
@@ -1084,6 +1100,8 @@ async function runLoadedSaveChecks(
       if (tabOpened) {
         await sleep(600);
         await audit(`player sheet (${modalTab.label} tab)`);
+      } else {
+        check(`player sheet (${modalTab.label} tab) opens`, false, 'modal tab selector not found');
       }
     }
 
@@ -1121,6 +1139,12 @@ async function runLoadedSaveChecks(
       'a player sheet opens as a dialog',
       false,
       'no aria-modal dialog found after clicking a squad row',
+    );
+  } else {
+    check(
+      'a player sheet opens as a dialog',
+      false,
+      'no clickable squad row found to open player sheet',
     );
   }
 
@@ -1214,6 +1238,12 @@ async function runLoadedSaveChecks(
         return Boolean(toggle && toggle.getAttribute('aria-checked') === 'true');
       })()`);
       check('mobile Developer diagnostics enables via More sheet', mobileDiagOn);
+    } else {
+      check(
+        'mobile Developer diagnostics enables via More sheet',
+        false,
+        'mobile More sheet button not found',
+      );
     }
   }
 

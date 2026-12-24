@@ -171,3 +171,133 @@ export function collectTabFailures(
   }
   return failures;
 }
+
+export const GEMINI_API_KEY_ERROR_RE = /GEMINI_API_KEY/i;
+
+/**
+ * Classifies failing HTTP responses for Chromium and WebKit device matrices.
+ * Only responses whose captured body explicitly indicates a missing
+ * `GEMINI_API_KEY` are moved into `unexercised`; every other HTTP error
+ * (including non-key `/api/fm27/` failures or evicted/empty bodies) remains a
+ * real failure in `httpErrors`.
+ * @param {Array<string | { status?: number; url?: string; line?: string; body?: string }>} entries
+ * @param {{ maxEntries?: number }} [options]
+ * @returns {{ unexercised: string[]; httpErrors: string[] }}
+ */
+export function classifyMatrixHttpErrors(entries, { maxEntries = 5 } = {}) {
+  const unexercised = [];
+  const httpErrors = [];
+  for (const item of entries || []) {
+    const isString = typeof item === 'string';
+    const line = isString
+      ? item
+      : item?.line || `${item?.status ?? ''} ${String(item?.url || '').slice(0, 140)}`.trim();
+    if (!line) continue;
+    const body = isString ? '' : String(item?.body || '');
+    if (GEMINI_API_KEY_ERROR_RE.test(body)) {
+      unexercised.push(line);
+    } else {
+      httpErrors.push(line);
+    }
+  }
+  return {
+    unexercised: [...new Set(unexercised)].slice(0, maxEntries),
+    httpErrors: [...new Set(httpErrors)].slice(0, maxEntries),
+  };
+}
+
+/**
+ * Reports Chromium or WebKit device-matrix results and computes `process.exitCode`
+ * before branching between `--json` and text output so failing `--json` runs
+ * always exit with code `1` while still printing valid JSON.
+ * @template {{ failures?: string[] }} T
+ * @param {T[]} results
+ * @param {{
+ *   json?: boolean;
+ *   formatJsonPayload?: (profiles: T[]) => unknown;
+ *   formatTextLines?: (entries: T[], failed: T[]) => string[];
+ *   log?: (line: string) => void;
+ *   setExitCode?: (code: number) => void;
+ * }} [options]
+ * @returns {{ exitCode: number; failedCount: number; totalCount: number }}
+ */
+export function reportMatrixResults(
+  results,
+  {
+    json = false,
+    formatJsonPayload = (profiles) => ({ profiles }),
+    formatTextLines = () => [],
+    log = console.log,
+    setExitCode = (code) => {
+      process.exitCode = code;
+    },
+  } = {},
+) {
+  const failed = results.filter((entry) => (entry.failures?.length ?? 0) > 0);
+  const exitCode = failed.length === 0 ? 0 : 1;
+  setExitCode(exitCode);
+
+  if (json) {
+    log(JSON.stringify(formatJsonPayload(results), null, 2));
+  } else {
+    for (const line of formatTextLines(results, failed)) {
+      log(line);
+    }
+  }
+
+  return {
+    exitCode,
+    failedCount: failed.length,
+    totalCount: results.length,
+  };
+}
+
+export const ANALYST_FALLBACK_NOTICE_RE =
+  /offline briefing|answered locally|Analyst unavailable|GEMINI_API_KEY|failed/i;
+
+/**
+ * Evaluates whether the smoke-test Analyst turn produced a visible answer or a
+ * plain-English fallback notice. An HTTP status alone (`chatStatus.length > 0`)
+ * is never sufficient when nothing rendered in the transcript.
+ * @param {{
+ *   settled: unknown;
+ *   postAnswerText?: string;
+ *   baselineTextLen?: number;
+ *   chatStatus?: number[];
+ * }} params
+ * @returns {{ passed: boolean; hasFallbackNotice: boolean; hasVisibleReply: boolean; detail: string }}
+ */
+export function evaluateSmokeAnalystAnswer({
+  settled,
+  postAnswerText = '',
+  baselineTextLen = 0,
+  chatStatus = [],
+}) {
+  const text = String(postAnswerText || '');
+  const baseline = Number(baselineTextLen || 0);
+  const hasFallbackNotice = ANALYST_FALLBACK_NOTICE_RE.test(text);
+  const hasVisibleReply = text.length > baseline + 40;
+  const passed = Boolean(settled && (hasFallbackNotice || hasVisibleReply));
+  const statusDetail = chatStatus.length
+    ? `chat API ${chatStatus.join(',')}`
+    : 'no chat request seen';
+  const detail = passed
+    ? statusDetail
+    : `${statusDetail}; no visible Analyst answer or fallback notice rendered`;
+  return { passed, hasFallbackNotice, hasVisibleReply, detail };
+}
+
+/**
+ * Records a required browser-gate check so missing selectors, unopened sheets,
+ * or absent persistence never silently skip without failing the run.
+ * @param {(name: string, pass: boolean, detail?: string) => void} check
+ * @param {string} name
+ * @param {unknown} condition
+ * @param {string} [detail]
+ * @returns {boolean}
+ */
+export function recordRequiredCheck(check, name, condition, detail = '') {
+  const ok = Boolean(condition);
+  check(name, ok, detail);
+  return ok;
+}

@@ -28,9 +28,11 @@ import {
   MIN_INPUT_FONT_PX,
   STATE_KEY,
   buildDeviceMatrixProbe,
+  classifyMatrixHttpErrors,
   clearBrowserCaches,
   collectTabFailures,
   parseMatrixArgs,
+  reportMatrixResults,
 } from './lib/device-matrix-helpers.mjs';
 
 const MIN_TAP_PX_PHONE = 36;
@@ -120,8 +122,7 @@ async function run() {
       if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 160));
     });
     page.on('pageerror', (error) => consoleErrors.push(`uncaught: ${String(error).slice(0, 160)}`));
-    const httpErrors = [];
-    const unexercised = [];
+    const rawHttpErrors = [];
     page.on('response', async (response) => {
       if (response.status() < 400) return;
       const url = response.url().slice(0, 120);
@@ -131,10 +132,12 @@ async function run() {
       } catch {
         // body already gone
       }
-      // A local build has no GEMINI_API_KEY, so Analyst requests cannot succeed here.
-      // That is the harness's environment, not a device defect.
-      if (/GEMINI_API_KEY/i.test(body)) unexercised.push(`${response.status()} ${url}`);
-      else httpErrors.push(`${response.status()} ${url}`);
+      rawHttpErrors.push({
+        status: response.status(),
+        url,
+        line: `${response.status()} ${url}`,
+        body,
+      });
     });
 
     const evaluate = (expr) => page.evaluate(expr);
@@ -172,9 +175,11 @@ async function run() {
       }),
     );
 
-    // Ignored viewport keys are the one warning Safari always emits; they are not defects.
-    entry.unexercised = [...new Set(unexercised)].slice(0, 5);
-    entry.httpErrors = [...new Set(httpErrors)].slice(0, 5);
+    // A local build has no GEMINI_API_KEY, so Analyst requests cannot succeed here.
+    // That is the harness's environment, not a device defect.
+    const classifiedHttp = classifyMatrixHttpErrors(rawHttpErrors);
+    entry.unexercised = classifiedHttp.unexercised;
+    entry.httpErrors = classifiedHttp.httpErrors;
     if (entry.httpErrors.length > 0) entry.failures.push(`http: ${entry.httpErrors[0]}`);
     // An ignored viewport key is a harmless Safari notice, and a bare "Failed to load
     // resource" line duplicates the HTTP entry reported above with its URL.
@@ -189,29 +194,31 @@ async function run() {
 
   await browser.close();
 
-  if (args.json) {
-    console.log(JSON.stringify({ engine: 'webkit', profiles: results }, null, 2));
-  } else {
-    for (const entry of results) {
-      const overflow = Math.max(...entry.tabs.map((tab) => tab.overflowX));
-      console.log(
-        `${entry.failures.length === 0 ? 'PASS' : 'FAIL'} ${entry.profile.padEnd(16)} (${entry.note}${entry.seeded ? ', loaded save' : ''}) overflow=${overflow}px`,
-      );
-      if (entry.unexercised.length > 0) {
-        console.log(
-          `     ~ Analyst chat not exercised: no GEMINI_API_KEY in this environment (${entry.unexercised[0]})`,
+  reportMatrixResults(results, {
+    json: args.json,
+    formatJsonPayload: (entries) => ({ engine: 'webkit', profiles: entries }),
+    formatTextLines: (entries, failed) => {
+      const lines = [];
+      for (const entry of entries) {
+        const overflow = Math.max(...entry.tabs.map((tab) => tab.overflowX));
+        lines.push(
+          `${entry.failures.length === 0 ? 'PASS' : 'FAIL'} ${entry.profile.padEnd(16)} (${entry.note}${entry.seeded ? ', loaded save' : ''}) overflow=${overflow}px`,
         );
+        if (entry.unexercised.length > 0) {
+          lines.push(
+            `     ~ Analyst chat not exercised: no GEMINI_API_KEY in this environment (${entry.unexercised[0]})`,
+          );
+        }
+        for (const failure of entry.failures) lines.push(`     - ${failure}`);
       }
-      for (const failure of entry.failures) console.log(`     - ${failure}`);
-    }
-    const failed = results.filter((entry) => entry.failures.length > 0);
-    console.log(
-      failed.length === 0
-        ? `PASS: ${results.length} Safari profiles clean`
-        : `FAIL: ${failed.length} of ${results.length} Safari profiles have findings`,
-    );
-    process.exitCode = failed.length === 0 ? 0 : 1;
-  }
+      lines.push(
+        failed.length === 0
+          ? `PASS: ${entries.length} Safari profiles clean`
+          : `FAIL: ${failed.length} of ${entries.length} Safari profiles have findings`,
+      );
+      return lines;
+    },
+  });
 }
 
 run().catch((error) => {

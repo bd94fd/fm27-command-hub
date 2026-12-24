@@ -68,11 +68,7 @@ describe('AppErrorBoundary interactive component tests', () => {
     assert.ok(screen.getByText('Squad Workspace encountered an unexpected data issue'));
 
     // Technical details are collapsed by default and expand on click
-    const detailsBtn = await screen.findByRole(
-      'button',
-      { name: 'Technical details' },
-      { timeout: 5000 },
-    );
+    const detailsBtn = await screen.findByRole('button', { name: 'Technical details' });
     assert.equal(screen.queryByText('Corrupted squad record'), null);
     assert.equal(detailsBtn.getAttribute('aria-expanded'), 'false');
     fireEvent.click(detailsBtn);
@@ -137,9 +133,7 @@ describe('AppErrorBoundary interactive component tests', () => {
     );
 
     // First tap enters confirmation state without clearing storage yet
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Reset Local Cache & Reload' }, { timeout: 5000 }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset Local Cache & Reload' }));
     assert.ok(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
     const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
     assert.equal(pauseAutosaveCalls, 0);
@@ -176,11 +170,7 @@ describe('AppErrorBoundary interactive component tests', () => {
       </AppErrorBoundary>,
     );
 
-    const closeIconBtn = await screen.findByRole(
-      'button',
-      { name: 'Close Player Detail' },
-      { timeout: 5000 },
-    );
+    const closeIconBtn = await screen.findByRole('button', { name: 'Close Player Detail' });
     const dialog = screen.getByRole('dialog');
     assert.equal(dialog.getAttribute('aria-modal'), 'true');
     assert.ok(screen.getByText('Player Detail could not load'));
@@ -462,7 +452,7 @@ describe('AppErrorBoundary interactive component tests', () => {
       </AppErrorBoundary>,
     );
 
-    const dialog = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    const dialog = await screen.findByRole('dialog');
     const backdropTokens = dialog.className.split(/\s+/);
     assert.ok(backdropTokens.includes('short-viewport:py-2'));
     assert.ok(dialog.style.paddingTop.includes('env(safe-area-inset-top'));

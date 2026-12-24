@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
+import { measureAsyncWithGuardrail } from '../testUtils/timingGuardrail.ts';
 import {
   applyProfileEmulation,
   buildChromeLaunchArgs,
@@ -134,40 +135,43 @@ test('startBrowser launches with piped stderr, unrefs stderr on ready, and stop(
 test('startBrowser fails fast on early exit with code and captured stderr', async () => {
   const child = createMockChild();
   const removedProfiles: string[] = [];
-  const startedAt = Date.now();
 
-  await assert.rejects(
-    () =>
-      startBrowser('http://127.0.0.1:9222', {
-        findChromeBinaryFn: () => '/usr/bin/google-chrome',
-        makeTempProfile: () => '/tmp/fm27-browser-unit-exit',
-        removeTempProfile: (dir: string) => {
-          removedProfiles.push(dir);
+  await measureAsyncWithGuardrail({
+    label: 'startBrowser fail-fast before full poll interval',
+    budgetMs: 1000,
+    run: () =>
+      assert.rejects(
+        () =>
+          startBrowser('http://127.0.0.1:9222', {
+            findChromeBinaryFn: () => '/usr/bin/google-chrome',
+            makeTempProfile: () => '/tmp/fm27-browser-unit-exit',
+            removeTempProfile: (dir: string) => {
+              removedProfiles.push(dir);
+            },
+            spawnFn: (() => {
+              setTimeout(() => {
+                child.stderr.write('FATAL:zygote_host_impl_linux.cc(127) No usable sandbox!\n');
+                child.stderr.end();
+                child.exitCode = 1;
+                child.emit('exit', 1, null);
+              }, 5);
+              return child as unknown as ChildProcess;
+            }) as unknown as typeof import('node:child_process').spawn,
+            fetchJsonFn: async () => {
+              throw new Error('ECONNREFUSED');
+            },
+            pollIntervalMs: 5000,
+            maxAttempts: 20,
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.match(err.message, /exited early \(code 1\)/);
+          assert.match(err.message, /No usable sandbox!/);
+          return true;
         },
-        spawnFn: (() => {
-          setTimeout(() => {
-            child.stderr.write('FATAL:zygote_host_impl_linux.cc(127) No usable sandbox!\n');
-            child.stderr.end();
-            child.exitCode = 1;
-            child.emit('exit', 1, null);
-          }, 5);
-          return child as unknown as ChildProcess;
-        }) as unknown as typeof import('node:child_process').spawn,
-        fetchJsonFn: async () => {
-          throw new Error('ECONNREFUSED');
-        },
-        pollIntervalMs: 5000,
-        maxAttempts: 20,
-      }),
-    (err: unknown) => {
-      assert.ok(err instanceof Error);
-      assert.match(err.message, /exited early \(code 1\)/);
-      assert.match(err.message, /No usable sandbox!/);
-      return true;
-    },
-  );
+      ),
+  });
 
-  assert.ok(Date.now() - startedAt < 1000, 'Expected fail-fast before full poll interval');
   assert.equal(child.stderr.destroyed, true);
   assert.deepEqual(removedProfiles, ['/tmp/fm27-browser-unit-exit']);
 });

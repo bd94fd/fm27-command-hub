@@ -54,7 +54,7 @@ describe('R359 root entry App router', () => {
     harness.window.history.replaceState({}, '', `/?share=${encodeURIComponent(token)}`);
     render(<App />);
 
-    const heading = await screen.findByText('KVV Zelzate', {}, { timeout: 5000 });
+    const heading = await screen.findByText('KVV Zelzate');
     assert.ok(heading);
   });
 
@@ -113,7 +113,7 @@ describe('R359 root entry App router', () => {
       />,
     );
 
-    await screen.findByText('KVV Zelzate', {}, { timeout: 5000 });
+    await screen.findByText('KVV Zelzate');
     assert.equal(enterHubCalls, 0);
     assert.equal(storageReads, 0);
     assert.equal(storageWrites, 0);
@@ -142,29 +142,23 @@ describe('R359 root entry App router', () => {
       await harness.flushMicrotasks(8);
     });
 
-    await waitFor(
-      () => {
-        assert.equal(enterHubCalls, 1);
-        assert.equal(harness.window.location.search.includes('share='), false);
-        const conversions = captured.filter((e) => e.event === 'share_link_converted');
-        assert.equal(conversions.length, 1);
-        assert.deepEqual(conversions[0].properties, {
-          app_version: '1.0.0',
-          mode: 'club',
-          action: 'try_sample_club',
-        });
-      },
-      { timeout: 5000 },
-    );
+    await waitFor(() => {
+      assert.equal(enterHubCalls, 1);
+      assert.equal(harness.window.location.search.includes('share='), false);
+      const conversions = captured.filter((e) => e.event === 'share_link_converted');
+      assert.equal(conversions.length, 1);
+      assert.deepEqual(conversions[0].properties, {
+        app_version: '1.0.0',
+        mode: 'club',
+        action: 'try_sample_club',
+      });
+    });
 
     // Sample Club auto-loads in Demo Mode
-    await waitFor(
-      () => {
-        const sampleLoaded = captured.filter((e) => e.event === 'sample_club_loaded');
-        assert.equal(sampleLoaded.length, 1);
-      },
-      { timeout: 5000 },
-    );
+    await waitFor(() => {
+      const sampleLoaded = captured.filter((e) => e.event === 'sample_club_loaded');
+      assert.equal(sampleLoaded.length, 1);
+    });
   });
 
   test('R497: share_link_converted never fires after leaving share mode when usage signals are disabled', async () => {
@@ -203,20 +197,17 @@ describe('R359 root entry App router', () => {
       />,
     );
 
-    await screen.findByText('Opt-Out FC', {}, { timeout: 5000 });
+    await screen.findByText('Opt-Out FC');
     const openHubBtn = screen.getByRole('button', { name: /Open FM27 Command Hub/i });
     await act(async () => {
       fireEvent.click(openHubBtn);
       await harness.flushMicrotasks(8);
     });
 
-    await waitFor(
-      () => {
-        assert.equal(enterHubCalls, 1);
-        assert.equal(harness.window.location.search.includes('share='), false);
-      },
-      { timeout: 5000 },
-    );
+    await waitFor(() => {
+      assert.equal(enterHubCalls, 1);
+      assert.equal(harness.window.location.search.includes('share='), false);
+    });
     await act(async () => {
       await harness.flushMicrotasks(6);
     });
@@ -257,18 +248,14 @@ describe('R359 root entry App router', () => {
       );
 
       // First load fails and triggers AppErrorBoundary fallback
-      const reloadButton = await screen.findByRole(
-        'button',
-        { name: 'Reload View' },
-        { timeout: 5000 },
-      );
+      const reloadButton = await screen.findByRole('button', { name: 'Reload View' });
       assert.ok(reloadButton);
       assert.equal(loadAttempts, 1);
 
       // Clicking Reload View remounts App with a fresh lazy wrapper and retries the evicted loader
       fireEvent.click(reloadButton);
 
-      const recovered = await screen.findByTestId('recovered-command-hub', {}, { timeout: 5000 });
+      const recovered = await screen.findByTestId('recovered-command-hub');
       assert.equal(recovered.textContent, 'Hub recovered');
       assert.equal(loadAttempts, 2);
 

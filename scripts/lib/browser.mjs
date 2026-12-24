@@ -9,11 +9,166 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve as resolvePath } from 'node:path';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Removes stale `.json` and `.crdownload` files from `downloadDir` before
+ * triggering a fresh backup export so leftover files from earlier runs cannot
+ * produce a false pass.
+ * @param {string} downloadDir
+ */
+export function cleanJsonDownloads(downloadDir) {
+  mkdirSync(downloadDir, { recursive: true });
+  for (const file of readdirSync(downloadDir)) {
+    if (file.endsWith('.json') || file.endsWith('.crdownload')) {
+      try {
+        unlinkSync(join(downloadDir, file));
+      } catch {
+        // Ignore transient unlink races during cleanup.
+      }
+    }
+  }
+}
+
+/**
+ * Validates that `filePath` is a non-empty, parseable JSON campaign backup
+ * containing squad player data.
+ * @param {string} filePath
+ * @param {{ minBytes?: number }} [options]
+ * @returns {{
+ *   valid: boolean;
+ *   path: string;
+ *   size: number;
+ *   playerCount: number;
+ *   parsed: Record<string, unknown> | null;
+ *   error?: string;
+ * }}
+ */
+export function validateJsonBackupFile(filePath, { minBytes = 1 } = {}) {
+  if (!existsSync(filePath)) {
+    return {
+      valid: false,
+      path: filePath,
+      size: 0,
+      playerCount: 0,
+      parsed: null,
+      error: `Backup file does not exist: ${filePath}`,
+    };
+  }
+  const size = statSync(filePath).size;
+  if (size < minBytes) {
+    return {
+      valid: false,
+      path: filePath,
+      size,
+      playerCount: 0,
+      parsed: null,
+      error: `Backup file is too small (${size} bytes < ${minBytes} bytes)`,
+    };
+  }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+  } catch (err) {
+    return {
+      valid: false,
+      path: filePath,
+      size,
+      playerCount: 0,
+      parsed: null,
+      error: `Backup file is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+  const players = Array.isArray(parsed?.players) ? parsed.players : null;
+  const playerCount = players ? players.length : 0;
+  if (playerCount <= 0) {
+    return {
+      valid: false,
+      path: filePath,
+      size,
+      playerCount: 0,
+      parsed,
+      error: 'Backup JSON does not contain any squad players',
+    };
+  }
+  return {
+    valid: true,
+    path: filePath,
+    size,
+    playerCount,
+    parsed,
+  };
+}
+
+/**
+ * Polls `downloadDir` until a `.json` backup file appears, reaches at least
+ * `minBytes`, parses as valid JSON, and contains non-empty squad player data.
+ * When `trigger` is provided, stale `.json`/`.crdownload` files are cleaned
+ * before invoking `trigger()`.
+ * @param {string} downloadDir
+ * @param {{
+ *   timeout?: number;
+ *   interval?: number;
+ *   minBytes?: number;
+ *   trigger?: () => Promise<void> | void;
+ * }} [options]
+ * @returns {Promise<{
+ *   valid: true;
+ *   path: string;
+ *   size: number;
+ *   playerCount: number;
+ *   parsed: Record<string, unknown>;
+ * }>}
+ */
+export async function waitForJsonDownload(
+  downloadDir,
+  { timeout = 60000, interval = 250, minBytes = 1, trigger = undefined } = {},
+) {
+  if (typeof trigger === 'function') {
+    cleanJsonDownloads(downloadDir);
+    await trigger();
+  }
+  const deadline = Date.now() + timeout;
+  let lastError = `No .json backup download appeared in ${downloadDir}`;
+  while (Date.now() < deadline) {
+    const files = existsSync(downloadDir)
+      ? readdirSync(downloadDir).filter(
+          (file) => file.endsWith('.json') && !file.endsWith('.crdownload'),
+        )
+      : [];
+    for (const file of files) {
+      const fullPath = join(downloadDir, file);
+      const result = validateJsonBackupFile(fullPath, { minBytes });
+      if (result.valid && result.parsed) {
+        return {
+          valid: true,
+          path: result.path,
+          size: result.size,
+          playerCount: result.playerCount,
+          parsed: result.parsed,
+        };
+      }
+      if (result.error) {
+        lastError = result.error;
+      }
+    }
+    await sleep(interval);
+  }
+  throw new Error(lastError);
+}
 
 /**
  * Polls `downloadDir` until a downloaded file matching `extension` reaches at
@@ -617,8 +772,39 @@ async function connectToTarget(cdp, page, { listeners = [], closeTarget = null }
   const pending = new Map();
   const errorTracker = createErrorTracker();
   const { consoleErrors, httpErrors } = errorTracker;
+  const httpErrorDetails = [];
+  const failingRequests = new Map();
+  const pendingBodyReads = new Set();
   const requests = [];
   let nextId = 0;
+
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      const id = ++nextId;
+      pending.set(id, resolve);
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+
+  const readFailingResponseBody = (requestId, detail) => {
+    const task = send('Network.getResponseBody', { requestId })
+      .then((res) => {
+        const body = res?.result?.body;
+        if (typeof body === 'string') {
+          const decoded = res.result.base64Encoded
+            ? Buffer.from(body, 'base64').toString('utf8')
+            : body;
+          detail.body = decoded.slice(0, 2000);
+        }
+      })
+      .catch(() => {
+        // Response body may already be evicted or unavailable; leave empty so callers fail safe.
+      })
+      .finally(() => {
+        pendingBodyReads.delete(task);
+      });
+    pendingBodyReads.add(task);
+    return task;
+  };
 
   ws.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
@@ -641,10 +827,39 @@ async function connectToTarget(cdp, page, { listeners = [], closeTarget = null }
       );
     }
     if (message.method === 'Network.responseReceived') {
-      const { response } = message.params;
+      const { requestId, response } = message.params;
       requests.push({ url: response.url, status: response.status });
       if (response.status >= 400) {
-        errorTracker.recordHttpError(`${response.status} ${response.url.slice(0, 140)}`);
+        const line = `${response.status} ${response.url.slice(0, 140)}`;
+        const countBefore = httpErrors.length;
+        errorTracker.recordHttpError(line);
+        if (httpErrors.length > countBefore) {
+          const detail = {
+            requestId: requestId ?? null,
+            status: response.status,
+            url: response.url,
+            line,
+            body: '',
+          };
+          httpErrorDetails.push(detail);
+          if (requestId) {
+            failingRequests.set(requestId, detail);
+          }
+        }
+      }
+    }
+    if (message.method === 'Network.loadingFinished') {
+      const requestId = message.params?.requestId;
+      if (requestId && failingRequests.has(requestId)) {
+        const detail = failingRequests.get(requestId);
+        failingRequests.delete(requestId);
+        void readFailingResponseBody(requestId, detail);
+      }
+    }
+    if (message.method === 'Network.loadingFailed') {
+      const requestId = message.params?.requestId;
+      if (requestId) {
+        failingRequests.delete(requestId);
       }
     }
     if (
@@ -674,12 +889,16 @@ async function connectToTarget(cdp, page, { listeners = [], closeTarget = null }
     ws.addEventListener('error', reject, { once: true });
   });
 
-  const send = (method, params = {}) =>
-    new Promise((resolve) => {
-      const id = ++nextId;
-      pending.set(id, resolve);
-      ws.send(JSON.stringify({ id, method, params }));
-    });
+  const waitForHttpErrorBodies = async () => {
+    for (const [requestId, detail] of [...failingRequests.entries()]) {
+      failingRequests.delete(requestId);
+      void readFailingResponseBody(requestId, detail);
+    }
+    if (pendingBodyReads.size > 0) {
+      await Promise.allSettled([...pendingBodyReads]);
+    }
+    return httpErrorDetails;
+  };
 
   const evaluate = async (expression) => {
     const response = await send('Runtime.evaluate', {
@@ -790,6 +1009,8 @@ async function connectToTarget(cdp, page, { listeners = [], closeTarget = null }
       openTab(cdp, url, { ...opts, parentClient: client }),
     consoleErrors,
     httpErrors,
+    httpErrorDetails,
+    waitForHttpErrorBodies,
     requests,
     close,
   };

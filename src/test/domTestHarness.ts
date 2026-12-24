@@ -13,6 +13,7 @@ import './registerDom';
 import {
   act,
   cleanup as rtlCleanup,
+  configure,
   fireEvent,
   render,
   waitFor,
@@ -24,8 +25,38 @@ import {
   type DomTestEnvOptions,
   type MatchMediaStubController,
 } from '../testUtils/hookTestHarness';
+import {
+  DEFAULT_COVERAGE_DOM_ASYNC_TIMEOUT_MS,
+  DEFAULT_DOM_ASYNC_TIMEOUT_MS,
+  resolveDomAsyncTimeoutMs,
+} from '../testUtils/timingGuardrail';
 
-export { act, fireEvent, render, waitFor, within };
+export {
+  act,
+  DEFAULT_COVERAGE_DOM_ASYNC_TIMEOUT_MS,
+  DEFAULT_DOM_ASYNC_TIMEOUT_MS,
+  fireEvent,
+  render,
+  resolveDomAsyncTimeoutMs,
+  waitFor,
+  within,
+};
+
+/**
+ * Configures Testing Library's `asyncUtilTimeout` using the active coverage
+ * instrumentation state so lazy module imports under parallel V8 coverage
+ * workers never hit fixed 1000ms/5000ms timeouts.
+ */
+export function configureDomAsyncTimeout(
+  defaultMs: number = DEFAULT_DOM_ASYNC_TIMEOUT_MS,
+  coverageMs: number = DEFAULT_COVERAGE_DOM_ASYNC_TIMEOUT_MS,
+): number {
+  const asyncUtilTimeout = resolveDomAsyncTimeoutMs(defaultMs, coverageMs);
+  configure({ asyncUtilTimeout });
+  return asyncUtilTimeout;
+}
+
+configureDomAsyncTimeout();
 
 type BoundScreenQueries = ReturnType<typeof within>;
 
@@ -190,6 +221,7 @@ function resolveFetchUrl(input: RequestInfo | URL): string {
 export function createComponentTestHarness(
   options: ComponentTestOptions = {},
 ): ComponentTestHarness {
+  configureDomAsyncTimeout();
   const env = createDomTestEnv(options);
   const { window: win, document: doc } = env;
 

@@ -34,7 +34,6 @@ import {
   existsSync,
   mkdirSync,
   openSync,
-  readFileSync,
   readSync,
   readdirSync,
   statSync,
@@ -42,6 +41,7 @@ import {
 } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
+  cleanJsonDownloads,
   clickTab,
   connect,
   fetchJson,
@@ -50,8 +50,10 @@ import {
   sleep,
   startBrowser,
   TAB_TARGETS,
+  waitForJsonDownload,
   withFetchStub,
 } from './lib/browser.mjs';
+import { evaluateSmokeAnalystAnswer } from './lib/device-matrix-helpers.mjs';
 
 const STATE_KEY = 'fm27_command_hub_state_v1';
 const DECODE_TARGET_STORAGE_KEY = 'fm27_decode_target_v1';
@@ -319,22 +321,6 @@ const transcriptHas = (client, needle) =>
     { timeout: 180000, interval: 1000, label: `transcript containing ${needle}` },
   );
 
-async function waitForDownload(client, downloadDir, { timeout = 60000 } = {}) {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    const files = existsSync(downloadDir)
-      ? readdirSync(downloadDir).filter((file) => file.endsWith('.json'))
-      : [];
-    if (files.length > 0) {
-      const path = join(downloadDir, files[0]);
-      const size = statSync(path).size;
-      if (size > 1024) return path;
-    }
-    await sleep(500);
-  }
-  throw new Error(`No backup download appeared in ${downloadDir}`);
-}
-
 async function serverDecodeAvailable(url) {
   try {
     const response = await fetch(`${url.replace(/\/$/, '')}/api/fm27/decode-status`);
@@ -496,6 +482,12 @@ async function runProfile(
       summary.stored.players >= loaded,
       `${summary.stored.players} players stored`,
     );
+  } else {
+    check(
+      'players reach the stored state',
+      false,
+      `${STATE_KEY} was not persisted in localStorage after waiting 60s`,
+    );
   }
 
   // Which route the save took: both desktop and mobile decode locally by default
@@ -592,16 +584,16 @@ async function runProfile(
       .slice(askedAt)
       .filter((request) => request.url.includes('/api/fm27/tactical-chat'))
       .map((request) => request.status);
-    const answered = Boolean(
-      settled &&
-      (/offline briefing|Analyst unavailable|GEMINI_API_KEY|failed/i.test(postAnswerText) ||
-        postAnswerText.length > Number(baselineTextLen || 0) + 40 ||
-        chatStatus.length > 0),
-    );
+    const analystResult = evaluateSmokeAnalystAnswer({
+      settled,
+      postAnswerText,
+      baselineTextLen,
+      chatStatus,
+    });
     check(
       'the Analyst answers, or says plainly that it cannot',
-      answered,
-      chatStatus.length ? `chat API ${chatStatus.join(',')}` : 'no chat request seen',
+      analystResult.passed,
+      analystResult.detail,
     );
   }
 
@@ -641,6 +633,8 @@ async function runProfile(
   // Step 5: back up, wipe, restore. A missing control or a missing file is a
   // failure, never a quiet skip, or a broken export would read as a pass.
   const before = await readSummary(client);
+  const downloadDir = resolve(process.cwd(), args.out, profile.name, 'downloads');
+  cleanJsonDownloads(downloadDir);
   const exportMode = await client.evaluate(`(() => {
     const direct = [...document.querySelectorAll('button')].find(
       (b) => b.getClientRects().length > 0 && (b.getAttribute('aria-label') || '').includes('Export campaign snapshot'),
@@ -693,32 +687,27 @@ async function runProfile(
   check('the Backup control is on screen and clickable', exported);
 
   let backupPath = null;
+  let backupPlayers = 0;
+  let backupSize = 0;
   if (exported) {
     try {
-      backupPath = await waitForDownload(
-        client,
-        resolve(process.cwd(), args.out, profile.name, 'downloads'),
-      );
+      const downloaded = await waitForJsonDownload(downloadDir, {
+        timeout: 60000,
+        minBytes: 1024,
+      });
+      backupPath = downloaded.path;
+      backupPlayers = downloaded.playerCount;
+      backupSize = downloaded.size;
       check('clicking Backup produces a file', true, basename(backupPath));
+      check(
+        'backup is a valid campaign file with the squad in it',
+        backupPlayers > 0,
+        `${basename(backupPath)}, ${backupPlayers} players, ${toMb(backupSize)}`,
+      );
     } catch (error) {
       check('clicking Backup produces a file', false, error.message);
+      check('backup is a valid campaign file with the squad in it', false, error.message);
     }
-  }
-
-  let backupPlayers = 0;
-  if (backupPath) {
-    let parsed = null;
-    try {
-      parsed = JSON.parse(readFileSync(backupPath, 'utf8'));
-    } catch {
-      // a truncated or non-JSON download fails the check below
-    }
-    backupPlayers = Array.isArray(parsed?.players) ? parsed.players.length : 0;
-    check(
-      'backup is a valid campaign file with the squad in it',
-      backupPlayers > 0,
-      `${basename(backupPath)}, ${backupPlayers} players, ${toMb(statSync(backupPath).size)}`,
-    );
   }
 
   if (!backupPath) {

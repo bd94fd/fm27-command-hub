@@ -10,12 +10,24 @@ import assert from 'node:assert/strict';
 
 export const DEFAULT_CI_SAFE_GUARDRAIL_MS = 2000;
 export const DEFAULT_COVERAGE_GUARDRAIL_MS = 4000;
+export const DEFAULT_DOM_ASYNC_TIMEOUT_MS = 3000;
+export const DEFAULT_COVERAGE_DOM_ASYNC_TIMEOUT_MS = 15000;
 
 export function isCoverageInstrumentedRun(): boolean {
   return (
     Boolean(process.env.NODE_V8_COVERAGE) ||
     process.execArgv.some((arg) => arg.includes('coverage'))
   );
+}
+
+export function resolveDomAsyncTimeoutMs(
+  defaultMs: number = DEFAULT_DOM_ASYNC_TIMEOUT_MS,
+  coverageMs: number = DEFAULT_COVERAGE_DOM_ASYNC_TIMEOUT_MS,
+): number {
+  if (!isCoverageInstrumentedRun()) {
+    return defaultMs;
+  }
+  return Math.max(defaultMs, coverageMs);
 }
 
 export function resolveTimingGuardrailMs(

@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R772`)
-- **Roadmap Status:** Complete (`R01`–`R772` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R773`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R773`)
+- **Roadmap Status:** Complete (`R01`–`R773` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R774`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R773`** — Expand Test Coverage & QA (PR 1 of 4 — coverage-aware DOM timeouts, unified timing guardrails, and browser-gate silent-failure fixes): configured `@testing-library/react` `asyncUtilTimeout` via `resolveDomAsyncTimeoutMs()` (`3000ms` normal / `15000ms` under V8 coverage) in `src/test/domTestHarness.ts` and `src/testUtils/timingGuardrail.ts`, removed hardcoded DOM `{ timeout }` overrides across `App.test.tsx`, `main.test.tsx`, `AppErrorBoundary.test.tsx`, `AutoSyncWorkspace.test.tsx`, and `r580UndoAndArmedConfirm.test.tsx`, migrated the 6 remaining raw `Date.now()`/`performance.now()` timing assertions to `timingGuardrail.ts`, and added `src/utils/timingGuardrail.test.ts`; extracted shared `reportMatrixResults`, `classifyMatrixHttpErrors`, `evaluateSmokeAnalystAnswer`, and `recordRequiredCheck` in `scripts/lib/device-matrix-helpers.mjs` plus CDP HTTP error body capture and `cleanJsonDownloads`/`validateJsonBackupFile`/`waitForJsonDownload` in `scripts/lib/browser.mjs`, wired them into `device-matrix.mjs`, `webkit-matrix.mjs`, `offline-check.mjs`, `e2e-smoke.mjs`, and `a11y-audit.mjs` (eliminating `--json` exit-0 masks, non-key `/api/fm27/` suppression, unverified offline backups, silent empty-storage/Analyst passes, and skipped a11y sub-tabs/sheets/toggles), and added `server/browserGateHelpers.test.ts`.
 
 - **`Roadmap: R772`** — Strengthen CI/CD Best Practices (unified CD filters, pre-commit matchers, and verification docs sync, zero runtime application changes): added `src/testUtils/**`, `config/**`, `src/utils/__fixtures__/**`, and `server/__fixtures__/**` to `render.yaml` (`buildFilter.ignoredPaths`), excluded `src/testUtils`, `config`, and `src/utils/__fixtures__` in `.dockerignore`, exported non-runtime `src/` exclusion rules in zero-dependency `scripts/vercel-ignore-build.mjs` (`src/testUtils/` and `/__fixtures__/`), and added cross-surface parity tests (including commits `d4f50110` and `d024cd26`) in `server/runtimeBaselineParity.test.ts`; extended `scripts/run-pre-commit.mjs` (`isPeerDepsContractFile` for `.github/actions/**/action.{yml,yaml}` and `isAppMapCheckFile` for `docs/navigation-ia.md` and non-test `src/components/**/*.tsx`) and updated `src/utils/preCommitRunner.test.ts`; synced `AGENTS.md` and `docs/release-process.md` with `evals/analyst/fm27-contract-assert.mjs`, updated peer-deps/app-map triggers, `.github/workflows/roadmap-check.yml`, and the `build-browser-bundle` → `browser-suite` artifact flow with parity assertions in `server/runtimeBaselineParity.test.ts`.
 
