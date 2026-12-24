@@ -2444,11 +2444,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         {/* Visual Pitch */}
         <div className="lg:col-span-7 space-y-2">
           {/* Merged Pitch View Lens Radiogroup + 3-Stage Game-Phase Bar + Avg XI Fit (single row on md+; mobile uses toolbar MobileViewLensPicker for lens) */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div
+            data-testid="pitch-toolbar"
+            className="flex flex-wrap items-center justify-between gap-0.5"
+          >
             <div
               role="radiogroup"
               aria-label="Pitch view lens"
-              className="hidden md:grid grid-cols-4 gap-1 p-1 rounded-xl surface-recessed min-w-[240px] shrink-0"
+              className="hidden md:grid grid-cols-4 lg:flex gap-0.5 p-0.5 rounded-xl surface-recessed min-w-[240px] lg:min-w-0 shrink-0"
             >
               {pitchLensTabs.map((lens, index) => {
                 const active = pitchLens === lens.id;
@@ -2464,7 +2467,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     tabIndex={active ? 0 : -1}
                     onClick={() => setPitchLens(lens.id)}
                     onKeyDown={(e) => handlePitchLensKeyDown(e, index)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] px-2 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] px-1 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                       active
                         ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                         : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -2479,7 +2482,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <div
               role="group"
               aria-label="Game phase stage"
-              className="flex flex-wrap gap-1 p-1 rounded-xl surface-recessed w-full md:w-auto md:shrink-0"
+              className="flex flex-wrap gap-0.5 p-0.5 rounded-xl surface-recessed w-full md:w-auto md:shrink-0"
             >
               {GAME_PHASE_STAGES.map((stage) => {
                 const active = gamePhaseStage === stage.id;
@@ -2496,7 +2499,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                         }));
                       }
                     }}
-                    className={`flex-1 md:flex-none min-w-[5.5rem] md:min-w-0 min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-normal md:whitespace-nowrap leading-tight ${
+                    className={`flex-1 md:flex-none min-w-[5.5rem] md:min-w-0 min-h-[44px] desktop-shell:min-h-[28px] px-1 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-normal md:whitespace-nowrap leading-tight ${
                       active
                         ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/45'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
@@ -2509,7 +2512,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             </div>
 
             {/* Interactive Ball-Zone Simulator Controls */}
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-0.5 shrink-0">
               <ToggleButton
                 pressed={ballSimEnabled}
                 onClick={() => {
@@ -2518,13 +2521,13 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   captureEvent('tactics_ball_sim_toggled', { enabled: next });
                 }}
                 data-testid="ball-sim-toggle"
-                className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-0.5 min-h-[44px] desktop-shell:min-h-[30px] px-1 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   ballSimEnabled
                     ? 'bg-amber-400/20 border-amber-400/60 text-amber-800 dark:text-amber-200'
                     : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/50'
                 }`}
               >
-                <CircleDot aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <CircleDot aria-hidden="true" className="w-3 h-3 shrink-0" />
                 <span>Ball Sim</span>
               </ToggleButton>
 
@@ -2537,15 +2540,17 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       setShowZoneOverloadGrid(next);
                       captureEvent('tactics_zone_grid_toggled', { enabled: next });
                     }}
+                    aria-label="15-Zone Grid"
+                    title="Toggle 15-Zone Grid"
                     data-testid="zone-overload-grid-toggle"
-                    className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                    className={`inline-flex items-center gap-0.5 min-h-[44px] desktop-shell:min-h-[30px] px-1 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                       showZoneOverloadGrid
                         ? 'bg-sky-500/20 border-sky-400/60 text-sky-800 dark:text-sky-200'
                         : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                     }`}
                   >
-                    <Grid3X3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                    <span>15-Zone Grid</span>
+                    <Grid3X3 aria-hidden="true" className="w-3 h-3 shrink-0" />
+                    <span>Grid</span>
                   </ToggleButton>
 
                   <button
@@ -2554,10 +2559,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       updateBallPosition(DEFAULT_BALL_POSITION.x, DEFAULT_BALL_POSITION.y)
                     }
                     aria-label="Reset ball position to centre circle"
-                    className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[30px] px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                    title="Reset Ball"
+                    data-testid="ball-sim-reset"
+                    className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[28px] px-1 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
                   >
-                    <RotateCcw aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                    <span>Reset Ball</span>
+                    <RotateCcw aria-hidden="true" className="w-3 h-3 shrink-0" />
+                    <span className="sr-only">Reset Ball</span>
                   </button>
                 </>
               )}
@@ -2608,632 +2615,661 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             </div>
           )}
 
-          <div
-            ref={pitchCanvasRef}
-            data-swipe-ignore="true"
-            onClick={(event) => {
-              if (!ballSimEnabled || swapMode) return;
-              const target = event.target as HTMLElement | null;
-              if (target?.closest('[data-pitch-slot-id],[data-testid="pitch-ball-token"]')) {
-                return;
-              }
-              updateBallFromClientPoint(event.clientX, event.clientY);
-            }}
-            className="relative rounded-xl overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[30rem] select-none"
-          >
-            {/* Floating Touch Drag-and-Swap Status Pill (zero layout shift during drag) */}
-            {pointerDragPreview && (
-              <div
-                role="status"
-                className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/95 border border-emerald-400/60 text-emerald-200 text-xs font-semibold shadow-lg whitespace-nowrap"
-              >
-                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
-                <span>
-                  Dragging{' '}
-                  {activeSlots.find((s) => s.slotId === pointerDragPreview.slotId)?.label ??
-                    pointerDragPreview.slotId}{' '}
-                  — drop to swap
-                </span>
-              </div>
-            )}
-            {/* Pitch Markings */}
-            <div className="absolute inset-3 border border-emerald-400/25 rounded-lg pointer-events-none">
-              <div className="absolute top-1/2 left-0 right-0 h-px bg-emerald-400/25" />
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-400/25" />
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-36 h-12 border-b border-x border-emerald-400/25" />
-              <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-36 h-12 border-t border-x border-emerald-400/25" />
-            </div>
-
-            {/* Rest-Defense SVG Overlay (Base Polygon + Exposed Corridors + Transition Vectors) */}
-            {pitchPhaseMode === 'rest-defense' && (
-              <svg
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-                className="absolute inset-0 w-full h-full pointer-events-none z-0"
-              >
-                {/* Exposed or Watch Lane Corridors */}
-                {restDefenseMatrix.lanes.map((lane) => {
-                  if (lane.status === 'Secure') return null;
-                  const fill =
-                    lane.status === 'Exposed'
-                      ? 'rgba(244, 63, 94, 0.16)'
-                      : 'rgba(245, 158, 11, 0.09)';
-                  return (
-                    <rect
-                      key={lane.lane}
-                      x={lane.xStart}
-                      y={38}
-                      width={lane.xEnd - lane.xStart}
-                      height={46}
-                      fill={fill}
-                    />
-                  );
-                })}
-
-                {/* Rest-Defense Base Shield Polygon */}
-                {phaseAdjustedBasePolygonPoints.length >= 3 && (
-                  <polygon
-                    data-testid="rest-defense-base-polygon"
-                    points={phaseAdjustedBasePolygonPoints.map((pt) => `${pt.x},${pt.y}`).join(' ')}
-                    fill="rgba(16, 185, 129, 0.22)"
-                    stroke="#34d399"
-                    strokeWidth={0.7}
-                    strokeDasharray="1.8 1.2"
+          <div>
+            <div
+              ref={pitchCanvasRef}
+              data-swipe-ignore="true"
+              onClick={(event) => {
+                if (!ballSimEnabled || swapMode) return;
+                const target = event.target as HTMLElement | null;
+                if (target?.closest('[data-pitch-slot-id],[data-testid="pitch-ball-token"]')) {
+                  return;
+                }
+                updateBallFromClientPoint(event.clientX, event.clientY);
+              }}
+              className={`relative overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[30rem] select-none ${
+                ballSimEnabled && ballSimScene ? 'rounded-t-xl' : 'rounded-xl'
+              }`}
+            >
+              {/* Floating Touch Drag-and-Swap Status Pill (zero layout shift during drag) */}
+              {pointerDragPreview && (
+                <div
+                  role="status"
+                  className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/95 border border-emerald-400/60 text-emerald-200 text-xs font-semibold shadow-lg whitespace-nowrap"
+                >
+                  <span
+                    className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                    aria-hidden="true"
                   />
-                )}
-              </svg>
-            )}
-
-            {/* Combined IP-to-OOP Transition Vectors SVG Overlay */}
-            {pitchPhaseMode === 'combined' && (
-              <svg
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-                data-testid="combined-transition-svg"
-                className="absolute inset-0 w-full h-full pointer-events-none z-0"
-              >
-                <defs>
-                  <marker
-                    id={oopArrowMarkerId}
-                    viewBox="0 0 10 10"
-                    refX="7"
-                    refY="5"
-                    markerWidth="4.5"
-                    markerHeight="4.5"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
-                  </marker>
-                </defs>
-                {combinedTransitionVectors.map((vec) => {
-                  if (!vec.hasShift) return null;
-                  const isVecSelected = selectedSlot?.slotId === vec.slotId;
-                  const compactStart = isCompactPitch
-                    ? mobilePitchCoords.get(vec.slotId)
-                    : undefined;
-                  const x1 = compactStart?.x ?? vec.fromX;
-                  const y1 = compactStart?.y ?? vec.fromY;
-                  return (
-                    <line
-                      key={`vec-${vec.slotId}`}
-                      x1={x1}
-                      y1={y1}
-                      x2={vec.toX}
-                      y2={vec.toY}
-                      stroke="#38bdf8"
-                      strokeWidth={isVecSelected ? 0.95 : 0.65}
-                      strokeDasharray="1.8 1.4"
-                      opacity={isVecSelected ? 0.95 : 0.65}
-                      markerEnd={`url(#${oopArrowMarkerId})`}
-                    />
-                  );
-                })}
-              </svg>
-            )}
-
-            {/* 5x3 (15-Zone) Ball-Sim Overload Grid Overlay */}
-            {ballSimEnabled && showZoneOverloadGrid && ballSimScene && (
-              <div
-                data-testid="pitch-zone-overload-grid"
-                aria-hidden="true"
-                className="absolute inset-0 pointer-events-none z-0 grid grid-cols-5 grid-rows-3"
-              >
-                {ballSimScene.zoneOverloads.map((zone) => {
-                  const toneClass =
-                    zone.diff > 0
-                      ? 'bg-emerald-500/15 border-emerald-400/25 text-emerald-200'
-                      : zone.diff < 0
-                        ? 'bg-rose-500/15 border-rose-400/25 text-rose-200'
-                        : 'bg-transparent border-emerald-400/15 text-slate-300';
-                  return (
-                    <div
-                      key={zone.zoneIndex}
-                      data-zone-id={`z-${zone.zoneIndex}`}
-                      className={`border flex items-start justify-end p-1 ${toneClass}`}
-                    >
-                      <span className="rounded-md px-1 py-px bg-slate-900 font-mono type-pitch-chip font-bold tabular-nums">
-                        {zone.teamCount}-{zone.oppCount}
-                      </span>
-                    </div>
-                  );
-                })}
+                  <span>
+                    Dragging{' '}
+                    {activeSlots.find((s) => s.slotId === pointerDragPreview.slotId)?.label ??
+                      pointerDragPreview.slotId}{' '}
+                    — drop to swap
+                  </span>
+                </div>
+              )}
+              {/* Pitch Markings */}
+              <div className="absolute inset-3 border border-emerald-400/25 rounded-lg pointer-events-none">
+                <div className="absolute top-1/2 left-0 right-0 h-px bg-emerald-400/25" />
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-400/25" />
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-36 h-12 border-b border-x border-emerald-400/25" />
+                <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-36 h-12 border-t border-x border-emerald-400/25" />
               </div>
-            )}
 
-            {/* Ball-Sim Passing Lanes, OOP Line of Engagement & Presser Step-Out SVG */}
-            {ballSimEnabled && ballSimScene && (
-              <svg
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-                data-testid="ball-sim-svg"
-                className="absolute inset-0 w-full h-full pointer-events-none z-[4]"
-              >
-                <defs>
-                  <marker
-                    id={ballPresserArrowId}
-                    viewBox="0 0 10 10"
-                    refX="7"
-                    refY="5"
-                    markerWidth="4.5"
-                    markerHeight="4.5"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
-                  </marker>
-                </defs>
-
-                {/* Open vs Blocked Passing Lanes in IP / Combined */}
-                {pitchPhaseMode !== 'oop' &&
-                  ballSimScene.passingLanes.map((lane) => (
-                    <line
-                      key={`lane-${lane.fromSlotId}-${lane.toSlotId}`}
-                      data-passing-lane-status={lane.blocked ? 'blocked' : 'open'}
-                      x1={lane.fromX}
-                      y1={lane.fromY}
-                      x2={lane.toX}
-                      y2={lane.toY}
-                      stroke={lane.blocked ? '#fb7185' : '#34d399'}
-                      strokeWidth={lane.blocked ? 0.55 : 0.75}
-                      strokeDasharray={lane.blocked ? '1.2 1.2' : '2.2 1.2'}
-                      opacity={lane.blocked ? 0.65 : 0.85}
-                    />
-                  ))}
-
-                {/* OOP Line of Engagement & Presser Step-Out */}
-                {pitchPhaseMode === 'oop' && (
-                  <>
-                    <line
-                      data-testid="ball-sim-loe-line"
-                      x1={2}
-                      y1={ENGAGE_LINE_Y[ballLineOfEngagement]}
-                      x2={98}
-                      y2={ENGAGE_LINE_Y[ballLineOfEngagement]}
-                      stroke="#38bdf8"
-                      strokeWidth={0.55}
-                      strokeDasharray="2.5 1.5"
-                      opacity={0.75}
-                    />
-                    {ballSimScene.presserStepOut && (
-                      <line
-                        data-testid="ball-sim-presser-vector"
-                        x1={ballSimScene.presserStepOut.fromX}
-                        y1={ballSimScene.presserStepOut.fromY}
-                        x2={ballSimScene.presserStepOut.toX}
-                        y2={ballSimScene.presserStepOut.toY}
-                        stroke="#f59e0b"
-                        strokeWidth={0.85}
-                        strokeDasharray="1.8 1.2"
-                        markerEnd={`url(#${ballPresserArrowId})`}
-                      />
-                    )}
-                  </>
-                )}
-              </svg>
-            )}
-
-            {/* Inverted Opponent Block Markers (non-interactive layer beneath user tiles) */}
-            {showOpponentOverlay && (
-              <div
-                data-testid="opponent-overlay-layer"
-                aria-hidden="true"
-                className="absolute inset-0 pointer-events-none z-0"
-              >
-                {opponentMarkers.map((marker) => {
-                  const isFreeOpponent = ballSimEnabled && freeOpponentIdSet.has(marker.id);
-                  return (
-                    <div
-                      key={marker.id}
-                      data-opponent-marker={marker.id}
-                      data-free-opponent={isFreeOpponent ? 'true' : undefined}
-                      style={{ left: `${marker.x}%`, top: `${marker.y}%` }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border flex items-center justify-center type-pitch-chip font-mono font-bold ${
-                        isFreeOpponent
-                          ? 'border-amber-400 bg-rose-950/75 text-amber-200 ring-4 ring-amber-400/45 shadow-lg'
-                          : 'border-rose-400 bg-rose-950/35 text-rose-200'
-                      }`}
-                    >
-                      {marker.label}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Combined Mode Non-Interactive OOP Ghost Markers */}
-            {pitchPhaseMode === 'combined' && (
-              <div
-                data-testid="combined-oop-ghost-layer"
-                aria-hidden="true"
-                className="absolute inset-0 pointer-events-none z-[5]"
-              >
-                {combinedTransitionVectors.map((vec) => {
-                  if (!vec.hasShift) return null;
-                  const isVecSelected = selectedSlot?.slotId === vec.slotId;
-                  return (
-                    <div
-                      key={`ghost-${vec.slotId}`}
-                      data-oop-ghost-slot-id={vec.slotId}
-                      style={{ left: `${vec.toX}%`, top: `${vec.toY}%` }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 px-2 py-1 rounded-lg border bg-sky-950/75 text-sky-200 type-pitch-chip font-mono font-bold whitespace-nowrap ${
-                        isVecSelected ? 'border-sky-300 shadow-md' : 'border-sky-400/55'
-                      }`}
-                    >
-                      OOP {vec.oopRoleCode}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Active Swap Connector Arrow */}
-            {(() => {
-              const fromId = dragSourceSlotId || swapSourceSlotId;
-              const toId = dragOverSlotId;
-              if (!fromId || !toId || fromId === toId) return null;
-              const fromSlot = activeSlots.find((s) => s.slotId === fromId);
-              const toSlot = activeSlots.find((s) => s.slotId === toId);
-              if (!fromSlot || !toSlot) return null;
-              const fromAdj = phaseCoordsMap.get(fromId);
-              const toAdj = phaseCoordsMap.get(toId);
-              const x1 =
-                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
-                  ? (fromAdj?.ipX ?? fromSlot.x)
-                  : pitchPhaseMode === 'oop'
-                    ? (fromAdj?.oopX ?? fromSlot.x)
-                    : (fromAdj?.restX ?? fromSlot.x);
-              const y1 =
-                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
-                  ? (fromAdj?.ipY ?? fromSlot.y)
-                  : pitchPhaseMode === 'oop'
-                    ? (fromAdj?.oopY ?? fromSlot.y)
-                    : (fromAdj?.restY ?? fromSlot.y);
-              const x2 =
-                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
-                  ? (toAdj?.ipX ?? toSlot.x)
-                  : pitchPhaseMode === 'oop'
-                    ? (toAdj?.oopX ?? toSlot.x)
-                    : (toAdj?.restX ?? toSlot.x);
-              const y2 =
-                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
-                  ? (toAdj?.ipY ?? toSlot.y)
-                  : pitchPhaseMode === 'oop'
-                    ? (toAdj?.oopY ?? toSlot.y)
-                    : (toAdj?.restY ?? toSlot.y);
-              const midX = (x1 + x2) / 2;
-              const midY = Math.max(6, (y1 + y2) / 2 - 10);
-              return (
+              {/* Rest-Defense SVG Overlay (Base Polygon + Exposed Corridors + Transition Vectors) */}
+              {pitchPhaseMode === 'rest-defense' && (
                 <svg
                   viewBox="0 0 100 100"
                   preserveAspectRatio="none"
-                  className="absolute inset-0 w-full h-full pointer-events-none z-10"
+                  className="absolute inset-0 w-full h-full pointer-events-none z-0"
                 >
-                  <path
-                    d={`M ${x1} ${y1} Q ${midX} ${midY} ${x2} ${y2}`}
-                    fill="none"
-                    stroke="#34d399"
-                    strokeWidth={0.9}
-                    strokeDasharray="2 1.5"
-                    opacity={0.9}
-                  />
-                </svg>
-              );
-            })()}
-
-            {/* 11 Interactive Slot Nodes */}
-            {activeSlots.map((slot) => {
-              const isSelected = selectedSlot?.slotId === slot.slotId;
-              const isSwapSource =
-                swapSourceSlotId === slot.slotId || dragSourceSlotId === slot.slotId;
-              const isSwapTarget =
-                dragOverSlotId === slot.slotId && dragSourceSlotId !== slot.slotId;
-              const isSwapCandidate =
-                swapMode && Boolean(swapSourceSlotId) && swapSourceSlotId !== slot.slotId;
-              const hasWarning = slot.warnings.length > 0 || !slot.isNaturalPosition;
-              const restNode = restNodeMap.get(slot.slotId);
-              const adjCoords = phaseCoordsMap.get(slot.slotId);
-              const rawX =
-                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
-                  ? (adjCoords?.ipX ?? restNode?.ipX ?? slot.x)
-                  : pitchPhaseMode === 'oop'
-                    ? (adjCoords?.oopX ?? restNode?.oopX ?? slot.x)
-                    : (adjCoords?.restX ?? restNode?.restX ?? slot.x);
-              const rawY =
-                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
-                  ? (adjCoords?.ipY ?? restNode?.ipY ?? slot.y)
-                  : pitchPhaseMode === 'oop'
-                    ? (adjCoords?.oopY ?? restNode?.oopY ?? slot.y)
-                    : (adjCoords?.restY ?? restNode?.restY ?? slot.y);
-              const compactCoord = isCompactPitch ? mobilePitchCoords.get(slot.slotId) : undefined;
-              const displayX = compactCoord?.x ?? rawX;
-              const displayY = compactCoord?.y ?? rawY;
-
-              const isBallCarrier =
-                ballSimEnabled &&
-                pitchPhaseMode !== 'oop' &&
-                ballSimScene?.ballCarrierSlotId === slot.slotId;
-              const isSlotCustomWeighted = slotHasCustomWeights(slot);
-
-              const categoryRing =
-                isSwapSource || isSwapTarget
-                  ? 'ring-2 ring-emerald-400 shadow-lg'
-                  : isSwapCandidate
-                    ? 'ring-1 ring-amber-400/70'
-                    : isBallCarrier
-                      ? 'ring-2 ring-amber-300 shadow-lg'
-                      : pitchPhaseMode === 'rest-defense' && restNode
-                        ? restNode.category === 'BASE_ANCHOR'
-                          ? 'ring-2 ring-emerald-400/80'
-                          : restNode.category === 'TRANSITION_SHUTTLE'
-                            ? 'ring-1 ring-sky-400/70'
-                            : restNode.category === 'ATTACKING_OUTLET'
-                              ? 'ring-1 ring-amber-400/70'
-                              : ''
-                        : '';
-
-              const rawNodeRole =
-                pitchPhaseMode === 'oop'
-                  ? slot.oopRole
-                  : pitchPhaseMode === 'rest-defense' && restNode
-                    ? restNode.categoryLabel
-                    : slot.ipRole;
-
-              const lensBadge = buildPitchTileLensBadge(
-                pitchLens,
-                slot,
-                phaseToggle,
-                restNode,
-                activeSuspensions,
-                nextCompetitionName,
-              );
-
-              const isTouchDraggingThis = pointerDragPreview?.slotId === slot.slotId;
-              const isSwapActionTarget = Boolean(
-                swapMode && swapSourceSlotId && swapSourceSlotId !== slot.slotId,
-              );
-              const swapSourceLabel = isSwapActionTarget
-                ? (activeSlots.find((s) => s.slotId === swapSourceSlotId)?.label ??
-                  swapSourceSlotId)
-                : null;
-              const shortSurname = slot.player ? formatMobileSurname(slot.player.name) : null;
-              const swapFullNamePrefix =
-                slot.player && shortSurname !== slot.player.name ? `${slot.player.name}, ` : '';
-
-              return (
-                <button
-                  key={slot.slotId}
-                  type="button"
-                  data-pitch-slot-id={slot.slotId}
-                  draggable={effectiveLineupMode !== 'bteam'}
-                  title={
-                    slot.player
-                      ? `${slot.label}: ${slot.player.name} — ${rawNodeRole}`
-                      : `${slot.label}: ${rawNodeRole}`
-                  }
-                  onPointerDown={(event) => handleTilePointerDown(event, slot.slotId)}
-                  onPointerMove={handleTilePointerMove}
-                  onPointerUp={handleTilePointerUp}
-                  onPointerCancel={handleTilePointerCancel}
-                  onDragStart={(event) => {
-                    if (effectiveLineupMode === 'bteam') return;
-                    event.dataTransfer.effectAllowed = 'move';
-                    event.dataTransfer.setData('text/plain', slot.slotId);
-                    setDragSourceSlotId(slot.slotId);
-                  }}
-                  onDragOver={(event) => {
-                    if (effectiveLineupMode === 'bteam') return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = 'move';
-                    if (dragOverSlotId !== slot.slotId) {
-                      setDragOverSlotId(slot.slotId);
-                    }
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverSlotId === slot.slotId) {
-                      setDragOverSlotId(null);
-                    }
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    if (effectiveLineupMode === 'bteam') return;
-                    const droppedSource =
-                      event.dataTransfer.getData('text/plain') || dragSourceSlotId;
-                    if (droppedSource && droppedSource !== slot.slotId) {
-                      handleSwapSlots(droppedSource, slot.slotId);
-                    }
-                    setDragSourceSlotId(null);
-                    setDragOverSlotId(null);
-                  }}
-                  onDragEnd={() => {
-                    setDragSourceSlotId(null);
-                    setDragOverSlotId(null);
-                  }}
-                  onClick={() => {
-                    if (suppressNextClickRef.current) {
-                      suppressNextClickRef.current = false;
-                      return;
-                    }
-                    if (swapMode && effectiveLineupMode !== 'bteam') {
-                      if (!swapSourceSlotId) {
-                        setSwapSourceSlotId(slot.slotId);
-                        setSelectedSlotId(slot.slotId);
-                      } else if (swapSourceSlotId === slot.slotId) {
-                        setSwapSourceSlotId(null);
-                      } else {
-                        handleSwapSlots(swapSourceSlotId, slot.slotId);
-                      }
-                      return;
-                    }
-                    setSelectedSlotId(slot.slotId);
-                  }}
-                  style={{ left: `${displayX}%`, top: `${displayY}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-0.5 sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 ${
-                    effectiveLineupMode !== 'bteam' ? 'touch-none' : ''
-                  } ${
-                    isNarrowMobilePitch ? 'w-[60px]' : 'w-[68px]'
-                  } min-h-[48px] sm:w-auto desktop-shell:min-h-[36px] sm:min-w-[84px] sm:max-w-[128px] flex flex-col justify-center gap-0.5 border cursor-pointer ${categoryRing} ${
-                    isTouchDraggingThis
-                      ? 'bg-emerald-950/60 text-emerald-200 border-dashed border-emerald-400 opacity-50 z-10'
-                      : isSwapSource || isSwapTarget
-                        ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
-                        : isSelected
-                          ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
-                          : hasWarning
-                            ? 'bg-amber-950/90 text-amber-100 border-amber-400/70 hover:bg-amber-900 z-10'
-                            : 'bg-slate-900/95 text-slate-100 border-emerald-400/40 hover:border-emerald-300 z-10'
-                  }`}
-                >
-                  <div className="type-pitch-chip sm:text-2xs font-bold leading-tight whitespace-nowrap truncate flex items-center justify-center gap-1">
-                    {isSlotCustomWeighted && (
-                      <span
-                        aria-hidden="true"
-                        title="Custom role weights active"
-                        data-testid={`custom-weight-dot-${slot.slotId}`}
-                        className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0"
+                  {/* Exposed or Watch Lane Corridors */}
+                  {restDefenseMatrix.lanes.map((lane) => {
+                    if (lane.status === 'Secure') return null;
+                    const fill =
+                      lane.status === 'Exposed'
+                        ? 'rgba(244, 63, 94, 0.16)'
+                        : 'rgba(245, 158, 11, 0.09)';
+                    return (
+                      <rect
+                        key={lane.lane}
+                        x={lane.xStart}
+                        y={38}
+                        width={lane.xEnd - lane.xStart}
+                        height={46}
+                        fill={fill}
                       />
-                    )}
-                    <span>
-                      {slot.label}
-                      {slot.player ? ` ${slot.combinedFitPct}%` : ' --'}
-                    </span>
-                  </div>
-                  <div
-                    title={slot.player ? slot.player.name : 'Empty'}
-                    className="text-2xs sm:text-micro font-semibold leading-tight truncate"
-                  >
-                    {shortSurname ?? 'Empty'}
-                  </div>
-                  <div className="sm:hidden flex justify-center">
-                    <span
-                      aria-hidden="true"
-                      className={`inline-block rounded-md px-1 py-px type-pitch-chip font-bold leading-tight truncate max-w-full ${lensBadgeToneClass(
-                        lensBadge.tone,
-                        isSelected,
-                      )}`}
-                    >
-                      {lensBadge.text}
-                    </span>
-                  </div>
-                  <div className="hidden sm:block type-pitch-chip leading-tight opacity-85 truncate">
-                    {pitchLens === 'roles'
-                      ? formatCompactPitchRole(rawNodeRole)
-                      : `${lensBadge.text} · ${formatCompactPitchRole(rawNodeRole)}`}
-                  </div>
-                  <span className="sr-only sm:hidden">{lensBadge.ariaLabel}</span>
-                  {isSwapActionTarget && swapSourceLabel && (
-                    <span className="sr-only">
-                      {` — ${swapFullNamePrefix}Swap with ${swapSourceLabel}`}
-                    </span>
+                    );
+                  })}
+
+                  {/* Rest-Defense Base Shield Polygon */}
+                  {phaseAdjustedBasePolygonPoints.length >= 3 && (
+                    <polygon
+                      data-testid="rest-defense-base-polygon"
+                      points={phaseAdjustedBasePolygonPoints
+                        .map((pt) => `${pt.x},${pt.y}`)
+                        .join(' ')}
+                      fill="rgba(16, 185, 129, 0.22)"
+                      stroke="#34d399"
+                      strokeWidth={0.7}
+                      strokeDasharray="1.8 1.2"
+                    />
                   )}
-                </button>
-              );
-            })}
+                </svg>
+              )}
 
-            {/* Interactive Ball Token (draggable, clickable pitch, arrow-key nudgeable, paused in swap mode) */}
-            {ballSimEnabled && ballSimScene && (
-              <>
-                <button
-                  type="button"
-                  data-testid="pitch-ball-token"
-                  disabled={swapMode}
-                  aria-label={`Simulation ball at ${ballSimScene.activeZoneLabel} (X ${ballPos.x}%, Y ${ballPos.y}%). Use arrow keys to nudge or drag on pitch.`}
-                  onKeyDown={handleBallKeyDown}
-                  onPointerDown={(event) => {
-                    if (swapMode) return;
-                    event.stopPropagation();
-                    event.currentTarget.setPointerCapture?.(event.pointerId);
-                    setIsDraggingBall(true);
-                  }}
-                  onPointerMove={(event) => {
-                    if (!isDraggingBall || swapMode) return;
-                    event.stopPropagation();
-                    updateBallFromClientPoint(event.clientX, event.clientY);
-                  }}
-                  onPointerUp={(event) => {
-                    if (!isDraggingBall) return;
-                    event.stopPropagation();
-                    event.currentTarget.releasePointerCapture?.(event.pointerId);
-                    setIsDraggingBall(false);
-                  }}
-                  onPointerCancel={() => setIsDraggingBall(false)}
-                  style={{ left: `${ballPos.x}%`, top: `${ballPos.y}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 z-30 touch-none ${
-                    swapMode
-                      ? 'opacity-45 cursor-not-allowed'
-                      : isDraggingBall
-                        ? 'cursor-grabbing scale-110'
-                        : 'cursor-grab'
-                  }`}
+              {/* Combined IP-to-OOP Transition Vectors SVG Overlay */}
+              {pitchPhaseMode === 'combined' && (
+                <svg
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  data-testid="combined-transition-svg"
+                  className="absolute inset-0 w-full h-full pointer-events-none z-0"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="w-6 h-6 rounded-full bg-amber-300 border-2 border-slate-950 shadow-lg flex items-center justify-center text-slate-950"
-                  >
-                    <CircleDot className="w-3.5 h-3.5" />
-                  </span>
-                </button>
+                  <defs>
+                    <marker
+                      id={oopArrowMarkerId}
+                      viewBox="0 0 10 10"
+                      refX="7"
+                      refY="5"
+                      markerWidth="4.5"
+                      markerHeight="4.5"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                    </marker>
+                  </defs>
+                  {combinedTransitionVectors.map((vec) => {
+                    if (!vec.hasShift) return null;
+                    const isVecSelected = selectedSlot?.slotId === vec.slotId;
+                    const compactStart = isCompactPitch
+                      ? mobilePitchCoords.get(vec.slotId)
+                      : undefined;
+                    const x1 = compactStart?.x ?? vec.fromX;
+                    const y1 = compactStart?.y ?? vec.fromY;
+                    return (
+                      <line
+                        key={`vec-${vec.slotId}`}
+                        x1={x1}
+                        y1={y1}
+                        x2={vec.toX}
+                        y2={vec.toY}
+                        stroke="#38bdf8"
+                        strokeWidth={isVecSelected ? 0.95 : 0.65}
+                        strokeDasharray="1.8 1.4"
+                        opacity={isVecSelected ? 0.95 : 0.65}
+                        markerEnd={`url(#${oopArrowMarkerId})`}
+                      />
+                    );
+                  })}
+                </svg>
+              )}
+
+              {/* 5x3 (15-Zone) Ball-Sim Overload Grid Overlay */}
+              {ballSimEnabled && showZoneOverloadGrid && ballSimScene && (
                 <div
-                  role="status"
-                  aria-live="polite"
-                  data-testid="ball-sim-status"
-                  className="pointer-events-none absolute bottom-2 left-2 z-20 rounded-lg border border-amber-400/40 bg-slate-900 px-3 py-1 text-xs font-mono text-amber-200 shadow-md"
+                  data-testid="pitch-zone-overload-grid"
+                  aria-hidden="true"
+                  className="absolute inset-0 pointer-events-none z-0 grid grid-cols-5 grid-rows-3"
                 >
-                  Ball: {ballSimScene.activeZoneLabel}
-                  {pitchPhaseMode === 'oop'
-                    ? ` · ${ballLineOfEngagement}`
-                    : ` · ${ballSimScene.passingLanes.filter((l) => !l.blocked).length} open lanes`}
-                  {showOpponentOverlay && ballSimScene.freeOpponents.length > 0
-                    ? ` · ${ballSimScene.freeOpponents.length} free opp`
-                    : ''}
-                  {swapMode ? ' (Paused in Swap)' : ''}
+                  {ballSimScene.zoneOverloads.map((zone) => {
+                    const toneClass =
+                      zone.diff > 0
+                        ? 'bg-emerald-500/15 border-emerald-400/25 text-emerald-200'
+                        : zone.diff < 0
+                          ? 'bg-rose-500/15 border-rose-400/25 text-rose-200'
+                          : 'bg-transparent border-emerald-400/15 text-slate-300';
+                    const badgeAnchorClass =
+                      zone.zoneIndex === 2 || (zone.zoneIndex >= 5 && zone.zoneIndex !== 9)
+                        ? 'items-end justify-start'
+                        : 'items-start justify-end';
+                    return (
+                      <div
+                        key={zone.zoneIndex}
+                        data-zone-id={`z-${zone.zoneIndex}`}
+                        className={`border flex ${badgeAnchorClass} p-1 ${toneClass}`}
+                      >
+                        <span className="rounded-md px-1 py-px bg-slate-900 font-mono type-pitch-chip font-bold tabular-nums">
+                          {zone.teamCount}-{zone.oppCount}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
-              </>
-            )}
+              )}
 
-            {/* Floating Lifted Preview Tile during Active Touch Pointer Drag */}
-            {pointerDragPreview &&
-              (() => {
-                const draggedSlot = activeSlots.find((s) => s.slotId === pointerDragPreview.slotId);
-                if (!draggedSlot) return null;
+              {/* Ball-Sim Passing Lanes, OOP Line of Engagement & Presser Step-Out SVG */}
+              {ballSimEnabled && ballSimScene && (
+                <svg
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  data-testid="ball-sim-svg"
+                  className="absolute inset-0 w-full h-full pointer-events-none z-[4]"
+                >
+                  <defs>
+                    <marker
+                      id={ballPresserArrowId}
+                      viewBox="0 0 10 10"
+                      refX="7"
+                      refY="5"
+                      markerWidth="4.5"
+                      markerHeight="4.5"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                    </marker>
+                  </defs>
+
+                  {/* Open vs Blocked Passing Lanes in IP / Combined */}
+                  {pitchPhaseMode !== 'oop' &&
+                    ballSimScene.passingLanes.map((lane) => (
+                      <line
+                        key={`lane-${lane.fromSlotId}-${lane.toSlotId}`}
+                        data-passing-lane-status={lane.blocked ? 'blocked' : 'open'}
+                        x1={lane.fromX}
+                        y1={lane.fromY}
+                        x2={lane.toX}
+                        y2={lane.toY}
+                        stroke={lane.blocked ? '#fb7185' : '#34d399'}
+                        strokeWidth={lane.blocked ? 0.55 : 0.75}
+                        strokeDasharray={lane.blocked ? '1.2 1.2' : '2.2 1.2'}
+                        opacity={lane.blocked ? 0.65 : 0.85}
+                      />
+                    ))}
+
+                  {/* OOP Line of Engagement & Presser Step-Out */}
+                  {pitchPhaseMode === 'oop' && (
+                    <>
+                      <line
+                        data-testid="ball-sim-loe-line"
+                        x1={2}
+                        y1={ENGAGE_LINE_Y[ballLineOfEngagement]}
+                        x2={98}
+                        y2={ENGAGE_LINE_Y[ballLineOfEngagement]}
+                        stroke="#38bdf8"
+                        strokeWidth={0.55}
+                        strokeDasharray="2.5 1.5"
+                        opacity={0.75}
+                      />
+                      {ballSimScene.presserStepOut && (
+                        <line
+                          data-testid="ball-sim-presser-vector"
+                          x1={ballSimScene.presserStepOut.fromX}
+                          y1={ballSimScene.presserStepOut.fromY}
+                          x2={ballSimScene.presserStepOut.toX}
+                          y2={ballSimScene.presserStepOut.toY}
+                          stroke="#f59e0b"
+                          strokeWidth={0.85}
+                          strokeDasharray="1.8 1.2"
+                          markerEnd={`url(#${ballPresserArrowId})`}
+                        />
+                      )}
+                    </>
+                  )}
+                </svg>
+              )}
+
+              {/* Inverted Opponent Block Markers (non-interactive layer beneath user tiles) */}
+              {showOpponentOverlay && (
+                <div
+                  data-testid="opponent-overlay-layer"
+                  aria-hidden="true"
+                  className="absolute inset-0 pointer-events-none z-0"
+                >
+                  {opponentMarkers.map((marker) => {
+                    const isFreeOpponent = ballSimEnabled && freeOpponentIdSet.has(marker.id);
+                    return (
+                      <div
+                        key={marker.id}
+                        data-opponent-marker={marker.id}
+                        data-free-opponent={isFreeOpponent ? 'true' : undefined}
+                        style={{ left: `${marker.x}%`, top: `${marker.y}%` }}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border flex items-center justify-center type-pitch-chip font-mono font-bold ${
+                          isFreeOpponent
+                            ? 'border-amber-400 bg-rose-950/75 text-amber-200 ring-4 ring-amber-400/45 shadow-lg'
+                            : 'border-rose-400 bg-rose-950/35 text-rose-200'
+                        }`}
+                      >
+                        {marker.label}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Combined Mode Non-Interactive OOP Ghost Markers */}
+              {pitchPhaseMode === 'combined' && (
+                <div
+                  data-testid="combined-oop-ghost-layer"
+                  aria-hidden="true"
+                  className="absolute inset-0 pointer-events-none z-[5]"
+                >
+                  {combinedTransitionVectors.map((vec) => {
+                    if (!vec.hasShift) return null;
+                    const isVecSelected = selectedSlot?.slotId === vec.slotId;
+                    return (
+                      <div
+                        key={`ghost-${vec.slotId}`}
+                        data-oop-ghost-slot-id={vec.slotId}
+                        style={{ left: `${vec.toX}%`, top: `${vec.toY}%` }}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 px-2 py-1 rounded-lg border bg-sky-950/75 text-sky-200 type-pitch-chip font-mono font-bold whitespace-nowrap ${
+                          isVecSelected ? 'border-sky-300 shadow-md' : 'border-sky-400/55'
+                        }`}
+                      >
+                        OOP {vec.oopRoleCode}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Active Swap Connector Arrow */}
+              {(() => {
+                const fromId = dragSourceSlotId || swapSourceSlotId;
+                const toId = dragOverSlotId;
+                if (!fromId || !toId || fromId === toId) return null;
+                const fromSlot = activeSlots.find((s) => s.slotId === fromId);
+                const toSlot = activeSlots.find((s) => s.slotId === toId);
+                if (!fromSlot || !toSlot) return null;
+                const fromAdj = phaseCoordsMap.get(fromId);
+                const toAdj = phaseCoordsMap.get(toId);
+                const x1 =
+                  pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                    ? (fromAdj?.ipX ?? fromSlot.x)
+                    : pitchPhaseMode === 'oop'
+                      ? (fromAdj?.oopX ?? fromSlot.x)
+                      : (fromAdj?.restX ?? fromSlot.x);
+                const y1 =
+                  pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                    ? (fromAdj?.ipY ?? fromSlot.y)
+                    : pitchPhaseMode === 'oop'
+                      ? (fromAdj?.oopY ?? fromSlot.y)
+                      : (fromAdj?.restY ?? fromSlot.y);
+                const x2 =
+                  pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                    ? (toAdj?.ipX ?? toSlot.x)
+                    : pitchPhaseMode === 'oop'
+                      ? (toAdj?.oopX ?? toSlot.x)
+                      : (toAdj?.restX ?? toSlot.x);
+                const y2 =
+                  pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                    ? (toAdj?.ipY ?? toSlot.y)
+                    : pitchPhaseMode === 'oop'
+                      ? (toAdj?.oopY ?? toSlot.y)
+                      : (toAdj?.restY ?? toSlot.y);
+                const midX = (x1 + x2) / 2;
+                const midY = Math.max(6, (y1 + y2) / 2 - 10);
                 return (
-                  <div
-                    aria-hidden="true"
-                    data-testid="pitch-pointer-drag-preview"
-                    style={{
-                      left: `${pointerDragPreview.x}px`,
-                      top: `${pointerDragPreview.y}px`,
-                    }}
-                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-[72px] min-h-[48px] px-1 py-1 rounded-lg border-2 border-white bg-emerald-500 text-slate-950 shadow-2xl scale-110 z-30 flex flex-col justify-center gap-0.5 text-center"
+                  <svg
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    className="absolute inset-0 w-full h-full pointer-events-none z-10"
                   >
-                    <div className="type-pitch-chip font-bold leading-tight whitespace-nowrap truncate">
-                      {draggedSlot.label}
-                      {draggedSlot.player ? ` ${draggedSlot.combinedFitPct}%` : ' --'}
-                    </div>
-                    <div className="type-pitch-chip font-semibold leading-tight truncate">
-                      {draggedSlot.player ? formatMobileSurname(draggedSlot.player.name) : 'Empty'}
-                    </div>
-                  </div>
+                    <path
+                      d={`M ${x1} ${y1} Q ${midX} ${midY} ${x2} ${y2}`}
+                      fill="none"
+                      stroke="#34d399"
+                      strokeWidth={0.9}
+                      strokeDasharray="2 1.5"
+                      opacity={0.9}
+                    />
+                  </svg>
                 );
               })()}
+
+              {/* 11 Interactive Slot Nodes */}
+              {activeSlots.map((slot) => {
+                const isSelected = selectedSlot?.slotId === slot.slotId;
+                const isSwapSource =
+                  swapSourceSlotId === slot.slotId || dragSourceSlotId === slot.slotId;
+                const isSwapTarget =
+                  dragOverSlotId === slot.slotId && dragSourceSlotId !== slot.slotId;
+                const isSwapCandidate =
+                  swapMode && Boolean(swapSourceSlotId) && swapSourceSlotId !== slot.slotId;
+                const hasWarning = slot.warnings.length > 0 || !slot.isNaturalPosition;
+                const restNode = restNodeMap.get(slot.slotId);
+                const adjCoords = phaseCoordsMap.get(slot.slotId);
+                const rawX =
+                  pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                    ? (adjCoords?.ipX ?? restNode?.ipX ?? slot.x)
+                    : pitchPhaseMode === 'oop'
+                      ? (adjCoords?.oopX ?? restNode?.oopX ?? slot.x)
+                      : (adjCoords?.restX ?? restNode?.restX ?? slot.x);
+                const rawY =
+                  pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                    ? (adjCoords?.ipY ?? restNode?.ipY ?? slot.y)
+                    : pitchPhaseMode === 'oop'
+                      ? (adjCoords?.oopY ?? restNode?.oopY ?? slot.y)
+                      : (adjCoords?.restY ?? restNode?.restY ?? slot.y);
+                const compactCoord = isCompactPitch
+                  ? mobilePitchCoords.get(slot.slotId)
+                  : undefined;
+                const displayX = compactCoord?.x ?? rawX;
+                const displayY = compactCoord?.y ?? rawY;
+
+                const isBallCarrier =
+                  ballSimEnabled &&
+                  pitchPhaseMode !== 'oop' &&
+                  ballSimScene?.ballCarrierSlotId === slot.slotId;
+                const isSlotCustomWeighted = slotHasCustomWeights(slot);
+
+                const categoryRing =
+                  isSwapSource || isSwapTarget
+                    ? 'ring-2 ring-emerald-400 shadow-lg'
+                    : isSwapCandidate
+                      ? 'ring-1 ring-amber-400/70'
+                      : isBallCarrier
+                        ? 'ring-2 ring-amber-300 shadow-lg'
+                        : pitchPhaseMode === 'rest-defense' && restNode
+                          ? restNode.category === 'BASE_ANCHOR'
+                            ? 'ring-2 ring-emerald-400/80'
+                            : restNode.category === 'TRANSITION_SHUTTLE'
+                              ? 'ring-1 ring-sky-400/70'
+                              : restNode.category === 'ATTACKING_OUTLET'
+                                ? 'ring-1 ring-amber-400/70'
+                                : ''
+                          : '';
+
+                const rawNodeRole =
+                  pitchPhaseMode === 'oop'
+                    ? slot.oopRole
+                    : pitchPhaseMode === 'rest-defense' && restNode
+                      ? restNode.categoryLabel
+                      : slot.ipRole;
+
+                const lensBadge = buildPitchTileLensBadge(
+                  pitchLens,
+                  slot,
+                  phaseToggle,
+                  restNode,
+                  activeSuspensions,
+                  nextCompetitionName,
+                );
+
+                const isTouchDraggingThis = pointerDragPreview?.slotId === slot.slotId;
+                const isSwapActionTarget = Boolean(
+                  swapMode && swapSourceSlotId && swapSourceSlotId !== slot.slotId,
+                );
+                const swapSourceLabel = isSwapActionTarget
+                  ? (activeSlots.find((s) => s.slotId === swapSourceSlotId)?.label ??
+                    swapSourceSlotId)
+                  : null;
+                const shortSurname = slot.player ? formatMobileSurname(slot.player.name) : null;
+                const swapFullNamePrefix =
+                  slot.player && shortSurname !== slot.player.name ? `${slot.player.name}, ` : '';
+
+                return (
+                  <button
+                    key={slot.slotId}
+                    type="button"
+                    data-pitch-slot-id={slot.slotId}
+                    draggable={effectiveLineupMode !== 'bteam'}
+                    title={
+                      slot.player
+                        ? `${slot.label}: ${slot.player.name} — ${rawNodeRole}`
+                        : `${slot.label}: ${rawNodeRole}`
+                    }
+                    onPointerDown={(event) => handleTilePointerDown(event, slot.slotId)}
+                    onPointerMove={handleTilePointerMove}
+                    onPointerUp={handleTilePointerUp}
+                    onPointerCancel={handleTilePointerCancel}
+                    onDragStart={(event) => {
+                      if (effectiveLineupMode === 'bteam') return;
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('text/plain', slot.slotId);
+                      setDragSourceSlotId(slot.slotId);
+                    }}
+                    onDragOver={(event) => {
+                      if (effectiveLineupMode === 'bteam') return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                      if (dragOverSlotId !== slot.slotId) {
+                        setDragOverSlotId(slot.slotId);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverSlotId === slot.slotId) {
+                        setDragOverSlotId(null);
+                      }
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      if (effectiveLineupMode === 'bteam') return;
+                      const droppedSource =
+                        event.dataTransfer.getData('text/plain') || dragSourceSlotId;
+                      if (droppedSource && droppedSource !== slot.slotId) {
+                        handleSwapSlots(droppedSource, slot.slotId);
+                      }
+                      setDragSourceSlotId(null);
+                      setDragOverSlotId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragSourceSlotId(null);
+                      setDragOverSlotId(null);
+                    }}
+                    onClick={() => {
+                      if (suppressNextClickRef.current) {
+                        suppressNextClickRef.current = false;
+                        return;
+                      }
+                      if (swapMode && effectiveLineupMode !== 'bteam') {
+                        if (!swapSourceSlotId) {
+                          setSwapSourceSlotId(slot.slotId);
+                          setSelectedSlotId(slot.slotId);
+                        } else if (swapSourceSlotId === slot.slotId) {
+                          setSwapSourceSlotId(null);
+                        } else {
+                          handleSwapSlots(swapSourceSlotId, slot.slotId);
+                        }
+                        return;
+                      }
+                      setSelectedSlotId(slot.slotId);
+                    }}
+                    style={{ left: `${displayX}%`, top: `${displayY}%` }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 px-0.5 sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 ${
+                      effectiveLineupMode !== 'bteam' ? 'touch-none' : ''
+                    } ${
+                      isNarrowMobilePitch ? 'w-[60px]' : 'w-[68px]'
+                    } min-h-[48px] sm:w-auto desktop-shell:min-h-[36px] sm:min-w-[84px] sm:max-w-[128px] flex flex-col justify-center gap-0.5 border cursor-pointer ${categoryRing} ${
+                      isTouchDraggingThis
+                        ? 'bg-emerald-950/60 text-emerald-200 border-dashed border-emerald-400 opacity-50 z-10'
+                        : isSwapSource || isSwapTarget
+                          ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
+                          : isSelected
+                            ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
+                            : hasWarning
+                              ? 'bg-amber-950/90 text-amber-100 border-amber-400/70 hover:bg-amber-900 z-10'
+                              : 'bg-slate-900/95 text-slate-100 border-emerald-400/40 hover:border-emerald-300 z-10'
+                    }`}
+                  >
+                    <div className="type-pitch-chip sm:text-2xs font-bold leading-tight whitespace-nowrap truncate flex items-center justify-center gap-1">
+                      {isSlotCustomWeighted && (
+                        <span
+                          aria-hidden="true"
+                          title="Custom role weights active"
+                          data-testid={`custom-weight-dot-${slot.slotId}`}
+                          className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0"
+                        />
+                      )}
+                      <span>
+                        {slot.label}
+                        {slot.player ? ` ${slot.combinedFitPct}%` : ' --'}
+                      </span>
+                    </div>
+                    <div
+                      title={slot.player ? slot.player.name : 'Empty'}
+                      className="text-2xs sm:text-micro font-semibold leading-tight truncate"
+                    >
+                      {shortSurname ?? 'Empty'}
+                    </div>
+                    <div className="sm:hidden flex justify-center">
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block rounded-md px-1 py-px type-pitch-chip font-bold leading-tight truncate max-w-full ${lensBadgeToneClass(
+                          lensBadge.tone,
+                          isSelected,
+                        )}`}
+                      >
+                        {lensBadge.text}
+                      </span>
+                    </div>
+                    <div className="hidden sm:block type-pitch-chip leading-tight opacity-85 truncate">
+                      {pitchLens === 'roles'
+                        ? formatCompactPitchRole(rawNodeRole)
+                        : `${lensBadge.text} · ${formatCompactPitchRole(rawNodeRole)}`}
+                    </div>
+                    <span className="sr-only sm:hidden">{lensBadge.ariaLabel}</span>
+                    {isSwapActionTarget && swapSourceLabel && (
+                      <span className="sr-only">
+                        {` — ${swapFullNamePrefix}Swap with ${swapSourceLabel}`}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              {/* Interactive Ball Token (draggable, clickable pitch, arrow-key nudgeable, paused in swap mode) */}
+              {ballSimEnabled && ballSimScene && (
+                <>
+                  <button
+                    type="button"
+                    data-testid="pitch-ball-token"
+                    disabled={swapMode}
+                    aria-label={`Simulation ball at ${ballSimScene.activeZoneLabel} (X ${ballPos.x}%, Y ${ballPos.y}%). Use arrow keys to nudge or drag on pitch.`}
+                    onKeyDown={handleBallKeyDown}
+                    onPointerDown={(event) => {
+                      if (swapMode) return;
+                      event.stopPropagation();
+                      event.currentTarget.setPointerCapture?.(event.pointerId);
+                      setIsDraggingBall(true);
+                    }}
+                    onPointerMove={(event) => {
+                      if (!isDraggingBall || swapMode) return;
+                      event.stopPropagation();
+                      updateBallFromClientPoint(event.clientX, event.clientY);
+                    }}
+                    onPointerUp={(event) => {
+                      if (!isDraggingBall) return;
+                      event.stopPropagation();
+                      event.currentTarget.releasePointerCapture?.(event.pointerId);
+                      setIsDraggingBall(false);
+                    }}
+                    onPointerCancel={() => setIsDraggingBall(false)}
+                    style={{ left: `${ballPos.x}%`, top: `${ballPos.y}%` }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 z-30 touch-none ${
+                      swapMode
+                        ? 'opacity-45 cursor-not-allowed'
+                        : isDraggingBall
+                          ? 'cursor-grabbing scale-110'
+                          : 'cursor-grab'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-6 h-6 rounded-full bg-amber-300 border-2 border-slate-950 shadow-lg flex items-center justify-center text-slate-950"
+                    >
+                      <CircleDot className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
+                </>
+              )}
+
+              {/* Floating Lifted Preview Tile during Active Touch Pointer Drag */}
+              {pointerDragPreview &&
+                (() => {
+                  const draggedSlot = activeSlots.find(
+                    (s) => s.slotId === pointerDragPreview.slotId,
+                  );
+                  if (!draggedSlot) return null;
+                  return (
+                    <div
+                      aria-hidden="true"
+                      data-testid="pitch-pointer-drag-preview"
+                      style={{
+                        left: `${pointerDragPreview.x}px`,
+                        top: `${pointerDragPreview.y}px`,
+                      }}
+                      className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-[72px] min-h-[48px] px-1 py-1 rounded-lg border-2 border-white bg-emerald-500 text-slate-950 shadow-2xl scale-110 z-30 flex flex-col justify-center gap-0.5 text-center"
+                    >
+                      <div className="type-pitch-chip font-bold leading-tight whitespace-nowrap truncate">
+                        {draggedSlot.label}
+                        {draggedSlot.player ? ` ${draggedSlot.combinedFitPct}%` : ' --'}
+                      </div>
+                      <div className="type-pitch-chip font-semibold leading-tight truncate">
+                        {draggedSlot.player
+                          ? formatMobileSurname(draggedSlot.player.name)
+                          : 'Empty'}
+                      </div>
+                    </div>
+                  );
+                })()}
+            </div>
+            {ballSimEnabled && ballSimScene && (
+              <div
+                role="status"
+                aria-live="polite"
+                data-testid="ball-sim-status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-x border-b border-emerald-700/40 bg-slate-900 px-3 py-1 text-xs"
+              >
+                <div className="flex items-center gap-2 font-mono text-amber-200 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    Ball: {ballSimScene.activeZoneLabel}
+                    {pitchPhaseMode === 'oop'
+                      ? ` · ${ballLineOfEngagement}`
+                      : ` · ${ballSimScene.passingLanes.filter((l) => !l.blocked).length} open lanes`}
+                    {showOpponentOverlay && ballSimScene.freeOpponents.length > 0
+                      ? ` · ${ballSimScene.freeOpponents.length} free opp`
+                      : ''}
+                    {swapMode ? ' (Paused in Swap)' : ''}
+                  </span>
+                </div>
+                <span className="hidden sm:inline type-meta text-slate-400 shrink-0">
+                  Click pitch or drag ball to simulate
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Docked Tap-to-Inspect IP/OOP Strip with View Card, Position Cover, & Role Weights */}

@@ -999,4 +999,65 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R745: desktop assignment table omits vertical scroll cap, variant pills expose title tooltips and wider desktop max-width, and task selects expose selected option title tooltips', () => {
+    render(
+      <SetPiecesAndTraining
+        players={SAMPLE_SQUAD}
+        clubName="AFC Ajax"
+        customSetPieceRoutines={undefined}
+        onChangeCustomSetPieceRoutines={() => {}}
+      />,
+    );
+
+    // 1. Desktop DataTable container omits max-h-[32rem] and overflow-y-auto while preserving overflow-x-auto
+    const table = harness.document.querySelector('table');
+    assert.ok(table, 'Expected desktop set-piece assignment table');
+    const scrollContainer = table.parentElement;
+    assert.ok(scrollContainer, 'Expected DataTable scroll container');
+    assert.match(scrollContainer.className, /\boverflow-x-auto\b/);
+    assert.doesNotMatch(scrollContainer.className, /\bmax-h-\[32rem\]\b/);
+    assert.doesNotMatch(scrollContainer.className, /\boverflow-y-auto\b/);
+
+    // 2. Variant tab strip pills expose full variant.name title and widened desktop max-width
+    const variantGroup = screen.getByRole('group', { name: /Routine variants/i });
+    const variantButtons = Array.from(
+      variantGroup.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    assert.ok(variantButtons.length >= 1, 'Expected at least one variant tab button');
+    for (const btn of variantButtons) {
+      const titleAttr = btn.getAttribute('title') ?? '';
+      assert.ok(titleAttr.length > 0, 'Expected non-empty title attribute on variant pill button');
+      const labelSpan = btn.querySelector('span.truncate');
+      assert.ok(labelSpan, 'Expected truncated label span inside variant pill');
+      assert.match(labelSpan.className, /\bmax-w-48\b/);
+      assert.match(labelSpan.className, /\blg:max-w-60\b/);
+      assert.doesNotMatch(labelSpan.className, /\bmax-w-\[180px\]\b/);
+    }
+
+    // 3. Desktop Main Task and Backup Task selects use rebalanced widths, px-2, and native title matching selected option label
+    const mainSelects = Array.from(
+      table.querySelectorAll('select[aria-label^="Main task for "]'),
+    ) as HTMLSelectElement[];
+    const backupSelects = Array.from(
+      table.querySelectorAll('select[aria-label^="Backup task for "]'),
+    ) as HTMLSelectElement[];
+    assert.ok(mainSelects.length >= 1, 'Expected desktop main task selects');
+    assert.equal(backupSelects.length, mainSelects.length);
+
+    for (const select of mainSelects) {
+      const selectedOption = select.options[select.selectedIndex];
+      assert.equal(select.getAttribute('title'), selectedOption?.textContent);
+      assert.match(select.className, /\bpx-2\b/);
+      const td = select.closest('td');
+      assert.ok(td && /\bmin-w-56\b/.test(td.className), 'Expected min-w-56 on Main Task cell');
+    }
+    for (const select of backupSelects) {
+      const selectedOption = select.options[select.selectedIndex];
+      assert.equal(select.getAttribute('title'), selectedOption?.textContent);
+      assert.match(select.className, /\bpx-2\b/);
+      const td = select.closest('td');
+      assert.ok(td && /\bmin-w-36\b/.test(td.className), 'Expected min-w-36 on Backup Task cell');
+    }
+  });
 });

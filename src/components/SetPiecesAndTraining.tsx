@@ -1094,6 +1094,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                           key={variant.id}
                           type="button"
                           aria-pressed={isActive}
+                          title={variant.name}
                           onClick={() =>
                             setSelectedRoutineByKey((prev) => ({
                               ...prev,
@@ -1106,7 +1107,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                               : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
                           }`}
                         >
-                          <span className="truncate max-w-[180px]">{shortName}</span>
+                          <span className="truncate max-w-48 lg:max-w-60">{shortName}</span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono type-meta tabular-nums">{weight}</span>
                         </button>
@@ -1658,7 +1659,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                     <div className="hidden md:block lg:col-span-8">
                       <DataTable
                         label="Set-piece assignments"
-                        containerClassName="overflow-x-auto overflow-y-auto max-h-[32rem] rounded-lg border border-slate-200 dark:border-slate-800"
+                        containerClassName="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800"
                         rows={activeRoutine.assignments.map((a, idx) => ({
                           ...a,
                           _rowIndex: idx,
@@ -1695,63 +1696,75 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                             id: 'mainTask',
                             header: 'Main Task',
                             align: 'left',
-                            cellClassName: 'text-slate-700 dark:text-slate-300 min-w-[180px]',
-                            render: (a) => (
-                              <select
-                                aria-label={`Main task for ${a.code}`}
-                                value={a.taskId ?? 0}
-                                onChange={(e) =>
-                                  handleUpdateActiveRoutine(
-                                    (r) =>
-                                      updateRoutineSlotTask(
-                                        r,
-                                        a._rowIndex,
-                                        'main',
-                                        Number(e.target.value),
-                                      ),
-                                    'main_task',
-                                  )
-                                }
-                                className="w-full min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
-                              >
-                                {REV60_TASK_OPTIONS.map((opt) => (
-                                  <option key={opt.id} value={opt.id}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-                            ),
+                            cellClassName: 'text-slate-700 dark:text-slate-300 min-w-56',
+                            render: (a) => {
+                              const selectedMainLabel =
+                                REV60_TASK_OPTIONS.find((opt) => opt.id === (a.taskId ?? 0))
+                                  ?.label ?? a.instruction;
+                              return (
+                                <select
+                                  aria-label={`Main task for ${a.code}`}
+                                  title={selectedMainLabel}
+                                  value={a.taskId ?? 0}
+                                  onChange={(e) =>
+                                    handleUpdateActiveRoutine(
+                                      (r) =>
+                                        updateRoutineSlotTask(
+                                          r,
+                                          a._rowIndex,
+                                          'main',
+                                          Number(e.target.value),
+                                        ),
+                                      'main_task',
+                                    )
+                                  }
+                                  className="w-full min-h-[36px] px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                >
+                                  {REV60_TASK_OPTIONS.map((opt) => (
+                                    <option key={opt.id} value={opt.id}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              );
+                            },
                           },
                           {
                             id: 'backupTask',
                             header: 'Backup Task',
                             align: 'left',
-                            cellClassName: 'text-slate-700 dark:text-slate-300 min-w-[165px]',
-                            render: (a) => (
-                              <select
-                                aria-label={`Backup task for ${a.code}`}
-                                value={a.backupTaskId ?? 0}
-                                onChange={(e) =>
-                                  handleUpdateActiveRoutine(
-                                    (r) =>
-                                      updateRoutineSlotTask(
-                                        r,
-                                        a._rowIndex,
-                                        'backup',
-                                        Number(e.target.value),
-                                      ),
-                                    'backup_task',
-                                  )
-                                }
-                                className="w-full min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
-                              >
-                                {BACKUP_TASK_OPTIONS.map((opt) => (
-                                  <option key={opt.id} value={opt.id}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-                            ),
+                            cellClassName: 'text-slate-700 dark:text-slate-300 min-w-36',
+                            render: (a) => {
+                              const selectedBackupLabel =
+                                BACKUP_TASK_OPTIONS.find((opt) => opt.id === (a.backupTaskId ?? 0))
+                                  ?.label ?? a.backupInstruction;
+                              return (
+                                <select
+                                  aria-label={`Backup task for ${a.code}`}
+                                  title={selectedBackupLabel}
+                                  value={a.backupTaskId ?? 0}
+                                  onChange={(e) =>
+                                    handleUpdateActiveRoutine(
+                                      (r) =>
+                                        updateRoutineSlotTask(
+                                          r,
+                                          a._rowIndex,
+                                          'backup',
+                                          Number(e.target.value),
+                                        ),
+                                      'backup_task',
+                                    )
+                                  }
+                                  className="w-full min-h-[36px] px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                >
+                                  {BACKUP_TASK_OPTIONS.map((opt) => (
+                                    <option key={opt.id} value={opt.id}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              );
+                            },
                           },
                         ]}
                       />

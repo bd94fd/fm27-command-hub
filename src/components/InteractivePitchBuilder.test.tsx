@@ -1009,4 +1009,63 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R745: compact Ball Sim toolbar keeps accessible Grid/Reset labels, anchors 15-Zone Grid chips clear of player tiles, and docks ball-sim-status below the pitch canvas', () => {
+    render(
+      <StatefulPitchBuilder
+        initialPlayers={makeComponentSquad()}
+        initialShape="4-3-3 DM Wide"
+        onSnapshot={() => {}}
+      />,
+    );
+
+    const ballSimBtn = screen.getByTestId('ball-sim-toggle');
+    fireEvent.click(ballSimBtn);
+
+    const gridBtn = screen.getByTestId('zone-overload-grid-toggle');
+    assert.equal(gridBtn.getAttribute('aria-label'), '15-Zone Grid');
+    assert.equal(gridBtn.textContent?.trim(), 'Grid');
+
+    const resetBtn = screen.getByTestId('ball-sim-reset');
+    assert.equal(resetBtn.getAttribute('aria-label'), 'Reset ball position to centre circle');
+    assert.equal(resetBtn.getAttribute('title'), 'Reset Ball');
+
+    // ball-sim-status is docked below the pitch canvas rather than floating inside [data-swipe-ignore="true"]
+    const pitchCanvas = harness.document.querySelector('[data-swipe-ignore="true"]');
+    const statusBar = screen.getByTestId('ball-sim-status');
+    assert.ok(pitchCanvas, 'Expected pitch canvas element');
+    assert.equal(
+      pitchCanvas.contains(statusBar),
+      false,
+      'ball-sim-status must be docked outside the pitch canvas',
+    );
+    assert.match(statusBar.textContent ?? '', /Ball:\s*Midfield Centre/i);
+
+    // Enable 15-Zone Grid and assert defensive-third & central/midfield badge anchors avoid player tiles
+    fireEvent.click(gridBtn);
+    const gridOverlay = screen.getByTestId('pitch-zone-overload-grid');
+    for (const bottomLeftZone of [
+      'z-2',
+      'z-5',
+      'z-6',
+      'z-7',
+      'z-8',
+      'z-10',
+      'z-11',
+      'z-12',
+      'z-13',
+      'z-14',
+    ]) {
+      const cell = gridOverlay.querySelector(`[data-zone-id="${bottomLeftZone}"]`);
+      assert.ok(cell, `Expected zone cell ${bottomLeftZone}`);
+      assert.match(cell.className, /\bitems-end\b/);
+      assert.match(cell.className, /\bjustify-start\b/);
+    }
+    for (const topRightZone of ['z-0', 'z-1', 'z-3', 'z-4', 'z-9']) {
+      const cell = gridOverlay.querySelector(`[data-zone-id="${topRightZone}"]`);
+      assert.ok(cell, `Expected zone cell ${topRightZone}`);
+      assert.match(cell.className, /\bitems-start\b/);
+      assert.match(cell.className, /\bjustify-end\b/);
+    }
+  });
 });

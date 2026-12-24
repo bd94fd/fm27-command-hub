@@ -88,7 +88,7 @@ export interface BallSimulationScene {
   activeZoneLabel: string;
 }
 
-export const DEFAULT_BALL_POSITION: BallPosition = { x: 50, y: 50 };
+export const DEFAULT_BALL_POSITION: BallPosition = { x: 50, y: 42 };
 
 export const ENGAGE_LINE_Y: Readonly<Record<PressingLineOfEngagement, number>> = {
   'high-press': 32,
@@ -705,9 +705,11 @@ export function simulateBallPhaseScene(
 
     if (!isOop) {
       ballCarrierSlotId = nearest.slotId;
-      // Nudge carrier toward the ball so visual possession looks anchored
+      // Nudge carrier toward the ball while preserving clear separation from the 44px ball token
       const curPos = getActiveXY(nearest);
-      const stepFactor = Math.min(0.68, bestDist > 0 ? 10 / Math.max(10, bestDist) : 0);
+      const minTokenClearance = 13;
+      const maxMove = Math.max(0, bestDist - minTokenClearance);
+      const stepFactor = bestDist > 0 ? Math.min(0.45, maxMove / bestDist) : 0;
       const nextX = clampPitchCoord(curPos.x + (ballX - curPos.x) * stepFactor, 8, 92);
       const nextY = clampPitchCoord(curPos.y + (ballY - curPos.y) * stepFactor, 8, 92);
       if (options.mode === 'rest-defense') {

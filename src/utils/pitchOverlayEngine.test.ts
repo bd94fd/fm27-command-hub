@@ -579,3 +579,29 @@ test('R717: InteractivePitchBuilder renders Ball Sim toggle and RoleWeightEditor
   assert.match(drawerHtml, /Goalkeeping/);
   assert.match(drawerHtml, /Visible 1-20 attributes only/);
 });
+
+test('R745: DEFAULT_BALL_POSITION spawns in Midfield Centre clear of DM and carrier nudge preserves token clearance', () => {
+  assert.deepEqual(DEFAULT_BALL_POSITION, { x: 50, y: 42 });
+
+  const solved = solveBestXi(TEST_SQUAD, { shape: '4-3-3 DM Wide' });
+  const matrix = analyzeRestDefenseMatrix(solved.startingXI, '4-3-3 DM Wide');
+  const opps = buildOpponentMarkers('4-4-2', 'mid-block');
+
+  const scene = simulateBallPhaseScene(matrix.nodes, opps, {
+    ball: DEFAULT_BALL_POSITION,
+    mode: 'ip',
+  });
+  assert.equal(scene.activeZoneLabel, 'Midfield Centre');
+  assert.equal(resolveStageFromBallY(DEFAULT_BALL_POSITION.y), 'midfield');
+
+  const dmCoords = scene.adjustedCoords.find((c) => c.slotId === 'DM');
+  assert.ok(dmCoords, 'Expected DM slot coordinates');
+  const distToDm = Math.hypot(
+    dmCoords.ipX - DEFAULT_BALL_POSITION.x,
+    dmCoords.ipY - DEFAULT_BALL_POSITION.y,
+  );
+  assert.ok(
+    distToDm >= 12.5,
+    `Expected DM tile to remain clear of default ball token (distance=${distToDm.toFixed(1)})`,
+  );
+});
