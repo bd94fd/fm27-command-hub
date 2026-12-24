@@ -1,6 +1,6 @@
 # Linting, formatting and releases
 
-Last updated: 23 December 2026. Roadmap: R735.
+Last updated: 24 December 2026. Roadmap: R772.
 
 ## The local gate
 
@@ -10,14 +10,14 @@ Running `npm install` in a local clone automatically executes the `prepare` scri
 
 `.githooks/pre-commit` invokes `node scripts/run-pre-commit.mjs` to run fast, read-only checks on staged files only:
 
-- `npx --no-install oxlint` on staged `.ts`, `.tsx`, `.js`, and `.mjs` files under `src/`, `server/`, and `scripts/`, plus `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, and the three wired `.agents/skills/*/scripts/*.mjs` audit scripts (`mobile-ux-audit.mjs`, `bug-hunt-walk.mjs`, `improvement-radar.mjs`)
-- `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, `.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs`, `.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs`, `.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
+- `npx --no-install oxlint` on staged `.ts`, `.tsx`, `.js`, and `.mjs` files under `src/`, `server/`, and `scripts/`, plus `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, `evals/analyst/fm27-contract-assert.mjs`, and the three wired `.agents/skills/*/scripts/*.mjs` audit scripts (`mobile-ux-audit.mjs`, `bug-hunt-walk.mjs`, `improvement-radar.mjs`)
+- `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, `evals/analyst/fm27-contract-assert.mjs`, `.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs`, `.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs`, `.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
 - `python3 -m py_compile` on staged `public/*.py`, `scripts/*.py`, and `tests/python/*.py` files with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache` (preventing `__pycache__` pollution)
 - `node scripts/check-formatting-contract.mjs` when staged files include non-test `.ts` or `.tsx` files under `src/components/` or `src/utils/`
 - `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `src/data/fm27Roles.json`, `docs/save-compatibility-matrix.md`, `docs/upstream-fmsave-watch.md`, `docs/release-process.md`, or `AGENTS.md`)
-- `node scripts/check-peer-deps-contract.mjs` when staged files include active build, container, workflow, or setup files (`Dockerfile`, `.devcontainer/devcontainer.json`, `README.md`, `docs/github-repository-health.md`, `package.json`, `vercel.json`, `scripts/check-peer-deps-contract.mjs`, or `.github/workflows/*.yml`)
+- `node scripts/check-peer-deps-contract.mjs` when staged files include active build, container, workflow, or setup files (`Dockerfile`, `.devcontainer/devcontainer.json`, `README.md`, `docs/github-repository-health.md`, `package.json`, `vercel.json`, `scripts/check-peer-deps-contract.mjs`, `.github/workflows/*.{yml,yaml}`, or `.github/actions/**/action.{yml,yaml}`)
 - `node scripts/check-licenses.mjs` when staged files include `package-lock.json` or `scripts/check-licenses.mjs`
-- `node scripts/check-app-map.mjs` when staged files include app-map files (`scripts/check-app-map.mjs`, `docs/app-map.json`, `src/utils/navigationUrl.ts`, `src/components/shell/AppOverlays.tsx`, `server.ts`, `server/routes/fm27Routes.ts`, or `server/routes/fmDecodeRoutes.ts`)
+- `node scripts/check-app-map.mjs` when staged files include app-map files (`scripts/check-app-map.mjs`, `docs/app-map.json`, `docs/app-map.md`, `docs/navigation-ia.md`, `config/fmsave-release.json`, `src/utils/decoderVersion.ts`, `src/data/fm27PatchVersion.ts`, `src/utils/navigationUrl.ts`, `src/components/shell/AppOverlays.tsx`, non-test `src/components/**/*.tsx`, `server.ts`, `server/routes/fm27Routes.ts`, or `server/routes/fmDecodeRoutes.ts`)
 
 Slow checks (`tsc --noEmit`, `test:coverage:quiet`, `vite build`, and browser audits) are deliberately omitted from pre-commit to keep commits fast. **`npm run verify:gate` remains required before pushing.**
 
@@ -74,9 +74,9 @@ npm run audit:security # high or critical dependency advisories
    compiler flags recorded in `docs/type-safety.md`.
 2. `oxlint` across `src`, `server`, `scripts`, `server.ts`, `vite.config.ts`,
    `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`,
-   `evals/analyst/fm27-guardrail-assert.mjs`, and the three wired
-   `.agents/skills/*/scripts/*.mjs` audit scripts for correctness rules that
-   TypeScript does not express, such as an unused catch binding, an unsafe
+   `evals/analyst/fm27-guardrail-assert.mjs`, `evals/analyst/fm27-contract-assert.mjs`,
+   and the three wired `.agents/skills/*/scripts/*.mjs` audit scripts for correctness
+   rules that TypeScript does not express, such as an unused catch binding, an unsafe
    optional chain, or a regular expression with a needless escape.
 
 `.oxlintrc.json` enables the `correctness` category only. Four `unicorn` rules
@@ -95,7 +95,7 @@ The formatted surface covers:
 
 - `.github/**/*.yml`
 - `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`
-- `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`
+- `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, `evals/analyst/fm27-contract-assert.mjs`
 - `.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs`, `.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs`, `.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs`
 - `scripts/**/*.mjs`
 - `server/**/*.ts`
@@ -129,11 +129,12 @@ Pyodide `.fm` decoding works cleanly in production too):
   - On `main`, the script diffs `VERCEL_GIT_PREVIOUS_SHA` (falling back to
     `HEAD^` when unset or all-zeros) against `HEAD` and exits `0` when no
     changed file affects the frontend production build (for example, changes
-    limited to `docs/`, `*.md`, `.github/`, `.githooks/`, `evals/`, `server/`,
-    `server.ts`, `tests/`, `src/test/`, `**/*.test.ts`, `**/*.test.tsx`,
-    `Dockerfile`, or `render.yaml`).
+    limited to `docs/`, `*.md`, `.github/`, `.githooks/`, `config/`, `evals/`, `server/`,
+    `server.ts`, `tests/`, `src/test/`, `src/testUtils/`, `src/**/__fixtures__/`,
+    `**/*.test.ts`, `**/*.test.tsx`, `Dockerfile`, or `render.yaml`).
   - Changes to frontend production paths — `index.html`, `src/**` (excluding
-    `src/test/**`, `**/*.test.ts`, and `**/*.test.tsx`), `public/**`,
+    `src/test/**`, `src/testUtils/**`, `src/**/__fixtures__/**`, `**/*.test.ts`,
+    and `**/*.test.tsx`), `public/**`,
     `vite.config.ts`, `tsconfig.json`, `package-lock.json`, `vercel.json`,
     `.nvmrc`, and `scripts/vercel-ignore-build.mjs` — exit `1` and proceed to
     `npm ci` + `vite build`.
@@ -228,10 +229,10 @@ npm run check:ruleset:parity
 
 ## Render deployments
 
-Render deploys the Docker web service (`fm27-command-hub`) automatically from `main` using `Dockerfile` and the blueprint in `render.yaml`. To avoid burning free-tier build minutes on non-runtime merges, `render.yaml` declares `buildFilter.ignoredPaths` covering `docs/**`, `scripts/**`, `tests/**`, `evals/**`, `.github/**`, `.agents/**`, `.agent/**`, `.devcontainer/**`, `.githooks/**`, `src/test/**`, `**/*.test.ts`, `**/*.test.tsx`, `**/*.md`, `vercel.json`, `.oxlintrc.json`, `.prettierignore`, `.prettierrc.json`, `.git-blame-ignore-revs`, `.antigravityignore`, `.geminiignore`, `.env.example`, `skills-lock.json`, and `requirements-fmsave.txt`. `render.yaml` itself is intentionally kept out of `ignoredPaths` so future Blueprint updates continue to sync, while `Dockerfile` keeps its `fmsave` pin synced with `requirements-fmsave.txt` via `npm run check:fmsave:sync`.
+Render deploys the Docker web service (`fm27-command-hub`) automatically from `main` using `Dockerfile` and the blueprint in `render.yaml`. To avoid burning free-tier build minutes on non-runtime merges, `render.yaml` declares `buildFilter.ignoredPaths` covering `docs/**`, `scripts/**`, `tests/**`, `evals/**`, `.github/**`, `.agents/**`, `.agent/**`, `.devcontainer/**`, `.githooks/**`, `config/**`, `src/test/**`, `src/testUtils/**`, `src/utils/__fixtures__/**`, `server/__fixtures__/**`, `**/*.test.ts`, `**/*.test.tsx`, `**/*.md`, `vercel.json`, `.oxlintrc.json`, `.prettierignore`, `.prettierrc.json`, `.git-blame-ignore-revs`, `.antigravityignore`, `.geminiignore`, `.env.example`, `skills-lock.json`, and `requirements-fmsave.txt`. `render.yaml` itself is intentionally kept out of `ignoredPaths` so future Blueprint updates continue to sync, while `Dockerfile` keeps its `fmsave` pin synced with `requirements-fmsave.txt` via `npm run check:fmsave:sync`.
 
 - **Manual service dashboard sync:** Services that were provisioned manually in Render rather than synced from a Blueprint — including the live `fm27-command-hub` service (`srv-dc080uom7kps73d6j630`) — do not automatically inherit `buildFilter` changes from `render.yaml`. After updating `render.yaml`, apply the matching **Ignored Paths** list in the Render dashboard (`Settings -> Build & Deploy -> Build Filters`) as a one-time sync step unless the service is managed via Blueprint sync.
-- **Docker build context hardening:** `.dockerignore` excludes `src/**/*.test.ts`, `src/**/*.test.tsx`, `server/**/*.test.ts`, `server/**/*.test.tsx`, `src/test`, `server/__fixtures__`, `docs`, `scripts`, `tests`, `evals`, `.github`, `.agent`, `.agents`, `.devcontainer`, `.githooks`, `*.md`, `README.md`, `render.yaml`, `vercel.json`, `.oxlintrc.json`, `.prettierignore`, `.prettierrc.json`, `.git-blame-ignore-revs`, `.antigravityignore`, `.geminiignore`, `.env.example`, `skills-lock.json`, and `requirements-fmsave.txt` so test files and non-runtime assets stay out of the Docker build context and production runtime image.
+- **Docker build context hardening:** `.dockerignore` excludes `src/**/*.test.ts`, `src/**/*.test.tsx`, `src/test`, `src/testUtils`, `src/utils/__fixtures__`, `server/**/*.test.ts`, `server/**/*.test.tsx`, `server/__fixtures__`, `config`, `docs`, `scripts`, `tests`, `evals`, `.github`, `.agent`, `.agents`, `.devcontainer`, `.githooks`, `*.md`, `README.md`, `render.yaml`, `vercel.json`, `.oxlintrc.json`, `.prettierignore`, `.prettierrc.json`, `.git-blame-ignore-revs`, `.antigravityignore`, `.geminiignore`, `.env.example`, `skills-lock.json`, and `requirements-fmsave.txt` so test files and non-runtime assets stay out of the Docker build context and production runtime image.
 
 ## Releases
 

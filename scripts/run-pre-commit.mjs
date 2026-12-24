@@ -85,6 +85,7 @@ const APP_MAP_CHECK_FILES = new Set([
   'scripts/check-app-map.mjs',
   'docs/app-map.json',
   'docs/app-map.md',
+  'docs/navigation-ia.md',
   'config/fmsave-release.json',
   'src/utils/decoderVersion.ts',
   'src/data/fm27PatchVersion.ts',
@@ -190,7 +191,11 @@ export function isFmsaveSyncFile(file) {
 }
 
 export function isPeerDepsContractFile(file) {
-  return PEER_DEPS_CONTRACT_FILES.has(file) || /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file);
+  return (
+    PEER_DEPS_CONTRACT_FILES.has(file) ||
+    /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file) ||
+    /^\.github\/actions\/.+\/action\.ya?ml$/.test(file)
+  );
 }
 
 export function isLicenseCheckFile(file) {
@@ -198,7 +203,14 @@ export function isLicenseCheckFile(file) {
 }
 
 export function isAppMapCheckFile(file) {
-  return APP_MAP_CHECK_FILES.has(file);
+  if (APP_MAP_CHECK_FILES.has(file)) {
+    return true;
+  }
+  return (
+    /^src\/components\/.+\.tsx$/.test(file) &&
+    !file.endsWith('.test.tsx') &&
+    !file.endsWith('.spec.tsx')
+  );
 }
 
 function resolveToolCommand(toolName, repoRoot, toolsRoot) {

@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R771`)
-- **Roadmap Status:** Complete (`R01`–`R771` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R772`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R772`)
+- **Roadmap Status:** Complete (`R01`–`R772` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R773`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R772`** — Strengthen CI/CD Best Practices (unified CD filters, pre-commit matchers, and verification docs sync, zero runtime application changes): added `src/testUtils/**`, `config/**`, `src/utils/__fixtures__/**`, and `server/__fixtures__/**` to `render.yaml` (`buildFilter.ignoredPaths`), excluded `src/testUtils`, `config`, and `src/utils/__fixtures__` in `.dockerignore`, exported non-runtime `src/` exclusion rules in zero-dependency `scripts/vercel-ignore-build.mjs` (`src/testUtils/` and `/__fixtures__/`), and added cross-surface parity tests (including commits `d4f50110` and `d024cd26`) in `server/runtimeBaselineParity.test.ts`; extended `scripts/run-pre-commit.mjs` (`isPeerDepsContractFile` for `.github/actions/**/action.{yml,yaml}` and `isAppMapCheckFile` for `docs/navigation-ia.md` and non-test `src/components/**/*.tsx`) and updated `src/utils/preCommitRunner.test.ts`; synced `AGENTS.md` and `docs/release-process.md` with `evals/analyst/fm27-contract-assert.mjs`, updated peer-deps/app-map triggers, `.github/workflows/roadmap-check.yml`, and the `build-browser-bundle` → `browser-suite` artifact flow with parity assertions in `server/runtimeBaselineParity.test.ts`.
 
 - **`Roadmap: R771`** — Maintain Verified FM27 Knowledge (`fmsave 0.24.0` sync & opt-in future contract filtering): defaulted `hideAgreedFutureTransfers` to `false` (`=== true` evaluation, legacy presets default `false` while preserving explicit `true`) across `shortlistFilterEngine.ts`, `shortlistFilterPresets.ts`, `shortlistFilterPresetsSchema.ts`, `ShortlistView.tsx`, and `ShortlistFilterDrawer.tsx`; relabeled shortlist badges/tooltips/recovery/empty-state copy, `LeagueReportPanel.tsx`, and `tacticalAnalystContext.ts` with plain-English unconfirmed-offer caveats (`fmsave 0.24.0` `#207`); synced `FM27_SAVE_COMPATIBILITY_MATRIX` row `27.2` `fieldsChanged` with all four verified `0.22.0`–`0.24.0` capability groups and the `#207` caveat, updated the four stale `fmsave 0.21.0` active build-gate labels in `decoderFieldCoverage.ts` and `docs/data-parity-contract-map.md` row 123 to `fmsave 0.24.0`, added the four `recruitmentTargets[]` future-contract fields to decoder coverage, and extended `scripts/check-fmsave-sync.mjs` + unit tests (`ShortlistFilterDrawer.test.tsx`, `LeagueReportPanel.test.tsx`, `r127DynamicsAndAnalyst.test.ts`, `fmsaveSyncGate.test.ts`, `fm27SaveCompatibility.test.ts`) to guard active build-gate version parity.
 
