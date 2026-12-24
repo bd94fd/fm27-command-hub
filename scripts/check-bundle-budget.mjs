@@ -904,7 +904,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-save-runtime',
       prefix: 'shared-lazy-save-runtime-',
-      maxIncrementalGzipBytes: 168 * 1024,
+      // R764: +~3.8 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff (imported via clubFinances).
+      maxIncrementalGzipBytes: 172 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-ui-/,
