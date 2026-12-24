@@ -2215,8 +2215,8 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       decodedPayload: baseHydrated.decodedPayload
         ? {
             ...baseHydrated.decodedPayload,
-            leagueStanding: undefined,
-            upcomingFixtures: undefined,
+            leagueStanding: null,
+            upcomingFixtures: [],
           }
         : undefined,
     };
