@@ -228,6 +228,16 @@ if (fs.existsSync(assetsDir)) {
     if (leakedInHub.length > 0) {
       violations.push(`hub boot closure leaked deferred chunks: ${leakedInHub.join(', ')}`);
     }
+
+    // R749: Fail if any chunk statically reverse-imports CommandHubApp-*.js.
+    const reverseImporters = assetJsNames.filter(
+      (name) => name !== commandHubChunk && (staticAdj.get(name) ?? []).includes(commandHubChunk),
+    );
+    if (reverseImporters.length > 0) {
+      violations.push(
+        `chunks statically reverse-import ${commandHubChunk}: ${reverseImporters.join(', ')}`,
+      );
+    }
   }
 
   // R359/R467: Guard SharedReportView so share links stay lean and never pull CommandHubApp, heavy UI, or Hub storage.
@@ -595,6 +605,11 @@ if (fs.existsSync(assetsDir)) {
       forbidden: [
         /^offlineBriefingEngine-/,
         /^SquadAnalyticsTable-/,
+        /^shared-lazy-compare-/,
+        /^shared-lazy-player-analytics-/,
+        /^bestXiPitch-/,
+        /^shared-lazy-season-recap-/,
+        /^formationCoords-/,
         /^shared-lazy-report-export-/,
         /^shared-lazy-chronicle-export-/,
         /^shared-lazy-save-runtime-/,
@@ -855,6 +870,9 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-report-export-/,
         /^shared-lazy-recruitment-engines-/,
         /^shared-lazy-compare-/,
+        /^bestXiPitch-/,
+        /^shared-lazy-season-recap-/,
+        /^formationCoords-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
@@ -914,6 +932,8 @@ if (fs.existsSync(assetsDir)) {
       maxIncrementalGzipBytes: 207 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-knowledge-base-/,
         /^offlineBriefingEngine-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
@@ -929,8 +949,8 @@ if (fs.existsSync(assetsDir)) {
       ],
     },
     {
-      label: 'util: snapshotHistoryStorage',
-      prefix: 'snapshotHistoryStorage-',
+      label: 'util: shared-lazy-save-cache',
+      prefix: 'shared-lazy-save-cache-',
       maxIncrementalGzipBytes: 65 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,

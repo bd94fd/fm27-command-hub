@@ -7,7 +7,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
-import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionDiff';
+import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionArchiveSchema';
 import { formatAge } from '../../utils/squadViewHelpers';
 import type { ProgressionDiffReport, ProgressionSnapshot } from '../../utils/progressionDiff';
 import type { InlineConfirmStatusRegionProps } from '../../hooks/useInlineConfirm';
