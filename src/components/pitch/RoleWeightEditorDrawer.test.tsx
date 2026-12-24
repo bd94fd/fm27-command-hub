@@ -383,11 +383,24 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     });
     assert.equal(calls.selectedProfile, DEFAULT_ROLE_WEIGHT_PROFILE_ID);
 
-    fireEvent.click(screen.getByRole('button', { name: /New/i }));
+    const newProfileBtn = screen.getByRole('button', { name: /New/i });
+    assert.equal(newProfileBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(newProfileBtn.getAttribute('aria-controls'), null);
+
+    fireEvent.click(newProfileBtn);
+    assert.equal(newProfileBtn.getAttribute('aria-expanded'), 'true');
+    const newProfileControlsId = newProfileBtn.getAttribute('aria-controls');
+    assert.ok(newProfileControlsId, 'Expanded New button should expose aria-controls');
+    const newProfileFormEl = document.getElementById(newProfileControlsId);
+    assert.ok(newProfileFormEl && newProfileFormEl.tagName === 'FORM');
+
     const nameInput = screen.getByLabelText(/New profile name/i);
     fireEvent.change(nameInput, { target: { value: 'Direct 4-4-2' } });
     fireEvent.click(screen.getByRole('button', { name: /^Create$/i }));
     assert.equal(calls.createdProfile, 'Direct 4-4-2');
+    assert.equal(newProfileBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(newProfileBtn.getAttribute('aria-controls'), null);
+    assert.equal(document.getElementById(newProfileControlsId), null);
 
     fireEvent.click(screen.getByRole('button', { name: /Delete profile High-Press Meta/i }));
     assert.equal(calls.deletedProfile, '');
@@ -395,7 +408,17 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     assert.equal(calls.deletedProfile, 'p1');
 
     // Import JSON (invalid then valid) & Export JSON
-    fireEvent.click(screen.getByRole('button', { name: /Import JSON/i }));
+    const importJsonBtn = screen.getByRole('button', { name: /Import JSON/i });
+    assert.equal(importJsonBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(importJsonBtn.getAttribute('aria-controls'), null);
+
+    fireEvent.click(importJsonBtn);
+    assert.equal(importJsonBtn.getAttribute('aria-expanded'), 'true');
+    const importControlsId = importJsonBtn.getAttribute('aria-controls');
+    assert.ok(importControlsId, 'Expanded Import JSON button should expose aria-controls');
+    const importPanelEl = document.getElementById(importControlsId);
+    assert.ok(importPanelEl && importPanelEl.tagName === 'DIV');
+
     const textarea = screen.getByLabelText(/Paste role weight profile JSON/i);
     fireEvent.change(textarea, { target: { value: '{bad-json' } });
     fireEvent.click(screen.getByRole('button', { name: /Apply Import/i }));
@@ -403,6 +426,9 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
 
     fireEvent.change(textarea, { target: { value: exportRoleWeightProfileJson(profile) } });
     fireEvent.click(screen.getByRole('button', { name: /Apply Import/i }));
+    assert.equal(importJsonBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(importJsonBtn.getAttribute('aria-controls'), null);
+    assert.equal(document.getElementById(importControlsId), null);
 
     fireEvent.click(screen.getByRole('button', { name: /Export JSON/i }));
   });

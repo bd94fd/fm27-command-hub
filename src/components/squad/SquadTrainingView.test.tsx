@@ -117,10 +117,30 @@ describe('SquadTrainingView mobile touch targets and slot header wrapping (R535)
       />,
     );
 
-    const importLabel = container.querySelector('label[for="fm27-trainer-import"]');
-    assert.ok(importLabel !== null, 'Import Schedule JSON/CSV label should render');
-    assert.ok(importLabel.className.includes('min-h-[44px]'));
-    assert.ok(importLabel.className.includes('desktop-shell:min-h-[38px]'));
+    const importBtn = screen.getByRole('button', { name: /Import Schedule JSON\/CSV/i });
+    assert.ok(importBtn.className.includes('min-h-[44px]'));
+    assert.ok(importBtn.className.includes('desktop-shell:min-h-[38px]'));
+    assert.ok(importBtn.className.includes('focus-visible:ring-2'));
+    assert.equal(container.querySelector('label[for="fm27-trainer-import"]'), null);
+
+    const fileInput = container.querySelector('#fm27-trainer-import') as HTMLInputElement | null;
+    assert.ok(fileInput !== null, 'Hidden training schedule file input should render');
+    assert.equal(fileInput.tabIndex, -1);
+    assert.equal(fileInput.getAttribute('aria-hidden'), 'true');
+    let delegatedClicks = 0;
+    fileInput.click = () => {
+      delegatedClicks += 1;
+    };
+    fireEvent.click(importBtn);
+    assert.equal(delegatedClicks, 1, 'Import button click should delegate to hidden file input');
+
+    const monBtn = screen.getByRole('button', { name: 'Mon' });
+    const wedBtn = screen.getByRole('button', { name: 'Wed' });
+    assert.equal(monBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(wedBtn.getAttribute('aria-pressed'), 'false');
+    fireEvent.click(wedBtn);
+    assert.equal(monBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(wedBtn.getAttribute('aria-pressed'), 'true');
 
     const resetAutoBtn = screen.getByRole('button', { name: /Reset Auto/i });
     assert.ok(resetAutoBtn.className.includes('min-h-[44px]'));

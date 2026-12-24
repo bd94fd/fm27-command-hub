@@ -280,4 +280,105 @@ describe('R591 SquadFilterDrawer behavioral DOM suite', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset Filters' }));
     assert.equal(resetCalls, 2);
   });
+
+  test('R763: exposes role="group" labels and aria-pressed transitions across all three filter groups including reset', () => {
+    const ResettableHarness: React.FC = () => {
+      const [posFilter, setPosFilter] = useState<PositionGroupFilter>('ALL');
+      const [statusFilter, setStatusFilter] = useState<string>('ALL');
+      const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>('ALL');
+      const [expiryYearFilter, setExpiryYearFilter] = useState<string>('ALL');
+      const [numericRanges, setNumericRanges] = useState<SquadNumericRangeFilters>(
+        EMPTY_SQUAD_NUMERIC_RANGES,
+      );
+      const [ipRoleFilter, setIpRoleFilter] = useState<string>('ALL');
+      const [oopRoleFilter, setOopRoleFilter] = useState<string>('ALL');
+      const [roleMatchMode, setRoleMatchMode] = useState<SquadRoleMatchMode>('assigned');
+      const [roleFitMinPct, setRoleFitMinPct] = useState<number>(70);
+      const [attributeRules, setAttributeRules] = useState<SquadAttributeFilterRule[]>([]);
+
+      const activeCount =
+        (posFilter !== 'ALL' ? 1 : 0) +
+        (statusFilter !== 'ALL' ? 1 : 0) +
+        (availabilityFilter !== 'ALL' ? 1 : 0);
+
+      return (
+        <CurrencyProvider currencySymbol="€">
+          <SquadFilterDrawer
+            filtersOpen={true}
+            posFilter={posFilter}
+            setPosFilter={setPosFilter}
+            statusFilter={statusFilter}
+            setStatusFilter={setStatusFilter}
+            availabilityFilter={availabilityFilter}
+            setAvailabilityFilter={setAvailabilityFilter}
+            availableExpiryYears={[]}
+            expiryYearFilter={expiryYearFilter}
+            setExpiryYearFilter={setExpiryYearFilter}
+            numericRanges={numericRanges}
+            setNumericRanges={setNumericRanges}
+            ipRoleFilter={ipRoleFilter}
+            setIpRoleFilter={setIpRoleFilter}
+            oopRoleFilter={oopRoleFilter}
+            setOopRoleFilter={setOopRoleFilter}
+            roleMatchMode={roleMatchMode}
+            setRoleMatchMode={setRoleMatchMode}
+            roleFitMinPct={roleFitMinPct}
+            setRoleFitMinPct={setRoleFitMinPct}
+            attributeRules={attributeRules}
+            setAttributeRules={setAttributeRules}
+            activeSecondaryFilterCount={activeCount}
+            search=""
+            handleResetFilters={() => {
+              setPosFilter('ALL');
+              setStatusFilter('ALL');
+              setAvailabilityFilter('ALL');
+            }}
+          />
+        </CurrencyProvider>
+      );
+    };
+
+    render(<ResettableHarness />);
+
+    const posGroup = screen.getByRole('group', { name: 'Position group filter' });
+    const statusGroup = screen.getByRole('group', { name: 'Squad status filter' });
+    const availGroup = screen.getByRole('group', { name: 'Availability filter' });
+
+    const getGroupButton = (group: HTMLElement, label: string): HTMLButtonElement => {
+      const btn = Array.from(group.querySelectorAll('button')).find(
+        (el) => el.textContent?.trim() === label,
+      );
+      assert.ok(btn, `Expected button "${label}" inside ${group.getAttribute('aria-label')}`);
+      return btn;
+    };
+
+    // Default pressed states
+    assert.equal(getGroupButton(posGroup, 'ALL').getAttribute('aria-pressed'), 'true');
+    assert.equal(getGroupButton(posGroup, 'MID').getAttribute('aria-pressed'), 'false');
+    assert.equal(getGroupButton(statusGroup, 'ALL').getAttribute('aria-pressed'), 'true');
+    assert.equal(getGroupButton(statusGroup, 'Surplus').getAttribute('aria-pressed'), 'false');
+    assert.equal(getGroupButton(availGroup, 'All Avail.').getAttribute('aria-pressed'), 'true');
+    assert.equal(getGroupButton(availGroup, 'Expiring ≤6m').getAttribute('aria-pressed'), 'false');
+
+    // Select non-default options in each group
+    fireEvent.click(getGroupButton(posGroup, 'MID'));
+    fireEvent.click(getGroupButton(statusGroup, 'Surplus'));
+    fireEvent.click(getGroupButton(availGroup, 'Expiring ≤6m'));
+
+    assert.equal(getGroupButton(posGroup, 'ALL').getAttribute('aria-pressed'), 'false');
+    assert.equal(getGroupButton(posGroup, 'MID').getAttribute('aria-pressed'), 'true');
+    assert.equal(getGroupButton(statusGroup, 'ALL').getAttribute('aria-pressed'), 'false');
+    assert.equal(getGroupButton(statusGroup, 'Surplus').getAttribute('aria-pressed'), 'true');
+    assert.equal(getGroupButton(availGroup, 'All Avail.').getAttribute('aria-pressed'), 'false');
+    assert.equal(getGroupButton(availGroup, 'Expiring ≤6m').getAttribute('aria-pressed'), 'true');
+
+    // Reset Filters restores aria-pressed="true" on all 3 default buttons
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Filters' }));
+    assert.equal(getGroupButton(posGroup, 'ALL').getAttribute('aria-pressed'), 'true');
+    assert.equal(getGroupButton(posGroup, 'MID').getAttribute('aria-pressed'), 'false');
+    assert.equal(getGroupButton(statusGroup, 'ALL').getAttribute('aria-pressed'), 'true');
+    assert.equal(getGroupButton(statusGroup, 'Surplus').getAttribute('aria-pressed'), 'false');
+    assert.equal(getGroupButton(availGroup, 'All Avail.').getAttribute('aria-pressed'), 'true');
+    assert.equal(getGroupButton(availGroup, 'Expiring ≤6m').getAttribute('aria-pressed'), 'false');
+  });
 });
