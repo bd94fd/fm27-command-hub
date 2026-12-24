@@ -224,7 +224,8 @@ test('R127: Analyst context strips 2Sen/3Ready shorthand and notes fmsave 0.18.0
     'Analyst context must not emit raw 2Sen/3Ready shorthand',
   );
   assert.match(context, /\d+ senior, \d+ ready/i);
-  assert.match(context, /agreed future transfers\/loans/i);
+  assert.match(context, /future contract records found in contract\.chain/i);
+  assert.match(context, /unaccepted offers/i);
   assert.match(context, /captaincy armbands/i);
 });
 

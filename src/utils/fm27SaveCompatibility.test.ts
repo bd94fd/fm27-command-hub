@@ -803,4 +803,58 @@ test('R706: all five FM27 save compatibility surfaces document every declared fm
     );
   }
   assert.match(compatDoc, /27\.0\.0.*27\.2\.1/);
+
+  // R771: row 27.2 fieldsChanged documents all four verified 0.22.0-0.24.0 capability groups and #207 caveat
+  assert.ok(
+    row272.fieldsChanged.some(
+      (f) =>
+        f.includes(
+          'PlayerSeasonStats.{average_rating,clearances,penalties_faced,penalties_saved}',
+        ) &&
+        f.includes('goalkeeper clearances') &&
+        f.includes('goalkeeper tackle counts'),
+    ),
+    'Expected row 27.2 fieldsChanged to document verified 27.2.1 PlayerSeasonStats fields and GK caveat',
+  );
+  assert.ok(
+    row272.fieldsChanged.some(
+      (f) =>
+        f.includes('training weeks') && f.includes('mentoring groups') && f.includes('calendar'),
+    ),
+    'Expected row 27.2 fieldsChanged to document 27.2.0/27.2.1 training weeks and mentoring groups',
+  );
+  assert.ok(
+    row272.fieldsChanged.some((f) => /raw FM27 player fatigue/i.test(f)),
+    'Expected row 27.2 fieldsChanged to document raw FM27 player fatigue',
+  );
+  assert.ok(
+    row272.fieldsChanged.some((f) => f.includes('SaveInfo.career_id')),
+    'Expected row 27.2 fieldsChanged to document SaveInfo.career_id',
+  );
+  assert.ok(
+    matrixText272.includes('contract.chain') && matrixText272.includes('#207'),
+    'Expected row 27.2 to document the fmsave 0.24.0 (#207) contract.chain caveat',
+  );
+  assert.ok(
+    compatDoc.includes('contract.chain') && compatDoc.includes('#207'),
+    'Expected docs/save-compatibility-matrix.md to document the fmsave 0.24.0 (#207) contract.chain caveat',
+  );
+
+  // Active build-gate notes in decoderFieldCoverage.ts and data-parity-contract-map.md must match VERIFIED_FMSAVE_BASELINE
+  const activeGateVersionRe =
+    /(?:disabled|empty|build-gated)\s+on\s+[^;)\n]*?\bin\s+`?fmsave\s+(\d+\.\d+\.\d+)`?/gi;
+  for (const [surfaceName, surfaceText] of [
+    ['src/utils/decoderFieldCoverage.ts', decoderCoverageSrc],
+    ['docs/data-parity-contract-map.md', parityMapDoc],
+  ] as const) {
+    const versions = [...surfaceText.matchAll(activeGateVersionRe)].map((m) => m[1]);
+    assert.ok(versions.length > 0, `Expected active build-gate notes in ${surfaceName}`);
+    for (const version of versions) {
+      assert.equal(
+        version,
+        VERIFIED_FMSAVE_BASELINE,
+        `${surfaceName} active build-gate note has fmsave ${version}, expected ${VERIFIED_FMSAVE_BASELINE}`,
+      );
+    }
+  }
 });

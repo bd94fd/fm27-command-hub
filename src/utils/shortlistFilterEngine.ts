@@ -133,7 +133,7 @@ export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
   nationality: '',
   passportFilter: 'ALL',
   hideForeignU18: false,
-  hideAgreedFutureTransfers: true,
+  hideAgreedFutureTransfers: false,
   hasReleaseClause: false,
   signingRealism: 'ALL',
   loanRealism: 'ALL',
@@ -571,7 +571,7 @@ export function matchesShortlistAdvancedFilters(
       return false;
     }
   }
-  if (filters.hideAgreedFutureTransfers !== false && item.target.hasAgreedFutureTransfer === true) {
+  if (filters.hideAgreedFutureTransfers === true && item.target.hasAgreedFutureTransfer === true) {
     return false;
   }
   if (!matchesSigningRealismFilter(item, filters.signingRealism)) {

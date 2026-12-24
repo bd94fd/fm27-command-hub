@@ -517,14 +517,24 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
               <StatusBadge tone="warning">Not For Sale</StatusBadge>
             )}
             {target.hasAgreedFutureTransfer === true && (
-              <StatusBadge tone="warning">
+              <StatusBadge
+                tone="warning"
+                title={(() => {
+                  const dest = target.agreedTransferClub?.trim();
+                  const dt = target.agreedTransferDate?.trim();
+                  const base = dest
+                    ? `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry for ${dest}${dt ? ` (${dt})` : ''}`
+                    : `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry${dt ? ` (${dt})` : ''}`;
+                  return `${base}. FM27 save contract chains can include unaccepted offers, so this does not prove an agreed move.`;
+                })()}
+              >
                 {(() => {
                   const dest = target.agreedTransferClub?.trim();
                   const dt = target.agreedTransferDate?.trim();
-                  if (dest && dt) return `Deal Agreed · ${dest} (${dt})`;
-                  if (dest) return `Deal Agreed · ${dest}`;
-                  if (dt) return `Deal Agreed (${dt})`;
-                  return 'Deal Agreed';
+                  if (dest && dt) return `Future Contract Entry · ${dest} (${dt})`;
+                  if (dest) return `Future Contract Entry · ${dest}`;
+                  if (dt) return `Future Contract Entry (${dt})`;
+                  return 'Future Contract Entry';
                 })()}
               </StatusBadge>
             )}
@@ -960,13 +970,13 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                   tone="warning"
                   title={
                     target.agreedTransferClub
-                      ? `Agreed ${target.agreedTransferType === 'loan' ? 'loan' : 'transfer'} to ${target.agreedTransferClub}${target.agreedTransferDate ? ` on ${target.agreedTransferDate}` : ''}`
-                      : 'Player has an agreed future transfer'
+                      ? `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry for ${target.agreedTransferClub}${target.agreedTransferDate ? ` on ${target.agreedTransferDate}` : ''}. FM27 save contract chains can include unaccepted offers, so this does not prove an agreed move.`
+                      : 'Unconfirmed future contract entry. FM27 save contract chains can include unaccepted offers, so this does not prove an agreed move.'
                   }
                 >
                   {target.agreedTransferClub
-                    ? `Deal Agreed · ${target.agreedTransferClub}`
-                    : 'Deal Agreed'}
+                    ? `Future Contract Entry · ${target.agreedTransferClub}`
+                    : 'Future Contract Entry'}
                 </StatusBadge>
               )}
               {diffBadges.map((badge, idx) => (
@@ -1423,7 +1433,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [nationalityFilter, setNationalityFilter] = useState<string>('');
   const [passportFilter, setPassportFilter] = useState<ShortlistPassportFilter>('ALL');
   const [hideForeignU18, setHideForeignU18] = useState<boolean>(false);
-  const [hideAgreedFutureTransfers, setHideAgreedFutureTransfers] = useState<boolean>(true);
+  const [hideAgreedFutureTransfers, setHideAgreedFutureTransfers] = useState<boolean>(false);
   const [hasReleaseClauseOnly, setHasReleaseClauseOnly] = useState<boolean>(false);
   const [signingRealismFilter, setSigningRealismFilter] =
     useState<ShortlistSigningRealismFilter>('ALL');
@@ -1678,7 +1688,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setNationalityFilter('');
     setPassportFilter('ALL');
     setHideForeignU18(false);
-    setHideAgreedFutureTransfers(true);
+    setHideAgreedFutureTransfers(false);
     setHasReleaseClauseOnly(false);
     setSigningRealismFilter('ALL');
     setLoanRealismFilter('ALL');
@@ -1723,7 +1733,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setNationalityFilter(preset.nationality ?? '');
     setPassportFilter(preset.passportFilter ?? 'ALL');
     setHideForeignU18(preset.hideForeignU18 === true);
-    setHideAgreedFutureTransfers(preset.hideAgreedFutureTransfers !== false);
+    setHideAgreedFutureTransfers(preset.hideAgreedFutureTransfers === true);
     setHasReleaseClauseOnly(preset.hasReleaseClause === true);
     setSigningRealismFilter(preset.signingRealism ?? 'ALL');
     setLoanRealismFilter(preset.loanRealism ?? 'ALL');
@@ -2846,8 +2856,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     if (summary.agreedTransferMatches > 0) {
       reasons.push(
         summary.agreedTransferMatches === summary.totalHiddenMatches
-          ? 'agreed future transfers'
-          : `${summary.agreedTransferMatches} agreed future ${summary.agreedTransferMatches === 1 ? 'transfer' : 'transfers'}`,
+          ? 'your opt-in Hide Future Contract Entries filter'
+          : `${summary.agreedTransferMatches} future contract ${summary.agreedTransferMatches === 1 ? 'entry' : 'entries'} (opt-in filter)`,
       );
     }
     if (summary.unavailableOrDismissedMatches > 0) {
@@ -2887,7 +2897,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   }) => (
     <FilteredEmptyState
       title={title}
-      description="Players with agreed future transfers, unwilling, not-for-sale, and dismissed targets are hidden by default to keep your active shortlist focused."
+      description="Unwilling, not-for-sale, dismissed targets, and any targets hidden by your opt-in Hide Future Contract Entries filter are currently hidden to keep your active shortlist focused."
       activeFilters={[{ label: `${hiddenCount} Hidden`, tone: 'amber' }]}
       resetLabel={`Reveal ${hiddenCount} Hidden ${hiddenCount === 1 ? 'Target' : 'Targets'}`}
       onReset={() => {

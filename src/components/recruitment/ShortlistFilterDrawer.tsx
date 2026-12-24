@@ -93,7 +93,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   setPassportFilter,
   hideForeignU18 = false,
   setHideForeignU18,
-  hideAgreedFutureTransfers = true,
+  hideAgreedFutureTransfers = false,
   setHideAgreedFutureTransfers,
   managedClubCountry = null,
   hasReleaseClauseOnly,
@@ -689,6 +689,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                   type="button"
                   role="switch"
                   aria-checked={hideAgreedFutureTransfers}
+                  title="Optional filter: FM27 save contract chains can include unaccepted contract offers, so a future contract entry does not prove an agreed transfer."
                   onClick={() => setHideAgreedFutureTransfers((prev) => !prev)}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                     hideAgreedFutureTransfers
@@ -696,7 +697,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                       : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
                   }`}
                 >
-                  <span>Hide Agreed Transfers</span>
+                  <span>Hide Future Contract Entries</span>
                   <span
                     aria-hidden="true"
                     className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${

@@ -17,11 +17,13 @@ const SYNCED_FILES = [
   '.github/workflows/smoke-e2e.yml',
   '.github/workflows/release.yml',
   'src/utils/fm27SaveCompatibility.ts',
+  'src/utils/decoderFieldCoverage.ts',
   'src/data/fm27KnowledgeBase.ts',
   'src/data/fm27PatchVersion.ts',
   'src/data/fm27GuidanceRegistry.ts',
   'src/data/fm27Roles.json',
   'docs/save-compatibility-matrix.md',
+  'docs/data-parity-contract-map.md',
   'docs/upstream-fmsave-watch.md',
   'docs/release-process.md',
   'AGENTS.md',
@@ -298,6 +300,43 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     assert.equal(agentsDocFail.ok, false);
     assert.ok(agentsDocFail.errors.some((e) => e.includes('AGENTS.md')));
     await fs.writeFile(agentsDocPath, agentsDocOriginal);
+
+    // 13. Mutate active build-gate version labels in decoderFieldCoverage.ts and data-parity-contract-map.md
+    const decoderCoveragePath = path.join(tmpDir, 'src/utils/decoderFieldCoverage.ts');
+    const decoderCoverageOriginal = await fs.readFile(decoderCoveragePath, 'utf8');
+    await fs.writeFile(
+      decoderCoveragePath,
+      decoderCoverageOriginal.replace(
+        'disabled on 27.2.1 in fmsave 0.24.0',
+        'disabled on 27.2.1 in fmsave 0.21.0',
+      ),
+    );
+    const decoderCoverageFail = await checkFmsaveSync(tmpDir);
+    assert.equal(decoderCoverageFail.ok, false);
+    assert.ok(
+      decoderCoverageFail.errors.some(
+        (e) => e.includes('src/utils/decoderFieldCoverage.ts') && e.includes('0.21.0'),
+      ),
+    );
+    await fs.writeFile(decoderCoveragePath, decoderCoverageOriginal);
+
+    const parityMapPath = path.join(tmpDir, 'docs/data-parity-contract-map.md');
+    const parityMapOriginal = await fs.readFile(parityMapPath, 'utf8');
+    await fs.writeFile(
+      parityMapPath,
+      parityMapOriginal.replace(
+        'disabled on `27.2.1` in `fmsave 0.24.0`',
+        'disabled on `27.2.1` in `fmsave 0.21.0`',
+      ),
+    );
+    const parityMapFail = await checkFmsaveSync(tmpDir);
+    assert.equal(parityMapFail.ok, false);
+    assert.ok(
+      parityMapFail.errors.some(
+        (e) => e.includes('docs/data-parity-contract-map.md') && e.includes('row 123'),
+      ),
+    );
+    await fs.writeFile(parityMapPath, parityMapOriginal);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
