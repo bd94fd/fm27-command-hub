@@ -186,6 +186,11 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
   const [importedAudit, setImportedAudit] = useState<ImportedRoutineAuditResult | null>(null);
   const [importError, setImportError] = useState<ImportedRoutineErrorState | null>(null);
+  useEffect(() => {
+    setAuditDrawerOpen(false);
+    setImportedAudit(null);
+    setImportError(null);
+  }, [clubName]);
   const importFileInputRef = useRef<HTMLInputElement | null>(null);
   const variantNameInputRef = useRef<HTMLInputElement | null>(null);
   const variantNameDirtyRef = useRef(false);

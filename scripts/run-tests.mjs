@@ -165,11 +165,11 @@ async function runCli() {
       const batches = partitionTestFiles(batchedComponentTests, workerCount);
       const batchEntryFiles = batches.map((batch, idx) => {
         const entryPath = join(tmpdir(), `fm27-comp-batch-${randomUUID()}-${idx}.mjs`);
+        // Use static `import` statements (not `await import(...)`) so Node/tsx
+        // finishes transpiling and evaluating the entire batch before node:test
+        // starts executing earlier suites' async `waitFor` timers.
         const imports = batch
-          .map(
-            (file) =>
-              `await import(${JSON.stringify(pathToFileURL(resolve(REPO_ROOT, file)).href)});`,
-          )
+          .map((file) => `import ${JSON.stringify(pathToFileURL(resolve(REPO_ROOT, file)).href)};`)
           .join('\n');
         writeFileSync(entryPath, `${imports}\n`, 'utf8');
         tempBatchFiles.push(entryPath);

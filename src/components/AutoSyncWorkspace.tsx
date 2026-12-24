@@ -2918,6 +2918,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               }
             >
               <LeagueReportPanel
+                key={snapshotResetNonce}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
                 clubUid={hydratedFmSave?.decodedPayload?.clubUid ?? null}
                 players={players}
@@ -2952,6 +2953,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   void handleSendToAnalyst(undefined, prompt, 'league_report');
                 }}
                 onRequestImport={() => handleHubEmptyStateImportClick('league_empty_state')}
+                onRequestFullSync={onRequestFullSync}
                 onTrySampleClub={hasLoadedSave ? undefined : onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
                 trackedTargets={trackedTargets}

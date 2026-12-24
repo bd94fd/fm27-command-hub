@@ -567,4 +567,138 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
     }
     await harness.flushMicrotasks(5);
   });
+
+  test('R759: wires onSelectPlayer to leadership concerns and top successor, and expands board targets and active promises via DisclosureButton', async () => {
+    const selectedIds: string[] = [];
+    const manyObjectives = Array.from({ length: 7 }, (_, i) => ({
+      id: `obj-${i + 1}`,
+      category: 'competition' as const,
+      title: `Board Target ${i + 1}`,
+      target: `Top ${i + 2}`,
+      importance: 'Required',
+      source: 'save_binary' as const,
+    }));
+    const manyPromises = Array.from({ length: 6 }, (_, i) => ({
+      id: `pr-${i + 1}`,
+      subject: `Club Promise ${i + 1}`,
+      targetName: 'Dressing Room',
+      role: 'Starter',
+      position: 'MC',
+      summary: `Promise summary ${i + 1}`,
+      dueDate: '31/08/2027',
+      status: 'active' as const,
+      source: 'save_binary' as const,
+    }));
+
+    const governance = makeGovernance({
+      boardObjectives: manyObjectives,
+      clubPromises: manyPromises,
+    });
+
+    const squadPlayers = [
+      {
+        id: 'cap-1',
+        uid: 2003,
+        name: 'Bram Maes',
+        number: 4,
+        position: 'D (C)',
+        age: 34,
+        ability: 3.5,
+        potential: 3.5,
+        wagePw: 8_000,
+        expires: '30/06/2027',
+        contractExpiryMonths: 4,
+        nation: 'Belgium',
+        personality: 'Model Professional',
+        status: 'Starter' as const,
+        squadUnit: 'First Team' as const,
+        isCaptain: true,
+        rating: 7.1,
+        apps: '18',
+        minutes: 1620,
+        goals: 1,
+        assists: 0,
+        xG: 0.8,
+        xGPer90: 0.04,
+        xA: 0.3,
+        xAPer90: 0.02,
+        drbPer90: 0.2,
+        prPassesPer90: 4.1,
+        hdrPct: 72,
+        intPer90: 1.8,
+        tckPct: 80,
+        attributes: { leadership: 17, determination: 16, teamwork: 16 },
+        ipRole: 'Centre-Back',
+        oopRole: 'Centre-Back',
+        notes: '',
+      },
+      {
+        id: 'succ-1',
+        uid: 2010,
+        name: 'Future Skipper',
+        number: 6,
+        position: 'M (C)',
+        age: 25,
+        ability: 3.5,
+        potential: 4.0,
+        wagePw: 9_000,
+        expires: '30/06/2030',
+        contractExpiryMonths: 36,
+        nation: 'Belgium',
+        personality: 'Model Citizen',
+        status: 'Starter' as const,
+        squadUnit: 'First Team' as const,
+        rating: 7.2,
+        apps: '20',
+        minutes: 1750,
+        goals: 3,
+        assists: 5,
+        xG: 2.1,
+        xGPer90: 0.11,
+        xA: 3.4,
+        xAPer90: 0.18,
+        drbPer90: 0.9,
+        prPassesPer90: 6.2,
+        hdrPct: 58,
+        intPer90: 1.5,
+        tckPct: 78,
+        attributes: { leadership: 18, determination: 17, teamwork: 17 },
+        ipRole: 'Central Midfielder',
+        oopRole: 'Central Midfielder',
+        notes: '',
+      },
+    ];
+
+    render(
+      <ClubGovernanceBanner
+        governance={governance}
+        players={squadPlayers}
+        saveDate="15/02/2027"
+        onSelectPlayer={(playerId) => selectedIds.push(playerId)}
+      />,
+    );
+
+    // 1. Leadership concern and top successor invoke onSelectPlayer
+    fireEvent.click(screen.getByRole('button', { name: /Bram Maes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Future Skipper/i }));
+    assert.deepEqual(selectedIds, ['cap-1', 'succ-1']);
+
+    // 2. Board targets: 5 visible initially, DisclosureButton expands to all 7
+    assert.ok(screen.getByText('Board Target 5'));
+    assert.equal(screen.queryByText('Board Target 6'), null);
+    fireEvent.click(screen.getByRole('button', { name: /Show all targets \(7\)/i }));
+    assert.ok(screen.getByText('Board Target 7'));
+    fireEvent.click(screen.getByRole('button', { name: /Show fewer targets/i }));
+    assert.equal(screen.queryByText('Board Target 7'), null);
+
+    // 3. Active promises: 5 visible initially, DisclosureButton expands to all 6
+    assert.ok(screen.getByText(/Club Promise 5/));
+    assert.equal(screen.queryByText(/Club Promise 6/), null);
+    fireEvent.click(screen.getByRole('button', { name: /Show all promises \(6\)/i }));
+    assert.ok(screen.getByText(/Club Promise 6/));
+    fireEvent.click(screen.getByRole('button', { name: /Show fewer promises/i }));
+    assert.equal(screen.queryByText(/Club Promise 6/), null);
+
+    await harness.flushMicrotasks(5);
+  });
 });

@@ -52,6 +52,7 @@ export interface LoanWatchItem {
   reason: string;
   contractExpiresWithLoan: boolean;
   urgent: boolean;
+  statsPending: boolean;
 }
 
 export interface LoanWatchSummary {
@@ -217,6 +218,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
         : j.reason,
       contractExpiresWithLoan,
       urgent: j.tone === 'rose' || j.tone === 'amber',
+      statsPending: j.verdict === 'Stats Pending',
     };
   });
 
@@ -260,6 +262,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
         reason: j.reason,
         contractExpiresWithLoan: false,
         urgent: j.tone === 'rose' || j.tone === 'amber',
+        statsPending: j.verdict === 'Stats Pending',
       };
     });
 
@@ -291,8 +294,11 @@ function analystLine(i: LoanWatchItem): string {
       : i.loanEnd
         ? `, ends ${i.loanEnd}`
         : '';
-  const rating = i.rating !== null ? i.rating.toFixed(2) : '--';
   const risk = i.contractExpiresWithLoan ? ' [parent contract ends with loan]' : '';
+  if (i.statsPending) {
+    return `- ${i.name} (${i.position}) ${rel}${ends}; ${i.wageSplitLabel}; stats pending (Fast Sync) → ${i.verdict}${risk}`;
+  }
+  const rating = i.rating !== null ? i.rating.toFixed(2) : '--';
   return `- ${i.name} (${i.position}) ${rel}${ends}; ${i.wageSplitLabel}; ${i.apps} apps, ${i.minutes} mins, rating ${rating}, ${i.goals}G ${i.assists}A → ${i.verdict}${risk}`;
 }
 

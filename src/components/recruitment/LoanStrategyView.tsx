@@ -19,6 +19,7 @@ interface LoanStrategyViewProps {
   onSelectPlayer: (player: PlayerRecord) => void;
   onJumpToLoanTargets: (bucketCode?: string) => void;
   onAskAnalyst?: (prompt: string) => void;
+  onRequestFullSync?: () => void;
   /** R158: shared Loan Watch summary (same object the Analyst reads). */
   loanWatch?: LoanWatchSummary | null;
   onSelectPlayerById?: (id: string) => void;
@@ -30,6 +31,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
   onSelectPlayer,
   onJumpToLoanTargets,
   onAskAnalyst,
+  onRequestFullSync,
   loanWatch,
   onSelectPlayerById,
 }) => {
@@ -126,6 +128,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
           summary={loanWatch}
           onSelectPlayerById={onSelectPlayerById}
           onAskAnalyst={onAskAnalyst}
+          onRequestFullSync={onRequestFullSync}
         />
       )}
 

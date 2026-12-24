@@ -77,6 +77,7 @@ export interface MentoringOptimizerCardProps {
   clubName?: string;
   saveDate?: string;
   snapshotResetNonce?: number;
+  onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
@@ -207,6 +208,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   clubName,
   saveDate,
   snapshotResetNonce = 0,
+  onSelectPlayer,
   onAskAnalyst,
   onOpenKnowledgeBase,
 }) => {
@@ -941,7 +943,18 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   <div className="xl:col-span-7 min-w-0 space-y-4">
                     <MentoringInfluenceMap data={influenceMapData} />
                     {captaincyAudit && (
-                      <CaptaincyAuditPanel report={captaincyAudit} onAskAnalyst={onAskAnalyst} />
+                      <CaptaincyAuditPanel
+                        report={captaincyAudit}
+                        onAskAnalyst={onAskAnalyst}
+                        onSelectPlayer={
+                          onSelectPlayer
+                            ? (playerId) => {
+                                const match = players.find((p) => p.id === playerId);
+                                if (match) onSelectPlayer(match);
+                              }
+                            : undefined
+                        }
+                      />
                     )}
                   </div>
                   <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-200 dark:xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-200 dark:border-slate-800">

@@ -40,6 +40,7 @@ function makeLoanWatchItem(overrides: Partial<LoanWatchItem> = {}): LoanWatchIte
     reason: 'Regular starter logging strong minutes and ratings.',
     contractExpiresWithLoan: false,
     urgent: false,
+    statsPending: false,
     ...overrides,
   };
 }
@@ -220,5 +221,73 @@ describe('LoanWatchSection', () => {
     assert.equal(screen.queryByText('Ask Analyst about Loans') === null, true);
     assert.ok(screen.getByText('Loans In (1)'));
     assert.equal(screen.queryByText(/Loans Out/) === null, true);
+  });
+
+  test('R759: omits zeroed counters when statsPending is true and renders one inline PartialSaveNotice with Run Full Sync CTA', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r759_loan_watch' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      let fullSyncClicks = 0;
+      render(
+        <LoanWatchSection
+          summary={makeLoanWatchSummary({
+            loansOut: [
+              makeLoanWatchItem({
+                key: 'out-pending',
+                direction: 'out',
+                name: 'Pending Loanee',
+                apps: '0',
+                minutes: 0,
+                rating: null,
+                goals: 0,
+                assists: 0,
+                verdict: 'Stats Pending',
+                tone: 'slate',
+                reason: 'Fast Sync loaded this loan without season match stats.',
+                statsPending: true,
+              }),
+            ],
+            totalActive: 1,
+            headline: '1 out',
+          })}
+          onRequestFullSync={() => {
+            fullSyncClicks += 1;
+          }}
+        />,
+      );
+
+      assert.ok(screen.getByText('Pending Loanee'));
+      assert.equal(screen.queryByText(/0 apps · 0m/), null);
+      assert.ok(screen.getByTestId('loan-watch-fast-sync-notice'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+      assert.equal(fullSyncClicks, 1);
+      assert.deepEqual(captured, [
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'loan_watch' },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

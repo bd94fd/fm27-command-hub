@@ -192,3 +192,40 @@ test('R258: buildLoanWatchSummary flags 0-minute loanee as underused across ISO,
     );
   }
 });
+
+test('R759: buildLoanWatchSummary marks Fast Sync loans as statsPending and omits zeroed counters in analyst copy', () => {
+  const summary = buildLoanWatchSummary({
+    saveDate: '2027-02-15',
+    fastSync: true,
+    players: [
+      inPlayer({
+        name: 'Fast Borrowed',
+        apps: '0',
+        minutes: 0,
+        rating: null,
+        goals: 0,
+        assists: 0,
+      }),
+    ],
+    loansOut: [
+      out({
+        uid: 9099,
+        name: 'Fast Loanee',
+        apps: '0',
+        minutes: 0,
+        rating: null,
+        goals: 0,
+        assists: 0,
+      }),
+    ],
+  });
+
+  assert.equal(summary.loansOut[0]?.statsPending, true);
+  assert.equal(summary.loansIn[0]?.statsPending, true);
+  assert.equal(summary.loansOut[0]?.verdict, 'Stats Pending');
+
+  const analystText = formatLoanWatchForAnalyst(summary);
+  assert.match(analystText, /Fast Loanee/);
+  assert.match(analystText, /stats pending \(Fast Sync\)/);
+  assert.doesNotMatch(analystText, /0 apps, 0m, avg --, 0G\/0A/);
+});

@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   MessageSquare,
   RotateCcw,
   Shield,
@@ -17,8 +19,10 @@ import { buildLastMatchTacticBlueprint } from '../utils/clubGovernanceAndTactics
 import { loadFm27BinaryDictionary } from '../utils/fm27BinaryDictionary';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { useDeveloperDiagnostics } from '../hooks/useDeveloperDiagnostics';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { describeFm27RoleBrief, filterMeaningfulInstructions } from '../utils/squadPlannerHelper';
+import { DisclosureButton } from './DisclosureButton';
 import { ToggleButton } from './ToggleButton';
 import { SectionHeading } from './ui/SectionHeading';
 import {
@@ -47,16 +51,21 @@ interface LastMatchTacticBlueprintCardProps {
   selectedTacticIdx?: number;
   onSelectTacticIdx?: (idx: number) => void;
   dictionaryVersion?: number;
+  developerDiagnosticsEnabled?: boolean;
+  onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
 }
+
+const SUBSTITUTES_PREVIEW_LIMIT = 9;
 
 function formatRoleSourceBadge(
   source?: TacticRoleResolutionSource,
   confidence?: number,
+  showDiagnostics = false,
 ): { label: string; className: string } {
   if (source === 'dictionary_decoded') {
     return {
-      label: 'Binary Decoded',
+      label: showDiagnostics ? 'Binary Decoded' : 'From Save',
       className: 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300',
     };
   }
@@ -74,7 +83,7 @@ function formatRoleSourceBadge(
   }
   if (source === 'save_decoded') {
     return {
-      label: 'Auto-Decoded (.fm)',
+      label: showDiagnostics ? 'Auto-Decoded (.fm)' : 'From Save',
       className: 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300',
     };
   }
@@ -91,9 +100,15 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   selectedTacticIdx: controlledTacticIdx,
   onSelectTacticIdx,
   dictionaryVersion = 0,
+  developerDiagnosticsEnabled,
+  onSelectPlayer,
   onAskAnalyst,
 }) => {
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+  const hookDeveloperDiagnostics = useDeveloperDiagnostics();
+  const showDiagnostics = developerDiagnosticsEnabled ?? hookDeveloperDiagnostics;
+  const [showAllSubstitutes, setShowAllSubstitutes] = useState(false);
+  const substitutesPanelId = useId();
   const [internalTacticIdx, setInternalTacticIdx] = useState(0);
   const selectedTacticIdx = controlledTacticIdx ?? internalTacticIdx;
   const setSelectedTacticIdx = (idx: number) => {
@@ -599,10 +614,14 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                   <div className="flex items-center justify-between type-meta font-mono text-slate-500">
                     <span>
                       {decodedPiCount > 0
-                        ? `${decodedPiCount} decoded PI${decodedPiCount === 1 ? '' : 's'}`
+                        ? showDiagnostics
+                          ? `${decodedPiCount} decoded PI${decodedPiCount === 1 ? '' : 's'}`
+                          : `${decodedPiCount} custom instruction${decodedPiCount === 1 ? '' : 's'}`
                         : ipFlagCount > 0 || oopFlagCount > 0
                           ? `${ipFlagCount} IP · ${oopFlagCount} OOP flags`
-                          : 'Standard role PIs'}
+                          : showDiagnostics
+                            ? 'Standard role PIs'
+                            : 'Standard instructions'}
                     </span>
                     {slot.lastMatchMinutes != null && <span>{slot.lastMatchMinutes}m played</span>}
                   </div>
@@ -633,10 +652,12 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
               const ipBadge = formatRoleSourceBadge(
                 activeStarter.ipRoleSource,
                 activeStarter.ipRoleConfidence,
+                showDiagnostics,
               );
               const oopBadge = formatRoleSourceBadge(
                 activeStarter.oopRoleSource,
                 activeStarter.oopRoleConfidence,
+                showDiagnostics,
               );
               const validIpRoles = getValidFm27RolesForSlot(ipPos, 'ip').map((r) => r.name);
               const validOopRoles = getValidFm27RolesForSlot(oopPos, 'oop').map((r) => r.name);
@@ -697,7 +718,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                       <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
                         <div className="flex items-center justify-between text-slate-400">
                           <span className="type-label">Confirm / Change IP Role ({ipPos})</span>
-                          {activeStarter.ipBinaryFingerprint && (
+                          {showDiagnostics && activeStarter.ipBinaryFingerprint && (
                             <span className="font-mono type-meta text-slate-500">
                               FP {activeStarter.ipBinaryFingerprint}
                             </span>
@@ -797,7 +818,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                       <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
                         <div className="flex items-center justify-between text-slate-400">
                           <span className="type-label">Confirm / Change OOP Role ({oopPos})</span>
-                          {activeStarter.oopBinaryFingerprint && (
+                          {showDiagnostics && activeStarter.oopBinaryFingerprint && (
                             <span className="font-mono type-meta text-slate-500">
                               FP {activeStarter.oopBinaryFingerprint}
                             </span>
@@ -877,19 +898,68 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
               <Users className="h-3.5 w-3.5 text-slate-400" /> Matchday Bench / Substitutes (
               {blueprint.substitutes.length})
             </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 type-meta text-slate-300">
-              {blueprint.substitutes.slice(0, 9).map((sub) => (
-                <span key={`${sub.playerUid ?? sub.playerName}`} className="font-mono">
-                  <span className="text-white font-sans font-medium">{sub.playerName}</span>{' '}
-                  <span className="text-slate-500">({sub.position || 'Sub'})</span>
-                  {sub.lastMatchRating != null && (
-                    <span className="text-amber-300 ml-1 tabular-nums">
-                      {sub.lastMatchRating.toFixed(2)}
-                    </span>
-                  )}
-                </span>
-              ))}
+            <div
+              id={substitutesPanelId}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 type-meta text-slate-300"
+            >
+              {(showAllSubstitutes
+                ? blueprint.substitutes
+                : blueprint.substitutes.slice(0, SUBSTITUTES_PREVIEW_LIMIT)
+              ).map((sub) => {
+                const subNameNorm = sub.playerName.trim().toLowerCase();
+                const matchedPlayer = onSelectPlayer
+                  ? players.find(
+                      (p) =>
+                        (sub.playerUid != null && p.uid === sub.playerUid) ||
+                        p.name.trim().toLowerCase() === subNameNorm,
+                    )
+                  : undefined;
+
+                return (
+                  <span
+                    key={`${sub.playerUid ?? sub.playerName}`}
+                    className="font-mono inline-flex items-center"
+                  >
+                    {matchedPlayer && onSelectPlayer ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(matchedPlayer)}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left text-white font-sans font-medium hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                      >
+                        {sub.playerName}
+                      </button>
+                    ) : (
+                      <span className="text-white font-sans font-medium">{sub.playerName}</span>
+                    )}{' '}
+                    <span className="text-slate-500 ml-1">({sub.position || 'Sub'})</span>
+                    {sub.lastMatchRating != null && (
+                      <span className="text-amber-300 ml-1 tabular-nums">
+                        {sub.lastMatchRating.toFixed(2)}
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
             </div>
+            {blueprint.substitutes.length > SUBSTITUTES_PREVIEW_LIMIT && (
+              <DisclosureButton
+                expanded={showAllSubstitutes}
+                controlsId={substitutesPanelId}
+                onClick={() => setShowAllSubstitutes((prev) => !prev)}
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+              >
+                {showAllSubstitutes ? (
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {showAllSubstitutes
+                    ? 'Show fewer substitutes'
+                    : `Show all substitutes (${blueprint.substitutes.length})`}
+                </span>
+              </DisclosureButton>
+            )}
           </div>
         )}
 

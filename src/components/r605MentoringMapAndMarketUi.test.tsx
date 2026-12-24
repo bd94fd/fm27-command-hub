@@ -1376,4 +1376,103 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
       assert.match(badge.className, /\bwhitespace-normal\b/);
     }
   });
+
+  test('R759: CaptaincyAuditPanel makes captains, candidates, concerns, and excluded players interactive when onSelectPlayer is provided, expands >5 concerns, and MentoringOptimizerCard maps playerId to PlayerRecord', () => {
+    const selectedIds: string[] = [];
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'cap-1',
+        uid: 9701,
+        name: 'Captain Skipper',
+        position: 'D (C)',
+        age: 34,
+        isCaptain: true,
+        expires: '30/06/2027',
+        contractExpiryMonths: 4,
+        personality: 'Model Professional',
+        status: 'Starter',
+        attributes: { leadership: 17, determination: 16, teamwork: 15 },
+      }),
+      makePlayer({
+        id: 'vc-1',
+        uid: 9702,
+        name: 'Vice Skipper',
+        position: 'M (C)',
+        age: 29,
+        isViceCaptain: true,
+        expires: '30/06/2029',
+        contractExpiryMonths: 24,
+        personality: 'Professional',
+        status: 'Starter',
+        attributes: { leadership: 15, determination: 15, teamwork: 15 },
+      }),
+      makePlayer({
+        id: 'cand-1',
+        uid: 9703,
+        name: 'Candidate One',
+        position: 'D (C)',
+        age: 25,
+        expires: '30/06/2030',
+        contractExpiryMonths: 36,
+        personality: 'Model Citizen',
+        status: 'Starter',
+        attributes: { leadership: 18, determination: 17, teamwork: 16 },
+      }),
+      makePlayer({
+        id: 'exc-1',
+        uid: 9704,
+        name: 'Loaned Star',
+        position: 'ST',
+        age: 20,
+        expires: '30/06/2027',
+        contractExpiryMonths: 4,
+        personality: 'Professional',
+        status: 'Starter',
+        attributes: { leadership: 15, determination: 15, teamwork: 14 },
+      }),
+    ];
+    const baseReport = buildCaptaincyAudit(players, '15/02/2027');
+    const report = {
+      ...baseReport,
+      concerns: Array.from({ length: 7 }, (_, i) => ({
+        id: `concern-${i + 1}`,
+        severity: 'high' as const,
+        title: `Leadership Concern ${i + 1}`,
+        detail: `Concern detail ${i + 1}`,
+        playerId: i === 0 ? 'cap-1' : null,
+        playerName: i === 0 ? 'Concerned Skipper' : `Squad Risk ${i + 1}`,
+      })),
+    };
+
+    const { rerender } = render(
+      <CaptaincyAuditPanel report={report} onSelectPlayer={(id) => selectedIds.push(id)} />,
+    );
+
+    // Interactive buttons with 44px mobile touch target
+    const capBtns = screen.getAllByRole('button', { name: 'Captain Skipper' });
+    assert.ok(capBtns[0]!.className.includes('min-h-[44px]'));
+    fireEvent.click(capBtns[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Vice Skipper' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Candidate One' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Concerned Skipper' }));
+
+    // Expand excluded players section and click excluded player
+    fireEvent.click(screen.getByRole('button', { name: /Show Excluded Players/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Loaned Star/i }));
+
+    assert.deepEqual(selectedIds, ['cap-1', 'vc-1', 'cand-1', 'cap-1', 'exc-1']);
+
+    // Concerns: 5 visible initially, DisclosureButton reveals all 7
+    assert.ok(screen.getByText('Leadership Concern 5'));
+    assert.equal(screen.queryByText('Leadership Concern 6'), null);
+    fireEvent.click(screen.getByRole('button', { name: /Show all concerns \(7\)/i }));
+    assert.ok(screen.getByText('Leadership Concern 7'));
+    fireEvent.click(screen.getByRole('button', { name: /Show fewer concerns/i }));
+    assert.equal(screen.queryByText('Leadership Concern 7'), null);
+
+    // Without onSelectPlayer, names render as plain text rather than buttons
+    rerender(<CaptaincyAuditPanel report={report} />);
+    assert.equal(screen.queryByRole('button', { name: 'Captain Skipper' }), null);
+    assert.ok(screen.getAllByText('Captain Skipper').length >= 1);
+  });
 });

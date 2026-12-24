@@ -357,6 +357,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               clubName={clubName}
               saveDate={saveDate}
               snapshotResetNonce={snapshotResetNonce}
+              onSelectPlayer={onSelectPlayer}
               onAskAnalyst={onAskAnalyst}
               onOpenKnowledgeBase={onOpenKnowledgeBase}
             />

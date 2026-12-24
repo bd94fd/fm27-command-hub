@@ -85,13 +85,13 @@ test('R533: LastMatchTacticBlueprintCard enforces 44px mobile heights on header 
   // No mobile-level min-h-[36px] remains outside desktop-shell: overrides
   assert.doesNotMatch(lastMatchBlueprintSource, /(?<!desktop-shell:)min-h-\[36px\]/);
 
-  // Reset and Audit Tactic in Analyst header buttons
+  // Reset, Audit Tactic in Analyst, and R759 substitute drilldown + disclosure buttons
   const headerButtons44 =
     lastMatchBlueprintSource.match(/min-h-\[44px\] desktop-shell:min-h-\[36px\]/g) ?? [];
   assert.equal(
     headerButtons44.length,
-    2,
-    `Expected Reset and Audit Tactic in Analyst buttons to enforce min-h-[44px] desktop-shell:min-h-[36px], found ${headerButtons44.length}`,
+    4,
+    `Expected Reset, Audit Tactic in Analyst, substitute drilldown, and substitutes disclosure buttons to enforce min-h-[44px] desktop-shell:min-h-[36px], found ${headerButtons44.length}`,
   );
 
   // IP and OOP role candidate buttons

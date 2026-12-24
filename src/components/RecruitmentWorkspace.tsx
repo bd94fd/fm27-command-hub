@@ -191,6 +191,7 @@ interface RecruitmentWorkspaceProps {
   onFindSimilar?: (player: PlayerRecord) => void;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onViewSaveDiff?: () => void;
+  initialView?: AuditView;
   externalViewRequest?: { view: AuditView; requestId: number } | null;
   onViewChange?: (view: AuditView) => void;
   externalShortlistDrilldown?: ShortlistDrilldownState | null;
@@ -247,6 +248,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   onFindSimilar,
   onOpenShortlistTarget,
   onViewSaveDiff,
+  initialView,
   externalViewRequest = null,
   onViewChange,
   externalShortlistDrilldown = null,
@@ -260,7 +262,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       ? 'shortlist'
       : externalViewRequest && externalViewRequest.requestId > 0
         ? externalViewRequest.view
-        : coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView')),
+        : (initialView ??
+          coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView'))),
   );
   const lastHandledViewRequestIdRef = useRef<number>(externalViewRequest?.requestId ?? 0);
   useEffect(() => {
@@ -727,6 +730,9 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   );
 
   const [quoteTarget, setQuoteTarget] = useState<RecruitmentTarget | null>(null);
+  useEffect(() => {
+    setQuoteTarget(null);
+  }, [snapshotResetNonce]);
 
   const handleClearAgentQuote = useCallback(
     (targetUid: number) => {
@@ -1028,6 +1034,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     handleSelectView('shortlist');
                   }}
                   onAskAnalyst={onAskAnalyst}
+                  onRequestFullSync={onRequestFullSync}
                   loanWatch={loanWatch}
                   sellHighReport={sellHighReport}
                   onViewSaveDiff={onViewSaveDiff}

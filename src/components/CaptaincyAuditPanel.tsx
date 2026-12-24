@@ -18,14 +18,26 @@ import { StatusBadge } from './ui/StatusBadge';
 export interface CaptaincyAuditPanelProps {
   report: CaptaincyAuditReport;
   onAskAnalyst?: (prompt: string) => void;
+  onSelectPlayer?: (playerId: string) => void;
 }
+
+const CAPTAINCY_CONCERNS_PREVIEW_LIMIT = 5;
+
+const PLAYER_DRILLDOWN_BUTTON_CLASS =
+  'min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-bold text-slate-900 dark:text-slate-100 hover:text-emerald-600 dark:hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md';
 
 export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
   report,
   onAskAnalyst,
+  onSelectPlayer,
 }) => {
   const [showExcluded, setShowExcluded] = useState(false);
+  const [showAllConcerns, setShowAllConcerns] = useState(false);
   const excludedPanelId = useId();
+  const concernsPanelId = useId();
+  const visibleConcerns = showAllConcerns
+    ? report.concerns
+    : report.concerns.slice(0, CAPTAINCY_CONCERNS_PREVIEW_LIMIT);
 
   return (
     <div
@@ -78,9 +90,19 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
             {holder ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                    {holder.name}
-                  </span>
+                  {onSelectPlayer ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer(holder.playerId)}
+                      className={`text-xs truncate max-w-full ${PLAYER_DRILLDOWN_BUTTON_CLASS}`}
+                    >
+                      {holder.name}
+                    </button>
+                  ) : (
+                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {holder.name}
+                    </span>
+                  )}
                   <span className="font-mono type-meta text-slate-500 dark:text-slate-400">
                     Lead {holder.leadership ?? MISSING_VALUE}
                   </span>
@@ -138,9 +160,19 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                     <span className="font-mono text-xs font-bold text-amber-600 dark:text-amber-300">
                       #{c.rank}
                     </span>
-                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                      {c.name}
-                    </span>
+                    {onSelectPlayer ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(c.playerId)}
+                        className={`text-xs truncate max-w-full ${PLAYER_DRILLDOWN_BUTTON_CLASS}`}
+                      >
+                        {c.name}
+                      </button>
+                    ) : (
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {c.name}
+                      </span>
+                    )}
                     <span className="font-mono type-meta text-slate-500 dark:text-slate-400">
                       {c.position} · {c.age}y
                     </span>
@@ -192,8 +224,8 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Dressing-Room &amp; Succession Concerns ({report.concerns.length})</span>
           </div>
-          <div className="space-y-1.5">
-            {report.concerns.slice(0, 5).map((concern) => (
+          <div id={concernsPanelId} className="space-y-1.5">
+            {visibleConcerns.map((concern) => (
               <div
                 key={concern.id}
                 className={`rounded-lg border p-3 text-xs space-y-0.5 ${
@@ -206,18 +238,47 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
                     {concern.title}
                   </span>
-                  <StatusBadge
-                    tone={concern.severity === 'high' ? 'critical' : 'warning'}
-                    wrap
-                    className="max-w-full break-words"
-                  >
-                    {concern.playerName}
-                  </StatusBadge>
+                  {onSelectPlayer && concern.playerId ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer(concern.playerId as string)}
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-md px-2 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 hover:text-emerald-600 dark:hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      {concern.playerName}
+                    </button>
+                  ) : (
+                    <StatusBadge
+                      tone={concern.severity === 'high' ? 'critical' : 'warning'}
+                      wrap
+                      className="max-w-full break-words"
+                    >
+                      {concern.playerName}
+                    </StatusBadge>
+                  )}
                 </div>
                 <p className="type-body text-slate-700 dark:text-slate-300">{concern.detail}</p>
               </div>
             ))}
           </div>
+          {report.concerns.length > CAPTAINCY_CONCERNS_PREVIEW_LIMIT && (
+            <DisclosureButton
+              expanded={showAllConcerns}
+              controlsId={concernsPanelId}
+              onClick={() => setShowAllConcerns((prev) => !prev)}
+              className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-normal text-left cursor-pointer"
+            >
+              {showAllConcerns ? (
+                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {showAllConcerns
+                  ? 'Show fewer concerns'
+                  : `Show all concerns (${report.concerns.length})`}
+              </span>
+            </DisclosureButton>
+          )}
         </div>
       )}
 
@@ -247,11 +308,21 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                   key={ex.playerId}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs"
                 >
-                  <div className="min-w-0">
-                    <span className="font-semibold text-slate-900 dark:text-slate-100">
-                      {ex.name}
-                    </span>
-                    <span className="ml-1.5 font-mono type-meta text-slate-500 dark:text-slate-400">
+                  <div className="min-w-0 flex flex-wrap items-center gap-x-1.5">
+                    {onSelectPlayer ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(ex.playerId)}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-semibold text-slate-900 dark:text-slate-100 hover:text-emerald-600 dark:hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                      >
+                        {ex.name}
+                      </button>
+                    ) : (
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {ex.name}
+                      </span>
+                    )}
+                    <span className="font-mono type-meta text-slate-500 dark:text-slate-400">
                       {ex.position}
                       {ex.leadership !== null ? ` · Lead ${ex.leadership}` : ''}
                     </span>

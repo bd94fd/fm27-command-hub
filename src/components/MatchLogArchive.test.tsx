@@ -881,4 +881,86 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R759: shows PartialSaveNotice when Fast Sync has 0 matches, preserves cold-start EmptyStatePanel otherwise, and renders FilteredEmptyState with Reset filters', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r759_match_log' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      let fullSyncClicks = 0;
+      const hydrated = makeComponentHydratedSave();
+
+      // 1. Fast Sync with 0 matches -> PartialSaveNotice with Run Full Sync CTA
+      const { rerender } = render(
+        <MatchLogArchive
+          matches={[]}
+          clubName="KVV Zelzate"
+          saveDate={hydrated.saveDateLabel}
+          importCoverage="full_save"
+          isFastSync={true}
+          onRequestFullSync={() => {
+            fullSyncClicks += 1;
+          }}
+        />,
+      );
+
+      assert.ok(screen.getByTestId('match-log-fast-sync-notice'));
+      fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+      assert.equal(fullSyncClicks, 1);
+      assert.deepEqual(captured, [
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'match_log_archive' },
+        },
+      ]);
+
+      // 2. Non-Fast Sync with 0 matches -> cold-start EmptyStatePanel preserved
+      rerender(
+        <MatchLogArchive
+          matches={[]}
+          clubName="KVV Zelzate"
+          saveDate={hydrated.saveDateLabel}
+          importCoverage="full_save"
+          isFastSync={false}
+        />,
+      );
+      assert.equal(screen.queryByTestId('match-log-fast-sync-notice'), null);
+      assert.ok(screen.getByText(/No matches loaded yet/i));
+
+      // 3. Matches present but filtered to 0 -> FilteredEmptyState with Reset filters
+      const homeOnlyMatch = [{ ...hydrated.updatedMatches[0]!, venue: 'H' as const }];
+      rerender(
+        <MatchLogArchive
+          matches={homeOnlyMatch}
+          clubName="KVV Zelzate"
+          saveDate={hydrated.saveDateLabel}
+          importCoverage="full_save"
+          isFastSync={false}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Away' }));
+      assert.ok(screen.getByText('No matches match these filters'));
+      assert.ok(screen.getByText('Venue: Away'));
+      const resetBtn = screen.getByRole('button', { name: 'Reset filters' });
+      fireEvent.click(resetBtn);
+      assert.equal(screen.queryByText('No matches match these filters'), null);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

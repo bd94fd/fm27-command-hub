@@ -361,22 +361,52 @@ function AppMainContentInner(props: AppMainContentProps) {
   const shouldMountSync = hasMountedSync || needsSyncMount;
   const gatedOpenCalibrationLab = developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined;
   const drilldownReqIdRef = useRef(0);
-  const [pendingShortlistDrilldown, setPendingShortlistDrilldown] =
-    useState<ShortlistDrilldownState | null>(null);
+  const [pendingShortlistDrilldown, setPendingShortlistDrilldown] = useState<{
+    drilldown: ShortlistDrilldownState;
+    resetNonce: number;
+  } | null>(null);
+  const [lastRecruitmentView, setLastRecruitmentView] = useState<RecruitmentPanel | null>(null);
+  const handleRecruitmentViewChange = useCallback(
+    (panel: RecruitmentPanel) => {
+      setLastRecruitmentView(panel);
+      onRecruitmentViewChange?.(panel);
+    },
+    [onRecruitmentViewChange],
+  );
+  const lastResetNonceRef = useRef(snapshotResetNonce);
+  const consumedRecruitmentReqIdRef = useRef<number | null>(null);
+  if (lastResetNonceRef.current !== snapshotResetNonce) {
+    lastResetNonceRef.current = snapshotResetNonce;
+    if (recruitmentPanelRequest && recruitmentPanelRequest.requestId > 0) {
+      consumedRecruitmentReqIdRef.current = recruitmentPanelRequest.requestId;
+    }
+  }
+  const effectiveRecruitmentPanelRequest =
+    recruitmentPanelRequest &&
+    recruitmentPanelRequest.requestId !== consumedRecruitmentReqIdRef.current
+      ? recruitmentPanelRequest
+      : null;
+  const effectiveShortlistDrilldown =
+    pendingShortlistDrilldown && pendingShortlistDrilldown.resetNonce === snapshotResetNonce
+      ? pendingShortlistDrilldown.drilldown
+      : null;
   const handleOpenFullShortlistForSlot = useCallback(
     (slot: SolvedSlot) => {
       drilldownReqIdRef.current += 1;
       setPendingShortlistDrilldown({
-        tier: 'ALL',
-        position: mapSolvedSlotToBucketCode(slot),
-        ipRole: slot.ipRole,
-        oopRole: slot.oopRole,
-        slotLabel: slot.label,
-        requestId: drilldownReqIdRef.current,
+        drilldown: {
+          tier: 'ALL',
+          position: mapSolvedSlotToBucketCode(slot),
+          ipRole: slot.ipRole,
+          oopRole: slot.oopRole,
+          slotLabel: slot.label,
+          requestId: drilldownReqIdRef.current,
+        },
+        resetNonce: snapshotResetNonce,
       });
       onSelectTab('recruitment');
     },
-    [onSelectTab],
+    [onSelectTab, snapshotResetNonce],
   );
   const leagueRecordLabel =
     (hasManualMatches ? null : hydratedFmSave?.leagueRecordLabel) ||
@@ -882,6 +912,7 @@ function AppMainContentInner(props: AppMainContentProps) {
               fallback={<TabWorkspaceSkeleton variant="tactics" label="Tactical War Room" />}
             >
               <TacticalWarRoom
+                key={snapshotResetNonce}
                 onRequestImport={handleRequestImport}
                 onRequestFullSync={handleRequestFullSync}
                 onTrySampleClub={sampleClubAction}
@@ -984,6 +1015,7 @@ function AppMainContentInner(props: AppMainContentProps) {
               fallback={<TabWorkspaceSkeleton variant="recruitment" label="Transfers & Audit" />}
             >
               <RecruitmentWorkspace
+                key={snapshotResetNonce}
                 onRequestImport={handleRequestImport}
                 onRequestFullSync={handleRequestFullSync}
                 onTrySampleClub={sampleClubAction}
@@ -1046,9 +1078,10 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onFindSimilar={onFindSimilar}
                 onOpenShortlistTarget={onOpenShortlistTarget}
                 onViewSaveDiff={handleViewSaveDiff}
-                externalViewRequest={recruitmentPanelRequest}
-                onViewChange={onRecruitmentViewChange}
-                externalShortlistDrilldown={pendingShortlistDrilldown}
+                initialView={lastRecruitmentView ?? undefined}
+                externalViewRequest={effectiveRecruitmentPanelRequest}
+                onViewChange={handleRecruitmentViewChange}
+                externalShortlistDrilldown={effectiveShortlistDrilldown}
                 snapshotResetNonce={snapshotResetNonce}
                 snapshotHistoryRevision={snapshotHistoryRevision}
               />
@@ -1096,6 +1129,8 @@ function AppMainContentInner(props: AppMainContentProps) {
               <MatchLogArchive
                 key={snapshotResetNonce}
                 onRequestImport={handleRequestImport}
+                onRequestFullSync={handleRequestFullSync}
+                isFastSync={Boolean(hydratedFmSave?.fastSync)}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}

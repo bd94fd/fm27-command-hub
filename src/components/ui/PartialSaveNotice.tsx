@@ -22,6 +22,7 @@ export interface PartialSaveNoticeProps {
   telemetryEventName?: 'full_sync_cta_clicked';
   telemetrySource?: FullSyncCtaSourceValue;
   icon?: React.ReactNode;
+  headingLevel?: 2 | 3 | 4;
   ariaLabel?: string;
   className?: string;
   testId?: string;
@@ -51,6 +52,7 @@ export const PartialSaveNotice: React.FC<PartialSaveNoticeProps> = ({
   telemetryEventName,
   telemetrySource,
   icon,
+  headingLevel = 2,
   ariaLabel,
   className = '',
   testId = 'partial-save-notice',
@@ -75,7 +77,11 @@ export const PartialSaveNotice: React.FC<PartialSaveNoticeProps> = ({
           {icon ?? <RefreshCw className="h-5 w-5" aria-hidden="true" />}
         </div>
         {title && (
-          <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+          <SectionHeading
+            level={headingLevel}
+            scale={headingLevel === 2 ? 'section' : 'card'}
+            className="text-slate-900 dark:text-white"
+          >
             {title}
           </SectionHeading>
         )}

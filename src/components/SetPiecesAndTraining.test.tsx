@@ -1283,4 +1283,31 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     assert.equal(screen.queryByTestId('set-piece-reset-defaults-confirm'), null);
     assert.equal(harness.document.activeElement, resetBtnAgain);
   });
+
+  test('R759: resets auditDrawerOpen, importedAudit, and importError when clubName changes across saves', async () => {
+    const { rerender } = render(
+      <SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />,
+    );
+
+    const fileInput = screen.getByLabelText(
+      /Import FM27 set-piece routine file/i,
+    ) as HTMLInputElement;
+    const corrupted = new Uint8Array(64).fill(0xde);
+    const badFile = {
+      name: 'stale-club-routine.acspr',
+      size: corrupted.byteLength,
+      arrayBuffer: async () => corrupted.buffer,
+    } as unknown as File;
+
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+    await waitFor(() => screen.getByRole('alert'));
+    assert.ok(screen.getByRole('dialog', { name: /Imported Routine Audit/i }));
+
+    // Switching to another club closes the audit drawer and clears stale error state
+    rerender(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="KVV Zelzate" />);
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('dialog', { name: /Imported Routine Audit/i }), null);
+      assert.equal(screen.queryByRole('alert'), null);
+    });
+  });
 });
