@@ -17,6 +17,7 @@ import { publishCrossTabUpdate } from '../services/crossTabSync';
 import type { AttributeFilterRule, RoleMatchMode } from './playerFilterPredicates';
 import type {
   ShortlistFilterKey,
+  ShortlistLoanRealismFilter,
   ShortlistNumericRangeFilters,
   ShortlistPassportFilter,
   ShortlistPreferredFootFilter,
@@ -25,6 +26,7 @@ import type {
 import {
   SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
   normalizeShortlistFilterPresets,
+  normalizeShortlistLoanRealism,
   normalizeShortlistNationality,
   normalizeShortlistPassportFilter,
   normalizeShortlistPreferredFoot,
@@ -52,6 +54,7 @@ export interface CreateShortlistFilterPresetInput {
   hideAgreedFutureTransfers?: boolean;
   hasReleaseClause?: boolean;
   signingRealism?: ShortlistSigningRealismFilter;
+  loanRealism?: ShortlistLoanRealismFilter;
   ipRole: string;
   oopRole: string;
   roleMatchMode: RoleMatchMode;
@@ -102,6 +105,7 @@ export function createShortlistFilterPreset(
     hideAgreedFutureTransfers: input.hideAgreedFutureTransfers !== false,
     hasReleaseClause: input.hasReleaseClause === true,
     signingRealism: normalizeShortlistSigningRealism(input.signingRealism),
+    loanRealism: normalizeShortlistLoanRealism(input.loanRealism),
     ipRole: input.ipRole || 'ALL',
     oopRole: input.oopRole || 'ALL',
     roleMatchMode: input.roleMatchMode,

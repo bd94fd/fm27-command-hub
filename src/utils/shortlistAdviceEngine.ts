@@ -80,12 +80,24 @@ export interface ShortlistCharacterEvaluation {
 }
 
 import type {
+  LoanPromiseTier,
+  LoanRealismVerdict,
+  OfferedSquadRole,
   ShortlistBidEstimate,
+  ShortlistLoanRealismEvaluation,
   ShortlistWillingnessEvaluation,
   SigningWillingnessVerdict,
 } from './shortlistBidRealism';
 
-export type { ShortlistBidEstimate, ShortlistWillingnessEvaluation, SigningWillingnessVerdict };
+export type {
+  LoanPromiseTier,
+  LoanRealismVerdict,
+  OfferedSquadRole,
+  ShortlistBidEstimate,
+  ShortlistLoanRealismEvaluation,
+  ShortlistWillingnessEvaluation,
+  SigningWillingnessVerdict,
+};
 
 export interface ShortlistTargetAdvice {
   target: RecruitmentTarget;
@@ -112,6 +124,7 @@ export interface ShortlistTargetAdvice {
   budget: ShortlistBudgetEvaluation;
   bidEstimate?: ShortlistBidEstimate;
   willingness?: ShortlistWillingnessEvaluation;
+  loanRealism?: ShortlistLoanRealismEvaluation;
   character: ShortlistCharacterEvaluation;
   /** Which positional need or succession gap this player addresses, if any. */
   matchedNeed: PositionalSigningNeed | null;

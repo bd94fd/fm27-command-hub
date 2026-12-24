@@ -80,6 +80,9 @@ export type ShortlistPreferredFootFilter = 'ALL' | 'Left' | 'Right' | 'Either';
 
 export type ShortlistSigningRealismFilter = 'ALL' | 'LIKELY' | 'LIKELY_OR_POSSIBLE' | 'UNLIKELY';
 
+export type ShortlistLoanRealismFilter =
+  'ALL' | 'REALISTIC' | 'REALISTIC_OR_STRETCH' | 'HIDE_UNAVAILABLE';
+
 export interface ShortlistNumericRangeFilters {
   age?: NumericRangeFilter;
   wage?: NumericRangeFilter;
@@ -105,6 +108,7 @@ export interface ShortlistAdvancedFilters {
   hideAgreedFutureTransfers?: boolean;
   hasReleaseClause?: boolean;
   signingRealism?: ShortlistSigningRealismFilter;
+  loanRealism?: ShortlistLoanRealismFilter;
 }
 
 export const EMPTY_SHORTLIST_NUMERIC_RANGES: ShortlistNumericRangeFilters = {
@@ -132,6 +136,7 @@ export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
   hideAgreedFutureTransfers: true,
   hasReleaseClause: false,
   signingRealism: 'ALL',
+  loanRealism: 'ALL',
 };
 
 export type ShortlistRelaxAction =
@@ -148,6 +153,7 @@ export type ShortlistRelaxAction =
   | { kind: 'clear_hide_agreed_transfers'; label: string }
   | { kind: 'clear_has_release_clause'; label: string }
   | { kind: 'clear_signing_realism'; label: string }
+  | { kind: 'clear_loan_realism'; label: string }
   | { kind: 'clear_attribute_rule'; ruleId: string; label: string };
 
 export interface ShortlistNearMiss {
@@ -303,6 +309,40 @@ function formatSigningRealismFilterLabel(filter: ShortlistSigningRealismFilter):
   return 'All';
 }
 
+function normalizeLoanRealismFilter(
+  realism?: ShortlistLoanRealismFilter,
+): ShortlistLoanRealismFilter {
+  if (
+    realism === 'REALISTIC' ||
+    realism === 'REALISTIC_OR_STRETCH' ||
+    realism === 'HIDE_UNAVAILABLE'
+  ) {
+    return realism;
+  }
+  return 'ALL';
+}
+
+function matchesLoanRealismFilter(
+  item: ShortlistTargetAdvice,
+  filter?: ShortlistLoanRealismFilter,
+): boolean {
+  const normalized = normalizeLoanRealismFilter(filter);
+  if (normalized === 'ALL') return true;
+  const verdict = item.loanRealism?.verdict ?? null;
+  if (normalized === 'REALISTIC') return verdict === 'Realistic';
+  if (normalized === 'REALISTIC_OR_STRETCH') {
+    return verdict === 'Realistic' || verdict === 'Stretch';
+  }
+  return verdict !== 'Unavailable';
+}
+
+function formatLoanRealismFilterLabel(filter: ShortlistLoanRealismFilter): string {
+  if (filter === 'REALISTIC') return 'Realistic Only';
+  if (filter === 'REALISTIC_OR_STRETCH') return 'Realistic + Stretch';
+  if (filter === 'HIDE_UNAVAILABLE') return 'Hide Unavailable';
+  return 'All';
+}
+
 function normalizePreferredFootFilter(
   foot?: ShortlistPreferredFootFilter,
 ): ShortlistPreferredFootFilter {
@@ -370,6 +410,7 @@ export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedF
   if (filters.hideForeignU18 === true) count += 1;
   if (filters.hasReleaseClause === true) count += 1;
   if (normalizeSigningRealismFilter(filters.signingRealism) !== 'ALL') count += 1;
+  if (normalizeLoanRealismFilter(filters.loanRealism) !== 'ALL') count += 1;
   if (filters.ipRole && filters.ipRole !== 'ALL') count += 1;
   if (filters.oopRole && filters.oopRole !== 'ALL') count += 1;
   for (const rule of filters.attributeRules) {
@@ -534,6 +575,9 @@ export function matchesShortlistAdvancedFilters(
     return false;
   }
   if (!matchesSigningRealismFilter(item, filters.signingRealism)) {
+    return false;
+  }
+  if (!matchesLoanRealismFilter(item, filters.loanRealism)) {
     return false;
   }
 
@@ -1127,6 +1171,7 @@ export function findShortlistNearMisses(
   const hideForeignU18 = advancedFilters?.hideForeignU18 === true;
   const requireReleaseClause = advancedFilters?.hasReleaseClause === true;
   const activeSigningRealism = normalizeSigningRealismFilter(advancedFilters?.signingRealism);
+  const activeLoanRealism = normalizeLoanRealismFilter(advancedFilters?.loanRealism);
   const activeAttributeRules = (advancedFilters?.attributeRules ?? []).filter((rule) =>
     hasActiveNumericRange(rule),
   );
@@ -1317,6 +1362,19 @@ export function findShortlistNearMisses(
         );
         relaxAction = { kind: 'clear_signing_realism', label: 'Clear Signing Realism' };
         if (activeSigningRealism === 'LIKELY' && actualVerdict === 'Possible') {
+          proximityBonus += 18;
+        }
+      }
+    }
+
+    if (activeLoanRealism !== 'ALL') {
+      if (!matchesLoanRealismFilter(item, activeLoanRealism)) {
+        const actualVerdict = item.loanRealism?.verdict ?? 'Unverified';
+        missedReasons.push(
+          `Loan Realism: ${actualVerdict} (filter: ${formatLoanRealismFilterLabel(activeLoanRealism)})`,
+        );
+        relaxAction = { kind: 'clear_loan_realism', label: 'Clear Loan Realism' };
+        if (activeLoanRealism === 'REALISTIC' && actualVerdict === 'Stretch') {
           proximityBonus += 18;
         }
       }
@@ -1569,6 +1627,15 @@ export function buildShortlistActiveFilterBadges(
       label: `Realism: ${formatSigningRealismFilterLabel(signingRealism)}`,
       tone: 'emerald',
       relaxAction: { kind: 'clear_signing_realism', label: 'Clear Signing Realism' },
+    });
+  }
+
+  const loanRealism = normalizeLoanRealismFilter(advancedFilters.loanRealism);
+  if (loanRealism !== 'ALL') {
+    badges.push({
+      label: `Loan: ${formatLoanRealismFilterLabel(loanRealism)}`,
+      tone: 'sky',
+      relaxAction: { kind: 'clear_loan_realism', label: 'Clear Loan Realism' },
     });
   }
 

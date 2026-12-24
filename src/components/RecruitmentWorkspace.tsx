@@ -879,6 +879,30 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     [decisionsSummary.defaultOpenQueue, snapshotResetNonce],
   );
 
+  const [loansQueueOpenOverride, setLoansQueueOpenOverride] = useState<{
+    defaultOpenQueue: DecisionQueueId;
+    snapshotResetNonce: number;
+    isOpen: boolean;
+  } | null>(null);
+
+  const isLoansQueueOpen =
+    loansQueueOpenOverride !== null &&
+    loansQueueOpenOverride.defaultOpenQueue === decisionsSummary.defaultOpenQueue &&
+    loansQueueOpenOverride.snapshotResetNonce === snapshotResetNonce
+      ? loansQueueOpenOverride.isOpen
+      : decisionsSummary.defaultOpenQueue === 'loans';
+
+  const handleLoansQueueOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      setLoansQueueOpenOverride({
+        defaultOpenQueue: decisionsSummary.defaultOpenQueue,
+        snapshotResetNonce,
+        isOpen: nextOpen,
+      });
+    },
+    [decisionsSummary.defaultOpenQueue, snapshotResetNonce],
+  );
+
   const hasSingleShortlistCompareTarget = useMemo(() => {
     if (compareTray.targets.length !== 1) return false;
     const only = compareTray.targets[0];
@@ -888,7 +912,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   const needsShortlistAudit =
     view === 'shortlist' ||
     view === 'audit' ||
-    (view === 'decisions' && isGapsQueueOpen) ||
+    (view === 'decisions' && (isGapsQueueOpen || isLoansQueueOpen)) ||
     hasSingleShortlistCompareTarget;
 
   const shortlistAudit = useMemo(() => {
@@ -940,6 +964,20 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       map.set(item.target.uid, item);
     }
     return map;
+  }, [needsShortlistAudit, shortlistAudit.items]);
+
+  const realisticLoanCount = useMemo<number | null>(() => {
+    if (!needsShortlistAudit) return null;
+    let count = 0;
+    for (const item of shortlistAudit.items) {
+      if (
+        (item.target.isLoanCandidate || item.budget.dealRoute === 'loan_option') &&
+        item.loanRealism?.verdict === 'Realistic'
+      ) {
+        count += 1;
+      }
+    }
+    return count;
   }, [needsShortlistAudit, shortlistAudit.items]);
 
   const handleAskAnalystCompareShortlist = () => {
@@ -1072,6 +1110,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   overstockedPositions={overstockedPositions}
                   shortlistByBucketCode={shortlistAudit.byBucketCode}
                   scoutedTargets={scoutedTargets}
+                  realisticLoanCount={realisticLoanCount}
                   onSetContractDecision={handleSetContractDecision}
                   onClearContractPlan={handleClearContractPlan}
                   onSelectPlayerById={handleSelectPlayerById}
@@ -1085,6 +1124,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     setShortlistDrilldown((prev) => ({
                       tier: 'LOAN',
                       position: normalizedPos,
+                      loanRealism: 'REALISTIC',
                       requestId: prev.requestId + 1,
                     }));
                     handleSelectView('shortlist');
@@ -1097,6 +1137,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   fastSync={fastSync}
                   gapsQueueOpen={isGapsQueueOpen}
                   onGapsQueueOpenChange={handleGapsQueueOpenChange}
+                  loansQueueOpen={isLoansQueueOpen}
+                  onLoansQueueOpenChange={handleLoansQueueOpenChange}
                 />
               )}
 

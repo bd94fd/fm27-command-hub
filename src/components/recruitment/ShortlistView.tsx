@@ -281,6 +281,7 @@ import {
   normalizeShortlistSearchQuery,
   type ShortlistAdvancedFilters,
   type ShortlistFilterKey,
+  type ShortlistLoanRealismFilter,
   type ShortlistNumericRangeFilters,
   type ShortlistPreferredFootFilter,
   type ShortlistRelaxAction,
@@ -360,6 +361,7 @@ interface ShortlistTargetCardProps {
   diffBadges: ReadonlyArray<ShortlistWatchlistChangeBadge>;
   eligibilityContext: FifaEligibilityContext;
   passportFilter: ShortlistPassportFilter;
+  showLoanRealismBadge: boolean;
   hasSaveAgentQuote: boolean;
   hasClearAgentQuote: boolean;
   onToggleSelect: (id: string) => void;
@@ -387,6 +389,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
     diffBadges,
     eligibilityContext,
     passportFilter,
+    showLoanRealismBadge,
     hasSaveAgentQuote,
     hasClearAgentQuote,
     onToggleSelect,
@@ -549,6 +552,22 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                 Rep: {item.willingness.verdict}
               </StatusBadge>
             )}
+            {item.loanRealism &&
+              (showLoanRealismBadge ||
+                item.budget.dealRoute === 'loan_option' ||
+                item.target.isLoanCandidate) && (
+                <StatusBadge
+                  tone={
+                    item.loanRealism.verdict === 'Realistic'
+                      ? 'positive'
+                      : item.loanRealism.verdict === 'Stretch'
+                        ? 'warning'
+                        : 'critical'
+                  }
+                >
+                  {item.loanRealism.badgeLabel}
+                </StatusBadge>
+              )}
             {diffBadges.map((badge, idx) => (
               <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone}>
                 {badge.label}
@@ -1408,6 +1427,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [hasReleaseClauseOnly, setHasReleaseClauseOnly] = useState<boolean>(false);
   const [signingRealismFilter, setSigningRealismFilter] =
     useState<ShortlistSigningRealismFilter>('ALL');
+  const [loanRealismFilter, setLoanRealismFilter] = useState<ShortlistLoanRealismFilter>(
+    drilldown?.loanRealism ?? 'ALL',
+  );
   const [ipRoleFilter, setIpRoleFilter] = useState<string>(drilldown?.ipRole || 'ALL');
   const [oopRoleFilter, setOopRoleFilter] = useState<string>(drilldown?.oopRole || 'ALL');
   const [roleMatchMode, setRoleMatchMode] = useState<RoleMatchMode>('fit');
@@ -1610,6 +1632,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       hideAgreedFutureTransfers: showUnavailableTargets ? false : hideAgreedFutureTransfers,
       hasReleaseClause: hasReleaseClauseOnly,
       signingRealism: signingRealismFilter,
+      loanRealism: loanRealismFilter,
       ipRole: ipRoleFilter,
       oopRole: oopRoleFilter,
       roleMatchMode,
@@ -1626,6 +1649,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       showUnavailableTargets,
       hasReleaseClauseOnly,
       signingRealismFilter,
+      loanRealismFilter,
       ipRoleFilter,
       oopRoleFilter,
       roleMatchMode,
@@ -1657,6 +1681,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setHideAgreedFutureTransfers(true);
     setHasReleaseClauseOnly(false);
     setSigningRealismFilter('ALL');
+    setLoanRealismFilter('ALL');
     setIpRoleFilter('ALL');
     setOopRoleFilter('ALL');
     setRoleMatchMode('fit');
@@ -1701,6 +1726,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setHideAgreedFutureTransfers(preset.hideAgreedFutureTransfers !== false);
     setHasReleaseClauseOnly(preset.hasReleaseClause === true);
     setSigningRealismFilter(preset.signingRealism ?? 'ALL');
+    setLoanRealismFilter(preset.loanRealism ?? 'ALL');
     setIpRoleFilter(preset.ipRole);
     setOopRoleFilter(preset.oopRole);
     setRoleMatchMode(preset.roleMatchMode);
@@ -1724,6 +1750,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       hideAgreedFutureTransfers,
       hasReleaseClause: hasReleaseClauseOnly,
       signingRealism: signingRealismFilter,
+      loanRealism: loanRealismFilter,
       ipRole: ipRoleFilter,
       oopRole: oopRoleFilter,
       roleMatchMode,
@@ -2192,6 +2219,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setActiveListId(IN_GAME_SHORTLIST_ID);
     setTierFilter(drilldown.tier);
     setPosFilter(drilldown.position);
+    if (drilldown.loanRealism) {
+      setLoanRealismFilter(drilldown.loanRealism);
+    }
     if (drilldown.ipRole || drilldown.oopRole) {
       setIpRoleFilter(drilldown.ipRole || 'ALL');
       setOopRoleFilter(drilldown.oopRole || 'ALL');
@@ -2202,6 +2232,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     drilldown?.requestId,
     drilldown?.tier,
     drilldown?.position,
+    drilldown?.loanRealism,
     drilldown?.ipRole,
     drilldown?.oopRole,
     drilldown?.slotLabel,
@@ -2380,6 +2411,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       setActivePresetId(null);
     } else if (action.kind === 'clear_signing_realism') {
       setSigningRealismFilter('ALL');
+      setActivePresetId(null);
+    } else if (action.kind === 'clear_loan_realism') {
+      setLoanRealismFilter('ALL');
       setActivePresetId(null);
     } else if (action.kind === 'clear_attribute_rule') {
       setAttributeRules((prev) => prev.filter((rule) => rule.id !== action.ruleId));
@@ -2696,6 +2730,26 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           </option>
         ))}
       </select>
+      {(tierFilter === 'LOAN' || loanRealismFilter !== 'ALL') && (
+        <select
+          value={loanRealismFilter}
+          onChange={(e) => {
+            setLoanRealismFilter(e.target.value as ShortlistLoanRealismFilter);
+            setActivePresetId(null);
+          }}
+          className={`min-w-[140px] flex-1 sm:flex-none min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border px-3 py-1 text-base desktop-shell:text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            loanRealismFilter !== 'ALL'
+              ? 'bg-sky-500/15 border-sky-500/50 text-sky-900 dark:text-sky-200'
+              : 'surface-recessed border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+          }`}
+          aria-label="Quick Loan Realism filter"
+        >
+          <option value="ALL">Loan: All</option>
+          <option value="REALISTIC">Loan: Realistic Only</option>
+          <option value="REALISTIC_OR_STRETCH">Loan: Realistic + Stretch</option>
+          <option value="HIDE_UNAVAILABLE">Loan: Hide Unavailable</option>
+        </select>
+      )}
       <DisclosureButton
         expanded={filtersOpen}
         controlsId="shortlist-filter-drawer"
@@ -2759,6 +2813,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         setHasReleaseClauseOnly={withPresetReset(setHasReleaseClauseOnly)}
         signingRealism={signingRealismFilter}
         setSigningRealism={withPresetReset(setSigningRealismFilter)}
+        loanRealism={loanRealismFilter}
+        setLoanRealism={withPresetReset(setLoanRealismFilter)}
         ipRoleFilter={ipRoleFilter}
         setIpRoleFilter={withPresetReset(setIpRoleFilter)}
         oopRoleFilter={oopRoleFilter}
@@ -3643,6 +3699,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     }
                     eligibilityContext={eligibilityContext}
                     passportFilter={passportFilter}
+                    showLoanRealismBadge={tierFilter === 'LOAN' || loanRealismFilter !== 'ALL'}
                     hasSaveAgentQuote={Boolean(onSaveAgentQuote)}
                     hasClearAgentQuote={Boolean(onClearAgentQuote)}
                     onToggleSelect={selection.toggle}

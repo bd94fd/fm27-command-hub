@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R764`)
-- **Roadmap Status:** Complete (`R01`–`R764` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R765`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R765`)
+- **Roadmap Status:** Complete (`R01`–`R765` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R766`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R765`** — Deterministic Loan-In Realism Engine across shortlist filters, target cards, target dossiers, and Loan Strategy: added pure `evaluateLoanTermsRealism` in `src/utils/shortlistBidRealism.ts` and attached `loanRealism` inside `attachBidRealismToShortlistAudit` (keeping `shortlistAdviceEngine.ts` lean for `offlineBriefingEngine` bundle headroom), marking parent-club Star/Important/Regular Starter/First Choice GK as `Unavailable` (without blocking permanent deals), falling back to `Stretch` on missing `squadStatus`, matching demanded playing-time promise against realistic offered role from strictly visible FM27 fields (zero raw CA/PA), replacing `terms unverified` on `loan_option` items, adding `Loan Realism` filter/presets/near-misses (`shortlistFilterEngine.ts`, `ShortlistFilterDrawer.tsx`, `ShortlistView.tsx`), rendering the `Loan Availability & Promise` panel in `ScoutTargetDetailModal.tsx`, and showing realistic loan counts + pre-filtered drilldown in `LoanStrategyView.tsx`.
 
 - **`Roadmap: R764`** — Unified Post-Deal Budget Ledger with prior-snapshot diffing: added pure `buildPostDealBudgetLedger` / `selectPriorCutoffSnapshot` / `parseActiveTransferOfferCommitment` (`src/utils/postDealBudgetLedger.ts`) and lazy `usePriorSnapshots` (`src/hooks/usePriorSnapshots.ts`), persisted `transferBudgetRemaining` on `SaveHistoryPoint`, passed summed `AgreedIncomingDeal.transferFee` as `transferFeeOut` in `projectedWageRoom.ts`, rendered the three-stage progression strip and expandable itemized commitments table in `HubFinancesPanel.tsx`, and threaded reconciled Stage 2/Stage 3 transfer budget and pending-bid exposure across `RecruitmentHeader.tsx`, `shortlistAdviceEngine.ts`, `shortlistBidRealism.ts`, `tacticalAnalystContext.ts`, and `useAnalystDispatch.ts` with full unit, component, and cross-surface parity coverage.
 

@@ -434,148 +434,214 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             ]}
           />
 
-          {/* Bid Estimator & Signing Realism (Rep vs You) */}
-          {shortlistAdvice && (shortlistAdvice.bidEstimate || shortlistAdvice.willingness) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              {shortlistAdvice.bidEstimate && (
-                <div className="rounded-xl border surface-recessed p-4 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="type-label font-bold uppercase tracking-wider text-slate-300">
-                      Bid Estimator
-                    </span>
-                    <span className="type-meta text-slate-400">Deterministic Estimate</span>
-                  </div>
-                  {(shortlistAdvice.bidEstimate.openingBidLabel ||
-                    shortlistAdvice.bidEstimate.askingRangeLabel ||
-                    shortlistAdvice.bidEstimate.walkAwayLabel) && (
-                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2 font-mono tabular-nums">
-                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                        <div className="type-meta font-sans text-slate-400">Opening Bid</div>
-                        <div className="mt-0.5 text-xs font-bold text-emerald-300">
-                          {shortlistAdvice.bidEstimate.openingBidLabel ?? MISSING_VALUE}
-                        </div>
-                      </div>
-                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                        <div className="type-meta font-sans text-slate-400">Est. Asking</div>
-                        <div className="mt-0.5 text-xs font-bold text-white">
-                          {shortlistAdvice.bidEstimate.askingRangeLabel ?? MISSING_VALUE}
-                        </div>
-                      </div>
-                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                        <div className="type-meta font-sans text-slate-400">Walk-Away Cap</div>
-                        <div className="mt-0.5 text-xs font-bold text-amber-300">
-                          {shortlistAdvice.bidEstimate.walkAwayLabel ?? MISSING_VALUE}
-                        </div>
-                      </div>
+          {/* Bid Estimator, Signing Realism (Rep vs You) & Loan Availability */}
+          {shortlistAdvice &&
+            (shortlistAdvice.bidEstimate ||
+              shortlistAdvice.willingness ||
+              shortlistAdvice.loanRealism) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                {shortlistAdvice.bidEstimate && (
+                  <div className="rounded-xl border surface-recessed p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="type-label font-bold uppercase tracking-wider text-slate-300">
+                        Bid Estimator
+                      </span>
+                      <span className="type-meta text-slate-400">Deterministic Estimate</span>
                     </div>
-                  )}
-                  <p className="type-meta text-slate-300 leading-relaxed">
-                    {shortlistAdvice.bidEstimate.basisNote}
-                  </p>
-                  {shortlistAdvice.bidEstimate.instalmentTip && (
-                    <p className="type-meta text-sky-300 leading-relaxed">
-                      {shortlistAdvice.bidEstimate.instalmentTip}
-                    </p>
-                  )}
-                  {shortlistAdvice.bidEstimate.sellOnTip && (
+                    {(shortlistAdvice.bidEstimate.openingBidLabel ||
+                      shortlistAdvice.bidEstimate.askingRangeLabel ||
+                      shortlistAdvice.bidEstimate.walkAwayLabel) && (
+                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2 font-mono tabular-nums">
+                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                          <div className="type-meta font-sans text-slate-400">Opening Bid</div>
+                          <div className="mt-0.5 text-xs font-bold text-emerald-300">
+                            {shortlistAdvice.bidEstimate.openingBidLabel ?? MISSING_VALUE}
+                          </div>
+                        </div>
+                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                          <div className="type-meta font-sans text-slate-400">Est. Asking</div>
+                          <div className="mt-0.5 text-xs font-bold text-white">
+                            {shortlistAdvice.bidEstimate.askingRangeLabel ?? MISSING_VALUE}
+                          </div>
+                        </div>
+                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                          <div className="type-meta font-sans text-slate-400">Walk-Away Cap</div>
+                          <div className="mt-0.5 text-xs font-bold text-amber-300">
+                            {shortlistAdvice.bidEstimate.walkAwayLabel ?? MISSING_VALUE}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     <p className="type-meta text-slate-300 leading-relaxed">
-                      {shortlistAdvice.bidEstimate.sellOnTip}
+                      {shortlistAdvice.bidEstimate.basisNote}
                     </p>
-                  )}
-                  {shortlistAdvice.bidEstimate.u24TribunalWarning && (
-                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200 type-meta leading-relaxed flex items-start gap-2">
-                      <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" />
-                      <span>{shortlistAdvice.bidEstimate.u24TribunalWarning}</span>
-                    </div>
-                  )}
-                  {shortlistAdvice.bidEstimate.fifaMinorWarning && (
-                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
-                      <AlertTriangle
-                        className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                      <span>{shortlistAdvice.bidEstimate.fifaMinorWarning}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {!shortlistAdvice?.bidEstimate?.fifaMinorWarning &&
-                (() => {
-                  const eligibilityWarning = evaluateTargetEligibility(target, {
-                    managedClubCountry,
-                    gameDateIso,
-                  }).fifaMinorWarning;
-                  if (!eligibilityWarning) return null;
-                  return (
-                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
-                      <AlertTriangle
-                        className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                      <span>{eligibilityWarning}</span>
-                    </div>
-                  );
-                })()}
-
-              {shortlistAdvice.willingness && (
-                <div className="rounded-xl border surface-recessed p-4 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="type-label font-bold uppercase tracking-wider text-slate-300">
-                      Rep vs You · Signing Realism
-                    </span>
-                    <StatusBadge
-                      tone={
-                        shortlistAdvice.willingness.verdict === 'Likely'
-                          ? 'positive'
-                          : shortlistAdvice.willingness.verdict === 'Possible'
-                            ? 'warning'
-                            : shortlistAdvice.willingness.verdict === 'Unlikely'
-                              ? 'critical'
-                              : 'neutral'
-                      }
-                      size="sm"
-                      className="font-bold"
-                    >
-                      {shortlistAdvice.willingness.verdict}
-                    </StatusBadge>
+                    {shortlistAdvice.bidEstimate.instalmentTip && (
+                      <p className="type-meta text-sky-300 leading-relaxed">
+                        {shortlistAdvice.bidEstimate.instalmentTip}
+                      </p>
+                    )}
+                    {shortlistAdvice.bidEstimate.sellOnTip && (
+                      <p className="type-meta text-slate-300 leading-relaxed">
+                        {shortlistAdvice.bidEstimate.sellOnTip}
+                      </p>
+                    )}
+                    {shortlistAdvice.bidEstimate.u24TribunalWarning && (
+                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" />
+                        <span>{shortlistAdvice.bidEstimate.u24TribunalWarning}</span>
+                      </div>
+                    )}
+                    {shortlistAdvice.bidEstimate.fifaMinorWarning && (
+                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                        <AlertTriangle
+                          className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>{shortlistAdvice.bidEstimate.fifaMinorWarning}</span>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 type-meta font-mono tabular-nums text-slate-300">
-                    {shortlistAdvice.willingness.repDelta !== null && (
-                      <span>
-                        Rep Gap vs You:{' '}
-                        <strong
-                          className={
-                            shortlistAdvice.willingness.repDelta < 500
+                )}
+
+                {!shortlistAdvice?.bidEstimate?.fifaMinorWarning &&
+                  (() => {
+                    const eligibilityWarning = evaluateTargetEligibility(target, {
+                      managedClubCountry,
+                      gameDateIso,
+                    }).fifaMinorWarning;
+                    if (!eligibilityWarning) return null;
+                    return (
+                      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                        <AlertTriangle
+                          className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>{eligibilityWarning}</span>
+                      </div>
+                    );
+                  })()}
+
+                {shortlistAdvice.willingness && (
+                  <div className="rounded-xl border surface-recessed p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="type-label font-bold uppercase tracking-wider text-slate-300">
+                        Rep vs You · Signing Realism
+                      </span>
+                      <StatusBadge
+                        tone={
+                          shortlistAdvice.willingness.verdict === 'Likely'
+                            ? 'positive'
+                            : shortlistAdvice.willingness.verdict === 'Possible'
+                              ? 'warning'
+                              : shortlistAdvice.willingness.verdict === 'Unlikely'
+                                ? 'critical'
+                                : 'neutral'
+                        }
+                        size="sm"
+                        className="font-bold"
+                      >
+                        {shortlistAdvice.willingness.verdict}
+                      </StatusBadge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 type-meta font-mono tabular-nums text-slate-300">
+                      {shortlistAdvice.willingness.repDelta !== null && (
+                        <span>
+                          Rep Gap vs You:{' '}
+                          <strong
+                            className={
+                              shortlistAdvice.willingness.repDelta < 500
+                                ? 'text-emerald-300'
+                                : shortlistAdvice.willingness.repDelta < 1500
+                                  ? 'text-amber-300'
+                                  : 'text-rose-300'
+                            }
+                          >
+                            {shortlistAdvice.willingness.repDelta >= 0 ? '+' : ''}
+                            {shortlistAdvice.willingness.repDelta.toLocaleString()}
+                          </strong>
+                        </span>
+                      )}
+                      {target.squadStatus && (
+                        <span className="font-sans text-slate-400">
+                          · Squad Status:{' '}
+                          <strong className="text-slate-200">{target.squadStatus}</strong>
+                        </span>
+                      )}
+                    </div>
+                    <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
+                      {shortlistAdvice.willingness.reasons.map((reason, idx) => (
+                        <li key={idx} className="leading-relaxed">
+                          {reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {shortlistAdvice.loanRealism && (
+                  <div
+                    data-testid="loan-availability-promise-panel"
+                    className="rounded-xl border surface-recessed p-4 space-y-2 sm:col-span-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="type-label font-bold uppercase tracking-wider text-slate-300">
+                        Loan Availability &amp; Promise
+                      </span>
+                      <StatusBadge
+                        tone={
+                          shortlistAdvice.loanRealism.verdict === 'Realistic'
+                            ? 'positive'
+                            : shortlistAdvice.loanRealism.verdict === 'Stretch'
+                              ? 'warning'
+                              : 'critical'
+                        }
+                        size="sm"
+                        className="font-bold"
+                      >
+                        {shortlistAdvice.loanRealism.verdict}
+                      </StatusBadge>
+                    </div>
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                        <div className="type-meta text-slate-400">Parent Club Status</div>
+                        <div className="mt-0.5 text-xs font-bold text-white break-words">
+                          {shortlistAdvice.loanRealism.parentClubStatus ?? 'Unverified'}
+                        </div>
+                      </div>
+                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                        <div className="type-meta text-slate-400">Demanded Promise</div>
+                        <div className="mt-0.5 text-xs font-bold text-slate-100 break-words">
+                          {shortlistAdvice.loanRealism.demandedPromise ?? 'Not Available for Loan'}
+                        </div>
+                      </div>
+                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                        <div className="type-meta text-slate-400">Your Offered Role</div>
+                        <div
+                          className={`mt-0.5 text-xs font-bold break-words ${
+                            shortlistAdvice.loanRealism.verdict === 'Realistic'
                               ? 'text-emerald-300'
-                              : shortlistAdvice.willingness.repDelta < 1500
+                              : shortlistAdvice.loanRealism.verdict === 'Stretch'
                                 ? 'text-amber-300'
                                 : 'text-rose-300'
-                          }
+                          }`}
                         >
-                          {shortlistAdvice.willingness.repDelta >= 0 ? '+' : ''}
-                          {shortlistAdvice.willingness.repDelta.toLocaleString()}
-                        </strong>
-                      </span>
-                    )}
-                    {target.squadStatus && (
-                      <span className="font-sans text-slate-400">
-                        · Squad Status:{' '}
-                        <strong className="text-slate-200">{target.squadStatus}</strong>
-                      </span>
-                    )}
+                          {shortlistAdvice.loanRealism.offeredRole} · Starter{' '}
+                          {shortlistAdvice.loanRealism.starterFloor.toFixed(1)}★ / Rot{' '}
+                          {shortlistAdvice.loanRealism.rotationFloor.toFixed(1)}★
+                        </div>
+                      </div>
+                    </div>
+                    <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
+                      {shortlistAdvice.loanRealism.reasons.map((reason, idx) => (
+                        <li key={idx} className="leading-relaxed">
+                          {reason}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
-                    {shortlistAdvice.willingness.reasons.map((reason, idx) => (
-                      <li key={idx} className="leading-relaxed">
-                        {reason}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
 
           {/* Season Output Breakdown Panel */}
           <div className="rounded-xl border surface-recessed p-4 space-y-3 text-xs">

@@ -21,6 +21,7 @@ import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { AttributeFilterRule, RoleMatchMode } from '../../utils/playerFilterPredicates';
 import type {
+  ShortlistLoanRealismFilter,
   ShortlistNumericRangeFilters,
   ShortlistPassportFilter,
   ShortlistPreferredFootFilter,
@@ -56,6 +57,8 @@ export interface ShortlistFilterDrawerProps {
   setHasReleaseClauseOnly: Dispatch<SetStateAction<boolean>>;
   signingRealism?: ShortlistSigningRealismFilter;
   setSigningRealism?: Dispatch<SetStateAction<ShortlistSigningRealismFilter>>;
+  loanRealism?: ShortlistLoanRealismFilter;
+  setLoanRealism?: Dispatch<SetStateAction<ShortlistLoanRealismFilter>>;
   ipRoleFilter: string;
   setIpRoleFilter: Dispatch<SetStateAction<string>>;
   oopRoleFilter: string;
@@ -97,6 +100,8 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   setHasReleaseClauseOnly,
   signingRealism = 'ALL',
   setSigningRealism,
+  loanRealism = 'ALL',
+  setLoanRealism,
   ipRoleFilter,
   setIpRoleFilter,
   oopRoleFilter,
@@ -555,6 +560,27 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 <option value="LIKELY">Likely Only</option>
                 <option value="LIKELY_OR_POSSIBLE">Likely + Possible</option>
                 <option value="UNLIKELY">Unlikely Only</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1 min-w-0">
+              <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
+                Loan Realism
+              </span>
+              <select
+                aria-label="Loan Realism"
+                value={loanRealism}
+                onChange={(e) => setLoanRealism?.(e.target.value as ShortlistLoanRealismFilter)}
+                className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-3 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                  loanRealism !== 'ALL'
+                    ? 'border-sky-500/60 text-sky-800 dark:text-sky-300 font-semibold'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+                }`}
+              >
+                <option value="ALL">All</option>
+                <option value="REALISTIC">Realistic Only</option>
+                <option value="REALISTIC_OR_STRETCH">Realistic + Stretch</option>
+                <option value="HIDE_UNAVAILABLE">Hide Unavailable</option>
               </select>
             </div>
 

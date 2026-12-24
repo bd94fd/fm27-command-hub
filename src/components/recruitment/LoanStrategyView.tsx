@@ -16,6 +16,7 @@ import { LoanWatchSection } from './LoanWatchSection';
 interface LoanStrategyViewProps {
   audit: SquadTransferAuditSummary;
   scoutedTargets: RecruitmentTarget[];
+  realisticLoanCount?: number | null;
   onSelectPlayer: (player: PlayerRecord) => void;
   onJumpToLoanTargets: (bucketCode?: string) => void;
   onAskAnalyst?: (prompt: string) => void;
@@ -28,6 +29,7 @@ interface LoanStrategyViewProps {
 export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
   audit,
   scoutedTargets,
+  realisticLoanCount = null,
   onSelectPlayer,
   onJumpToLoanTargets,
   onAskAnalyst,
@@ -64,7 +66,9 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                 className="min-h-[44px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
               >
                 <ArrowDownLeft className="h-3.5 w-3.5" />
-                Shortlisted Loan Options ({loanCandidatesCount})
+                {typeof realisticLoanCount === 'number'
+                  ? `Shortlisted Loan Options (${realisticLoanCount} realistic / ${loanCandidatesCount})`
+                  : `Shortlisted Loan Options (${loanCandidatesCount})`}
               </button>
             )}
             {onAskAnalyst && (
