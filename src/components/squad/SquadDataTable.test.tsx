@@ -1,0 +1,203 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  act,
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { CompareTrayProvider } from '../../context/CompareTrayContext';
+import { CurrencyProvider } from '../../context/CurrencyContext';
+import type { PlayerRecord } from '../../types/fm27';
+import {
+  SQUAD_VIEW_PRESETS,
+  buildEnrichedSquadRows,
+  type EnrichedSquadRow,
+  type SquadSortKey,
+} from '../../utils/squadViewHelpers';
+import { SquadDataTable } from './SquadDataTable';
+
+function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: 'p1',
+    uid: 101,
+    number: 9,
+    name: 'Sam Peeters',
+    age: 24,
+    position: 'ST (C)',
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 8500,
+    expires: '30/06/2029',
+    nation: 'Belgium',
+    personality: 'Resolute',
+    status: 'Starter',
+    rating: 7.3,
+    apps: '20',
+    minutes: 1700,
+    goals: 12,
+    assists: 4,
+    xG: 10.2,
+    xGPer90: 0.54,
+    xA: 3.1,
+    xAPer90: 0.16,
+    drbPer90: 1.8,
+    prPassesPer90: 2.3,
+    hdrPct: 58,
+    intPer90: 0.5,
+    tckPct: 64,
+    attributes: { pace: 15, acceleration: 15, finishing: 14 },
+    ipRole: 'Advanced Forward',
+    oopRole: 'Pressing Forward',
+    notes: 'Key striker note',
+    ...overrides,
+  };
+}
+
+describe('SquadDataTable interactive controls', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('handles header sorting, row click & keyboard activation, checkboxes, status badges, and scroll cue', () => {
+    const baseRows = buildEnrichedSquadRows([
+      makePlayer({
+        id: 'p1',
+        uid: 101,
+        name: 'Sam Peeters',
+        onLoan: true,
+        onTrial: true,
+      }),
+      makePlayer({
+        id: 'p2',
+        uid: 102,
+        name: 'Lukas De Vries',
+        position: 'D (C)',
+        number: 4,
+      }),
+    ]);
+
+    const rows: EnrichedSquadRow[] = [
+      {
+        ...baseRows[0]!,
+        isBanned: true,
+        activeBanMatches: 2,
+        activeBanTooltip: 'League suspension (2m)',
+        isInjured: true,
+        cleanNote: 'Returning from knock',
+      },
+      {
+        ...baseRows[1]!,
+        isBanned: false,
+        hasOtherCompBan: true,
+        activeBanMatches: 1,
+        activeBanTooltip: 'Cup suspension only',
+      },
+    ];
+
+    const sortClicks: SquadSortKey[] = [];
+    const selectedPlayers: string[] = [];
+    const toggledIds: string[] = [];
+    const selectAllCalls: Array<readonly string[]> = [];
+
+    const preset = SQUAD_VIEW_PRESETS[0]!;
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadDataTable
+            activePreset={preset}
+            activeColumns={['pos', 'age', 'wage']}
+            sortBy="name"
+            sortDir="asc"
+            handleHeaderSortClick={(nextKey) => sortClicks.push(nextKey)}
+            visibleRows={rows}
+            onSelectPlayer={(p) => selectedPlayers.push(p.id)}
+            selectedIds={new Set(['p1'])}
+            onToggleSelect={(id) => toggledIds.push(id)}
+            onToggleSelectAll={(ids) => selectAllCalls.push(ids)}
+            allSelected={false}
+            someSelected={true}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    // Indeterminate select-all checkbox + click
+    const selectAllCheckbox = screen.getByLabelText(
+      'Select all visible squad players',
+    ) as HTMLInputElement;
+    assert.equal(selectAllCheckbox.indeterminate, true);
+    fireEvent.click(selectAllCheckbox);
+    assert.deepEqual(selectAllCalls, [['p1', 'p2']]);
+
+    // Individual checkbox toggle should not bubble to row click
+    fireEvent.click(screen.getByLabelText('Select Sam Peeters'));
+    assert.deepEqual(toggledIds, ['p1']);
+    assert.deepEqual(selectedPlayers, []);
+
+    // Status badges + roles subline + clean note
+    assert.ok(screen.getByText('BAN 2m'));
+    assert.ok(screen.getByText('CUP BAN 1m'));
+    assert.ok(screen.getByText('INJ'));
+    assert.ok(screen.getByText('LOAN'));
+    assert.ok(screen.getByText('TRIAL'));
+    assert.ok(screen.getByText('Returning from knock'));
+
+    // Header sort clicks
+    fireEvent.click(screen.getByRole('button', { name: /Player/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Age' }));
+    assert.deepEqual(sortClicks, ['name', 'age']);
+
+    // Row click and Enter keyboard activation
+    const rowEl = screen.getByText('Lukas De Vries').closest('tr');
+    assert.ok(rowEl);
+    fireEvent.click(rowEl);
+    fireEvent.keyDown(rowEl, { key: 'Enter' });
+    fireEvent.keyDown(rowEl, { key: 'Escape' });
+    assert.deepEqual(selectedPlayers, ['p2', 'p2']);
+
+    // Scroll cue updates via ResizeObserver + rAF + scroll events
+    const scrollContainer = container.querySelector('.overflow-x-auto') as HTMLDivElement | null;
+    assert.ok(scrollContainer);
+    Object.defineProperty(scrollContainer, 'clientWidth', { value: 400, configurable: true });
+    Object.defineProperty(scrollContainer, 'scrollWidth', { value: 900, configurable: true });
+    Object.defineProperty(scrollContainer, 'scrollLeft', {
+      value: 0,
+      writable: true,
+      configurable: true,
+    });
+
+    act(() => {
+      harness.resizeObserver.trigger(scrollContainer);
+      harness.animationFrame.flush();
+    });
+    assert.equal(
+      screen.getByTestId('squad-table-scroll-cue').textContent,
+      'Pinned Player · Swipe →',
+    );
+
+    scrollContainer.scrollLeft = 100;
+    fireEvent.scroll(scrollContainer);
+    assert.equal(
+      screen.getByTestId('squad-table-scroll-cue').textContent,
+      '← Pinned Player · Swipe →',
+    );
+
+    scrollContainer.scrollLeft = 500;
+    fireEvent.scroll(scrollContainer);
+    assert.equal(screen.getByTestId('squad-table-scroll-cue').textContent, '← Swipe back');
+  });
+});

@@ -1921,4 +1921,97 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       view.unmount();
     }
   });
+
+  test('R775: exercises Privacy popover switches, Reset Access Token, Share & Knowledge Base modals, and HubAccessModal prompt', async () => {
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Header Controls FC', { syncRevision: 2 }),
+    );
+
+    const { hubAuthFetch } = await import('./utils/hubAuth');
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Header Controls FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      // 1. Open desktop Privacy popover -> toggle Developer diagnostics & Usage signals -> Reset Access Token
+      const privacyBtn = screen.getByRole('button', { name: /Privacy/i });
+      fireEvent.click(privacyBtn);
+
+      const devDiagSwitch = await waitFor(
+        () => screen.getByRole('switch', { name: 'Developer diagnostics' }),
+        { timeout: 5000 },
+      );
+      fireEvent.click(devDiagSwitch);
+      assert.equal(devDiagSwitch.getAttribute('aria-checked'), 'true');
+      fireEvent.click(devDiagSwitch);
+      assert.equal(devDiagSwitch.getAttribute('aria-checked'), 'false');
+
+      const usageSwitch = screen.queryByRole('switch', { name: /Usage/i });
+      if (usageSwitch) {
+        fireEvent.click(usageSwitch);
+        fireEvent.click(usageSwitch);
+      }
+
+      const resetTokenBtn = screen.getByRole('button', { name: /Reset Access Token/i });
+      fireEvent.click(resetTokenBtn);
+      await waitFor(() => {
+        assert.ok(
+          feedbackEvents.some((m) => m.text === 'Hub access token cleared from this device.'),
+        );
+      });
+
+      // 2. Open Share modal from desktop header / More actions and close it
+      const shareBtn = screen.queryByRole('button', { name: /^Share$/i });
+      if (shareBtn) {
+        fireEvent.click(shareBtn);
+        const shareDialog = await waitFor(() => screen.getByRole('dialog'), { timeout: 5000 });
+        assert.ok(shareDialog);
+        fireEvent.keyDown(harness.window, { key: 'Escape' });
+        await waitFor(() => {
+          assert.equal(screen.queryByRole('dialog'), null);
+        });
+      }
+
+      // 3. Open Knowledge Base modal from desktop header / More actions and close it
+      const kbBtn = screen.queryByRole('button', { name: /Knowledge Base|Playbook|Guide/i });
+      if (kbBtn) {
+        fireEvent.click(kbBtn);
+        const kbDialog = await waitFor(() => screen.getByRole('dialog'), { timeout: 5000 });
+        assert.ok(kbDialog);
+        fireEvent.keyDown(harness.window, { key: 'Escape' });
+        await waitFor(() => {
+          assert.equal(screen.queryByRole('dialog'), null);
+        });
+      }
+
+      // 4. Open HubAccessModal via 401 hubAuthFetch -> Cancel returns 401
+      const authFetchImpl: typeof fetch = async (_input, init) => {
+        const token = new Headers(init?.headers).get('x-hub-access-token');
+        return new Response(null, { status: token === 'secret-hub-token' ? 200 : 401 });
+      };
+      const cancelPromise = hubAuthFetch('/api/fm27/test-auth', {}, { fetchImpl: authFetchImpl });
+      const hubDialog = await waitFor(() => screen.getByRole('dialog'), { timeout: 5000 });
+      fireEvent.click(within(hubDialog).getByRole('button', { name: 'Cancel' }));
+      const cancelledResponse = await cancelPromise;
+      assert.equal(cancelledResponse.status, 401);
+
+      // 5. Open HubAccessModal again -> submit token retries and succeeds with 200
+      const submitPromise = hubAuthFetch('/api/fm27/test-auth', {}, { fetchImpl: authFetchImpl });
+      const hubDialog2 = await waitFor(() => screen.getByRole('dialog'), { timeout: 5000 });
+      const tokenInput = within(hubDialog2).getByLabelText('Access token');
+      fireEvent.change(tokenInput, { target: { value: 'secret-hub-token' } });
+      fireEvent.click(within(hubDialog2).getByRole('button', { name: 'Unlock & Retry' }));
+      const submittedResponse = await submitPromise;
+      assert.equal(submittedResponse.status, 200);
+    } finally {
+      view.unmount();
+    }
+  });
 });

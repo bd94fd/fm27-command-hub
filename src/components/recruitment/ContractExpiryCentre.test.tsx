@@ -203,4 +203,94 @@ describe('ContractExpiryCentre staff action controls (R331)', () => {
     assert.ok(screen.getByText('Sam Peeters'));
     assert.equal(screen.queryByText('Dirk De Vries'), null);
   });
+
+  test('supports two-step Clear plan confirmation, search empty-state reset, sort, Show all/fewer, and player actions', () => {
+    const players = Array.from({ length: 7 }, (_, i) =>
+      makePlayerAdvice({
+        id: `p${i + 1}`,
+        name: `Player ${i + 1}`,
+        wagePw: 2000 + i * 500,
+      }),
+    );
+    const summary = buildContractExpiryCentre({
+      players,
+      staff: [makeStaff({ id: 's1', name: 'Dirk De Vries' })],
+      saveDate: '01/07/2026',
+      decisions: { 'player:p1': 'sell' },
+    });
+
+    let clearAllCalls = 0;
+    const selectedPlayers: string[] = [];
+    const findSimilarCalls: string[] = [];
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <ContractExpiryCentre
+          summary={summary}
+          embedded
+          onSetDecision={() => {}}
+          onClearAll={() => {
+            clearAllCalls += 1;
+          }}
+          onSelectPlayer={(id) => selectedPlayers.push(id)}
+          onFindSimilar={(id) => findSimilarCalls.push(id)}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Two-step Clear plan -> Cancel -> Clear plan -> Confirm clear
+    fireEvent.click(screen.getByRole('button', { name: /^Clear plan/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    assert.equal(clearAllCalls, 0);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Clear plan/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm clear/i }));
+    assert.equal(clearAllCalls, 1);
+
+    // Show all (8 total rows > 6 collapsed) so Player 1 is guaranteed visible regardless of sort order
+    const showAllBtn = screen.getByRole('button', { name: /Show all 8 expiring contracts/ });
+    fireEvent.click(showAllBtn);
+
+    // Player name click & Find Similar click on 'sell' row
+    fireEvent.click(screen.getByRole('button', { name: 'Player 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find similar replacements for Player 1' }));
+    assert.deepEqual(selectedPlayers, ['p1']);
+    assert.deepEqual(findSimilarCalls, ['p1']);
+
+    // Collapse back to Show fewer
+    const showFewerBtn = screen.getByRole('button', { name: /Show fewer/ });
+    fireEvent.click(showFewerBtn);
+
+    // Sort select and direction toggle
+    const sortSelect = screen.getByLabelText('Sort expiring contracts');
+    fireEvent.change(sortSelect, { target: { value: 'wage' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Sort direction|Toggle sort|Ascending|Descending/i }),
+    );
+
+    // Search producing empty state and reset
+    const searchInput = screen.getByLabelText('Search expiring contracts');
+    fireEvent.change(searchInput, { target: { value: 'NoSuchPersonXYZ' } });
+    assert.ok(screen.getByText('No expiring contracts match your active filters'));
+    fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+    assert.ok(screen.getByText('Player 1'));
+
+    // Empty summary state
+    const emptySummary = buildContractExpiryCentre({
+      players: [],
+      staff: [],
+      saveDate: '01/07/2026',
+      decisions: {},
+    });
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <ContractExpiryCentre
+          summary={emptySummary}
+          onSetDecision={() => {}}
+          onClearAll={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByText('Nobody is inside the warning window in this save.'));
+  });
 });

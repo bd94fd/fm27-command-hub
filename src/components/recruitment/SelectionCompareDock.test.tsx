@@ -1,0 +1,242 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import React from 'react';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  within,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { CompareTrayProvider, useCompareTray } from '../../context/CompareTrayContext';
+import type { PlayerRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
+import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
+import { SelectionCompareDock, formatCompactPlayerSurname } from './SelectionCompareDock';
+
+function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: 'p1',
+    uid: 101,
+    number: 9,
+    name: 'Sam Peeters',
+    age: 25,
+    position: 'ST (C)',
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 8500,
+    expires: '30/06/2029',
+    nation: 'Belgium',
+    personality: 'Resolute',
+    status: 'Starter',
+    rating: 7.2,
+    apps: '22',
+    minutes: 1850,
+    goals: 12,
+    assists: 4,
+    xG: 10.2,
+    xGPer90: 0.5,
+    xA: 3.1,
+    xAPer90: 0.15,
+    drbPer90: 1.4,
+    prPassesPer90: 2.1,
+    hdrPct: 62,
+    intPer90: 0.4,
+    tckPct: 60,
+    attributes: {
+      finishing: 14,
+      composure: 14,
+      offTheBall: 15,
+      pace: 15,
+      acceleration: 15,
+      stamina: 14,
+      passing: 12,
+      vision: 12,
+      tackling: 8,
+      marking: 7,
+      jumpingReach: 13,
+      heading: 13,
+    },
+    ipRole: 'Advanced Forward',
+    oopRole: 'Pressing Forward',
+    notes: '',
+    ...overrides,
+  };
+}
+
+function makeTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarget {
+  return {
+    uid: 901,
+    name: 'Luca Van Der Berg',
+    age: 22,
+    club: 'KV Kortrijk',
+    nationality: 'Belgium',
+    primaryPosition: 'ST (C)',
+    positions: ['ST (C)'],
+    wagePerWeek: 6500,
+    contractExpiry: '30/06/2028',
+    transferValue: '€1.2M',
+    attributes: {
+      finishing: 16,
+      composure: 15,
+      offTheBall: 16,
+      pace: 16,
+      acceleration: 16,
+      stamina: 14,
+      passing: 13,
+      vision: 12,
+      tackling: 6,
+      marking: 6,
+      jumpingReach: 14,
+      heading: 14,
+    },
+    ...overrides,
+  } as RecruitmentTarget;
+}
+
+const TrayDriver: React.FC<{
+  seedTargets: RecruitmentTarget[];
+  openOnSeed?: boolean;
+}> = ({ seedTargets, openOnSeed = false }) => {
+  const { setTargets, setOpen } = useCompareTray();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setTargets(seedTargets);
+        if (openOnSeed) setOpen(true);
+      }}
+    >
+      Seed Tray
+    </button>
+  );
+};
+
+describe('SelectionCompareDock floating dock and multi-player comparison sheet', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('formatCompactPlayerSurname handles single names, normal surnames, and surname particles', () => {
+    assert.equal(formatCompactPlayerSurname(''), '');
+    assert.equal(formatCompactPlayerSurname('Neymar'), 'Neymar');
+    assert.equal(formatCompactPlayerSurname('Sam Peeters'), 'Peeters');
+    assert.equal(formatCompactPlayerSurname('Kevin De Bruyne'), 'De Bruyne');
+    assert.equal(formatCompactPlayerSurname('Virgil van Dijk'), 'van Dijk');
+  });
+
+  test('handles single shortlist target vs starter pairing, footer actions, and no-starter fallback', () => {
+    const starter = makePlayer();
+    const target = makeTarget();
+    const advice = {
+      targetIncumbent: starter,
+      budget: { passesBudgetGate: true, feeLabel: '€1.2M' },
+      whyUpgradeOrHold: 'Higher finishing ceiling than current starter.',
+    } as unknown as ShortlistTargetAdvice;
+
+    const prompts: string[] = [];
+    const openedCards: RecruitmentTarget[] = [];
+    const toggledTracks: RecruitmentTarget[] = [];
+
+    render(
+      <CompareTrayProvider>
+        <TrayDriver seedTargets={[target]} />
+        <SelectionCompareDock
+          auditPlayers={[starter]}
+          shortlistAdviceByUid={new Map([[target.uid, advice]])}
+          trackedTargets={[]}
+          onAskAnalyst={(p) => prompts.push(p)}
+          onOpenTargetCard={(t) => openedCards.push(t)}
+          onToggleTrack={(t) => toggledTracks.push(t)}
+        />
+      </CompareTrayProvider>,
+    );
+
+    // Dock is hidden when tray is empty
+    assert.equal(screen.queryByRole('complementary', { name: 'Player comparison dock' }), null);
+
+    // Seed 1 shortlist target
+    fireEvent.click(screen.getByRole('button', { name: 'Seed Tray' }));
+    assert.ok(screen.getByRole('complementary', { name: 'Player comparison dock' }));
+
+    // Open comparison sheet via Compare (1) button
+    fireEvent.click(screen.getAllByRole('button', { name: /Compare \(1\)/ })[0]!);
+    const dialog = screen.getByRole('dialog', { name: 'Multi-player comparison' });
+    assert.ok(within(dialog).getByText('Higher finishing ceiling than current starter.'));
+
+    // Trigger footer actions
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ Track' }));
+    assert.equal(toggledTracks.length, 1);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open Full Card' }));
+    assert.equal(openedCards.length, 1);
+
+    // Reopen and click Ask Analyst
+    fireEvent.click(screen.getAllByRole('button', { name: /Compare \(1\)/ })[0]!);
+    const dialog2 = screen.getByRole('dialog', { name: 'Multi-player comparison' });
+    fireEvent.click(within(dialog2).getByRole('button', { name: /Ask Analyst/i }));
+    assert.equal(prompts.length, 1);
+
+    // Clear tray from dock
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear' })[0]!);
+    assert.equal(screen.queryByRole('complementary', { name: 'Player comparison dock' }), null);
+  });
+
+  test('supports 3-player matchup switching, chart mode tabs, chip removal, and no-starter single target', () => {
+    const t1 = makeTarget({ uid: 901, name: 'Luca Vermeulen', primaryPosition: 'ST (C)' });
+    const t2 = makeTarget({ uid: 902, name: 'Niels De Smet', primaryPosition: 'ST (C)' });
+    const t3 = makeTarget({ uid: 903, name: 'Bram Peeters', primaryPosition: 'ST (C)' });
+
+    render(
+      <CompareTrayProvider>
+        <TrayDriver seedTargets={[t1, t2, t3]} openOnSeed />
+        <SelectionCompareDock auditPlayers={[]} trackedTargets={[t1]} onToggleTrack={() => {}} />
+      </CompareTrayProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seed Tray' }));
+    const dialog = screen.getByRole('dialog', { name: 'Multi-player comparison' });
+
+    // Switch 3-player H2H matchup pairs
+    const matchupGroup = within(dialog).getByRole('group', {
+      name: 'Choose pair for head-to-head',
+    });
+    const pairButtons = within(matchupGroup).getAllByRole('button');
+    assert.equal(pairButtons.length, 3);
+    fireEvent.click(pairButtons[1]!);
+    assert.equal(pairButtons[1]!.getAttribute('aria-pressed'), 'true');
+    fireEvent.click(pairButtons[2]!);
+    assert.equal(pairButtons[2]!.getAttribute('aria-pressed'), 'true');
+
+    // Switch chart tabs: Radar, Pizza %, Bars, back to Head-to-Head
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Radar' }));
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Pizza %' }));
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Bars' }));
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Head-to-Head' }));
+
+    // Remove 2 players via in-sheet chips until only 1 remains (triggers no-starter fallback)
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Remove Niels De Smet from comparison' }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Remove Bram Peeters from comparison' }),
+    );
+    assert.ok(within(dialog).getByText(/No senior starter found in the squad for/));
+
+    // Close sheet via Close button, then clear inside-dock
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close multi-player comparison' }));
+    assert.equal(screen.queryByRole('dialog', { name: 'Multi-player comparison' }), null);
+  });
+});

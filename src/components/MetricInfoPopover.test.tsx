@@ -139,5 +139,41 @@ describe('R641: MetricInfoPopover QA provenance gating', () => {
     const sheet = screen.getByRole('dialog', { name: 'Intensity Audit' });
     assert.match(sheet.textContent ?? '', /Injured player on double load/);
     assert.match(sheet.textContent ?? '', /Low natural fitness \(9\)/);
+
+    // Close mobile sheet via close button
+    fireEvent.click(screen.getByRole('button', { name: 'Close Intensity Audit explanation' }));
+    assert.equal(screen.queryByRole('dialog', { name: 'Intensity Audit' }), null);
+  });
+
+  test('desktop Close button restores focus, stops panel click propagation, and supports info icon & triggerTone', () => {
+    let parentClicks = 0;
+
+    render(
+      <div onClick={() => (parentClicks += 1)}>
+        <MetricInfoPopover
+          title="Pressing Load"
+          description="Measures high-intensity sprints per 90."
+          howToRead="Higher scores demand deeper squad rotation."
+          icon="info"
+          triggerTone="warning"
+          triggerContent="Load Info"
+          ariaLabel="Explain Pressing Load"
+        />
+      </div>,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Explain Pressing Load' });
+    fireEvent.click(trigger);
+    assert.equal(parentClicks, 0);
+
+    const dialog = screen.getByRole('dialog', { name: 'Pressing Load' });
+    assert.match(dialog.textContent ?? '', /Higher scores demand deeper squad rotation\./);
+
+    fireEvent.click(dialog);
+    assert.equal(parentClicks, 0, 'Clicking inside desktop popover must stopPropagation');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Pressing Load explanation' }));
+    assert.equal(screen.queryByRole('dialog', { name: 'Pressing Load' }), null);
+    assert.equal(document.activeElement, trigger);
   });
 });

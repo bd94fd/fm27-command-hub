@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R774`)
-- **Roadmap Status:** Complete (`R01`–`R774` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R775`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R775`)
+- **Roadmap Status:** Complete (`R01`–`R775` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R776`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R775`** — Expand Test Coverage & QA (PR 3 of 4 — interactive React UI component test suites & full `.tsx` coverage baseline pruning, zero runtime changes): added 13 new colocated interactive `.test.tsx` suites (`SquadListToolbar.test.tsx`, `SquadListView.test.tsx`, `SquadDataTable.test.tsx`, `PresetTeamInstructionsEditor.test.tsx`, `MobilePlayerCard.test.tsx`, `MatchdayCompanionView.test.tsx`, `StatusPillOverflow.test.tsx`, `QuickCompareSheet.test.tsx`, `ShortlistSwitcherStrip.test.tsx`, `SelectionCompareDock.test.tsx`, `AttributesTab.test.tsx`, `StaffActionPlanPanel.test.tsx`, `AnalystComposer.test.tsx`) and extended `ContractExpiryCentre.test.tsx`, `MetricInfoPopover.test.tsx`, and `CommandHubApp.test.tsx` using `createComponentTestHarness`; ran `node scripts/run-tests.mjs --coverage --update-baseline` to prune all 15 `src/**/*.tsx` entries from `scripts/coverage-per-file-baseline.json` (zero React UI entries remaining; only the 5 Core TS entries retained).
 
 - **`Roadmap: R774`** — Expand Test Coverage & QA (PR 2 of 4 — decode-status rate limit, worker active-parse lock, Hub auth/decode E2E, and R715–R717 frontend/former-player unit tests, `?v=100`): mounted dedicated `decodeStatusGuard` (`config.rateLimitMaxRequests`) on `/api/fm27/decode-status` in `server.ts` separate from the 600-request `decodeGuard` on `/api/fm27/decode-save` and locked 401/200/429 & bucket isolation in `server/serverEntry.test.ts`; added module-level `activeParseLock` in `public/fm-save-worker.js` returning `parse_busy` on overlapping `parse_fm`/`parse` without touching `MOUNT_DIR`/`mapperModule` and releasing in `finally` after `cleanupTempBuffer()` and `safeUnmount(instance)`, locked in `src/services/fmSaveWorker.test.ts` (including post-`stage_1_squad` failure retry) and synced `?v=100` cache-busters across mapper, decoder version, app-map, and SHA-256 contract tests; added modular Chromium E2E scenario `scripts/lib/e2e-scenarios/hub-auth-and-decode-recovery.mjs` wired into `scripts/e2e-seeded.mjs` covering `HubAccessModal` 401 Escape dismissal, rejected-token alert, valid-token replay & `localStorage` persistence, `x-fm27-session-id` header scoping across `/api/fm27/tactical-chat`, `/api/fm27/match-debrief`, and `/api/fm27/journey-report` (absent on decode routes), invalid `.fm` rejection copy, and online HTTP `503` browser-worker fallback; added R715–R717 interaction & former-player ingest tests across `InteractivePitchBuilder.test.tsx`, `ShortlistView.test.tsx` (plus `clear_hide_agreed_transfers` badge emission in `shortlistFilterEngine.ts`), `SquadProgressionView.test.tsx`, `saveCache.test.ts`, `useFmFileIngest.test.ts`, and `progressionArchiveSchema.test.ts`.
 
