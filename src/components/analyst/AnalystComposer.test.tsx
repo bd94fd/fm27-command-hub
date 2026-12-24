@@ -1,0 +1,173 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import React from 'react';
+import {
+  act,
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import {
+  AnalystComposer,
+  type AnalystComposerHandle,
+  type AnalystComposerProps,
+} from './AnalystComposer';
+
+function buildProps(overrides: Partial<AnalystComposerProps> = {}): AnalystComposerProps {
+  return {
+    onSubmit: (e) => {
+      e?.preventDefault();
+    },
+    isSending: false,
+    isDecoding: false,
+    hasLoadedSave: true,
+    decodeTarget: 'local',
+    onDecodeTargetChange: () => {},
+    fastSync: false,
+    onFastSyncToggle: () => {},
+    onFilesSelected: () => {},
+    onPasteButtonClick: () => {},
+    onTextareaPaste: () => {},
+    syncStatusLabel: 'On-device decode ready',
+    syncStatusWarning: false,
+    ...overrides,
+  };
+}
+
+describe('AnalystComposer interactive messaging, attach menu, and sync options', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('supports uncontrolled typing, imperative ref handle, Enter submission, and Shift+Enter newline', () => {
+    const composerRef = React.createRef<AnalystComposerHandle>();
+    const changes: string[] = [];
+    let submits = 0;
+
+    render(
+      <AnalystComposer
+        {...buildProps({
+          composerRef,
+          initialMessageInput: 'Initial',
+          onMessageInputChange: (v) => changes.push(v),
+          onSubmit: (e) => {
+            e?.preventDefault();
+            submits += 1;
+          },
+        })}
+      />,
+    );
+
+    const textarea = screen.getByLabelText(
+      'Message your FM27 Tactical Analyst',
+    ) as HTMLTextAreaElement;
+    assert.equal(textarea.value, 'Initial');
+    assert.equal(composerRef.current?.getValue(), 'Initial');
+
+    act(() => {
+      composerRef.current?.setValue((prev) => `${prev} draft`);
+    });
+    assert.equal(textarea.value, 'Initial draft');
+
+    fireEvent.change(textarea, { target: { value: 'Check wingbacks' } });
+    assert.equal(composerRef.current?.getValue(), 'Check wingbacks');
+
+    // Shift+Enter does NOT submit
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: true });
+    assert.equal(submits, 0);
+
+    // Plain Enter submits
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    assert.equal(submits, 1);
+
+    // Clear via imperative ref
+    act(() => {
+      composerRef.current?.clear();
+    });
+    assert.equal(textarea.value, '');
+    assert.ok(changes.includes('Check wingbacks'));
+  });
+
+  test('toggles compact attach menu, triggers import/paste callbacks, and toggles sync options & recovery nonce', () => {
+    let pasteClicks = 0;
+    const decodeTargets: Array<'local' | 'server'> = [];
+    const fastSyncValues: boolean[] = [];
+
+    const { rerender } = render(
+      <AnalystComposer
+        {...buildProps({
+          messageInput: 'Controlled text',
+          onPasteButtonClick: () => {
+            pasteClicks += 1;
+          },
+          onDecodeTargetChange: (t) => decodeTargets.push(t),
+          onFastSyncToggle: (v) => fastSyncValues.push(v),
+          syncStatusWarning: true,
+        })}
+      />,
+    );
+
+    // Open compact attach menu and click Paste menuitem
+    const attachTrigger = screen.getByRole('button', {
+      name: 'Attach .fm save, squad view, image, or paste',
+    });
+    fireEvent.click(attachTrigger);
+    assert.ok(screen.getByRole('menu', { name: 'Attach or paste' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Paste text or screenshot' }));
+    assert.equal(pasteClicks, 1);
+    assert.equal(screen.queryByRole('menu', { name: 'Attach or paste' }), null);
+
+    // Reopen attach menu and click Import menuitem
+    fireEvent.click(attachTrigger);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Import .fm / View / Image' }));
+    assert.equal(screen.queryByRole('menu', { name: 'Attach or paste' }), null);
+
+    // Toggle sync options open and interact with checkboxes
+    const syncBtn = screen.getByRole('button', { name: 'Sync options' });
+    assert.equal(syncBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(syncBtn);
+    assert.equal(
+      screen.getByRole('button', { name: 'Hide sync options' }).getAttribute('aria-expanded'),
+      'true',
+    );
+
+    fireEvent.click(screen.getByLabelText('On-device decode'));
+    fireEvent.click(screen.getByLabelText('Fast Sync on next .fm upload'));
+    assert.deepEqual(decodeTargets, ['server']);
+    assert.deepEqual(fastSyncValues, [true]);
+
+    // Collapse then bump fullSyncRecoveryNonce with server decodeTarget to auto-open
+    fireEvent.click(screen.getByRole('button', { name: 'Hide sync options' }));
+    assert.equal(
+      screen.getByRole('button', { name: 'Sync options' }).getAttribute('aria-expanded'),
+      'false',
+    );
+
+    rerender(
+      <AnalystComposer
+        {...buildProps({
+          decodeTarget: 'server',
+          fullSyncRecoveryNonce: 1,
+          fullSyncHighlighted: true,
+        })}
+      />,
+    );
+    assert.equal(
+      screen.getByRole('button', { name: 'Hide sync options' }).getAttribute('aria-expanded'),
+      'true',
+    );
+  });
+});
