@@ -1849,7 +1849,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
                     {activeTab === 'departed' &&
                       (diff.formerPlayers.length === 0 ? (
-                        <div className="p-4 text-slate-400">No squad departures detected.</div>
+                        <div className="p-3 sm:p-4 text-slate-400">
+                          No squad departures detected.
+                        </div>
                       ) : (
                         (() => {
                           const counts = {
@@ -1872,7 +1874,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
                           return (
                             <div>
-                              <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-slate-800/70">
+                              <div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:px-4 border-b border-slate-800/70">
                                 {(
                                   [
                                     { id: 'all', label: `All (${counts.all})` },
@@ -1897,7 +1899,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                       key={chip.id}
                                       pressed={active}
                                       onClick={() => setFormerFilter(chip.id)}
-                                      className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg px-3 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                                      className={`min-h-[44px] desktop-shell:min-h-[32px] max-w-full inline-flex items-center rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer whitespace-normal sm:whitespace-nowrap text-left ${
                                         active
                                           ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
                                           : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200'
@@ -1910,7 +1912,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                               </div>
 
                               {visibleFormer.length === 0 ? (
-                                <div className="p-4 text-slate-400">
+                                <div className="p-3 sm:p-4 text-slate-400">
                                   No former players match this status filter.
                                 </div>
                               ) : (
@@ -1941,7 +1943,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                   return (
                                     <div
                                       key={p.uid}
-                                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-4 py-3 border-t border-slate-800/70 first:border-t-0"
+                                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3 py-3 sm:px-4 border-t border-slate-800/70 first:border-t-0"
                                     >
                                       <div className="min-w-0 space-y-1">
                                         <div className="flex flex-wrap items-center gap-2">
@@ -1950,7 +1952,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                             {p.position} · Age{' '}
                                             {formatAge(p.currentAge ?? p.ageAtExit)}
                                           </span>
-                                          <StatusBadge tone={badgeTone} size="sm">
+                                          <StatusBadge
+                                            tone={badgeTone}
+                                            size="sm"
+                                            wrap
+                                            className="max-w-full break-words"
+                                          >
                                             {badgeLabel}
                                           </StatusBadge>
                                         </div>

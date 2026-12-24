@@ -1323,4 +1323,57 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R747: CaptaincyAuditPanel stacks header vertically on mobile, wraps candidate header and StatusBadge pills, and tightens mobile padding', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'cap-1',
+        uid: 9601,
+        name: 'Aging Captain',
+        position: 'D (C)',
+        age: 34,
+        isCaptain: true,
+        expires: '30/06/2027',
+        contractExpiryMonths: 4,
+        personality: 'Model Professional',
+        status: 'Starter',
+        attributes: { leadership: 17, determination: 16, teamwork: 16 },
+      }),
+      makePlayer({
+        id: 'succ-1',
+        uid: 9602,
+        name: 'Future Captain',
+        position: 'M (C)',
+        age: 25,
+        expires: '30/06/2030',
+        contractExpiryMonths: 36,
+        personality: 'Model Professional',
+        status: 'Starter',
+        attributes: { leadership: 18, determination: 17, teamwork: 16 },
+      }),
+    ];
+    const report = buildCaptaincyAudit(players, '15/02/2027');
+    render(<CaptaincyAuditPanel report={report} onAskAnalyst={() => {}} />);
+
+    const panel = screen.getByTestId('captaincy-audit-panel');
+    assert.match(panel.className, /\bp-3 sm:p-4\b/);
+
+    const headerRow = panel.firstElementChild as HTMLElement;
+    assert.match(headerRow.className, /\bflex-col sm:flex-row\b/);
+
+    const analystBtn = screen.getByRole('button', { name: /Audit Captaincy in Analyst/i });
+    assert.match(analystBtn.className, /\bw-full sm:w-auto\b/);
+    assert.ok(analystBtn.className.split(/\s+/).includes('min-h-[44px]'));
+
+    const candidatesLabel = screen.getByText('Top 3 Permanent Candidates');
+    const candidatesHeaderRow = candidatesLabel.parentElement?.parentElement;
+    assert.ok(candidatesHeaderRow && /\bflex-wrap\b/.test(candidatesHeaderRow.className));
+
+    // All StatusBadge pills inside CaptaincyAuditPanel allow wrapping (whitespace-normal)
+    const personalityBadges = screen.getAllByText('Model Professional');
+    assert.ok(personalityBadges.length >= 1);
+    for (const badge of personalityBadges) {
+      assert.match(badge.className, /\bwhitespace-normal\b/);
+    }
+  });
 });

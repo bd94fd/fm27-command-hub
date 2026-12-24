@@ -186,7 +186,7 @@ test('R246: MobileViewLensPicker eliminates stacked mobile tablists and Squad to
 
   const squadToolbar = readSrc('src/components/squad/SquadListToolbar.tsx');
   assert.match(squadToolbar, /flex-col gap-2 sm:flex-row/);
-  assert.match(squadToolbar, /min-w-40/);
+  assert.match(squadToolbar, /min-w-\[min\(100%,12\.75rem\)\] max-w-full sm:min-w-\[200px\]/);
   assert.match(squadToolbar, /min-h-11/);
 
   const compactToolbar = readSrc('src/components/CompactListToolbar.tsx');

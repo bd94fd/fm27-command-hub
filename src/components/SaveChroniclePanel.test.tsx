@@ -28,7 +28,12 @@ import {
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { SaveChroniclePanel } from './SaveChroniclePanel';
 import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
-import { BestXiPitchCard } from './BestXiPitchCard';
+import {
+  BestXiPitchCard,
+  computeBestXiPitchNodePosition,
+  groupBestXiSlotsByLine,
+} from './BestXiPitchCard';
+import { FORMATION_SLOT_COORDS } from '../utils/formationCoords';
 import { selectBestXiLineup } from '../utils/bestXiPitch';
 import { REPORT_HINTS, ShareReportModal } from './ShareReportModal';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
@@ -1878,5 +1883,316 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
 
     rerender(<BestXiPitchCard lineup={lineup} title="Season Best XI" showLegend={false} />);
     assert.equal(screen.queryByText(/New arrival/), null);
+  });
+
+  test('R747: BestXiPitchCard separates GK from center-backs across all formations and toggles cleanly between List and Pitch views', () => {
+    // 1. Verify zero GK / center-back vertical overlap across all formation presets
+    for (const [formation, slots] of Object.entries(FORMATION_SLOT_COORDS)) {
+      const gk = slots.find((s) => s.slotId === 'GK');
+      assert.ok(gk, `Expected GK slot in ${formation}`);
+      const gkPos = computeBestXiPitchNodePosition(gk);
+      const gkCircleTop = gkPos.cy - 14;
+      const defenders = slots.filter((s) => s.slotId !== 'GK' && s.y >= 70);
+      assert.ok(defenders.length >= 3, `Expected defenders in ${formation}`);
+      for (const def of defenders) {
+        const defPos = computeBestXiPitchNodePosition(def);
+        const defRatingBottom = defPos.cy + 41;
+        assert.ok(
+          gkCircleTop > defRatingBottom,
+          `${formation}: GK circle top (${gkCircleTop}) must clear ${def.slotId} rating bottom (${defRatingBottom})`,
+        );
+      }
+    }
+
+    const squad = [
+      {
+        uid: 1,
+        name: 'Koen Casteels',
+        position: 'GK',
+        rating: 7.3,
+        minutes: 2700,
+        goals: 0,
+        assists: 0,
+        ability: 3.5,
+      },
+      {
+        uid: 2,
+        name: 'Timothy Castagne',
+        position: 'D (R)',
+        rating: 7.2,
+        minutes: 2400,
+        goals: 1,
+        assists: 4,
+        ability: 3.5,
+      },
+      {
+        uid: 3,
+        name: 'Jan Vertonghen',
+        position: 'D (C)',
+        rating: 7.4,
+        minutes: 2600,
+        goals: 2,
+        assists: 1,
+        ability: 3.5,
+      },
+      {
+        uid: 4,
+        name: 'Wout Faes',
+        position: 'D (C)',
+        rating: 7.1,
+        minutes: 2500,
+        goals: 1,
+        assists: 0,
+        ability: 3.5,
+      },
+      {
+        uid: 5,
+        name: 'Maxim De Cuyper',
+        position: 'D (L)',
+        rating: 7.35,
+        minutes: 2450,
+        goals: 3,
+        assists: 6,
+        ability: 3.5,
+      },
+      {
+        uid: 6,
+        name: 'Amadou Onana',
+        position: 'DM',
+        rating: 7.3,
+        minutes: 2550,
+        goals: 2,
+        assists: 2,
+        ability: 3.5,
+      },
+      {
+        uid: 7,
+        name: 'Youri Tielemans',
+        position: 'M (C)',
+        rating: 7.5,
+        minutes: 2600,
+        goals: 6,
+        assists: 7,
+        ability: 4.0,
+      },
+      {
+        uid: 8,
+        name: 'Kevin De Bruyne',
+        position: 'AM (C)',
+        rating: 7.8,
+        minutes: 2300,
+        goals: 9,
+        assists: 14,
+        ability: 4.5,
+      },
+      {
+        uid: 9,
+        name: 'Jeremy Doku',
+        position: 'AM (R)',
+        rating: 7.45,
+        minutes: 2200,
+        goals: 7,
+        assists: 9,
+        ability: 4.0,
+      },
+      {
+        uid: 10,
+        name: 'Leandro Trossard',
+        position: 'AM (L)',
+        rating: 7.4,
+        minutes: 2150,
+        goals: 10,
+        assists: 6,
+        ability: 4.0,
+      },
+      {
+        uid: 11,
+        name: 'Romelu Lukaku',
+        position: 'ST (C)',
+        rating: 7.6,
+        minutes: 2400,
+        goals: 22,
+        assists: 3,
+        ability: 4.0,
+      },
+    ];
+    const lineup = selectBestXiLineup(squad, {
+      tacticFormation: '4-3-3 DM Wide',
+      arrivalUids: new Set([11]),
+    });
+    assert.ok(lineup);
+
+    // 2. Verify line grouping covers all 11 players in GK -> DEF -> MID -> FWD order
+    const grouped = groupBestXiSlotsByLine(lineup.slots);
+    assert.deepEqual(
+      grouped.map((g) => g.line),
+      ['GK', 'DEF', 'MID', 'FWD'],
+    );
+    assert.equal(
+      grouped.reduce((sum, g) => sum + g.slots.length, 0),
+      11,
+    );
+
+    // 3. Toggle between Pitch and List views via 44px-tall view mode controls
+    render(<BestXiPitchCard lineup={lineup} title="Season Best XI" />);
+    const card = screen.getByTestId('best-xi-pitch-card');
+    assert.match(card.className, /\bp-3 sm:p-4\b/);
+
+    const listBtn = screen.getByRole('button', { name: 'List' });
+    const pitchBtn = screen.getByRole('button', { name: 'Pitch' });
+    assert.ok(listBtn.className.split(/\s+/).includes('min-h-[44px]'));
+    assert.ok(pitchBtn.className.split(/\s+/).includes('min-h-[44px]'));
+
+    fireEvent.click(listBtn);
+    const listView = screen.getByTestId('best-xi-pitch-card-list');
+    assert.ok(listView.textContent?.includes('Koen Casteels'));
+    assert.ok(listView.textContent?.includes('Romelu Lukaku'));
+    assert.ok(listView.textContent?.includes('7.60'));
+    assert.ok(listView.textContent?.includes('New'));
+    assert.equal(screen.queryByRole('img', { name: 'Season Best XI (4-3-3 DM Wide)' }), null);
+
+    fireEvent.click(pitchBtn);
+    assert.ok(screen.getByRole('img', { name: 'Season Best XI (4-3-3 DM Wide)' }));
+  });
+
+  test('R747: BestXiPitchCard automatically defaults to List view on compact mobile viewports', () => {
+    const prevMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(max-width: 639px)',
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+
+    try {
+      const squad = [
+        {
+          uid: 1,
+          name: 'Koen Casteels',
+          position: 'GK',
+          rating: 7.3,
+          minutes: 2700,
+          goals: 0,
+          assists: 0,
+          ability: 3.5,
+        },
+        {
+          uid: 2,
+          name: 'Timothy Castagne',
+          position: 'D (R)',
+          rating: 7.2,
+          minutes: 2400,
+          goals: 1,
+          assists: 4,
+          ability: 3.5,
+        },
+        {
+          uid: 3,
+          name: 'Jan Vertonghen',
+          position: 'D (C)',
+          rating: 7.4,
+          minutes: 2600,
+          goals: 2,
+          assists: 1,
+          ability: 3.5,
+        },
+        {
+          uid: 4,
+          name: 'Wout Faes',
+          position: 'D (C)',
+          rating: 7.1,
+          minutes: 2500,
+          goals: 1,
+          assists: 0,
+          ability: 3.5,
+        },
+        {
+          uid: 5,
+          name: 'Maxim De Cuyper',
+          position: 'D (L)',
+          rating: 7.35,
+          minutes: 2450,
+          goals: 3,
+          assists: 6,
+          ability: 3.5,
+        },
+        {
+          uid: 6,
+          name: 'Amadou Onana',
+          position: 'DM',
+          rating: 7.3,
+          minutes: 2550,
+          goals: 2,
+          assists: 2,
+          ability: 3.5,
+        },
+        {
+          uid: 7,
+          name: 'Youri Tielemans',
+          position: 'M (C)',
+          rating: 7.5,
+          minutes: 2600,
+          goals: 6,
+          assists: 7,
+          ability: 4.0,
+        },
+        {
+          uid: 8,
+          name: 'Kevin De Bruyne',
+          position: 'AM (C)',
+          rating: 7.8,
+          minutes: 2300,
+          goals: 9,
+          assists: 14,
+          ability: 4.5,
+        },
+        {
+          uid: 9,
+          name: 'Jeremy Doku',
+          position: 'AM (R)',
+          rating: 7.45,
+          minutes: 2200,
+          goals: 7,
+          assists: 9,
+          ability: 4.0,
+        },
+        {
+          uid: 10,
+          name: 'Leandro Trossard',
+          position: 'AM (L)',
+          rating: 7.4,
+          minutes: 2150,
+          goals: 10,
+          assists: 6,
+          ability: 4.0,
+        },
+        {
+          uid: 11,
+          name: 'Romelu Lukaku',
+          position: 'ST (C)',
+          rating: 7.6,
+          minutes: 2400,
+          goals: 22,
+          assists: 3,
+          ability: 4.0,
+        },
+      ];
+      const lineup = selectBestXiLineup(squad, { tacticFormation: '4-3-3 DM Wide' });
+      assert.ok(lineup);
+
+      render(<BestXiPitchCard lineup={lineup} title="Mobile Best XI" />);
+      assert.ok(screen.getByTestId('best-xi-pitch-card-list'));
+      assert.equal(
+        screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed'),
+        'true',
+      );
+      assert.equal(screen.queryByRole('img', { name: 'Mobile Best XI (4-3-3 DM Wide)' }), null);
+    } finally {
+      window.matchMedia = prevMatchMedia;
+    }
   });
 });

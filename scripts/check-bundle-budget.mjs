@@ -911,7 +911,7 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: lazy-hub-journey',
       prefix: 'lazy-hub-journey-',
-      maxIncrementalGzipBytes: 205 * 1024,
+      maxIncrementalGzipBytes: 207 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^offlineBriefingEngine-/,

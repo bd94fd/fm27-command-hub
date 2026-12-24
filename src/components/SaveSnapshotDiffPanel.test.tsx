@@ -1162,8 +1162,19 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.ok(screen.getByText('14G'));
     assert.ok(screen.getByText('7.35 avg'));
 
+    // R747: Former Players filter chips wrap on mobile while preserving 44px touch height, and status badges wrap safely
+    const onLoanChip = screen.getByRole('button', { name: 'On Loan (1)' });
+    assert.ok(onLoanChip.className.split(/\s+/).includes('min-h-[44px]'));
+    assert.match(onLoanChip.className, /\bwhitespace-normal\b/);
+    assert.match(onLoanChip.className, /\bsm:whitespace-nowrap\b/);
+    const loanBadge = screen.getByText(/On Loan · Westerlo/);
+    assert.match(loanBadge.className, /\bwhitespace-normal\b/);
+    assert.match(loanBadge.className, /\bmax-w-full\b/);
+    const retiredBadge = screen.getByText('Retired / Removed');
+    assert.match(retiredBadge.className, /\bwhitespace-normal\b/);
+
     // Filter to On Loan only
-    fireEvent.click(screen.getByRole('button', { name: 'On Loan (1)' }));
+    fireEvent.click(onLoanChip);
     assert.ok(screen.getByText('Loaned Winger'));
     assert.equal(screen.queryByText('Sold Striker'), null);
     assert.equal(screen.queryByText('Released Keeper'), null);

@@ -136,8 +136,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
       {/* Row 1 (mobile: 2 dedicated rows via sm:contents; sm+: wrapping desktop toolbar) */}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
         {/* Mobile Row 1: full-width Search + segmented Cards/Table toggle */}
-        <div className="flex items-center gap-2 min-w-0 sm:contents">
-          <div className="relative flex-1 min-w-0 sm:min-w-[200px] lg:max-w-[240px]">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 sm:contents">
+          <div className="relative flex-1 min-w-[min(100%,10rem)] sm:min-w-[200px] lg:max-w-[240px]">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -222,12 +222,12 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
           )}
 
           {/* Grouped Metric Sort Select */}
-          <div className="inline-flex items-center flex-1 sm:flex-initial shrink-0 min-w-[148px] sm:min-w-[200px]">
+          <div className="inline-flex items-center flex-1 sm:flex-initial shrink-0 min-w-[min(100%,12.75rem)] max-w-full sm:min-w-[200px]">
             <select
               aria-label="Sort squad players"
               value={sortBy}
               onChange={(e) => handleSortSelect(e.target.value as SquadSortKey)}
-              className="w-full min-w-40 flex-1 sm:w-auto sm:min-w-[168px] sm:flex-initial min-h-11 desktop-shell:min-h-[34px] px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
+              className="w-full min-w-0 flex-1 sm:w-auto sm:min-w-[168px] sm:flex-initial min-h-11 desktop-shell:min-h-[34px] px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
             >
               {SQUAD_SORT_CATEGORIES.map((cat) => (
                 <optgroup key={cat.id} label={cat.label}>
