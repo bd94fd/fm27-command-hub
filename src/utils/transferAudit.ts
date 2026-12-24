@@ -79,6 +79,62 @@ export interface ClubLeagueContextInput {
   captainNames?: ReadonlyArray<string> | null;
 }
 
+export interface TransferAuditLeagueContextSource {
+  decodedPayload?: {
+    leagueStanding?: {
+      competitionName?: string | null;
+      position?: number | null;
+      totalTeams?: number | null;
+      points?: number | null;
+      played?: number | null;
+    } | null;
+    transferWindows?: { isOpen?: boolean | null } | null;
+    mentoring?: ClubLeagueContextInput['mentoringGroups'];
+  } | null;
+  divisionBenchmarks?: DivisionBenchmarks | null;
+  competitionRules?: CompetitionRegistrationRules | null;
+  governance?: {
+    boardObjectives?: ReadonlyArray<{ target?: string | null }> | null;
+    captaincy?: {
+      captainName?: string | null;
+      viceCaptainName?: string | null;
+    } | null;
+  } | null;
+}
+
+/**
+ * Builds the canonical `ClubLeagueContextInput` shared across live tactical analyst
+ * context and offline briefing so both paths hit the same `TRANSFER_AUDIT_CACHE`
+ * entry and reuse `SHORTLIST_EVAL_CACHE`.
+ */
+export function buildTransferAuditLeagueContext(
+  hydratedFmSave?: TransferAuditLeagueContextSource | null,
+): ClubLeagueContextInput {
+  const decoded = hydratedFmSave?.decodedPayload;
+  const ls = decoded?.leagueStanding;
+  const bench = hydratedFmSave?.divisionBenchmarks ?? null;
+  return {
+    competitionName:
+      ls?.competitionName ??
+      bench?.competitionName ??
+      hydratedFmSave?.competitionRules?.competitionName ??
+      null,
+    leaguePosition: ls?.position ?? null,
+    totalClubs: ls?.totalTeams ?? bench?.clubCount ?? null,
+    points: ls?.points ?? null,
+    played: ls?.played ?? null,
+    competitionRules: hydratedFmSave?.competitionRules ?? null,
+    transferWindowOpen:
+      typeof decoded?.transferWindows?.isOpen === 'boolean' ? decoded.transferWindows.isOpen : null,
+    boardObjectiveSummary: hydratedFmSave?.governance?.boardObjectives?.[0]?.target ?? null,
+    mentoringGroups: decoded?.mentoring ?? null,
+    captainNames: [
+      hydratedFmSave?.governance?.captaincy?.captainName,
+      hydratedFmSave?.governance?.captaincy?.viceCaptainName,
+    ].filter((n): n is string => Boolean(n && n.trim())),
+  };
+}
+
 export interface LeagueLevelCalibration {
   competitionName: string;
   clubTierLabel: string;

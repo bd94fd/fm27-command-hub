@@ -44,6 +44,7 @@ import type {
 } from './utils/navigationUrl';
 import { useOverlayState } from './hooks/useOverlayState';
 import { useOverlayShortlistAudit } from './hooks/useOverlayShortlistAudit';
+import { scopeOverlayCandidateTargets } from './utils/overlayShortlistScope';
 import { useRecruitmentDossierState } from './hooks/useRecruitmentDossierState';
 import { mergeRecruitmentTargets } from './components/shell/AppMainContent';
 import type { ShortlistTargetAdvice } from './utils/shortlistAdviceEngine';
@@ -1292,12 +1293,31 @@ export function CommandHubApp({
     sessionResetNonce: snapshotResetNonce,
   });
 
+  const scopedOverlayCandidateTargets = useMemo<RecruitmentTarget[]>(
+    () =>
+      scopeOverlayCandidateTargets({
+        candidateTargets: overlayCandidateTargets,
+        selectedPlayer,
+        findSimilarPlayer,
+        selectedShortlistTarget,
+        compareReplacement,
+      }),
+    [
+      overlayCandidateTargets,
+      selectedPlayer,
+      findSimilarPlayer,
+      selectedShortlistTarget,
+      compareReplacement,
+    ],
+  );
+
   const overlayShortlistAudit = useOverlayShortlistAudit({
-    enabled: Boolean(selectedPlayer || findSimilarPlayer || selectedShortlistTarget),
+    enabled: Boolean(
+      selectedPlayer || findSimilarPlayer || selectedShortlistTarget || compareReplacement,
+    ),
     players,
-    candidateTargets: overlayCandidateTargets,
+    candidateTargets: scopedOverlayCandidateTargets,
     hydratedFmSave,
-    liveGovernance,
     liveLastMatchTactic,
     saveDate,
     storage: sessionStorage,

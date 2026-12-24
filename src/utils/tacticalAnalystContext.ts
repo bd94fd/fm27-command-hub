@@ -10,9 +10,14 @@ import { isSurplusPlayer } from './fm27RoleMatcher';
 import { buildDynamicSetPieceRoutines, computeCompetitiveSummary } from './fmSyncEngine';
 import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
 import { HydratedSaveState } from './fmSaveHydrator';
-import { buildSquadTransferAudit } from './transferAudit';
-import { evaluateInGameShortlist } from './shortlistAdviceEngine';
-import { buildShortlistAnalystBlock } from './shortlistAnalystContext';
+import { buildSquadTransferAudit, buildTransferAuditLeagueContext } from './transferAudit';
+import { evaluateInGameShortlist, hasWarmShortlistEvaluationCache } from './shortlistAdviceEngine';
+import {
+  buildCompactShortlistSummaryBlock,
+  buildShortlistAnalystBlock,
+  detectShortlistQueryContext,
+  SHORTLIST_FAST_PATH_TARGET_LIMIT,
+} from './shortlistAnalystContext';
 import { buildLoanWatchSummary, formatLoanWatchForAnalyst } from './loanWatch';
 import {
   buildPlayVsInstructionsReport,
@@ -1231,7 +1236,6 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   }
 
   // 5. Transfers, Loans & Squad Advice Positional Depth Chart (calibrated to exact Club & League Level)
-  const ls = decoded?.leagueStanding;
   const transferAudit = buildSquadTransferAudit(
     players,
     saveDate,
@@ -1240,34 +1244,13 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
       wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
       transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
-      balanceLabel: hydratedFmSave?.balanceLabel || balance,
-      wageSpendLabel: hydratedFmSave?.wageComplianceLabel || wageSpend,
+      balanceLabel: hydratedFmSave?.balanceLabel || balance || undefined,
+      wageSpendLabel: hydratedFmSave?.wageComplianceLabel || wageSpend || undefined,
       currencySymbol,
       monthlyBurnRate: hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
     },
     hydratedFmSave?.divisionBenchmarks ?? null,
-    {
-      competitionName:
-        ls?.competitionName ??
-        hydratedFmSave?.divisionBenchmarks?.competitionName ??
-        hydratedFmSave?.competitionRules?.competitionName ??
-        null,
-      leaguePosition: ls?.position ?? null,
-      totalClubs: ls?.totalTeams ?? hydratedFmSave?.divisionBenchmarks?.clubCount ?? null,
-      points: ls?.points ?? null,
-      played: ls?.played ?? null,
-      competitionRules: hydratedFmSave?.competitionRules ?? null,
-      transferWindowOpen:
-        typeof decoded?.transferWindows?.isOpen === 'boolean'
-          ? decoded.transferWindows.isOpen
-          : null,
-      boardObjectiveSummary: hydratedFmSave?.governance?.boardObjectives?.[0]?.target ?? null,
-      mentoringGroups: decoded?.mentoring ?? null,
-      captainNames: [
-        hydratedFmSave?.governance?.captaincy?.captainName,
-        hydratedFmSave?.governance?.captaincy?.viceCaptainName,
-      ].filter((n): n is string => Boolean(n && n.trim())),
-    },
+    buildTransferAuditLeagueContext(hydratedFmSave),
   );
 
   const cal = transferAudit.leagueLevelCalibration;
@@ -1755,39 +1738,71 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     currencySymbol,
   );
   if (effectiveShortlistTargets.length > 0 || recruitmentCases.length > 0 || activeOffersLine) {
-    const quotedShortlistTargets =
-      effectiveShortlistTargets.length > 0
-        ? applyAgentQuotesToTargets(
-            effectiveShortlistTargets,
-            storedAgentQuotes,
-            allShortlistSourceTargets,
-          )
-        : effectiveShortlistTargets;
-    const clubDnaWeights =
-      effectiveShortlistTargets.length > 0 ? loadPersistedClubDnaWeights(state.storage) : undefined;
+    const shortlistQueryCtx = detectShortlistQueryContext(state.userQuery, state.recentHistory);
     const managedClubCountry = hydratedFmSave?.clubCountry ?? decoded?.meta?.clubCountry ?? null;
     const gameDateIso = decoded?.meta?.gameDateIso ?? null;
-    const shortlistAudit = evaluateInGameShortlist({
-      shortlistTargets: quotedShortlistTargets,
-      squadPlayers: players,
-      audit: transferAudit,
-      divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
-      lastMatchTactic: lastTactic ?? null,
-      clubDnaWeights,
-      transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
-      managedClubCountry,
-      gameDateIso,
-    });
-    const shortlistBlock = buildShortlistAnalystBlock({
-      shortlistAudit,
-      recruitmentCases,
-      userQuery: state.userQuery,
-      recentHistory: state.recentHistory,
-      currencySymbol,
-      agentQuotes: resolvedAgentQuotes,
-      managedClubCountry,
-      gameDateIso,
-    });
+    const transferBudgetRemaining = decoded?.finances?.transferBudgetRemaining ?? null;
+    const clubDnaWeights =
+      effectiveShortlistTargets.length > 0 ? loadPersistedClubDnaWeights(state.storage) : undefined;
+    const shouldCheckWarmCache =
+      !shortlistQueryCtx.isShortlistFocused &&
+      effectiveShortlistTargets.length > SHORTLIST_FAST_PATH_TARGET_LIMIT;
+    const unquotedTargetsForWarmCheck = shouldCheckWarmCache
+      ? effectiveShortlistTargets.filter((t) => !resolvedAgentQuotes[String(t.uid)])
+      : effectiveShortlistTargets;
+    const hasWarmCache =
+      shouldCheckWarmCache &&
+      unquotedTargetsForWarmCheck.length > 0 &&
+      hasWarmShortlistEvaluationCache({
+        shortlistTargets: unquotedTargetsForWarmCheck,
+        squadPlayers: players,
+        audit: transferAudit,
+        divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
+        lastMatchTactic: lastTactic ?? null,
+        clubDnaWeights,
+        transferBudgetRemaining,
+        managedClubCountry,
+        gameDateIso,
+      });
+
+    let shortlistBlock;
+    if (shouldCheckWarmCache && !hasWarmCache) {
+      shortlistBlock = buildCompactShortlistSummaryBlock({
+        shortlistTargets: effectiveShortlistTargets,
+        recruitmentCases,
+        agentQuotes: resolvedAgentQuotes,
+      });
+    } else {
+      const quotedShortlistTargets =
+        effectiveShortlistTargets.length > 0
+          ? applyAgentQuotesToTargets(
+              effectiveShortlistTargets,
+              storedAgentQuotes,
+              allShortlistSourceTargets,
+            )
+          : effectiveShortlistTargets;
+      const shortlistAudit = evaluateInGameShortlist({
+        shortlistTargets: quotedShortlistTargets,
+        squadPlayers: players,
+        audit: transferAudit,
+        divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
+        lastMatchTactic: lastTactic ?? null,
+        clubDnaWeights,
+        transferBudgetRemaining,
+        managedClubCountry,
+        gameDateIso,
+      });
+      shortlistBlock = buildShortlistAnalystBlock({
+        shortlistAudit,
+        recruitmentCases,
+        userQuery: state.userQuery,
+        recentHistory: state.recentHistory,
+        currencySymbol,
+        agentQuotes: resolvedAgentQuotes,
+        managedClubCountry,
+        gameDateIso,
+      });
+    }
     const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';
     blocks.push({
       id: 'recruitment',

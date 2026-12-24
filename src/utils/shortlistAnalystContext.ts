@@ -307,13 +307,64 @@ function formatShortlistItemCompactLine(
   return `${item.target.name}|${item.target.primaryPosition}|${formatAge(item.target.age)}y|${club}|${item.tierLabel}|${item.budget.feeLabel}|${wage}|${item.bestIpRole}/${item.bestOopRole} ${item.ipRoleFitPct}%|${item.character.personalityLabel}|${attrStr}${upgradeNote}${budgetNote}${eligibilityNote}`;
 }
 
+export const SHORTLIST_FAST_PATH_TARGET_LIMIT = 40;
+
+function isRawTargetExcludedByAgentQuote(
+  target: RecruitmentTarget,
+  agentQuotes?: ShortlistAgentQuoteMap,
+): boolean {
+  const quote = agentQuotes ? getAgentQuoteForTarget(agentQuotes, target.uid) : null;
+  const reason = getShortlistUnavailableReason(target, quote);
+  return reason === 'not_interested' || reason === 'dismissed' || reason === 'not_for_sale';
+}
+
 function isTargetExcludedByAgentQuote(
   item: ShortlistTargetAdvice,
   agentQuotes?: ShortlistAgentQuoteMap,
 ): boolean {
-  const quote = agentQuotes ? getAgentQuoteForTarget(agentQuotes, item.target.uid) : null;
-  const reason = getShortlistUnavailableReason(item.target, quote);
-  return reason === 'not_interested' || reason === 'dismissed' || reason === 'not_for_sale';
+  return isRawTargetExcludedByAgentQuote(item.target, agentQuotes);
+}
+
+/**
+ * Emits a compact P1 recruitment summary block without running `evaluateInGameShortlist`,
+ * used on non-recruitment turns when the merged shortlist exceeds
+ * `SHORTLIST_FAST_PATH_TARGET_LIMIT` and `SHORTLIST_EVAL_CACHE` is cold.
+ */
+export function buildCompactShortlistSummaryBlock(input: {
+  shortlistTargets: readonly RecruitmentTarget[];
+  recruitmentCases: RecruitmentCase[];
+  agentQuotes?: ShortlistAgentQuoteMap;
+}): ShortlistAnalystBlockResult {
+  const { shortlistTargets, recruitmentCases, agentQuotes } = input;
+  let excludedCount = 0;
+  for (let i = 0; i < shortlistTargets.length; i++) {
+    if (isRawTargetExcludedByAgentQuote(shortlistTargets[i], agentQuotes)) {
+      excludedCount += 1;
+    }
+  }
+  const activeCount = shortlistTargets.length - excludedCount;
+  const recLines: string[] = [
+    `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistTargets.length} PLAYERS · ${activeCount} ACTIVE) ===`,
+    `(${activeCount} active shortlist player${activeCount === 1 ? '' : 's'} available — ask about the shortlist for full rankings, role fits, and budget analysis)`,
+  ];
+  if (excludedCount > 0) {
+    recLines.push(
+      `(${excludedCount} shortlisted target${excludedCount === 1 ? '' : 's'} excluded as Not Interested/Dismissed; see logged agent quotes)`,
+    );
+  }
+  if (recruitmentCases.length > 0) {
+    recLines.push(
+      `Active Recruitment Briefs: ${recruitmentCases
+        .slice(0, 4)
+        .map((c) => `${c.position}[${c.stage}]: ${c.playerName} (${c.targetIpRole})`)
+        .join(' | ')}`,
+    );
+  }
+  return {
+    tier: 'P1',
+    fullText: recLines.join('\n'),
+    compactText: recLines.length > 2 ? [recLines[0], recLines[1]].join('\n') : undefined,
+  };
 }
 
 export function buildShortlistAnalystBlock(input: {
