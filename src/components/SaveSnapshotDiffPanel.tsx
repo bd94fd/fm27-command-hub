@@ -651,7 +651,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     return (
       <>
         {statusLiveRegion}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-2.5">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-3">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
             <History className="h-4 w-4 text-sky-400" />
             Save-to-Save Journey Report &amp; Progression Archive
@@ -909,7 +909,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
                 clearAllConfirm.armed
                   ? 'border-rose-500/60 bg-rose-950/80 text-rose-200 hover:bg-rose-900/80'
-                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-rose-500/40 hover:text-rose-300'
+                  : 'border-slate-700 bg-slate-900/95 text-slate-300 hover:border-rose-500/40 hover:text-rose-300'
               }`}
             >
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
@@ -967,7 +967,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         snapshot_count: snapshots.length,
                       });
                     }}
-                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
+                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-base sm:text-xs text-slate-100"
                   >
                     {snapshots.map((s) => {
                       const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
@@ -984,7 +984,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       aria-label="Delete baseline snapshot"
                       title="Delete baseline snapshot"
                       onClick={() => void handleDeleteSnapshot(fromSnapshot.cacheKey)}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
+                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/95 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1006,7 +1006,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         snapshot_count: snapshots.length,
                       });
                     }}
-                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
+                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-base sm:text-xs text-slate-100"
                   >
                     {snapshots.map((s) => {
                       const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
@@ -1023,7 +1023,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       aria-label="Delete comparison snapshot"
                       title="Delete comparison snapshot"
                       onClick={() => void handleDeleteSnapshot(toSnapshot.cacheKey)}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
+                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/95 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

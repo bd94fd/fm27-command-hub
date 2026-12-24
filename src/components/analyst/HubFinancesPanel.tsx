@@ -189,7 +189,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
     return (
       <section
         aria-label="Club Finances"
-        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-4 sm:p-5 space-y-2"
+        className="rounded-2xl border border-slate-200 dark:border-slate-800 surface-elevated p-4 sm:p-5 space-y-2"
       >
         <SectionHeading
           level={2}
@@ -254,7 +254,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
   return (
     <section
       aria-label="Club Finances"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-4 sm:p-5 space-y-4"
+      className="rounded-2xl border border-slate-200 dark:border-slate-800 surface-elevated p-4 sm:p-5 space-y-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
@@ -274,20 +274,22 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             Cash, payroll &amp; sponsorship from your save — the same figures the Analyst uses.
           </p>
         </div>
-        <span
+        <StatusBadge
           title={exactComplianceTitle}
-          className={`rounded-md border px-2 py-0.5 font-mono type-meta font-semibold tabular-nums ${
+          tone={
             financesPanel.payroll.wageSeverity === 'over'
-              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40'
+              ? 'critical'
               : financesPanel.payroll.wageSeverity === 'minor_over'
-                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40'
+                ? 'warning'
                 : financesPanel.payroll.wageSeverity === 'under'
-                  ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
-          }`}
+                  ? 'positive'
+                  : 'neutral'
+          }
+          size="sm"
+          className="font-mono tabular-nums"
         >
           {financesPanel.payroll.wageComplianceLabel}
-        </span>
+        </StatusBadge>
       </div>
 
       <div className="space-y-2">
@@ -367,7 +369,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           <p
             role="status"
             aria-live="polite"
-            className="flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 type-body text-amber-700 dark:text-amber-200"
+            className="flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 type-body text-amber-700 dark:text-amber-200"
           >
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             <span>{financesPanel.cash.runwayWarning}</span>
@@ -654,7 +656,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 type="button"
                 onClick={() => setShowFullLedger((open) => !open)}
                 aria-expanded={showFullLedger}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 min-h-11 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 min-h-11 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               >
                 {showFullLedger ? (
                   <>
@@ -673,7 +675,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
           {ledger.hasDetailedBreakdown && latest ? (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <FinancesStat
                   label="Money In"
                   value={latest.totalIncomeLabel}
@@ -707,7 +709,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
               </div>
 
               {ledger.lumpSumMonths.length > 0 && (
-                <p className="flex items-start gap-1.5 rounded-lg border border-sky-500/30 bg-sky-50 dark:bg-sky-950/30 px-2.5 py-1.5 text-xs text-sky-800 dark:text-sky-200">
+                <p className="flex items-start gap-1.5 rounded-lg border border-sky-500/30 bg-sky-50 dark:bg-sky-950/30 px-3 py-2 text-xs text-sky-800 dark:text-sky-200">
                   <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
                     Big income months (already in your balance):{' '}
@@ -880,7 +882,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           </p>
         </div>
         {financesPanel.payroll.combinedKnownWeeklyPayroll !== null && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
             <span className="type-meta font-semibold text-slate-700 dark:text-slate-300">
               Combined Weekly Wages (Players + Known Staff)
             </span>
@@ -898,7 +900,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             </span>
           </div>
         )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <FinancesStat
             label="Player Wage Bill"
             value={financesPanel.payroll.clubPayrollLabel}
@@ -941,7 +943,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           />
         </div>
         {projectedWageRoom.available && projectedWageRoom.expiringCount > 0 && (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-2">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                 Projected Wage Room After ≤{projectedWageRoom.maxMonths}m Leavers
@@ -1013,7 +1015,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 return (
                   <li
                     key={`${deal.name}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 text-xs"
                   >
                     <div className="min-w-0">
                       <div className="font-semibold text-slate-900 dark:text-white truncate">

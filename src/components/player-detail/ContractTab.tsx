@@ -7,6 +7,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { DataTable } from '../DataTable';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { formatContractExpiry } from '../../utils/squadViewHelpers';
 import {
   MISSING_VALUE,
@@ -79,7 +80,7 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2 text-xs">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-4 space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2 mb-1">
             <SectionHeading level={3} scale="card" className="text-slate-400">
               Season Production
@@ -159,7 +160,7 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2 text-xs">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-4 space-y-2 text-xs">
           <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             Contract &amp; Squad Standing
           </SectionHeading>
@@ -267,20 +268,20 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
         );
 
         return (
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3 text-xs">
+          <div className="rounded-xl border border-slate-800 surface-recessed p-4 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SectionHeading level={3} scale="card" className="text-slate-400">
                 Contract Clauses &amp; Match Bonuses
               </SectionHeading>
               {player.contractDetails?.promisedPlayingTime && (
-                <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 type-meta font-semibold text-sky-300">
+                <StatusBadge tone="info" size="sm">
                   Promised: {player.contractDetails.promisedPlayingTime}
-                </span>
+                </StatusBadge>
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+              <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                 <div className="type-label text-slate-400">Optional Club Extension</div>
                 <div className="mt-0.5 font-mono font-semibold text-slate-100">
                   {player.contractDetails?.optionalExtensionYears
@@ -288,7 +289,7 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
                     : MISSING_VALUE}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+              <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                 <div className="type-label text-slate-400">Release Clauses</div>
                 {partitioned.releaseClauses.length > 0 ? (
                   <div className="mt-0.5 space-y-0.5">
@@ -302,7 +303,7 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
                   <div className="mt-0.5 text-slate-400">No release clauses</div>
                 )}
               </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+              <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                 <div className="type-label text-slate-400">Match Bonuses</div>
                 <div className="mt-0.5 space-y-0.5 font-mono text-slate-200">
                   {partitioned.bonuses.appearanceFee ? (
@@ -345,24 +346,26 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
             </div>
 
             {partitioned.otherClauses.length > 0 && (
-              <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-1.5">
+              <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3 space-y-1.5">
                 <div className="type-label text-slate-400">
                   Wage, Extension &amp; Sell-On Clauses
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {partitioned.otherClauses.map((clause, idx) => (
-                    <span
+                    <StatusBadge
                       key={`${clause.category}-${clause.label}-${idx}`}
-                      className={`rounded-md border px-2 py-0.5 font-mono type-meta ${
+                      tone={
                         clause.category === 'wage_rise' || clause.category === 'sell_on'
-                          ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                          ? 'warning'
                           : clause.category === 'extension'
-                            ? 'border-sky-500/30 bg-sky-500/10 text-sky-200'
-                            : 'border-slate-700 bg-slate-900/70 text-slate-200'
-                      }`}
+                            ? 'info'
+                            : 'neutral'
+                      }
+                      size="sm"
+                      className="font-mono"
                     >
                       {formatContractClauseSummary(clause, currencySymbol)}
-                    </span>
+                    </StatusBadge>
                   ))}
                 </div>
               </div>
@@ -384,7 +387,7 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
 
       {/* Career Season History */}
       {seasonHistory.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4 space-y-2">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-4 space-y-2">
           <SectionHeading level={3} scale="card" className="text-slate-400">
             Career Season History ({seasonHistory.length} Seasons)
           </SectionHeading>
@@ -404,9 +407,13 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
                     {h.apps} apps · {h.goals}G · {h.assists}A
                   </div>
                 </div>
-                <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 font-mono font-bold text-emerald-300 tabular-nums shrink-0">
+                <StatusBadge
+                  tone="positive"
+                  size="sm"
+                  className="font-mono font-bold tabular-nums shrink-0"
+                >
                   {h.avgRating.toFixed(2)}
-                </span>
+                </StatusBadge>
               </div>
             ))}
           </div>

@@ -130,7 +130,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
             const activeSortBadge = activeSortBadgeById.get(p.id) ?? null;
 
             return (
-              <div key={p.id} className="pb-2.5">
+              <div key={p.id} className="pb-3">
                 <MobilePlayerCard
                   player={p}
                   shirtNumber={row.shirtNumber}
@@ -157,7 +157,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
       {visibleRows.map((row) => {
         const p = row.player;
         const isSurplus =
@@ -264,7 +264,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
             className={`rounded-xl border transition overflow-hidden ${
               isCardSelected
                 ? 'border-emerald-500/70 bg-emerald-950/20 dark:bg-emerald-950/20'
-                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/50 dark:hover:bg-slate-800/70'
+                : 'border-slate-200 dark:border-slate-800 surface-recessed hover:border-emerald-500/50 dark:hover:bg-slate-800/70'
             }`}
           >
             <div className="flex items-start">
@@ -275,14 +275,14 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                     checked={isCardSelected}
                     onChange={() => onToggleSelect(p.id)}
                     aria-label={`Select ${p.name}`}
-                    className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                    className="h-4 w-4 rounded-md border-slate-600 surface-recessed text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                   />
                 </label>
               )}
               <button
                 type="button"
                 onClick={() => onSelectPlayer?.(p)}
-                className="flex-1 min-w-0 min-h-[44px] text-left px-3 pt-3 pb-1.5 sm:px-3.5 sm:pt-3.5 sm:pb-1.5 cursor-pointer"
+                className="flex-1 min-w-0 min-h-[44px] text-left px-3 pt-3 pb-1.5 sm:px-4 sm:pt-4 sm:pb-1.5 cursor-pointer"
               >
                 {/* Top line: Shirt #, Name, Pos, Age, Stars */}
                 <div className="flex items-start justify-between gap-2">
@@ -322,7 +322,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
             </div>
 
             {/* Line 2: Priority-capped status pills (max 2 visible + "+N more" overflow) */}
-            <div className="px-3 pb-2 sm:px-3.5 sm:pb-2.5 space-y-1.5">
+            <div className="px-3 pb-2 sm:px-4 sm:pb-3 space-y-1.5">
               <StatusPillOverflow
                 pills={cardStatusPills}
                 maxVisible={STATUS_PILL_CAPS.card}
@@ -351,7 +351,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
             <button
               type="button"
               onClick={() => onSelectPlayer?.(p)}
-              className="w-full text-left px-3 pb-3 sm:px-3.5 sm:pb-3.5 cursor-pointer"
+              className="w-full text-left px-3 pb-3 sm:px-4 sm:pb-4 cursor-pointer"
             >
               {/* Desktop 4-KPI Preset Metric Grid (sm+) */}
               <div className="hidden sm:grid sm:grid-cols-4 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80 gap-1.5">
@@ -375,7 +375,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
 
               {/* Desktop Season & Contract Context Strip (sm+) */}
               {(showAppsFooter || showGoalsFooter || showValueFooter || showExpiryFooter) && (
-                <div className="hidden sm:flex mt-2 flex-wrap items-center gap-x-2.5 gap-y-1 type-meta font-mono text-slate-500 dark:text-slate-400">
+                <div className="hidden sm:flex mt-2 flex-wrap items-center gap-x-3 gap-y-1 type-meta font-mono text-slate-500 dark:text-slate-400">
                   {showAppsFooter && (
                     <span>
                       Apps{' '}

@@ -165,7 +165,7 @@ function chunkIntoRows<T>(items: readonly T[], columns: number): T[][] {
   return rows;
 }
 
-const SHORTLIST_GRID_CLASS = 'grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2.5 sm:gap-3';
+const SHORTLIST_GRID_CLASS = 'grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3';
 
 function renderShortlistCardGrid<T>(
   items: readonly T[],
@@ -430,7 +430,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
 
     return (
       <article
-        className={`relative rounded-xl border p-3 sm:p-4 desktop-shell:p-3 space-y-2 sm:space-y-2.5 desktop-shell:space-y-2 text-left transition hover:border-emerald-400/60 ${
+        className={`relative rounded-xl border p-3 sm:p-4 desktop-shell:p-3 space-y-2 sm:space-y-3 desktop-shell:space-y-2 text-left transition hover:border-emerald-400/60 ${
           unavailableReason ? 'opacity-65 ' : ''
         }${
           isCardSelected
@@ -453,7 +453,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                 checked={isCardSelected}
                 onChange={() => onToggleSelect(cardSelectionId)}
                 aria-label={`Select ${target.name}`}
-                className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                className="h-4 w-4 rounded-md border-slate-600 bg-slate-900/95 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
               />
             </label>
             <div className="min-w-[8rem] flex-1">
@@ -906,7 +906,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
       const customUnavailableReason = getShortlistUnavailableReason(target, quote);
       return (
         <article
-          className={`relative rounded-xl border p-3 sm:p-4 space-y-2.5 text-left transition ${
+          className={`relative rounded-xl border p-3 sm:p-4 space-y-3 text-left transition ${
             customUnavailableReason ? 'opacity-75 ' : ''
           }${
             isCardSelected
@@ -922,7 +922,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                   checked={isCardSelected}
                   onChange={() => onToggleSelect(entryId)}
                   aria-label={`Select ${target.name}`}
-                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-900/95 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                 />
               </label>
               <div className="min-w-[8rem] flex-1">
@@ -1068,7 +1068,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
       const compareTarget = buildCompareTargetFromSquadPlayer(player, clubName);
       return (
         <article
-          className={`relative rounded-xl border p-3 sm:p-4 space-y-2.5 text-left transition ${
+          className={`relative rounded-xl border p-3 sm:p-4 space-y-3 text-left transition ${
             isCardSelected
               ? 'border-emerald-500/70 bg-slate-900/70'
               : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
@@ -1082,7 +1082,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                   checked={isCardSelected}
                   onChange={() => onToggleSelect(entryId)}
                   aria-label={`Select ${player.name}`}
-                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-900/95 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                 />
               </label>
               <div className="min-w-[8rem] flex-1">

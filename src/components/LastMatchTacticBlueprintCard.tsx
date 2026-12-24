@@ -302,7 +302,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
 
         <div className="flex flex-wrap items-center gap-2">
           {savedTactics.length > 1 && (
-            <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 type-meta">
+            <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900/95 p-0.5 type-meta">
               {savedTactics.slice(0, 3).map((tac, idx) => (
                 <ToggleButton
                   key={`${tac.name}-${idx}`}
@@ -327,7 +327,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
             <button
               type="button"
               onClick={handleResetOverrides}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-3 type-meta font-medium text-slate-300 hover:text-white transition-colors"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/95 px-3 type-meta font-medium text-slate-300 hover:text-white transition-colors"
               title="Reset confirmed IP & OOP role locks for this tactic"
             >
               <RotateCcw className="h-3 w-3" /> Reset ({confirmedSlotsCount})
@@ -354,7 +354,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
             Decoded Team Instructions (
             {totalTeamInstr > 0 ? `${totalTeamInstr} active` : 'Standard defaults'})
           </span>
-          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900/95 p-0.5">
             <ToggleButton
               pressed={phaseView === 'ip'}
               onClick={() => setPhaseView('ip')}
@@ -380,7 +380,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           {/* In Possession */}
           <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
             <div className="type-label text-emerald-400">

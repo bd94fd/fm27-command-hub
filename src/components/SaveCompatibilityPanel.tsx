@@ -78,7 +78,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
         </StatusBadge>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 min-w-0">
           <div className="type-label font-bold uppercase tracking-wider text-slate-400">
             Detected Build

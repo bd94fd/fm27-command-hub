@@ -134,7 +134,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onSelectList(list.id)}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 pl-3.5 pr-2 py-1.5 rounded-l-full text-xs font-medium cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 pl-4 pr-2 py-1.5 rounded-l-full text-xs font-medium cursor-pointer whitespace-nowrap ${
                   isActive ? 'text-emerald-300 font-semibold' : 'text-slate-200 hover:text-white'
                 }`}
               >

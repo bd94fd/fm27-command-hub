@@ -93,17 +93,17 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
     return (
       <div
         data-testid="pitch-inspect-strip"
-        className={`lg:hidden rounded-xl border border-emerald-500/35 bg-slate-950/85 p-2.5 ${
-          isMobileExpanded ? 'space-y-2.5' : 'space-y-0'
+        className={`lg:hidden rounded-xl border border-emerald-500/35 surface-elevated p-3 ${
+          isMobileExpanded ? 'space-y-3' : 'space-y-0'
         }`}
       >
         {/* Compact Mobile Summary Bar (< lg) */}
         <div className="flex lg:hidden flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
-              <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 type-meta font-mono font-bold text-emerald-300 shrink-0 whitespace-nowrap">
+              <StatusBadge tone="positive" className="font-mono shrink-0">
                 {slot.label}
-              </span>
+              </StatusBadge>
               <span
                 title={player ? player.name : 'Unassigned Slot'}
                 className="text-xs font-bold text-white truncate"
@@ -165,9 +165,9 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
         <div className="hidden lg:flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 type-meta font-mono font-bold text-emerald-300 whitespace-nowrap">
+              <StatusBadge tone="positive" className="font-mono">
                 {slot.label}
-              </span>
+              </StatusBadge>
               <span
                 title={player ? player.name : 'Unassigned Slot'}
                 className="text-sm font-bold text-white truncate"
@@ -217,7 +217,7 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
         {/* Collapsible Detail Body (collapsed on < lg by default, always expanded on lg+) */}
         <div
           id={detailsId}
-          className={`${isMobileExpanded ? 'block' : 'hidden lg:block'} space-y-2.5`}
+          className={`${isMobileExpanded ? 'block' : 'hidden lg:block'} space-y-3`}
         >
           {/* Mobile Expanded Durability & Star Rating Tags */}
           {player && dur && (
@@ -246,7 +246,7 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
 
           {/* Dual-Phase IP & OOP Role Grid */}
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-1.5 min-w-0">
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 min-w-0">
               <div className="flex items-center justify-between gap-1 type-label font-mono text-emerald-400">
                 <span>In Possession</span>
                 {player && <span className="font-bold tabular-nums">{slot.ipFitPct}%</span>}
@@ -256,7 +256,7 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
               </div>
             </div>
 
-            <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 px-2.5 py-1.5 min-w-0">
+            <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 px-3 py-2 min-w-0">
               <div className="flex items-center justify-between gap-1 type-label font-mono text-sky-400">
                 <span>Out of Poss.</span>
                 {player && <span className="font-bold tabular-nums">{slot.oopFitPct}%</span>}
@@ -295,9 +295,7 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
 
           {/* Plain-English Rest Defence Job */}
           {restNode && (
-            <div
-              className={`rounded-lg border px-2.5 py-1.5 type-meta leading-snug ${restToneClass}`}
-            >
+            <div className={`rounded-lg border px-3 py-2 type-meta leading-snug ${restToneClass}`}>
               <div className="flex items-center gap-1.5 font-bold">
                 <Shield className="w-3 h-3 shrink-0" />
                 <span>{restNode.categoryLabel.replace('Rest-Defense', 'Rest Defence')}</span>
@@ -310,7 +308,7 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
 
           {/* Natural Position / Warning Callout */}
           {hasWarning && (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-1.5 type-meta text-amber-200 flex items-start gap-1.5">
+            <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-2 type-meta text-amber-200 flex items-start gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
               <span>
                 {slot.warnings.length > 0

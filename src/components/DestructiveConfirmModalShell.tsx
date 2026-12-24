@@ -71,8 +71,8 @@ export const DestructiveConfirmModalShell: React.FC<DestructiveConfirmModalShell
 
   const isOuterScroll = scrollBehavior === 'outer';
   const surfaceClassName = isOuterScroll
-    ? `flex w-full ${maxWidthClass} max-h-[90dvh] short-viewport:max-h-full flex-col overflow-y-auto overscroll-contain rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none`
-    : `flex w-full ${maxWidthClass} max-h-[90dvh] short-viewport:max-h-full flex-col overflow-hidden overscroll-contain rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none`;
+    ? `flex w-full ${maxWidthClass} max-h-[90dvh] short-viewport:max-h-full flex-col overflow-y-auto overscroll-contain rounded-2xl border border-slate-800 surface-elevated shadow-2xl shadow-black/70 focus:outline-none`
+    : `flex w-full ${maxWidthClass} max-h-[90dvh] short-viewport:max-h-full flex-col overflow-hidden overscroll-contain rounded-2xl border border-slate-800 surface-elevated shadow-2xl shadow-black/70 focus:outline-none`;
 
   const bodyClassName = isOuterScroll
     ? 'flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem] overflow-y-auto overscroll-contain space-y-4 px-4 py-4 short-viewport:py-2 sm:px-6 sm:py-5'
@@ -162,7 +162,7 @@ export const DestructiveConfirmModalShell: React.FC<DestructiveConfirmModalShell
             <div className="hidden sm:block" aria-hidden="true" />
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <button
               type="button"
               onClick={onCancel}

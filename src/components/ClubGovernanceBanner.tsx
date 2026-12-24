@@ -104,7 +104,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   return (
     <section
       aria-label="Manager Contract, Club Governance and Promises"
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3.5"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -124,7 +124,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                   'Audit my manager contract, board/supporter expectations, and every At-Risk squad playing-time promise in the current save. Give me an exact rotation and contract plan so I satisfy board targets and prevent dressing-room unrest.',
                 )
               }
-              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-3 type-meta font-semibold text-emerald-300 hover:border-emerald-500/40 transition-colors"
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 type-meta font-semibold text-emerald-300 hover:border-emerald-500/40 transition-colors"
             >
               Audit Governance in Analyst
             </button>
@@ -281,7 +281,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
         agentDiscussionsSummary ||
         captaincySummary ||
         (captaincyAudit && captaincyAudit.topCandidates.length > 0)) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           {(captaincySummary || (captaincyAudit && captaincyAudit.topCandidates.length > 0)) && (
             <div
               data-testid="governance-club-leadership-card"
@@ -497,7 +497,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
             expanded={showPromises}
             controlsId={promisesPanelId}
             onClick={() => setShowPromises((v) => !v)}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 type-meta font-semibold text-slate-300 hover:text-white transition-colors"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/95 px-3 type-meta font-semibold text-slate-300 hover:text-white transition-colors"
           >
             {showPromises ? (
               <ChevronUp className="h-3.5 w-3.5" />
@@ -513,7 +513,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
             expanded={showAudit}
             controlsId={auditPanelId}
             onClick={() => setShowAudit((v) => !v)}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 type-meta font-semibold text-slate-400 hover:text-slate-200 transition-colors"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/95 px-3 type-meta font-semibold text-slate-400 hover:text-slate-200 transition-colors"
           >
             <Database className="h-3.5 w-3.5 text-sky-400" />
             {showAudit ? 'Hide' : 'Show'} .fm Extraction Coverage

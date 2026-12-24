@@ -498,9 +498,9 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
                 type="button"
                 onClick={() => toggleQueue(queue.id)}
                 aria-expanded={isOpen}
-                className="w-full min-h-[48px] surface-strip px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/70 transition cursor-pointer"
+                className="w-full min-h-[48px] surface-strip px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/70 transition cursor-pointer"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-3 min-w-0">
                   {queue.icon}
                   <div className="min-w-0">
                     <div className="text-slate-900 dark:text-white truncate">{queue.title}</div>

@@ -222,7 +222,7 @@ function OverlayErrorDialog({
         className="w-full max-w-lg rounded-2xl bg-slate-900 border border-rose-500/30 shadow-2xl shadow-black/70 flex flex-col max-h-[90dvh] short-viewport:max-h-full overflow-y-auto overscroll-contain text-slate-100 focus:outline-none"
       >
         <div className="shrink-0 px-5 sm:px-6 pt-5 sm:pt-6 pb-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
               <AlertTriangle className="h-5 w-5 text-rose-400" aria-hidden="true" />
             </div>
@@ -258,7 +258,7 @@ function OverlayErrorDialog({
           />
         </div>
 
-        <div className="shrink-0 px-5 sm:px-6 py-4 surface-recessed border-t border-slate-800/80 flex flex-wrap items-center gap-2.5">
+        <div className="shrink-0 px-5 sm:px-6 py-4 surface-recessed border-t border-slate-800/80 flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={onRetry}
@@ -412,7 +412,7 @@ export function AppErrorBoundaryFallback({
         detailsClassName="rounded-xl border border-slate-800 surface-recessed px-3 py-2 font-mono text-xs text-rose-300 break-words"
       />
 
-      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+      <div className="flex flex-wrap items-center gap-3 pt-1">
         <button
           type="button"
           onClick={onRetry}

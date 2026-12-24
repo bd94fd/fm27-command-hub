@@ -363,7 +363,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
 
           {/* How He Fits NOW vs IN FUTURE */}
           {shortlistAdvice && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-1.5">
                 <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-emerald-300">
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
@@ -441,7 +441,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               shortlistAdvice.loanRealism) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 {shortlistAdvice.bidEstimate && (
-                  <div className="rounded-xl border surface-recessed p-4 space-y-2.5">
+                  <div className="rounded-xl border surface-recessed p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="type-label font-bold uppercase tracking-wider text-slate-300">
                         Bid Estimator
@@ -522,7 +522,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                   })()}
 
                 {shortlistAdvice.willingness && (
-                  <div className="rounded-xl border surface-recessed p-4 space-y-2.5">
+                  <div className="rounded-xl border surface-recessed p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="type-label font-bold uppercase tracking-wider text-slate-300">
                         Rep vs You · Signing Realism

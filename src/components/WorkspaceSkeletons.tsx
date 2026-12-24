@@ -46,7 +46,7 @@ export const TabWorkspaceSkeleton: React.FC<{
 
       {/* Variant-specific body geometry */}
       {variant === 'sync' && (
-        <div className="p-4 sm:p-5 space-y-3.5">
+        <div className="p-4 sm:p-5 space-y-4">
           {/* Quick prompt row */}
           <div className="flex items-center gap-1.5 overflow-hidden">
             {[112, 128, 108, 132].map((w, idx) => (
@@ -68,7 +68,7 @@ export const TabWorkspaceSkeleton: React.FC<{
             <div
               className={`h-3.5 w-4/5 max-w-lg rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`}
             />
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
               {[0, 1, 2].map((i) => (
                 <div
                   key={i}
@@ -127,8 +127,8 @@ export const TabWorkspaceSkeleton: React.FC<{
       )}
 
       {variant === 'recruitment' && (
-        <div className="p-4 sm:p-5 space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="p-4 sm:p-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className={`h-20 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
@@ -156,7 +156,7 @@ export const TabWorkspaceSkeleton: React.FC<{
               <div key={i} className={`h-16 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
           </div>
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className={`h-28 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
@@ -197,7 +197,7 @@ export const JourneyPanelSkeleton: React.FC = () => (
         className={`h-11 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800 ${PULSE}`}
       />
     </div>
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className={`h-16 rounded-lg border surface-recessed ${PULSE}`} />
       ))}
@@ -213,7 +213,7 @@ export const UploadProgressSkeleton: React.FC<{ label: string }> = ({ label }) =
   <div
     role="status"
     aria-live="polite"
-    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5"
+    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3"
   >
     <div className="flex items-center justify-between gap-2">
       <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
@@ -271,7 +271,7 @@ export const SquadSubViewSkeleton: React.FC<{
 
       {variant === 'progression' && (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className={`h-16 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
@@ -299,7 +299,7 @@ export const ChartStackSkeleton: React.FC<{
   <div role="status" aria-live="polite" aria-label={`Loading ${label}`} className="space-y-4">
     <span className="sr-only">Loading {label}...</span>
     {showRibbon && (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 min-h-[112px]">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 min-h-[112px]">
         <div className="flex items-center justify-between gap-2">
           <div className={`h-3.5 w-40 rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`} />
           <div className={`h-3 w-24 rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`} />

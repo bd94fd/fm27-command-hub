@@ -500,7 +500,7 @@ test('R236/R365/R704 status palette gate: zero non-canonical hue classes or SVG/
   );
 });
 
-test('R236/R364/R538/R646/R704 surface, spacing & status-pill ratchet: zero half-step paddings, non-scrim dark boxes, or inline status pills in the 40 flattened hotspots and zero-slack capped repo-wide', () => {
+test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero legacy surface, spacing, or inline status-pill violations across all 54 unified full-guard hotspots and zero-slack capped repo-wide', () => {
   const R646_HOTSPOTS = new Set([
     'src/components/recruitment/SquadAdviceView.tsx',
     'src/components/squad/IndividualTrainingAuditPanel.tsx',
@@ -521,7 +521,22 @@ test('R236/R364/R538/R646/R704 surface, spacing & status-pill ratchet: zero half
     'src/components/StaffDetailModal.tsx',
     'src/components/charts/PitchZoneHeatmap.tsx',
   ]);
-  const FULL_GUARD_HOTSPOTS = new Set([...R646_HOTSPOTS, ...R704_HOTSPOTS]);
+  const R770_HOTSPOTS = new Set([
+    'src/components/DataQualityPanel.tsx',
+    'src/components/FinanceScenarioPanel.tsx',
+    'src/components/PitchInspectStrip.tsx',
+    'src/components/DestructiveConfirmModalShell.tsx',
+    'src/components/analyst/HubFinancesPanel.tsx',
+    'src/components/player-detail/AttributesTab.tsx',
+    'src/components/player-detail/ContractTab.tsx',
+    'src/components/recruitment/PositionalDepthView.tsx',
+    'src/components/recruitment/RecruitmentHeader.tsx',
+    'src/components/recruitment/SelectionCompareDock.tsx',
+    'src/components/squad/SquadCardsList.tsx',
+    'src/components/squad/SquadCompareView.tsx',
+    'src/components/squad/SquadDepthVerdictCard.tsx',
+    'src/components/staff/StaffActionPlanPanel.tsx',
+  ]);
   const FLATTENED_HOTSPOTS = new Set([
     'src/components/recruitment/TransferDecisionsView.tsx',
     'src/components/recruitment/ContractHorizonView.tsx',
@@ -552,7 +567,11 @@ test('R236/R364/R538/R646/R704 surface, spacing & status-pill ratchet: zero half
     ...R646_HOTSPOTS,
     // R704: 10 newly flattened desktop hotspots
     ...R704_HOTSPOTS,
+    // R770: 14 newly flattened desktop views & shared modal shell
+    ...R770_HOTSPOTS,
   ]);
+  // R770: Unify FULL_GUARD_HOTSPOTS with FLATTENED_HOTSPOTS so all 54 files enforce all 6 guards.
+  const FULL_GUARD_HOTSPOTS = new Set(FLATTENED_HOTSPOTS);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
   // R646 expanded spacing guards: directional half-step paddings and half-step gap/space utilities.
   const directionalHalfStepPaddingRe =
@@ -639,19 +658,20 @@ test('R236/R364/R538/R646/R704 surface, spacing & status-pill ratchet: zero half
     }
   }
 
-  assert.equal(FLATTENED_HOTSPOTS.size, 40, 'Expected 40 flattened hotspot files');
+  assert.equal(FLATTENED_HOTSPOTS.size, 54, 'Expected 54 flattened hotspot files');
+  assert.equal(FULL_GUARD_HOTSPOTS.size, 54, 'Expected 54 unified full-guard hotspot files');
   assert.deepEqual(
     hotspotViolations,
     [],
-    'Flattened R236/R364/R538/R646/R704 hotspot files must stay at 0 half-step paddings, 0 non-scrim dark boxes, and 0 ad-hoc inline status pills (plus 0 bare bg-slate-950, directional half-steps, and half-step gap/space in R646/R704 hotspots)',
+    'Flattened R236/R364/R538/R646/R704/R770 hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, and 0 ad-hoc inline status pills',
   );
 
-  const HALF_STEP_CAP = 200;
-  const DIRECTIONAL_HALF_STEP_CAP = 28;
-  const HALF_STEP_GAP_SPACE_CAP = 140;
-  const DARK_BOX_CAP = 128;
-  const BARE_SLATE_950_CAP = 45;
-  const INLINE_PILL_CAP = 33;
+  const HALF_STEP_CAP = 139;
+  const DIRECTIONAL_HALF_STEP_CAP = 17;
+  const HALF_STEP_GAP_SPACE_CAP = 65;
+  const DARK_BOX_CAP = 85;
+  const BARE_SLATE_950_CAP = 18;
+  const INLINE_PILL_CAP = 18;
 
   assert.ok(
     totalHalfStepPaddings <= HALF_STEP_CAP,
