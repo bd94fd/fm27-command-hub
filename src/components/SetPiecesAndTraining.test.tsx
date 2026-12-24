@@ -1060,4 +1060,105 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       assert.ok(td && /\bmin-w-36\b/.test(td.className), 'Expected min-w-36 on Backup Task cell');
     }
   });
+
+  test('R747: enforces 44px mobile touch targets, wrapping priority/specialist rows, and auto-fit option grids for 320px and 200% zoom', () => {
+    const { container } = render(
+      <SetPiecesAndTraining
+        players={SAMPLE_SQUAD}
+        clubName="AFC Ajax"
+        customSetPieceRoutines={undefined}
+        onChangeCustomSetPieceRoutines={() => {}}
+      />,
+    );
+
+    // 1. All 16 role priority Move up / Move down buttons use 44px mobile width and keep 28px desktop floor
+    const priorityList = screen.getByRole('list', { name: /Role group priority order/i });
+    const priorityItems = Array.from(priorityList.querySelectorAll('li')) as HTMLLIElement[];
+    assert.equal(priorityItems.length, 8);
+    const arrowButtons = Array.from(
+      priorityList.querySelectorAll('button[aria-label^="Move "]'),
+    ) as HTMLButtonElement[];
+    assert.equal(arrowButtons.length, 16);
+    for (const btn of arrowButtons) {
+      const classes = btn.className.split(/\s+/);
+      assert.ok(classes.includes('min-h-[44px]'));
+      assert.ok(classes.includes('min-w-[44px]'));
+      assert.ok(classes.includes('desktop-shell:min-h-[28px]'));
+      assert.ok(classes.includes('desktop-shell:min-w-[28px]'));
+      assert.ok(!classes.includes('min-w-[36px]'));
+    }
+    for (const li of priorityItems) {
+      assert.match(li.className, /\bflex-wrap\b/);
+      const roleLabel = li.querySelector('span.font-medium');
+      assert.ok(roleLabel, 'Expected role label span inside priority row');
+      assert.doesNotMatch(roleLabel.className, /\btruncate\b/);
+      assert.match(roleLabel.className, /\bbreak-words\b/);
+    }
+
+    // 2. Desktop md:block table selects meet 44px touch floor on landscape phones while keeping 36px desktop-shell floor
+    const table = container.querySelector('table');
+    assert.ok(table, 'Expected desktop assignment table');
+    const tableSelects = Array.from(table.querySelectorAll('select')) as HTMLSelectElement[];
+    assert.ok(tableSelects.length >= 2);
+    for (const sel of tableSelects) {
+      const classes = sel.className.split(/\s+/);
+      assert.ok(classes.includes('min-h-[44px]'));
+      assert.ok(classes.includes('desktop-shell:min-h-[36px]'));
+    }
+
+    // 3. Option groups (Frequency Weight, Delivery Swing, Routine Strategy) use rem auto-fit grids + break-words buttons
+    for (const groupLabel of ['Frequency weight', 'Delivery swing', 'Routine strategy']) {
+      const group = screen.getByRole('group', { name: groupLabel });
+      assert.match(
+        group.className,
+        /grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,[\d.]+rem\),1fr\)\)\]/,
+      );
+      assert.doesNotMatch(group.className, /\bgrid-cols-[23]\b/);
+      const btns = Array.from(group.querySelectorAll('button')) as HTMLButtonElement[];
+      assert.ok(btns.length >= 2);
+      for (const btn of btns) {
+        assert.match(btn.className, /\bmin-w-0\b/);
+        assert.match(btn.className, /\bbreak-words\b/);
+      }
+    }
+
+    // 4. Specialist cards wrap headers/rows and allow metric pills to wrap without shrink-0
+    const articles = Array.from(container.querySelectorAll('article')).filter((el) =>
+      el.querySelector('h2'),
+    );
+    assert.ok(articles.length >= 1, 'Expected specialist card articles');
+    for (const article of articles) {
+      const header = article.firstElementChild as HTMLElement | null;
+      assert.ok(header && /\bflex-wrap\b/.test(header.className));
+      const metricPills = Array.from(article.querySelectorAll('span.font-mono.type-meta'));
+      assert.ok(metricPills.length >= 1);
+      for (const pill of metricPills) {
+        assert.doesNotMatch(pill.className, /\bshrink-0\b/);
+        assert.match(pill.className, /\bmax-w-full\b/);
+        assert.match(pill.className, /\bwhitespace-normal\b/);
+        assert.match(pill.className, /\bbreak-words\b/);
+        const row = pill.parentElement;
+        assert.ok(row && /\bflex-wrap\b/.test(row.className));
+      }
+    }
+
+    // 5. Throw-ins 3-Third Style groups also use rem auto-fit grids + break-words buttons
+    fireEvent.click(screen.getByRole('button', { name: /^Throw-ins$/i }));
+    for (const thirdLabel of [
+      'Defensive Third throw-in style',
+      'Middle Third throw-in style',
+      'Attacking Third throw-in style',
+    ]) {
+      const group = screen.getByRole('group', { name: thirdLabel });
+      assert.match(
+        group.className,
+        /grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,[\d.]+rem\),1fr\)\)\]/,
+      );
+      assert.doesNotMatch(group.className, /\bgrid-cols-3\b/);
+      for (const btn of Array.from(group.querySelectorAll('button')) as HTMLButtonElement[]) {
+        assert.match(btn.className, /\bmin-w-0\b/);
+        assert.match(btn.className, /\bbreak-words\b/);
+      }
+    }
+  });
 });

@@ -858,7 +858,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               key={card.title}
               className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <SectionHeading
                   level={2}
                   scale="section"
@@ -866,7 +866,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                 >
                   {card.title}
                 </SectionHeading>
-                <StatusBadge tone={card.tone} size="xs">
+                <StatusBadge tone={card.tone} size="xs" wrap>
                   {card.badge}
                 </StatusBadge>
               </div>
@@ -874,7 +874,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                 {card.rows.map((row, idx) => (
                   <div
                     key={`${row.rankLabel}-${row.name}-${idx}`}
-                    className="py-2 first:pt-1 last:pb-0 flex items-center justify-between gap-2 text-xs"
+                    className="py-2 first:pt-1 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
@@ -890,7 +890,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                         {row.name}
                       </span>
                     </div>
-                    <span className="font-mono type-meta text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 shrink-0 tabular-nums">
+                    <span className="font-mono type-meta text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 max-w-full whitespace-normal break-words tabular-nums">
                       {row.metrics}
                     </span>
                   </div>
@@ -1228,7 +1228,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                     <div
                       role="group"
                       aria-label="Frequency weight"
-                      className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.75rem),1fr))] gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
                     >
                       {FREQUENCY_WEIGHT_OPTIONS.map((opt) => {
                         const isSelected = (activeRoutine.frequencyWeight ?? 5) === opt.weight;
@@ -1246,7 +1246,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                 'frequency',
                               )
                             }
-                            className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 break-words px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                               isSelected
                                 ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -1268,7 +1268,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       <div
                         role="group"
                         aria-label="Delivery swing"
-                        className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
                       >
                         {SWING_OPTIONS.map((opt) => {
                           const isSelected = (activeRoutine.swing ?? 0) === opt.value;
@@ -1292,7 +1292,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   'swing',
                                 )
                               }
-                              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                              className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 break-words px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                 isSelected
                                   ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -1321,8 +1321,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                         aria-label="Routine strategy"
                         className={`grid gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ${
                           STRATEGY_OPTIONS_BY_KIND[activeCategoryMeta.strategyKind].length === 4
-                            ? 'grid-cols-2 sm:grid-cols-4'
-                            : 'grid-cols-3'
+                            ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,6.25rem),1fr))]'
+                            : 'grid-cols-[repeat(auto-fit,minmax(min(100%,4.75rem),1fr))]'
                         }`}
                       >
                         {STRATEGY_OPTIONS_BY_KIND[activeCategoryMeta.strategyKind].map((opt) => {
@@ -1347,7 +1347,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                   'strategy',
                                 )
                               }
-                              className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                              className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 break-words px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                 isSelected
                                   ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -1385,7 +1385,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                             <div
                               role="group"
                               aria-label={`${third.label} throw-in style`}
-                              className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                              className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.75rem),1fr))] gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
                             >
                               {THROW_IN_STYLE_OPTIONS.map((opt) => {
                                 const isSelected = currentVal === opt.value;
@@ -1395,7 +1395,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                     type="button"
                                     aria-pressed={isSelected}
                                     onClick={() => handleThrowInStyleChange(third.key, opt.value)}
-                                    className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                                    className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 break-words px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                       isSelected
                                         ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                                         : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -1462,21 +1462,21 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                 setDraggedPriorityIndex(null);
                               }}
                               onDragEnd={() => setDraggedPriorityIndex(null)}
-                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 text-xs"
+                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 text-xs"
                             >
-                              <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
                                 <GripVertical
                                   className="h-3.5 w-3.5 text-slate-400 shrink-0 cursor-grab"
                                   aria-hidden="true"
                                 />
-                                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums w-4">
+                                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums w-4 shrink-0">
                                   {idx + 1}.
                                 </span>
-                                <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
+                                <span className="font-medium text-slate-800 dark:text-slate-100 leading-snug break-words">
                                   {def.label}
                                 </span>
                               </div>
-                              <div className="flex items-center gap-1 shrink-0">
+                              <div className="flex items-center gap-1 ml-auto desktop-shell:shrink-0">
                                 <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums mr-1">
                                   {slotTag}
                                 </span>
@@ -1497,7 +1497,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'priority',
                                     )
                                   }
-                                  className="min-h-[44px] min-w-[36px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
                                   <ArrowUp className="h-3 w-3" aria-hidden="true" />
                                 </button>
@@ -1518,7 +1518,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'priority',
                                     )
                                   }
-                                  className="min-h-[44px] min-w-[36px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
                                   <ArrowDown className="h-3 w-3" aria-hidden="true" />
                                 </button>
@@ -1718,7 +1718,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'main_task',
                                     )
                                   }
-                                  className="w-full min-h-[36px] px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 >
                                   {REV60_TASK_OPTIONS.map((opt) => (
                                     <option key={opt.id} value={opt.id}>
@@ -1755,7 +1755,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'backup_task',
                                     )
                                   }
-                                  className="w-full min-h-[36px] px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 >
                                   {BACKUP_TASK_OPTIONS.map((opt) => (
                                     <option key={opt.id} value={opt.id}>

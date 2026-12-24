@@ -86,7 +86,7 @@ test('SquadListToolbar omits Export CSV button when onExportCsv is undefined', (
   assert.doesNotMatch(html, /Export CSV/);
 });
 
-test('R250: SquadListToolbar uses role="group" with aria-pressed for presets, min-w-40 mobile sort select, and renders optional summarySlot', () => {
+test('R250/R747: SquadListToolbar uses role="group" with aria-pressed for presets, clamped mobile sort wrapper + min-w-0 select, and renders optional summarySlot', () => {
   const html = renderToolbar({
     activeColumnCount: 7,
     summarySlot: React.createElement('div', { 'data-testid': 'summary-slot' }, '20 players'),
@@ -95,7 +95,9 @@ test('R250: SquadListToolbar uses role="group" with aria-pressed for presets, mi
   assert.match(html, /role="group" aria-label="Squad view presets"/);
   assert.doesNotMatch(html, /role="tablist"/);
   assert.match(html, /aria-pressed="true"/);
-  assert.match(html, /min-w-40/);
+  assert.match(html, /min-w-\[min\(100%,12\.75rem\)\] max-w-full/);
+  assert.match(html, /<select aria-label="Sort squad players"[^>]*class="[^"]*\bmin-w-0\b/);
+  assert.doesNotMatch(html, /\bmin-w-40\b/);
   assert.match(html, /data-testid="summary-slot"/);
   assert.match(html, /\(7\)/);
 });
@@ -145,14 +147,14 @@ test('R744: SquadListToolbar removes lg:flex-nowrap, enforces Search/Sort deskto
   assert.match(twoUnitHtml, /sm:min-w-\[200px\] lg:max-w-\[240px\]/);
   assert.doesNotMatch(twoUnitHtml, /sm:min-w-\[160px\]/);
 
-  // Sort wrapper and <select> enforce desktop width floors while preserving mobile min-w-40
+  // Sort wrapper and <select> enforce desktop width floors while clamping mobile width to 100%
   assert.match(
     twoUnitHtml,
-    /inline-flex items-center flex-1 sm:flex-initial shrink-0 min-w-\[148px\] sm:min-w-\[200px\]/,
+    /inline-flex items-center flex-1 sm:flex-initial shrink-0 min-w-\[min\(100%,12\.75rem\)\] max-w-full sm:min-w-\[200px\]/,
   );
   assert.match(
     twoUnitHtml,
-    /<select aria-label="Sort squad players"[^>]*class="[^"]*\bmin-w-40\b[^"]*sm:min-w-\[168px\]/,
+    /<select aria-label="Sort squad players"[^>]*class="[^"]*\bmin-w-0\b[^"]*sm:min-w-\[168px\]/,
   );
   assert.doesNotMatch(
     twoUnitHtml,
@@ -233,4 +235,21 @@ test('R744: SquadListToolbar moves six-unit desktop chips to a dedicated wrappin
   assert.ok(mobileUnitSelectIdx !== -1 && mobileUnitSelectIdx < sortSelectIdx);
   assert.match(multiUnitHtml, /Loaned Out \(1\)/);
   assert.match(multiUnitHtml, /All \(6\)/);
+});
+
+test('R747: SquadListToolbar Row 1 wraps on mobile with clamped search min-width and preserves sort direction button floor', () => {
+  const html = renderToolbar({
+    onExportCsv: () => {},
+    filteredCount: 14,
+  });
+
+  assert.match(html, /class="flex flex-wrap items-center gap-2 min-w-0 sm:contents"/);
+  assert.match(
+    html,
+    /class="relative flex-1 min-w-\[min\(100%,10rem\)\] sm:min-w-\[200px\] lg:max-w-\[240px\]"/,
+  );
+  assert.match(
+    html,
+    /<button type="button" aria-label="Sort descending"[^>]*class="[^"]*\bmin-h-11 min-w-11\b[^"]*\bshrink-0\b/,
+  );
 });
