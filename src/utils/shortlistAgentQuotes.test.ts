@@ -107,3 +107,93 @@ describe('R696 shortlistAgentQuotes restore & keep-hidden helpers', () => {
     assert.equal(missing.nextQuotes, map);
   });
 });
+
+describe('R742 cross-UID & normalized-name agent quote lookup', () => {
+  test('applyAgentQuotesToTargets, buildResolvedAgentQuoteMap, and formatAgentQuotesForAnalyst resolve quotes across duplicate UIDs and normalized names', async () => {
+    const { applyAgentQuotesToTargets, buildResolvedAgentQuoteMap, formatAgentQuotesForAnalyst } =
+      await import('./shortlistAgentQuotes');
+
+    const freshInGameTarget = {
+      uid: 1001,
+      name: 'Jean-Luc Rossi',
+      club: 'RFC Liege',
+      nationality: 'Belgium',
+      age: 22,
+      primaryPosition: 'ST',
+      positionText: 'ST',
+      transferValue: 90_000,
+      transferValueState: 'ok' as const,
+      demandedWageEur: 1200,
+      isFreeAgent: false,
+      isLoanCandidate: false,
+      contractExpiryDmy: '30/06/2028',
+      contractExpiryMonths: 9,
+      attributes: {},
+    };
+    const pinnedAliasTarget = {
+      ...freshInGameTarget,
+      uid: 9001,
+      name: '  jean-luc rossi ',
+    };
+    const unchangedTarget = {
+      ...freshInGameTarget,
+      uid: 2002,
+      name: 'Other Player',
+    };
+
+    const quotes: ShortlistAgentQuoteMap = {
+      '9001': makeQuote({
+        targetUid: 9001,
+        interest: 'interested',
+        dealType: 'free',
+        quotedWagePw: 850,
+        quotedFee: 0,
+        notes: 'Eager to sign',
+        dismissReason: undefined,
+      }),
+    };
+
+    const overlaid = applyAgentQuotesToTargets([freshInGameTarget, unchangedTarget], quotes, [
+      freshInGameTarget,
+      pinnedAliasTarget,
+    ]);
+    assert.equal(overlaid[0].uid, 1001);
+    assert.equal(overlaid[0].isFreeAgent, true);
+    assert.equal(overlaid[0].transferValue, 0);
+    assert.equal(overlaid[0].demandedWageEur, 850);
+    assert.equal(overlaid[1], unchangedTarget, 'Unmatched target reference should be preserved');
+
+    const resolvedMap = buildResolvedAgentQuoteMap([freshInGameTarget], quotes, [
+      freshInGameTarget,
+      pinnedAliasTarget,
+    ]);
+    assert.equal(resolvedMap['1001']?.quotedWagePw, 850);
+
+    const formatted = formatAgentQuotesForAnalyst([freshInGameTarget], quotes, 650, '£', [
+      freshInGameTarget,
+      pinnedAliasTarget,
+    ]);
+    assert.ok(formatted?.includes('Jean-Luc Rossi (ST)'));
+    assert.ok(formatted?.includes('Eager to sign'));
+
+    // Direct UID quote takes precedence over alias UID quote without emitting duplicate lines
+    const dualQuotes: ShortlistAgentQuoteMap = {
+      ...quotes,
+      '1001': makeQuote({
+        targetUid: 1001,
+        interest: 'interested',
+        dealType: 'permanent',
+        quotedWagePw: 1100,
+        quotedFee: 50_000,
+        notes: 'Direct UID quote wins',
+        dismissReason: undefined,
+      }),
+    };
+    const dualFormatted = formatAgentQuotesForAnalyst([freshInGameTarget], dualQuotes, 650, '£', [
+      freshInGameTarget,
+      pinnedAliasTarget,
+    ]);
+    assert.ok(dualFormatted?.includes('Direct UID quote wins'));
+    assert.ok(!dualFormatted?.includes('Eager to sign'));
+  });
+});

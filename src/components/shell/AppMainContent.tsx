@@ -66,29 +66,9 @@ import {
   subscribePersonalPlaybookUpdates,
 } from '../../utils/personalPlaybookMeta';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
+import { mergeRecruitmentTargets } from '../../utils/recruitmentTargetMerge';
 
-export function mergeRecruitmentTargets(
-  ...lists: ReadonlyArray<readonly RecruitmentTarget[] | null | undefined>
-): RecruitmentTarget[] {
-  const seenUids = new Set<number>();
-  const seenNames = new Set<string>();
-  const merged: RecruitmentTarget[] = [];
-  for (const list of lists) {
-    if (!Array.isArray(list) || list.length === 0) continue;
-    for (const target of list) {
-      if (!target) continue;
-      const hasUid = typeof target.uid === 'number' && Number.isFinite(target.uid);
-      const normalizedName =
-        typeof target.name === 'string' ? target.name.trim().toLowerCase() : '';
-      if (hasUid && seenUids.has(target.uid)) continue;
-      if (normalizedName && seenNames.has(normalizedName)) continue;
-      if (hasUid) seenUids.add(target.uid);
-      if (normalizedName) seenNames.add(normalizedName);
-      merged.push(target);
-    }
-  }
-  return merged;
-}
+export { mergeRecruitmentTargets };
 
 const EMPTY_ARRAY: never[] = Object.freeze([]) as unknown as never[];
 
@@ -833,6 +813,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   staff={staff}
                   recruitmentCases={recruitmentCases}
                   trackedTargets={trackedTargets}
+                  importedScoutingTargets={importedScoutingTargets}
                   shortlistOverlayTargets={shortlistOverlayTargets}
                   onToggleTrackTarget={onToggleTrackTarget}
                   onOpenShortlistTarget={onOpenShortlistTarget}

@@ -1171,3 +1171,31 @@ test('R741: passes valid IP-before-OOP pairings and coaching headings while catc
     68,
   );
 });
+
+test('R742: accuracy check preserves RAW_CA_PA_LEAK_PATTERNS identity and flags prose slash pairs & approximate markers while allowing safe stars/percentages', async () => {
+  const { RAW_CA_PA_PATTERNS } = await import('./caPaPrivacy.ts');
+  const { RAW_CA_PA_LEAK_PATTERNS } = await import('./fm27AccuracyCheck.ts');
+
+  assert.equal(RAW_CA_PA_LEAK_PATTERNS, RAW_CA_PA_PATTERNS);
+
+  for (const leak of [
+    'Estimated CA/PA of 145/175 for this striker.',
+    'His CA/PA is 145/175 right now.',
+    'Projected CA/PA ~145/175 ceiling.',
+    'Plays like CA ~145 in this division.',
+    'Wonderkid with PA ≈ 175 upside.',
+    'Scouts think PA is ~175.',
+    'Current Ability ~145 and Potential Ability around 175.',
+  ]) {
+    const check = checkFm27ResponseWarnings(leak);
+    assert.equal(check.passed, false, `Expected R742 CA/PA leak to fail: "${leak}"`);
+  }
+
+  for (const safe of [
+    'Current Ability: 4/5 stars and CA: 3/5★ with PA: 4/5★.',
+    'Rated CA ~4/5 stars (3.5★) with PA 85% and Pa=14, ca=12, ca 145.',
+  ]) {
+    const check = checkFm27ResponseWarnings(safe);
+    assert.equal(check.passed, true, `Expected safe prose to pass: "${safe}"`);
+  }
+});

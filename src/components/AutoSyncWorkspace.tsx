@@ -136,6 +136,7 @@ import {
 import {
   normalizeImmediateClickText,
   shouldRunPreFlightAnalystValidation,
+  buildPreFlightFailureSignature,
   shouldShowPreFlightWarningBanner,
 } from '../utils/analystFeedHelpers';
 import { AnalystComposer, type AnalystComposerHandle } from './analyst/AnalystComposer';
@@ -253,6 +254,7 @@ interface AutoSyncWorkspaceProps {
   staff?: StaffRecord[];
   recruitmentCases?: RecruitmentCase[];
   trackedTargets?: RecruitmentTarget[];
+  importedScoutingTargets?: RecruitmentTarget[];
   shortlistOverlayTargets?: RecruitmentTarget[];
   onToggleTrackTarget?: (target: RecruitmentTarget) => boolean | void;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
@@ -411,6 +413,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   staff = [],
   recruitmentCases = [],
   trackedTargets = [],
+  importedScoutingTargets = [],
   shortlistOverlayTargets = [],
   onToggleTrackTarget,
   onOpenShortlistTarget,
@@ -907,6 +910,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             staff,
             recruitmentCases,
             trackedTargets,
+            importedScoutingTargets,
             latestJourneyReport,
             activeShape,
             customSlots,
@@ -952,6 +956,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     staff,
     recruitmentCases,
     trackedTargets,
+    importedScoutingTargets,
     latestJourneyReport,
     activeShape,
     customSlots,
@@ -1117,6 +1122,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     setPreFlightDispatchValidation,
     staff,
     trackedTargets,
+    importedScoutingTargets,
     turns,
     updateTurnsForClub,
     wageSpend,
@@ -1698,7 +1704,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     ],
   );
   const preFlightSignature = activePreFlightValidation
-    ? `${activePreFlightValidation.missingFields.join(',')}:${currentSaveDate}:${players.length}`
+    ? buildPreFlightFailureSignature(
+        activePreFlightValidation.missingFields,
+        currentSaveDate,
+        players.length,
+      )
     : null;
   const showPreFlightWarningBanner = shouldShowPreFlightWarningBanner({
     validation: activePreFlightValidation,

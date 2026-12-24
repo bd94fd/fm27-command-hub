@@ -1483,8 +1483,9 @@ test('validatePreFlightAnalystPayload flags missing or null required fields and 
   assert.equal(boardOnlyResult.fields.boardPromises.informational, true);
   assert.match(boardOnlyResult.fields.boardPromises.detail, /None active|not exposed/i);
 
-  // 3. End-to-end runPreFlightAnalystValidation catches missing nextOpponent & boardPromises from partially extracted .fm save
-  const partialState = {
+  // 3. End-to-end runPreFlightAnalystValidation distinguishes valid off-season empty fixtures
+  // from real mapping failures when upcomingFixtures is non-empty but fails to map
+  const offSeasonState = {
     clubName: 'KVV Zelzate',
     managerName: 'Bobby Dean',
     saveDate: '15/09/2027',
@@ -1502,7 +1503,7 @@ test('validatePreFlightAnalystPayload flags missing or null required fields and 
           managerName: 'Bobby Dean',
           gameDateIso: '2027-09-15',
           gameDateDmy: '15/09/2027',
-          saveName: 'partial.fm',
+          saveName: 'offseason.fm',
         },
         players: [],
         staff: [],
@@ -1524,13 +1525,47 @@ test('validatePreFlightAnalystPayload flags missing or null required fields and 
     } as never,
   };
 
+  const offSeasonRun = runPreFlightAnalystValidation(offSeasonState);
+  assert.ok(offSeasonRun.payload.clubStanding !== null, 'clubStanding should be extracted');
+  assert.ok(offSeasonRun.payload.squadRoleFits !== null, 'squadRoleFits should be extracted');
+  assert.equal(offSeasonRun.validation.valid, true);
+  assert.equal(offSeasonRun.validation.needsReimport, false);
+  assert.deepEqual(offSeasonRun.validation.missingFields, []);
+  assert.equal(offSeasonRun.validation.fields.nextOpponent.present, false);
+  assert.equal(offSeasonRun.validation.fields.nextOpponent.informational, true);
+  assert.match(offSeasonRun.validation.fields.nextOpponent.detail, /off-season|No upcoming/i);
+  assert.equal(offSeasonRun.validation.fields.boardPromises.present, false);
+  assert.equal(offSeasonRun.validation.fields.boardPromises.informational, true);
+  assert.match(offSeasonRun.validation.fields.boardPromises.detail, /None active|not exposed/i);
+
+  // 3b. Non-empty decoded upcomingFixtures that fails to map into liveAppContext MUST fail
+  const partialState = {
+    ...offSeasonState,
+    hydratedFmSave: {
+      leagueRecordLabel: '#6 · 9 pts (5 GP)',
+      decodedPayload: {
+        ...(offSeasonState.hydratedFmSave as unknown as { decodedPayload: Record<string, unknown> })
+          .decodedPayload,
+        upcomingFixtures: [
+          {
+            dateIso: '2027-09-18',
+            dateDmy: '18/09/2027',
+            opponent: 'KAA Gent',
+            venue: 'A',
+            competition: 'Eerste Nationale VV',
+          },
+        ],
+      },
+    } as never,
+  };
+
   const { payload, validation } = runPreFlightAnalystValidation(partialState);
   assert.ok(payload.clubStanding !== null, 'clubStanding should be extracted');
   assert.ok(payload.squadRoleFits !== null, 'squadRoleFits should be extracted');
   assert.equal(
     payload.nextOpponent,
     null,
-    'nextOpponent should be null when upcomingFixtures is empty',
+    'nextOpponent should be null when non-empty upcomingFixtures failed to map',
   );
   assert.equal(
     payload.boardPromises,
@@ -5984,4 +6019,375 @@ test('R690: applyAnalystPlayerUpdates coalesces undefined/NaN stats, rejects ret
   assert.equal(updated2.assists, 1);
   assert.equal(updated2.minutes, 90);
   assert.equal(updated2.notes, 'Existing scout note');
+});
+
+test('R742: composable CA/PA privacy scrubber redacts prose slash pairs and approximate markers while preserving star ratings, percentages, and lowercase tokens', async () => {
+  const { scrubRawCaPaTokens, detectRawCaPaTokens } = await import('./caPaPrivacy.ts');
+
+  for (const leaky of [
+    'CA/PA of 145/175',
+    'CA/PA is 145/175',
+    'CA/PA ~145/175',
+    'CA/PA of ~145/175',
+    'CA/PA is around 145/175',
+    'CA ~145',
+    'PA ≈ 175',
+    'PA is ~175',
+    'Current Ability ~145',
+    'Potential Ability around 175',
+    'Potential Ability approx. 175',
+    'Current Ability roughly 142',
+    'PA approximately 180',
+    'CA (~145)',
+    'Potential Ability (about 170)',
+    '| CA | ~145 |',
+    '| Potential Ability | ≈ 175 |',
+    '~145 CA',
+    '≈ 175 PA',
+    '~145 Current Ability',
+  ]) {
+    const scrubbed = scrubRawCaPaTokens(`Report: ${leaky} noted.`);
+    assert.equal(
+      scrubbed,
+      'Report: [redacted] noted.',
+      `Expected single [redacted] token for "${leaky}", got "${scrubbed}"`,
+    );
+    assert.ok(!scrubbed.includes('/175'), `Trailing slash value leaked for "${leaky}"`);
+    const detected = detectRawCaPaTokens(`Report: ${leaky} noted.`);
+    assert.equal(
+      detected.length,
+      1,
+      `Expected 1 detected leak for "${leaky}", got ${JSON.stringify(detected)}`,
+    );
+  }
+
+  for (const safe of [
+    'Current Ability: 4/5 stars',
+    'CA: 3/5★',
+    'PA: 4/5★',
+    'CA ~4/5 stars',
+    'Current Ability ~4/5 stars',
+    'Rated 3.5★ by scouts',
+    'PA 85% completion',
+    'Pa=14, ca=12, ca 145',
+  ]) {
+    assert.equal(scrubRawCaPaTokens(safe), safe, `Expected safe string preserved: "${safe}"`);
+    assert.deepEqual(
+      detectRawCaPaTokens(safe),
+      [],
+      `Expected zero leaks detected for safe string: "${safe}"`,
+    );
+  }
+});
+
+test('R742: season-aware pre-flight validation accepts pre-season 0GP standings and off-season empty fixtures as informational while flagging real mapping failures', async () => {
+  const {
+    diagnoseTacticalAnalystPayload,
+    runPreFlightAnalystValidation,
+    PRE_SEASON_STANDING_LABEL,
+    OFF_SEASON_NO_FIXTURES_LABEL,
+  } = await import('./analystPayload.ts');
+
+  const preSeasonState = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '01/07/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '£8,200 / £10,000 p/w',
+    balance: '£120K',
+    players: samplePlayers,
+    matches: [],
+    hydratedFmSave: {
+      leagueRecordLabel: '',
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Bobby Dean',
+          gameDateIso: '2027-07-01',
+          gameDateDmy: '01/07/2027',
+          saveName: 'preseason.fm',
+        },
+        players: [],
+        staff: [],
+        playedMatches: [],
+        upcomingFixtures: [],
+        leagueStanding: {
+          position: 1,
+          played: 0,
+          won: 0,
+          drawn: 0,
+          lost: 0,
+          goalsFor: 0,
+          goalsAgainst: 0,
+          goalDiff: 0,
+          points: 0,
+          teamCount: 16,
+        },
+      },
+    } as never,
+  };
+
+  const preSeasonRun = runPreFlightAnalystValidation(preSeasonState);
+  assert.equal(preSeasonRun.diagnostics.requiredData.clubStanding.ok, true);
+  assert.equal(preSeasonRun.diagnostics.requiredData.clubStanding.preSeason, true);
+  assert.equal(preSeasonRun.diagnostics.requiredData.nextOpponent.ok, true);
+  assert.equal(preSeasonRun.diagnostics.requiredData.nextOpponent.offSeasonEmpty, true);
+  assert.equal(preSeasonRun.diagnostics.warnings.length, 0);
+  assert.equal(preSeasonRun.validation.valid, true);
+  assert.equal(preSeasonRun.validation.needsReimport, false);
+  assert.deepEqual(preSeasonRun.validation.missingFields, []);
+  assert.equal(preSeasonRun.validation.fields.clubStanding.informational, true);
+  assert.equal(preSeasonRun.validation.fields.clubStanding.detail, PRE_SEASON_STANDING_LABEL);
+  assert.equal(preSeasonRun.validation.fields.nextOpponent.informational, true);
+  assert.equal(preSeasonRun.validation.fields.nextOpponent.detail, OFF_SEASON_NO_FIXTURES_LABEL);
+
+  // Real mapping failure 1: decoded pre-season standing failed to map into liveAppContext (`Standing: -- · --`)
+  const brokenStandingRun = runPreFlightAnalystValidation(preSeasonState, {
+    liveAppContextOverride:
+      '=== LIVE CLUB SNAPSHOT ===\nStanding: -- · --\nNext: --\n\n=== WAR ROOM COMPUTED DUAL-PHASE STARTING XI ===\nAvgFit: 88%\nGK:P1(88) | DL:P2(88) | DC:P3(88) | DC:P4(88) | DR:P5(88) | DM:P6(88) | MC:P7(88) | MC:P8(88) | AML:P9(88) | AMR:P10(88) | ST:P11(88)',
+  });
+  assert.equal(brokenStandingRun.diagnostics.requiredData.clubStanding.ok, false);
+  assert.equal(brokenStandingRun.validation.valid, false);
+  assert.equal(brokenStandingRun.validation.needsReimport, true);
+  assert.deepEqual(brokenStandingRun.validation.missingFields, ['clubStanding']);
+
+  // Real mapping failure 2: missing squadRoleFits even when pre-season standing & empty fixtures are clean
+  const missingRoleFitsRun = runPreFlightAnalystValidation(preSeasonState, {
+    liveAppContextOverride:
+      '=== LIVE CLUB SNAPSHOT ===\nStanding: 0GP (0W-0D-0L, 0Pts) · --\nNext: --',
+  });
+  assert.equal(missingRoleFitsRun.validation.valid, false);
+  assert.equal(missingRoleFitsRun.validation.needsReimport, true);
+  assert.deepEqual(missingRoleFitsRun.validation.missingFields, ['squadRoleFits']);
+
+  // Direct diagnose check: non-empty upcomingFixtures failing to map produces warning and nextOpponent.ok=false
+  const brokenFixtureDiag = diagnoseTacticalAnalystPayload({
+    ...preSeasonState,
+    hydratedFmSave: {
+      leagueRecordLabel: '',
+      decodedPayload: {
+        ...(
+          preSeasonState.hydratedFmSave as unknown as {
+            decodedPayload: Record<string, unknown>;
+          }
+        ).decodedPayload,
+        upcomingFixtures: [
+          {
+            dateIso: '2027-07-10',
+            dateDmy: '10/07/2027',
+            opponent: 'Club Brugge',
+            venue: 'H',
+            competition: 'Friendly',
+          },
+        ],
+      },
+    } as never,
+  });
+  assert.equal(brokenFixtureDiag.requiredData.nextOpponent.ok, false);
+  assert.ok(brokenFixtureDiag.warnings.some((w) => w.includes('Club Brugge')));
+});
+
+test('R742: buildLiveTacticalAnalystContext merges in-game, pinned, and imported shortlist targets without mutating inputs, retains cross-UID Agent Quotes, and preserves R470 zero-read guard', () => {
+  const { createMemoryStorage } = {
+    createMemoryStorage: () => {
+      const store = new Map<string, string>();
+      return {
+        getItem(k: string) {
+          return store.get(k) ?? null;
+        },
+        setItem(k: string, v: string) {
+          store.set(k, v);
+        },
+        removeItem(k: string) {
+          store.delete(k);
+        },
+      };
+    },
+  };
+
+  const inGameDuplicate = {
+    uid: 1001,
+    name: 'Jean-Luc Rossi',
+    club: 'RFC Liege (Fresh Save)',
+    nationality: 'Belgium',
+    age: 22,
+    primaryPosition: 'ST',
+    positionText: 'ST',
+    transferValue: 90_000,
+    transferValueState: 'ok' as const,
+    demandedWageEur: 1200,
+    isFreeAgent: false,
+    isLoanCandidate: false,
+    contractExpiryDmy: '30/06/2028',
+    contractExpiryMonths: 9,
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      stamina: 14,
+      jumpingReach: 13,
+      finishing: 14,
+      offTheBall: 14,
+      composure: 13,
+      decisions: 13,
+      workRate: 14,
+    },
+  };
+  const pinnedDuplicate = {
+    ...inGameDuplicate,
+    uid: 9001,
+    name: '  jean-luc rossi  ',
+    club: 'Stale Pinned Club',
+    transferValue: 500_000,
+    demandedWageEur: 4000,
+  };
+  const uniquePinned = {
+    uid: 9002,
+    name: 'Matteo Verdi',
+    club: 'KSK Heist',
+    nationality: 'Belgium',
+    age: 21,
+    primaryPosition: 'MC',
+    positionText: 'MC',
+    transferValue: 0,
+    transferValueState: 'zero' as const,
+    demandedWageEur: 700,
+    isFreeAgent: true,
+    isLoanCandidate: false,
+    contractExpiryDmy: '',
+    contractExpiryMonths: 0,
+    attributes: {
+      pace: 13,
+      stamina: 15,
+      passing: 14,
+      decisions: 14,
+      workRate: 15,
+    },
+  };
+  const uniqueImported = {
+    uid: 9503,
+    name: 'Bram Peeters',
+    club: 'KVK Tienen',
+    nationality: 'Belgium',
+    age: 23,
+    primaryPosition: 'DC',
+    positionText: 'DC',
+    transferValue: 0,
+    transferValueState: 'zero' as const,
+    demandedWageEur: 650,
+    isFreeAgent: true,
+    isLoanCandidate: false,
+    contractExpiryDmy: '',
+    contractExpiryMonths: 0,
+    attributes: {
+      pace: 13,
+      jumpingReach: 16,
+      tackling: 14,
+      positioning: 14,
+    },
+  };
+
+  const inGameInput = [inGameDuplicate];
+  const trackedInput = [pinnedDuplicate, uniquePinned];
+  const importedInput = [uniqueImported];
+
+  const storage = createMemoryStorage();
+  // Quote logged under pinned UID 9001 (NOT in-game UID 1001)
+  storage.setItem(
+    SHORTLIST_AGENT_QUOTES_KEY,
+    JSON.stringify({
+      '9001': {
+        targetUid: 9001,
+        interest: 'interested',
+        dealType: 'free',
+        quotedWagePw: 950,
+        quotedFee: 0,
+        notes: 'Willing to drop wage for starter role',
+        updatedAt: '2026-12-23',
+      },
+    }),
+  );
+
+  const ctx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '18/09/2027 vs Jong Cercle (Away)',
+    leagueStandingSub: '#3 of 16 (9 Pts)',
+    wageSpend: '£8,200 / £10,000 p/w',
+    balance: '£250K',
+    players: samplePlayers,
+    matches: sampleMatches,
+    trackedTargets: trackedInput,
+    importedScoutingTargets: importedInput,
+    userQuery: 'Review my shortlist targets Jean-Luc Rossi, Matteo Verdi, and Bram Peeters',
+    storage,
+    hydratedFmSave: {
+      leagueRecordLabel: '#3 · 9 pts (4 GP)',
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Bobby Dean',
+          gameDateIso: '2027-09-15',
+          gameDateDmy: '15/09/2027',
+          saveName: 'shortlist.fm',
+        },
+        players: [],
+        staff: [],
+        playedMatches: [],
+        upcomingFixtures: [],
+        recruitmentTargets: inGameInput,
+      },
+    } as never,
+  });
+
+  // Inputs not mutated
+  assert.equal(inGameInput.length, 1);
+  assert.equal(trackedInput.length, 2);
+  assert.equal(importedInput.length, 1);
+
+  // All 3 unique players surface (in-game + pinned + imported) and cross-UID quote survives
+  assert.ok(ctx.includes('Jean-Luc Rossi'), 'Expected merged in-game target Jean-Luc Rossi');
+  assert.ok(ctx.includes('Matteo Verdi'), 'Expected unique pinned target Matteo Verdi');
+  assert.ok(ctx.includes('Bram Peeters'), 'Expected unique imported target Bram Peeters');
+  assert.ok(
+    ctx.includes('[VERIFIED FM27 AGENT QUOTES LOGGED BY MANAGER]'),
+    'Expected cross-UID agent quotes section',
+  );
+  assert.ok(
+    ctx.includes('Willing to drop wage for starter role'),
+    'Expected pinned-UID quote note to resolve onto fresh in-game target',
+  );
+  assert.ok(ctx.includes('£950/wk'), 'Expected cross-UID quoted wage to surface');
+
+  // R470 zero-read guard: zero Club DNA storage reads when all shortlist inputs are empty
+  let clubDnaReads = 0;
+  const spyStorage = {
+    getItem(key: string) {
+      if (key.includes('club_dna')) clubDnaReads += 1;
+      return null;
+    },
+    setItem() {},
+    removeItem() {},
+  };
+  buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '18/09/2027 vs Jong Cercle (Away)',
+    leagueStandingSub: '#3 of 16 (9 Pts)',
+    wageSpend: '£8,200 / £10,000 p/w',
+    balance: '£250K',
+    players: samplePlayers,
+    matches: sampleMatches,
+    trackedTargets: [],
+    importedScoutingTargets: [],
+    storage: spyStorage,
+    hydratedFmSave: null,
+  });
+  assert.equal(
+    clubDnaReads,
+    0,
+    'R470 guard: Club DNA storage must not be read when shortlist is empty',
+  );
 });

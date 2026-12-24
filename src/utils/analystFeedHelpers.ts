@@ -108,6 +108,14 @@ export function buildCollapsedTurnPreview(turn: ChatTurnPayload, maxChars = 140)
  * match results) is still running so incomplete in-flight data never triggers a false
  * extraction-failure alert.
  */
+export function buildPreFlightFailureSignature(
+  missingFields: readonly string[],
+  saveDate: string,
+  playerCount: number,
+): string {
+  return `${missingFields.join(',')}:${saveDate}:${playerCount}`;
+}
+
 export function shouldShowPreFlightWarningBanner(options: {
   validation: { valid: boolean } | null | undefined;
   isImportInProgress: boolean;

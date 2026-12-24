@@ -659,3 +659,72 @@ test('R741: parseJourneyBriefingResponse validates nested, top-level, partial, e
     assert.equal(parseJourneyBriefingResponse(invalid), null);
   }
 });
+
+test('R742: parseAnalystChatResponse and sanitizeAnalystPlayerUpdate scrub raw CA/PA leaks across all user-visible text fields while preserving safe star ratings and attributes', async () => {
+  const { sanitizeAnalystPlayerUpdate } = await import('./analystResponse.ts');
+
+  const directUpdate = sanitizeAnalystPlayerUpdate({
+    name: 'Nathan Kaninda',
+    notes: 'Scouted at CA/PA of 145/175 (PA is ~175), rated 4/5 stars with Pa=14 and PA 85%.',
+  });
+  assert.ok(directUpdate);
+  assert.equal(
+    directUpdate.notes,
+    'Scouted at [redacted] ([redacted]), rated 4/5 stars with Pa=14 and PA 85%.',
+  );
+
+  const parsed = parseAnalystChatResponse({
+    screenDetected: 'Squad',
+    inGameDate: '15/09/2027',
+    analysisMarkdown:
+      'Keep Nathan (CA ~145, Potential Ability around 175) — Current Ability: 4/5 stars, 3.5★.',
+    immediateClicks: ['Check wingers (CA/PA ~138/165) vs 4/5★ starters'],
+    followUpQuestions: ['Should we sell the striker with PA ≈ 175?'],
+    isMatchResult: true,
+    chronicleTitle: 'Big win despite CA/PA is 130/155 gap',
+    chronicleOutcomeMetric: 'xG 2.1 vs 0.6 · Current Ability ~140',
+    playerUpdates: [
+      {
+        name: 'Nathan Kaninda',
+        notes: 'CA 145 / PA 175 — keep at 3/5★',
+      },
+    ],
+    matchFields: {
+      opponent: 'KAA Gent (CA ~150)',
+      score: '2-1 (PA 160)',
+      competition: 'League CA: 145',
+      venue: 'H',
+      result: 'W',
+      formation: '4-3-3 (CA/PA of 140/165)',
+      shotsFor: '14 (CA ~135)',
+      shotsAgainst: '6 (PA ≈ 155)',
+      goalTimeline: "12' Nathan (Current Ability ~145)",
+      potm: 'Nathan (PA is ~175)',
+      defensiveWatchpoints: 'Track runners with CA 142',
+      tacticalAudit: 'Strong press (PA 85%, Pa=14, ca=12) despite CA/PA ~145/175.',
+    },
+  });
+
+  assert.equal(
+    parsed.analysisMarkdown,
+    'Keep Nathan ([redacted], [redacted]) — Current Ability: 4/5 stars, 3.5★.',
+  );
+  assert.deepEqual(parsed.immediateClicks, ['Check wingers ([redacted]) vs 4/5★ starters']);
+  assert.deepEqual(parsed.followUpQuestions, ['Should we sell the striker with [redacted]?']);
+  assert.equal(parsed.chronicleTitle, 'Big win despite [redacted] gap');
+  assert.equal(parsed.chronicleOutcomeMetric, 'xG 2.1 vs 0.6 · [redacted]');
+  assert.equal(parsed.playerUpdates[0]?.notes, '[redacted] — keep at 3/5★');
+  assert.equal(parsed.matchFields?.opponent, 'KAA Gent ([redacted])');
+  assert.equal(parsed.matchFields?.score, '2-1 ([redacted])');
+  assert.equal(parsed.matchFields?.competition, 'League [redacted]');
+  assert.equal(parsed.matchFields?.formation, '4-3-3 ([redacted])');
+  assert.equal(parsed.matchFields?.shotsFor, '14 ([redacted])');
+  assert.equal(parsed.matchFields?.shotsAgainst, '6 ([redacted])');
+  assert.equal(parsed.matchFields?.goalTimeline, "12' Nathan ([redacted])");
+  assert.equal(parsed.matchFields?.potm, 'Nathan ([redacted])');
+  assert.equal(parsed.matchFields?.defensiveWatchpoints, 'Track runners with [redacted]');
+  assert.equal(
+    parsed.matchFields?.tacticalAudit,
+    'Strong press (PA 85%, Pa=14, ca=12) despite [redacted].',
+  );
+});
