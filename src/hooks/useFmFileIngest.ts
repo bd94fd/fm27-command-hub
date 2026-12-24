@@ -349,7 +349,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         // Uploading to a server that cannot be reached used to end in "this is
         // not a valid save", which sends the user to fix a file that is fine.
         if (routeTarget === 'server' && !isDeviceOnline) {
-          const offlineMessage = `You're offline, so the server backup can't be reached and ${file.name} was not uploaded. Decode it on this device instead.`;
+          const offlineMessage = `You're offline, so the server decoder can't be reached and ${file.name} was not uploaded. Decode it on this device instead.`;
           setOfflineServerRouteFile(file);
           setFailedFmImport?.({
             file,

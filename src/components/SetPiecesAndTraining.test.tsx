@@ -665,18 +665,23 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     assert.equal(mainSelects[0].value, '6');
     assert.equal(backupSelects[0].value, '8');
 
-    // Delete variant down to 2, then down to 1, then Delete disables at 1
+    // Delete variant down to 2, then down to 1, then Delete disables at 1 (two-step inline confirmation)
     const deleteBtn = screen.getByRole('button', { name: /Delete variant/i }) as HTMLButtonElement;
     assert.equal(deleteBtn.disabled, false);
     fireEvent.click(deleteBtn);
+    assert.match(cloneBtn.textContent ?? '', /3\/3/);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
     assert.match(cloneBtn.textContent ?? '', /2\/3/);
     fireEvent.click(deleteBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
     assert.match(cloneBtn.textContent ?? '', /1\/3/);
     assert.equal(deleteBtn.disabled, true);
 
     // Reset Defaults restores auto-generated baseline and clears custom entry for this category
     const resetBtn = screen.getByRole('button', { name: /Reset Defaults/i });
     fireEvent.click(resetBtn);
+    assert.notEqual(latestCustomRoutines, undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Reset' }));
     assert.equal(latestCustomRoutines, undefined);
 
     // Zero raw CA, raw PA, or hidden attributes in DOM
@@ -959,8 +964,10 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       fireEvent.click(screen.getByRole('button', { name: /Outswinger/i }));
       fireEvent.click(screen.getByRole('button', { name: /^Far Post$/i }));
       fireEvent.click(screen.getByRole('button', { name: /Delete variant/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
       fireEvent.click(screen.getByRole('button', { name: /\+ Clone/i }));
       fireEvent.click(screen.getByRole('button', { name: /Reset Defaults/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Reset' }));
 
       fireEvent.click(screen.getByRole('button', { name: /^Throw-ins$/i }));
       const atkGroup = screen.getByRole('group', { name: /Attacking Third throw-in style/i });
@@ -1235,10 +1242,45 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     fireEvent.click(variantButtons[2]);
     assert.equal(readNameValue(), clonedName);
 
-    // 5. Clearing draft and clicking Reset Defaults resyncs to auto-generated default name
+    // 5. Clearing draft and confirming Reset Defaults resyncs to auto-generated default name
     fireEvent.change(nameInput, { target: { value: '' } });
     assert.equal(readNameValue(), '');
     fireEvent.click(screen.getByRole('button', { name: /Reset Defaults/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Reset' }));
     assert.equal(readNameValue(), initialName);
+  });
+
+  test('R758: Delete variant and Reset Defaults require untimed inline confirmation, restore focus on Cancel/Escape, and disarm on context switch', () => {
+    render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
+
+    const cloneBtn = screen.getByRole('button', { name: /\+ Clone/i });
+    fireEvent.click(cloneBtn);
+    assert.match(cloneBtn.textContent ?? '', /3\/3/);
+
+    // First click on Delete variant arms inline confirmation without deleting
+    const deleteBtn = screen.getByRole('button', { name: /Delete variant/i });
+    fireEvent.click(deleteBtn);
+    assert.ok(screen.getByTestId('set-piece-delete-variant-confirm'));
+    assert.match(cloneBtn.textContent ?? '', /3\/3/);
+
+    // Escape disarms and restores focus to trigger
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(screen.queryByTestId('set-piece-delete-variant-confirm'), null);
+    assert.equal(harness.document.activeElement, deleteBtn);
+
+    // Arm Reset Defaults, then switching phase disarms it silently
+    const resetBtn = screen.getByRole('button', { name: /Reset Defaults/i });
+    fireEvent.click(resetBtn);
+    assert.ok(screen.getByTestId('set-piece-reset-defaults-confirm'));
+    fireEvent.click(screen.getByRole('button', { name: /Defending/i }));
+    assert.equal(screen.queryByTestId('set-piece-reset-defaults-confirm'), null);
+
+    // Switch back to Attacking, arm Reset Defaults, Cancel restores focus, then Confirm resets
+    fireEvent.click(screen.getByRole('button', { name: /Attacking/i }));
+    const resetBtnAgain = screen.getByRole('button', { name: /Reset Defaults/i });
+    fireEvent.click(resetBtnAgain);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    assert.equal(screen.queryByTestId('set-piece-reset-defaults-confirm'), null);
+    assert.equal(harness.document.activeElement, resetBtnAgain);
   });
 });

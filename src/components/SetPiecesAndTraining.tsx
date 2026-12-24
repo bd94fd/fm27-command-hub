@@ -17,10 +17,14 @@ import { EmptyStatePanel } from './EmptyStatePanel';
 import { DataTable } from './DataTable';
 import { OverlayBoundary } from './LazyBoundary';
 import { MobileViewLensPicker, type MobileViewLensOption } from './mobile/MobileViewLensPicker';
-import type { ImportedRoutineErrorState } from './SetPieceImportAuditDrawer';
+import type {
+  ImportedRoutineErrorState,
+  SetPieceOverwriteTarget,
+} from './SetPieceImportAuditDrawer';
+import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
-import { PrimaryButton } from './ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import {
   CustomSetPieceRoutinesByCategory,
@@ -218,6 +222,43 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     value: string;
   } | null>(null);
 
+  const deleteVariantConfirm = useInlineConfirm<string>({
+    armedMessage: `Confirm deleting variant "${activeRoutineName}". Activate Confirm Delete to remove it, or press Escape or Cancel.`,
+    cancelledMessage: 'Delete variant cancelled.',
+    confirmedMessage: 'Set-piece variant deleted.',
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
+
+  const resetDefaultsConfirm = useInlineConfirm<SetPieceCategoryKey>({
+    armedMessage: `Confirm resetting ${activeCategoryMeta?.label ?? 'this category'} to auto-generated defaults. Activate Confirm Reset to proceed, or press Escape or Cancel.`,
+    cancelledMessage: 'Reset defaults cancelled.',
+    confirmedMessage: `Reset ${activeCategoryMeta?.label ?? 'category'} to auto-generated defaults.`,
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
+
+  const cancelDeleteVariantConfirm = deleteVariantConfirm.cancel;
+  const cancelResetDefaultsConfirm = resetDefaultsConfirm.cancel;
+  const prevDeleteStatusRef = useRef(deleteVariantConfirm.statusMessage);
+  const prevResetStatusRef = useRef(resetDefaultsConfirm.statusMessage);
+  const liveStatusMessageRef = useRef('');
+
+  if (deleteVariantConfirm.statusMessage !== prevDeleteStatusRef.current) {
+    prevDeleteStatusRef.current = deleteVariantConfirm.statusMessage;
+    if (deleteVariantConfirm.statusMessage) {
+      liveStatusMessageRef.current = deleteVariantConfirm.statusMessage;
+    }
+  }
+  if (resetDefaultsConfirm.statusMessage !== prevResetStatusRef.current) {
+    prevResetStatusRef.current = resetDefaultsConfirm.statusMessage;
+    if (resetDefaultsConfirm.statusMessage) {
+      liveStatusMessageRef.current = resetDefaultsConfirm.statusMessage;
+    }
+  }
+
   useEffect(() => {
     variantNameDirtyRef.current = false;
   }, [activeRoutineId]);
@@ -225,6 +266,55 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   useEffect(() => {
     setVariantNameDraft(null);
   }, [activeRoutineId, activeRoutineName]);
+
+  useEffect(() => {
+    cancelDeleteVariantConfirm({ restoreFocus: false, silent: true });
+    cancelResetDefaultsConfirm({ restoreFocus: false, silent: true });
+  }, [
+    activeCategory,
+    activePhase,
+    activeFkSubType,
+    activeRoutineId,
+    cancelDeleteVariantConfirm,
+    cancelResetDefaultsConfirm,
+  ]);
+
+  const auditOverwriteTargetByCategory = useMemo<
+    Partial<Record<SetPieceCategoryKey, SetPieceOverwriteTarget>>
+  >(() => {
+    if (!importedAudit || players.length === 0) return {};
+    const categories = new Set<SetPieceCategoryKey>();
+    categories.add(importedAudit.archive.category);
+    for (const entry of importedAudit.routines) {
+      categories.add(entry.category);
+    }
+    const map: Partial<Record<SetPieceCategoryKey, SetPieceOverwriteTarget>> = {};
+    for (const category of categories) {
+      const existing = getEffectiveVariantsForCategory(
+        category,
+        setPieceSummary.routines,
+        effectiveCustomRoutines,
+      );
+      if (existing.length >= MAX_VARIANTS_PER_CATEGORY) {
+        const activeTargetId = selectedRoutineByKey[category] ?? existing[0]?.id ?? null;
+        const replaceIdx = existing.findIndex((v) => v.id === activeTargetId);
+        const target = existing[replaceIdx >= 0 ? replaceIdx : existing.length - 1];
+        if (target) {
+          map[category] = {
+            variantCount: existing.length,
+            replacedVariantName: target.name,
+          };
+        }
+      }
+    }
+    return map;
+  }, [
+    importedAudit,
+    players.length,
+    setPieceSummary.routines,
+    effectiveCustomRoutines,
+    selectedRoutineByKey,
+  ]);
 
   if (players.length === 0) {
     return (
@@ -273,11 +363,13 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   const handleDeleteVariant = () => {
     if (!activeCategoryKey || !activeRoutine) return;
     if (categoryVariants.length <= MIN_VARIANTS_PER_CATEGORY) return;
+    const deletedName = activeRoutine.name;
     const { variants, nextActiveId } = deleteRoutineVariant(categoryVariants, activeRoutine.id);
     updateActiveCategoryVariants(variants);
     if (nextActiveId) {
       setSelectedRoutineByKey((prev) => ({ ...prev, [activeCategoryKey]: nextActiveId }));
     }
+    deleteVariantConfirm.complete(`Deleted variant "${deletedName}".`);
     captureEvent('set_piece_variant_deleted', {
       category: activeCategoryKey,
       variant_count: variants.length,
@@ -297,6 +389,9 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       delete copy[activeCategoryKey];
       return copy;
     });
+    resetDefaultsConfirm.complete(
+      `Reset ${activeCategoryMeta?.label ?? 'category'} to auto-generated defaults.`,
+    );
     captureEvent('set_piece_category_reset', { category: activeCategoryKey });
     feedback.success(
       `Reset ${activeCategoryMeta?.label ?? 'category'} to auto-generated defaults.`,
@@ -1169,8 +1264,13 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                     </button>
 
                     <button
+                      ref={deleteVariantConfirm.triggerRef}
                       type="button"
-                      onClick={handleDeleteVariant}
+                      onClick={() => {
+                        if (categoryVariants.length <= MIN_VARIANTS_PER_CATEGORY) return;
+                        cancelResetDefaultsConfirm({ restoreFocus: false, silent: true });
+                        deleteVariantConfirm.arm(activeRoutine.id);
+                      }}
                       disabled={categoryVariants.length <= MIN_VARIANTS_PER_CATEGORY}
                       aria-label="Delete variant"
                       title={
@@ -1189,8 +1289,12 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
 
                     {isCategoryCustomized && (
                       <button
+                        ref={resetDefaultsConfirm.triggerRef}
                         type="button"
-                        onClick={handleResetCategoryDefaults}
+                        onClick={() => {
+                          cancelDeleteVariantConfirm({ restoreFocus: false, silent: true });
+                          resetDefaultsConfirm.arm(activeCategoryKey);
+                        }}
                         className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1198,6 +1302,70 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       </button>
                     )}
                   </div>
+                </div>
+
+                {deleteVariantConfirm.isArmed(activeRoutine.id) && (
+                  <div
+                    data-testid="set-piece-delete-variant-confirm"
+                    className="mb-2 rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span className="text-xs font-medium text-rose-900 dark:text-rose-200 min-w-0">
+                      Delete variant &ldquo;{activeRoutine.name}&rdquo;?
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <ActionButton
+                        ref={deleteVariantConfirm.confirmRef}
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        onClick={handleDeleteVariant}
+                        className="min-h-[44px] desktop-shell:min-h-[36px]"
+                      >
+                        Confirm Delete
+                      </ActionButton>
+                      <button
+                        type="button"
+                        onClick={() => deleteVariantConfirm.cancel()}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {resetDefaultsConfirm.isArmed(activeCategoryKey) && (
+                  <div
+                    data-testid="set-piece-reset-defaults-confirm"
+                    className="mb-2 rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span className="text-xs font-medium text-rose-900 dark:text-rose-200 min-w-0">
+                      Reset {activeCategoryMeta.label} to auto-generated defaults?
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <ActionButton
+                        ref={resetDefaultsConfirm.confirmRef}
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        onClick={handleResetCategoryDefaults}
+                        className="min-h-[44px] desktop-shell:min-h-[36px]"
+                      >
+                        Confirm Reset
+                      </ActionButton>
+                      <button
+                        type="button"
+                        onClick={() => resetDefaultsConfirm.cancel()}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div {...deleteVariantConfirm.statusRegionProps} className="sr-only">
+                  {liveStatusMessageRef.current}
                 </div>
               </div>
 
@@ -1832,6 +2000,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
             onClose={() => setAuditDrawerOpen(false)}
             onImportAnother={handleRequestRoutineImport}
             onLoadIntoEditor={handleLoadImportedIntoEditor}
+            overwriteTargetByCategory={auditOverwriteTargetByCategory}
           />
         </OverlayBoundary>
       )}

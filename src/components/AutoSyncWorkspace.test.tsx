@@ -66,7 +66,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
 
     await waitFor(() => {
       const status = screen.getByRole('status');
-      assert.ok(status.textContent?.includes("Server backup isn't available right now"));
+      assert.ok(status.textContent?.includes("Server decoder isn't available right now"));
     });
   });
 
@@ -2178,7 +2178,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     }
   });
 
-  test('R640: new desktop session defaults to on-device decode even when server decode is available and persists explicit Server backup opt-in', async () => {
+  test('R640: new desktop session defaults to on-device decode even when server decode is available and persists explicit Server decoder opt-in', async () => {
     harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
 
     render(
@@ -2196,12 +2196,78 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     assert.ok(screen.getByText('On this device (no upload) · Standard sync'));
     assert.equal(harness.window.localStorage.getItem(DECODE_TARGET_STORAGE_KEY), null);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Server backup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Server decoder' }));
     assert.equal(harness.window.localStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'server');
-    assert.ok(screen.getByText('Server backup (uploads save) · Standard sync'));
+    assert.ok(screen.getByText('Server decoder (uploads save) · Standard sync'));
     assert.ok(
       screen.getByText(/The file is uploaded, decoded on the server and deleted afterwards/i),
     );
+  });
+
+  test('R758: both Re-import .fm Save controls render focusable buttons that trigger #chat-multi-file-upload', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: false });
+    const squad = makeComponentSquad();
+
+    const baseHydrated = makeComponentHydratedSave({ updatedSquad: squad });
+    const hydrated = {
+      ...baseHydrated,
+      leagueRecordLabel: '',
+      decodedPayload: baseHydrated.decodedPayload
+        ? {
+            ...baseHydrated.decodedPayload,
+            leagueStanding: null,
+            upcomingFixtures: [],
+          }
+        : undefined,
+    };
+
+    render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={squad}
+        currentSaveDate="--"
+        clubName="Awaiting .fm Save"
+        hydratedFmSave={hydrated}
+        developerDiagnosticsEnabled
+        onAddMatch={() => {}}
+      />,
+    );
+
+    // Pre-flight warning banner renders a native focusable button after validation effect
+    const bannerReimportBtn = await waitFor(() =>
+      screen.getByRole('button', { name: /Re-import \.fm Save/i }),
+    );
+    assert.equal(bannerReimportBtn.tagName, 'BUTTON');
+    bannerReimportBtn.focus();
+    assert.equal(harness.document.activeElement, bannerReimportBtn);
+
+    const fileInput = harness.document.getElementById(
+      'chat-multi-file-upload',
+    ) as HTMLInputElement | null;
+    assert.ok(fileInput, 'Expected hidden #chat-multi-file-upload input');
+    let inputClicks = 0;
+    const origClick = fileInput.click.bind(fileInput);
+    fileInput.click = () => {
+      inputClicks += 1;
+      origClick();
+    };
+
+    fireEvent.click(bannerReimportBtn);
+    assert.equal(inputClicks, 1);
+
+    // Open collapsible sync details panel and verify its Re-import .fm Save trigger is also a focusable button
+    const syncStatusBtn = screen.getByRole('button', { name: /Sync Status · \d+ Missing/i });
+    fireEvent.click(syncStatusBtn);
+
+    const allReimportBtns = screen.getAllByRole('button', { name: /Re-import \.fm Save/i });
+    assert.equal(allReimportBtns.length, 2);
+    for (const btn of allReimportBtns) {
+      assert.equal(btn.tagName, 'BUTTON');
+    }
+    allReimportBtns[1].focus();
+    assert.equal(harness.document.activeElement, allReimportBtns[1]);
+    fireEvent.click(allReimportBtns[1]);
+    assert.equal(inputClicks, 2);
   });
 
   test('R663: exiting Demo Mode mid-flight aborts the request and writes zero Demo Mode turns to real localStorage', async () => {

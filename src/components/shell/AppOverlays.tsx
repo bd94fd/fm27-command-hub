@@ -653,6 +653,9 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             isDemoMode={isDemoMode}
             isClearing={isClearingMemory}
             isExporting={isExportingBackup}
+            savedCareersCount={
+              saveLibraryEntries.length > 0 ? saveLibraryEntries.length : undefined
+            }
             onConfirm={() => {
               if (onConfirmClearMemory) {
                 onConfirmClearMemory();

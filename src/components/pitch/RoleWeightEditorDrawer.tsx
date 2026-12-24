@@ -49,11 +49,19 @@ import {
   type RoleWeightImportSourceValue,
 } from '../../utils/telemetry';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
+import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
-import { PrimaryButton } from '../ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { ToggleButton } from '../ToggleButton';
+
+type PendingRoleWeightDiscardAction =
+  | { type: 'close' }
+  | { type: 'phase'; phase: RoleWeightPhaseKey }
+  | { type: 'profile'; profileId: string };
+
+type PendingRoleWeightDiscardKey = PendingRoleWeightDiscardAction['type'];
 
 export type WeightCategoryTab = 'physical' | 'mental' | 'technical' | 'goalkeeping';
 
@@ -217,11 +225,82 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
     message: string;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingDiscardActionRef = useRef<PendingRoleWeightDiscardAction | null>(null);
+
+  const resetScopeLabel = activeProfile ? `"${activeProfile.name}"` : 'all custom role weights';
+
+  const discardConfirm = useInlineConfirm<PendingRoleWeightDiscardKey>({
+    armedMessage:
+      'You have unsaved role weight edits. Activate Discard Changes to continue, or press Escape or Keep Editing.',
+    cancelledMessage: 'Discard cancelled. Keeping your role weight edits.',
+    confirmedMessage: 'Unsaved role weight changes discarded.',
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
+
+  const resetAllConfirm = useInlineConfirm<true>({
+    armedMessage: `Confirm resetting all weights in ${resetScopeLabel} to default 3:1. Activate Confirm Reset All to proceed, or press Escape or Cancel.`,
+    cancelledMessage: 'Reset all weights cancelled.',
+    confirmedMessage: `Reset all weights in ${resetScopeLabel} to default 3:1.`,
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
+
+  const deleteProfileConfirm = useInlineConfirm<string>({
+    armedMessage: `Confirm deleting profile ${activeProfile ? `"${activeProfile.name}"` : ''}. Activate Confirm Delete to remove it, or press Escape or Cancel.`,
+    cancelledMessage: 'Delete profile cancelled.',
+    confirmedMessage: 'Custom role weight profile deleted.',
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
+
+  const prevDiscardStatusRef = useRef(discardConfirm.statusMessage);
+  const prevResetAllStatusRef = useRef(resetAllConfirm.statusMessage);
+  const prevDeleteStatusRef = useRef(deleteProfileConfirm.statusMessage);
+  const liveStatusMessageRef = useRef('');
+
+  if (discardConfirm.statusMessage !== prevDiscardStatusRef.current) {
+    prevDiscardStatusRef.current = discardConfirm.statusMessage;
+    if (discardConfirm.statusMessage) {
+      liveStatusMessageRef.current = discardConfirm.statusMessage;
+    }
+  }
+  if (resetAllConfirm.statusMessage !== prevResetAllStatusRef.current) {
+    prevResetAllStatusRef.current = resetAllConfirm.statusMessage;
+    if (resetAllConfirm.statusMessage) {
+      liveStatusMessageRef.current = resetAllConfirm.statusMessage;
+    }
+  }
+  if (deleteProfileConfirm.statusMessage !== prevDeleteStatusRef.current) {
+    prevDeleteStatusRef.current = deleteProfileConfirm.statusMessage;
+    if (deleteProfileConfirm.statusMessage) {
+      liveStatusMessageRef.current = deleteProfileConfirm.statusMessage;
+    }
+  }
+
+  const cancelDiscardConfirm = discardConfirm.cancel;
+  const cancelResetAllConfirm = resetAllConfirm.cancel;
+  const cancelDeleteProfileConfirm = deleteProfileConfirm.cancel;
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      pendingDiscardActionRef.current = null;
+      cancelDiscardConfirm({ restoreFocus: false, silent: true });
+      cancelResetAllConfirm({ restoreFocus: false, silent: true });
+      cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
+      return;
+    }
     setSelectedPhase(initialPhase);
-  }, [isOpen, initialPhase]);
+  }, [
+    isOpen,
+    initialPhase,
+    cancelDiscardConfirm,
+    cancelResetAllConfirm,
+    cancelDeleteProfileConfirm,
+  ]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -232,7 +311,15 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
     setActiveCategory(
       isGoalkeeperRole(activeRoleItem, activeRoleName) ? 'goalkeeping' : 'physical',
     );
-  }, [isOpen, activeRoleKey, defaultWeights, persistedWeights, activeRoleItem, activeRoleName]);
+  }, [
+    isOpen,
+    activeProfileId,
+    activeRoleKey,
+    defaultWeights,
+    persistedWeights,
+    activeRoleItem,
+    activeRoleName,
+  ]);
 
   const categoryTablist = useRovingTablist<WeightCategoryTab>({
     items: WEIGHT_CATEGORY_TAB_IDS,
@@ -266,6 +353,18 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
     }
     return false;
   }, [persistedWeights, defaultWeights, draftWeights]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges && discardConfirm.armed) {
+      pendingDiscardActionRef.current = null;
+      cancelDiscardConfirm({ restoreFocus: false, silent: true });
+    }
+  }, [hasUnsavedChanges, discardConfirm.armed, cancelDiscardConfirm]);
+
+  useEffect(() => {
+    cancelResetAllConfirm({ restoreFocus: false, silent: true });
+    cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
+  }, [activeProfileId, selectedPhase, cancelResetAllConfirm, cancelDeleteProfileConfirm]);
 
   const categoryModifiedCounts = useMemo(() => {
     const counts: Record<WeightCategoryTab, number> = {
@@ -336,6 +435,10 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
   };
 
   const handleSave = () => {
+    pendingDiscardActionRef.current = null;
+    cancelDiscardConfirm({ restoreFocus: false, silent: true });
+    cancelResetAllConfirm({ restoreFocus: false, silent: true });
+    cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
     if (modifiedKeys.size === 0) {
       onResetRoleWeights(selectedPhase, activeRoleName);
     } else {
@@ -349,6 +452,87 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
       onSaveRoleWeights(selectedPhase, activeRoleName, pruned);
     }
     onClose();
+  };
+
+  const handleRequestClose = () => {
+    if (hasUnsavedChanges) {
+      cancelResetAllConfirm({ restoreFocus: false, silent: true });
+      cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
+      pendingDiscardActionRef.current = { type: 'close' };
+      discardConfirm.arm('close');
+      return;
+    }
+    cancelResetAllConfirm({ restoreFocus: false, silent: true });
+    cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
+    onClose();
+  };
+
+  const handleRequestPhaseChange = (nextPhase: RoleWeightPhaseKey) => {
+    if (nextPhase === selectedPhase) return;
+    if (hasUnsavedChanges) {
+      cancelResetAllConfirm({ restoreFocus: false, silent: true });
+      cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
+      pendingDiscardActionRef.current = { type: 'phase', phase: nextPhase };
+      discardConfirm.arm('phase');
+      return;
+    }
+    cancelResetAllConfirm({ restoreFocus: false, silent: true });
+    cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
+    setSelectedPhase(nextPhase);
+  };
+
+  const handleRequestProfileChange = (nextProfileId: string) => {
+    if (nextProfileId === activeProfileId) return;
+    if (hasUnsavedChanges) {
+      cancelResetAllConfirm({ restoreFocus: false, silent: true });
+      cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
+      pendingDiscardActionRef.current = { type: 'profile', profileId: nextProfileId };
+      discardConfirm.arm('profile');
+      return;
+    }
+    cancelResetAllConfirm({ restoreFocus: false, silent: true });
+    cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
+    onSelectProfile(nextProfileId);
+  };
+
+  const handleConfirmDiscard = () => {
+    const action = pendingDiscardActionRef.current;
+    pendingDiscardActionRef.current = null;
+    discardConfirm.complete('Unsaved role weight changes discarded.');
+    setDraftWeights({
+      ...defaultWeights,
+      ...(persistedWeights ?? {}),
+    });
+    if (!action) return;
+    if (action.type === 'close') {
+      onClose();
+    } else if (action.type === 'phase') {
+      setSelectedPhase(action.phase);
+    } else if (action.type === 'profile') {
+      onSelectProfile(action.profileId);
+    }
+  };
+
+  const handleKeepEditing = () => {
+    pendingDiscardActionRef.current = null;
+    discardConfirm.cancel();
+  };
+
+  const handleConfirmResetAll = () => {
+    pendingDiscardActionRef.current = null;
+    cancelDiscardConfirm({ restoreFocus: false, silent: true });
+    onResetAllWeights();
+    setDraftWeights({ ...defaultWeights });
+    resetAllConfirm.complete(`Reset all weights in ${resetScopeLabel} to default 3:1.`);
+  };
+
+  const handleConfirmDeleteProfile = () => {
+    if (!activeProfile) return;
+    const deletedName = activeProfile.name;
+    pendingDiscardActionRef.current = null;
+    cancelDiscardConfirm({ restoreFocus: false, silent: true });
+    onDeleteProfile(activeProfile.id);
+    deleteProfileConfirm.complete(`Deleted profile "${deletedName}".`);
   };
 
   const handleCreateProfileSubmit = (e: React.FormEvent) => {
@@ -459,7 +643,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
   return (
     <MobileSheetFrame
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleRequestClose}
       ariaLabel={`Role weight editor for ${activeRoleName}`}
       closeAriaLabel="Close role weight editor"
       maxWidthClass="sm:max-w-xl"
@@ -531,39 +715,107 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
               </div>
             )}
           </div>
+
+          {discardConfirm.armed && (
+            <div
+              data-testid="role-weight-discard-confirm"
+              className="mt-2 rounded-xl border border-amber-500/45 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+            >
+              <span className="text-xs font-medium text-amber-200 min-w-0">
+                Unsaved weight changes for {activeRoleName}. Discard edits?
+              </span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <ActionButton
+                  ref={discardConfirm.confirmRef}
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={handleConfirmDiscard}
+                  className="min-h-[44px] desktop-shell:min-h-[36px]"
+                >
+                  Discard Changes
+                </ActionButton>
+                <button
+                  type="button"
+                  onClick={handleKeepEditing}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  Keep Editing
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div {...discardConfirm.statusRegionProps} className="sr-only">
+            {liveStatusMessageRef.current}
+          </div>
         </div>
       }
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              onResetAllWeights();
-              setDraftWeights({ ...defaultWeights });
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
-          >
-            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <span>Reset All</span>
-          </button>
+        <div className="space-y-2">
+          {resetAllConfirm.armed && (
+            <div
+              data-testid="role-weight-reset-all-confirm"
+              className="rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+            >
+              <span className="text-xs font-medium text-rose-200 min-w-0">
+                Reset all custom role weights in {resetScopeLabel} to default 3:1?
+              </span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <ActionButton
+                  ref={resetAllConfirm.confirmRef}
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={handleConfirmResetAll}
+                  className="min-h-[44px] desktop-shell:min-h-[36px]"
+                >
+                  Confirm Reset All
+                </ActionButton>
+                <button
+                  type="button"
+                  onClick={() => resetAllConfirm.cancel()}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
+              ref={resetAllConfirm.triggerRef}
               type="button"
-              onClick={handleResetCurrentRole}
-              disabled={modifiedKeys.size === 0 && !persistedWeights}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 disabled:cursor-not-allowed px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+              onClick={() => {
+                cancelDiscardConfirm({ restoreFocus: false, silent: true });
+                cancelDeleteProfileConfirm({ restoreFocus: false, silent: true });
+                resetAllConfirm.arm();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
             >
-              <span>Reset Role</span>
+              <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>Reset All</span>
             </button>
-            <PrimaryButton
-              type="button"
-              variant="primary"
-              onClick={handleSave}
-              data-testid="save-role-weights-btn"
-            >
-              <span>{hasUnsavedChanges ? 'Save Role Weights' : 'Done'}</span>
-            </PrimaryButton>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetCurrentRole}
+                disabled={modifiedKeys.size === 0 && !persistedWeights}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 disabled:cursor-not-allowed px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+              >
+                <span>Reset Role</span>
+              </button>
+              <PrimaryButton
+                type="button"
+                variant="primary"
+                onClick={handleSave}
+                data-testid="save-role-weights-btn"
+              >
+                <span>{hasUnsavedChanges ? 'Save Role Weights' : 'Done'}</span>
+              </PrimaryButton>
+            </div>
           </div>
         </div>
       }
@@ -573,7 +825,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           <ToggleButton
             pressed={selectedPhase === 'in'}
-            onClick={() => setSelectedPhase('in')}
+            onClick={() => handleRequestPhaseChange('in')}
             className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
               selectedPhase === 'in'
                 ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
@@ -584,7 +836,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
           </ToggleButton>
           <ToggleButton
             pressed={selectedPhase === 'out'}
-            onClick={() => setSelectedPhase('out')}
+            onClick={() => handleRequestPhaseChange('out')}
             className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
               selectedPhase === 'out'
                 ? 'bg-sky-500/20 border-sky-500/50 text-sky-200'
@@ -609,7 +861,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
           <select
             id="role-weight-profile-select"
             value={activeProfileId}
-            onChange={(e) => onSelectProfile(e.target.value)}
+            onChange={(e) => handleRequestProfileChange(e.target.value)}
             className="flex-1 min-w-[140px] rounded-lg border border-slate-700 bg-slate-900 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
           >
             <option value={DEFAULT_ROLE_WEIGHT_PROFILE_ID}>FM27 Default (3:1)</option>
@@ -634,8 +886,13 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
 
           {activeProfile && (
             <button
+              ref={deleteProfileConfirm.triggerRef}
               type="button"
-              onClick={() => onDeleteProfile(activeProfile.id)}
+              onClick={() => {
+                cancelDiscardConfirm({ restoreFocus: false, silent: true });
+                cancelResetAllConfirm({ restoreFocus: false, silent: true });
+                deleteProfileConfirm.arm(activeProfile.id);
+              }}
               aria-label={`Delete profile ${activeProfile.name}`}
               className="inline-flex items-center justify-center min-w-[44px] desktop-shell:min-w-[36px] shrink-0 rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-900/40 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-rose-300 transition cursor-pointer"
             >
@@ -643,6 +900,36 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
             </button>
           )}
         </div>
+
+        {activeProfile && deleteProfileConfirm.isArmed(activeProfile.id) && (
+          <div
+            data-testid="role-weight-delete-profile-confirm"
+            className="rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span className="text-xs font-medium text-rose-200 min-w-0">
+              Delete profile &ldquo;{activeProfile.name}&rdquo;?
+            </span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <ActionButton
+                ref={deleteProfileConfirm.confirmRef}
+                type="button"
+                variant="danger"
+                size="sm"
+                onClick={handleConfirmDeleteProfile}
+                className="min-h-[44px] desktop-shell:min-h-[36px]"
+              >
+                Confirm Delete
+              </ActionButton>
+              <button
+                type="button"
+                onClick={() => deleteProfileConfirm.cancel()}
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {showNewProfileForm && (
           <form

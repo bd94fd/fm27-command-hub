@@ -73,7 +73,7 @@ describe('HubOnboardingCard interactive component tests', () => {
     fireEvent.change(fileInput, { target: { files: [csvFile] } });
     assert.equal(fileChangeEvents, 1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Server backup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Server decoder' }));
     assert.deepEqual(decodeTargets, ['server']);
     assert.ok(screen.getByText('On this device (no upload) · Standard sync'));
 
@@ -99,13 +99,13 @@ describe('HubOnboardingCard interactive component tests', () => {
       />,
     );
 
-    assert.ok(screen.getByText('Server backup (uploads save) · Standard sync'));
+    assert.ok(screen.getByText('Server decoder (uploads save) · Standard sync'));
     assert.ok(
       screen.getByText(/The file is uploaded, decoded on the server and deleted afterwards/i),
     );
   });
 
-  test('shows offline decode warning and one-click switch when offline with server backup selected', () => {
+  test('shows offline decode warning and one-click switch when offline with server decoder selected', () => {
     const decodeTargets: Array<'local' | 'server'> = [];
 
     render(
@@ -160,7 +160,7 @@ describe('HubOnboardingCard interactive component tests', () => {
     assert.equal(loadingSampleBtn.getAttribute('aria-busy'), 'true');
 
     const warning = screen.getByRole('status');
-    assert.ok(warning.textContent?.includes("Server backup isn't available right now"));
+    assert.ok(warning.textContent?.includes("Server decoder isn't available right now"));
     fireEvent.click(screen.getByRole('button', { name: 'Switch to On this device' }));
     assert.deepEqual(decodeTargets, ['local']);
   });

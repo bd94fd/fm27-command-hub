@@ -113,7 +113,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   }, [needsOfflineWarning]);
 
   const activeDecodeSummary = `${
-    decodeTarget === 'local' ? `${localDecodeLabel} (no upload)` : 'Server backup (uploads save)'
+    decodeTarget === 'local' ? `${localDecodeLabel} (no upload)` : 'Server decoder (uploads save)'
   } · ${fastSync ? 'Fast Sync' : 'Standard sync'}`;
   const subHeadingLevel: SectionHeadingLevel = headingLevel === 1 ? 2 : 3;
 
@@ -313,7 +313,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 }`}
               >
                 {decodeTarget === 'server' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                Server backup
+                Server decoder
               </button>
             </div>
             <p className="type-body leading-relaxed text-slate-400">
@@ -326,8 +326,8 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
               >
                 <p>
                   {needsOfflineWarning
-                    ? "You're offline, so Server backup can't be reached right now. Switch to on-device decoding to import your save immediately."
-                    : "Server backup isn't available right now. Switch to on-device decoding so your save can be read directly in your browser."}
+                    ? "You're offline, so Server decoder can't be reached right now. Switch to on-device decoding to import your save immediately."
+                    : "Server decoder isn't available right now. Switch to on-device decoding so your save can be read directly in your browser."}
                 </p>
                 <PrimaryButton size="sm" onClick={() => onChangeDecodeTarget('local')}>
                   Switch to {localDecodeLabel}

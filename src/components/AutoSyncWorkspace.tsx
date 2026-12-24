@@ -24,7 +24,7 @@ import type {
 } from '../hooks/useAnalystDispatch';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { StatusBanner } from './StatusBanner';
-import { ActionButton, PrimaryButton, getActionButtonClassName } from './ui/PrimaryButton';
+import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { STATUS_TONE_CLASSES } from '../design/statusTokens';
 import { hubAuthFetch } from '../utils/hubAuth';
 import React, { Suspense, useId, useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -341,6 +341,7 @@ export function resolveComposerSyncStatus(params: {
   isFmImportInProgress: boolean;
   activePreFlightValidation: PreFlightPayloadValidationResult | null;
   decodeTarget: DecodeTarget;
+  isDeviceOnline?: boolean;
   serverDecodeAvailable: boolean | null;
   fastSync: boolean;
   fullSyncHighlighted?: boolean;
@@ -357,12 +358,24 @@ export function resolveComposerSyncStatus(params: {
       true,
     );
   }
+  if (params.decodeTarget === 'server') {
+    if (params.isDeviceOnline === false) {
+      return status(
+        params.fastSync ? 'Fast Sync Active · Server Decoder Offline' : 'Server Decoder Offline',
+        true,
+      );
+    }
+    if (!params.serverDecodeAvailable) {
+      return status(
+        params.fastSync
+          ? 'Fast Sync Active · Server Decoder Unavailable'
+          : 'Server Decoder Unavailable',
+        true,
+      );
+    }
+  }
   const baseLabel =
-    params.decodeTarget === 'local'
-      ? 'On-device Sync Selected'
-      : params.serverDecodeAvailable
-        ? 'Server Upload Ready'
-        : 'Local Reader Ready';
+    params.decodeTarget === 'local' ? 'On-device Sync Selected' : 'Server Upload Ready';
   if (params.fastSync) return status(`Fast Sync Active · ${baseLabel}`, true);
   if (params.fullSyncHighlighted) return status(`Full Sync Ready · ${baseLabel}`, false, true);
   return status(baseLabel);
@@ -1656,6 +1669,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         isFmImportInProgress,
         activePreFlightValidation,
         decodeTarget,
+        isDeviceOnline,
         serverDecodeAvailable,
         fastSync,
         fullSyncHighlighted: fullSyncRecoveryHighlight,
@@ -1665,6 +1679,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       decodeTarget,
       fastSync,
       fullSyncRecoveryHighlight,
+      isDeviceOnline,
       isFmImportInProgress,
       serverDecodeAvailable,
     ],
@@ -2271,17 +2286,21 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <label
-                  htmlFor="chat-multi-file-upload"
-                  className={getActionButtonClassName({
-                    variant: 'warning',
-                    size: 'sm',
-                    className: 'desktop-shell:min-h-[32px] gap-1 py-1 whitespace-nowrap',
-                  })}
+                <ActionButton
+                  type="button"
+                  variant="warning"
+                  size="sm"
+                  onClick={() =>
+                    openImportPicker(
+                      'quick_sync',
+                      document.getElementById('chat-multi-file-upload') as HTMLInputElement | null,
+                    )
+                  }
+                  className="desktop-shell:min-h-[32px] gap-1 py-1 whitespace-nowrap"
                 >
-                  <Upload className="w-3 h-3 shrink-0" />
+                  <Upload className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>Re-import .fm Save</span>
-                </label>
+                </ActionButton>
                 <button
                   type="button"
                   aria-label="Dismiss sync status warning"
@@ -2351,13 +2370,23 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     })()}
                   </span>
                   {activePreFlightValidation.needsReimport && (
-                    <label
-                      htmlFor="chat-multi-file-upload"
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 type-meta font-bold border rounded-md cursor-pointer transition ${STATUS_TONE_CLASSES.warning.interactiveBadge}`}
+                    <ActionButton
+                      type="button"
+                      variant="warning"
+                      size="sm"
+                      onClick={() =>
+                        openImportPicker(
+                          'quick_sync',
+                          document.getElementById(
+                            'chat-multi-file-upload',
+                          ) as HTMLInputElement | null,
+                        )
+                      }
+                      className="desktop-shell:min-h-[32px] gap-1 py-1 whitespace-nowrap"
                     >
-                      <Upload className="w-3 h-3" />
-                      Re-import .fm Save
-                    </label>
+                      <Upload className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>Re-import .fm Save</span>
+                    </ActionButton>
                   )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">

@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness.ts';
 import { ClearSavedDataModal } from './ClearSavedDataModal.tsx';
@@ -67,13 +68,15 @@ describe('R581: ClearSavedDataModal', () => {
     assert.match(scrollBody.className, /\boverscroll-contain\b/);
     assert.match(footer.className, /\bshort-viewport:py-2\b/);
 
-    assert.equal(screen.getByTestId('clear-modal-club-name').textContent, 'Arsenal FC');
+    assert.equal(screen.getByTestId('clear-modal-scope-badge').textContent, 'All browser data');
 
     const text = dialog.textContent ?? '';
-    assert.match(text, /Active campaign/i);
-    assert.match(text, /Save history & caches/i);
-    assert.match(text, /Recruitment & plans/i);
-    assert.match(text, /Analyst & preferences/i);
+    assert.match(text, /across all saved careers in this browser, including Arsenal FC/i);
+    assert.match(text, /All saved careers in Save Library/i);
+    assert.match(text, /All progression archives & caches/i);
+    assert.match(text, /All club chat histories & plans/i);
+    assert.match(text, /Saved preferences & tactical profiles/i);
+    assert.match(text, /Exporting a backup only saves the active campaign \(Arsenal FC\)/i);
     assert.deepEqual(
       findProhibitedPlayerCopyTerms(text),
       [],
@@ -123,7 +126,82 @@ describe('R581: ClearSavedDataModal', () => {
       />,
     );
     assert.equal(screen.queryByRole('button', { name: 'Export Backup First' }), null);
-    assert.equal(screen.getByTestId('clear-modal-club-name').textContent, 'Current Campaign');
+    assert.equal(screen.getByTestId('clear-modal-scope-badge').textContent, 'All browser data');
+    assert.match(screen.getByRole('dialog').textContent ?? '', /including Current Campaign/i);
+  });
+
+  test('R758: discloses saved career count when multiple careers exist, falls back cleanly for 0/1 careers, and handles async loader errors', async () => {
+    const multiProp = render(
+      <ClearSavedDataModal
+        clubName="KVV Zelzate"
+        hasBackupableData={true}
+        isClearing={false}
+        isExporting={false}
+        savedCareersCount={3}
+        onExportFirst={() => {}}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    assert.equal(
+      screen.getByTestId('clear-modal-scope-badge').textContent,
+      'All browser data · 3 saved careers',
+    );
+    assert.deepEqual(
+      findProhibitedPlayerCopyTerms(screen.getByRole('dialog').textContent ?? ''),
+      [],
+    );
+    multiProp.unmount();
+
+    const singleProp = render(
+      <ClearSavedDataModal
+        clubName="KVV Zelzate"
+        hasBackupableData={true}
+        isClearing={false}
+        isExporting={false}
+        savedCareersCount={1}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    assert.equal(screen.getByTestId('clear-modal-scope-badge').textContent, 'All browser data');
+    singleProp.unmount();
+
+    const asyncMulti = render(
+      <ClearSavedDataModal
+        clubName="KVV Zelzate"
+        hasBackupableData={true}
+        isClearing={false}
+        isExporting={false}
+        loadSavedCareersCount={async () => 4}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    await waitFor(() => {
+      assert.equal(
+        screen.getByTestId('clear-modal-scope-badge').textContent,
+        'All browser data · 4 saved careers',
+      );
+    });
+    asyncMulti.unmount();
+
+    render(
+      <ClearSavedDataModal
+        clubName="KVV Zelzate"
+        hasBackupableData={true}
+        isClearing={false}
+        isExporting={false}
+        loadSavedCareersCount={async () => {
+          throw new Error('IndexedDB unavailable');
+        }}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    await waitFor(() => {
+      assert.equal(screen.getByTestId('clear-modal-scope-badge').textContent, 'All browser data');
+    });
   });
 
   test('traps focus, closes on Escape when idle, blocks Escape while clearing, and restores focus to trigger on cancel', () => {
