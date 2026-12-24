@@ -7,11 +7,12 @@
  * and visible-data Mentoring Group Optimiser alongside squad development.
  */
 
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { Activity, Calendar, ChevronLeft, ChevronRight, RotateCcw, Upload } from 'lucide-react';
 import { EmptyStatePanel } from '../EmptyStatePanel';
 import { StatusBanner } from '../StatusBanner';
+import { ToggleButton } from '../ToggleButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { EMPTY_STATES } from '../../utils/emptyStateCopy';
@@ -165,6 +166,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   );
 
   const [selectedMobileDay, setSelectedMobileDay] = useState<number>(0);
+  const importFileInputRef = useRef<HTMLInputElement>(null);
   const [localImportedSchedule, setLocalImportedSchedule] =
     useState<PersistedImportedTrainingSchedule | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -391,21 +393,25 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <label
-                    htmlFor="fm27-trainer-import"
-                    className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer"
+                  <input
+                    ref={importFileInputRef}
+                    id="fm27-trainer-import"
+                    name="trainerScheduleFile"
+                    type="file"
+                    accept=".json,.csv,.txt"
+                    onChange={handleImportTrainerFile}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => importFileInputRef.current?.click()}
+                    className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
-                    <Upload className="h-3.5 w-3.5" />
+                    <Upload aria-hidden="true" className="h-3.5 w-3.5" />
                     Import Schedule JSON/CSV
-                    <input
-                      id="fm27-trainer-import"
-                      name="trainerScheduleFile"
-                      type="file"
-                      accept=".json,.csv,.txt"
-                      onChange={handleImportTrainerFile}
-                      className="hidden"
-                    />
-                  </label>
+                  </button>
                   {importedSchedule && (
                     <button
                       type="button"
@@ -492,9 +498,9 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               <div className="desktop-shell:hidden space-y-3">
                 <div className="flex overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5">
                   {activeWeeklyDays.map((day, idx) => (
-                    <button
+                    <ToggleButton
                       key={day.dayShort}
-                      type="button"
+                      pressed={selectedMobileDay === idx}
                       onClick={() => setSelectedMobileDay(idx)}
                       className={`min-w-[44px] flex-1 min-h-[44px] shrink-0 rounded-lg border px-1 py-2 text-center type-meta font-semibold transition cursor-pointer ${
                         selectedMobileDay === idx
@@ -503,7 +509,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                       }`}
                     >
                       {day.dayShort}
-                    </button>
+                    </ToggleButton>
                   ))}
                 </div>
 

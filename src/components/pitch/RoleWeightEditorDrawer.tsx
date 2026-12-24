@@ -8,7 +8,7 @@
  * live Top-3 squad fit impact against the default 3:1 weighting.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Download,
   Plus,
@@ -54,6 +54,7 @@ import { MobileSheetFrame } from '../MobileSheetFrame';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
+import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
 
 type PendingRoleWeightDiscardAction =
@@ -225,6 +226,8 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
     message: string;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const newProfileFormId = useId();
+  const importPanelId = useId();
   const pendingDiscardActionRef = useRef<PendingRoleWeightDiscardAction | null>(null);
 
   const resetScopeLabel = activeProfile ? `"${activeProfile.name}"` : 'all custom role weights';
@@ -875,14 +878,15 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
             })}
           </select>
 
-          <button
-            type="button"
+          <DisclosureButton
+            expanded={showNewProfileForm}
+            controlsId={newProfileFormId}
             onClick={() => setShowNewProfileForm((prev) => !prev)}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
           >
             <Plus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span>New</span>
-          </button>
+          </DisclosureButton>
 
           {activeProfile && (
             <button
@@ -933,6 +937,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
 
         {showNewProfileForm && (
           <form
+            id={newProfileFormId}
             onSubmit={handleCreateProfileSubmit}
             className="flex flex-wrap items-center gap-2 pt-1"
           >
@@ -958,14 +963,15 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
         )}
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button
-            type="button"
+          <DisclosureButton
+            expanded={showImportPanel}
+            controlsId={importPanelId}
             onClick={() => setShowImportPanel((prev) => !prev)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
           >
             <Upload aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span>Import JSON</span>
-          </button>
+          </DisclosureButton>
           <button
             type="button"
             onClick={handleExportJson}
@@ -985,7 +991,10 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
         </div>
 
         {showImportPanel && (
-          <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-900 p-3">
+          <div
+            id={importPanelId}
+            className="space-y-2 rounded-lg border border-slate-700 bg-slate-900 p-3"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="type-meta text-slate-300">
                 Paste exported JSON or choose a .json file

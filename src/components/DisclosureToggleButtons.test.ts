@@ -1188,6 +1188,8 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
   const migratedToggleButtonFiles = [
     'src/components/squad/SquadListToolbar.tsx',
     'src/components/squad/SquadColumnsPicker.tsx',
+    'src/components/squad/SquadFilterDrawer.tsx',
+    'src/components/squad/SquadTrainingView.tsx',
     'src/components/LastMatchTacticBlueprintCard.tsx',
     'src/components/charts/SquadScatterAndPlannerCharts.tsx',
     'src/components/charts/MatchXgMomentumChart.tsx',
@@ -1245,10 +1247,7 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
 
   // Existing untouched out-of-scope files ratcheted at their current count (zero growth allowed).
   // All 12 R530 views, all 6 prior ToggleButton adopters, and any new file have an implicit cap of 0.
-  const LEGACY_STATELESS_TOGGLE_CAPS: Record<string, number> = {
-    'src/components/squad/SquadFilterDrawer.tsx': 3,
-    'src/components/squad/SquadTrainingView.tsx': 1,
-  };
+  const LEGACY_STATELESS_TOGGLE_CAPS: Record<string, number> = {};
 
   const countsByFile = new Map<string, number>();
   const offenders: string[] = [];

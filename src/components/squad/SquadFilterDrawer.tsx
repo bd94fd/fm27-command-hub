@@ -14,6 +14,7 @@ import {
   NumericRangeInputs,
   type NumericRangeFieldSpec,
 } from '../filters/PlayerFilterControls';
+import { ToggleButton } from '../ToggleButton';
 
 interface SquadFilterDrawerProps {
   filtersOpen: boolean;
@@ -147,11 +148,15 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-2.5">
       {/* Categorical Row 1: Position Group & Squad Status */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full overflow-x-auto">
+        <div
+          role="group"
+          aria-label="Position group filter"
+          className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full overflow-x-auto"
+        >
           {(['ALL', 'GK', 'DEF', 'MID', 'FWD'] as const).map((grp) => (
-            <button
+            <ToggleButton
               key={grp}
-              type="button"
+              pressed={posFilter === grp}
               onClick={() => setPosFilter(grp)}
               className={`target-min inline-flex items-center justify-center px-2 py-1 type-meta font-semibold rounded-md transition cursor-pointer ${
                 posFilter === grp
@@ -160,15 +165,19 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               }`}
             >
               {grp}
-            </button>
+            </ToggleButton>
           ))}
         </div>
 
-        <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full overflow-x-auto">
+        <div
+          role="group"
+          aria-label="Squad status filter"
+          className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full overflow-x-auto"
+        >
           {(['ALL', 'Starter', 'Rotation', 'Youth', 'Surplus'] as const).map((st) => (
-            <button
+            <ToggleButton
               key={st}
-              type="button"
+              pressed={statusFilter === st}
               onClick={() => setStatusFilter(st)}
               className={`target-min inline-flex items-center justify-center px-2 py-1 type-meta font-medium rounded-md transition whitespace-nowrap cursor-pointer ${
                 statusFilter === st
@@ -177,14 +186,18 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               }`}
             >
               {st}
-            </button>
+            </ToggleButton>
           ))}
         </div>
       </div>
 
       {/* Categorical Row 2: Availability & Contract Expiry */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full overflow-x-auto">
+        <div
+          role="group"
+          aria-label="Availability filter"
+          className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full overflow-x-auto"
+        >
           {(
             [
               { id: 'ALL', label: 'All Avail.' },
@@ -193,9 +206,9 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               { id: 'EXPIRING', label: 'Expiring ≤6m' },
             ] as const
           ).map((opt) => (
-            <button
+            <ToggleButton
               key={opt.id}
-              type="button"
+              pressed={availabilityFilter === opt.id}
               onClick={() => setAvailabilityFilter(opt.id)}
               className={`target-min inline-flex items-center justify-center px-2 py-1 type-meta font-medium rounded-md transition whitespace-nowrap cursor-pointer ${
                 availabilityFilter === opt.id
@@ -204,7 +217,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               }`}
             >
               {opt.label}
-            </button>
+            </ToggleButton>
           ))}
         </div>
 

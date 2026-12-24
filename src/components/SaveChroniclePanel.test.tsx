@@ -1879,10 +1879,46 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     assert.ok(screen.getByText('Chapter Best XI'));
     assert.ok(screen.getByText('4-3-3 DM Wide'));
     assert.ok(screen.getByText(/New arrival \(1\)/));
-    assert.ok(screen.getByRole('img', { name: 'Chapter Best XI (4-3-3 DM Wide)' }));
+    const pitchSvg = screen.getByRole('img', { name: 'Chapter Best XI (4-3-3 DM Wide)' });
+    assert.ok(pitchSvg);
+
+    // R763: SVG pitch exposes aria-describedby referencing a visually hidden <ol> of all 11 starters
+    const describedById = pitchSvg.getAttribute('aria-describedby');
+    assert.ok(describedById, 'Pitch SVG should reference a screen-reader lineup description');
+    const descriptionEl = document.getElementById(describedById);
+    assert.ok(descriptionEl, 'aria-describedby target should exist in the DOM');
+    assert.ok(descriptionEl.className.split(/\s+/).includes('sr-only'));
+    const starterItems = Array.from(descriptionEl.querySelectorAll('ol > li'));
+    assert.equal(starterItems.length, 11, 'Screen-reader lineup should list all 11 starters');
+    const casteelsItem = starterItems.find((li) => li.textContent?.includes('Koen Casteels'));
+    assert.ok(casteelsItem, 'Expected Koen Casteels in screen-reader lineup');
+    assert.match(casteelsItem.textContent ?? '', /GK: Koen Casteels/);
+    assert.match(casteelsItem.textContent ?? '', /rating 7\.30/);
+    assert.match(casteelsItem.textContent ?? '', /Returning starter/);
+    const lukakuItem = starterItems.find((li) => li.textContent?.includes('Romelu Lukaku'));
+    assert.ok(lukakuItem, 'Expected Romelu Lukaku in screen-reader lineup');
+    assert.doesNotMatch(
+      lukakuItem.textContent ?? '',
+      /rating/i,
+      'Players with null rating should omit rating text cleanly',
+    );
+    assert.match(lukakuItem.textContent ?? '', /New arrival/);
 
     rerender(<BestXiPitchCard lineup={lineup} title="Season Best XI" showLegend={false} />);
     assert.equal(screen.queryByText(/New arrival/), null);
+    const hiddenLegendItems = Array.from(
+      document
+        .getElementById(
+          screen
+            .getByRole('img', { name: 'Season Best XI (4-3-3 DM Wide)' })
+            .getAttribute('aria-describedby') ?? '',
+        )
+        ?.querySelectorAll('ol > li') ?? [],
+    );
+    assert.equal(hiddenLegendItems.length, 11);
+    for (const item of hiddenLegendItems) {
+      assert.doesNotMatch(item.textContent ?? '', /New arrival|Returning starter/);
+    }
   });
 
   test('R747: BestXiPitchCard separates GK from center-backs across all formations and toggles cleanly between List and Pitch views', () => {
