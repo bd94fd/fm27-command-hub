@@ -1389,6 +1389,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [posFilter, setPosFilter] = useState<string>(drilldown?.position ?? 'ALL');
   const [search, setSearch] = useState<string>('');
   const deferredSearch = useDeferredValue(search);
+  const normalizedDeferredSearch = useMemo(
+    () => normalizeShortlistSearchQuery(deferredSearch),
+    [deferredSearch],
+  );
   const [sortBy, setSortBy] = useState<ShortlistSortKey>('upgrade');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [filtersOpen, setFiltersOpen] = useState<boolean>(initialFiltersOpen);
@@ -2125,7 +2129,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   const customListEntries = useMemo(() => {
     if (!activeCustomShortlist) return [];
-    const query = normalizeShortlistSearchQuery(deferredSearch);
+    const query = normalizedDeferredSearch;
     return activeCustomShortlist.playerIds
       .map((entryId) => {
         const advice = adviceByKey.get(entryId) ?? null;
@@ -2174,6 +2178,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     agentQuotes,
     showUnavailableTargets,
     deferredSearch,
+    normalizedDeferredSearch,
     posFilter,
     advancedFilters,
     roleFitMaps,
@@ -2273,7 +2278,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   }, [activeSourceItems, agentQuotes, showUnavailableTargets]);
 
   const filteredItems = useMemo(() => {
-    const normalizedSearch = normalizeShortlistSearchQuery(deferredSearch);
+    const normalizedSearch = normalizedDeferredSearch;
     const matching = visibleSourceItems.filter((item) => {
       if (!matchesShortlistTierFilter(item, tierFilter, trackedTargets, trackedTargetKeys)) {
         return false;
@@ -2295,6 +2300,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     tierFilter,
     posFilter,
     deferredSearch,
+    normalizedDeferredSearch,
     trackedTargets,
     trackedTargetKeys,
     advancedFilters,

@@ -35,7 +35,10 @@ import {
   PlayerProgressionSparkline,
   RolePercentilePizzaChart,
 } from './PlayerRadarAndPizzaCharts';
-import { InteractiveScatterExplorer } from './SquadScatterAndPlannerCharts';
+import {
+  InteractiveScatterExplorer,
+  MAX_SCATTER_SVG_TARGETS,
+} from './SquadScatterAndPlannerCharts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -659,5 +662,113 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
     assert.equal(liveRegion.textContent ?? '', firstText);
 
     await assertAxeClean(container);
+  });
+
+  test('R753: InteractiveScatterExplorer gates target filter while overlay is off, caps SVG target markers to 150, isolates hover highlight, and virtualizes Ranked List at 2,100 targets', () => {
+    const squadPlayers = Array.from({ length: 12 }, (_, i) =>
+      makePlayer({
+        id: `sq-${i}`,
+        name: `Squad Player ${i}`,
+        position: i % 2 === 0 ? 'MC' : 'DC',
+        age: 20 + (i % 10),
+        wagePw: 1000 + i * 250,
+        rating: 7.0 + (i % 5) * 0.1,
+        ability: 3.5,
+        status: i < 6 ? 'Starter' : 'Rotation',
+      }),
+    );
+
+    const largeTargets: RecruitmentTarget[] = Array.from({ length: 2100 }, (_, i) => ({
+      uid: 50000 + i,
+      name: `Shortlist Target ${i}`,
+      primaryPosition: i % 3 === 0 ? 'DC' : 'STC',
+      age: 18 + (i % 14),
+      nationality: 'Belgium',
+      isFreeAgent: false,
+      contractExpiryMonths: 18,
+      demandedWageEur: 800 + (i % 40) * 100,
+      currentClub: 'KRC Genk',
+      currentWagePw: 800 + (i % 40) * 100,
+      transferValue: 250_000 + i * 1000,
+      personality: 'Professional',
+      attributes: { pace: 10 + (i % 10), stamina: 10 + ((i * 3) % 10) },
+    }));
+
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <InteractiveScatterExplorer players={squadPlayers} recruitmentTargets={largeTargets} />
+      </CurrencyProvider>,
+    );
+
+    // 1. With overlay off, switching position filters keeps total recruitmentTargets count on toggle
+    const overlayBtn = screen.getByRole('button', { name: /Overlay Shortlist Targets/i });
+    assert.equal(overlayBtn.getAttribute('aria-pressed'), 'false');
+    assert.match(overlayBtn.textContent ?? '', /Overlay Shortlist Targets \(2100\)/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'DEF' }));
+    assert.match(
+      overlayBtn.textContent ?? '',
+      /Overlay Shortlist Targets \(2100\)/,
+      'Overlay toggle should retain total targets count without filtering while overlay is off',
+    );
+    assert.equal(container.querySelectorAll('[data-scatter-node="target"]').length, 0);
+
+    // 2. Enabling overlay filters to DEF targets (700) and caps SVG diamonds to 150 while preserving all DEF squad dots
+    fireEvent.click(overlayBtn);
+    assert.equal(overlayBtn.getAttribute('aria-pressed'), 'true');
+    assert.match(overlayBtn.textContent ?? '', /Overlay Shortlist Targets \(700\)/);
+    assert.equal(
+      container.querySelectorAll('[data-scatter-node="target"]').length,
+      MAX_SCATTER_SVG_TARGETS,
+    );
+    assert.equal(container.querySelectorAll('[data-scatter-node="squad"]').length, 6);
+
+    const statusNotice = container.querySelector('[role="status"]');
+    assert.ok(statusNotice, 'Expected non-blocking status notice when targets exceed 150 cap');
+    assert.match(
+      statusNotice.textContent ?? '',
+      /Showing top 150 of 700 matching shortlist targets/,
+    );
+
+    // 3. Hovering a squad dot renders the active highlight overlay and updates live region without recreating static layer
+    const staticLayerBefore = container.querySelector('[data-scatter-static-layer="true"]');
+    const firstSquadNode = container.querySelector('[data-scatter-node="squad"]');
+    assert.ok(staticLayerBefore && firstSquadNode);
+    fireEvent.mouseEnter(firstSquadNode);
+    assert.ok(
+      container.querySelector('[data-scatter-active-highlight="squad"]'),
+      'Expected active squad highlight circle on hover',
+    );
+    assert.equal(
+      container.querySelector('[data-scatter-static-layer="true"]'),
+      staticLayerBefore,
+      'Static SVG layer node should remain intact across hover transitions',
+    );
+    fireEvent.mouseLeave(firstSquadNode);
+    assert.equal(container.querySelector('[data-scatter-active-highlight="squad"]'), null);
+
+    // 4. Stepping to the last ranked entry (beyond top-150 cap) still highlights it on the SVG
+    const stepperGroup = screen.getByRole('group', { name: 'Step through scatter plot entries' });
+    fireEvent.keyDown(stepperGroup, { key: 'End' });
+    assert.ok(
+      container.querySelector(
+        '[data-scatter-active-highlight="target"], [data-scatter-active-highlight="squad"]',
+      ),
+      'Expected active SVG highlight even for entries ranked beyond the top-150 cap',
+    );
+
+    // 5. Switching to Ranked List with all 2,100 targets mounts a virtualized VList with < 30 row cards
+    fireEvent.click(screen.getByRole('button', { name: 'ALL' }));
+    assert.match(overlayBtn.textContent ?? '', /Overlay Shortlist Targets \(2100\)/);
+    const rankedListTab = screen.getByRole('tab', { name: /Ranked List/i });
+    fireEvent.click(rankedListTab);
+
+    const virtualList = container.querySelector('[data-testid="scatter-ranked-virtual-list"]');
+    assert.ok(virtualList, 'Expected virtualized VList container in Ranked List mode');
+    const mountedRows = virtualList.querySelectorAll('.rounded-xl');
+    assert.ok(
+      mountedRows.length > 0 && mountedRows.length < 30,
+      `Expected < 30 mounted row cards in virtualized Ranked List, got ${mountedRows.length}`,
+    );
   });
 });

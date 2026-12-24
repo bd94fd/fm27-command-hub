@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase,
   Clock3,
@@ -26,7 +26,9 @@ import {
   buildPlayerSearchStatus,
   buildScoutTargetSearchKeywords,
   buildStaffSearchKeywords,
+  preparePaletteIndex,
   rankPaletteItems,
+  rankPreparedPaletteItems,
 } from '../utils/paletteSearch';
 import { hasPrivacyOptOutSignal, trackFeatureOpen } from '../utils/usageSignals';
 import {
@@ -514,6 +516,8 @@ export function buildCommandPaletteNavItems({
   ];
 }
 
+const EMPTY_RECENT_VIEWS: RecentView[] = [];
+
 const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   isOpen,
   onClose,
@@ -535,10 +539,11 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   onToggleUsageSignals,
   developerDiagnosticsEnabled = false,
   onToggleDeveloperDiagnostics,
-  recentViews = [],
+  recentViews = EMPTY_RECENT_VIEWS,
   onOpenRecentView,
 }) => {
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -730,26 +735,33 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   );
 
   const searchableItems = useMemo(() => [...recentItems, ...allItems], [recentItems, allItems]);
+  const preparedAllItems = useMemo(() => preparePaletteIndex(allItems), [allItems]);
 
   const filteredItems = useMemo(
     () =>
-      query.trim()
+      deferredQuery.trim()
         ? // Typing is a search: recent shortcuts would only crowd the real hits.
-          rankPaletteItems(allItems, query, { totalLimit: 35, perCategoryLimit: 8 })
+          rankPreparedPaletteItems(preparedAllItems, deferredQuery, {
+            totalLimit: 35,
+            perCategoryLimit: 8,
+          })
         : rankPaletteItems(searchableItems, '', { emptyLimit: 28 }),
-    [searchableItems, allItems, query],
+    [searchableItems, preparedAllItems, deferredQuery],
   );
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query]);
+  }, [filteredItems]);
 
   if (!isOpen) return null;
 
+  const safeActiveIndex =
+    filteredItems.length > 0 ? Math.min(activeIndex, filteredItems.length - 1) : 0;
+
   const getOptionId = (id: string) =>
     `command-palette-option-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
-  const activeOptionId = filteredItems[activeIndex]
-    ? getOptionId(filteredItems[activeIndex].id)
+  const activeOptionId = filteredItems[safeActiveIndex]
+    ? getOptionId(filteredItems[safeActiveIndex].id)
     : undefined;
 
   const handleSelectItem = (
@@ -763,7 +775,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       captureEvent('command_palette_item_selected', {
         category: COMMAND_PALETTE_CATEGORY_MAP[item.category],
         input_method: inputMethod,
-        used_search: query.trim().length > 0,
+        used_search: deferredQuery.trim().length > 0,
         result_index: resultIndex,
       });
     }
@@ -771,7 +783,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const nextIndex = getNextListboxIndex(activeIndex, filteredItems.length, e.key, {
+    const nextIndex = getNextListboxIndex(safeActiveIndex, filteredItems.length, e.key, {
       includeHomeEnd: false,
     });
     if (nextIndex !== null) {
@@ -779,9 +791,9 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       setActiveIndex(nextIndex);
       return;
     }
-    if (e.key === 'Enter' && !e.nativeEvent?.isComposing && filteredItems[activeIndex]) {
+    if (e.key === 'Enter' && !e.nativeEvent?.isComposing && filteredItems[safeActiveIndex]) {
       e.preventDefault();
-      handleSelectItem(filteredItems[activeIndex], activeIndex, 'keyboard');
+      handleSelectItem(filteredItems[safeActiveIndex], safeActiveIndex, 'keyboard');
     }
   };
 
@@ -872,7 +884,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       {/* Results List */}
       {filteredItems.length === 0 ? (
         <div role="status" aria-live="polite" className="py-10 text-center text-xs text-slate-400">
-          No matching players, staff, formations, or tabs for &ldquo;{query}&rdquo;.
+          No matching players, staff, formations, or tabs for &ldquo;{deferredQuery}&rdquo;.
         </div>
       ) : (
         <div
@@ -882,7 +894,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
           className="max-h-[62dvh] sm:max-h-[60dvh] space-y-1"
         >
           {filteredItems.map((item, idx) => {
-            const isSelected = idx === activeIndex;
+            const isSelected = idx === safeActiveIndex;
             return (
               <button
                 key={item.id}

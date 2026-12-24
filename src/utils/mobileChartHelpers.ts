@@ -721,6 +721,8 @@ export function getCustomQuadrantCornerLabels(
   };
 }
 
+const SCATTER_NAME_COLLATOR = new Intl.Collator();
+
 export function rankScatterExplorerEntries(
   entries: readonly ScatterPlotEntry[],
   xMetric: ScatterMetricDefinition,
@@ -729,18 +731,26 @@ export function rankScatterExplorerEntries(
   midY: number,
   activePreset: ScatterExplorerPresetKey | null = null,
 ): RankedScatterEntry[] {
-  const safeSpanX = Math.max(
-    0.01,
-    entries.length > 1
-      ? Math.max(...entries.map((e) => e.xVal)) - Math.min(...entries.map((e) => e.xVal))
-      : Math.abs(midX) || 1,
-  );
-  const safeSpanY = Math.max(
-    0.01,
-    entries.length > 1
-      ? Math.max(...entries.map((e) => e.yVal)) - Math.min(...entries.map((e) => e.yVal))
-      : Math.abs(midY) || 1,
-  );
+  let safeSpanX: number;
+  let safeSpanY: number;
+  if (entries.length > 1) {
+    let minX = entries[0].xVal;
+    let maxX = minX;
+    let minY = entries[0].yVal;
+    let maxY = minY;
+    for (let i = 1; i < entries.length; i += 1) {
+      const { xVal, yVal } = entries[i];
+      if (xVal < minX) minX = xVal;
+      if (xVal > maxX) maxX = xVal;
+      if (yVal < minY) minY = yVal;
+      if (yVal > maxY) maxY = yVal;
+    }
+    safeSpanX = Math.max(0.01, maxX - minX);
+    safeSpanY = Math.max(0.01, maxY - minY);
+  } else {
+    safeSpanX = Math.max(0.01, Math.abs(midX) || 1);
+    safeSpanY = Math.max(0.01, Math.abs(midY) || 1);
+  }
   const xDir = xMetric.higherIsBetter ? 1 : -1;
   const yDir = yMetric.higherIsBetter ? 1 : -1;
 
@@ -793,7 +803,7 @@ export function rankScatterExplorerEntries(
     if (bAbility !== aAbility) return bAbility - aAbility;
     const aName = a.entry.kind === 'squad' ? a.entry.player.name : a.entry.target.name;
     const bName = b.entry.kind === 'squad' ? b.entry.player.name : b.entry.target.name;
-    return aName.localeCompare(bName);
+    return SCATTER_NAME_COLLATOR.compare(aName, bName);
   });
 
   return scored.map((row, index) => ({

@@ -531,3 +531,41 @@ test('mobileChartHelpers covers xgTrend/sparkline geometry, target fallbacks, co
   assert.match(describeMatchXgVerdict(0.1, 0.0).verdict, /Tight xG battle/);
   assert.match(describeMatchXgVerdict(-0.1, 0.0).verdict, /Tight xG battle/);
 });
+
+test('R753: rankScatterExplorerEntries handles 2,500+ targets without spread overflow and preserves deterministic tie-breaking', () => {
+  const pace = getScatterMetricDefinition('pace');
+  const stamina = getScatterMetricDefinition('stamina');
+  const entries: ScatterPlotEntry[] = [
+    {
+      kind: 'target',
+      id: 'target:tie-b',
+      target: makeTarget({ uid: 9902, name: 'Bravo Target' }),
+      xVal: 18,
+      yVal: 18,
+    },
+    {
+      kind: 'target',
+      id: 'target:tie-a',
+      target: makeTarget({ uid: 9901, name: 'Alpha Target' }),
+      xVal: 18,
+      yVal: 18,
+    },
+  ];
+  for (let i = 0; i < 2500; i += 1) {
+    entries.push({
+      kind: 'target',
+      id: `target:${i}`,
+      target: makeTarget({ uid: i + 1, name: `Scout ${i}` }),
+      xVal: 5 + (i % 12),
+      yVal: 5 + ((i * 7) % 12),
+    });
+  }
+
+  const ranked = rankScatterExplorerEntries(entries, pace, stamina, 11, 11, null);
+  assert.equal(ranked.length, 2502);
+  assert.equal(ranked[0].rank, 1);
+  assert.equal(ranked[0].entry.id, 'target:tie-a');
+  assert.equal(ranked[1].rank, 2);
+  assert.equal(ranked[1].entry.id, 'target:tie-b');
+  assert.equal(ranked[ranked.length - 1].rank, 2502);
+});
