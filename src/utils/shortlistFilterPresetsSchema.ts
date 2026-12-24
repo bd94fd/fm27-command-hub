@@ -17,6 +17,7 @@ import type {
 } from './playerFilterPredicates';
 import type {
   ShortlistFilterKey,
+  ShortlistLoanRealismFilter,
   ShortlistNumericRangeFilters,
   ShortlistPassportFilter,
   ShortlistPreferredFootFilter,
@@ -47,6 +48,7 @@ export interface ShortlistFilterPreset {
   hideAgreedFutureTransfers?: boolean;
   hasReleaseClause?: boolean;
   signingRealism?: ShortlistSigningRealismFilter;
+  loanRealism?: ShortlistLoanRealismFilter;
   ipRole: string;
   oopRole: string;
   roleMatchMode: RoleMatchMode;
@@ -83,6 +85,13 @@ export function normalizeShortlistRanges(raw: unknown): ShortlistNumericRangeFil
 
 export function normalizeShortlistSigningRealism(raw: unknown): ShortlistSigningRealismFilter {
   if (raw === 'LIKELY' || raw === 'LIKELY_OR_POSSIBLE' || raw === 'UNLIKELY') return raw;
+  return 'ALL';
+}
+
+export function normalizeShortlistLoanRealism(raw: unknown): ShortlistLoanRealismFilter {
+  if (raw === 'REALISTIC' || raw === 'REALISTIC_OR_STRETCH' || raw === 'HIDE_UNAVAILABLE') {
+    return raw;
+  }
   return 'ALL';
 }
 
@@ -160,6 +169,7 @@ export function normalizeShortlistFilterPresets(
       hideAgreedFutureTransfers: entry.hideAgreedFutureTransfers !== false,
       hasReleaseClause: entry.hasReleaseClause === true,
       signingRealism: normalizeShortlistSigningRealism(entry.signingRealism),
+      loanRealism: normalizeShortlistLoanRealism(entry.loanRealism),
       ipRole: readCleanString(entry.ipRole, 'ALL', MAX_SHORTLIST_PRESET_ROLE_LENGTH),
       oopRole: readCleanString(entry.oopRole, 'ALL', MAX_SHORTLIST_PRESET_ROLE_LENGTH),
       roleMatchMode,

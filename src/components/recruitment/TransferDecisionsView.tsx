@@ -60,6 +60,7 @@ export interface TransferDecisionsViewProps {
   overstockedPositions: PositionalNeed[];
   shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]>;
   scoutedTargets: RecruitmentTarget[];
+  realisticLoanCount?: number | null;
   onSetContractDecision: (key: string, decision: ContractDecision | null) => void;
   onClearContractPlan: () => void;
   onSelectPlayerById: (id: string) => void;
@@ -76,6 +77,8 @@ export interface TransferDecisionsViewProps {
   fastSync?: boolean;
   gapsQueueOpen?: boolean;
   onGapsQueueOpenChange?: (isOpen: boolean) => void;
+  loansQueueOpen?: boolean;
+  onLoansQueueOpenChange?: (isOpen: boolean) => void;
 }
 
 export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
@@ -91,6 +94,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   overstockedPositions,
   shortlistByBucketCode,
   scoutedTargets,
+  realisticLoanCount = null,
   onSetContractDecision,
   onClearContractPlan,
   onSelectPlayerById,
@@ -107,6 +111,8 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   fastSync = false,
   gapsQueueOpen,
   onGapsQueueOpenChange,
+  loansQueueOpen,
+  onLoansQueueOpenChange,
 }) => {
   const { currencySymbol } = useCurrency();
   const [sellHighFilter, setSellHighFilter] = useState<'all' | 'multi'>('all');
@@ -135,10 +141,18 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
       onGapsQueueOpenChange?.(nextOpen);
       return;
     }
+    if (id === 'loans' && loansQueueOpen !== undefined) {
+      const nextOpen = !loansQueueOpen;
+      setOpenQueues((prev) => ({ ...prev, loans: nextOpen }));
+      onLoansQueueOpenChange?.(nextOpen);
+      return;
+    }
     setOpenQueues((prev) => {
       const nextOpen = !prev[id];
       if (id === 'gaps') {
         onGapsQueueOpenChange?.(nextOpen);
+      } else if (id === 'loans') {
+        onLoansQueueOpenChange?.(nextOpen);
       }
       return { ...prev, [id]: nextOpen };
     });
@@ -420,6 +434,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
         <LoanStrategyView
           audit={audit}
           scoutedTargets={scoutedTargets}
+          realisticLoanCount={realisticLoanCount}
           onSelectPlayer={onSelectPlayer}
           onAskAnalyst={onAskAnalyst}
           onRequestFullSync={onRequestFullSync}
@@ -461,7 +476,11 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
     >
       {queues.map((queue) => {
         const isOpen =
-          queue.id === 'gaps' && gapsQueueOpen !== undefined ? gapsQueueOpen : openQueues[queue.id];
+          queue.id === 'gaps' && gapsQueueOpen !== undefined
+            ? gapsQueueOpen
+            : queue.id === 'loans' && loansQueueOpen !== undefined
+              ? loansQueueOpen
+              : openQueues[queue.id];
         return (
           <section key={queue.id} className="overflow-hidden">
             <SectionHeading level={2} scale="section" className="m-0">

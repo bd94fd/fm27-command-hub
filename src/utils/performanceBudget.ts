@@ -13,9 +13,9 @@ export type BundleMeasurement = BundleBudget;
 
 export const PERFORMANCE_BUDGETS = {
   bundle: {
-    // R764: +~25 KB dist / +~6 KB gzip from Post-Deal Budget Ledger selector, UI, and prior-snapshot diffing.
-    totalDistBytes: 4_935_000,
-    totalJsGzipBytes: 1_110_000,
+    // R765: +~15 KB dist / +~4 KB gzip from Loan-In Realism Engine, shortlist filter/badges, dossier panel, and overlay realism parity.
+    totalDistBytes: 4_970_000,
+    totalJsGzipBytes: 1_125_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,

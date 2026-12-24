@@ -2,11 +2,15 @@ import type { PositionBucketCode, SquadTransferAuditSummary } from '../../utils/
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { TargetVsStarterComparison } from '../../utils/recruitmentHelpers';
-import type { ShortlistFilterKey } from '../../utils/shortlistFilterEngine';
+import type {
+  ShortlistFilterKey,
+  ShortlistLoanRealismFilter,
+} from '../../utils/shortlistFilterEngine';
 
 export interface ShortlistDrilldownState {
   tier: ShortlistFilterKey;
   position: string;
+  loanRealism?: ShortlistLoanRealismFilter;
   ipRole?: string;
   oopRole?: string;
   slotLabel?: string;

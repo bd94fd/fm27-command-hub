@@ -565,8 +565,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: RecruitmentWorkspace',
       prefix: 'RecruitmentWorkspace-',
-      // R764: +~1.4 KiB from Post-Deal Budget Ledger integration and pending-bid exposure gating.
-      maxIncrementalGzipBytes: 230 * 1024,
+      // R765: +~2 KiB from Loan-In Realism Engine, Loan Strategy realistic count, and shortlist loan filter.
+      maxIncrementalGzipBytes: 234 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-tactics-data-/,
