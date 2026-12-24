@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { useState } from 'react';
 import {
   createComponentTestHarness,
   fireEvent,
@@ -13,7 +14,7 @@ import {
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import type { PlayerRecord } from '../../types/fm27';
-import type { RecruitmentTarget } from '../../types/fmSave';
+import type { FormerPlayerRecord, RecruitmentTarget } from '../../types/fmSave';
 import { buildProgressionSnapshot, computeProgressionDiff } from '../../utils/progressionDiff';
 import { SquadProgressionView } from './SquadProgressionView';
 
@@ -306,5 +307,225 @@ describe('R768: SquadProgressionView Worldwide U18 Youth Intake Radar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Back to Managed Club/i }));
     assert.match(document.body.textContent || '', /Local Youth/i);
+  });
+});
+
+describe('R774: SquadProgressionView departed-player progression UI (R716)', () => {
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  function StatefulSquadProgression({
+    progressionArchive,
+    progressionDiff,
+    players,
+  }: {
+    progressionArchive: ReturnType<typeof buildProgressionSnapshot>[];
+    progressionDiff: NonNullable<ReturnType<typeof computeProgressionDiff>>;
+    players: PlayerRecord[];
+  }) {
+    const [baselineIdx, setBaselineIdx] = useState(0);
+    const [progressionDirection, setProgressionDirection] = useState<'ALL' | 'RISERS' | 'FALLERS'>(
+      'ALL',
+    );
+    const [showMinorProgressionShifts, setShowMinorProgressionShifts] = useState(false);
+    const [expandedMinorUids, setExpandedMinorUids] = useState<Record<number, boolean>>({});
+    return (
+      <SquadProgressionView
+        progressionArchive={progressionArchive}
+        progressionDiff={progressionDiff}
+        baselineIdx={baselineIdx}
+        setBaselineIdx={setBaselineIdx}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection={progressionDirection}
+        setProgressionDirection={setProgressionDirection}
+        showMinorProgressionShifts={showMinorProgressionShifts}
+        setShowMinorProgressionShifts={setShowMinorProgressionShifts}
+        expandedMinorUids={expandedMinorUids}
+        setExpandedMinorUids={setExpandedMinorUids}
+        players={players}
+      />
+    );
+  }
+
+  test('toggles Include Departed (4), renders Left badge, all four former-player status labels, empty delta fallback, and interacts with RISERS, FALLERS, and showMinorProgressionShifts', () => {
+    const baseCurrentRiser = makePlayer({
+      uid: 2001,
+      name: 'Current Riser',
+      attributes: { pace: 13, passing: 13, finishing: 12, tackling: 12 },
+    });
+    const baseCurrentMinor = makePlayer({
+      uid: 2002,
+      name: 'Current Minor Only',
+      position: 'DC',
+      attributes: { finishing: 10, pace: 13, passing: 12, tackling: 14 },
+    });
+    const baseDepartedNewClub = makePlayer({
+      uid: 2101,
+      name: 'Alex Sold',
+      position: 'ST (C)',
+      age: 23,
+      attributes: { pace: 13, finishing: 13, passing: 12 },
+    });
+    const baseDepartedLoan = makePlayer({
+      uid: 2102,
+      name: 'Bram Loaned',
+      position: 'MC',
+      age: 21,
+      attributes: { pace: 14, passing: 14, finishing: 13 },
+    });
+    const baseDepartedFree = makePlayer({
+      uid: 2103,
+      name: 'Carl Released',
+      position: 'DC',
+      age: 29,
+      attributes: { pace: 12, tackling: 14 },
+    });
+    const baseDepartedRetired = makePlayer({
+      uid: 2104,
+      name: 'Dirk Retired',
+      position: 'GK',
+      age: 35,
+      attributes: { pace: 10, tackling: 10 },
+    });
+
+    const latestCurrentRiser = makePlayer({
+      uid: 2001,
+      name: 'Current Riser',
+      attributes: { pace: 16, passing: 15, finishing: 12, tackling: 12 },
+    });
+    const latestCurrentMinor = makePlayer({
+      uid: 2002,
+      name: 'Current Minor Only',
+      position: 'DC',
+      // Only a non-key ±1 minor attribute shift for a DC
+      attributes: { finishing: 11, pace: 13, passing: 12, tackling: 14 },
+    });
+
+    const formerPlayers: FormerPlayerRecord[] = [
+      {
+        uid: 2101,
+        name: 'Alex Sold',
+        position: 'ST (C)',
+        age: 24,
+        status: 'at_new_club',
+        currentClub: 'Club Brugge',
+        attributes: { pace: 16, finishing: 15, passing: 12 }, // net positive riser
+      },
+      {
+        uid: 2102,
+        name: 'Bram Loaned',
+        position: 'MC',
+        age: 22,
+        status: 'on_loan',
+        currentClub: 'KV Kortrijk',
+        onLoan: true,
+        parentClub: 'KVV Zelzate',
+        attributes: { pace: 12, passing: 12, finishing: 13 }, // net negative faller
+      },
+      {
+        uid: 2103,
+        name: 'Carl Released',
+        position: 'DC',
+        age: 30,
+        status: 'free_agent',
+        isFreeAgent: true,
+        attributes: { pace: 12, tackling: 14 }, // zero deltas -> empty fallback
+      },
+      {
+        uid: 2104,
+        name: 'Dirk Retired',
+        position: 'GK',
+        age: 36,
+        status: 'retired_or_removed',
+        attributes: { pace: 10, tackling: 10 }, // zero deltas -> empty fallback
+      },
+    ];
+
+    const baseSnap = buildProgressionSnapshot(
+      '01 Jan 2028',
+      'KVV Zelzate',
+      [
+        baseCurrentRiser,
+        baseCurrentMinor,
+        baseDepartedNewClub,
+        baseDepartedLoan,
+        baseDepartedFree,
+        baseDepartedRetired,
+      ],
+      '2028-01-01T10:00:00Z',
+    );
+    const latestSnap = buildProgressionSnapshot(
+      '01 Jun 2028',
+      'KVV Zelzate',
+      [latestCurrentRiser, latestCurrentMinor],
+      '2028-06-01T10:00:00Z',
+      undefined,
+      undefined,
+      null,
+      formerPlayers,
+    );
+
+    const diff = computeProgressionDiff(baseSnap, latestSnap);
+    assert.ok(diff, 'Expected non-null progression diff');
+
+    render(
+      <StatefulSquadProgression
+        progressionArchive={[baseSnap, latestSnap]}
+        progressionDiff={diff}
+        players={[latestCurrentRiser, latestCurrentMinor]}
+      />,
+    );
+
+    // Initially Include Departed (4) is off -> departed players are hidden
+    const includeDepartedBtn = screen.getByRole('button', { name: 'Include Departed (4)' });
+    assert.equal(includeDepartedBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(screen.queryByText('Alex Sold'), null);
+    assert.equal(screen.queryByText('Left'), null);
+
+    // Current minor-only player is hidden while showMinorProgressionShifts is false
+    assert.ok(screen.getByText('Current Riser'));
+    assert.equal(screen.queryByText('Current Minor Only'), null);
+
+    // Toggle Include Departed (4) on -> all 4 departed players + Left badges + 4 status labels + empty delta fallback appear
+    fireEvent.click(includeDepartedBtn);
+    assert.equal(includeDepartedBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(screen.getAllByText('Left').length, 4);
+
+    const bodyText = document.body.textContent || '';
+    assert.match(bodyText, /Now at Club Brugge/);
+    assert.match(bodyText, /On Loan at KV Kortrijk/);
+    assert.match(bodyText, /Free Agent/);
+    assert.match(bodyText, /Retired \/ Removed/);
+    assert.ok(
+      screen.getAllByText('No visible attribute changes recorded since departure.').length >= 2,
+      'Expected empty delta fallback text for departed players without visible attribute changes',
+    );
+
+    // RISERS filter keeps net-positive current & departed players, hides decliners and zero-delta departed players
+    fireEvent.click(screen.getByRole('button', { name: 'Net Risers' }));
+    assert.ok(screen.getByText('Current Riser'));
+    assert.ok(screen.getByText('Alex Sold'));
+    assert.equal(screen.queryByText('Bram Loaned'), null);
+    assert.equal(screen.queryByText('Carl Released'), null);
+    assert.equal(screen.queryByText('Dirk Retired'), null);
+
+    // FALLERS filter keeps net-negative departed player and hides risers
+    fireEvent.click(screen.getByRole('button', { name: 'Net Decliners' }));
+    assert.ok(screen.getByText('Bram Loaned'));
+    assert.equal(screen.queryByText('Current Riser'), null);
+    assert.equal(screen.queryByText('Alex Sold'), null);
+
+    // Back to All Players + enable showMinorProgressionShifts -> reveals Current Minor Only alongside departed players
+    fireEvent.click(screen.getByRole('button', { name: 'All Players' }));
+    fireEvent.click(screen.getByRole('button', { name: /Meaningful Shifts First/i }));
+    assert.ok(screen.getByText('Current Minor Only'));
+    assert.ok(screen.getByText('Alex Sold'));
+    assert.ok(screen.getByText('Carl Released'));
   });
 });

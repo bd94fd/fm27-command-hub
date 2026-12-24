@@ -160,6 +160,103 @@ describe('server.ts entry seams and lifecycle integration', () => {
     }
   });
 
+  it('R774: enforces HUB_ACCESS_TOKEN and separate HTTP 429 rate-limit buckets on decode-status and decode-save/init', async () => {
+    const config = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      HUB_ACCESS_TOKEN: 'decode-secret-token',
+      RATE_LIMIT_MAX_REQUESTS: '2',
+      RATE_LIMIT_WINDOW_MS: '60000',
+    } as NodeJS.ProcessEnv);
+    const app = await createApp({ config, serveFrontend: false });
+    const srv = await listenOnEphemeralPort(app);
+    try {
+      // 1. GET /api/fm27/decode-status auth checks
+      const statusNoToken = await fetch(`${srv.baseUrl}/api/fm27/decode-status`);
+      assert.equal(statusNoToken.status, 401);
+
+      const statusWrongToken = await fetch(`${srv.baseUrl}/api/fm27/decode-status`, {
+        headers: { Authorization: 'Bearer wrong-token' },
+      });
+      assert.equal(statusWrongToken.status, 401);
+
+      const authHeaders = { Authorization: 'Bearer decode-secret-token' };
+      const statusOk1 = await fetch(`${srv.baseUrl}/api/fm27/decode-status`, {
+        headers: authHeaders,
+      });
+      assert.equal(statusOk1.status, 200);
+      const statusBody = (await statusOk1.json()) as { serverDecodeAvailable?: boolean };
+      assert.equal(typeof statusBody.serverDecodeAvailable, 'boolean');
+
+      const statusOk2 = await fetch(`${srv.baseUrl}/api/fm27/decode-status`, {
+        headers: authHeaders,
+      });
+      assert.equal(statusOk2.status, 200);
+
+      // 3rd request exceeds standard rateLimitMaxRequests (2) -> HTTP 429
+      const statusThrottled = await fetch(`${srv.baseUrl}/api/fm27/decode-status`, {
+        headers: authHeaders,
+      });
+      assert.equal(statusThrottled.status, 429);
+
+      // 2. POST /api/fm27/decode-save/init auth checks & separate 600-request bucket
+      const initNoToken = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: 'test.fm', totalBytes: 1024 }),
+      });
+      assert.equal(initNoToken.status, 401);
+
+      const initWrongToken = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer wrong-token',
+        },
+        body: JSON.stringify({ fileName: 'test.fm', totalBytes: 1024 }),
+      });
+      assert.equal(initWrongToken.status, 401);
+
+      // Exhausting decode-status must NOT exhaust decode-save/init
+      const initHeaders = {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer decode-secret-token',
+      };
+      const initValid = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: initHeaders,
+        body: JSON.stringify({ fileName: 'test.fm', totalBytes: 0 }),
+      });
+      assert.ok(
+        [200, 400, 503].includes(initValid.status),
+        `Expected decode-save/init to pass auth & rate limit, got HTTP ${initValid.status}`,
+      );
+
+      // Consume the remaining 599 requests in the 600-request decodeGuard bucket
+      for (let offset = 0; offset < 599; offset += 50) {
+        const batchSize = Math.min(50, 599 - offset);
+        await Promise.all(
+          Array.from({ length: batchSize }, () =>
+            fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+              method: 'POST',
+              headers: initHeaders,
+              body: JSON.stringify({ fileName: 'test.fm', totalBytes: 0 }),
+            }),
+          ),
+        );
+      }
+
+      // 601st request must be throttled with HTTP 429
+      const initThrottled = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: initHeaders,
+        body: JSON.stringify({ fileName: 'test.fm', totalBytes: 0 }),
+      });
+      assert.equal(initThrottled.status, 429);
+    } finally {
+      await srv.close();
+    }
+  });
+
   it('registers Sentry Express error handler only when sentryRuntime.enabled is true', async () => {
     const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
 

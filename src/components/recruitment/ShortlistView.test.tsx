@@ -1776,4 +1776,127 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       }
     }
   });
+
+  test('R774: renders Future Contract Entry badges on ShortlistTargetCard and CustomShortlistEntryCard, hidden-search recovery + Show them, clear_hide_agreed_transfers chip, and custom role weights badge', async () => {
+    const profileState = {
+      activeProfileId: 'custom-r774',
+      profiles: [
+        {
+          id: 'custom-r774',
+          name: 'Custom Press',
+          updatedAt: '2027-03-01T10:00:00Z',
+          roles: {
+            'in::Central Midfielder': { passing: 10 },
+          },
+        },
+      ],
+    };
+    harness.window.localStorage.setItem(
+      'fm27_role_weight_profiles_v1',
+      JSON.stringify({
+        version: 1,
+        clubs: {
+          'KVV Zelzate': profileState,
+          general: profileState,
+        },
+      }),
+    );
+
+    const agreedTarget = makeTarget({
+      uid: 77401,
+      name: 'Wout Agreed',
+      primaryPosition: 'MC',
+      currentClub: 'KAA Gent',
+      hasAgreedFutureTransfer: true,
+      agreedTransferClub: 'Club Brugge',
+      agreedTransferDate: '01/07/2027',
+      agreedTransferType: 'transfer',
+    });
+    const regularTarget = makeTarget({
+      uid: 77402,
+      name: 'Niels Open',
+      primaryPosition: 'MC',
+      currentClub: 'KV Mechelen',
+    });
+
+    const agreedAdvice = makeAdvice(agreedTarget);
+    const regularAdvice = makeAdvice(regularTarget);
+
+    const summary: ShortlistAuditSummary = makeAudit([agreedAdvice, regularAdvice]);
+
+    const customShortlist: ShortlistRecord = {
+      id: 'sl-r774',
+      name: 'R774 Watchlist',
+      createdAt: '2027-03-01T10:00:00Z',
+      playerIds: [String(agreedTarget.uid), String(regularTarget.uid)],
+    };
+
+    try {
+      render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={summary}
+            trackedTargets={[]}
+            clubName="KVV Zelzate"
+            initialFiltersOpen={true}
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+            shortlists={[customShortlist]}
+            players={[makeComponentPlayer({ id: 'sq-1', uid: 1, name: 'Squad Starter' })]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      // 1. Custom role weights banner renders when active role weight profile has custom weights
+      const customWeightsBadge = screen.getByTestId('shortlist-custom-role-weights-badge');
+      assert.match(customWeightsBadge.textContent ?? '', /Custom weights/i);
+
+      // 2. ShortlistTargetCard renders Future Contract Entry badge with club & date
+      assert.match(
+        harness.document.body.textContent ?? '',
+        /Future Contract Entry · Club Brugge \(01\/07\/2027\)/,
+      );
+
+      // 3. Enable Hide Future Contract Entries via Filters drawer -> hides Wout Agreed
+      const hideAgreedToggle = screen.getByRole('switch', {
+        name: /Hide Future Contract Entries/i,
+      });
+      fireEvent.click(hideAgreedToggle);
+
+      assert.equal(screen.queryByText('Wout Agreed'), null);
+      assert.ok(screen.getByText('Niels Open'));
+
+      // 4. Searching hidden target name shows shortlist-hidden-search-recovery and zero-result removable badge (clear_hide_agreed_transfers)
+      const searchInput = screen.getByLabelText('Search shortlist targets') as HTMLInputElement;
+      fireEvent.change(searchInput, { target: { value: 'Wout Agreed' } });
+
+      const recoveryBar = screen.getByTestId('shortlist-hidden-search-recovery');
+      assert.match(recoveryBar.textContent ?? '', /1 matching player is hidden/i);
+
+      // 5. Click removable filter badge (clear_hide_agreed_transfers) -> reveals Wout Agreed
+      const clearHideChip = screen.getByRole('button', {
+        name: 'Remove Hide Future Contract Entries filter',
+      });
+      fireEvent.click(clearHideChip);
+      assert.ok(screen.getByText('Wout Agreed'));
+
+      // 6. Re-enable Hide Future Contract Entries -> recovery bar returns -> click Show them -> reveals Wout Agreed
+      fireEvent.click(screen.getByRole('switch', { name: /Hide Future Contract Entries/i }));
+      assert.equal(screen.queryByText('Wout Agreed'), null);
+      assert.ok(screen.getByTestId('shortlist-hidden-search-recovery'));
+      fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+      assert.ok(screen.getByText('Wout Agreed'));
+      fireEvent.change(searchInput, { target: { value: '' } });
+
+      // 7. Switch to custom shortlist -> CustomShortlistEntryCard renders Future Contract Entry badge
+      fireEvent.click(screen.getByRole('button', { name: /R774 Watchlist/i }));
+      assert.match(harness.document.body.textContent ?? '', /Future Contract Entry · Club Brugge/);
+    } finally {
+      harness.window.localStorage.removeItem('fm27_role_weight_profiles_v1');
+    }
+  });
 });

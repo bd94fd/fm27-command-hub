@@ -219,6 +219,12 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
   // Mount modular API routers under /api
   app.use('/api', createFm27Router({ geminiService, sentryRuntime }));
+  const decodeStatusGuard = createSecurityGuard({
+    hubAccessToken: config.hubAccessToken,
+    rateLimitWindowMs: config.rateLimitWindowMs,
+    rateLimitMaxRequests: config.rateLimitMaxRequests,
+  });
+  app.use('/api/fm27/decode-status', decodeStatusGuard);
   const decodeGuard = createSecurityGuard({
     hubAccessToken: config.hubAccessToken,
     rateLimitWindowMs: config.rateLimitWindowMs,

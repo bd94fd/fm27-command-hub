@@ -9,6 +9,7 @@ import {
   clearAllSaveCache,
   clearChronicleChapters,
   clearSaveHistoryPoints,
+  collectHistoricalClubPlayerUids,
   createSaveHistoryPoint,
   deleteChronicleChapter,
   deleteSaveHistoryPoint,
@@ -3193,6 +3194,123 @@ test('R692: replaceSaveHistoryAndChronicleChapters invalidates snapshotHistoryCa
 
     (releaseWriteTx as () => void)();
     assert.equal(await replacePromise, true);
+  } finally {
+    invalidateSaveHistoryPointsCache();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});
+
+test('R774: collectHistoricalClubPlayerUids filters by clubName, excludes trialists and invalid UIDs, deduplicates, and enforces limit', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  const snapZelzate1 = createSaveHistoryPoint({
+    saveName: 'zelzate-oct.fm',
+    clubName: 'KVV Zelzate',
+    inGameDate: '01/10/2027',
+    players: [
+      makePlayer({ id: 'p1', uid: 1001, name: 'Core Mid' }),
+      makePlayer({ id: 'p2', uid: 1002, name: 'Trialist Wing', onTrial: true }),
+      makePlayer({ id: 'p3', uid: 0, name: 'Zero UID' }),
+      makePlayer({ id: 'p4', uid: -7, name: 'Negative UID' }),
+      makePlayer({ id: 'p5', uid: Number.NaN, name: 'NaN UID' }),
+      makePlayer({ id: 'p6', uid: 1003.4, name: 'Fractional UID' }),
+    ],
+    matches: [],
+  });
+  // Inject a non-number UID and explicit onTrial=true into compact snapshot
+  snapZelzate1.players.push(
+    {
+      uid: 'not-a-num' as unknown as number,
+      name: 'String UID',
+      position: 'MC',
+      age: 22,
+      ability: 3,
+      potential: 3,
+      wagePw: 500,
+      marketValue: 500_000,
+    },
+    {
+      uid: 1004,
+      name: 'Explicit Trialist',
+      position: 'MC',
+      age: 20,
+      ability: 3,
+      potential: 3,
+      wagePw: 0,
+      marketValue: 0,
+      onTrial: true,
+    },
+  );
+
+  const snapOtherClub = createSaveHistoryPoint({
+    saveName: 'gent-oct.fm',
+    clubName: 'KAA Gent',
+    inGameDate: '02/10/2027',
+    players: [makePlayer({ id: 'g1', uid: 9001, name: 'Rival Star' })],
+    matches: [],
+  });
+
+  const snapZelzate2 = createSaveHistoryPoint({
+    saveName: 'zelzate-nov.fm',
+    clubName: 'KVV Zelzate',
+    inGameDate: '01/11/2027',
+    players: [
+      makePlayer({ id: 'p1b', uid: 1001, name: 'Core Mid Duplicate' }),
+      makePlayer({ id: 'p7', uid: 1005, name: 'New Signing' }),
+      makePlayer({ id: 'p8', uid: 1006, name: 'Youth Grad' }),
+    ],
+    matches: [],
+  });
+
+  const storedSnapshots: SaveHistoryPoint[] = [snapZelzate1, snapOtherClub, snapZelzate2];
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      const dbObj = {
+        objectStoreNames: { contains: () => true },
+        close: () => {},
+        transaction: () => ({
+          objectStore: () => ({
+            getAll: () => {
+              const req: Record<string, unknown> = { result: [...storedSnapshots] };
+              queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+              return req;
+            },
+          }),
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+        }),
+      };
+      const req: Record<string, unknown> = { result: dbObj };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  try {
+    invalidateSaveHistoryPointsCache();
+
+    // Limit 0 returns immediately without querying
+    assert.deepEqual(await collectHistoricalClubPlayerUids('KVV Zelzate', 0), []);
+    assert.deepEqual(await collectHistoricalClubPlayerUids('KVV Zelzate', -5), []);
+
+    // Club-name filtered (case-insensitive, trimmed), trialists excluded, invalid UIDs skipped, deduplicated
+    const zelzateUids = await collectHistoricalClubPlayerUids('  kvv zelzate  ');
+    assert.deepEqual(zelzateUids, [1001, 1003, 1005, 1006]);
+
+    // Unfiltered includes other clubs too
+    const allUids = await collectHistoricalClubPlayerUids();
+    assert.ok(allUids.includes(9001));
+    assert.deepEqual(allUids, [1001, 1003, 9001, 1005, 1006]);
+
+    // Limit capping stops once limit is reached
+    const capped = await collectHistoricalClubPlayerUids('KVV Zelzate', 2);
+    assert.deepEqual(capped, [1001, 1003]);
   } finally {
     invalidateSaveHistoryPointsCache();
     if (originalIndexedDb === undefined) {

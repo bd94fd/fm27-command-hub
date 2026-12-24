@@ -76,6 +76,7 @@ import { runCommandPaletteScenario } from './lib/e2e-scenarios/command-palette.m
 import { runCrossTabEditConflictScenario } from './lib/e2e-scenarios/cross-tab-edit-conflict.mjs';
 import { runDemoModeRehydrationScenario } from './lib/e2e-scenarios/demo-mode-rehydration.mjs';
 import { runFastSyncRecoveryScenario } from './lib/e2e-scenarios/fast-sync-recovery.mjs';
+import { runHubAuthAndDecodeRecoveryScenario } from './lib/e2e-scenarios/hub-auth-and-decode-recovery.mjs';
 import { runLeagueRivalsProjectionsScenario } from './lib/e2e-scenarios/league-rivals-projections.mjs';
 import { runMarketScanAndFindSimilarScenario } from './lib/e2e-scenarios/market-scan-find-similar.mjs';
 import { runMentoringEditorScenario } from './lib/e2e-scenarios/mentoring-editor.mjs';
@@ -1373,6 +1374,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     await runFastSyncRecoveryScenario(scenarioCtx);
     await runVirtualizedShortlistScenario(scenarioCtx);
     await runCancellableAiRequestsScenario(scenarioCtx);
+    await runHubAuthAndDecodeRecoveryScenario(scenarioCtx);
 
     // 9. Corrupt localStorage state boots cleanly to empty onboarding
     await resetBrowserState(client, args.url);

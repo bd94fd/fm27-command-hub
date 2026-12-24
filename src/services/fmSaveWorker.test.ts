@@ -46,6 +46,7 @@ interface WorkerHarnessOptions {
   runPythonImpl?: (code: string) => unknown;
   onLoadPyodide?: () => Promise<void>;
   onLoadPackage?: () => Promise<void>;
+  setTimeoutImpl?: typeof setTimeout;
 }
 
 function makePayload(clubName = 'KVV Zelzate'): Record<string, unknown> {
@@ -234,7 +235,7 @@ function createWorkerHarness(options: WorkerHarnessOptions = {}) {
     URL,
     Uint8Array,
     ArrayBuffer,
-    setTimeout,
+    setTimeout: options.setTimeoutImpl ?? setTimeout,
     Date,
     JSON,
     Error,
@@ -825,5 +826,150 @@ test('R572: overlapping boot failure cleans up activeBootReplies and latestBootS
     retryMessages.some((m) => m.requestId === 901 || m.requestId === 902),
     false,
     'settled callers must be removed from activeBootReplies after boot failure',
+  );
+});
+
+test('R774: overlapping parse_fm across yieldTick rejects with parse_busy without touching MOUNT_DIR or mapperModule', async () => {
+  let pauseNextYield = false;
+  let releaseYield!: () => void;
+  let notifyPaused!: () => void;
+  const pausedGate = new Promise<void>((resolve) => {
+    notifyPaused = resolve;
+  });
+
+  const customSetTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    if (pauseNextYield) {
+      pauseNextYield = false;
+      releaseYield = () => {
+        setTimeout(() => fn(...args), 0);
+      };
+      notifyPaused();
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }
+    return setTimeout(fn, ms, ...args);
+  }) as typeof setTimeout;
+
+  const harness = createWorkerHarness({ setTimeoutImpl: customSetTimeout });
+
+  // Warm up first so both parse_fm calls enter the warm parse path.
+  await harness.send({ type: 'warmup', requestId: 1000, origin: 'https://fm27.test' });
+  assert.ok(harness.posted.some((m) => m.type === 'ready' && m.requestId === 1000));
+
+  pauseNextYield = true;
+  const firstParse = harness.send({
+    type: 'parse_fm',
+    requestId: 1001,
+    file: new File([new Uint8Array(64)], 'first.fm'),
+    fastSync: true,
+    origin: 'https://fm27.test',
+  });
+
+  // Wait until firstParse is suspended at yieldTick() after mounting MOUNT_DIR.
+  await pausedGate;
+  const mountedBeforeOverlap = harness.mountedCalls.length;
+  const unmountedBeforeOverlap = harness.unmountedDirs.length;
+  const mapperCallsBeforeOverlap = harness.mapperCalls.length;
+  assert.ok(mountedBeforeOverlap >= 1, 'first parse should have mounted WORKERFS');
+
+  // Dispatch overlapping parse_fm -> must fail fast with parse_busy without touching FS or mapper.
+  await harness.send({
+    type: 'parse_fm',
+    requestId: 1002,
+    file: new File([new Uint8Array(64)], 'second.fm'),
+    fastSync: true,
+    origin: 'https://fm27.test',
+  });
+
+  const busyMsg = harness.posted.find(
+    (m) => m.type === 'error' && m.errorCode === 'parse_busy' && m.requestId === 1002,
+  );
+  assert.ok(busyMsg, 'overlapping parse_fm must reply immediately with errorCode: parse_busy');
+  assert.equal(
+    harness.mountedCalls.length,
+    mountedBeforeOverlap,
+    'parse_busy rejection must not mount MOUNT_DIR',
+  );
+  assert.equal(
+    harness.unmountedDirs.length,
+    unmountedBeforeOverlap,
+    'parse_busy rejection must not unmount MOUNT_DIR',
+  );
+  assert.equal(
+    harness.mapperCalls.length,
+    mapperCallsBeforeOverlap,
+    'parse_busy rejection must not invoke mapperModule',
+  );
+
+  // Release first parse -> completes cleanly and releases the lock after unmount.
+  releaseYield();
+  await firstParse;
+
+  const firstResult = harness.posted.find((m) => m.type === 'result' && m.requestId === 1001);
+  assert.ok(firstResult, 'first parse must complete cleanly without corruption');
+  assert.equal(
+    harness.unmountedDirs.length,
+    unmountedBeforeOverlap + 1,
+    'owning parse must unmount MOUNT_DIR in finally',
+  );
+});
+
+test('R774: releases active-parse lock after failure following stage_1_squad checkpoint so retry succeeds cleanly', async () => {
+  let financesCalls = 0;
+  const harness = createWorkerHarness({
+    stepOverrides: {
+      step_3_1_finances: () => {
+        financesCalls += 1;
+        if (financesCalls === 1) {
+          throw new Error('Synthetic failure after stage_1_squad checkpoint');
+        }
+      },
+    },
+  });
+
+  // First parse emits stage_1_squad checkpoint, then fails in step_3_1_finances.
+  await harness.send({
+    type: 'parse_fm',
+    requestId: 1011,
+    file: new File([new Uint8Array(64)], 'retry-first.fm'),
+    fastSync: false,
+    origin: 'https://fm27.test',
+  });
+
+  assert.ok(
+    harness.posted.some(
+      (m) => m.type === 'checkpoint' && m.stage === 'stage_1_squad' && m.requestId === 1011,
+    ),
+    'first parse should emit stage_1_squad checkpoint before failing',
+  );
+  assert.ok(
+    harness.posted.some(
+      (m) => m.type === 'error' && m.errorCode === 'unknown_error' && m.requestId === 1011,
+    ),
+    'first parse should report error after step_3_1_finances throws',
+  );
+  assert.ok(
+    harness.mapperCalls.some((c) => c.method === 'step_close'),
+    'failed parse should close mapperModule in catch',
+  );
+
+  // Subsequent retry parse must acquire the released lock and succeed cleanly.
+  const countBeforeRetry = harness.posted.length;
+  await harness.send({
+    type: 'parse_fm',
+    requestId: 1012,
+    file: new File([new Uint8Array(64)], 'retry-second.fm'),
+    fastSync: false,
+    origin: 'https://fm27.test',
+  });
+
+  const retryMessages = harness.posted.slice(countBeforeRetry);
+  assert.equal(
+    retryMessages.some((m) => m.errorCode === 'parse_busy'),
+    false,
+    'retry after post-checkpoint failure must not see parse_busy',
+  );
+  assert.ok(
+    retryMessages.some((m) => m.type === 'result' && m.requestId === 1012),
+    'retry parse must complete with a valid result',
   );
 });
