@@ -1068,4 +1068,43 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       assert.match(cell.className, /\bjustify-end\b/);
     }
   });
+
+  test('R746: Ball Sim toolbar wraps cleanly on mobile without unconditional shrink-0 and keeps status bar docked in-flow', () => {
+    render(
+      <StatefulPitchBuilder
+        initialPlayers={makeComponentSquad()}
+        initialShape="4-3-3 DM Wide"
+        onSnapshot={() => {}}
+      />,
+    );
+
+    const ballSimGroup = screen.getByRole('group', { name: 'Ball simulator controls' });
+    assert.match(ballSimGroup.className, /\bmin-w-0\b/);
+    assert.match(ballSimGroup.className, /\bmax-w-full\b/);
+    assert.match(ballSimGroup.className, /\bw-full\b/);
+    assert.match(ballSimGroup.className, /\bmd:w-auto\b/);
+    assert.match(ballSimGroup.className, /\bmd:shrink-0\b/);
+    assert.doesNotMatch(ballSimGroup.className, /(?:^|\s)shrink-0(?:\s|$)/);
+
+    const ballSimBtn = screen.getByTestId('ball-sim-toggle');
+    fireEvent.click(ballSimBtn);
+
+    const gridBtn = screen.getByTestId('zone-overload-grid-toggle');
+    const resetBtn = screen.getByTestId('ball-sim-reset');
+
+    for (const btn of [ballSimBtn, gridBtn, resetBtn]) {
+      assert.match(btn.className, /\bmin-h-\[44px\]/);
+      assert.match(btn.className, /\bwhitespace-normal\b/);
+      assert.match(btn.className, /\bsm:whitespace-nowrap\b/);
+    }
+
+    const pitchCanvas = harness.document.querySelector('[data-swipe-ignore="true"]');
+    const statusBar = screen.getByTestId('ball-sim-status');
+    assert.ok(pitchCanvas, 'Expected pitch canvas element');
+    assert.equal(pitchCanvas.contains(statusBar), false);
+    assert.doesNotMatch(statusBar.className, /\babsolute\b/);
+    assert.match(statusBar.className, /\bw-full\b/);
+    assert.match(statusBar.innerHTML, /\bwhitespace-normal\b/);
+    assert.match(statusBar.innerHTML, /\bbreak-words\b/);
+  });
 });

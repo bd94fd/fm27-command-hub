@@ -215,6 +215,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
       maxWidthClass="max-w-2xl"
       isBusy={isRestoring}
       onCancel={onCancel}
+      scrollBehavior="outer"
       exportAction={{
         label: 'Export Current Backup First',
         busyLabel: 'Exporting Backup…',

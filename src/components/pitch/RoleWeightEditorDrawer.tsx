@@ -637,7 +637,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
               type="button"
               onClick={() => onDeleteProfile(activeProfile.id)}
               aria-label={`Delete profile ${activeProfile.name}`}
-              className="inline-flex items-center justify-center rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-900/40 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-rose-300 transition cursor-pointer"
+              className="inline-flex items-center justify-center min-w-[44px] desktop-shell:min-w-[36px] shrink-0 rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-900/40 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-rose-300 transition cursor-pointer"
             >
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             </button>
@@ -645,7 +645,10 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
         </div>
 
         {showNewProfileForm && (
-          <form onSubmit={handleCreateProfileSubmit} className="flex items-center gap-2 pt-1">
+          <form
+            onSubmit={handleCreateProfileSubmit}
+            className="flex flex-wrap items-center gap-2 pt-1"
+          >
             <input
               type="text"
               value={newProfileName}
@@ -653,13 +656,14 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
               placeholder="e.g. High-Press Meta"
               maxLength={60}
               aria-label="New profile name"
-              className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              className="flex-1 min-w-0 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
             />
             <PrimaryButton
               type="submit"
               size="sm"
               variant="primary"
               disabled={!newProfileName.trim()}
+              className="shrink-0"
             >
               Create
             </PrimaryButton>
@@ -695,14 +699,14 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
 
         {showImportPanel && (
           <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-900 p-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="type-meta text-slate-300">
                 Paste exported JSON or choose a .json file
               </span>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 underline cursor-pointer"
+                className="inline-flex items-center justify-center shrink-0 min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition cursor-pointer"
               >
                 Choose File
               </button>
@@ -840,7 +844,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
                   value={curVal}
                   aria-label={`${label} weight for ${activeRoleName}`}
                   onChange={(e) => handleSliderChange(attrKey, Number(e.target.value))}
-                  className="w-full accent-emerald-400 cursor-pointer h-2 rounded-lg bg-slate-700"
+                  className="role-weight-slider w-full min-h-[44px] desktop-shell:min-h-[36px] bg-transparent accent-emerald-400 cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 />
               </div>
             );
