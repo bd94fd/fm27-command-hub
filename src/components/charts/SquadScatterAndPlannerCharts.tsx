@@ -1,5 +1,6 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
+import { VList, type CustomItemComponentProps, type VListHandle } from 'virtua';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { ToggleButton } from '../ToggleButton';
@@ -30,6 +31,7 @@ import {
   type ChartViewMode,
   type ScatterBenchmarkMode,
   type ScatterExplorerPresetKey,
+  type ScatterMetricDefinition,
   type ScatterMetricId,
   type ScatterPlotEntry,
 } from '../../utils/mobileChartHelpers';
@@ -44,6 +46,7 @@ import {
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
 import { ChartPointInspector } from './ChartPointInspector';
 import { useCurrency } from '../../context/CurrencyContext';
+import type { CurrencySymbol } from '../../utils/formatting';
 import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 import {
@@ -66,7 +69,236 @@ export interface InteractiveScatterExplorerProps {
 
 type ScatterPresetKey = ScatterExplorerPresetKey;
 
+export const MAX_SCATTER_SVG_TARGETS = 150;
+
 const EMPTY_TARGETS: RecruitmentTarget[] = [];
+
+function resolveSquadDotColor(player: PlayerRecord): string {
+  if (player.status === 'Surplus') return CHART_COLORS.rose[500];
+  if (player.age <= 21) return CHART_COLORS.sky[400];
+  if (player.status === 'Starter') return CHART_COLORS.emerald[500];
+  return CHART_COLORS.amber[500];
+}
+
+function VirtualScatterRowItem({ style, children, ref }: CustomItemComponentProps) {
+  return (
+    <div
+      ref={ref}
+      style={style.visibility === 'hidden' ? { ...style, visibility: undefined } : style}
+    >
+      {children}
+    </div>
+  );
+}
+
+interface ScatterStaticPlotLayerProps {
+  width: number;
+  height: number;
+  padL: number;
+  padR: number;
+  padT: number;
+  plotW: number;
+  plotH: number;
+  xBounds: { min: number; max: number };
+  yBounds: { min: number; max: number };
+  effectiveMidX: number;
+  effectiveMidY: number;
+  cornerLabels: ReturnType<typeof getCustomQuadrantCornerLabels>;
+  xFormatKind: ScatterMetricDefinition['formatKind'];
+  yFormatKind: ScatterMetricDefinition['formatKind'];
+  currencySymbol: CurrencySymbol;
+  squadEntries: readonly Extract<ScatterPlotEntry, { kind: 'squad' }>[];
+  plottedTargetEntries: readonly Extract<ScatterPlotEntry, { kind: 'target' }>[];
+  selectedPlayerId: string | null;
+  dotR: number;
+  selDotR: number;
+  hitR: number;
+  onHoverEntry: (entry: ScatterPlotEntry) => void;
+  onLeaveEntry: (entryId: string) => void;
+  onClickSquadEntry: (entry: Extract<ScatterPlotEntry, { kind: 'squad' }>) => void;
+  onClickTargetEntry: (entry: Extract<ScatterPlotEntry, { kind: 'target' }>) => void;
+}
+
+const ScatterStaticPlotLayer = React.memo<ScatterStaticPlotLayerProps>(
+  ({
+    width,
+    height,
+    padL,
+    padR,
+    padT,
+    plotW,
+    plotH,
+    xBounds,
+    yBounds,
+    effectiveMidX,
+    effectiveMidY,
+    cornerLabels,
+    xFormatKind,
+    yFormatKind,
+    currencySymbol,
+    squadEntries,
+    plottedTargetEntries,
+    selectedPlayerId,
+    dotR,
+    selDotR,
+    hitR,
+    onHoverEntry,
+    onLeaveEntry,
+    onClickSquadEntry,
+    onClickTargetEntry,
+  }) => {
+    const xSpan = Math.max(0.01, xBounds.max - xBounds.min);
+    const ySpan = Math.max(0.01, yBounds.max - yBounds.min);
+    const mapX = (v: number) =>
+      padL + ((Math.min(xBounds.max, Math.max(xBounds.min, v)) - xBounds.min) / xSpan) * plotW;
+    const mapY = (v: number) =>
+      padT +
+      plotH -
+      ((Math.min(yBounds.max, Math.max(yBounds.min, v)) - yBounds.min) / ySpan) * plotH;
+
+    const bestCornerPos = resolveCornerCoords(
+      cornerLabels.bestCorner,
+      width,
+      padL,
+      padR,
+      padT,
+      plotH,
+    );
+    const worstCornerPos = resolveCornerCoords(
+      cornerLabels.worstCorner,
+      width,
+      padL,
+      padR,
+      padT,
+      plotH,
+    );
+
+    return (
+      <g data-scatter-static-layer="true">
+        {/* Quadrant baseline crosshairs (own-squad / starters only) */}
+        <line
+          x1={mapX(effectiveMidX)}
+          y1={padT}
+          x2={mapX(effectiveMidX)}
+          y2={padT + plotH}
+          stroke="rgba(148, 163, 184, 0.3)"
+          strokeDasharray="3 3"
+        />
+        <line
+          x1={padL}
+          y1={mapY(effectiveMidY)}
+          x2={width - padR}
+          y2={mapY(effectiveMidY)}
+          stroke="rgba(148, 163, 184, 0.3)"
+          strokeDasharray="3 3"
+        />
+
+        {/* Quadrant corner labels */}
+        <text
+          x={bestCornerPos.x}
+          y={bestCornerPos.y}
+          textAnchor={bestCornerPos.textAnchor}
+          className="fill-emerald-400 font-semibold type-meta"
+        >
+          {cornerLabels.bestLabel}
+        </text>
+        <text
+          x={worstCornerPos.x}
+          y={worstCornerPos.y}
+          textAnchor={worstCornerPos.textAnchor}
+          className="fill-slate-400 font-semibold type-meta"
+        >
+          {cornerLabels.worstLabel}
+        </text>
+
+        {/* Axis ticks */}
+        {[0, 0.5, 1].map((f) => {
+          const yv = yBounds.min + (yBounds.max - yBounds.min) * f;
+          const xv = xBounds.min + (xBounds.max - xBounds.min) * f;
+          return (
+            <g key={f}>
+              <text
+                x={padL - 8}
+                y={mapY(yv)}
+                textAnchor="end"
+                dominantBaseline="middle"
+                className="fill-slate-400 font-mono tabular-nums type-meta"
+              >
+                {formatScatterMetricValue(yFormatKind, yv, currencySymbol)}
+              </text>
+              <text
+                x={mapX(xv)}
+                y={height - 10}
+                textAnchor={f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}
+                className="fill-slate-400 font-mono tabular-nums type-meta"
+              >
+                {formatScatterMetricValue(xFormatKind, xv, currencySymbol)}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Squad player dots with touch hit targets (never capped) */}
+        {squadEntries.map((entry) => {
+          const p = entry.player;
+          const x = mapX(entry.xVal);
+          const y = mapY(entry.yVal);
+          const isExternalSelected = p.id === selectedPlayerId;
+          const color = resolveSquadDotColor(p);
+          return (
+            <g
+              key={entry.id}
+              data-scatter-node="squad"
+              onMouseEnter={() => onHoverEntry(entry)}
+              onMouseLeave={() => onLeaveEntry(entry.id)}
+              onClick={() => onClickSquadEntry(entry)}
+              className="cursor-pointer"
+            >
+              <circle cx={x} cy={y} r={hitR} fill="transparent" />
+              <circle
+                cx={x}
+                cy={y}
+                r={isExternalSelected ? selDotR : dotR}
+                fill={color}
+                fillOpacity={isExternalSelected ? 0.96 : 0.82}
+                stroke={isExternalSelected ? CHART_COLORS.white : CHART_COLORS.slate[900]}
+                strokeWidth={isExternalSelected ? 2 : 1}
+              />
+            </g>
+          );
+        })}
+
+        {/* Capped shortlist target diamond markers */}
+        {plottedTargetEntries.map((entry) => {
+          const x = mapX(entry.xVal);
+          const y = mapY(entry.yVal);
+          const r = dotR + 1.2;
+          const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
+          return (
+            <g
+              key={entry.id}
+              data-scatter-node="target"
+              onMouseEnter={() => onHoverEntry(entry)}
+              onMouseLeave={() => onLeaveEntry(entry.id)}
+              onClick={() => onClickTargetEntry(entry)}
+              className="cursor-pointer"
+            >
+              <circle cx={x} cy={y} r={hitR} fill="transparent" />
+              <polygon
+                points={points}
+                fill={CHART_COLORS.sky[400]}
+                fillOpacity={0.9}
+                stroke={CHART_COLORS.slate[900]}
+                strokeWidth={1}
+              />
+            </g>
+          );
+        })}
+      </g>
+    );
+  },
+);
+ScatterStaticPlotLayer.displayName = 'ScatterStaticPlotLayer';
 
 const SCATTER_PRESETS: Array<{
   key: ScatterPresetKey;
@@ -137,6 +369,47 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 
   const [hoveredEntry, setHoveredEntry] = useState<ScatterPlotEntry | null>(null);
   const [pinnedEntry, setPinnedEntry] = useState<ScatterPlotEntry | null>(null);
+  const pinnedEntryRef = useRef<ScatterPlotEntry | null>(null);
+  pinnedEntryRef.current = pinnedEntry;
+  const onSelectPlayerRef = useRef(onSelectPlayer);
+  onSelectPlayerRef.current = onSelectPlayer;
+  const rankedListRef = useRef<VListHandle | null>(null);
+  const rankedListWrapperRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (viewMode !== 'list') return;
+    rankedListRef.current?.scrollTo(0);
+    const scrollEl = rankedListWrapperRef.current?.firstElementChild as HTMLElement | null;
+    if (scrollEl && scrollEl.scrollTop !== 0) {
+      scrollEl.scrollTop = 0;
+    }
+  }, [viewMode, xAxisId, yAxisId, posGroup, showTargetOverlay, benchmarkMode]);
+
+  const handleHoverEntry = useCallback((entry: ScatterPlotEntry) => {
+    setHoveredEntry(entry);
+  }, []);
+
+  const handleLeaveEntry = useCallback((entryId: string) => {
+    setHoveredEntry((curr) => (curr?.id === entryId ? null : curr));
+  }, []);
+
+  const handleClickSquadEntry = useCallback(
+    (entry: Extract<ScatterPlotEntry, { kind: 'squad' }>) => {
+      if (pinnedEntryRef.current?.id === entry.id) {
+        onSelectPlayerRef.current?.(entry.player);
+      } else {
+        setPinnedEntry(entry);
+      }
+    },
+    [],
+  );
+
+  const handleClickTargetEntry = useCallback(
+    (entry: Extract<ScatterPlotEntry, { kind: 'target' }>) => {
+      setPinnedEntry(entry);
+    },
+    [],
+  );
 
   const handleResetFilters = () => {
     updateScatterState(DEFAULT_SCATTER_EXPLORER_STATE);
@@ -239,14 +512,19 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   }, [byPosPlayers, xAxisId, yAxisId, xMetric.group, yMetric.group]);
 
   const matchingPositionTargets = useMemo(() => {
-    if (!recruitmentTargets || recruitmentTargets.length === 0) return EMPTY_TARGETS;
+    if (!showTargetOverlay || !recruitmentTargets || recruitmentTargets.length === 0) {
+      return EMPTY_TARGETS;
+    }
+    if (posGroup === 'ALL') {
+      return recruitmentTargets;
+    }
     return recruitmentTargets.filter((target) => {
       const combinedPos = [target.primaryPosition, ...(target.secondaryPositions ?? [])]
         .filter(Boolean)
         .join(', ');
       return matchesPositionGroup(combinedPos, posGroup, { multiPosition: true });
     });
-  }, [recruitmentTargets, posGroup]);
+  }, [showTargetOverlay, recruitmentTargets, posGroup]);
 
   const unsupportedTargetAxes = useMemo(() => {
     const labels: string[] = [];
@@ -338,11 +616,6 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
     [xMetric, yMetric, activePreset],
   );
 
-  const activeEntry = resolveTouchTooltipSelection(
-    pinnedEntry && allEntries.some((e) => e.id === pinnedEntry.id) ? pinnedEntry : null,
-    hoveredEntry,
-  );
-
   const rankedRows = useMemo(
     () =>
       rankScatterExplorerEntries(
@@ -356,10 +629,35 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
     [allEntries, xMetric, yMetric, effectiveMidX, effectiveMidY, activePreset],
   );
 
+  const rankedIndexById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < rankedRows.length; i += 1) {
+      map.set(rankedRows[i].entry.id, i);
+    }
+    return map;
+  }, [rankedRows]);
+
+  const activeEntry = resolveTouchTooltipSelection(
+    pinnedEntry && rankedIndexById.has(pinnedEntry.id) ? pinnedEntry : null,
+    hoveredEntry,
+  );
+
   const activeRankedIndex = useMemo(() => {
     if (!activeEntry) return -1;
-    return rankedRows.findIndex((row) => row.entry.id === activeEntry.id);
-  }, [activeEntry, rankedRows]);
+    return rankedIndexById.get(activeEntry.id) ?? -1;
+  }, [activeEntry, rankedIndexById]);
+
+  const plottedTargetEntries = useMemo<Extract<ScatterPlotEntry, { kind: 'target' }>[]>(() => {
+    if (targetEntries.length <= MAX_SCATTER_SVG_TARGETS) return targetEntries;
+    const capped: Extract<ScatterPlotEntry, { kind: 'target' }>[] = [];
+    for (let i = 0; i < rankedRows.length; i += 1) {
+      const entry = rankedRows[i].entry;
+      if (entry.kind !== 'target') continue;
+      capped.push(entry);
+      if (capped.length >= MAX_SCATTER_SVG_TARGETS) break;
+    }
+    return capped;
+  }, [targetEntries, rankedRows]);
 
   const quadrantSemanticTone = (tone: 'emerald' | 'sky' | 'amber' | 'rose'): SemanticTone => {
     if (tone === 'emerald') return 'positive';
@@ -561,7 +859,9 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
             />
             <span>
               Overlay Shortlist Targets
-              {hasAnyTargets ? ` (${matchingPositionTargets.length})` : ''}
+              {hasAnyTargets
+                ? ` (${showTargetOverlay ? matchingPositionTargets.length : recruitmentTargets.length})`
+                : ''}
             </span>
           </button>
 
@@ -613,10 +913,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
       )}
 
       {viewMode === 'list' ? (
-        <div
-          {...getTabPanelProps(viewTogglePrefix, 'list')}
-          className="space-y-1.5 max-h-[420px] overflow-y-auto pr-0.5"
-        >
+        <div {...getTabPanelProps(viewTogglePrefix, 'list')}>
           {allEntries.length === 0 ? (
             <FilteredEmptyState
               title="No players match the current scatter filters"
@@ -626,99 +923,119 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               resetLabel="Reset Filters"
             />
           ) : (
-            rankedRows.map(({ rank, entry, xVal, yVal, quadrantLabel, quadrantTone }) => {
-              if (entry.kind === 'target') {
-                const target = entry.target;
-                const econ = formatTargetEconomics(target);
-                return (
-                  <div
-                    key={entry.id}
-                    className="w-full min-h-[52px] text-left rounded-xl border border-sky-500/35 surface-recessed px-3 py-2 flex items-center justify-between gap-2"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
-                        #{rank}
-                      </span>
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <span
-                            aria-hidden="true"
-                            className="w-2 h-2 rotate-45 inline-block shrink-0 bg-sky-400"
-                          />
-                          <span className="text-xs font-semibold text-white truncate">
-                            {target.name}
-                          </span>
-                          <span className="font-mono type-meta text-sky-300 shrink-0">
-                            {target.primaryPosition}
-                          </span>
-                          <StatusBadge tone="info" className="shrink-0">
-                            Shortlist Target
-                          </StatusBadge>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <StatusBadge tone={quadrantSemanticTone(quadrantTone)}>
-                            {quadrantLabel}
-                          </StatusBadge>
-                          {econ && (
-                            <span className="type-meta font-mono text-slate-400 truncate">
-                              {econ}
+            <div
+              ref={rankedListWrapperRef}
+              style={{ height: `${Math.min(420, Math.max(72, rankedRows.length * 72))}px` }}
+            >
+              <VList
+                ref={rankedListRef}
+                className="h-full overscroll-contain pr-0.5"
+                style={{ height: '100%' }}
+                itemSize={64}
+                ssrCount={8}
+                item={VirtualScatterRowItem}
+                data={rankedRows}
+                data-testid="scatter-ranked-virtual-list"
+              >
+                {(row, index) => {
+                  const { rank, entry, xVal, yVal, quadrantLabel, quadrantTone } = row;
+                  const rowGapClass = index < rankedRows.length - 1 ? 'pb-2' : undefined;
+                  if (entry.kind === 'target') {
+                    const target = entry.target;
+                    const econ = formatTargetEconomics(target);
+                    return (
+                      <div key={entry.id} className={rowGapClass}>
+                        <div className="w-full min-h-[52px] text-left rounded-xl border border-sky-500/35 surface-recessed px-3 py-2 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
+                              #{rank}
                             </span>
-                          )}
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                <span
+                                  aria-hidden="true"
+                                  className="w-2 h-2 rotate-45 inline-block shrink-0 bg-sky-400"
+                                />
+                                <span className="text-xs font-semibold text-white truncate">
+                                  {target.name}
+                                </span>
+                                <span className="font-mono type-meta text-sky-300 shrink-0">
+                                  {target.primaryPosition}
+                                </span>
+                                <StatusBadge tone="info" className="shrink-0">
+                                  Shortlist Target
+                                </StatusBadge>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <StatusBadge tone={quadrantSemanticTone(quadrantTone)}>
+                                  {quadrantLabel}
+                                </StatusBadge>
+                                {econ && (
+                                  <span className="type-meta font-mono text-slate-400 truncate">
+                                    {econ}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right font-mono tabular-nums shrink-0">
+                            <div className="type-meta font-bold text-white">
+                              {xMetric.shortLabel}: {formatAxisVal(xVal, 'x')}
+                            </div>
+                            <div className="type-meta text-sky-300">
+                              {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
+                            </div>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <div className="text-right font-mono tabular-nums shrink-0">
-                      <div className="type-meta font-bold text-white">
-                        {xMetric.shortLabel}: {formatAxisVal(xVal, 'x')}
-                      </div>
-                      <div className="type-meta text-sky-300">
-                        {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
+                    );
+                  }
 
-              const p = entry.player;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => onSelectPlayer?.(p)}
-                  className="w-full min-h-[52px] text-left rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
-                      #{rank}
-                    </span>
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-semibold text-white truncate">{p.name}</span>
-                        <span className="font-mono type-meta text-emerald-300 shrink-0">
-                          {p.position}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <StatusBadge tone={quadrantSemanticTone(quadrantTone)}>
-                          {quadrantLabel}
-                        </StatusBadge>
-                        <span className="type-meta font-mono text-amber-300">
-                          {p.ability.toFixed(1)}★
-                        </span>
-                      </div>
+                  const p = entry.player;
+                  return (
+                    <div key={entry.id} className={rowGapClass}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer?.(p)}
+                        className="w-full min-h-[52px] text-left rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
+                            #{rank}
+                          </span>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-xs font-semibold text-white truncate">
+                                {p.name}
+                              </span>
+                              <span className="font-mono type-meta text-emerald-300 shrink-0">
+                                {p.position}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <StatusBadge tone={quadrantSemanticTone(quadrantTone)}>
+                                {quadrantLabel}
+                              </StatusBadge>
+                              <span className="type-meta font-mono text-amber-300">
+                                {p.ability.toFixed(1)}★
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right font-mono tabular-nums shrink-0">
+                          <div className="type-meta font-bold text-white">
+                            {xMetric.shortLabel}: {formatAxisVal(xVal, 'x')}
+                          </div>
+                          <div className="type-meta text-sky-300">
+                            {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
+                          </div>
+                        </div>
+                      </button>
                     </div>
-                  </div>
-                  <div className="text-right font-mono tabular-nums shrink-0">
-                    <div className="type-meta font-bold text-white">
-                      {xMetric.shortLabel}: {formatAxisVal(xVal, 'x')}
-                    </div>
-                    <div className="type-meta text-sky-300">
-                      {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
-                    </div>
-                  </div>
-                </button>
-              );
-            })
+                  );
+                }}
+              </VList>
+            </div>
           )}
         </div>
       ) : (
@@ -745,33 +1062,17 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                   const padB = 38;
                   const plotW = width - padL - padR;
                   const plotH = height - padT - padB;
+                  const xSpan = Math.max(0.01, xBounds.max - xBounds.min);
+                  const ySpan = Math.max(0.01, yBounds.max - yBounds.min);
                   const mapX = (v: number) =>
                     padL +
-                    ((Math.min(xBounds.max, Math.max(xBounds.min, v)) - xBounds.min) /
-                      Math.max(0.01, xBounds.max - xBounds.min)) *
+                    ((Math.min(xBounds.max, Math.max(xBounds.min, v)) - xBounds.min) / xSpan) *
                       plotW;
                   const mapY = (v: number) =>
                     padT +
                     plotH -
-                    ((Math.min(yBounds.max, Math.max(yBounds.min, v)) - yBounds.min) /
-                      Math.max(0.01, yBounds.max - yBounds.min)) *
+                    ((Math.min(yBounds.max, Math.max(yBounds.min, v)) - yBounds.min) / ySpan) *
                       plotH;
-                  const bestCornerPos = resolveCornerCoords(
-                    cornerLabels.bestCorner,
-                    width,
-                    padL,
-                    padR,
-                    padT,
-                    plotH,
-                  );
-                  const worstCornerPos = resolveCornerCoords(
-                    cornerLabels.worstCorner,
-                    width,
-                    padL,
-                    padR,
-                    padT,
-                    plotH,
-                  );
 
                   return (
                     <svg
@@ -782,145 +1083,85 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                       aria-label={`Interactive scatter plot: ${xMetric.label} vs ${yMetric.label}`}
                       className="block w-full rounded-lg surface-recessed border select-none"
                     >
-                      {/* Quadrant baseline crosshairs (own-squad / starters only) */}
-                      <line
-                        x1={mapX(effectiveMidX)}
-                        y1={padT}
-                        x2={mapX(effectiveMidX)}
-                        y2={padT + plotH}
-                        stroke="rgba(148, 163, 184, 0.3)"
-                        strokeDasharray="3 3"
+                      <ScatterStaticPlotLayer
+                        width={width}
+                        height={height}
+                        padL={padL}
+                        padR={padR}
+                        padT={padT}
+                        plotW={plotW}
+                        plotH={plotH}
+                        xBounds={xBounds}
+                        yBounds={yBounds}
+                        effectiveMidX={effectiveMidX}
+                        effectiveMidY={effectiveMidY}
+                        cornerLabels={cornerLabels}
+                        xFormatKind={xMetric.formatKind}
+                        yFormatKind={yMetric.formatKind}
+                        currencySymbol={currencySymbol}
+                        squadEntries={squadEntries}
+                        plottedTargetEntries={plottedTargetEntries}
+                        selectedPlayerId={selectedPlayerId}
+                        dotR={dotR}
+                        selDotR={selDotR}
+                        hitR={hitR}
+                        onHoverEntry={handleHoverEntry}
+                        onLeaveEntry={handleLeaveEntry}
+                        onClickSquadEntry={handleClickSquadEntry}
+                        onClickTargetEntry={handleClickTargetEntry}
                       />
-                      <line
-                        x1={padL}
-                        y1={mapY(effectiveMidY)}
-                        x2={width - padR}
-                        y2={mapY(effectiveMidY)}
-                        stroke="rgba(148, 163, 184, 0.3)"
-                        strokeDasharray="3 3"
-                      />
 
-                      {/* Quadrant corner labels */}
-                      <text
-                        x={bestCornerPos.x}
-                        y={bestCornerPos.y}
-                        textAnchor={bestCornerPos.textAnchor}
-                        className="fill-emerald-400 font-semibold type-meta"
-                      >
-                        {cornerLabels.bestLabel}
-                      </text>
-                      <text
-                        x={worstCornerPos.x}
-                        y={worstCornerPos.y}
-                        textAnchor={worstCornerPos.textAnchor}
-                        className="fill-slate-400 font-semibold type-meta"
-                      >
-                        {cornerLabels.worstLabel}
-                      </text>
-
-                      {/* Axis ticks */}
-                      {[0, 0.5, 1].map((f) => {
-                        const yv = yBounds.min + (yBounds.max - yBounds.min) * f;
-                        const xv = xBounds.min + (xBounds.max - xBounds.min) * f;
-                        return (
-                          <g key={f}>
-                            <text
-                              x={padL - 8}
-                              y={mapY(yv)}
-                              textAnchor="end"
-                              dominantBaseline="middle"
-                              className="fill-slate-400 font-mono tabular-nums type-meta"
-                            >
-                              {formatAxisVal(yv, 'y')}
-                            </text>
-                            <text
-                              x={mapX(xv)}
-                              y={height - 10}
-                              textAnchor={f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}
-                              className="fill-slate-400 font-mono tabular-nums type-meta"
-                            >
-                              {formatAxisVal(xv, 'x')}
-                            </text>
-                          </g>
-                        );
-                      })}
-
-                      {/* Squad player dots with touch hit targets */}
-                      {squadEntries.map((entry) => {
-                        const p = entry.player;
-                        const x = mapX(entry.xVal);
-                        const y = mapY(entry.yVal);
-                        const isSel = p.id === selectedPlayerId || activeEntry?.id === entry.id;
-                        const color =
-                          p.status === 'Surplus'
-                            ? '#f43f5e'
-                            : p.age <= 21
-                              ? '#38bdf8'
-                              : p.status === 'Starter'
-                                ? '#10b981'
-                                : '#f59e0b';
-                        return (
-                          <g
-                            key={entry.id}
-                            onMouseEnter={() => setHoveredEntry(entry)}
-                            onMouseLeave={() =>
-                              setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
-                            }
-                            onClick={() => {
-                              if (pinnedEntry?.id === entry.id) {
-                                onSelectPlayer?.(p);
-                              } else {
-                                setPinnedEntry(entry);
-                              }
-                            }}
-                            className="cursor-pointer"
-                          >
-                            <circle cx={x} cy={y} r={hitR} fill="transparent" />
-                            <circle
-                              cx={x}
-                              cy={y}
-                              r={isSel ? selDotR : dotR}
-                              fill={color}
-                              fillOpacity={isSel ? 0.96 : 0.82}
-                              stroke={isSel ? '#ffffff' : '#0f172a'}
-                              strokeWidth={isSel ? 2 : 1}
-                            />
-                          </g>
-                        );
-                      })}
-
-                      {/* Shortlist target diamond markers */}
-                      {targetEntries.map((entry) => {
-                        const x = mapX(entry.xVal);
-                        const y = mapY(entry.yVal);
-                        const isSel = activeEntry?.id === entry.id;
-                        const r = (isSel ? selDotR : dotR) + 1.2;
-                        const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
-                        return (
-                          <g
-                            key={entry.id}
-                            onMouseEnter={() => setHoveredEntry(entry)}
-                            onMouseLeave={() =>
-                              setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
-                            }
-                            onClick={() => setPinnedEntry(entry)}
-                            className="cursor-pointer"
-                          >
-                            <circle cx={x} cy={y} r={hitR} fill="transparent" />
-                            <polygon
-                              points={points}
-                              fill={CHART_COLORS.sky[400]}
-                              fillOpacity={isSel ? 0.98 : 0.9}
-                              stroke={isSel ? CHART_COLORS.white : CHART_COLORS.slate[900]}
-                              strokeWidth={isSel ? 2 : 1}
-                            />
-                          </g>
-                        );
-                      })}
+                      {/* Active hover/pin highlight overlay (includes pinned targets beyond top-N cap) */}
+                      {activeEntry &&
+                        (activeEntry.kind === 'squad' ? (
+                          <circle
+                            data-scatter-active-highlight="squad"
+                            cx={mapX(activeEntry.xVal)}
+                            cy={mapY(activeEntry.yVal)}
+                            r={selDotR}
+                            fill={resolveSquadDotColor(activeEntry.player)}
+                            fillOpacity={0.96}
+                            stroke={CHART_COLORS.white}
+                            strokeWidth={2}
+                            pointerEvents="none"
+                          />
+                        ) : (
+                          (() => {
+                            const x = mapX(activeEntry.xVal);
+                            const y = mapY(activeEntry.yVal);
+                            const r = selDotR + 1.2;
+                            const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
+                            return (
+                              <polygon
+                                data-scatter-active-highlight="target"
+                                points={points}
+                                fill={CHART_COLORS.sky[400]}
+                                fillOpacity={0.98}
+                                stroke={CHART_COLORS.white}
+                                strokeWidth={2}
+                                pointerEvents="none"
+                              />
+                            );
+                          })()
+                        ))}
                     </svg>
                   );
                 }}
               </ResponsiveChartFrame>
+
+              {showTargetOverlay &&
+                targetsSupportedOnAxes &&
+                targetEntries.length > MAX_SCATTER_SVG_TARGETS && (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200"
+                  >
+                    Showing top {MAX_SCATTER_SVG_TARGETS} of {targetEntries.length} matching
+                    shortlist targets on the chart for smooth interaction. Switch to{' '}
+                    <span className="font-semibold">Ranked List</span> to browse all{' '}
+                    {targetEntries.length} targets.
+                  </div>
+                )}
 
               {/* Compact Inline Legend */}
               <div className="flex flex-wrap items-center justify-center gap-4 type-meta text-slate-400">

@@ -819,6 +819,13 @@ export function countHiddenSearchMatches(
     isUnavailableOrDismissed: (item: ShortlistTargetAdvice) => boolean;
   },
 ): HiddenSearchMatchSummary {
+  if (!options.hideAgreedFutureTransfers && !options.hideUnavailableOrDismissed) {
+    return {
+      totalHiddenMatches: 0,
+      agreedTransferMatches: 0,
+      unavailableOrDismissedMatches: 0,
+    };
+  }
   const normalized = normalizeShortlistSearchQuery(search);
   if (!normalized) {
     return {
@@ -832,12 +839,12 @@ export function countHiddenSearchMatches(
   let unavailableOrDismissedMatches = 0;
 
   for (const item of allItems) {
-    if (!matchesShortlistSearch(item, search, normalized)) continue;
     const hiddenByAgreed =
       options.hideAgreedFutureTransfers && item.target.hasAgreedFutureTransfer === true;
     const hiddenByAvailability =
       options.hideUnavailableOrDismissed && options.isUnavailableOrDismissed(item);
     if (!hiddenByAgreed && !hiddenByAvailability) continue;
+    if (!matchesShortlistSearch(item, search, normalized)) continue;
     totalHiddenMatches += 1;
     if (hiddenByAgreed) agreedTransferMatches += 1;
     if (hiddenByAvailability) unavailableOrDismissedMatches += 1;
@@ -854,8 +861,15 @@ export function normalizeShortlistSearchQuery(search: string): string {
   return search.trim().toLowerCase();
 }
 
+const SHORTLIST_SEARCH_HAYSTACK_CACHE = new WeakMap<ShortlistTargetAdvice, string>();
+
 export function buildShortlistSearchHaystack(item: ShortlistTargetAdvice): string {
-  return `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.target.nationality || ''} ${item.target.secondNationality || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
+  const cached = SHORTLIST_SEARCH_HAYSTACK_CACHE.get(item);
+  if (cached !== undefined) return cached;
+  const haystack =
+    `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.target.nationality || ''} ${item.target.secondNationality || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
+  SHORTLIST_SEARCH_HAYSTACK_CACHE.set(item, haystack);
+  return haystack;
 }
 
 export function matchesShortlistTierFilter(

@@ -8,7 +8,9 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import { isScoutTargetTracked } from '../services/fmStorage';
 import {
+  buildShortlistSearchHaystack,
   buildTrackedTargetKeySet,
+  countHiddenSearchMatches,
   countShortlistQuickFilters,
   findShortlistNearMisses,
   isScoutTargetTrackedInSet,
@@ -466,4 +468,175 @@ test('R399: shortlist expiry helpers retain 1m imminent and legacy 0m targets wi
   assert.equal(readShortlistExpiryMonths(freeAgent), 0);
   assert.equal(isShortlistBosman6m(freeAgent), false);
   assert.equal(isShortlistExpiring12m(freeAgent), false);
+});
+
+test('R753: buildShortlistSearchHaystack caches per advice object and preserves exact search & near-miss parity', () => {
+  const mixedCase = makeAdvice({
+    targetOverrides: {
+      uid: 7531,
+      name: 'Kévin De Bruyne',
+      primaryPosition: 'AM (C)',
+      currentClub: 'Manchester City',
+      nationality: 'BEL',
+      secondNationality: 'FRA',
+    },
+    character: {
+      modifier: 3,
+      personalityLabel: 'Model Professional',
+      positiveSignals: [],
+      riskSignals: [],
+      traitNotes: [],
+      hasSeriousRedFlag: false,
+    },
+    headline: 'Elite Playmaker Upgrade',
+  });
+  const sparse = makeAdvice({
+    targetOverrides: {
+      uid: 7532,
+      name: 'Alex Young',
+      primaryPosition: 'ST',
+      currentClub: '',
+      nationality: '',
+      secondNationality: undefined,
+    },
+    headline: 'Raw Finisher',
+  });
+
+  const firstHaystack = buildShortlistSearchHaystack(mixedCase);
+  const secondHaystack = buildShortlistSearchHaystack(mixedCase);
+  assert.equal(secondHaystack, firstHaystack);
+  assert.equal(
+    firstHaystack,
+    'kévin de bruyne am (c) manchester city bel fra model professional elite playmaker upgrade',
+  );
+  assert.equal(buildShortlistSearchHaystack(sparse), 'alex young st    professional raw finisher');
+
+  // Mixed-case, empty, multi-token, and non-matching queries
+  assert.equal(matchesShortlistSearch(mixedCase, '  MANCHESTER CITY '), true);
+  assert.equal(matchesShortlistSearch(mixedCase, 'Model Professional'), true);
+  assert.equal(matchesShortlistSearch(mixedCase, '   '), true);
+  assert.equal(matchesShortlistSearch(mixedCase, 'nonexistent'), false);
+  assert.equal(
+    matchesShortlistSearch(mixedCase, 'DE BRUYNE', normalizeShortlistSearchQuery('DE BRUYNE')),
+    true,
+  );
+
+  // Near-misses multi-token overlap parity
+  const near = findShortlistNearMisses({
+    allItems: [mixedCase, sparse],
+    matchedItems: [],
+    tierFilter: 'ALL',
+    posFilter: 'ALL',
+    search: 'Bruyne Striker',
+    trackedTargets: [],
+  });
+  assert.equal(near.length, 1);
+  assert.equal(near[0].item.target.uid, 7531);
+});
+
+test('R753: countHiddenSearchMatches returns early when both hide flags are false and checks hidden flags before search', () => {
+  const visible = makeAdvice({
+    targetOverrides: { uid: 7541, name: 'Visible Midfielder', hasAgreedFutureTransfer: false },
+  });
+  const agreedOnly = makeAdvice({
+    targetOverrides: { uid: 7542, name: 'Agreed Midfielder', hasAgreedFutureTransfer: true },
+  });
+  const unavailableOnly = makeAdvice({
+    targetOverrides: { uid: 7543, name: 'Unavailable Midfielder', hasAgreedFutureTransfer: false },
+  });
+  const bothHidden = makeAdvice({
+    targetOverrides: { uid: 7544, name: 'Both Hidden Midfielder', hasAgreedFutureTransfer: true },
+  });
+  const nonMatchingHidden = makeAdvice({
+    targetOverrides: { uid: 7545, name: 'Hidden Goalkeeper', hasAgreedFutureTransfer: true },
+  });
+
+  const pool = [visible, agreedOnly, unavailableOnly, bothHidden, nonMatchingHidden];
+
+  // Early return when both hide flags are false must not invoke isUnavailableOrDismissed
+  let predicateCalls = 0;
+  const disabledResult = countHiddenSearchMatches(pool, 'Midfielder', {
+    hideAgreedFutureTransfers: false,
+    hideUnavailableOrDismissed: false,
+    isUnavailableOrDismissed: () => {
+      predicateCalls += 1;
+      return true;
+    },
+  });
+  assert.deepEqual(disabledResult, {
+    totalHiddenMatches: 0,
+    agreedTransferMatches: 0,
+    unavailableOrDismissedMatches: 0,
+  });
+  assert.equal(predicateCalls, 0);
+
+  // Empty query returns zero without invoking predicate
+  const emptyResult = countHiddenSearchMatches(pool, '   ', {
+    hideAgreedFutureTransfers: true,
+    hideUnavailableOrDismissed: true,
+    isUnavailableOrDismissed: () => {
+      predicateCalls += 1;
+      return true;
+    },
+  });
+  assert.deepEqual(emptyResult, {
+    totalHiddenMatches: 0,
+    agreedTransferMatches: 0,
+    unavailableOrDismissedMatches: 0,
+  });
+  assert.equal(predicateCalls, 0);
+
+  // When hide flags are active, visible items skip search matching and counts match exactly
+  const activeResult = countHiddenSearchMatches(pool, 'midfielder', {
+    hideAgreedFutureTransfers: true,
+    hideUnavailableOrDismissed: true,
+    isUnavailableOrDismissed: (item) => item.target.uid === 7543 || item.target.uid === 7544,
+  });
+  assert.deepEqual(activeResult, {
+    totalHiddenMatches: 3,
+    agreedTransferMatches: 2,
+    unavailableOrDismissedMatches: 2,
+  });
+
+  // 4,000-target parity check across countHiddenSearchMatches and matchesShortlistSearch
+  const largePool = Array.from({ length: 4000 }, (_, i) =>
+    makeAdvice({
+      bucketCode: i % 2 === 0 ? 'CM' : 'ST',
+      targetOverrides: {
+        uid: 80000 + i,
+        name: i % 40 === 0 ? `Special Prospect ${i}` : `Scout Target ${i}`,
+        primaryPosition: i % 2 === 0 ? 'MC' : 'ST',
+        currentClub: i % 10 === 0 ? 'Club Brugge' : 'KAA Gent',
+        hasAgreedFutureTransfer: i % 80 === 0,
+      },
+    }),
+  );
+  const query = '  special prospect ';
+  const normalized = normalizeShortlistSearchQuery(query);
+  const largeHidden = countHiddenSearchMatches(largePool, query, {
+    hideAgreedFutureTransfers: true,
+    hideUnavailableOrDismissed: true,
+    isUnavailableOrDismissed: (item) => item.target.uid % 160 === 0,
+  });
+  let expectedTotal = 0;
+  let expectedAgreed = 0;
+  let expectedUnavailable = 0;
+  for (const item of largePool) {
+    const rawHaystack =
+      `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.target.nationality || ''} ${item.target.secondNationality || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
+    assert.equal(matchesShortlistSearch(item, query, normalized), rawHaystack.includes(normalized));
+    if (!rawHaystack.includes(normalized)) continue;
+    const agreed = item.target.hasAgreedFutureTransfer === true;
+    const unavail = item.target.uid % 160 === 0;
+    if (!agreed && !unavail) continue;
+    expectedTotal += 1;
+    if (agreed) expectedAgreed += 1;
+    if (unavail) expectedUnavailable += 1;
+  }
+  assert.deepEqual(largeHidden, {
+    totalHiddenMatches: expectedTotal,
+    agreedTransferMatches: expectedAgreed,
+    unavailableOrDismissedMatches: expectedUnavailable,
+  });
+  assert.ok(expectedTotal > 0);
 });

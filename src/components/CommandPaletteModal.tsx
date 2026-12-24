@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase,
   Clock3,
@@ -26,7 +26,9 @@ import {
   buildPlayerSearchStatus,
   buildScoutTargetSearchKeywords,
   buildStaffSearchKeywords,
+  preparePaletteIndex,
   rankPaletteItems,
+  rankPreparedPaletteItems,
 } from '../utils/paletteSearch';
 import { hasPrivacyOptOutSignal, trackFeatureOpen } from '../utils/usageSignals';
 import {
@@ -514,6 +516,14 @@ export function buildCommandPaletteNavItems({
   ];
 }
 
+const EMPTY_RECENT_VIEWS: RecentView[] = [];
+/**
+ * Only defer query ranking when the palette holds a large save corpus.
+ * For small/typical saves, synchronous ranking over the pre-indexed list runs
+ * in <0.1 ms and avoids a stale-listbox intermediate render frame.
+ */
+const DEFERRED_PALETTE_ITEM_THRESHOLD = 400;
+
 const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   isOpen,
   onClose,
@@ -535,10 +545,11 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   onToggleUsageSignals,
   developerDiagnosticsEnabled = false,
   onToggleDeveloperDiagnostics,
-  recentViews = [],
+  recentViews = EMPTY_RECENT_VIEWS,
   onOpenRecentView,
 }) => {
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -730,32 +741,42 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   );
 
   const searchableItems = useMemo(() => [...recentItems, ...allItems], [recentItems, allItems]);
+  const preparedAllItems = useMemo(() => preparePaletteIndex(allItems), [allItems]);
+  const effectiveQuery = allItems.length >= DEFERRED_PALETTE_ITEM_THRESHOLD ? deferredQuery : query;
+  const isSearchPending = effectiveQuery !== query;
 
   const filteredItems = useMemo(
     () =>
-      query.trim()
+      effectiveQuery.trim()
         ? // Typing is a search: recent shortcuts would only crowd the real hits.
-          rankPaletteItems(allItems, query, { totalLimit: 35, perCategoryLimit: 8 })
+          rankPreparedPaletteItems(preparedAllItems, effectiveQuery, {
+            totalLimit: 35,
+            perCategoryLimit: 8,
+          })
         : rankPaletteItems(searchableItems, '', { emptyLimit: 28 }),
-    [searchableItems, allItems, query],
+    [searchableItems, preparedAllItems, effectiveQuery],
   );
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query]);
+  }, [filteredItems]);
 
   if (!isOpen) return null;
 
+  const safeActiveIndex =
+    filteredItems.length > 0 ? Math.min(activeIndex, filteredItems.length - 1) : 0;
+
   const getOptionId = (id: string) =>
     `command-palette-option-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
-  const activeOptionId = filteredItems[activeIndex]
-    ? getOptionId(filteredItems[activeIndex].id)
+  const activeOptionId = filteredItems[safeActiveIndex]
+    ? getOptionId(filteredItems[safeActiveIndex].id)
     : undefined;
 
   const handleSelectItem = (
     item: CommandPaletteItem,
     resultIndex: number,
     inputMethod: CommandPaletteInputMethodValue,
+    usedSearch = effectiveQuery.trim().length > 0,
   ) => {
     const isDisablingUsageSignals =
       item.id === 'settings-usage-signals' && usageSignalsEnabled && !hasPrivacyOptOutSignal();
@@ -763,7 +784,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       captureEvent('command_palette_item_selected', {
         category: COMMAND_PALETTE_CATEGORY_MAP[item.category],
         input_method: inputMethod,
-        used_search: query.trim().length > 0,
+        used_search: usedSearch,
         result_index: resultIndex,
       });
     }
@@ -771,7 +792,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const nextIndex = getNextListboxIndex(activeIndex, filteredItems.length, e.key, {
+    const nextIndex = getNextListboxIndex(safeActiveIndex, filteredItems.length, e.key, {
       includeHomeEnd: false,
     });
     if (nextIndex !== null) {
@@ -779,9 +800,21 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       setActiveIndex(nextIndex);
       return;
     }
-    if (e.key === 'Enter' && !e.nativeEvent?.isComposing && filteredItems[activeIndex]) {
-      e.preventDefault();
-      handleSelectItem(filteredItems[activeIndex], activeIndex, 'keyboard');
+    if (e.key === 'Enter' && !e.nativeEvent?.isComposing) {
+      const liveItems = isSearchPending
+        ? query.trim()
+          ? rankPreparedPaletteItems(preparedAllItems, query, {
+              totalLimit: 35,
+              perCategoryLimit: 8,
+            })
+          : rankPaletteItems(searchableItems, '', { emptyLimit: 28 })
+        : filteredItems;
+      const targetIndex = isSearchPending ? 0 : safeActiveIndex;
+      const targetItem = liveItems[targetIndex];
+      if (targetItem) {
+        e.preventDefault();
+        handleSelectItem(targetItem, targetIndex, 'keyboard', query.trim().length > 0);
+      }
     }
   };
 
@@ -872,17 +905,18 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       {/* Results List */}
       {filteredItems.length === 0 ? (
         <div role="status" aria-live="polite" className="py-10 text-center text-xs text-slate-400">
-          No matching players, staff, formations, or tabs for &ldquo;{query}&rdquo;.
+          No matching players, staff, formations, or tabs for &ldquo;{effectiveQuery}&rdquo;.
         </div>
       ) : (
         <div
           id="command-palette-listbox"
           role="listbox"
           aria-label="Command palette results"
+          aria-busy={isSearchPending || undefined}
           className="max-h-[62dvh] sm:max-h-[60dvh] space-y-1"
         >
           {filteredItems.map((item, idx) => {
-            const isSelected = idx === activeIndex;
+            const isSelected = idx === safeActiveIndex;
             return (
               <button
                 key={item.id}
