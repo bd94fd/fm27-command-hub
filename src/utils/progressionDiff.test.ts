@@ -1710,3 +1710,249 @@ test('R716: computeProgressionDiff tracks departedPlayerSummaries from latest.fo
   assert.ok(dep.deltas.some((d) => d.attributeName === 'finishing' && d.delta === 3));
   assert.ok(dep.deltas.some((d) => d.attributeName === 'pace' && d.delta === 1));
 });
+
+function makeRecruitmentTarget(
+  overrides: Partial<RecruitmentTarget> & { uid: number; name: string },
+): RecruitmentTarget {
+  return {
+    age: 16,
+    nationality: 'Brazil',
+    primaryPosition: 'ST (C)',
+    currentClub: 'Santos',
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    demandedWageEur: 400,
+    transferValue: 500_000,
+    transferValueState: 'ok',
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      agility: 14,
+      jumpingReach: 12,
+      stamina: 13,
+      strength: 11,
+      balance: 13,
+      anticipation: 13,
+      concentration: 12,
+      decisions: 13,
+      determination: 16,
+      offTheBall: 14,
+      workRate: 14,
+      dribbling: 14,
+      finishing: 14,
+      firstTouch: 13,
+      passing: 12,
+      technique: 13,
+      composure: 13,
+    },
+    ...overrides,
+  };
+}
+
+test('R768: buildProgressionSnapshot captures compact worldwideU18Intake without raw CA/PA or 36-attribute maps and excludes managed squad & age > 18', () => {
+  const managedU18 = makePlayer(1001, 'Own Academy Kid', 17, { pace: 15, determination: 16 });
+  const targets: RecruitmentTarget[] = [
+    // Same UID as managed squad — must be excluded
+    makeRecruitmentTarget({
+      uid: 1001,
+      name: 'Own Academy Kid',
+      age: 17,
+      currentClub: 'KVV Zelzate',
+    }),
+    // Senior target age 19 — must be excluded
+    makeRecruitmentTarget({ uid: 2001, name: 'Senior Target', age: 19, currentClub: 'Ajax' }),
+    // Null age — must be excluded
+    makeRecruitmentTarget({ uid: 2002, name: 'Unknown Age', age: null, currentClub: 'Porto' }),
+    // Valid external U18 with attempted CA/PA fields injected into attributes
+    makeRecruitmentTarget({
+      uid: 3001,
+      name: 'Mateus Silva',
+      age: 16,
+      primaryPosition: 'ST (C)',
+      currentClub: 'Santos',
+      nationality: 'Brazil',
+      attributes: {
+        ...makeRecruitmentTarget({ uid: 3001, name: 'Mateus Silva' }).attributes,
+        ...({ ca: 120, pa: 185, currentAbility: 120, potentialAbility: 185 } as Record<
+          string,
+          number
+        >),
+      },
+    }),
+    // Valid external U18 with sparse attributes (must not block capture)
+    makeRecruitmentTarget({
+      uid: 3002,
+      name: 'Sparse Newgen',
+      age: 17,
+      primaryPosition: 'GK',
+      currentClub: 'Celtic',
+      nationality: 'Scotland',
+      attributes: {},
+    }),
+  ];
+
+  const snap = buildProgressionSnapshot(
+    '2028-03-18',
+    'KVV Zelzate',
+    [managedU18],
+    '2028-03-18T12:00:00Z',
+    targets,
+  );
+
+  assert.ok(snap.worldwideU18Intake);
+  assert.deepEqual(Object.keys(snap.worldwideU18Intake).sort(), ['3001', '3002']);
+
+  const serialized = JSON.stringify(snap.worldwideU18Intake);
+  assert.doesNotMatch(serialized, /currentAbility|potentialAbility|"ca"|"pa"|"attributes"/i);
+
+  const mateus = snap.worldwideU18Intake[3001];
+  assert.equal(mateus.name, 'Mateus Silva');
+  assert.equal(mateus.currentClub, 'Santos');
+  assert.equal(mateus.nationality, 'Brazil');
+  assert.equal(mateus.age, 16);
+  assert.equal(mateus.determination, 16);
+  assert.equal(mateus.pace, 15);
+  assert.ok(mateus.metaScore !== null && mateus.metaScore > 12);
+  assert.ok(mateus.clubDnaFitPct !== null && mateus.clubDnaFitPct > 50);
+  assert.ok(mateus.physicalEngineScore > 50);
+
+  const sparse = snap.worldwideU18Intake[3002];
+  assert.equal(sparse.metaScore, null);
+  assert.equal(sparse.determination, 0);
+  assert.equal(sparse.pace, 0);
+});
+
+test('R768: computeProgressionDiff diffs worldwideU18Intake, ranks by Meta -> DNA Fit -> Det -> Phys, and computes wave summary', () => {
+  const squad = [makePlayer(1001, 'Core Mid', 24)];
+  const existingU18 = makeRecruitmentTarget({
+    uid: 4000,
+    name: 'Existing Baseline U18',
+    age: 17,
+    currentClub: 'Club Brugge',
+  });
+  const baseSnap = buildProgressionSnapshot(
+    '2028-02-15',
+    'KVV Zelzate',
+    squad,
+    '2028-02-15T10:00:00Z',
+    [existingU18],
+  );
+
+  const topProspect = makeRecruitmentTarget({
+    uid: 4001,
+    name: 'Mateus Silva',
+    age: 16,
+    primaryPosition: 'ST (C)',
+    currentClub: 'Santos',
+    nationality: 'Brazil',
+    attributes: {
+      pace: 17,
+      acceleration: 17,
+      agility: 15,
+      jumpingReach: 14,
+      stamina: 15,
+      strength: 13,
+      balance: 14,
+      anticipation: 15,
+      concentration: 14,
+      decisions: 15,
+      determination: 17,
+      offTheBall: 16,
+      workRate: 15,
+      dribbling: 16,
+      finishing: 16,
+      firstTouch: 15,
+      passing: 13,
+      technique: 15,
+      composure: 15,
+    },
+  });
+  const midProspectHighDet = makeRecruitmentTarget({
+    uid: 4002,
+    name: 'Luka Kovacic',
+    age: 16,
+    primaryPosition: 'MC',
+    currentClub: 'Dinamo Zagreb',
+    nationality: 'Croatia',
+    attributes: {
+      pace: 14,
+      acceleration: 14,
+      agility: 13,
+      jumpingReach: 12,
+      stamina: 14,
+      strength: 12,
+      balance: 13,
+      anticipation: 13,
+      concentration: 13,
+      decisions: 13,
+      determination: 18,
+      offTheBall: 13,
+      workRate: 14,
+      dribbling: 13,
+      finishing: 11,
+      firstTouch: 13,
+      passing: 14,
+      technique: 13,
+      composure: 13,
+    },
+  });
+  const midProspectLowerDet = makeRecruitmentTarget({
+    uid: 4003,
+    name: 'Enzo Romero',
+    age: 16,
+    primaryPosition: 'MC',
+    currentClub: 'River Plate',
+    nationality: 'Argentina',
+    attributes: {
+      ...midProspectHighDet.attributes,
+      determination: 12,
+    },
+  });
+
+  const latestSnap = buildProgressionSnapshot(
+    '2028-03-18',
+    'KVV Zelzate',
+    squad,
+    '2028-03-18T10:00:00Z',
+    [existingU18, midProspectLowerDet, topProspect, midProspectHighDet],
+  );
+
+  const diff = computeProgressionDiff(baseSnap, latestSnap);
+  assert.equal(diff.worldwideIntakeWave.available, true);
+  assert.equal(diff.worldwideIntakeWave.totalNewArrivals, 3);
+  assert.equal(diff.worldwideIntakeWave.clubCount, 3);
+  assert.equal(diff.worldwideIntakeWave.topProspect?.uid, 4001);
+  assert.deepEqual(
+    diff.worldwideNewgenRadar.map((entry) => entry.uid),
+    [4001, 4002, 4003],
+  );
+  // Existing baseline U18 must be excluded
+  assert.equal(
+    diff.worldwideNewgenRadar.some((entry) => entry.uid === 4000),
+    false,
+  );
+});
+
+test('R768: computeProgressionDiff falls back cleanly on legacy snapshots without worldwideU18Intake', () => {
+  const squad = [makePlayer(1001, 'Core Mid', 24)];
+  const legacyBase = buildProgressionSnapshot(
+    '2028-02-15',
+    'KVV Zelzate',
+    squad,
+    '2028-02-15T10:00:00Z',
+  );
+  const newLatest = buildProgressionSnapshot(
+    '2028-03-18',
+    'KVV Zelzate',
+    squad,
+    '2028-03-18T10:00:00Z',
+    [makeRecruitmentTarget({ uid: 4100, name: 'External Kid', age: 16 })],
+  );
+
+  assert.equal(legacyBase.worldwideU18Intake, undefined);
+  const diff = computeProgressionDiff(legacyBase, newLatest);
+  assert.equal(diff.worldwideIntakeWave.available, false);
+  assert.equal(diff.worldwideIntakeWave.totalNewArrivals, 0);
+  assert.equal(diff.worldwideIntakeWave.topProspect, null);
+  assert.deepEqual(diff.worldwideNewgenRadar, []);
+});

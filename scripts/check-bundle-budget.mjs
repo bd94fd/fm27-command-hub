@@ -584,7 +584,7 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: SquadAnalyticsTable',
       prefix: 'SquadAnalyticsTable-',
-      maxIncrementalGzipBytes: 192 * 1024,
+      maxIncrementalGzipBytes: 194 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,

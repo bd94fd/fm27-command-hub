@@ -20,6 +20,7 @@ import { FM27_ATTRIBUTE_LABELS, isCanonicalAttributeKey } from './fm27AttributeR
 import { parseFmDate } from './fmDate';
 import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
+import { evaluatePlayerMetaScore } from './metaScoreEngine';
 import type {
   AgentQuoteDismissReason,
   ShortlistAgentQuote,
@@ -29,6 +30,7 @@ import {
   compareProgressionSnapshots,
   FM27_PROGRESSION_ARCHIVE_KEY,
   MAX_PROGRESSION_SNAPSHOTS,
+  MAX_WORLDWIDE_U18_SNAPSHOT_ENTRIES,
   normalizeProgressionArchive,
   sortProgressionArchiveChronologically,
   type FormerPlayerProgressionSnapshot,
@@ -37,6 +39,7 @@ import {
   type ProgressionSnapshot,
   type ShortlistTargetSnapshot,
   type ShortlistTargetValueState,
+  type WorldwideU18IntakeSnapshot,
 } from './progressionArchiveSchema';
 import { readValidTransferValue } from './valuationGuards';
 
@@ -44,6 +47,7 @@ export {
   FM27_PROGRESSION_ARCHIVE_KEY,
   isGoalkeeperPosition,
   MAX_PROGRESSION_SNAPSHOTS,
+  MAX_WORLDWIDE_U18_SNAPSHOT_ENTRIES,
   sortProgressionArchiveChronologically,
   type FormerPlayerProgressionSnapshot,
   type PlayerProgressionSnapshot,
@@ -51,6 +55,7 @@ export {
   type ProgressionSnapshot,
   type ShortlistTargetSnapshot,
   type ShortlistTargetValueState,
+  type WorldwideU18IntakeSnapshot,
 };
 
 export type { StorageLike };
@@ -248,6 +253,35 @@ export interface YouthIntakeFlag {
   pace: number;
 }
 
+/**
+ * R768: Ranked external U18 intake arrival detected across consecutive saves.
+ * Strictly visible metrics only (zero raw CA/PA).
+ */
+export interface WorldwideNewgenRadarEntry {
+  uid: number;
+  playerName: string;
+  position: string;
+  age: number;
+  currentClub: string | null;
+  nationality: string | null;
+  metaScore: number | null;
+  clubDnaFitPct: number | null;
+  bestArchetypeShortLabel: string;
+  physicalEngineScore: number;
+  determination: number;
+  pace: number;
+  transferValue: number | null;
+  transferValueState?: ShortlistTargetValueState;
+}
+
+export interface WorldwideIntakeWaveSummary {
+  /** False when either snapshot predates R768 worldwideU18Intake indexing. */
+  available: boolean;
+  totalNewArrivals: number;
+  clubCount: number;
+  topProspect: WorldwideNewgenRadarEntry | null;
+}
+
 export interface PersonalityTransitionEntry {
   uid: number;
   playerName: string;
@@ -296,6 +330,10 @@ export interface ProgressionDiffReport {
   mentoringProgress: MentoringProgressComparison;
   newgenRadar: YouthIntakeFlag[];
   youthIntakeHighlights: YouthIntakeFlag[];
+  /** R768: Ranked brand-new external U18 prospects detected since baseline save. */
+  worldwideNewgenRadar: WorldwideNewgenRadarEntry[];
+  /** R768: Compact intake wave summary (availability, count, club count, top prospect). */
+  worldwideIntakeWave: WorldwideIntakeWaveSummary;
 }
 
 /**
@@ -434,6 +472,120 @@ function buildShortlistTargetSnapshots(
   return count > 0 ? byUid : undefined;
 }
 
+function compareWorldwideU18Rank(
+  a: Pick<
+    WorldwideU18IntakeSnapshot,
+    'metaScore' | 'clubDnaFitPct' | 'determination' | 'physicalEngineScore' | 'age' | 'name'
+  >,
+  b: Pick<
+    WorldwideU18IntakeSnapshot,
+    'metaScore' | 'clubDnaFitPct' | 'determination' | 'physicalEngineScore' | 'age' | 'name'
+  >,
+): number {
+  return (
+    (b.metaScore ?? -1) - (a.metaScore ?? -1) ||
+    (b.clubDnaFitPct ?? -1) - (a.clubDnaFitPct ?? -1) ||
+    b.determination - a.determination ||
+    b.physicalEngineScore - a.physicalEngineScore ||
+    a.age - b.age ||
+    a.name.localeCompare(b.name)
+  );
+}
+
+/**
+ * R768: Builds a compact visible-only U18 worldwide intake index from external
+ * recruitment targets aged <= 18 outside the managed squad. Sanitizes attributes
+ * via `extractNumericCamelCaseAttributes` (strictly zero raw CA/PA) and persists
+ * only precomputed visible metrics (never raw 36-attribute maps).
+ */
+function buildWorldwideU18IntakeSnapshots(
+  recruitmentTargets: readonly RecruitmentTarget[] | undefined,
+  managedSquadUids: ReadonlySet<number>,
+): Record<number, WorldwideU18IntakeSnapshot> | undefined {
+  if (!Array.isArray(recruitmentTargets)) return undefined;
+  const dnaWeights = loadPersistedClubDnaWeights();
+  const entries: WorldwideU18IntakeSnapshot[] = [];
+  const seenUids = new Set<number>();
+
+  for (const target of recruitmentTargets) {
+    if (typeof target.uid !== 'number' || !Number.isFinite(target.uid) || target.uid <= 0) {
+      continue;
+    }
+    const cleanUid = Math.round(target.uid);
+    if (seenUids.has(cleanUid) || managedSquadUids.has(cleanUid)) continue;
+    if (!isAgeAtMost(target.age, 18)) continue;
+    seenUids.add(cleanUid);
+
+    const age = Math.round(target.age as number);
+    const name = (target.name || '').trim() || `Target ${cleanUid}`;
+    const position = (target.primaryPosition || '').trim() || 'MID';
+    const currentClub =
+      typeof target.currentClub === 'string' && target.currentClub.trim()
+        ? target.currentClub.trim().slice(0, 96)
+        : undefined;
+    const nationality =
+      typeof target.nationality === 'string' && target.nationality.trim()
+        ? target.nationality.trim().slice(0, 64)
+        : undefined;
+
+    const sanitizedAttrs = extractNumericCamelCaseAttributes(
+      target.attributes as PlayerRecord['attributes'] | undefined,
+    );
+    const metaEval = evaluatePlayerMetaScore({
+      position,
+      age,
+      attributes: sanitizedAttrs as PlayerRecord['attributes'],
+    } as PlayerRecord);
+    const dnaEval = evaluatePlayerClubDna(
+      position,
+      sanitizedAttrs as Partial<PlayerRecord['attributes']>,
+      dnaWeights,
+    );
+    const physicalEngineScore = computeSnapshotPhysicalEngineScore(sanitizedAttrs);
+    const determination = readValidAttribute(sanitizedAttrs.determination) ?? 0;
+    const pace = readValidAttribute(sanitizedAttrs.pace) ?? 0;
+    const transferValue =
+      typeof target.transferValue === 'number' && Number.isFinite(target.transferValue)
+        ? Math.round(target.transferValue)
+        : null;
+    const transferValueState =
+      target.transferValueState === 'ok' ||
+      target.transferValueState === 'capped' ||
+      target.transferValueState === 'unset' ||
+      target.transferValueState === 'zero'
+        ? target.transferValueState
+        : undefined;
+
+    entries.push({
+      uid: cleanUid,
+      name: name.slice(0, 120),
+      position: position.slice(0, 48),
+      age,
+      ...(currentClub ? { currentClub } : {}),
+      ...(nationality ? { nationality } : {}),
+      metaScore: metaEval.metaScore,
+      clubDnaFitPct: dnaEval.overallDnaScore,
+      bestArchetypeShortLabel: dnaEval.bestArchetypeShortLabel,
+      physicalEngineScore,
+      determination,
+      pace,
+      transferValue,
+      ...(transferValueState ? { transferValueState } : {}),
+    });
+  }
+
+  if (entries.length > MAX_WORLDWIDE_U18_SNAPSHOT_ENTRIES) {
+    entries.sort(compareWorldwideU18Rank);
+    entries.length = MAX_WORLDWIDE_U18_SNAPSHOT_ENTRIES;
+  }
+
+  const byUid: Record<number, WorldwideU18IntakeSnapshot> = {};
+  for (const entry of entries) {
+    byUid[entry.uid] = entry;
+  }
+  return byUid;
+}
+
 function buildMentoringGroupSnapshots(
   mentoringGroups?: readonly ProgressionMentoringGroupSnapshot[],
 ): ProgressionMentoringGroupSnapshot[] | undefined {
@@ -565,8 +717,15 @@ export function buildProgressionSnapshot(
     };
   }
 
+  const managedSquadUids = new Set<number>();
+  for (const p of players) {
+    if (typeof p.uid === 'number' && Number.isFinite(p.uid) && p.uid > 0) {
+      managedSquadUids.add(Math.round(p.uid));
+    }
+  }
   const formerPlayerSnapshots = buildFormerPlayerSnapshots(formerPlayers);
   const shortlistTargets = buildShortlistTargetSnapshots(recruitmentTargets);
+  const worldwideU18Intake = buildWorldwideU18IntakeSnapshots(recruitmentTargets, managedSquadUids);
   const normalizedMentoringGroups = buildMentoringGroupSnapshots(mentoringGroups);
   const clubWageBudgetWeekly =
     typeof clubBudgets?.wageBudgetWeekly === 'number' &&
@@ -588,6 +747,7 @@ export function buildProgressionSnapshot(
     players: playersByUid,
     ...(formerPlayerSnapshots ? { formerPlayers: formerPlayerSnapshots } : {}),
     ...(shortlistTargets ? { shortlistTargets } : {}),
+    ...(worldwideU18Intake !== undefined ? { worldwideU18Intake } : {}),
     ...(normalizedMentoringGroups ? { mentoringGroups: normalizedMentoringGroups } : {}),
     ...(clubWageBudgetWeekly !== undefined ? { clubWageBudgetWeekly } : {}),
     ...(clubTransferBudget !== undefined ? { clubTransferBudget } : {}),
@@ -1236,6 +1396,58 @@ export function computeProgressionDiff(
     personalityTransitions,
   };
 
+  // R768: Diff compact worldwide U18 intake maps when both snapshots carry the index
+  const hasWorldwideIndex =
+    baseline.worldwideU18Intake !== undefined && latest.worldwideU18Intake !== undefined;
+  const worldwideNewgenRadar: WorldwideNewgenRadarEntry[] = [];
+  if (hasWorldwideIndex) {
+    const baselineWorldwide = baseline.worldwideU18Intake ?? {};
+    const latestWorldwide = latest.worldwideU18Intake ?? {};
+    for (const prospect of Object.values(latestWorldwide)) {
+      if (!isAgeAtMost(prospect.age, 18)) continue;
+      if (baselineWorldwide[prospect.uid]) continue;
+      if (latestPlayers[prospect.uid] || baselinePlayers[prospect.uid]) continue;
+      worldwideNewgenRadar.push({
+        uid: prospect.uid,
+        playerName: prospect.name,
+        position: prospect.position,
+        age: prospect.age,
+        currentClub: prospect.currentClub ?? null,
+        nationality: prospect.nationality ?? null,
+        metaScore: prospect.metaScore,
+        clubDnaFitPct: prospect.clubDnaFitPct,
+        bestArchetypeShortLabel: prospect.bestArchetypeShortLabel,
+        physicalEngineScore: prospect.physicalEngineScore,
+        determination: prospect.determination,
+        pace: prospect.pace,
+        transferValue: prospect.transferValue,
+        ...(prospect.transferValueState ? { transferValueState: prospect.transferValueState } : {}),
+      });
+    }
+    worldwideNewgenRadar.sort(
+      (a, b) =>
+        (b.metaScore ?? -1) - (a.metaScore ?? -1) ||
+        (b.clubDnaFitPct ?? -1) - (a.clubDnaFitPct ?? -1) ||
+        b.determination - a.determination ||
+        b.physicalEngineScore - a.physicalEngineScore ||
+        a.age - b.age ||
+        a.playerName.localeCompare(b.playerName),
+    );
+  }
+
+  const distinctClubs = new Set<string>();
+  for (const entry of worldwideNewgenRadar) {
+    if (entry.currentClub && entry.currentClub.trim()) {
+      distinctClubs.add(entry.currentClub.trim().toLowerCase());
+    }
+  }
+  const worldwideIntakeWave: WorldwideIntakeWaveSummary = {
+    available: hasWorldwideIndex,
+    totalNewArrivals: worldwideNewgenRadar.length,
+    clubCount: distinctClubs.size,
+    topProspect: worldwideNewgenRadar[0] ?? null,
+  };
+
   return {
     baselineSaveDate: baseline.saveDate,
     latestSaveDate: latest.saveDate,
@@ -1249,6 +1461,8 @@ export function computeProgressionDiff(
     mentoringProgress,
     newgenRadar,
     youthIntakeHighlights: newgenRadar.filter((f) => f.isYouthIntakeHighlight),
+    worldwideNewgenRadar,
+    worldwideIntakeWave,
   };
 }
 

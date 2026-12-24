@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R767`)
-- **Roadmap Status:** Complete (`R01`–`R767` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R768`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R768`)
+- **Roadmap Status:** Complete (`R01`–`R768` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R769`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R768`** — Compact Worldwide U18 Youth Intake Index in the Progression Youth Intake Radar: extended `ProgressionSnapshot` (`src/utils/progressionArchiveSchema.ts`) with optional compact `worldwideU18Intake` (strictly visible precomputed metrics, zero raw CA/PA, zero persisted 36-attribute maps) captured during save import (`src/hooks/fmSaveImportRuntime.ts` -> `src/utils/progressionDiff.ts`) for external `recruitmentTargets` aged `<= 18`; updated `computeProgressionDiff` to emit `worldwideNewgenRadar` (ranked by Meta Score → Club DNA fit → Determination → Physical Score) and `worldwideIntakeWave` (`available`, `totalNewArrivals`, `clubCount`, `topProspect`); upgraded `SquadProgressionView.tsx` with a `Managed Club` / `Worldwide U18` scope toggle, slim wave alert strip with one-click `Filter U18`, `All`/`GK`/`DEF`/`MID`/`FWD` position filters, 3-column ranked U18 prospect cards, and a legacy archive fallback state; verified with `progressionArchiveSchema.test.ts`, `progressionDiff.test.ts`, `SquadProgressionView.test.tsx`, and `npm run verify:gate`.
 
 - **`Roadmap: R767`** — Unified tabbed season recap with full squad grades, 7-formation Best XI comparison, and loaned-out player tracking: wired `hydratedFmSave?.loansOut` into `SeasonRecapInput` (`AutoSyncWorkspace.tsx`, `tacticalAnalystContext.ts`, `seasonRecapAwards.ts`) keeping loanees separate from active awards and Best XI; added deterministic 0–100 scores, S–F grades, and plain-English rationales from strictly visible stats and star ratings (zero raw CA/PA); added `compareBestXiFormations` across all 7 `FORMATION_SLOT_COORDS` presets (`bestXiPitch.ts`) and a backwards-compatible formation comparison strip in `BestXiPitchCard.tsx`; refactored `SeasonRecapAwardsCard.tsx` into a keyboard-accessible 4-tab view (`Overview & Awards`, `Best XI Lab`, `Squad Grades`, `Loaned Out`) with grade/position filters, column sorting, and an explicit empty loanee state; and updated offline HTML/Markdown exports (`chronicleExport.ts`) and Analyst formatters/prompts.
 

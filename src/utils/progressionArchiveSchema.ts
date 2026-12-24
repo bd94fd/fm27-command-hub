@@ -15,6 +15,7 @@ import type { FormerPlayerStatus } from '../types/fmSave';
 
 export const FM27_PROGRESSION_ARCHIVE_KEY = 'fm27_command_hub_progression_archive_v1';
 export const MAX_PROGRESSION_SNAPSHOTS = 120;
+export const MAX_WORLDWIDE_U18_SNAPSHOT_ENTRIES = 500;
 
 export interface PlayerProgressionSnapshot {
   uid: number;
@@ -74,6 +75,28 @@ export interface FormerPlayerProgressionSnapshot {
   attributes: Record<string, number>;
 }
 
+/**
+ * R768: Compact visible-only snapshot for an external U18 recruitment target
+ * stored inside ProgressionSnapshot. Strictly excludes raw CA/PA and never
+ * persists raw 36-attribute maps into localStorage.
+ */
+export interface WorldwideU18IntakeSnapshot {
+  uid: number;
+  name: string;
+  position: string;
+  age: number;
+  currentClub?: string;
+  nationality?: string;
+  metaScore: number | null;
+  clubDnaFitPct: number | null;
+  bestArchetypeShortLabel: string;
+  physicalEngineScore: number;
+  determination: number;
+  pace: number;
+  transferValue: number | null;
+  transferValueState?: ShortlistTargetValueState;
+}
+
 export interface ProgressionSnapshot {
   saveDate: string;
   clubName: string;
@@ -81,6 +104,8 @@ export interface ProgressionSnapshot {
   players: Record<number, PlayerProgressionSnapshot>;
   formerPlayers?: Record<number, FormerPlayerProgressionSnapshot>;
   shortlistTargets?: Record<number, ShortlistTargetSnapshot>;
+  /** R768: Compact visible-only index of external U18 targets for worldwide intake wave diffs. */
+  worldwideU18Intake?: Record<number, WorldwideU18IntakeSnapshot>;
   mentoringGroups?: ProgressionMentoringGroupSnapshot[];
   /** Optional visible club weekly wage budget at snapshot capture (zero raw CA/PA). */
   clubWageBudgetWeekly?: number | null;
@@ -309,6 +334,91 @@ function normalizeFormerPlayersMap(
   return count > 0 ? result : undefined;
 }
 
+function normalizeWorldwideU18IntakeMap(
+  raw: unknown,
+): Record<number, WorldwideU18IntakeSnapshot> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const result: Record<number, WorldwideU18IntakeSnapshot> = {};
+  let count = 0;
+
+  for (const [key, entry] of Object.entries(raw)) {
+    if (!isRecord(entry)) continue;
+    const rawUid =
+      typeof entry.uid === 'number' && Number.isFinite(entry.uid) ? entry.uid : Number(key);
+    if (!Number.isFinite(rawUid) || rawUid <= 0) continue;
+    const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : '';
+    if (!name) continue;
+    const age =
+      typeof entry.age === 'number' && Number.isFinite(entry.age) ? Math.round(entry.age) : 0;
+    if (age <= 0 || age > 18) continue;
+
+    const cleanUid = Math.round(rawUid);
+    const position =
+      typeof entry.position === 'string' && entry.position.trim()
+        ? entry.position.trim().slice(0, 48)
+        : 'MID';
+    const currentClub =
+      typeof entry.currentClub === 'string' && entry.currentClub.trim()
+        ? entry.currentClub.trim().slice(0, 96)
+        : undefined;
+    const nationality =
+      typeof entry.nationality === 'string' && entry.nationality.trim()
+        ? entry.nationality.trim().slice(0, 64)
+        : undefined;
+    const metaScore =
+      typeof entry.metaScore === 'number' &&
+      Number.isFinite(entry.metaScore) &&
+      entry.metaScore >= 1 &&
+      entry.metaScore <= 20
+        ? Number(entry.metaScore.toFixed(2))
+        : null;
+    const clubDnaFitPct =
+      typeof entry.clubDnaFitPct === 'number' &&
+      Number.isFinite(entry.clubDnaFitPct) &&
+      entry.clubDnaFitPct >= 0 &&
+      entry.clubDnaFitPct <= 100
+        ? Math.round(entry.clubDnaFitPct)
+        : null;
+    const bestArchetypeShortLabel =
+      typeof entry.bestArchetypeShortLabel === 'string' && entry.bestArchetypeShortLabel.trim()
+        ? entry.bestArchetypeShortLabel.trim().slice(0, 64)
+        : 'General';
+    const physicalEngineScore =
+      typeof entry.physicalEngineScore === 'number' && Number.isFinite(entry.physicalEngineScore)
+        ? Math.min(100, Math.max(0, Math.round(entry.physicalEngineScore)))
+        : 0;
+    const determination = readValidAttribute(entry.determination) ?? 0;
+    const pace = readValidAttribute(entry.pace) ?? 0;
+    const transferValue = parseNullableFiniteNumber(entry.transferValue);
+    const rawState = entry.transferValueState;
+    const transferValueState =
+      typeof rawState === 'string' && VALID_VALUE_STATES.has(rawState as ShortlistTargetValueState)
+        ? (rawState as ShortlistTargetValueState)
+        : undefined;
+
+    result[cleanUid] = {
+      uid: cleanUid,
+      name: name.slice(0, 120),
+      position,
+      age,
+      ...(currentClub ? { currentClub } : {}),
+      ...(nationality ? { nationality } : {}),
+      metaScore,
+      clubDnaFitPct,
+      bestArchetypeShortLabel,
+      physicalEngineScore,
+      determination,
+      pace,
+      transferValue: transferValue !== null ? Math.round(transferValue) : null,
+      ...(transferValueState ? { transferValueState } : {}),
+    };
+    count += 1;
+    if (count >= MAX_WORLDWIDE_U18_SNAPSHOT_ENTRIES) break;
+  }
+
+  return result;
+}
+
 export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[] {
   if (!Array.isArray(raw)) return [];
   const normalized: ProgressionSnapshot[] = [];
@@ -318,6 +428,7 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
     }
     const formerPlayers = normalizeFormerPlayersMap(item.formerPlayers);
     const shortlistTargets = normalizeShortlistTargetsMap(item.shortlistTargets);
+    const worldwideU18Intake = normalizeWorldwideU18IntakeMap(item.worldwideU18Intake);
     const mentoringGroups = normalizeMentoringGroups(item.mentoringGroups);
     const clubWageBudgetWeekly =
       typeof item.clubWageBudgetWeekly === 'number' &&
@@ -338,6 +449,7 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
       players: normalizePlayersMap(item.players),
       ...(formerPlayers ? { formerPlayers } : {}),
       ...(shortlistTargets ? { shortlistTargets } : {}),
+      ...(worldwideU18Intake !== undefined ? { worldwideU18Intake } : {}),
       ...(mentoringGroups ? { mentoringGroups } : {}),
       ...(clubWageBudgetWeekly !== undefined ? { clubWageBudgetWeekly } : {}),
       ...(clubTransferBudget !== undefined ? { clubTransferBudget } : {}),
