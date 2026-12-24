@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 23 December 2026 (`Roadmap: R743`)
-- **Roadmap Status:** Complete (`R01`–`R743` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R744`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 23 December 2026 (`Roadmap: R744`)
+- **Roadmap Status:** Complete (`R01`–`R744` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R745`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -21,6 +21,7 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 
 ### Recent Merged PRs
 
+- **`Roadmap: R744`** — Refine product UI design desktop layout fixes: moved multi-unit (`> 3` pills) desktop squad unit chips to a dedicated wrapping rail in `src/components/squad/SquadListToolbar.tsx`, removed `lg:flex-nowrap` from Row 1, enforced Search (`sm:min-w-[200px]`) and Sort (`shrink-0 sm:min-w-[200px]` wrapper, `sm:min-w-[168px]` select) min-widths, and aligned active unit chips with R647 translucent emerald toggles; capped `NumericRangeInputs` (`layout === 'grid'` in `src/components/filters/PlayerFilterControls.tsx`) and the lower 4-control row in `src/components/recruitment/ShortlistFilterDrawer.tsx` at `grid-cols-1 sm:grid-cols-2` inside the `460px` desktop drawer; locked with regression tests in `SquadListToolbar.test.ts` and `ShortlistFilterDrawer.test.tsx`.
 - **`Roadmap: R743`** — AI Analyst offline briefings & eval/smoke gate hardening: extended `form_and_finances` in `src/utils/offlineBriefingEngine.ts` with decoded transfer/wage budgets, weekly wage headroom, and financial runway burn/months/status using shared `src/utils/formatting.ts` helpers, and extended `set_pieces` with penalty, direct/wide free-kick, and long-throw takers from `buildDynamicSetPieceRoutines` while keeping `full_briefing` compact (locked in `src/utils/offlineBriefingEngine.test.ts`); aligned `evals/analyst/promptfooconfig.yaml` `journeySummary` fixtures to production `aiPayload` keys and populated `match-debrief` context fields (keeping Beerschot tactic-free with a deterministic anti-fabrication assertion); hardened `evals/analyst/fm27-contract-assert.mjs` (`isMatchResult`, `allowMatchResult`, `allowPlayerUpdates`, and `playerUpdates` status/condition/rating/delta bounds); expanded `scripts/smoke-analyst-eval.mjs` with forwarded payload/compaction checks, negative guardrail/currency/fabrication/contract gates across `match-debrief` and `journey-report`, 5 contract false-pass unit checks, and CA/PA input scrubbing across all 3 endpoints.
 - **`Roadmap: R742`** — AI Analyst privacy, pre-flight validation, and shortlist context improvements: refactored `RAW_CA_PA_PATTERNS` in `src/utils/caPaPrivacy.ts` from shared regex fragments to redact prose slash pairs and approximate markers as single `[redacted]` tokens while protecting `/5` star ratings, decimal stars, percentages, lowercase tokens, and `RAW_CA_PA_LEAK_PATTERNS` identity, and scrubbed `notes` and user-visible text fields in `src/utils/analystResponse.ts`; updated `diagnoseTacticalAnalystPayload`, `extractPreFlightPayloadFields`, and `validatePreFlightAnalystPayload` (`src/utils/analystPayload.ts`) so pre-season `0GP` standings and off-season empty `upcomingFixtures` report as informational checks (`valid: true`, `needsReimport: false`) while preserving persistent `dismissedPreFlightSignature` across unchanged failure turns in `useAnalystDispatch.ts`; extracted `mergeRecruitmentTargets` into `src/utils/recruitmentTargetMerge.ts` (re-exported from `AppMainContent.tsx`), merged in-game + pinned + imported shortlist targets in `tacticalAnalystContext.ts` (preserving the R470 zero-read Club DNA guard), and extended `shortlistAgentQuotes.ts` for cross-UID / normalized-name quote lookup.
 - **`Roadmap: R741`** — AI Analyst resilience & guardrail improvements: separated local deadline timeouts from transient upstream timeouts (`503`/`429`/`504`/`DEADLINE_EXCEEDED`/gateway timeout) in `server/geminiService.ts` so primary retries and backup model failover run for both `fast_lite` and `deep_high` with accurate `AnalystOverloadError(503)` exhaustion messages; added pure `parseMatchDebriefResponse` and `parseJourneyBriefingResponse` helpers in `src/utils/analystResponse.ts` wired into `MatchLogArchive.tsx`, `MatchLogCard.tsx` (defensive `Array.isArray`), and `SaveSnapshotDiffPanel.tsx` (network + IndexedDB cache self-healing); added inline `SHARED_FM27_ROLES` (11 roles, zero JSON imports), role-anchored `RETIRED_FM24_DUTY_PATTERNS[5]`, and guarded `IP_ROLE_AS_OOP_MATCHERS` in `src/utils/fm27AccuracyCheck.ts`; locked with regression tests in `geminiService.test.ts`, `analystResponse.test.ts`, and `fm27AccuracyCheck.test.ts` (including 68-role catalog parity).
@@ -82,9 +83,9 @@ _All UI main-thread stall fixes, snapshot read caching, virtualization, Python F
 
 _All mobile action bars, drawers, modals, mentoring map targets, League All view widths, Matches analytics strip, Analyst chat, and shared 44px touch targets are complete._
 
-### 8. Refine product UI design — 0 remaining (completed through R732)
+### 8. Refine product UI design — 0 remaining (completed through R744)
 
-_Desktop layout refinements, overflow menu parity, and Diagnostics/Calibration Lab accessibility are complete._
+_Desktop layout refinements (including R744 multi-unit squad toolbar rail and 2-column shortlist filter drawer grids), overflow menu parity, and Diagnostics/Calibration Lab accessibility are complete._
 
 ### 9. Maintain Product Excellence — 0 remaining (completed in R681)
 

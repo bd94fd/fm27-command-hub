@@ -495,7 +495,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           />
 
           {/* 2b. Physical, Nationality, Realism & Clause Controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
             <div className="flex flex-col gap-1 min-w-0">
               <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
                 Preferred Foot

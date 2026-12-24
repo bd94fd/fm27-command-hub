@@ -85,13 +85,59 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
 
   useAutoCenterActiveChip(presetStripRef, activePresetId);
 
+  const rawDynamicOptions = buildDynamicSquadUnitOptions(players);
+  const hasDistinctDynamicUnits = rawDynamicOptions.length > 2;
+  const showUnitSwitcher =
+    hasDistinctDynamicUnits || (youthReservesCount > 0 && firstTeamCount > 0);
+  const unitOptions: ReadonlyArray<{
+    id: SquadUnitFilter;
+    label: string;
+    tone?: 'default' | 'amber';
+  }> = showUnitSwitcher
+    ? hasDistinctDynamicUnits
+      ? rawDynamicOptions
+      : [
+          { id: 'FIRST_TEAM', label: `First Team (${firstTeamCount})`, tone: 'default' },
+          { id: 'YOUTH_RESERVES', label: `Youth (${youthReservesCount})`, tone: 'default' },
+          {
+            id: 'ALL',
+            label: `All (${firstTeamCount + youthReservesCount})`,
+            tone: 'default',
+          },
+        ]
+    : [];
+  const useDedicatedUnitRail = unitOptions.length > 3;
+
+  const renderDesktopUnitChips = (className: string) => (
+    <div role="group" aria-label="Squad unit filter" className={className}>
+      {unitOptions.map((opt) => {
+        const isSelected = squadUnitFilter === opt.id;
+        const toneClasses = isSelected
+          ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
+          : opt.tone === 'amber'
+            ? 'bg-amber-500/10 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
+            : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+        return (
+          <ToggleButton
+            key={opt.id}
+            pressed={isSelected}
+            onClick={() => setSquadUnitFilter(opt.id)}
+            className={`min-h-[36px] desktop-shell:min-h-[30px] px-3 py-1 type-meta font-semibold rounded-full border transition whitespace-nowrap cursor-pointer tabular-nums ${toneClasses}`}
+          >
+            {opt.label}
+          </ToggleButton>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div className="space-y-2">
-      {/* Row 1 (mobile: 2 dedicated rows via sm:contents; sm+: single unified desktop toolbar) */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:flex-nowrap sm:items-center sm:gap-2">
+      {/* Row 1 (mobile: 2 dedicated rows via sm:contents; sm+: wrapping desktop toolbar) */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
         {/* Mobile Row 1: full-width Search + segmented Cards/Table toggle */}
         <div className="flex items-center gap-2 min-w-0 sm:contents">
-          <div className="relative flex-1 min-w-0 sm:min-w-[160px] lg:max-w-[240px]">
+          <div className="relative flex-1 min-w-0 sm:min-w-[200px] lg:max-w-[240px]">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -151,79 +197,37 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
 
         {/* Mobile Row 2: Grouped Sort + Direction + Filters + optional Unit + Table Columns + Export */}
         <div className="flex flex-wrap items-center gap-1.5 min-w-0 sm:contents">
-          {(() => {
-            const rawDynamicOptions = buildDynamicSquadUnitOptions(players);
-            const hasDistinctDynamicUnits = rawDynamicOptions.length > 2;
-            const showUnitSwitcher =
-              hasDistinctDynamicUnits || (youthReservesCount > 0 && firstTeamCount > 0);
-            if (!showUnitSwitcher) return null;
-            const unitOptions: ReadonlyArray<{
-              id: SquadUnitFilter;
-              label: string;
-              tone?: 'default' | 'amber';
-            }> = hasDistinctDynamicUnits
-              ? rawDynamicOptions
-              : [
-                  { id: 'FIRST_TEAM', label: `First Team (${firstTeamCount})`, tone: 'default' },
-                  { id: 'YOUTH_RESERVES', label: `Youth (${youthReservesCount})`, tone: 'default' },
-                  {
-                    id: 'ALL',
-                    label: `All (${firstTeamCount + youthReservesCount})`,
-                    tone: 'default',
-                  },
-                ];
-            return (
-              <>
-                {/* Compact Unit select on compact-shell */}
-                <select
-                  aria-label="Filter squad unit"
-                  value={squadUnitFilter}
-                  onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
-                  className="desktop-shell:hidden min-h-11 max-w-[168px] px-2.5 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
-                >
-                  {unitOptions.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+          {showUnitSwitcher && (
+            <>
+              {/* Compact Unit select on compact-shell */}
+              <select
+                aria-label="Filter squad unit"
+                value={squadUnitFilter}
+                onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
+                className="desktop-shell:hidden min-h-11 max-w-[168px] px-2.5 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
+              >
+                {unitOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
-                {/* Dynamic decoded squad-unit chip strip on desktop-shell */}
-                <div
-                  role="group"
-                  aria-label="Squad unit filter"
-                  className="hidden desktop-shell:inline-flex items-center gap-0.5 flex-wrap shrink-0"
-                >
-                  {unitOptions.map((opt) => {
-                    const isSelected = squadUnitFilter === opt.id;
-                    const toneClasses = isSelected
-                      ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500'
-                      : opt.tone === 'amber'
-                        ? 'bg-amber-500/10 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
-                        : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
-                    return (
-                      <ToggleButton
-                        key={opt.id}
-                        pressed={isSelected}
-                        onClick={() => setSquadUnitFilter(opt.id)}
-                        className={`min-h-[36px] desktop-shell:min-h-[30px] px-3 py-1 type-meta font-semibold rounded-full border transition whitespace-nowrap cursor-pointer tabular-nums ${toneClasses}`}
-                      >
-                        {opt.label}
-                      </ToggleButton>
-                    );
-                  })}
-                </div>
-              </>
-            );
-          })()}
+              {/* Inline desktop unit chip strip for standard saves (<= 3 pills) */}
+              {!useDedicatedUnitRail &&
+                renderDesktopUnitChips(
+                  'hidden desktop-shell:inline-flex items-center gap-0.5 flex-wrap shrink-0',
+                )}
+            </>
+          )}
 
           {/* Grouped Metric Sort Select */}
-          <div className="inline-flex items-center flex-1 sm:flex-initial min-w-[148px] sm:min-w-0">
+          <div className="inline-flex items-center flex-1 sm:flex-initial shrink-0 min-w-[148px] sm:min-w-[200px]">
             <select
               aria-label="Sort squad players"
               value={sortBy}
               onChange={(e) => handleSortSelect(e.target.value as SquadSortKey)}
-              className="w-full min-w-40 flex-1 sm:w-auto sm:min-w-0 sm:flex-initial min-h-11 desktop-shell:min-h-[34px] px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
+              className="w-full min-w-40 flex-1 sm:w-auto sm:min-w-[168px] sm:flex-initial min-h-11 desktop-shell:min-h-[34px] px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
             >
               {SQUAD_SORT_CATEGORIES.map((cat) => (
                 <optgroup key={cat.id} label={cat.label}>
@@ -326,6 +330,11 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
           )}
         </div>
       </div>
+
+      {/* Dedicated desktop unit chip rail for multi-unit saves (> 3 pills) */}
+      {showUnitSwitcher &&
+        useDedicatedUnitRail &&
+        renderDesktopUnitChips('hidden desktop-shell:flex items-center gap-1.5 flex-wrap')}
 
       {/* Row 2: Consolidated secondary bar (Preset pill group + inline sm+ summary stats/chips) */}
       <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-3 sm:gap-y-1.5">

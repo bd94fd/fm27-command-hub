@@ -670,3 +670,65 @@ test('R715: Hide Agreed Transfers defaults on, toggles cleanly in ShortlistFilte
     harness.cleanup();
   }
 });
+
+test('R744: ShortlistFilterDrawer caps numeric range and lower control grids at two columns on desktop (no lg:grid-cols-4)', () => {
+  const harness = createComponentTestHarness({ width: 1280, height: 800 });
+  try {
+    render(
+      <ShortlistFilterDrawer
+        filtersOpen={true}
+        onClose={() => {}}
+        numericRanges={{}}
+        setNumericRanges={() => {}}
+        preferredFoot="ALL"
+        setPreferredFoot={() => {}}
+        nationalityFilter=""
+        setNationalityFilter={() => {}}
+        hasReleaseClauseOnly={false}
+        setHasReleaseClauseOnly={() => {}}
+        ipRoleFilter="ALL"
+        setIpRoleFilter={() => {}}
+        oopRoleFilter="ALL"
+        setOopRoleFilter={() => {}}
+        roleMatchMode="fit"
+        setRoleMatchMode={() => {}}
+        roleFitMinPct={0}
+        setRoleFitMinPct={() => {}}
+        attributeRules={[]}
+        setAttributeRules={() => {}}
+        presets={[]}
+        activePresetId={null}
+        onApplyPreset={() => {}}
+        onSavePreset={() => {}}
+        onRenamePreset={() => {}}
+        onDeletePreset={() => {}}
+        hasAnyActiveFilter={false}
+        onResetFilters={() => {}}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Shortlist Filters' });
+    assert.doesNotMatch(
+      dialog.innerHTML,
+      /\blg:grid-cols-4\b/,
+      'Desktop 460px ShortlistFilterDrawer must not apply lg:grid-cols-4 to inner grids',
+    );
+
+    const minAgeInput = screen.getByLabelText('Minimum Age');
+    const numericRangeGrid = minAgeInput.closest('.grid');
+    assert.ok(numericRangeGrid, 'Expected numeric range inputs inside a .grid container');
+    assert.match(numericRangeGrid.className, /\bgrid-cols-1\b/);
+    assert.match(numericRangeGrid.className, /\bsm:grid-cols-2\b/);
+    assert.doesNotMatch(numericRangeGrid.className, /\blg:grid-cols-4\b/);
+
+    const preferredFootSelect = screen.getByLabelText('Preferred Foot');
+    const lowerControlGrid = preferredFootSelect.closest('.grid');
+    assert.ok(lowerControlGrid, 'Expected Preferred Foot / Realism / Clause row inside a .grid');
+    assert.notEqual(lowerControlGrid, numericRangeGrid);
+    assert.match(lowerControlGrid.className, /\bgrid-cols-1\b/);
+    assert.match(lowerControlGrid.className, /\bsm:grid-cols-2\b/);
+    assert.doesNotMatch(lowerControlGrid.className, /\blg:grid-cols-4\b/);
+  } finally {
+    harness.cleanup();
+  }
+});

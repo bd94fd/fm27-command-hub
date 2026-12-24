@@ -109,7 +109,7 @@ export function NumericRangeInputs<K extends string>({
 
   if (layout === 'grid') {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         {fields.map((field) => {
           const current = values[field.key];
           return (
