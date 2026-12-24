@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { useState } from 'react';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -17,7 +18,11 @@ import {
 import { makeComponentSquad } from '../test/componentFixtures';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
 import type { PersistedCustomSlot } from '../services/fmStorage';
-import { InteractivePitchBuilder } from './InteractivePitchBuilder';
+import { InteractivePitchBuilder, PitchCanvasLayer } from './InteractivePitchBuilder';
+import { PitchInspectStrip } from './PitchInspectStrip';
+import { PitchBenchRail } from './PitchBenchRail';
+import { PitchPositionCoverSheet } from './pitch/PitchPositionCoverSheet';
+import { PreMatchDiagnosticsPanel } from './pitch/PreMatchDiagnosticsPanel';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
@@ -1116,5 +1121,222 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     assert.match(statusBar.className, /\bw-full\b/);
     assert.match(statusBar.innerHTML, /\bwhitespace-normal\b/);
     assert.match(statusBar.innerHTML, /\bbreak-words\b/);
+  });
+
+  test('R752: memoizes PitchCanvasLayer and sibling panels, coalesces ball pointermove via rAF, caches DOMRect per drag, and avoids desktop getComputedStyle calls', () => {
+    const reactMemoSymbol = Symbol.for('react.memo');
+    assert.equal(PitchCanvasLayer.$$typeof, reactMemoSymbol);
+    assert.equal(PitchInspectStrip.$$typeof, reactMemoSymbol);
+    assert.equal(PitchBenchRail.$$typeof, reactMemoSymbol);
+    assert.equal(PitchPositionCoverSheet.$$typeof, reactMemoSymbol);
+    assert.equal(PreMatchDiagnosticsPanel.$$typeof, reactMemoSymbol);
+
+    render(
+      <StatefulPitchBuilder
+        initialPlayers={makeComponentSquad()}
+        initialShape="4-3-3 DM Wide"
+        onSnapshot={() => {}}
+      />,
+    );
+
+    // Enable Ball Sim
+    fireEvent.click(screen.getByTestId('ball-sim-toggle'));
+    const pitchCanvas = harness.document.querySelector(
+      '[data-swipe-ignore="true"]',
+    ) as HTMLDivElement;
+    const ballToken = screen.getByTestId('pitch-ball-token');
+    assert.ok(pitchCanvas && ballToken);
+
+    // Stub pitch canvas rect (400x600) and count calls
+    let rectReads = 0;
+    pitchCanvas.getBoundingClientRect = () => {
+      rectReads += 1;
+      return {
+        left: 0,
+        top: 0,
+        right: 400,
+        bottom: 600,
+        width: 400,
+        height: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+
+    // Spy on window.getComputedStyle during desktop drag (must stay 0)
+    let computedStyleCalls = 0;
+    const originalGetComputedStyle = harness.window.getComputedStyle.bind(harness.window);
+    harness.window.getComputedStyle = ((el: Element, pseudo?: string | null) => {
+      computedStyleCalls += 1;
+      return originalGetComputedStyle(el, pseudo);
+    }) as typeof window.getComputedStyle;
+
+    try {
+      // Capture initial desktop-transition-matchup text (stays stable during in-stage drag)
+      const initialMatchup = screen.getByTestId('desktop-transition-matchup').textContent;
+
+      // Pointer down caches DOMRect once
+      fireEvent.pointerDown(ballToken, { pointerId: 1, clientX: 200, clientY: 300 });
+      assert.equal(rectReads, 1, 'getBoundingClientRect must be read once on pointerdown');
+
+      // Burst of 5 in-stage pointermove events before rAF flushes -> coalesces to 1 pending rAF
+      fireEvent.pointerMove(ballToken, { pointerId: 1, clientX: 210, clientY: 306 });
+      fireEvent.pointerMove(ballToken, { pointerId: 1, clientX: 220, clientY: 312 });
+      fireEvent.pointerMove(ballToken, { pointerId: 1, clientX: 230, clientY: 318 });
+      fireEvent.pointerMove(ballToken, { pointerId: 1, clientX: 240, clientY: 324 });
+      fireEvent.pointerMove(ballToken, { pointerId: 1, clientX: 260, clientY: 324 });
+      assert.equal(
+        harness.animationFrame.pendingCount(),
+        1,
+        'Burst of pointermove events must coalesce into a single pending rAF',
+      );
+      assert.equal(
+        rectReads,
+        1,
+        'pointermove must reuse cached DOMRect instead of calling getBoundingClientRect',
+      );
+
+      // Flush rAF -> updates ball position to X 65%, Y 54% (still Midfield)
+      act(() => {
+        harness.animationFrame.flush();
+      });
+      assert.match(ballToken.getAttribute('aria-label') ?? '', /X 65%, Y 54%/);
+      assert.equal(
+        screen.getByTestId('desktop-transition-matchup').textContent,
+        initialMatchup,
+        'In-stage drag must not re-sync settled matchup state before pointerup',
+      );
+
+      // Duplicate rounded coordinate (261/400 = 65.25 -> 65, 325/600 = 54.17 -> 54) short-circuits cleanly
+      fireEvent.pointerMove(ballToken, { pointerId: 1, clientX: 261, clientY: 325 });
+      act(() => {
+        harness.animationFrame.flush();
+      });
+      assert.match(ballToken.getAttribute('aria-label') ?? '', /X 65%, Y 54%/);
+
+      // Zero desktop getComputedStyle calls across the entire drag sequence
+      assert.equal(
+        computedStyleCalls,
+        0,
+        'Desktop ball drag must not trigger window.getComputedStyle',
+      );
+
+      // Pointer up settles final position and clears cached rect
+      fireEvent.pointerUp(ballToken, { pointerId: 1, clientX: 260, clientY: 324 });
+      assert.equal(rectReads, 1);
+
+      // Crossing stage boundary: drag up into Final Third (y = 20%)
+      fireEvent.pointerDown(ballToken, { pointerId: 2, clientX: 260, clientY: 324 });
+      assert.equal(rectReads, 2, 'New drag gesture reads DOMRect once');
+      fireEvent.pointerMove(ballToken, { pointerId: 2, clientX: 200, clientY: 120 });
+      act(() => {
+        harness.animationFrame.flush();
+      });
+      const finalThirdBtn = screen.getByRole('button', { name: 'Final Third' });
+      assert.equal(
+        finalThirdBtn.getAttribute('aria-pressed'),
+        'true',
+        'Crossing into Final Third must update the active Game Phase button',
+      );
+
+      // Pending rAF is cancelled on pointercancel without updating further
+      fireEvent.pointerMove(ballToken, { pointerId: 2, clientX: 100, clientY: 480 });
+      assert.equal(harness.animationFrame.pendingCount(), 1);
+      fireEvent.pointerCancel(ballToken, { pointerId: 2 });
+      assert.equal(
+        harness.animationFrame.pendingCount(),
+        0,
+        'pointercancel must cancel any pending rAF callback',
+      );
+      assert.match(ballToken.getAttribute('aria-label') ?? '', /X 50%, Y 20%/);
+    } finally {
+      harness.window.getComputedStyle = originalGetComputedStyle;
+    }
+  });
+
+  test('R752: discrete ball interactions (pitch click, keyboard nudge, stage preset, Reset Ball) and resize/unmount cleanup work cleanly', () => {
+    const { unmount } = render(
+      <StatefulPitchBuilder
+        initialPlayers={makeComponentSquad()}
+        initialShape="4-3-3 DM Wide"
+        onSnapshot={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('ball-sim-toggle'));
+    const pitchCanvas = harness.document.querySelector(
+      '[data-swipe-ignore="true"]',
+    ) as HTMLDivElement;
+    const ballToken = screen.getByTestId('pitch-ball-token');
+
+    let rectReads = 0;
+    pitchCanvas.getBoundingClientRect = () => {
+      rectReads += 1;
+      return {
+        left: 0,
+        top: 0,
+        right: 400,
+        bottom: 600,
+        width: 400,
+        height: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+
+    // 1. Pitch click moves ball and settles immediately
+    fireEvent.click(pitchCanvas, { clientX: 120, clientY: 120 });
+    assert.match(ballToken.getAttribute('aria-label') ?? '', /X 30%, Y 20%/);
+    assert.equal(
+      screen.getByRole('button', { name: 'Final Third' }).getAttribute('aria-pressed'),
+      'true',
+    );
+
+    // 2. Keyboard ArrowDown nudge shifts Y by +5%
+    fireEvent.keyDown(ballToken, { key: 'ArrowDown' });
+    assert.match(ballToken.getAttribute('aria-label') ?? '', /X 30%, Y 25%/);
+
+    // 3. Stage preset click preserves X and moves Y to Build-Up preset (78%)
+    fireEvent.click(screen.getByRole('button', { name: 'Build-Up' }));
+    assert.match(ballToken.getAttribute('aria-label') ?? '', /X 30%, Y 78%/);
+    assert.equal(
+      screen.getByRole('button', { name: 'Build-Up' }).getAttribute('aria-pressed'),
+      'true',
+    );
+
+    // 4. Reset Ball returns to DEFAULT_BALL_POSITION (50%, 42%, Midfield)
+    fireEvent.click(screen.getByTestId('ball-sim-reset'));
+    assert.match(ballToken.getAttribute('aria-label') ?? '', /X 50%, Y 42%/);
+    assert.equal(
+      screen.getByRole('button', { name: 'Midfield' }).getAttribute('aria-pressed'),
+      'true',
+    );
+
+    // 5. Window resize during drag clears cached rect so next pointermove re-reads fresh bounds
+    const readsBeforeDrag = rectReads;
+    fireEvent.pointerDown(ballToken, { pointerId: 5, clientX: 200, clientY: 300 });
+    assert.equal(rectReads, readsBeforeDrag + 1);
+    fireEvent(harness.window, new harness.window.Event('resize'));
+    fireEvent.pointerMove(ballToken, { pointerId: 5, clientX: 220, clientY: 300 });
+    act(() => {
+      harness.animationFrame.flush();
+    });
+    assert.equal(
+      rectReads,
+      readsBeforeDrag + 2,
+      'Window resize must invalidate cached DOMRect so next frame reads fresh bounds',
+    );
+
+    // 6. Unmount cancels any pending rAF cleanly
+    fireEvent.pointerMove(ballToken, { pointerId: 5, clientX: 240, clientY: 300 });
+    assert.equal(harness.animationFrame.pendingCount(), 1);
+    unmount();
+    assert.equal(
+      harness.animationFrame.pendingCount(),
+      0,
+      'Unmounting PitchCanvasLayer must cancel pending rAF',
+    );
   });
 });
