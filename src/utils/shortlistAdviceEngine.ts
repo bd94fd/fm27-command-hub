@@ -773,6 +773,51 @@ function getOrCreateShortlistContextCache(
 }
 
 /**
+ * Checks whether `SHORTLIST_EVAL_CACHE` already holds a warm context entry
+ * (and cached per-target advice for every target in `shortlistTargets`, when provided)
+ * without mutating caches or scoring any targets.
+ */
+export function hasWarmShortlistEvaluationCache(
+  options: Omit<EvaluateShortlistOptions, 'shortlistTargets'> & {
+    shortlistTargets?: readonly RecruitmentTarget[];
+  },
+): boolean {
+  const {
+    shortlistTargets,
+    squadPlayers,
+    audit,
+    divisionBenchmarks = null,
+    lastMatchTactic = null,
+    clubDnaWeights,
+    customRoleWeights = null,
+    transferBudgetRemaining = null,
+    managedClubCountry = null,
+    gameDateIso = null,
+  } = options;
+  const entries = SHORTLIST_EVAL_CACHE.get(audit);
+  if (!entries || entries.length === 0) return false;
+  const clubDnaWeightsKey = serializeClubDnaWeightsKey(clubDnaWeights);
+  const customRoleWeightsKey = serializeCustomRoleWeightsKey(customRoleWeights);
+  const entry = entries.find(
+    (e) =>
+      e.divisionBenchmarks === divisionBenchmarks &&
+      e.lastMatchTactic === lastMatchTactic &&
+      e.clubDnaWeightsKey === clubDnaWeightsKey &&
+      e.customRoleWeightsKey === customRoleWeightsKey &&
+      Object.is(e.transferBudgetRemaining, transferBudgetRemaining) &&
+      e.managedClubCountry === managedClubCountry &&
+      e.gameDateIso === gameDateIso &&
+      e.squadPlayers === squadPlayers,
+  );
+  if (!entry) return false;
+  if (!shortlistTargets || shortlistTargets.length === 0) return true;
+  for (let i = 0; i < shortlistTargets.length; i++) {
+    if (!entry.targetAdviceCache.has(shortlistTargets[i])) return false;
+  }
+  return true;
+}
+
+/**
  * Evaluates every player on the manager's in-game FM27 shortlist against the live squad,
  * positional needs, succession gaps, First-Team starters, personality/traits, and Strict Club Budget Gate.
  */

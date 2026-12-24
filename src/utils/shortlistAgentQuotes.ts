@@ -310,6 +310,51 @@ export function applyAgentQuotesToTargets(
   });
 }
 
+/**
+ * Reuses previously returned quoted `RecruitmentTarget` object references whenever
+ * the base target object and all quote-overlaid fields are unchanged, restoring
+ * `WeakMap` cache hits inside `evaluateInGameShortlist` across overlay re-opens
+ * and scoped target subsets.
+ */
+export function stabilizeQuotedTargets(
+  baseTargets: readonly RecruitmentTarget[],
+  rawQuotedTargets: readonly RecruitmentTarget[],
+  cache: WeakMap<RecruitmentTarget, RecruitmentTarget>,
+  previousResult?: RecruitmentTarget[] | null,
+): RecruitmentTarget[] {
+  const canReuseArray = Boolean(
+    previousResult && previousResult.length === rawQuotedTargets.length,
+  );
+  let allSameRef = canReuseArray;
+  const result = new Array<RecruitmentTarget>(rawQuotedTargets.length);
+  for (let i = 0; i < rawQuotedTargets.length; i++) {
+    const base = baseTargets[i];
+    const candidate = rawQuotedTargets[i];
+    let resolved = candidate;
+    if (base && candidate !== base) {
+      const prev = cache.get(base);
+      if (
+        prev &&
+        prev.uid === candidate.uid &&
+        prev.demandedWageEur === candidate.demandedWageEur &&
+        prev.isFreeAgent === candidate.isFreeAgent &&
+        prev.transferValue === candidate.transferValue &&
+        prev.transferValueState === candidate.transferValueState &&
+        prev.isLoanCandidate === candidate.isLoanCandidate
+      ) {
+        resolved = prev;
+      } else {
+        cache.set(base, candidate);
+      }
+    }
+    result[i] = resolved;
+    if (allSameRef && previousResult![i] !== resolved) {
+      allSameRef = false;
+    }
+  }
+  return allSameRef && previousResult ? previousResult : result;
+}
+
 export { formatAgentQuoteBadge } from './shortlistAgentQuotesSchema';
 
 export interface AdaptiveWageCeilingHint {

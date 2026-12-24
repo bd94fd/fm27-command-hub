@@ -998,6 +998,125 @@ export function validatePreFlightAnalystPayload(
 }
 
 /**
+ * Lightweight input required for structural Hub Sync Status pre-flight validation.
+ */
+export type StructuralPreFlightStateInput = Pick<
+  LiveAnalystStateInput,
+  | 'nextFixture'
+  | 'leagueStandingSub'
+  | 'players'
+  | 'hydratedFmSave'
+  | 'liveGovernance'
+  | 'liveLastMatchTactic'
+>;
+
+/**
+ * Evaluates Hub Sync Status readiness directly from structured save and workspace
+ * state without invoking `buildLiveTacticalAnalystContext`, `solveBestXi`, or
+ * `JSON.stringify`. Matches `validatePreFlightAnalystPayload` pass/fail semantics
+ * for `clubStanding`, `nextOpponent`, `squadRoleFits`, and informational `boardPromises`.
+ */
+export function validateStructuralPreFlightAnalystState(
+  state: StructuralPreFlightStateInput,
+): PreFlightPayloadValidationResult {
+  const decoded = state.hydratedFmSave?.decodedPayload ?? null;
+  const hasDecodedFmSave = Boolean(decoded);
+
+  // 1. Club Standing
+  const decodedStanding = decoded?.leagueStanding ?? null;
+  const decodedIsPreSeason =
+    Boolean(decodedStanding) &&
+    typeof decodedStanding?.played === 'number' &&
+    decodedStanding.played === 0;
+  let clubStanding: unknown = null;
+  if (decodedStanding && typeof decodedStanding.position === 'number') {
+    const label = `#${decodedStanding.position} (${decodedStanding.points} pts, ${decodedStanding.played} GP)`;
+    clubStanding = decodedIsPreSeason
+      ? makeInformationalField(PRE_SEASON_STANDING_LABEL, label)
+      : label;
+  } else {
+    const fallbackStanding =
+      state.hydratedFmSave?.leagueRecordLabel?.trim() || state.leagueStandingSub?.trim() || '';
+    const standingMeaningful =
+      Boolean(fallbackStanding) &&
+      !isPlaceholderString(fallbackStanding) &&
+      !fallbackStanding.startsWith('0GP (0W-0D-0L, 0Pts) · --');
+    if (standingMeaningful) {
+      clubStanding = fallbackStanding;
+    } else if (decodedIsPreSeason) {
+      clubStanding = makeInformationalField(PRE_SEASON_STANDING_LABEL, fallbackStanding || null);
+    }
+  }
+
+  // 2. Next Opponent
+  const decodedUpcomingFixtures = decoded?.upcomingFixtures;
+  const decodedHasEmptyUpcomingFixtures =
+    hasDecodedFmSave &&
+    Array.isArray(decodedUpcomingFixtures) &&
+    decodedUpcomingFixtures.length === 0;
+  const decodedNextFixture = decodedUpcomingFixtures?.[0] ?? null;
+  const decodedNextOpponent = decodedNextFixture?.opponent?.trim() || null;
+  const fallbackNext = state.nextFixture?.trim() || null;
+  const isValidOpponentLabel = (label: string | null): label is string =>
+    Boolean(label) && !isPlaceholderString(label!) && !/^tbd$/i.test(label!);
+  let nextOpponent: unknown = null;
+  if (isValidOpponentLabel(decodedNextOpponent)) {
+    const competition = decodedNextFixture?.competition?.trim() || null;
+    nextOpponent = {
+      opponent: decodedNextOpponent,
+      label: competition ? `${decodedNextOpponent} (${competition})` : decodedNextOpponent,
+      competition,
+      source: 'decoded_fm_save',
+    };
+  } else if (isValidOpponentLabel(fallbackNext)) {
+    nextOpponent = {
+      opponent: fallbackNext,
+      label: fallbackNext,
+      competition: null,
+      source: 'fallback_state',
+    };
+  } else if (decodedHasEmptyUpcomingFixtures) {
+    nextOpponent = makeInformationalField(OFF_SEASON_NO_FIXTURES_LABEL, null);
+  }
+
+  // 3. Squad Role Fits readiness (without running solveBestXi)
+  const activeClubPlayerCount = state.players.filter((p) => isActiveClubPlayer(p)).length;
+  const hasTactic = Boolean(
+    (decoded?.tactics && decoded.tactics.length > 0) ||
+    state.hydratedFmSave?.lastMatchTactic ||
+    state.liveLastMatchTactic,
+  );
+  const squadRoleFits =
+    activeClubPlayerCount > 0
+      ? {
+          warRoomFilledSlots: Math.min(11, activeClubPlayerCount),
+          lastTacticSectionPresent: hasTactic,
+        }
+      : null;
+
+  // 4. Informational Board Promises / Governance
+  const gov = state.liveGovernance ?? state.hydratedFmSave?.governance ?? null;
+  const boardObjectivesCount = gov?.boardObjectives?.length ?? 0;
+  const clubPromisesCount = gov?.clubPromises?.length ?? 0;
+  const playerPromiseAuditsCount = gov?.playerPromiseAudits?.length ?? 0;
+  const boardPromises =
+    boardObjectivesCount > 0 || clubPromisesCount > 0 || playerPromiseAuditsCount > 0
+      ? {
+          boardObjectivesCount,
+          clubPromisesCount,
+          playerPromiseAuditsCount,
+        }
+      : null;
+
+  return validatePreFlightAnalystPayload({
+    clubStanding,
+    nextOpponent,
+    squadRoleFits,
+    boardPromises,
+  });
+}
+
+/**
  * Runs diagnostics and pre-flight validation in a single pass against live app state.
  */
 export function runPreFlightAnalystValidation(

@@ -7,13 +7,9 @@
  * and `transferAudit` never leak into the eager `index-*.js` entry bundle.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlayerRecord } from '../types/fm27';
-import type {
-  ClubGovernanceState,
-  LastMatchTacticBlueprint,
-  RecruitmentTarget,
-} from '../types/fmSave';
+import type { LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { ShortlistAuditSummary } from '../utils/shortlistAdviceEngine';
 import type { StorageLike } from '../utils/browserStorage';
@@ -25,7 +21,6 @@ export interface UseOverlayShortlistAuditOptions {
   players: PlayerRecord[];
   candidateTargets: RecruitmentTarget[];
   hydratedFmSave: HydratedSaveState | null;
-  liveGovernance: ClubGovernanceState | null;
   liveLastMatchTactic: LastMatchTacticBlueprint | null;
   saveDate: string;
   storage?: StorageLike | null;
@@ -38,7 +33,6 @@ export function useOverlayShortlistAudit({
   players,
   candidateTargets,
   hydratedFmSave,
-  liveGovernance,
   liveLastMatchTactic,
   saveDate,
   storage,
@@ -46,6 +40,7 @@ export function useOverlayShortlistAudit({
   agentQuotes,
 }: UseOverlayShortlistAuditOptions): ShortlistAuditSummary | null {
   const [auditSummary, setAuditSummary] = useState<ShortlistAuditSummary | null>(null);
+  const quotedTargetCacheRef = useRef<WeakMap<RecruitmentTarget, RecruitmentTarget>>(new WeakMap());
 
   useEffect(() => {
     if (players.length === 0 || candidateTargets.length === 0) {
@@ -79,7 +74,11 @@ export function useOverlayShortlistAudit({
           : undefined;
 
       const effectiveTargets = agentQuotes
-        ? quotesMod.applyAgentQuotesToTargets(candidateTargets, agentQuotes)
+        ? quotesMod.stabilizeQuotedTargets(
+            candidateTargets,
+            quotesMod.applyAgentQuotesToTargets(candidateTargets, agentQuotes),
+            quotedTargetCacheRef.current,
+          )
         : candidateTargets;
 
       const audit = transferAuditMod.buildSquadTransferAudit(
@@ -119,7 +118,6 @@ export function useOverlayShortlistAudit({
     players,
     candidateTargets,
     hydratedFmSave,
-    liveGovernance,
     liveLastMatchTactic,
     saveDate,
     storage,

@@ -874,7 +874,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     isDemoMode,
   });
 
-  // Defer heavy tacticalAnalystContext pre-flight diagnostics off the cold-start paint
+  // Lightweight structural pre-flight check for Hub Sync Status without rebuilding full Analyst prompt context
   useEffect(() => {
     if (!hasLoadedSave || !hasHydratedFmSave) {
       setLivePreFlightValidation(null);
@@ -894,33 +894,15 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     let cancelled = false;
     const runValidation = () => {
       void import('../utils/analystPayload')
-        .then(({ runPreFlightAnalystValidation }) => {
+        .then(({ validateStructuralPreFlightAnalystState }) => {
           if (cancelled) return;
-          const { validation } = runPreFlightAnalystValidation({
-            clubName: clubName && clubName !== '--' ? clubName : '--',
-            managerName: managerName && managerName !== '--' ? managerName : '--',
-            saveDate: currentSaveDate,
+          const validation = validateStructuralPreFlightAnalystState({
             nextFixture,
             leagueStandingSub,
-            wageSpend,
-            balance,
             players,
-            matches,
             hydratedFmSave,
-            staff,
-            recruitmentCases,
-            trackedTargets,
-            importedScoutingTargets,
-            latestJourneyReport,
-            activeShape,
-            customSlots,
-            customTacticPresets,
-            activeTacticPresetId,
-            selectedSavedTacticIndex,
-            applyToAnalystOnly,
             liveGovernance,
             liveLastMatchTactic,
-            storage: sessionStorage,
           });
           setLivePreFlightValidation(validation);
         })
@@ -943,30 +925,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     isMobileHomeOpen,
     isDesktopViewport,
     mobileHubView,
-    clubName,
-    managerName,
-    currentSaveDate,
     nextFixture,
     leagueStandingSub,
-    wageSpend,
-    balance,
     players,
-    matches,
     hydratedFmSave,
-    staff,
-    recruitmentCases,
-    trackedTargets,
-    importedScoutingTargets,
-    latestJourneyReport,
-    activeShape,
-    customSlots,
-    customTacticPresets,
-    activeTacticPresetId,
-    selectedSavedTacticIndex,
-    applyToAnalystOnly,
     liveGovernance,
     liveLastMatchTactic,
-    sessionStorage,
   ]);
 
   // Reset stale dispatch override when a new save or squad state is imported

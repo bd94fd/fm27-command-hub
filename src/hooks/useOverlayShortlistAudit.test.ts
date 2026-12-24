@@ -58,7 +58,6 @@ describe('useOverlayShortlistAudit', () => {
           players,
           candidateTargets,
           hydratedFmSave,
-          liveGovernance: null,
           liveLastMatchTactic: null,
           saveDate: '14/03/2027',
         },
@@ -74,7 +73,6 @@ describe('useOverlayShortlistAudit', () => {
         players,
         candidateTargets,
         hydratedFmSave,
-        liveGovernance: null,
         liveLastMatchTactic: null,
         saveDate: '14/03/2027',
       });
@@ -96,7 +94,6 @@ describe('useOverlayShortlistAudit', () => {
       players,
       candidateTargets,
       hydratedFmSave,
-      liveGovernance: null,
       liveLastMatchTactic: null,
       saveDate: '14/03/2027',
     });
@@ -108,7 +105,6 @@ describe('useOverlayShortlistAudit', () => {
       players,
       candidateTargets: [],
       hydratedFmSave,
-      liveGovernance: null,
       liveLastMatchTactic: null,
       saveDate: '14/03/2027',
     });
@@ -152,7 +148,6 @@ describe('useOverlayShortlistAudit', () => {
         players,
         candidateTargets,
         hydratedFmSave: withDecodedFinances,
-        liveGovernance: null,
         liveLastMatchTactic: null,
         saveDate: '14/03/2027',
       },
@@ -171,7 +166,6 @@ describe('useOverlayShortlistAudit', () => {
         players,
         candidateTargets: [makeCandidateTarget({ uid: 8003, name: 'No Save Target' })],
         hydratedFmSave: null,
-        liveGovernance: null,
         liveLastMatchTactic: null,
         saveDate: '14/03/2027',
         storage: null,
@@ -180,6 +174,94 @@ describe('useOverlayShortlistAudit', () => {
     });
     assert.equal(result.current !== null, true);
     assert.equal(result.current!.items[0].target.uid, 8003);
+  });
+
+  test('R751: stabilizes quoted RecruitmentTarget identity across re-runs so targetAdviceCache hits', async () => {
+    const players = makeComponentSquad();
+    const baseTarget = makeCandidateTarget({
+      uid: 8010,
+      name: 'Quoted Target',
+      demandedWageEur: 1200,
+      transferValue: 400_000,
+    });
+    const hydratedFmSave = makeComponentHydratedSave({ updatedSquad: players });
+    const initialQuotes = {
+      '8010': {
+        targetUid: 8010,
+        dealType: 'permanent' as const,
+        quotedFee: 250_000,
+        quotedWagePw: 2_500,
+        interest: 'interested' as const,
+        updatedAt: '2026-12-23T00:00:00Z',
+      },
+    };
+
+    const { result, rerender, act } = renderHook(
+      (props: UseOverlayShortlistAuditOptions) => useOverlayShortlistAudit(props),
+      {
+        env,
+        initialProps: {
+          enabled: true,
+          players,
+          candidateTargets: [baseTarget],
+          hydratedFmSave,
+          liveLastMatchTactic: null,
+          saveDate: '14/03/2027',
+          agentQuotes: initialQuotes,
+        },
+      },
+    );
+
+    await act(async () => {
+      await env.flushMicrotasks(12);
+    });
+    assert.ok(result.current);
+    const firstAdvice = result.current!.items[0];
+    assert.equal(firstAdvice.target.demandedWageEur, 2_500);
+    assert.equal(firstAdvice.target.transferValue, 250_000);
+
+    // Re-run with a new agentQuotes map object containing identical quote fields -> must hit WeakMap cache
+    await act(async () => {
+      rerender({
+        enabled: true,
+        players,
+        candidateTargets: [baseTarget],
+        hydratedFmSave,
+        liveLastMatchTactic: null,
+        saveDate: '14/03/2027',
+        agentQuotes: {
+          '8010': { ...initialQuotes['8010'] },
+        },
+      });
+      await env.flushMicrotasks(12);
+    });
+    assert.ok(result.current);
+    const secondAdvice = result.current!.items[0];
+    assert.equal(secondAdvice.target, firstAdvice.target);
+    assert.equal(secondAdvice, firstAdvice);
+
+    // Updating a quote value produces a fresh quoted target and fresh advice
+    await act(async () => {
+      rerender({
+        enabled: true,
+        players,
+        candidateTargets: [baseTarget],
+        hydratedFmSave,
+        liveLastMatchTactic: null,
+        saveDate: '14/03/2027',
+        agentQuotes: {
+          '8010': {
+            ...initialQuotes['8010'],
+            quotedWagePw: 4_800,
+          },
+        },
+      });
+      await env.flushMicrotasks(12);
+    });
+    assert.ok(result.current);
+    const thirdAdvice = result.current!.items[0];
+    assert.notEqual(thirdAdvice.target, firstAdvice.target);
+    assert.equal(thirdAdvice.target.demandedWageEur, 4_800);
   });
 
   test('cancels in-flight dynamic import cleanly on unmount without updating state', async () => {
@@ -196,7 +278,6 @@ describe('useOverlayShortlistAudit', () => {
           players,
           candidateTargets,
           hydratedFmSave,
-          liveGovernance: null,
           liveLastMatchTactic: null,
           saveDate: '14/03/2027',
         },

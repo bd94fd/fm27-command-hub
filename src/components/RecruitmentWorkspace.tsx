@@ -89,7 +89,11 @@ const AgentQuoteEditorModal = createRetryableLazy(() =>
     default: m.AgentQuoteEditorModal,
   })),
 );
-import { applyAgentQuotesToTargets, getAgentQuoteForTarget } from '../utils/shortlistAgentQuotes';
+import {
+  applyAgentQuotesToTargets,
+  getAgentQuoteForTarget,
+  stabilizeQuotedTargets,
+} from '../utils/shortlistAgentQuotes';
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { useCompareTray } from '../context/CompareTrayContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -730,45 +734,15 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     [clearSharedAgentQuote, scoutedTargets],
   );
 
-  const prevScoutedTargetsRef = useRef<readonly RecruitmentTarget[] | null>(null);
+  const quotedTargetCacheRef = useRef(new WeakMap<RecruitmentTarget, RecruitmentTarget>());
   const prevTargetsWithQuotesRef = useRef<RecruitmentTarget[] | null>(null);
   const targetsWithQuotes = useMemo(() => {
-    const rawNext = applyAgentQuotesToTargets(scoutedTargets, agentQuotes);
-    const prevScouted = prevScoutedTargetsRef.current;
-    const prevQuoted = prevTargetsWithQuotesRef.current;
-    let next = rawNext;
-    if (prevScouted && prevQuoted && prevQuoted.length === rawNext.length) {
-      let allSameRef = true;
-      const stabilized = new Array<RecruitmentTarget>(rawNext.length);
-      for (let i = 0; i < rawNext.length; i++) {
-        const candidate = rawNext[i];
-        const prior = prevQuoted[i];
-        if (candidate === prior) {
-          stabilized[i] = prior;
-          continue;
-        }
-        if (
-          prevScouted[i] === scoutedTargets[i] &&
-          candidate.uid === prior.uid &&
-          candidate.demandedWageEur === prior.demandedWageEur &&
-          candidate.isFreeAgent === prior.isFreeAgent &&
-          candidate.transferValue === prior.transferValue &&
-          candidate.transferValueState === prior.transferValueState &&
-          candidate.isLoanCandidate === prior.isLoanCandidate
-        ) {
-          stabilized[i] = prior;
-          continue;
-        }
-        stabilized[i] = candidate;
-        allSameRef = false;
-      }
-      if (allSameRef) {
-        prevScoutedTargetsRef.current = scoutedTargets;
-        return prevQuoted;
-      }
-      next = stabilized;
-    }
-    prevScoutedTargetsRef.current = scoutedTargets;
+    const next = stabilizeQuotedTargets(
+      scoutedTargets,
+      applyAgentQuotesToTargets(scoutedTargets, agentQuotes),
+      quotedTargetCacheRef.current,
+      prevTargetsWithQuotesRef.current,
+    );
     prevTargetsWithQuotesRef.current = next;
     return next;
   }, [scoutedTargets, agentQuotes]);
