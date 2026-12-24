@@ -195,6 +195,7 @@ interface RecruitmentWorkspaceProps {
   onViewChange?: (view: AuditView) => void;
   externalShortlistDrilldown?: ShortlistDrilldownState | null;
   snapshotResetNonce?: number;
+  snapshotHistoryRevision?: number;
 }
 
 const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
@@ -250,6 +251,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   onViewChange,
   externalShortlistDrilldown = null,
   snapshotResetNonce = 0,
+  snapshotHistoryRevision = 0,
 }) => {
   const { currencySymbol } = useCurrency();
   const { activeRoleWeights } = useRoleWeightProfiles();
@@ -895,7 +897,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   const relegatedRaidsState = useRelegatedClubRaids({
     enabled: true,
     clubName,
-    refreshKey: `${saveDate}-${players.length}-${snapshotResetNonce}`,
+    refreshKey: `${saveDate}-${players.length}-${snapshotResetNonce}-${snapshotHistoryRevision}`,
   });
 
   const handleAskAnalystRelegatedClub = useCallback(

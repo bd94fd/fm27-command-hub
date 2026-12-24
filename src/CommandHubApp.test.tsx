@@ -1744,4 +1744,181 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R754: automatic cross-tab sync closes open player modal and resets keyed Squad panel filters', async () => {
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Club Alpha', {
+        syncRevision: 1,
+        players: [
+          makePlayer('p-a1', 'Alpha Striker', 'ST (C)'),
+          makePlayer('p-a2', 'Alpha Keeper', 'GK'),
+        ],
+      }),
+    );
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Club Alpha').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      // Navigate to Squad tab, apply a search filter, and open the Player Detail modal
+      fireEvent.click(screen.getByRole('button', { name: /Squad \(2\)/i }));
+      const searchInput = (await screen.findByPlaceholderText(
+        /Search player, pos, role/i,
+      )) as HTMLInputElement;
+      fireEvent.change(searchInput, { target: { value: 'Alpha Striker' } });
+      assert.equal(searchInput.value, 'Alpha Striker');
+
+      fireEvent.click(screen.getByText('Alpha Striker'));
+      await waitFor(
+        () => {
+          assert.ok(screen.getByRole('dialog'), 'Expected PlayerDetailModal to open');
+        },
+        { timeout: 5000 },
+      );
+
+      // Receive an automatic cross-tab sync for Club Beta
+      const newerState = makePersistedState('Club Beta', {
+        syncRevision: 2,
+        lastSyncedAt: '2027-09-19T12:00:00.000Z',
+        saveDate: '19/09/2027',
+        players: [makePlayer('p-b1', 'Beta Midfielder', 'M (C)')],
+      });
+      const serializedNewer = seedStoredCampaign(harness.window.localStorage, newerState);
+      dispatchExternalStorageEvent(harness.window, FM27_STORAGE_KEY, serializedNewer);
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Club Beta').length >= 1);
+          assert.equal(
+            screen.queryByRole('dialog'),
+            null,
+            'Automatic cross-tab sync must close open PlayerDetailModal',
+          );
+          const refreshedSearch = screen.getByPlaceholderText(
+            /Search player, pos, role/i,
+          ) as HTMLInputElement;
+          assert.equal(
+            refreshedSearch.value,
+            '',
+            'SquadAnalyticsTable keyed on snapshotResetNonce must remount and clear stale search filter',
+          );
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test('R754: Load Latest closes open player modal and resets keyed Squad panel filters without breaking non-loaded path', async () => {
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Local Conflict FC', {
+        syncRevision: 1,
+        players: [makePlayer('p-l1', 'Local Captain', 'D (C)')],
+      }),
+    );
+    const originalSetTimeout = harness.window.setTimeout.bind(harness.window);
+    harness.window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
+      originalSetTimeout(
+        handler,
+        timeout === 180 ? 60_000 : timeout,
+        ...args,
+      )) as typeof harness.window.setTimeout;
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Local Conflict FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+      await new Promise((r) => setTimeout(r, 30));
+
+      // Make a local unsaved edit so this tab becomes dirty
+      const quickInput = harness.document.getElementById(
+        'header-quick-fm-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(quickInput);
+      fireEvent.change(quickInput, {
+        target: {
+          files: [makeSquadCsvFile(harness.window, 'local-edit-r754.csv', 'Dirty Local Striker')],
+        },
+      });
+      await waitFor(
+        () => {
+          assert.ok(screen.getByText('Squad (3)'));
+        },
+        { timeout: 5000 },
+      );
+
+      // Open Squad tab, apply a search filter, and open the Player Detail modal
+      fireEvent.click(screen.getByRole('button', { name: /Squad \(3\)/i }));
+      const searchInput = (await screen.findByPlaceholderText(
+        /Search player, pos, role/i,
+      )) as HTMLInputElement;
+      fireEvent.change(searchInput, { target: { value: 'Dirty Local' } });
+      assert.equal(searchInput.value, 'Dirty Local');
+
+      fireEvent.click(screen.getByText('Dirty Local Striker'));
+      await waitFor(
+        () => {
+          assert.ok(screen.getByRole('dialog'), 'Expected PlayerDetailModal to open');
+        },
+        { timeout: 5000 },
+      );
+
+      // Competing tab saves revision 2 -> conflict banner appears
+      const remoteV2 = makePersistedState('Remote Winner FC', {
+        syncRevision: 2,
+        lastSyncedAt: '2027-09-20T10:00:00.000Z',
+        saveDate: '20/09/2027',
+        players: [makePlayer('p-r1', 'Remote Playmaker', 'AM (C)')],
+      });
+      const serializedV2 = seedStoredCampaign(harness.window.localStorage, remoteV2);
+      dispatchExternalStorageEvent(harness.window, FM27_STORAGE_KEY, serializedV2);
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getByTestId('cross-tab-conflict-banner'));
+        },
+        { timeout: 5000 },
+      );
+
+      // Click Load Latest -> closes modal, clears conflict banner, remounts SquadAnalyticsTable
+      fireEvent.click(screen.getByText('Load Latest'));
+      await waitFor(
+        () => {
+          assert.equal(Boolean(screen.queryByTestId('cross-tab-conflict-banner')), false);
+          assert.ok(screen.getAllByText('Remote Winner FC').length >= 1);
+          assert.equal(
+            screen.queryByRole('dialog'),
+            null,
+            'Load Latest must close open PlayerDetailModal',
+          );
+          const refreshedSearch = screen.getByPlaceholderText(
+            /Search player, pos, role/i,
+          ) as HTMLInputElement;
+          assert.equal(
+            refreshedSearch.value,
+            '',
+            'Load Latest must increment snapshotResetNonce so SquadAnalyticsTable clears stale filters',
+          );
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      view.unmount();
+    }
+  });
 });

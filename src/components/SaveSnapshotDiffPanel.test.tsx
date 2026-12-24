@@ -367,6 +367,10 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     const comparisonSelect = screen.getByLabelText('Comparison snapshot') as HTMLSelectElement;
     assert.equal(baselineSelect.value, older.cacheKey);
     assert.equal(comparisonSelect.value, newer.cacheKey);
+    await screen.findByText('Strong promotion push');
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('R440: emits AI Journey Briefing auto and manual trigger telemetry on completion and failure with zero PII', async () => {
@@ -586,6 +590,10 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.ok(screen.getByRole('button', { name: /Former Players/ }));
     assert.equal(screen.queryByRole('button', { name: /Sell-High Timing/ }), null);
     assert.equal(screen.queryByRole('button', { name: /Relegated Club Raids/ }), null);
+    await screen.findByText('Strong promotion push');
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('R565: snapshot delete, undo restore, and clear-all IndexedDB failures report to Sentry and storage_write_failed telemetry', async () => {
@@ -1150,6 +1158,7 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     );
 
     await screen.findByLabelText('Baseline snapshot');
+    await screen.findByText('Strong promotion push');
 
     const formerTab = screen.getByRole('button', { name: /Former Players \(4\)/ });
     fireEvent.click(formerTab);
@@ -1184,6 +1193,8 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.ok(screen.getByText('Retired Veteran'));
     assert.equal(screen.queryByText('Loaned Winger'), null);
 
-    await harness.flushMicrotasks(5);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 });

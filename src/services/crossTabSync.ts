@@ -332,7 +332,7 @@ function handleWindowStorageEvent(event: StorageEvent): void {
   }
 
   if (event.key === CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY) {
-    if (!event.newValue || wasRecent(lastChannelDeliveryAtByStore, 'campaign')) return;
+    if (!event.newValue) return;
     try {
       const parsed = parseSyncMessage(JSON.parse(event.newValue));
       if (parsed && parsed.storeId === 'campaign') {
@@ -366,8 +366,8 @@ function handleWindowStorageEvent(event: StorageEvent): void {
       if (!wasRecent(lastChannelClearAtByStore, storeId)) dispatchClear(storeId);
       return;
     }
-    if (wasRecent(lastChannelDeliveryAtByStore, storeId)) return;
     const meta = parseCampaignMetadataFromStorageValue(event.newValue);
+    if (meta.revision === 0 && wasRecent(lastChannelDeliveryAtByStore, storeId)) return;
     const prevRev = localRevisionByStore.get('campaign') ?? 0;
     const isDownwardRollback = meta.revision > 0 && prevRev > 0 && meta.revision < prevRev;
     dispatchExternalMessage({
@@ -379,11 +379,11 @@ function handleWindowStorageEvent(event: StorageEvent): void {
     return;
   }
 
-  if (wasRecent(lastChannelDeliveryAtByStore, storeId)) return;
   if (event.newValue === null) {
-    dispatchClear(storeId);
+    if (!wasRecent(lastChannelClearAtByStore, storeId)) dispatchClear(storeId);
     return;
   }
+  if (wasRecent(lastChannelDeliveryAtByStore, storeId)) return;
 
   dispatchExternalMessage({
     storeId,
