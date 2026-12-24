@@ -1315,6 +1315,11 @@ export function CommandHubApp({
     ],
   );
 
+  const workspaceClubKey = useMemo(
+    () => resolveClubKey(clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid ?? null),
+    [clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid],
+  );
+
   const overlayShortlistAudit = useOverlayShortlistAudit({
     enabled: Boolean(
       selectedPlayer || findSimilarPlayer || selectedShortlistTarget || compareReplacement,
@@ -1324,6 +1329,7 @@ export function CommandHubApp({
     hydratedFmSave,
     liveLastMatchTactic,
     saveDate,
+    clubKey: workspaceClubKey,
     storage: sessionStorage,
     clubDnaWeights: recruitmentDossier.clubDnaWeights,
     agentQuotes: recruitmentDossier.agentQuotes,
@@ -1482,11 +1488,6 @@ export function CommandHubApp({
       showGlobalToast(formatManualUpdateCheckToast(outcome));
     });
   }, [pwa, showGlobalToast]);
-
-  const workspaceClubKey = useMemo(
-    () => resolveClubKey(clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid ?? null),
-    [clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid],
-  );
 
   const handleToggleMenu = useCallback(() => setShowMoreSheet((prev) => !prev), [setShowMoreSheet]);
   const handleOpenSearch = useCallback(

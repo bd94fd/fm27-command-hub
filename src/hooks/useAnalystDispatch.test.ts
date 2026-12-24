@@ -3479,3 +3479,229 @@ test('R742: useAnalystDispatch preserves dismissedPreFlightSignature when failur
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R756: short-circuits offline dispatch directly to offline briefing across fast_lite, deep_high, and max_xhigh with zero fetch calls or retry delays', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const timers = installFakeTimers();
+  const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  const storageMap = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+    },
+    configurable: true,
+    writable: true,
+  });
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+
+  try {
+    await initTelemetry(
+      { posthogKey: 'phc_r756_offline_short_circuit' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false },
+      configurable: true,
+      writable: true,
+    });
+
+    let fetchCalls = 0;
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      throw new Error('fetch should not be called while offline');
+    }) as typeof globalThis.fetch;
+
+    for (const mode of ['fast_lite', 'deep_high', 'max_xhigh'] as const) {
+      const captured: ChatTurnPayload[] = [];
+      const notices: Array<string | null> = [];
+      const sending: boolean[] = [];
+
+      const dispatch = useAnalystDispatch(
+        makeOptions(captured, {
+          reasoningMode: mode,
+          setChatFallbackNotice: (value) => {
+            notices.push(typeof value === 'function' ? value(null) : value);
+          },
+          setIsSending: (value) => sending.push(Boolean(value)),
+        }),
+      );
+
+      const outcome = await dispatch({
+        promptText: `Offline check in ${mode}`,
+        imagesToSend: [],
+        fmFilesToSend: [],
+      });
+
+      assert.equal(outcome.status, 'offline_fallback');
+      assert.equal(outcome.canRetryLive, true);
+      assert.equal(fetchCalls, 0, `Expected 0 fetch calls in ${mode} while offline`);
+      assert.equal(timers.activeCount(), 0, `Expected 0 retry timers in ${mode} while offline`);
+      assert.equal(sending[0], true);
+      assert.equal(sending[sending.length - 1], false);
+      assert.ok(
+        captured.some((t) => t.role === 'assistant' && t.id.startsWith('assistant-offline-')),
+        `Expected offline assistant briefing turn in ${mode}`,
+      );
+      assert.ok(
+        notices.some((n) => typeof n === 'string' && /You appear to be offline/i.test(n)),
+        `Expected offline fallback notice in ${mode}, got: ${JSON.stringify(notices)}`,
+      );
+      assert.ok(
+        capturedEvents.some(
+          (e) =>
+            e.event === 'analyst_offline_fallback' &&
+            e.properties?.reasoning_mode === mode &&
+            e.properties?.reason === 'network' &&
+            e.properties?.http_status === 0 &&
+            e.properties?.after_fast_retry === false,
+        ),
+        `Expected analyst_offline_fallback telemetry in ${mode}`,
+      );
+    }
+    assert.equal(
+      capturedEvents.some((e) => e.event === 'analyst_mode_downgraded'),
+      false,
+      'Must never emit analyst_mode_downgraded when short-circuiting offline',
+    );
+  } finally {
+    timers.restore();
+    globalThis.fetch = originalFetch;
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  }
+});
+
+test('R756: mid-request disconnect skips same-mode 900ms retry, 600ms Fast retry, and analyst_mode_downgraded', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const timers = installFakeTimers();
+  const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  const storageMap = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+    },
+    configurable: true,
+    writable: true,
+  });
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+
+  try {
+    await initTelemetry(
+      { posthogKey: 'phc_r756_mid_request_disconnect' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const mockNavigator = { onLine: true };
+    Object.defineProperty(globalThis, 'navigator', {
+      value: mockNavigator,
+      configurable: true,
+      writable: true,
+    });
+
+    let fetchCalls = 0;
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      // Simulate connection dropping mid-request before rejection
+      mockNavigator.onLine = false;
+      throw new TypeError('Failed to fetch');
+    }) as typeof globalThis.fetch;
+
+    const captured: ChatTurnPayload[] = [];
+    const notices: Array<string | null> = [];
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        reasoningMode: 'deep_high',
+        setChatFallbackNotice: (value) => {
+          notices.push(typeof value === 'function' ? value(null) : value);
+        },
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Deep analysis interrupted by tunnel drop',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'offline_fallback');
+    assert.equal(outcome.canRetryLive, true);
+    assert.equal(fetchCalls, 1, 'Mid-request disconnect must not run 2nd or 3rd retry fetches');
+    assert.equal(timers.activeCount(), 0, 'Mid-request disconnect must not schedule retry timers');
+    assert.equal(
+      notices.some((n) => typeof n === 'string' && /Retrying with Fast/i.test(n)),
+      false,
+      'Must not show retrying_fast notice on mid-request disconnect',
+    );
+    assert.equal(
+      capturedEvents.some((e) => e.event === 'analyst_mode_downgraded'),
+      false,
+      'Must not emit analyst_mode_downgraded on mid-request disconnect',
+    );
+    assert.ok(
+      capturedEvents.some(
+        (e) =>
+          e.event === 'analyst_offline_fallback' &&
+          e.properties?.reason === 'network' &&
+          e.properties?.after_fast_retry === false,
+      ),
+    );
+  } finally {
+    timers.restore();
+    globalThis.fetch = originalFetch;
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  }
+});

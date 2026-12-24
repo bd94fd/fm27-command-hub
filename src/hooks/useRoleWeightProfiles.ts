@@ -8,8 +8,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
-import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { StorageLike } from '../utils/browserStorage';
+import { emitStorageQuotaWarning } from '../utils/feedbackBus';
 import {
   captureEvent,
   reportWorkflowFailure,
@@ -29,6 +29,8 @@ import {
   normalizeRoleAttributeWeightMap,
   parseImportedRoleWeightProfileJson,
   readRoleWeightProfilesStore,
+  ROLE_WEIGHT_PROFILES_STORAGE_KEY,
+  subscribeRoleWeightProfilesUpdates,
   writeRoleWeightProfilesStore,
   type RoleWeightImportResult,
   type RoleWeightProfile,
@@ -88,6 +90,7 @@ export function useRoleWeightProfiles(
     readRoleWeightProfilesStore(storage),
   );
   const storeRef = useRef<StoredRoleWeightProfiles>(store);
+  const isCommittingRef = useRef(false);
 
   // Re-hydrate when club, storage adapter, or session reset nonce changes
   useEffect(() => {
@@ -96,13 +99,14 @@ export function useRoleWeightProfiles(
     setStore(hydrated);
   }, [storage, clubKey, session.sessionResetNonce]);
 
-  // Subscribe to cross-tab invalidations
+  // Subscribe to same-tab (storage-scoped) and cross-tab invalidations
   useEffect(() => {
-    return subscribeCrossTabStore('roleWeightProfiles', () => {
+    return subscribeRoleWeightProfilesUpdates(() => {
+      if (isCommittingRef.current) return;
       const hydrated = readRoleWeightProfilesStore(storage);
       storeRef.current = hydrated;
       setStore(hydrated);
-    });
+    }, storage);
   }, [storage]);
 
   const commitStore = useCallback(
@@ -114,10 +118,19 @@ export function useRoleWeightProfiles(
       const prev = storeRef.current;
       const next = updater(prev);
       if (next === prev) return false;
-      storeRef.current = next;
-      setStore(next);
-      const result = writeRoleWeightProfilesStore(next, storage);
+      isCommittingRef.current = true;
+      let result;
+      try {
+        result = writeRoleWeightProfilesStore(next, storage);
+      } finally {
+        isCommittingRef.current = false;
+      }
       if (!result.ok) {
+        emitStorageQuotaWarning({
+          storeKey: ROLE_WEIGHT_PROFILES_STORAGE_KEY,
+          featureLabel: 'Role weight profiles',
+          quotaExceeded: result.quotaExceeded,
+        });
         reportWorkflowFailure({
           scope: 'role_weight_profiles.storage',
           stage,
@@ -127,7 +140,10 @@ export function useRoleWeightProfiles(
             properties: { store: 'role_weight_profiles', operation },
           },
         });
+        return false;
       }
+      storeRef.current = next;
+      setStore(next);
       return true;
     },
     [storage],
@@ -181,7 +197,7 @@ export function useRoleWeightProfiles(
       name: string,
       seedRoles: Record<string, RoleAttributeWeightMap> | undefined,
       stage: string,
-    ): { created: RoleWeightProfile; profileCount: number } => {
+    ): { created: RoleWeightProfile; profileCount: number; committed: boolean } => {
       const created: RoleWeightProfile = {
         id: generateProfileId(),
         name: name.trim() || 'Custom Weights',
@@ -189,7 +205,7 @@ export function useRoleWeightProfiles(
         roles: seedRoles ? { ...seedRoles } : {},
       };
       let profileCount = 1;
-      commitStore(
+      const committed = commitStore(
         (prev) => {
           const cur = getClubRoleWeightState(prev, clubKey);
           const nextProfiles = [...cur.profiles, created].slice(-MAX_ROLE_WEIGHT_PROFILES_PER_CLUB);
@@ -202,15 +218,17 @@ export function useRoleWeightProfiles(
         'put',
         stage,
       );
-      return { created, profileCount };
+      return { created, profileCount, committed };
     },
     [clubKey, commitStore],
   );
 
   const createProfile = useCallback(
     (name: string, seedRoles?: Record<string, RoleAttributeWeightMap>): RoleWeightProfile => {
-      const { created, profileCount } = insertProfile(name, seedRoles, 'create_profile');
-      captureEvent('role_weight_profile_created', { profile_count: profileCount });
+      const { created, profileCount, committed } = insertProfile(name, seedRoles, 'create_profile');
+      if (committed) {
+        captureEvent('role_weight_profile_created', { profile_count: profileCount });
+      }
       return created;
     },
     [insertProfile],
@@ -355,7 +373,18 @@ export function useRoleWeightProfiles(
         captureEvent('role_weight_profile_import_failed', { source, reason: 'parse_error' });
         return parsed;
       }
-      insertProfile(parsed.profile.name, parsed.profile.roles, 'import_profile');
+      const { committed } = insertProfile(
+        parsed.profile.name,
+        parsed.profile.roles,
+        'import_profile',
+      );
+      if (!committed) {
+        return {
+          ok: false,
+          error:
+            'Imported profile could not be saved because browser storage is full or unavailable.',
+        };
+      }
       captureEvent('role_weight_profile_imported', {
         source,
         role_count: Object.keys(parsed.profile.roles).length,

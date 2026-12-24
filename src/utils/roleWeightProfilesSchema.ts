@@ -19,7 +19,7 @@ import {
   type StorageLike,
   type StorageWriteResult,
 } from './browserStorage';
-import { publishCrossTabUpdate } from '../services/crossTabSync';
+import { publishCrossTabUpdate, subscribeCrossTabStore } from '../services/crossTabSync';
 import { isRecord, readCleanString } from './storeSchemaGuards';
 
 export const ROLE_WEIGHT_PROFILES_STORAGE_KEY = 'fm27_role_weight_profiles_v1';
@@ -239,6 +239,48 @@ export function readRoleWeightProfilesStore(
   }
 }
 
+const sameTabListenersByStorage = new WeakMap<StorageLike, Set<() => void>>();
+
+function notifySameTabRoleWeightListeners(storage: StorageLike | null): void {
+  if (!storage) return;
+  const listeners = sameTabListenersByStorage.get(storage);
+  if (!listeners || listeners.size === 0) return;
+  for (const listener of [...listeners]) {
+    listener();
+  }
+}
+
+export function subscribeRoleWeightProfilesUpdates(
+  listener: () => void,
+  storage?: StorageLike | null,
+): () => void {
+  const resolved = storage === undefined ? resolveBrowserStorage() : storage;
+  let unsubSameTab = () => {};
+  if (resolved) {
+    let listeners = sameTabListenersByStorage.get(resolved);
+    if (!listeners) {
+      listeners = new Set();
+      sameTabListenersByStorage.set(resolved, listeners);
+    }
+    listeners.add(listener);
+    const targetListeners = listeners;
+    unsubSameTab = () => {
+      targetListeners.delete(listener);
+      if (targetListeners.size === 0) {
+        sameTabListenersByStorage.delete(resolved);
+      }
+    };
+  }
+  const unsubCrossTab =
+    resolved && !isMemoryStorage(resolved)
+      ? subscribeCrossTabStore('roleWeightProfiles', () => listener())
+      : () => {};
+  return () => {
+    unsubSameTab();
+    unsubCrossTab();
+  };
+}
+
 export function writeRoleWeightProfilesStore(
   store: StoredRoleWeightProfiles,
   storage?: StorageLike | null,
@@ -246,8 +288,11 @@ export function writeRoleWeightProfilesStore(
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
   const normalized = normalizeRoleWeightProfilesStore(store);
   const result = writeJsonStorage(ROLE_WEIGHT_PROFILES_STORAGE_KEY, normalized, resolved);
-  if (result.ok && !isMemoryStorage(resolved)) {
-    publishCrossTabUpdate('roleWeightProfiles');
+  if (result.ok) {
+    notifySameTabRoleWeightListeners(resolved);
+    if (!isMemoryStorage(resolved)) {
+      publishCrossTabUpdate('roleWeightProfiles');
+    }
   }
   return result;
 }

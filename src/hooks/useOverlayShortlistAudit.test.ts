@@ -293,4 +293,233 @@ describe('useOverlayShortlistAudit', () => {
 
     assert.equal(result.current, null);
   });
+
+  test('R756: resolves canonical club:<slug> and club-uid:<uid> keys and recomputes immediately on same-tab role weight updates', async () => {
+    const { createMemoryStorage } = await import('../utils/browserStorage');
+    const { writeRoleWeightProfilesStore } = await import('../utils/roleWeightProfilesSchema');
+
+    const players = makeComponentSquad();
+    const target = makeCandidateTarget({
+      uid: 8050,
+      name: 'Role Weight Target',
+      primaryPosition: 'ST (C)',
+      attributes: {
+        ...makeComponentSquad()[0].attributes,
+        finishing: 19,
+        pace: 18,
+        marking: 2,
+        tackling: 2,
+        positioning: 2,
+      },
+    });
+    const baseSave = makeComponentHydratedSave({ updatedSquad: players });
+    const namedSave = {
+      ...baseSave,
+      decodedPayload: {
+        ...baseSave.decodedPayload!,
+        meta: {
+          ...baseSave.decodedPayload!.meta,
+          clubName: 'KVV Zelzate',
+          clubUid: 42,
+        },
+      },
+    };
+    const storage = createMemoryStorage();
+
+    // Seed custom role weight profile under canonical club:kvv-zelzate key
+    writeRoleWeightProfilesStore(
+      {
+        version: 1,
+        clubs: {
+          'club:kvv-zelzate': {
+            activeProfileId: 'p1',
+            profiles: [
+              {
+                id: 'p1',
+                name: 'Defensive Striker Test',
+                updatedAt: '2026-12-24T00:00:00Z',
+                roles: {
+                  'in::Centre Forward': { marking: 5, tackling: 5, positioning: 5 },
+                  'in::Channel Forward': { marking: 5, tackling: 5, positioning: 5 },
+                  'in::Poacher': { marking: 5, tackling: 5, positioning: 5 },
+                  'in::Deep-Lying Forward': { marking: 5, tackling: 5, positioning: 5 },
+                  'in::Target Forward': { marking: 5, tackling: 5, positioning: 5 },
+                  'in::False Nine': { marking: 5, tackling: 5, positioning: 5 },
+                },
+              },
+            ],
+          },
+        },
+      },
+      storage,
+    );
+
+    const { result, rerender, act } = renderHook(
+      (props: UseOverlayShortlistAuditOptions) => useOverlayShortlistAudit(props),
+      {
+        env,
+        initialProps: {
+          enabled: true,
+          players,
+          candidateTargets: [target],
+          hydratedFmSave: namedSave,
+          liveLastMatchTactic: null,
+          saveDate: '14/03/2027',
+          storage,
+        },
+      },
+    );
+
+    await act(async () => {
+      await env.flushMicrotasks(16);
+    });
+    assert.ok(result.current, 'Expected initial audit summary');
+    const customFit = result.current!.items[0].ipRoleFitPct;
+
+    // Now update the same-tab store to emphasize finishing/pace instead of marking/tackling
+    await act(async () => {
+      writeRoleWeightProfilesStore(
+        {
+          version: 1,
+          clubs: {
+            'club:kvv-zelzate': {
+              activeProfileId: 'p1',
+              profiles: [
+                {
+                  id: 'p1',
+                  name: 'Attacking Striker Test',
+                  updatedAt: '2026-12-24T00:01:00Z',
+                  roles: {
+                    'in::Centre Forward': { finishing: 5, pace: 5 },
+                    'in::Channel Forward': { finishing: 5, pace: 5 },
+                    'in::Poacher': { finishing: 5, pace: 5 },
+                    'in::Deep-Lying Forward': { finishing: 5, pace: 5 },
+                    'in::Target Forward': { finishing: 5, pace: 5 },
+                    'in::False Nine': { finishing: 5, pace: 5 },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        storage,
+      );
+      await env.flushMicrotasks(16);
+    });
+    assert.ok(result.current);
+    const attackingFit = result.current!.items[0].ipRoleFitPct;
+    assert.ok(
+      attackingFit > customFit,
+      `Expected same-tab custom role weight update to raise fit (${attackingFit} > ${customFit})`,
+    );
+
+    // Numeric club-uid fallback when clubName is empty
+    const uidOnlySave = {
+      ...baseSave,
+      decodedPayload: {
+        ...baseSave.decodedPayload!,
+        meta: {
+          ...baseSave.decodedPayload!.meta,
+          clubName: '',
+          clubUid: 9876,
+        },
+      },
+    };
+    await act(async () => {
+      writeRoleWeightProfilesStore(
+        {
+          version: 1,
+          clubs: {
+            'club-uid:9876': {
+              activeProfileId: 'p-uid',
+              profiles: [
+                {
+                  id: 'p-uid',
+                  name: 'UID Key Profile',
+                  updatedAt: '2026-12-24T00:02:00Z',
+                  roles: {
+                    'in::Centre Forward': { marking: 5, tackling: 5, positioning: 5 },
+                    'in::Channel Forward': { marking: 5, tackling: 5, positioning: 5 },
+                    'in::Poacher': { marking: 5, tackling: 5, positioning: 5 },
+                    'in::Deep-Lying Forward': { marking: 5, tackling: 5, positioning: 5 },
+                    'in::Target Forward': { marking: 5, tackling: 5, positioning: 5 },
+                    'in::False Nine': { marking: 5, tackling: 5, positioning: 5 },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        storage,
+      );
+      rerender({
+        enabled: true,
+        players,
+        candidateTargets: [target],
+        hydratedFmSave: uidOnlySave,
+        liveLastMatchTactic: null,
+        saveDate: '14/03/2027',
+        storage,
+      });
+      await env.flushMicrotasks(16);
+    });
+    assert.ok(result.current);
+    assert.equal(result.current!.items[0].ipRoleFitPct, customFit);
+  });
+
+  test('R756: catches dynamic import rejections cleanly without unhandled promise rejections', async () => {
+    const players = makeComponentSquad();
+    const candidateTargets = [makeCandidateTarget({ uid: 8060, name: 'Offline Chunk Target' })];
+    const hydratedFmSave = makeComponentHydratedSave({ updatedSquad: players });
+
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+
+    const warnMessages: unknown[][] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnMessages.push(args);
+    };
+
+    try {
+      const { result, act } = renderHook(
+        (props: UseOverlayShortlistAuditOptions) => useOverlayShortlistAudit(props),
+        {
+          env,
+          initialProps: {
+            enabled: true,
+            players,
+            candidateTargets,
+            hydratedFmSave,
+            liveLastMatchTactic: null,
+            saveDate: '14/03/2027',
+            loadModules: () => Promise.reject(new Error('ChunkLoadError: offline')),
+          },
+        },
+      );
+
+      await act(async () => {
+        await env.flushMicrotasks(12);
+      });
+
+      assert.equal(result.current, null);
+      assert.equal(
+        unhandled.length,
+        0,
+        'Must not emit unhandledRejection when dynamic import fails',
+      );
+      assert.ok(
+        warnMessages.some((args) =>
+          String(args[0] ?? '').includes('[useOverlayShortlistAudit] Failed to load'),
+        ),
+        'Expected concise console.warn on dynamic import rejection',
+      );
+    } finally {
+      console.warn = origWarn;
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
 });

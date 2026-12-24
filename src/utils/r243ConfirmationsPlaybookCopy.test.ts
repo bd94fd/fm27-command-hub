@@ -232,8 +232,8 @@ test('R326: AppErrorBoundary renders h1 when headingLevel={1}, h2 by default, an
   const topLevelMatches = mainContentSrc.match(/<AppErrorBoundary[^>]*headingLevel=\{1\}/g) ?? [];
   assert.equal(
     topLevelMatches.length,
-    6,
-    `Expected all 6 top-level tab AppErrorBoundary wrappers to pass headingLevel={1}, found ${topLevelMatches.length}`,
+    7,
+    `Expected all 7 top-level AppErrorBoundary wrappers (6 tabs + Club Home) to pass headingLevel={1}, found ${topLevelMatches.length}`,
   );
 
   const lazyBoundarySrc = readSrc('src/components/LazyBoundary.tsx');

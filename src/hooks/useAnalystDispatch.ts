@@ -569,7 +569,78 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       return offlineTurn.id;
     };
 
+    const isDeviceOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
     try {
+      const isFmSaveImportTurn = fmFilesToSend.some((f) => f.kind === 'FM_SAVE_DECODED');
+      const effectiveReasoningMode = resolveChatTurnReasoningMode(reasoningMode, {
+        isFmSaveImport: isFmSaveImportTurn,
+        isJourneyComparison,
+        explicitOverride: reasoningModeOverride,
+      });
+      activeReasoningMode = effectiveReasoningMode;
+
+      const requestStartedAt = Date.now();
+      captureEvent('analyst_prompt_submitted', {
+        reasoning_mode: effectiveReasoningMode,
+        image_count: imagesToSend.length,
+        fm_file_count: fmFilesToSend.length,
+        is_fm_save_import: isFmSaveImportTurn,
+        is_journey_comparison: Boolean(isJourneyComparison),
+        is_retry: Boolean(params.isRetry),
+        prompt_source: params.promptSource ?? (isJourneyComparison ? 'journey_handoff' : 'manual'),
+      });
+
+      const isDeepAnalystMode =
+        effectiveReasoningMode === 'deep_high' || effectiveReasoningMode === 'max_xhigh';
+      const primaryModeLabel = formatAnalystModeLabel(effectiveReasoningMode);
+      const hasLoadedSave = effectivePlayers.length > 0;
+      const emitAnalystOutcome = (
+        ev: 'analyst_offline_fallback' | 'analyst_request_failed',
+        reason: ReturnType<typeof classifyAiFailure>['reason'],
+        httpStatus: number,
+        afterFastRetry = false,
+      ) =>
+        captureEvent(ev, {
+          reasoning_mode: effectiveReasoningMode,
+          reason,
+          http_status: httpStatus,
+          after_fast_retry: afterFastRetry,
+        });
+
+      if (isDeviceOffline()) {
+        const offlineError = new ApiResponseError('Device is offline', {
+          status: 0,
+          kind: 'network',
+          retryable: true,
+          reason: 'Device is offline',
+        });
+        emitAnalystOutcome('analyst_offline_fallback', 'network', 0, false);
+        setActiveChatFallbackNotice(
+          formatAnalystFallbackNotice(offlineError, {
+            hasLoadedSave,
+            stage: 'offline_fallback',
+            primaryModeLabel,
+            attachedImageCount: imagesToSend.length,
+            isOffline: true,
+          }),
+        );
+        const offlineTurnId = await appendOfflineBriefing(
+          formatOfflineFallbackReason(offlineError, { isOffline: true }),
+        );
+        if (!offlineTurnId || requestAbort?.signal.aborted) {
+          return handleAbortedTurn('initial');
+        }
+        return {
+          status: 'offline_fallback',
+          fmFiles: resolvedFmFiles,
+          canRetryLive: true,
+          userTurnId: activeUserTurnId,
+          offlineTurnId,
+          targetClubKey,
+        };
+      }
+
       const [
         { buildLiveTacticalAnalystContext, buildConversationTranscript },
         { runPreFlightAnalystValidation },
@@ -611,25 +682,6 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         storage: liveSessionStorage,
       };
       const liveAppContext = buildLiveTacticalAnalystContext(contextInput);
-
-      const isFmSaveImportTurn = fmFilesToSend.some((f) => f.kind === 'FM_SAVE_DECODED');
-      const effectiveReasoningMode = resolveChatTurnReasoningMode(reasoningMode, {
-        isFmSaveImport: isFmSaveImportTurn,
-        isJourneyComparison,
-        explicitOverride: reasoningModeOverride,
-      });
-      activeReasoningMode = effectiveReasoningMode;
-
-      const requestStartedAt = Date.now();
-      captureEvent('analyst_prompt_submitted', {
-        reasoning_mode: effectiveReasoningMode,
-        image_count: imagesToSend.length,
-        fm_file_count: fmFilesToSend.length,
-        is_fm_save_import: isFmSaveImportTurn,
-        is_journey_comparison: Boolean(isJourneyComparison),
-        is_retry: Boolean(params.isRetry),
-        prompt_source: params.promptSource ?? (isJourneyComparison ? 'journey_handoff' : 'manual'),
-      });
 
       const resolvedCurrencySymbol = resolveCurrencySymbol(
         effectiveBalance,
@@ -710,22 +762,6 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         }
       };
 
-      const isDeepAnalystMode =
-        effectiveReasoningMode === 'deep_high' || effectiveReasoningMode === 'max_xhigh';
-      const primaryModeLabel = formatAnalystModeLabel(effectiveReasoningMode);
-      const emitAnalystOutcome = (
-        ev: 'analyst_offline_fallback' | 'analyst_request_failed',
-        reason: ReturnType<typeof classifyAiFailure>['reason'],
-        httpStatus: number,
-        afterFastRetry = false,
-      ) =>
-        captureEvent(ev, {
-          reasoning_mode: effectiveReasoningMode,
-          reason,
-          http_status: httpStatus,
-          after_fast_retry: afterFastRetry,
-        });
-
       let data: AnalystChatResponse | null = null;
       let failure: ApiResponseError | null = null;
       let currentStage: 'initial' | 'retry' | 'fast_fallback' = 'initial';
@@ -741,6 +777,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         // timeouts (504) and overload (503/429) go straight to the Fast fallback
         // so the user is not left waiting on a second Deep timeout.
         const shouldRetrySameMode =
+          !isDeviceOffline() &&
           failure.status !== 404 &&
           (failure.kind === 'network' ||
             failure.kind === 'non-json' ||
@@ -763,8 +800,6 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           }
         }
       }
-
-      const hasLoadedSave = effectivePlayers.length > 0;
 
       if (failure) {
         const keyMissing = isMissingAiKeyError(failure);
@@ -803,6 +838,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         // Deep -> Fast -> Emergency models. Skip a redundant second client HTTP
         // round-trip so the user gets an instant Offline Briefing instead of waiting twice.
         const shouldClientRetryFast =
+          !isDeviceOffline() &&
           isDeepAnalystMode &&
           isRecoverableAnalystFailure(failure) &&
           failure.status !== 429 &&
