@@ -741,7 +741,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:seasonRecapAwards|bestXiPitch|managerReportCard|seasonDataGraphics)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:seasonRecapAwards|bestXiPitch|managerReportCard|seasonDataGraphics|opponentConquest)\.ts$/.test(
                       moduleId,
                     )
                   ) {

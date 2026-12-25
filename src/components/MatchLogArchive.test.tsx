@@ -12,6 +12,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { makeComponentHydratedSave } from '../test/componentFixtures';
@@ -720,8 +721,10 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     );
 
     // Must fall back to Club B's currentSeason (2026/27) and show matches instead of empty list
-    assert.ok(screen.getByText(/Club B Opponent/));
-    assert.ok(screen.getByText(/Club B Away Opponent/));
+    const matchCards = harness.document.querySelector('[data-purpose="match-log-cards"]');
+    assert.ok(matchCards instanceof harness.window.HTMLElement);
+    assert.ok(within(matchCards).getByText(/Club B Opponent/));
+    assert.ok(within(matchCards).getByText(/Club B Away Opponent/));
 
     // Must NOT overwrite the stored matchesSeason during mount hydration
     assert.equal(readViewPreference(browserViewStorage(), 'matchesSeason'), '2029/30');
@@ -729,8 +732,10 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
 
     // Apply a venue filter ('Home'), then remount with a new key (simulating snapshotResetNonce)
     fireEvent.click(screen.getAllByRole('button', { name: /^Home/i })[0]);
-    assert.equal(screen.queryByText(/Club B Away Opponent/), null);
-    assert.ok(screen.getByText(/Club B Opponent/));
+    const filteredCards = harness.document.querySelector('[data-purpose="match-log-cards"]');
+    assert.ok(filteredCards instanceof harness.window.HTMLElement);
+    assert.equal(within(filteredCards).queryByText(/Club B Away Opponent/), null);
+    assert.ok(within(filteredCards).getByText(/Club B Opponent/));
 
     rerender(
       <MatchLogArchive
@@ -743,8 +748,10 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     );
 
     // Venue filter is reset to 'all' and durable matchesDesktopAnalytics preference is preserved
-    assert.ok(screen.getByText(/Club B Opponent/));
-    assert.ok(screen.getByText(/Club B Away Opponent/));
+    const remountedCards = harness.document.querySelector('[data-purpose="match-log-cards"]');
+    assert.ok(remountedCards instanceof harness.window.HTMLElement);
+    assert.ok(within(remountedCards).getByText(/Club B Opponent/));
+    assert.ok(within(remountedCards).getByText(/Club B Away Opponent/));
     assert.ok(screen.getByRole('button', { name: /Hide Analytics/i }));
     await act(async () => {
       await harness.flushMicrotasks(10);
@@ -1082,5 +1089,190 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
         delete (globalThis as { navigator?: unknown }).navigator;
       }
     }
+  });
+
+  test('R800: renders Opponent Conquest Dex with filters, sorting, Nemesis spotlight, streak chips, and click-to-filter match log', async () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+
+    const fixtureMatches = [
+      {
+        ...baseMatch,
+        id: 'conq-1',
+        eventNumber: 1,
+        date: '10/08/2026',
+        competition: 'Belgian First Division B',
+        opponent: 'Club NXT',
+        venue: 'H' as const,
+        result: 'L' as const,
+        score: '0 - 2',
+      },
+      {
+        ...baseMatch,
+        id: 'conq-2',
+        eventNumber: 2,
+        date: '17/08/2026',
+        competition: 'Belgian First Division B',
+        opponent: 'Club NXT',
+        venue: 'A' as const,
+        result: 'D' as const,
+        score: '1 - 1',
+      },
+      {
+        ...baseMatch,
+        id: 'conq-3',
+        eventNumber: 3,
+        date: '24/08/2026',
+        competition: 'Belgian First Division B',
+        opponent: 'KVK Tienen',
+        venue: 'A' as const,
+        result: 'W' as const,
+        score: '3 - 0',
+      },
+      {
+        ...baseMatch,
+        id: 'conq-4',
+        eventNumber: 4,
+        date: '31/08/2026',
+        competition: 'Belgian First Division B',
+        opponent: 'Royal Knokke FC',
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '2 - 1',
+      },
+      {
+        ...baseMatch,
+        id: 'conq-5',
+        eventNumber: 5,
+        date: '07/09/2026',
+        competition: 'Club Friendly',
+        opponent: 'Friendly XI',
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '4 - 0',
+      },
+    ];
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <MatchLogArchive
+          matches={fixtureMatches}
+          clubName="KSC Lokeren-Temse"
+          saveDate="15/09/2026"
+          importCoverage="full_save"
+        />
+      </CurrencyProvider>,
+    );
+
+    const dexSection = harness.document.querySelector('[data-purpose="opponent-conquest-dex"]');
+    assert.ok(dexSection, 'Expected Opponent Conquest Dex panel to render');
+
+    // Default competitive scope excludes Friendly XI -> 3 opponents (2 beaten, 1 unbeaten, 1 away conquered)
+    assert.ok(screen.getByText(/2 \/ 3 Clubs Beaten · 1 Away Grounds Conquered/));
+
+    // Nemesis spotlight shows Club NXT (0W-1D-1L, -2 GD, 2 meetings)
+    const nemesisCard = harness.document.querySelector('[data-purpose="nemesis-spotlight"]');
+    assert.ok(nemesisCard, 'Expected Nemesis spotlight card');
+    assert.match(nemesisCard.textContent ?? '', /Club NXT/);
+    assert.match(nemesisCard.textContent ?? '', /0W-1D-1L/);
+    assert.match(nemesisCard.textContent ?? '', /Winless in 2 meetings/);
+
+    // Streak chips: chronological W/D/L = L, D, W, W -> 3 unbeaten, 2 winless
+    const unbeatenChip = harness.document.querySelector('[data-purpose="longest-unbeaten-chip"]');
+    const winlessChip = harness.document.querySelector('[data-purpose="longest-winless-chip"]');
+    assert.ok(unbeatenChip && winlessChip);
+    assert.match(unbeatenChip.textContent ?? '', /3 matches/);
+    assert.match(winlessChip.textContent ?? '', /2 matches/);
+
+    // Filter chips work
+    fireEvent.click(screen.getByRole('button', { name: 'Unbeaten (1)' }));
+    assert.equal(harness.document.querySelectorAll('[data-opponent-row]').length, 1);
+    assert.ok(harness.document.querySelector('[data-opponent-row="club nxt"]'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Away Conquered (1)' }));
+    assert.equal(harness.document.querySelectorAll('[data-opponent-row]').length, 1);
+    assert.ok(harness.document.querySelector('[data-opponent-row="kvk tienen"]'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'All (3)' }));
+    assert.equal(harness.document.querySelectorAll('[data-opponent-row]').length, 3);
+
+    // Sorting by Opponent ascending puts Club NXT first, then toggling puts Royal Knokke FC first
+    const oppSortBtn = screen.getByRole('button', { name: 'Opponent' });
+    fireEvent.click(oppSortBtn);
+    const ascRows = Array.from(harness.document.querySelectorAll('[data-opponent-row]')).map((el) =>
+      el.getAttribute('data-opponent-row'),
+    );
+    assert.deepEqual(ascRows, ['club nxt', 'kvk tienen', 'royal knokke fc']);
+
+    fireEvent.click(oppSortBtn);
+    const descRows = Array.from(harness.document.querySelectorAll('[data-opponent-row]')).map(
+      (el) => el.getAttribute('data-opponent-row'),
+    );
+    assert.deepEqual(descRows, ['royal knokke fc', 'kvk tienen', 'club nxt']);
+
+    // Clicking an opponent row filters the match list and displays the clear filter bar
+    const clubNxtBtn = screen.getByRole('button', { name: 'Club NXT' });
+    fireEvent.click(clubNxtBtn);
+    assert.equal(clubNxtBtn.getAttribute('aria-pressed'), 'true');
+    const activeBar = harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]');
+    assert.ok(activeBar, 'Expected active opponent filter bar');
+    assert.match(activeBar.textContent ?? '', /Club NXT/);
+
+    // Toggling the same row again clears the filter
+    fireEvent.click(clubNxtBtn);
+    assert.equal(clubNxtBtn.getAttribute('aria-pressed'), 'false');
+    assert.ok(
+      harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]') === null,
+      'Expected opponent filter bar to clear on second click',
+    );
+
+    // Clicking row and clearing via Clear opponent filter button also works
+    fireEvent.click(clubNxtBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Clear opponent filter/i }));
+    assert.ok(
+      harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]') === null,
+    );
+
+    // Switching competition scope to All includes Friendly XI
+    const compAllBtn = screen.getByRole('button', { name: /^All \(5\)$/ });
+    fireEvent.click(compAllBtn);
+    assert.ok(screen.getByText(/3 \/ 4 Clubs Beaten · 1 Away Grounds Conquered/));
+  });
+
+  test('R800: renders neutral Nemesis state when no opponent meets the 2-meeting winless threshold', () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <MatchLogArchive
+          matches={[
+            {
+              ...baseMatch,
+              id: 'solo-1',
+              eventNumber: 1,
+              date: '10/08/2026',
+              opponent: 'KVK Tienen',
+              venue: 'H',
+              result: 'W',
+              score: '2 - 0',
+            },
+          ]}
+          clubName="KSC Lokeren-Temse"
+          saveDate="15/08/2026"
+          importCoverage="full_save"
+        />
+      </CurrencyProvider>,
+    );
+
+    assert.ok(
+      harness.document.querySelector('[data-purpose="nemesis-spotlight"]') === null,
+      'Should not render Nemesis spotlight with fewer than 2 matches',
+    );
+    const neutral = harness.document.querySelector('[data-purpose="nemesis-neutral-state"]');
+    assert.ok(neutral, 'Expected neutral Nemesis state');
+    assert.match(neutral.textContent ?? '', /Play at least 2 matches/i);
   });
 });

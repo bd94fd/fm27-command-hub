@@ -837,4 +837,78 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(screen.getByText(/Play at least 6 competitive matches/));
     assert.ok(screen.getByText(/Load a save with full league table rows/));
   });
+
+  test('R800: renders compact Opponent Conquest & Nemesis summary on Overview tab with and without a Nemesis', () => {
+    const baseMatch = makeMatches()[0];
+    const matchesWithNemesis: MatchLogEntry[] = [
+      {
+        ...baseMatch,
+        id: 'r800-1',
+        eventNumber: 1,
+        date: '10/08/2026',
+        opponent: 'West Ham',
+        venue: 'H',
+        result: 'L',
+        score: '0-2',
+      },
+      {
+        ...baseMatch,
+        id: 'r800-2',
+        eventNumber: 2,
+        date: '20/12/2026',
+        opponent: 'West Ham',
+        venue: 'A',
+        result: 'D',
+        score: '1-1',
+      },
+      {
+        ...baseMatch,
+        id: 'r800-3',
+        eventNumber: 3,
+        date: '10/01/2027',
+        opponent: 'Brentford',
+        venue: 'A',
+        result: 'W',
+        score: '3-1',
+      },
+    ];
+
+    const { rerender } = render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="30/05/2027"
+        players={makeFullSquad()}
+        matches={matchesWithNemesis}
+        leagueStanding={null}
+      />,
+    );
+
+    const summaryBlock = harness.document.querySelector(
+      '[data-purpose="season-recap-conquest-summary"]',
+    );
+    assert.ok(summaryBlock, 'Expected compact Opponent Conquest & Nemesis block on Overview tab');
+    assert.match(summaryBlock.textContent ?? '', /Opponent Conquest & Nemesis/);
+    assert.match(summaryBlock.textContent ?? '', /1 \/ 2/);
+    assert.match(summaryBlock.textContent ?? '', /West Ham \(0W-1D-1L\)/);
+    assert.match(summaryBlock.textContent ?? '', /2 unbeaten/);
+    assert.match(summaryBlock.textContent ?? '', /2 winless/);
+
+    // Re-render without any Nemesis (single win)
+    rerender(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="30/05/2027"
+        players={makeFullSquad()}
+        matches={[matchesWithNemesis[2]]}
+        leagueStanding={null}
+      />,
+    );
+
+    const updatedBlock = harness.document.querySelector(
+      '[data-purpose="season-recap-conquest-summary"]',
+    );
+    assert.ok(updatedBlock);
+    assert.match(updatedBlock.textContent ?? '', /None/);
+    assert.match(updatedBlock.textContent ?? '', /1 \/ 1/);
+  });
 });

@@ -5,11 +5,13 @@
 
 import React, { Suspense, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpDown,
   Award,
   Download,
   FileText,
   PlaneTakeoff,
+  ShieldCheck,
   Sparkles,
   Trophy,
   Users,
@@ -37,6 +39,8 @@ import {
   type SeasonPositionGroup,
   type SeasonRecapLeagueSnapshot,
 } from '../utils/seasonRecapAwards';
+import { classifyMatchEntryBucket, filterMatchesForActiveSeason } from '../utils/matchScopeHelpers';
+import { buildOpponentConquestSummary } from '../utils/opponentConquest';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
   captureEvent,
@@ -244,6 +248,14 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
     );
     return sortSquadPlayers(filtered, sortBy, sortDir);
   }, [squadGrades, gradeFilter, positionFilter, sortBy, sortDir]);
+
+  const conquestSummary = useMemo(() => {
+    const activeSeasonMatches = filterMatchesForActiveSeason(matches, saveDate);
+    const competitiveMatches = activeSeasonMatches.filter(
+      (m) => classifyMatchEntryBucket(m, activeSeasonMatches) !== 'friendly',
+    );
+    return buildOpponentConquestSummary(competitiveMatches);
+  }, [matches, saveDate]);
 
   if (!report.hasData) {
     return null;
@@ -610,6 +622,83 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             <p className="type-body text-slate-500 dark:text-slate-400">
               No season awards recorded yet. Play competitive fixtures to unlock club awards.
             </p>
+          )}
+
+          {conquestSummary.totalMatches > 0 && (
+            <div
+              data-purpose="season-recap-conquest-summary"
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck
+                    className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <SectionHeading
+                    level={3}
+                    scale="card"
+                    className="text-slate-900 dark:text-slate-100"
+                  >
+                    Opponent Conquest &amp; Nemesis
+                  </SectionHeading>
+                </div>
+                <span className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
+                  {conquestSummary.totalOpponents} clubs faced
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2">
+                  <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+                    Clubs Beaten
+                  </div>
+                  <div className="mt-1 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    {conquestSummary.beatenCount} / {conquestSummary.totalOpponents}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2">
+                  <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+                    Away Conquered
+                  </div>
+                  <div className="mt-1 font-mono text-xs font-bold text-sky-700 dark:text-sky-300 tabular-nums">
+                    {conquestSummary.awayConqueredCount}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2">
+                  <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+                    Current Nemesis
+                  </div>
+                  {conquestSummary.nemesis ? (
+                    <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300 min-w-0">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {conquestSummary.nemesis.opponent} ({conquestSummary.nemesis.wins}W-
+                        {conquestSummary.nemesis.draws}D-{conquestSummary.nemesis.losses}L)
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      None
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2">
+                  <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+                    Streaks
+                  </div>
+                  <div className="mt-1 font-mono text-xs font-semibold tabular-nums text-slate-800 dark:text-slate-200">
+                    <span className="text-emerald-700 dark:text-emerald-300">
+                      {conquestSummary.longestUnbeatenStreak} unbeaten
+                    </span>{' '}
+                    ·{' '}
+                    <span className="text-rose-700 dark:text-rose-300">
+                      {conquestSummary.longestWinlessStreak} winless
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
 
           {(topFormationRank || topLoanedOutPlayer) && (
