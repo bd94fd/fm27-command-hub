@@ -13,8 +13,29 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
-import { FeedbackToast } from './FeedbackToast';
-import { __resetFeedbackBusForTests, feedback, type FeedbackMessage } from '../utils/feedbackBus';
+import { FeedbackToast, FeedbackToastHost } from './FeedbackToast';
+import {
+  __resetFeedbackBusForTests,
+  dismissUndoFeedback,
+  feedback,
+  getUndoSessionEpoch,
+  subscribeFeedback,
+  type FeedbackMessage,
+} from '../utils/feedbackBus';
+import { useWorkspaceSession, WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
+import { createMemoryStorage } from '../utils/browserStorage';
+import { useRecruitmentDossierState } from '../hooks/useRecruitmentDossierState';
+import { SHORTLIST_AGENT_QUOTES_KEY } from '../utils/shortlistAgentQuotes';
+import { TransferPlanSandbox } from './TransferPlanSandbox';
+import { loadPlanMoves, savePlanMoves } from '../services/transferPlan';
+import type { PlanFinanceContext } from '../utils/transferPlan';
+import { MentoringOptimizerCard } from './MentoringOptimizerCard';
+import {
+  MENTORING_PLAN_STORAGE_KEY,
+  normalizeMentoringClubKey,
+  writeClubMentoringPlan,
+} from '../services/mentoringPlan';
+import type { PlayerRecord } from '../types/fm27';
 
 interface ScheduledTimer {
   id: number;
@@ -235,5 +256,369 @@ describe('FeedbackToast persistent undo and dismissal behavior (R465)', () => {
     assert.ok(undoBtn.classList.contains('min-h-[44px]'));
     assert.ok(dismissBtn.classList.contains('min-h-[44px]'));
     assert.ok(dismissBtn.classList.contains('min-w-[44px]'));
+  });
+
+  test('R793: FeedbackToastHost dismisses active undo toasts on session changes while preserving non-undo status toasts and blocking stale undo callbacks', async () => {
+    let undoRuns = 0;
+
+    const { rerender } = render(
+      <WorkspaceSessionProvider isDemoMode={true} clubKey="club:demo-fc" sessionResetNonce={0}>
+        <FeedbackToastHost />
+      </WorkspaceSessionProvider>,
+    );
+
+    let capturedUndo: FeedbackMessage | null = null;
+    act(() => {
+      capturedUndo = feedback.undo('Deleted Demo shortlist', () => {
+        undoRuns += 1;
+      });
+    });
+
+    assert.ok(screen.getByText('Deleted Demo shortlist'));
+    assert.ok(screen.getByRole('button', { name: 'Undo' }));
+    const epochBefore = getUndoSessionEpoch();
+
+    // Exiting Demo Mode bumps epoch and clears the undo toast immediately
+    rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:demo-fc" sessionResetNonce={0}>
+        <FeedbackToastHost />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(screen.queryByText('Deleted Demo shortlist'), null);
+    assert.ok(getUndoSessionEpoch() > epochBefore);
+
+    // Invoking the previously captured undo action is a no-op
+    await act(async () => {
+      await capturedUndo?.action?.run();
+    });
+    assert.equal(undoRuns, 0);
+
+    // Non-undo status toasts are NOT dismissed by session transitions or dismissUndoFeedback
+    act(() => {
+      feedback.success('Loaded Real FC save');
+    });
+    assert.ok(screen.getByText('Loaded Real FC save'));
+
+    act(() => {
+      dismissUndoFeedback();
+    });
+    assert.ok(
+      screen.getByText('Loaded Real FC save'),
+      'Non-undo success toast must remain visible after undo dismissal',
+    );
+
+    // Switching clubKey or bumping sessionResetNonce also invalidates new undo toasts
+    let clubAUndoRuns = 0;
+    let clubAUndoMsg: FeedbackMessage | null = null;
+    act(() => {
+      clubAUndoMsg = feedback.undo('Deleted Club A item', () => {
+        clubAUndoRuns += 1;
+      });
+    });
+    assert.ok(screen.getByText('Deleted Club A item'));
+
+    rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:real-fc" sessionResetNonce={0}>
+        <FeedbackToastHost />
+      </WorkspaceSessionProvider>,
+    );
+    assert.equal(screen.queryByText('Deleted Club A item'), null);
+    await act(async () => {
+      await clubAUndoMsg?.action?.run();
+    });
+    assert.equal(clubAUndoRuns, 0);
+
+    let nonceUndoRuns = 0;
+    let nonceUndoMsg: FeedbackMessage | null = null;
+    act(() => {
+      nonceUndoMsg = feedback.undo('Cleared Club B note', () => {
+        nonceUndoRuns += 1;
+      });
+    });
+    assert.ok(screen.getByText('Cleared Club B note'));
+
+    rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:real-fc" sessionResetNonce={1}>
+        <FeedbackToastHost />
+      </WorkspaceSessionProvider>,
+    );
+    assert.equal(screen.queryByText('Cleared Club B note'), null);
+    await act(async () => {
+      await nonceUndoMsg?.action?.run();
+    });
+    assert.equal(nonceUndoRuns, 0);
+  });
+
+  test('R793: stale agent quote undo callback performs zero state or storage writes after session reset', async () => {
+    const demoStorage = createMemoryStorage();
+    const realStorage = createMemoryStorage();
+    const emitted: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => emitted.push(msg));
+
+    let latestHook!: ReturnType<typeof useRecruitmentDossierState>;
+    function DossierHarness() {
+      const session = useWorkspaceSession();
+      latestHook = useRecruitmentDossierState(session);
+      return null;
+    }
+
+    try {
+      const { rerender } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:demo"
+          sessionResetNonce={0}
+          storage={demoStorage}
+        >
+          <DossierHarness />
+        </WorkspaceSessionProvider>,
+      );
+
+      act(() => {
+        latestHook.saveAgentQuote({
+          targetUid: 901,
+          interest: 'interested',
+          dealType: 'permanent',
+          quotedWagePw: 4500,
+          quotedFee: 250000,
+          updatedAt: '2026-12-25',
+        });
+      });
+      assert.ok(latestHook.agentQuotes['901']);
+
+      act(() => {
+        latestHook.clearAgentQuote(901, 'Demo Wonderkid');
+      });
+      assert.equal(latestHook.agentQuotes['901'], undefined);
+
+      const undoMsg = [...emitted].reverse().find((m) => m.isUndo);
+      assert.ok(undoMsg?.action?.run);
+
+      // Exit Demo Mode -> switch to real session
+      rerender(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:real"
+          sessionResetNonce={1}
+          storage={realStorage}
+        >
+          <DossierHarness />
+        </WorkspaceSessionProvider>,
+      );
+
+      await act(async () => {
+        await undoMsg.action?.run();
+      });
+
+      assert.equal(latestHook.agentQuotes['901'], undefined);
+      assert.equal(realStorage.getItem(SHORTLIST_AGENT_QUOTES_KEY), null);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('R793: stale transfer plan undo callback is a no-op after Demo Mode exit or session reset', async () => {
+    const demoStorage = createMemoryStorage();
+    const realStorage = createMemoryStorage();
+    savePlanMoves(
+      [
+        {
+          id: 'move-demo-1',
+          kind: 'sign',
+          playerId: null,
+          playerName: 'Demo Signing',
+          position: 'FWD',
+          age: 22,
+          wagePw: 2500,
+          fee: 150000,
+          note: null,
+        },
+      ],
+      'club:demo',
+      demoStorage,
+    );
+
+    const finance: PlanFinanceContext = {
+      balance: 1_000_000,
+      monthlyNet: 50_000,
+      monthlyBurnRate: null,
+      wagePayrollWeekly: 30_000,
+      wageBudgetWeekly: 50_000,
+      currencySymbol: '€',
+      baselineRunwayMonths: 20,
+      baselineRunwayLabel: '20m+',
+    };
+
+    const emitted: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => emitted.push(msg));
+
+    try {
+      const { rerender } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:demo"
+          sessionResetNonce={0}
+          storage={demoStorage}
+        >
+          <TransferPlanSandbox squad={[]} finance={finance} />
+        </WorkspaceSessionProvider>,
+      );
+
+      const clearBtn = screen.getByRole('button', { name: /Clear/i });
+      fireEvent.click(clearBtn);
+      const confirmClearBtn = screen.getByRole('button', { name: /Confirm clear/i });
+      fireEvent.click(confirmClearBtn);
+      assert.equal(loadPlanMoves('club:demo', demoStorage).length, 0);
+
+      const undoMsg = [...emitted].reverse().find((m) => m.isUndo);
+      assert.ok(undoMsg?.action?.run);
+
+      rerender(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:demo"
+          sessionResetNonce={1}
+          storage={realStorage}
+        >
+          <TransferPlanSandbox squad={[]} finance={finance} />
+        </WorkspaceSessionProvider>,
+      );
+
+      await act(async () => {
+        await undoMsg.action?.run();
+      });
+
+      assert.equal(loadPlanMoves('club:demo', demoStorage).length, 0);
+      assert.equal(loadPlanMoves('club:demo', realStorage).length, 0);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('R793: mentoring reset undo performs zero writeClubMentoringPlan calls after switching clubs', async () => {
+    const storage = createMemoryStorage();
+    let setItemCalls = 0;
+    const trackedStorage = {
+      getItem: (key: string) => storage.getItem(key),
+      setItem: (key: string, value: string) => {
+        setItemCalls += 1;
+        storage.setItem(key, value);
+      },
+      removeItem: (key: string) => storage.removeItem(key),
+    };
+
+    const makeMentoringPlayer = (
+      id: string,
+      name: string,
+      age: number,
+      position: string,
+      personality: string,
+      determination: number,
+      leadership: number,
+    ): PlayerRecord =>
+      ({
+        id,
+        uid: Number(id.replace(/\D/g, '')) || 1,
+        name,
+        age,
+        position,
+        apps: '15',
+        goals: 2,
+        assists: 2,
+        rating: 7.1,
+        morale: 'Good',
+        condition: 90,
+        sharpness: 88,
+        personality,
+        attributes: {
+          determination,
+          leadership,
+          workRate: 14,
+          teamwork: 14,
+          decisions: 13,
+        },
+      }) as unknown as PlayerRecord;
+
+    const squad: PlayerRecord[] = [
+      makeMentoringPlayer('p1', 'Veteran Mentor', 31, 'D (C)', 'Model Professional', 17, 16),
+      makeMentoringPlayer('p2', 'Senior Guide', 29, 'D (C)', 'Resolute', 16, 15),
+      makeMentoringPlayer('p3', 'Young Defender', 18, 'D (C)', 'Balanced', 11, 8),
+      makeMentoringPlayer('p4', 'Academy Prospect', 19, 'M (C)', 'Fairly Ambitious', 12, 7),
+    ];
+
+    const alphaKey = normalizeMentoringClubKey('Alpha FC');
+    writeClubMentoringPlan(trackedStorage, alphaKey, {
+      updatedAt: '2026-12-25T00:00:00.000Z',
+      groups: [
+        {
+          id: 'custom-1',
+          label: 'Defenders',
+          mentorIds: ['p1', 'p2'],
+          menteeIds: ['p3'],
+          applied: false,
+        },
+      ],
+    });
+    const writesBeforeReset = setItemCalls;
+
+    const emitted: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => emitted.push(msg));
+
+    try {
+      const { rerender } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:alpha"
+          sessionResetNonce={0}
+          storage={trackedStorage}
+        >
+          <MentoringOptimizerCard players={squad} clubName="Alpha FC" />
+        </WorkspaceSessionProvider>,
+      );
+
+      // Enter edit mode, then click Reset to auto (two-step inline confirm)
+      fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+      const resetBtn = screen.getByRole('button', { name: /Reset to auto/i });
+      fireEvent.click(resetBtn);
+      const confirmBtn = screen.getByRole('button', { name: /Confirm reset/i });
+      fireEvent.click(confirmBtn);
+
+      const undoMsg = [...emitted].reverse().find((m) => m.isUndo);
+      assert.ok(undoMsg?.action?.run);
+      const writesAfterReset = setItemCalls;
+      assert.ok(writesAfterReset >= writesBeforeReset);
+
+      // Switch to Club Beta
+      rerender(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:beta"
+          sessionResetNonce={1}
+          storage={trackedStorage}
+        >
+          <MentoringOptimizerCard players={squad} clubName="Beta FC" />
+        </WorkspaceSessionProvider>,
+      );
+
+      const writesBeforeStaleUndo = setItemCalls;
+      await act(async () => {
+        await undoMsg.action?.run();
+      });
+
+      assert.equal(
+        setItemCalls,
+        writesBeforeStaleUndo,
+        'Stale mentoring undo must perform zero writes to targetStorage after club switch',
+      );
+      const storedRaw = trackedStorage.getItem(MENTORING_PLAN_STORAGE_KEY);
+      assert.equal(
+        storedRaw && JSON.parse(storedRaw).clubs?.[alphaKey],
+        undefined,
+        'Club Alpha mentoring plan must remain cleared after stale undo',
+      );
+    } finally {
+      unsubscribe();
+    }
   });
 });

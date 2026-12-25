@@ -18,6 +18,7 @@ import type { RecruitmentCase, ShortlistRecord } from '../types/fm27.ts';
 import { loadTrackedScoutTargets, saveTrackedScoutTargets } from '../services/fmStorage.ts';
 import {
   __resetFeedbackBusForTests,
+  dismissUndoFeedback,
   subscribeFeedback,
   type FeedbackMessage,
 } from '../utils/feedbackBus.ts';
@@ -666,5 +667,80 @@ test('R723: useRecruitmentState hook wrappers cover case/shortlist/target action
     off();
     __resetFeedbackBusForTests();
     harness.cleanup();
+  }
+});
+
+test('R793: recruitment undo callbacks become no-ops with zero storage writes after session epoch invalidation', async () => {
+  __resetFeedbackBusForTests();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((msg) => received.push(msg));
+  try {
+    let cases = [makeCase('c-demo', 'Demo Target')];
+    let shortlists = [
+      {
+        id: 's-demo',
+        name: 'Demo List',
+        description: '',
+        playerIds: ['p-1'],
+        createdAt: '2026-12-25T00:00:00.000Z',
+      },
+    ];
+    let tracked = [makeTarget('Demo Scout Target', 505)];
+    let caseWrites = 0;
+    let shortlistWrites = 0;
+    let trackedWrites = 0;
+    let storageWrites = 0;
+
+    deleteCaseWithUndo(cases, 'c-demo', (next) => {
+      caseWrites += 1;
+      cases = next;
+    });
+    const caseUndo = received.at(-1);
+
+    deleteShortlistWithUndo(shortlists, 's-demo', (next) => {
+      shortlistWrites += 1;
+      shortlists = next;
+    });
+    const shortlistUndo = received.at(-1);
+
+    setTargetsTrackedBulkWithUndo(
+      tracked,
+      tracked,
+      false,
+      (next) => {
+        trackedWrites += 1;
+        tracked = next;
+      },
+      {
+        saveTargets: () => {
+          storageWrites += 1;
+          return true;
+        },
+      },
+    );
+    const trackedUndo = received.at(-1);
+
+    // Simulate exiting Demo Mode / switching saves
+    dismissUndoFeedback();
+
+    const beforeCaseWrites = caseWrites;
+    const beforeShortlistWrites = shortlistWrites;
+    const beforeTrackedWrites = trackedWrites;
+    const beforeStorageWrites = storageWrites;
+
+    await caseUndo?.action?.run();
+    await shortlistUndo?.action?.run();
+    await trackedUndo?.action?.run();
+
+    assert.equal(caseWrites, beforeCaseWrites);
+    assert.equal(shortlistWrites, beforeShortlistWrites);
+    assert.equal(trackedWrites, beforeTrackedWrites);
+    assert.equal(storageWrites, beforeStorageWrites);
+    assert.equal(cases.length, 0);
+    assert.equal(shortlists.length, 0);
+    assert.equal(tracked.length, 0);
+  } finally {
+    off();
+    __resetFeedbackBusForTests();
   }
 });

@@ -1024,14 +1024,21 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
 
             if (initialMergeResult?.mode === 'replace') {
               const importedCount = initialMergeResult.addedCount || parsed.parsedPlayers.length;
-              feedback.undo(
-                `Replaced ${plural(initialMergeResult.replacedCount, 'player')} with ${plural(importedCount, 'player')} from ${file.name} (${detail}).`,
-                () => {
-                  initialMergeResult.undo?.();
-                  undoMetadata?.();
-                  setAttachedFmFiles((prev) => prev.filter((item) => item.id !== attachedId));
-                },
-              );
+              if (initialMergeResult.undo) {
+                feedback.undo(
+                  `Replaced ${plural(initialMergeResult.replacedCount, 'player')} with ${plural(importedCount, 'player')} from ${file.name} (${detail}).`,
+                  () => {
+                    initialMergeResult.undo?.();
+                    undoMetadata?.();
+                    setAttachedFmFiles((prev) => prev.filter((item) => item.id !== attachedId));
+                  },
+                );
+              } else {
+                emitFeedback({
+                  tone: 'success',
+                  text: `Imported ${plural(importedCount, 'player')} from ${file.name} (${detail}).`,
+                });
+              }
             } else if (initialMergeResult?.mode === 'merge') {
               const updatedCount = initialMergeResult.matchedCount;
               const addedCount = initialMergeResult.addedCount;

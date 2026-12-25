@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
-import { subscribeFeedback, type FeedbackMessage } from '../utils/feedbackBus';
+import {
+  subscribeFeedback,
+  subscribeUndoDismissal,
+  type FeedbackMessage,
+} from '../utils/feedbackBus';
 
 interface FeedbackToastProps {
   message: FeedbackMessage | null;
@@ -171,6 +175,13 @@ export const FeedbackToastHost: React.FC = React.memo(function FeedbackToastHost
   const [feedbackMessage, setFeedbackMessage] = useState<FeedbackMessage | null>(null);
 
   useEffect(() => subscribeFeedback(setFeedbackMessage), []);
+  useEffect(
+    () =>
+      subscribeUndoDismissal(() => {
+        setFeedbackMessage((prev) => (prev?.isUndo ? null : prev));
+      }),
+    [],
+  );
 
   const handleDismiss = useCallback((id: number) => {
     setFeedbackMessage((prev) => (prev && prev.id === id ? null : prev));

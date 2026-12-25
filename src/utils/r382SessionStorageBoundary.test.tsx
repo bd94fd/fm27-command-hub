@@ -682,10 +682,15 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     const appSource = readRepoFile('src/CommandHubApp.tsx');
     assert.match(appSource, /<WorkspaceSessionProvider/);
     assert.match(appSource, /const resetTransientWorkspaceState = useCallback\(/);
-    assert.match(appSource, /setSelectedPlayer\(null\);/);
-    assert.match(appSource, /setSelectedStaff\(null\);/);
+    assert.match(appSource, /dismissUndoFeedback\(\);/);
+    assert.match(appSource, /resetSaveBoundOverlays\(\);/);
+    assert.match(appSource, /handleClearPendingPrompt\(\);/);
     assert.match(appSource, /setSelectedSavedTacticIndex\(0\);/);
     assert.match(appSource, /clearJourneyReport\(\);/);
+    const overlaySource = readRepoFile('src/hooks/useOverlayState.ts');
+    assert.match(overlaySource, /const resetSaveBoundOverlays = useCallback\(/);
+    assert.match(overlaySource, /setSelectedPlayer\(null\);/);
+    assert.match(overlaySource, /setSelectedStaff\(null\);/);
 
     // Called from demo entry, demo exit, save import, clear all data, and backup restore
     assert.match(appSource, /handleTrySampleClub[\s\S]*?resetTransientWorkspaceState\(\)/);

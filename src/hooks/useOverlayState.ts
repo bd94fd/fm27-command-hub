@@ -104,6 +104,16 @@ export function useOverlayState() {
     hasCompareReplacement: Boolean(compareReplacement),
   });
 
+  const resetSaveBoundOverlays = useCallback(() => {
+    setSelectedPlayer(null);
+    setSelectedStaff(null);
+    setFindSimilarPlayer(null);
+    setSelectedShortlistTarget(null);
+    setCompareReplacement(null);
+    setShowShareModal(false);
+    setCalibrationLabOpen(false);
+  }, []);
+
   const closeAll = useCallback(() => {
     setShowMoreSheet(false);
     setShowSaveLibrary(false);
@@ -159,6 +169,7 @@ export function useOverlayState() {
     compareReplacement,
     setCompareReplacement,
     anyOverlayOpen,
+    resetSaveBoundOverlays,
     closeAll,
   };
 }

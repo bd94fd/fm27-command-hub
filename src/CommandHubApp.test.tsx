@@ -81,6 +81,7 @@ function makePersistedState(
     saveDate?: string;
     lastSyncedAt?: string;
     players?: PlayerRecord[];
+    matches?: FmHubPersistedState['matches'];
   } = {},
 ): FmHubPersistedState {
   return {
@@ -94,7 +95,7 @@ function makePersistedState(
     wageSpend: '£42k/wk',
     balance: '£1.4M',
     players: options.players ?? [makePlayer('p-1', `${clubName} Striker`, 'ST (C)')],
-    matches: [],
+    matches: options.matches ?? [],
     staff: [],
     recruitmentCases: [],
     shortlists: [],
@@ -2013,5 +2014,119 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
     } finally {
       view.unmount();
     }
+  });
+
+  test('R793: cross-tab sync dismisses match-deletion undo toast, blocks stale match undo, and closes save-bound Share modal', async () => {
+    seedStoredCampaign(
+      harness.window.localStorage,
+      makePersistedState('Club Alpha', {
+        syncRevision: 1,
+        players: [makePlayer('p-a1', 'Alpha Striker', 'ST (C)')],
+        matches: [
+          {
+            id: 'm-alpha-1',
+            date: '15/09/2027',
+            opponent: 'Rival United',
+            score: '2-1',
+            result: 'W',
+            competition: 'League',
+            venue: 'H',
+          } as unknown as FmHubPersistedState['matches'][number],
+        ],
+      }),
+    );
+
+    const emitted: Array<{
+      text: string;
+      isUndo?: boolean;
+      action?: { run: () => void | Promise<void> };
+    }> = [];
+    const unsubscribe = subscribeFeedback((msg) => emitted.push(msg));
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Club Alpha').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      // Navigate to Matches tab and delete the Alpha match to trigger handleDeleteMatch's feedback.undo
+      fireEvent.click(screen.getByRole('button', { name: /Matches \(1\)/i }));
+      const deleteButtons = await screen.findAllByRole('button', { name: 'Delete' });
+      fireEvent.click(deleteButtons[0]);
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Deleted match vs Rival United/i));
+      });
+      const matchUndoMsg = [...emitted].reverse().find((m) => m.isUndo);
+      assert.ok(matchUndoMsg?.action?.run);
+
+      // Wait for debounced autosave to settle so the tab is clean before external cross-tab sync arrives
+      await waitFor(
+        () => {
+          const raw = harness.window.localStorage.getItem(FM27_STORAGE_KEY);
+          assert.ok(raw);
+          const parsed = JSON.parse(raw) as { matches?: unknown[] };
+          assert.equal(parsed.matches?.length, 0);
+        },
+        { timeout: 5000 },
+      );
+
+      // Also open Share modal (save-bound overlay)
+      const shareBtn = screen.queryByRole('button', { name: /^Share$/i });
+      if (shareBtn) {
+        fireEvent.click(shareBtn);
+        await waitFor(() => {
+          assert.ok(screen.getByRole('dialog'));
+        });
+      }
+
+      // Cross-tab sync loads Club Beta -> resetTransientWorkspaceState dismisses undo toast and Share modal
+      const newerState = makePersistedState('Club Beta', {
+        syncRevision: 10,
+        lastSyncedAt: '2027-09-20T12:00:00.000Z',
+        saveDate: '20/09/2027',
+        players: [makePlayer('p-b1', 'Beta Midfielder', 'M (C)')],
+        matches: [],
+      });
+      const serializedNewer = seedStoredCampaign(harness.window.localStorage, newerState);
+      dispatchExternalStorageEvent(harness.window, FM27_STORAGE_KEY, serializedNewer);
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Club Beta').length >= 1);
+          assert.equal(screen.queryByText(/Deleted match vs Rival United/i), null);
+          assert.equal(screen.queryByRole('dialog'), null);
+        },
+        { timeout: 5000 },
+      );
+
+      // Invoking stale match-deletion undo callback must NOT restore Rival United into Club Beta
+      await act(async () => {
+        await matchUndoMsg.action?.run();
+      });
+
+      assert.equal(screen.queryByText('Rival United'), null);
+      assert.ok(screen.getByRole('button', { name: /Matches \(0\)/i }));
+    } finally {
+      unsubscribe();
+      view.unmount();
+    }
+  });
+
+  test('R793: resetTransientWorkspaceState clears undo toasts, save-bound overlays, and pending prompts on Clear All Data (bumpSessionNonce: false)', () => {
+    const appSrc = readRepoFile('src/CommandHubApp.tsx');
+    const resetMatch = appSrc.match(
+      /const resetTransientWorkspaceState = useCallback\(\s*\(options\?: \{ bumpSessionNonce\?: boolean \}\) => \{([\s\S]*?)\},\s*\[/,
+    );
+    assert.ok(resetMatch, 'Expected resetTransientWorkspaceState in CommandHubApp.tsx');
+    const body = resetMatch[1];
+    assert.match(body, /dismissUndoFeedback\(\)/);
+    assert.match(body, /resetSaveBoundOverlays\(\)/);
+    assert.match(body, /handleClearPendingPrompt\(\)/);
+    assert.match(body, /if \(options\?\.bumpSessionNonce !== false\)/);
   });
 });

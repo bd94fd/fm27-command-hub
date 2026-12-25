@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createRetryableLazy } from './utils/lazyModuleCache';
 import {
+  dismissUndoFeedback,
   emitFeedback,
   emitStorageQuotaWarning,
   feedback,
@@ -293,6 +294,7 @@ export function CommandHubApp({
     compareReplacement,
     setCompareReplacement,
     anyOverlayOpen: anyManagedOverlayOpen,
+    resetSaveBoundOverlays,
     closeAll,
   } = useOverlayState();
   const [showHubAccessModal, setShowHubAccessModal] = useState<boolean>(false);
@@ -722,8 +724,9 @@ export function CommandHubApp({
 
   const resetTransientWorkspaceState = useCallback(
     (options?: { bumpSessionNonce?: boolean }) => {
-      setSelectedPlayer(null);
-      setSelectedStaff(null);
+      dismissUndoFeedback();
+      resetSaveBoundOverlays();
+      handleClearPendingPrompt();
       setSelectedSavedTacticIndex(0);
       clearJourneyReport();
       clearSubPanelRequest();
@@ -731,7 +734,7 @@ export function CommandHubApp({
         setSnapshotResetNonce((nonce) => nonce + 1);
       }
     },
-    [clearJourneyReport, clearSubPanelRequest, setSelectedPlayer, setSelectedStaff],
+    [clearJourneyReport, clearSubPanelRequest, handleClearPendingPrompt, resetSaveBoundOverlays],
   );
 
   const resetImportBaselineRef = useRef<(() => void) | null>(null);

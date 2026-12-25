@@ -4,6 +4,7 @@ import { renderHook } from '../testUtils/hookTestHarness.ts';
 import type { PlayerAutoUpdate } from '../components/AutoSyncWorkspace.tsx';
 import type { PlayerRecord } from '../types/fm27.ts';
 import { useSquadDeltaUpdates } from './useSquadDeltaUpdates.ts';
+import { __resetFeedbackBusForTests, dismissUndoFeedback, feedback } from '../utils/feedbackBus.ts';
 
 function makePlayer(name: string, goals = 0): PlayerRecord {
   return {
@@ -59,7 +60,7 @@ test('useSquadDeltaUpdates merges parsed players, skips update when nothing matc
   assert.equal(exitDemoCalls, 0);
   assert.equal(squad.find((p) => p.name === 'Alex Striker')?.goals, 9);
 
-  // Demo mode replaces base squad with [] and triggers onExitDemoForRealImport
+  // Demo mode replaces base squad with [] and triggers onExitDemoForRealImport without returning undo
   rerender({ players: squad, isDemoMode: true });
   const demoMerged = await act(async () =>
     result.current.bulkMergePlayers([{ name: 'Real Signing', position: 'MC', goals: 2 }]),
@@ -68,6 +69,12 @@ test('useSquadDeltaUpdates merges parsed players, skips update when nothing matc
   assert.equal(exitDemoCalls, 1);
   assert.equal(squad.length, 1);
   assert.equal(squad[0]?.name, 'Real Signing');
+  assert.equal(
+    demoMerged.undo,
+    undefined,
+    'Replacing Demo Mode squad must not return an undo callback that restores Demo players',
+  );
+  assert.equal(demoMerged.previousSquad, undefined);
 });
 
 test('useSquadDeltaUpdates applyPlayerUpdates guards empty input and dynamically applies analyst updates', async (t) => {
@@ -186,4 +193,42 @@ test('R384: useSquadDeltaUpdates commits zero-overlap replacements and upserts w
   assert.equal(squad.length, 4);
   assert.equal(squad.find((p) => p.name === 'Matteo Conti')?.goals, 12);
   assert.ok(squad.some((p) => p.name === 'New Signing'));
+});
+
+test('R793: stale squad replacement undo toast becomes a no-op after session epoch invalidation', async (t) => {
+  __resetFeedbackBusForTests();
+  t.after(() => __resetFeedbackBusForTests());
+
+  let squad: PlayerRecord[] = [makePlayer('Old Club Striker', 5)];
+  let setCalls = 0;
+  const setPlayers = (next: PlayerRecord[] | ((prev: PlayerRecord[]) => PlayerRecord[])) => {
+    setCalls += 1;
+    squad = typeof next === 'function' ? next(squad) : next;
+  };
+
+  const { result, unmount, act } = renderHook(() =>
+    useSquadDeltaUpdates({ players: squad, setPlayers }),
+  );
+  t.after(unmount);
+
+  const replaced = await act(async () =>
+    result.current.bulkMergePlayers([{ name: 'Imported Forward', position: 'ST', goals: 10 }]),
+  );
+  assert.equal(replaced.mode, 'replace');
+  assert.ok(replaced.undo);
+
+  const undoMsg = feedback.undo('Replaced squad', () => {
+    replaced.undo?.();
+  });
+
+  // Session switch invalidates the undo epoch
+  dismissUndoFeedback();
+  const callsBeforeStaleUndo = setCalls;
+  await undoMsg.action?.run();
+
+  assert.equal(setCalls, callsBeforeStaleUndo);
+  assert.deepEqual(
+    squad.map((p) => p.name),
+    ['Imported Forward'],
+  );
 });
