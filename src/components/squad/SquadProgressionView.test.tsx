@@ -18,7 +18,7 @@ import type { FormerPlayerRecord, RecruitmentTarget } from '../../types/fmSave';
 import { buildProgressionSnapshot, computeProgressionDiff } from '../../utils/progressionDiff';
 import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
-import { SquadProgressionView } from './SquadProgressionView';
+import { SquadProgressionView, type ProgressionDirectionFilter } from './SquadProgressionView';
 
 let harness: ComponentTestHarness;
 
@@ -415,9 +415,8 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
     players: PlayerRecord[];
   }) {
     const [baselineIdx, setBaselineIdx] = useState(0);
-    const [progressionDirection, setProgressionDirection] = useState<'ALL' | 'RISERS' | 'FALLERS'>(
-      'ALL',
-    );
+    const [progressionDirection, setProgressionDirection] =
+      useState<ProgressionDirectionFilter>('ALL');
     const [showMinorProgressionShifts, setShowMinorProgressionShifts] = useState(false);
     const [expandedMinorUids, setExpandedMinorUids] = useState<Record<number, boolean>>({});
     return (
@@ -885,7 +884,7 @@ describe('R798: SquadProgressionView Youth Intake Radar & progression control te
 
     const ControlledView = () => {
       const [baselineIdx, setBaselineIdx] = useState(0);
-      const [direction, setDirection] = useState<'ALL' | 'RISERS' | 'FALLERS'>('ALL');
+      const [direction, setDirection] = useState<ProgressionDirectionFilter>('ALL');
       const [showMinor, setShowMinor] = useState(false);
       const [expanded, setExpanded] = useState<Record<number, boolean>>({});
       const diff = computeProgressionDiff(archive[baselineIdx], snap3);
@@ -1072,5 +1071,172 @@ describe('R798: SquadProgressionView Youth Intake Radar & progression control te
       serialized,
       /KVV Zelzate|Core Mid|Bram De Vries|Mateus Silva|Liam OConnor|Sold Striker|Anderlecht|2028/,
     );
+  });
+});
+
+describe('R802: SquadProgressionView Stalled U23 Prospects triage card and filter', () => {
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('renders Stalled U23 triage card, filters grid via Stalled U23 toggle with live announcement, triggers onSelectPlayer, and omits raw CA/PA', () => {
+    const callum = makePlayer({
+      uid: 92001,
+      name: 'Callum Reid',
+      position: 'MC',
+      age: 19,
+      ability: 2.5,
+      potential: 4.0,
+      minutes: 64,
+      squadUnit: 'U21',
+      teamType: 10,
+      onLoan: false,
+    });
+    const mateo = makePlayer({
+      uid: 92002,
+      name: 'Mateo Silva',
+      position: 'AM (R)',
+      age: 20,
+      ability: 3.0,
+      potential: 4.5,
+      minutes: 112,
+      squadUnit: 'First Team',
+      teamType: 0,
+      onLoan: false,
+    });
+    const lucasBase = makePlayer({
+      uid: 92003,
+      name: 'Lucas Meyer',
+      position: 'DC',
+      age: 22,
+      ability: 2.5,
+      potential: 3.0,
+      minutes: 90,
+      squadUnit: 'U21',
+      teamType: 10,
+      onLoan: false,
+    });
+    const lucasLatest = {
+      ...lucasBase,
+      attributes: { ...lucasBase.attributes, tackling: 11 },
+    };
+
+    const baseSnap = buildProgressionSnapshot(
+      '2026-08-01',
+      'KVV Zelzate',
+      [callum, mateo, lucasBase],
+      '2026-08-01T10:00:00Z',
+    );
+    const latestSnap = buildProgressionSnapshot(
+      '2026-11-15',
+      'KVV Zelzate',
+      [callum, mateo, lucasLatest],
+      '2026-11-15T10:00:00Z',
+    );
+    const currentPlayers = [callum, mateo, lucasLatest];
+    const diff = computeProgressionDiff(baseSnap, latestSnap, { players: currentPlayers });
+    const selected: PlayerRecord[] = [];
+
+    const Controlled = () => {
+      const [direction, setDirection] = useState<ProgressionDirectionFilter>('ALL');
+      return (
+        <SquadProgressionView
+          progressionArchive={[baseSnap, latestSnap]}
+          progressionDiff={diff}
+          baselineIdx={0}
+          setBaselineIdx={() => {}}
+          confirmClearProgression={false}
+          handleClearProgressionSnapshots={() => {}}
+          progressionDirection={direction}
+          setProgressionDirection={setDirection}
+          showMinorProgressionShifts={false}
+          setShowMinorProgressionShifts={() => {}}
+          expandedMinorUids={{}}
+          setExpandedMinorUids={() => {}}
+          players={currentPlayers}
+          onSelectPlayer={(p) => selected.push(p)}
+        />
+      );
+    };
+
+    const { container } = render(<Controlled />);
+
+    // Triage card shows elapsed window, stalled rows, and action tags
+    assert.ok(screen.getByRole('heading', { name: 'Stalled U23 Prospects' }));
+    assert.match(container.textContent || '', /106 days/);
+    assert.ok(screen.getByText('Loan Out'));
+    assert.ok(screen.getByText('Increase Minutes'));
+    assert.ok(screen.getByText('Sell-High'));
+    assert.ok(screen.getByText('64 mins'));
+
+    // Click stalled player row in triage card -> triggers onSelectPlayer
+    fireEvent.click(screen.getByRole('button', { name: /Callum Reid/i }));
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].uid, 92001);
+
+    // Toggle Stalled U23 filter -> isolates stalled prospect cards and updates polite live region
+    const stalledToggle = screen.getByRole('button', { name: /Stalled U23 \(3\)/i });
+    fireEvent.click(stalledToggle);
+    assert.equal(stalledToggle.getAttribute('aria-pressed'), 'true');
+    assert.match(container.textContent || '', /Showing 3 stalled U23 prospects\./);
+    assert.ok(screen.getAllByText('Visible Attr Δ').length === 3);
+
+    // Strictly zero raw CA/PA text in rendered DOM
+    assert.doesNotMatch(
+      container.textContent || '',
+      /\b(Current Ability|Potential Ability|CA:|PA:)\b/i,
+    );
+  });
+
+  test('renders calm < 90 days baseline guard notice when snapshots span fewer than 90 in-game days', () => {
+    const prospect = makePlayer({
+      uid: 92010,
+      name: 'Young Prospect',
+      position: 'MC',
+      age: 19,
+      ability: 2.5,
+      potential: 4.0,
+      minutes: 45,
+      squadUnit: 'U21',
+    });
+    const baseSnap = buildProgressionSnapshot(
+      '2026-08-01',
+      'KVV Zelzate',
+      [prospect],
+      '2026-08-01T10:00:00Z',
+    );
+    const shortSnap = buildProgressionSnapshot(
+      '2026-09-01',
+      'KVV Zelzate',
+      [prospect],
+      '2026-09-01T10:00:00Z',
+    );
+    const diff = computeProgressionDiff(baseSnap, shortSnap, { players: [prospect] });
+
+    const { container } = render(
+      <SquadProgressionView
+        progressionArchive={[baseSnap, shortSnap]}
+        progressionDiff={diff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="STALLED_U23"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={[prospect]}
+      />,
+    );
+
+    assert.match(container.textContent || '', /Only 31 in-game days elapsed/);
+    assert.match(container.textContent || '', /at least 90 days/);
+    assert.match(container.textContent || '', /Baseline interval is 31 days/);
   });
 });
