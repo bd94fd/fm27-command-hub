@@ -399,7 +399,6 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectPlayer?.(slot.uid)}
-                          aria-label={`Inspect ${slot.name || slot.shortName} (${slot.label})`}
                           className="w-full min-h-[44px] desktop-shell:min-h-[36px] flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                         >
                           {rowContent}
@@ -544,11 +543,6 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                         data-arrival={slot.isNewArrival ? 'true' : 'false'}
                         role={selectable ? 'button' : undefined}
                         tabIndex={selectable ? 0 : undefined}
-                        aria-label={
-                          selectable
-                            ? `Inspect ${slot.name || slot.shortName} (${slot.label})`
-                            : undefined
-                        }
                         onClick={selectable ? () => onSelectPlayer?.(slot.uid) : undefined}
                         onKeyDown={handleNodeKeyDown}
                         className={

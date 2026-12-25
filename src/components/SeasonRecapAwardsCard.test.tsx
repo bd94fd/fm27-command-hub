@@ -991,7 +991,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     // 1. Player-linked award card is a native button; biggest_win stays static
     const potsBtn = screen.getByRole('button', {
-      name: /Inspect Jamie Tartt — Player of the Season/i,
+      name: /Player of the Season.*Jamie Tartt/i,
     });
     fireEvent.click(potsBtn);
     assert.equal(selected.length, 1);
@@ -1002,7 +1002,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     // 2. Squad Grades row supports mouse click and Enter key
     fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
-    const royRow = screen.getByRole('button', { name: /Inspect Roy Kent/i });
+    const royRow = screen.getByRole('button', { name: /Roy Kent/i });
     fireEvent.click(royRow);
     assert.equal(selected.length, 2);
     assert.equal(selected[1].uid, 6);
@@ -1013,13 +1013,14 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     // 3. Best XI Lab List view & Pitch view nodes forward player selection
     fireEvent.click(screen.getByRole('tab', { name: 'Best XI Lab (7)' }));
-    const listBtn = await screen.findByRole('button', { name: /Inspect Jamie Tartt \(/i });
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    const listBtn = screen.getByRole('button', { name: /Jamie Tartt/i });
     fireEvent.click(listBtn);
     assert.equal(selected.length, 4);
     assert.equal(selected[3].uid, 9);
 
     fireEvent.click(screen.getByRole('button', { name: 'Pitch' }));
-    const pitchNode = screen.getByRole('button', { name: /Inspect Jamie Tartt \(/i });
+    const pitchNode = screen.getByRole('button', { name: /Tartt/i });
     fireEvent.keyDown(pitchNode, { key: ' ' });
     assert.equal(selected.length, 5);
     assert.equal(selected[4].uid, 9);

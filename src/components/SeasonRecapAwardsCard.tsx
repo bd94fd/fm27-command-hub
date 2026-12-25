@@ -682,7 +682,6 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       key={award.id}
                       type="button"
                       onClick={() => onSelectPlayer?.(matchedPlayer)}
-                      aria-label={`Inspect ${award.winnerName} — ${award.title}`}
                       className="w-full text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1 transition-colors hover:border-sky-500/50 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       {awardBody}
@@ -1113,7 +1112,6 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                           key={player.id}
                           tabIndex={isRowInteractive ? 0 : undefined}
                           role={isRowInteractive ? 'button' : undefined}
-                          aria-label={isRowInteractive ? `Inspect ${player.name}` : undefined}
                           onClick={
                             isRowInteractive && matchedPlayer
                               ? () => onSelectPlayer?.(matchedPlayer)

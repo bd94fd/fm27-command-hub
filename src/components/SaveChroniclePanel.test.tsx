@@ -2699,20 +2699,20 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
 
     // Pitch SVG switches to role="group" when interactive buttons are present
     assert.ok(screen.getByRole('group', { name: /Best XI \(4-3-3 DM Wide\)/i }));
-    const brobbeyNode = screen.getByRole('button', { name: /Inspect Brian Brobbey/i });
+    const brobbeyNode = screen.getByRole('button', { name: /Brobbey/i });
     fireEvent.click(brobbeyNode);
     fireEvent.keyDown(brobbeyNode, { key: 'Enter' });
     fireEvent.keyDown(brobbeyNode, { key: ' ' });
     assert.deepEqual(selectedUids, [1011, 1011, 1011]);
 
     // Unmatched UID (1001 = Remko Pasveer) stays static (no button role)
-    assert.ok(screen.queryByRole('button', { name: /Inspect Remko Pasveer/i }) === null);
+    assert.ok(screen.queryByRole('button', { name: /Pasveer/i }) === null);
 
     // List view renders native button for matched UID and static row for unmatched UID
     fireEvent.click(screen.getByRole('button', { name: 'List' }));
-    const brobbeyRowBtn = screen.getByRole('button', { name: /Inspect Brian Brobbey/i });
+    const brobbeyRowBtn = screen.getByRole('button', { name: /Brian Brobbey/i });
     fireEvent.click(brobbeyRowBtn);
     assert.deepEqual(selectedUids, [1011, 1011, 1011, 1011]);
-    assert.ok(screen.queryByRole('button', { name: /Inspect Remko Pasveer/i }) === null);
+    assert.ok(screen.queryByRole('button', { name: /Remko Pasveer/i }) === null);
   });
 });
