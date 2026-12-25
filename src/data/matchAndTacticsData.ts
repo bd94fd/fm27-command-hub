@@ -1,11 +1,4 @@
-import { MatchLogEntry } from '../types/fm27';
 import { FM27_GUIDANCE_REGISTRY } from './fm27GuidanceRegistry';
-
-/**
- * Zero pre-loaded mock match logs.
- * Populated cleanly when a .fm save or match screenshot is imported.
- */
-export const COMPETITIVE_MATCH_LOGS: MatchLogEntry[] = [];
 
 export interface PlaybookRuleCard {
   id: string;

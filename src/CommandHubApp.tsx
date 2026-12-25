@@ -262,7 +262,6 @@ export function CommandHubApp({
     changeStaffSubTab,
     openRecentView,
     clearSubPanelRequest,
-    scrollToTop,
   } = nav;
   const {
     showMoreSheet,
@@ -552,7 +551,6 @@ export function CommandHubApp({
     }
   }, [pwa.launchedFmFile, selectTab, setMobileHomeOpen]);
 
-  const handleScrollToTop = scrollToTop;
   const handleOpenRecentView = openRecentView;
 
   const handleHubPanelChange = changeHubPanel;
@@ -1840,7 +1838,6 @@ export function CommandHubApp({
                     activeTab={activeTab}
                     mobileHomeOpen={mobileHomeOpen}
                     hubPanel={hubPanel}
-                    isKeyboardOpen={isKeyboardOpen}
                     showMoreSheet={showMoreSheet}
                     showShareModal={showShareModal}
                     shareModalInitialKind={shareModalInitialKind}
@@ -1923,7 +1920,6 @@ export function CommandHubApp({
                     onAskAnalyst={handleAskAnalystPrompt}
                     onOpenMobileHome={handleOpenMobileHome}
                     onOpenMobileSection={handleOpenMobileSection}
-                    onScrollToTop={handleScrollToTop}
                     onExportBackup={handleExportBackup}
                     onExportPersistedBackup={handleExportBackupBeforeRestore}
                     onRequestRestore={handleRequestRestore}

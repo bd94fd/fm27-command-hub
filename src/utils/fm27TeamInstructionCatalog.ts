@@ -32,24 +32,10 @@ const CAMEL_TO_SNAKE_PHASE: Readonly<
   outOfPossession: 'out_of_possession',
 };
 
-const SNAKE_TO_CAMEL_PHASE: Readonly<
-  Record<SnakeCaseTeamInstructionPhase, CanonicalTeamInstructionPhase>
-> = {
-  in_possession: 'inPossession',
-  in_transition: 'inTransition',
-  out_of_possession: 'outOfPossession',
-};
-
 export function toSnakeCaseTeamInstructionPhase(
   phase: CanonicalTeamInstructionPhase,
 ): SnakeCaseTeamInstructionPhase {
   return CAMEL_TO_SNAKE_PHASE[phase];
-}
-
-export function toCamelCaseTeamInstructionPhase(
-  phase: SnakeCaseTeamInstructionPhase,
-): CanonicalTeamInstructionPhase {
-  return SNAKE_TO_CAMEL_PHASE[phase];
 }
 
 export const FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS: readonly CanonicalInstructionGroupSpec[] = [

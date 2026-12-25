@@ -81,10 +81,6 @@ export function formatAnalystModeLabel(mode: string): string {
   return 'Deep Analyst';
 }
 
-export function trimTrailingPeriod(text: string): string {
-  return text.trim().replace(/\.+$/, '');
-}
-
 export interface CompactFmImportDeltaInput {
   fileName: string;
   clubName?: string;

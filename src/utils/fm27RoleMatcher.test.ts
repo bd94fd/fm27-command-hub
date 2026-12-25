@@ -9,10 +9,8 @@ import {
   getRoleUiPositionBuckets,
   indexPositionRatingsUpper,
   inferFm27Roles,
-  IP_ROLE_NAMES,
   isRoleEligibleForPositionGroup,
   isSurplusPlayer,
-  OOP_ROLE_NAMES,
   IN_POSSESSION_ROLES,
   OUT_OF_POSSESSION_ROLES,
   resolveNaturalDefaultRoles,
@@ -41,17 +39,19 @@ test('inferFm27Roles returns authentic FM27 dual-phase roles from the canonical 
     'ST (C)',
   ];
 
+  const ipRoleNames = new Set(IN_POSSESSION_ROLES.map((r) => r.name));
+  const oopRoleNames = new Set(OUT_OF_POSSESSION_ROLES.map((r) => r.name));
   const forbiddenRetired = ['Defend', 'Support', 'Attack', 'Mezzala', 'Enganche', 'Trequartista'];
 
   for (const pos of positionsToTest) {
     const roles = inferFm27Roles(pos);
 
     assert.ok(
-      IP_ROLE_NAMES.has(roles.ipRole),
+      ipRoleNames.has(roles.ipRole),
       `IP role "${roles.ipRole}" for ${pos} must be an authentic FM27 IP role`,
     );
     assert.ok(
-      OOP_ROLE_NAMES.has(roles.oopRole),
+      oopRoleNames.has(roles.oopRole),
       `OOP role "${roles.oopRole}" for ${pos} must be an authentic FM27 OOP role`,
     );
 

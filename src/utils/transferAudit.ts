@@ -1,10 +1,6 @@
 import { PlayerRecord } from '../types/fm27';
 import { CompetitionRegistrationRules, DivisionBenchmarks } from '../types/fmSave';
-import {
-  parseSignedMoneyValue,
-  resolveCanonicalClubFinances,
-  WageComplianceSeverity,
-} from './clubFinances';
+import { resolveCanonicalClubFinances, WageComplianceSeverity } from './clubFinances';
 import {
   MISSING_VALUE,
   formatAnnualMoney,
@@ -274,14 +270,6 @@ export interface SquadTransferAuditSummary {
   positionalNeeds: PositionalSigningNeed[];
   successionGapCodes: string[];
   tierBenchmarks: DynamicSquadTierBenchmarks;
-}
-
-/**
- * Parses money strings including BOTH negative minus signs ("-£749K")
- * and accounting parentheses ("(£749K)") accurately as signed numbers.
- */
-export function parseSignedMoneyString(raw?: string | null): number | null {
-  return parseSignedMoneyValue(raw);
 }
 
 export function parseContractDate(raw: string): Date | null {

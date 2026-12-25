@@ -191,18 +191,10 @@ export const SQUAD_STATS_SORT_KEYS: ReadonlySet<SquadSortKey> = new Set(
   SQUAD_SORT_OPTIONS.filter((opt) => opt.category === 'stats').map((opt) => opt.value),
 );
 
-export function getSortCategoryForKey(key: SquadSortKey): SquadSortCategoryId {
-  return OPTION_BY_KEY.get(key)?.category ?? 'core';
-}
-
 export function getSortOptionsForCategory(
   category: SquadSortCategoryId,
 ): readonly SquadSortOptionMeta[] {
   return SQUAD_SORT_OPTIONS.filter((opt) => opt.category === category);
-}
-
-export function getDefaultSortKeyForCategory(category: SquadSortCategoryId): SquadSortKey {
-  return SQUAD_SORT_CATEGORIES.find((cat) => cat.id === category)?.defaultKey ?? 'position';
 }
 
 const ALWAYS_VISIBLE_ON_CARD: ReadonlySet<SquadSortKey> = new Set([

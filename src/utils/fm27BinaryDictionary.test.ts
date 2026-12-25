@@ -47,7 +47,6 @@ import { decodeFm27TeamInstructionsFromBytes } from './fm27NativeBinaryDecoder';
 import { FM27_INSTRUCTION_GROUPS } from './tacticalSynergyEngine';
 import {
   FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS,
-  toCamelCaseTeamInstructionPhase,
   toSnakeCaseTeamInstructionPhase,
 } from './fm27TeamInstructionCatalog';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
@@ -1761,13 +1760,10 @@ test('R589: dictionary storage, mutator guardrails, role_bits_only fallback, and
 });
 
 test('R600: FM27_TEAM_INSTRUCTION_CATALOG, FM27_INSTRUCTION_GROUPS, and decodeFm27TeamInstructionsFromBytes share exact 70-label parity', () => {
-  // Bidirectional phase helpers
+  // Phase converter helper
   assert.equal(toSnakeCaseTeamInstructionPhase('inPossession'), 'in_possession');
   assert.equal(toSnakeCaseTeamInstructionPhase('inTransition'), 'in_transition');
   assert.equal(toSnakeCaseTeamInstructionPhase('outOfPossession'), 'out_of_possession');
-  assert.equal(toCamelCaseTeamInstructionPhase('in_possession'), 'inPossession');
-  assert.equal(toCamelCaseTeamInstructionPhase('in_transition'), 'inTransition');
-  assert.equal(toCamelCaseTeamInstructionPhase('out_of_possession'), 'outOfPossession');
 
   assert.equal(FM27_CANONICAL_TEAM_INSTRUCTION_GROUPS.length, 27);
   assert.equal(FM27_INSTRUCTION_GROUPS.length, 27);

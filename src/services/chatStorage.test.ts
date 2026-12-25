@@ -109,17 +109,13 @@ test('chatStorage recovers cleanly from corrupt JSON and QuotaExceededError', ()
   assert.equal(recovered[recovered.length - 1].id, 'u-19');
 });
 
-test('fmSaveUiHelpers formats analyst modes cleanly, trims double periods, and keeps .fm import delta compact', async () => {
-  const { buildCompactFmImportDeltaContext, formatAnalystModeLabel, trimTrailingPeriod } =
+test('fmSaveUiHelpers formats analyst modes cleanly and keeps .fm import delta compact', async () => {
+  const { buildCompactFmImportDeltaContext, formatAnalystModeLabel } =
     await import('../utils/fmSaveUiHelpers.ts');
 
   assert.equal(formatAnalystModeLabel('deep_high'), 'Deep Analyst');
   assert.equal(formatAnalystModeLabel('max_xhigh'), 'Max Synthesis');
   assert.equal(formatAnalystModeLabel('fast_lite'), 'Fast Co-Pilot');
-  assert.equal(
-    trimTrailingPeriod('HTTP 504: Timed out after 60s. Please retry..'),
-    'HTTP 504: Timed out after 60s. Please retry',
-  );
 
   const delta = buildCompactFmImportDeltaContext({
     fileName: 'auto save.fm',

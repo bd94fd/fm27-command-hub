@@ -287,16 +287,6 @@ export interface MatchLogEntry {
   source?: 'FM_SAVE' | 'BASELINE' | 'CHAT';
 }
 
-export interface DoubleGwTrackerRow {
-  player: string;
-  stamina: number;
-  sat11SepTienen: number;
-  wed15SepKnokke: number;
-  sat18SepJongCercle: number;
-  rolePlanKnokke: string;
-  rolePlanJongCercle: string;
-}
-
 export interface TrainingSessionDay {
   week: string;
   date: string;
@@ -370,20 +360,3 @@ export interface SetPieceRoutine {
 export type CustomSetPieceRoutinesByCategory = Partial<
   Record<SetPieceCategoryKey, SetPieceRoutine[]>
 >;
-
-export interface ChronicleEvent {
-  eventNumber: number;
-  date: string;
-  phase: string;
-  category: string;
-  title: string;
-  headlineMetric: string;
-  notes: string;
-}
-
-export interface SyncBlockOutput {
-  docPrompt: string;
-  sheetPrompt: string;
-  rawTsvRow1G: string;
-  rawTsvRow10: string;
-}

@@ -16,7 +16,6 @@ import {
   DEFAULT_THROW_IN_STYLES,
   resolveActiveCategoryKey,
   isThrowInCategory,
-  frequencyWeightToRev60Byte,
   rev60FrequencyByteToWeight,
   inferAssignmentGroupId,
   inferAssignmentTaskId,
@@ -112,12 +111,7 @@ test('R718: category resolution, frequency weight mapping, and task/group infere
   assert.equal(isThrowInCategory('defending_throw_ins'), true);
   assert.equal(isThrowInCategory('attacking_corners'), false);
 
-  // Frequency weight <-> Rev-60 byte mapping
-  assert.equal(frequencyWeightToRev60Byte(2), 0);
-  assert.equal(frequencyWeightToRev60Byte(5), 1);
-  assert.equal(frequencyWeightToRev60Byte(8), 2);
-  assert.equal(frequencyWeightToRev60Byte(undefined), 1);
-
+  // Rev-60 byte -> frequency weight mapping
   assert.equal(rev60FrequencyByteToWeight(0), 2);
   assert.equal(rev60FrequencyByteToWeight(1), 5);
   assert.equal(rev60FrequencyByteToWeight(2), 8);

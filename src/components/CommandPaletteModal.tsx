@@ -41,9 +41,6 @@ import { PRIVACY_COPY } from '../utils/privacyCopy';
 import type { RecentView } from '../utils/viewPreferences';
 import type { SelectTabHandler } from '../utils/navigationUrl';
 
-export type CommandTabId =
-  'sync' | 'tactics' | 'squad' | 'recruitment' | 'staff' | 'setpieces' | 'matches';
-
 export interface CommandPaletteItem {
   id: string;
   category:

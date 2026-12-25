@@ -38,7 +38,6 @@ describe('R723 SquadAnalyticsView interactions', () => {
     render(
       <SquadAnalyticsView
         players={players}
-        matches={[]}
         lastMatchTactic={null}
         squadPlanner={null}
         onSelectPlayer={(p) => selectedPlayers.push(p)}
@@ -88,7 +87,6 @@ describe('R723 SquadAnalyticsView interactions', () => {
     render(
       <SquadAnalyticsView
         players={players}
-        matches={[]}
         lastMatchTactic={null}
         squadPlanner={null}
         activeRadarPlayer={players[0] ?? null}

@@ -23,7 +23,6 @@ import { publishCrossTabUpdate, subscribeCrossTabStore } from '../services/cross
 import { isRecord, readCleanString } from './storeSchemaGuards';
 
 export const ROLE_WEIGHT_PROFILES_STORAGE_KEY = 'fm27_role_weight_profiles_v1';
-export const ROLE_WEIGHT_PROFILES_SCHEMA_VERSION = 1;
 export const DEFAULT_ROLE_WEIGHT_PROFILE_ID = 'default';
 export const MAX_ROLE_WEIGHT_PROFILES_PER_CLUB = 12;
 export const MAX_ROLE_WEIGHT_PROFILE_NAME_LENGTH = 60;

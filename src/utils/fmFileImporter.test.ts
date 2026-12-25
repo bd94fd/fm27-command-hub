@@ -11,7 +11,7 @@ import {
   parseWageToWeekly,
 } from './fmFileImporter';
 import { SQUAD_PLAYERS } from '../data/squadData';
-import { IP_ROLE_NAMES, OOP_ROLE_NAMES } from './fm27RoleMatcher';
+import { IN_POSSESSION_ROLES, OUT_OF_POSSESSION_ROLES } from './fm27RoleMatcher';
 import { analyzePlayerCard } from './playerCardAnalysis';
 import { buildPlayerCardModel } from './playerCardExport';
 import { buildDynamicSetPieceRoutines } from './fmSyncEngine';
@@ -21,6 +21,9 @@ import {
 } from './mentoringOptimizer';
 import { buildSquadTransferAudit } from './transferAudit';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
+
+const IP_ROLE_NAMES = new Set(IN_POSSESSION_ROLES.map((r) => r.name));
+const OOP_ROLE_NAMES = new Set(OUT_OF_POSSESSION_ROLES.map((r) => r.name));
 
 test('parseFmStructuredExport parses real FM27 Attributes CSV with all 36 outfield attributes and merges into squad', () => {
   const csvPath = path.resolve(

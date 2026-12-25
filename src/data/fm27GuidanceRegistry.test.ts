@@ -15,7 +15,6 @@ import test from 'node:test';
 import {
   DOUBLE_GW_CONGESTION_DAYS,
   FM27_GUIDANCE_REGISTRY,
-  FM27_GUIDANCE_RULES,
   VERIFIED_FM27_PATCH,
   VERIFIED_FM27_PATCH_LABEL,
 } from './fm27GuidanceRegistry';
@@ -80,10 +79,11 @@ function validateVerifiedPatchSourceUrl(rawUrl: string): string | null {
 
 test('R225 / R278: FM27_GUIDANCE_REGISTRY enforces exact canonical host allowlists and rejects dead/fabricated URLs for verified_patch entries', () => {
   assert.equal(DOUBLE_GW_CONGESTION_DAYS, 4);
-  assert.ok(FM27_GUIDANCE_RULES.length >= 4);
+  const guidanceRules = Object.values(FM27_GUIDANCE_REGISTRY);
+  assert.ok(guidanceRules.length >= 4);
 
   const ids = new Set<string>();
-  for (const rule of FM27_GUIDANCE_RULES) {
+  for (const rule of guidanceRules) {
     assert.ok(!ids.has(rule.id), `Duplicate guidance rule id: ${rule.id}`);
     ids.add(rule.id);
 

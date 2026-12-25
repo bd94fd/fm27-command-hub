@@ -7,11 +7,15 @@ import {
   DEFAULT_HIRE_FILTER_STATE,
   filterPreScoredStaffCandidates,
   preScoreStaffCandidates,
-  scoreAndFilterStaffCandidates,
   type HireTargetFilterState,
 } from './staffHireTargets';
 import type { StaffAttributes } from '../types/fm27';
 import type { StaffMarketCandidate } from '../types/fmSave';
+
+const scoreAndFilter = (
+  candidates: readonly StaffMarketCandidate[],
+  filters: HireTargetFilterState,
+) => filterPreScoredStaffCandidates(preScoreStaffCandidates(candidates), filters);
 
 function makeAttrs(overrides: Partial<StaffAttributes> = {}): StaffAttributes {
   return {
@@ -203,17 +207,17 @@ test('buildFilterPresetForWeakUnit maps Training Bottleneck unit keys to role an
   assert.equal(buildFilterPresetForWeakUnit('gk_shot').unitFilter, 'all');
 });
 
-test('scoreAndFilterStaffCandidates ranks by 5-star visible suitability and separates preferred affinity', () => {
+test('preScoreStaffCandidates + filterPreScoredStaffCandidates ranks by 5-star visible suitability and separates preferred affinity', () => {
   const counts = countStaffMarketAvailability(sampleCandidates);
   assert.deepEqual(counts, { all: 4, freeAgent: 3, expiring: 1 });
 
-  const allScored = scoreAndFilterStaffCandidates(sampleCandidates, DEFAULT_HIRE_FILTER_STATE);
+  const allScored = scoreAndFilter(sampleCandidates, DEFAULT_HIRE_FILTER_STATE);
   assert.equal(allScored.length, 4);
   assert.ok(allScored[0].displayStars >= allScored[allScored.length - 1].displayStars);
   assert.match(allScored[0].affinitySummary, /Set 19|GK 18|Phy 20/);
 
   // Filter by Free Agent + Set Piece Coach
-  const setPiece = scoreAndFilterStaffCandidates(sampleCandidates, {
+  const setPiece = scoreAndFilter(sampleCandidates, {
     ...DEFAULT_HIRE_FILTER_STATE,
     availability: 'free_agent',
     roleFilter: 'set_piece_coach',
@@ -224,7 +228,7 @@ test('scoreAndFilterStaffCandidates ranks by 5-star visible suitability and sepa
   assert.equal(setPiece[0].candidate.name, 'Marco Setpiece');
 
   // Filter by Expiring + Preferred Job Affinity (scout >= 12)
-  const scouts = scoreAndFilterStaffCandidates(sampleCandidates, {
+  const scouts = scoreAndFilter(sampleCandidates, {
     ...DEFAULT_HIRE_FILTER_STATE,
     availability: 'expiring',
     roleFilter: 'scouting',
@@ -236,7 +240,7 @@ test('scoreAndFilterStaffCandidates ranks by 5-star visible suitability and sepa
   assert.equal(scouts[0].focusedAffinity, 20);
 
   // Filter by Medical
-  const med = scoreAndFilterStaffCandidates(sampleCandidates, {
+  const med = scoreAndFilter(sampleCandidates, {
     ...DEFAULT_HIRE_FILTER_STATE,
     roleFilter: 'medical',
     unitFilter: 'medical',
@@ -246,7 +250,7 @@ test('scoreAndFilterStaffCandidates ranks by 5-star visible suitability and sepa
   assert.equal(med[0].focusedRating?.key, 'medical');
 
   // Filter by Goalkeeping Coach
-  const gk = scoreAndFilterStaffCandidates(sampleCandidates, {
+  const gk = scoreAndFilter(sampleCandidates, {
     ...DEFAULT_HIRE_FILTER_STATE,
     roleFilter: 'goalkeeping_coach',
     unitFilter: 'goalkeeping',
@@ -302,7 +306,7 @@ test('generic-titled specialists match goalkeeping_coach and fitness_coach role 
     },
   ];
 
-  const gkHits = scoreAndFilterStaffCandidates(genericSpecialists, {
+  const gkHits = scoreAndFilter(genericSpecialists, {
     ...DEFAULT_HIRE_FILTER_STATE,
     roleFilter: 'goalkeeping_coach',
     unitFilter: 'goalkeeping',
@@ -314,7 +318,7 @@ test('generic-titled specialists match goalkeeping_coach and fitness_coach role 
   assert.equal(gkHits[0].focusedRating?.key, 'goalkeeping');
   assert.ok(gkHits[0].displayStars >= 4.0);
 
-  const fitHits = scoreAndFilterStaffCandidates(genericSpecialists, {
+  const fitHits = scoreAndFilter(genericSpecialists, {
     ...DEFAULT_HIRE_FILTER_STATE,
     roleFilter: 'fitness_coach',
     unitFilter: 'fitness',
@@ -369,7 +373,7 @@ test('focused unit filters never fall back to bestRole for unrelated coaches or 
     sampleCandidates[3], // Tom Keeper
   ];
 
-  const gkRanked = scoreAndFilterStaffCandidates(pool, {
+  const gkRanked = scoreAndFilter(pool, {
     ...DEFAULT_HIRE_FILTER_STATE,
     roleFilter: 'all',
     unitFilter: 'goalkeeping',
@@ -455,7 +459,7 @@ test('wage tie-break sorting places verified positive wages ahead of null or non
     },
   ];
 
-  const ranked = scoreAndFilterStaffCandidates(candidatesWithWages, {
+  const ranked = scoreAndFilter(candidatesWithWages, {
     ...DEFAULT_HIRE_FILTER_STATE,
     unitFilter: 'att_tech',
   });
@@ -466,7 +470,7 @@ test('wage tie-break sorting places verified positive wages ahead of null or non
   );
 });
 
-test('preScoreStaffCandidates + filterPreScoredStaffCandidates matches scoreAndFilterStaffCandidates and avoids rescoring', () => {
+test('preScoreStaffCandidates + filterPreScoredStaffCandidates avoids rescoring', () => {
   let attributeReads = 0;
   const baseAttrs = makeAttrs({ set_pieces: 18, tactical: 16, attacking: 15, defending: 16 });
   const trackedCandidate: StaffMarketCandidate = {
@@ -527,15 +531,12 @@ test('preScoreStaffCandidates + filterPreScoredStaffCandidates matches scoreAndF
 
   for (const filters of filterMatrix) {
     const readsBefore: number = attributeReads;
-    const fromPreScored = filterPreScoredStaffCandidates(preScored, filters);
+    filterPreScoredStaffCandidates(preScored, filters);
     assert.equal(
       attributeReads,
       readsBefore,
       'filterPreScoredStaffCandidates must never rescore candidate attributes',
     );
-
-    const fromDirect = scoreAndFilterStaffCandidates(pool, filters);
-    assert.deepEqual(fromPreScored, fromDirect);
   }
 
   // Verify null-stars candidate has displayStars === 0

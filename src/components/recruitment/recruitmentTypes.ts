@@ -72,8 +72,6 @@ export function coerceAuditView(value: string | null): AuditView {
 export type ContractHorizonTier =
   'ALL' | 'CRITICAL_6M' | 'WARNING_12M' | 'WATCH_18M' | 'SECURE_18M_PLUS';
 
-export type TargetSortKey = 'GAP_FIT' | 'CLUB_DNA' | 'ROLE_FIT' | 'ARCHETYPE' | 'AGE' | 'WAGE';
-
 export interface RegistrationCheck {
   u21Count: number;
   countableSenior: number;

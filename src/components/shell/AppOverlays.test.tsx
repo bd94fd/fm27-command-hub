@@ -43,7 +43,6 @@ function makeBaseOverlayProps(overrides: Partial<AppOverlaysProps> = {}): AppOve
     activeTab: 'sync',
     mobileHomeOpen: false,
     hubPanel: 'analyst',
-    isKeyboardOpen: false,
     showMoreSheet: false,
     showShareModal: false,
     showKnowledgeBase: false,
@@ -55,7 +54,6 @@ function makeBaseOverlayProps(overrides: Partial<AppOverlaysProps> = {}): AppOve
     feedbackMessage: null,
     confirmResetPending: false,
     isRestoredFromMemory: false,
-    backgroundSyncStatus: null,
     pwa: {
       isOnline: true,
       isInstalled: false,
@@ -103,7 +101,6 @@ function makeBaseOverlayProps(overrides: Partial<AppOverlaysProps> = {}): AppOve
     onSelectTab: () => {},
     onOpenMobileHome: () => {},
     onOpenMobileSection: () => {},
-    onScrollToTop: () => {},
     onExportBackup: () => {},
     onRequestRestore: () => {},
     onClearMemory: () => {},

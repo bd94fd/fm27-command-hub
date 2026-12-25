@@ -281,7 +281,6 @@ test('R185: default rendered views hide technical details and contain zero prohi
     React.createElement(Fm27BinaryCalibrationLab, {
       isOpen: true,
       decodedPayload: null,
-      players: [],
       onClose: () => {},
       onDictionaryChanged: () => {},
     }),

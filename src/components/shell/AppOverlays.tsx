@@ -38,7 +38,6 @@ import type { ReportKind } from '../../utils/reportExport';
 import type { PendingBackupRestore } from '../../hooks/useBackupTransfer';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import type { ReplacementComparePair } from '../../hooks/useOverlayState';
-import type { BackgroundSyncStatus } from './backgroundSync';
 import type { SaveLibraryEntry } from '../../services/saveCache';
 
 const BackupRestoreConfirmModal = createRetryableLazy(() =>
@@ -110,7 +109,6 @@ export interface AppOverlaysProps {
   activeTab: ActiveTab;
   mobileHomeOpen: boolean;
   hubPanel: HubPanel;
-  isKeyboardOpen: boolean;
   showMoreSheet: boolean;
   showShareModal: boolean;
   shareModalInitialKind?: ReportKind;
@@ -151,7 +149,6 @@ export interface AppOverlaysProps {
   onConfirmClearMemory?: () => void;
   onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
   isRestoredFromMemory: boolean;
-  backgroundSyncStatus?: BackgroundSyncStatus | null;
   pwa: ReturnType<typeof usePwaLifecycle>;
   hydratedFmSave: HydratedSaveState | null;
   liveGovernance: ClubGovernanceState | null;
@@ -192,7 +189,6 @@ export interface AppOverlaysProps {
   onAskAnalyst?: (prompt: string) => void;
   onOpenMobileHome: () => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
-  onScrollToTop: () => void;
   onExportBackup: () => void;
   onExportPersistedBackup?: () => void;
   onRequestRestore: () => void;
@@ -222,7 +218,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     activeTab,
     mobileHomeOpen,
     hubPanel,
-    isKeyboardOpen,
     showMoreSheet,
     showShareModal,
     shareModalInitialKind = 'squad',
@@ -263,7 +258,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onConfirmClearMemory,
     onCancelResetMemory,
     isRestoredFromMemory,
-    backgroundSyncStatus,
     pwa,
     hydratedFmSave,
     liveGovernance,
@@ -304,7 +298,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onAskAnalyst,
     onOpenMobileHome,
     onOpenMobileSection,
-    onScrollToTop,
     onExportBackup,
     onExportPersistedBackup,
     onRequestRestore,
@@ -328,10 +321,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onChangeShape,
     onDictionaryChanged,
   } = props;
-
-  void isKeyboardOpen;
-  void backgroundSyncStatus;
-  void onScrollToTop;
 
   const handleCloseMore = useCallback(() => onSetMoreOpen(false), [onSetMoreOpen]);
   const handleCloseShare = useCallback(() => onSetShareOpen(false), [onSetShareOpen]);
@@ -700,7 +689,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             isOpen={calibrationLabOpen}
             initialTab={calibrationLabTab}
             decodedPayload={hydratedFmSave?.decodedPayload ?? null}
-            players={players}
             onClose={handleCloseCalibrationLab}
             onDictionaryChanged={onDictionaryChanged}
           />

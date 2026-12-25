@@ -20,7 +20,7 @@ import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
-import { MatchLogEntry, PlayerRecord, ShortlistRecord } from '../types/fm27';
+import { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import type {
   ClubGovernanceState,
   DivisionBenchmarks,
@@ -122,7 +122,6 @@ interface SquadAnalyticsTableProps {
   isLoadingSampleClub?: boolean;
   isColdStartHydrated?: boolean;
   players: PlayerRecord[];
-  matches?: MatchLogEntry[];
   clubName?: string;
   saveDate?: string;
   finances?: ClubFinancialInput | null;
@@ -174,7 +173,6 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   onViewChange,
   snapshotResetNonce = 0,
   players,
-  matches = [],
   clubName,
   saveDate = '--',
   finances = null,
@@ -797,7 +795,6 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
             <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
               <SquadAnalyticsView
                 players={players}
-                matches={matches}
                 lastMatchTactic={lastMatchTactic}
                 squadPlanner={squadPlanner}
                 onSelectPlayer={onSelectPlayer}

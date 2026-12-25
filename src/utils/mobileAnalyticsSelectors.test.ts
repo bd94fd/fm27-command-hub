@@ -43,8 +43,7 @@ test('ANALYTICS_DECK_TABS defines 5 unique non-duplicate analytics deck views (R
   const ids = ANALYTICS_DECK_TABS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(ids, ['pitch', 'finishing', 'pressing', 'age', 'depth']);
-  assert.equal(resolveInitialAnalyticsDeckTab(true), 'pitch');
-  assert.equal(resolveInitialAnalyticsDeckTab(false), 'pitch');
+  assert.equal(resolveInitialAnalyticsDeckTab(), 'pitch');
 });
 
 test('expandFmPositionKeys parses flat and bracketed FM27 positions without conflating LM/LWB (R134)', () => {

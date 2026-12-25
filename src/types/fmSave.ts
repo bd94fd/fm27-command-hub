@@ -693,17 +693,6 @@ export interface SeasonHistoryEntry {
   avgRating: number;
 }
 
-export interface StaffMember {
-  uid: number;
-  name: string;
-  role: string;
-  coachingDefending: number;
-  coachingAttacking: number;
-  coachingTactical: number;
-  judgingAbility: number;
-  judgingPotential: number;
-}
-
 export interface MonthlyFinance {
   month: string;
   balance: number;

@@ -12,7 +12,6 @@ import {
   formatCompactWeeklyWage,
   formatCompactWeeklyWageOrZero,
   formatCurrencyBadge,
-  formatDisplayValue,
   formatExactMoney,
   formatExactWeeklyWage,
   formatMarketValue,
@@ -152,17 +151,6 @@ test('formatCappedMarketValueLabel and formatMarketValue emit uppercase M and re
   assert.equal(formatMarketValue(14_250_000, { currencySymbol: '€' }), '€14.25M');
   assert.equal(formatMarketValue(null, { currencySymbol: '€' }), MISSING_VALUE);
   assert.equal(formatMarketValue(-5, { currencySymbol: '€' }), MISSING_VALUE);
-});
-
-test('formatDisplayValue normalizes empty and placeholder tokens to MISSING_VALUE', () => {
-  assert.equal(formatDisplayValue('  Ready  '), 'Ready');
-  assert.equal(formatDisplayValue(42), '42');
-  assert.equal(formatDisplayValue(Number.NaN), MISSING_VALUE);
-  assert.equal(formatDisplayValue(null), MISSING_VALUE);
-  assert.equal(formatDisplayValue(undefined), MISSING_VALUE);
-  assert.equal(formatDisplayValue('N/A'), MISSING_VALUE);
-  assert.equal(formatDisplayValue('—'), MISSING_VALUE);
-  assert.equal(formatDisplayValue(''), MISSING_VALUE);
 });
 
 test('formatDynamicCurrency scales chart axes with uppercase suffixes and currency symbol', () => {

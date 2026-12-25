@@ -2151,7 +2151,6 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
             isOpen={true}
             initialTab="instructions"
             decodedPayload={decodedPayload}
-            players={[]}
             onClose={() => {}}
             onDictionaryChanged={() => {
               dictChangedCalls += 1;

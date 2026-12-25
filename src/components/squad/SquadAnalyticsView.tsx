@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
+import type { PlayerRecord } from '../../types/fm27';
 import type {
   LastMatchTacticBlueprint,
   RecruitmentTarget,
@@ -29,7 +29,6 @@ import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 
 interface SquadAnalyticsViewProps {
   players: PlayerRecord[];
-  matches: MatchLogEntry[];
   lastMatchTactic: LastMatchTacticBlueprint | null;
   squadPlanner: SquadPlannerSlot[] | null;
   onSelectPlayer?: (player: PlayerRecord) => void;
@@ -43,7 +42,6 @@ interface SquadAnalyticsViewProps {
 
 export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
   players,
-  matches,
   lastMatchTactic,
   squadPlanner,
   onSelectPlayer,
@@ -56,7 +54,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
 }) => {
   const isMobileDeck = useIsMobileViewport('compact');
   const [activeDeckTab, setActiveDeckTab] = useState<AnalyticsDeckTabId>(() =>
-    resolveInitialAnalyticsDeckTab(matches.length >= 2),
+    resolveInitialAnalyticsDeckTab(),
   );
   const activeDeckIndex = Math.max(
     0,

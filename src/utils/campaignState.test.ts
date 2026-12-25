@@ -5,7 +5,6 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPETITIVE_MATCH_LOGS } from '../data/matchAndTacticsData';
 import { EMPTY_CLUB_META, SQUAD_PLAYERS } from '../data/squadData';
 import type { FmHubPersistedState } from '../services/fmStorage';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
@@ -84,7 +83,7 @@ function snapshot(patch: Partial<FmHubPersistedState> = {}): FmHubPersistedState
 test('the opening state is the demo data, with no save attached', () => {
   const opening = initialCampaignState();
   assert.deepEqual(opening.players, SQUAD_PLAYERS);
-  assert.deepEqual(opening.matches, COMPETITIVE_MATCH_LOGS);
+  assert.deepEqual(opening.matches, []);
   assert.deepEqual(opening.staff, []);
   assert.equal(opening.hydratedFmSave, null);
   assert.equal(opening.saveDate, EMPTY_CLUB_META.saveDate);

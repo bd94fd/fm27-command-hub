@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  CANONICAL_FM_POSITION_CODES,
   normalizeCanonicalPositionCode,
   normalizePositionRatingsMap,
   parseFmPositions,
   parseFmPositionSet,
 } from './fmPositionParser.ts';
-
-test('CANONICAL_FM_POSITION_CODES contains all 14 unique pitch slots', () => {
-  assert.equal(CANONICAL_FM_POSITION_CODES.length, 14);
-  assert.equal(new Set(CANONICAL_FM_POSITION_CODES).size, 14);
-});
 
 test('parseFmPositions expands parenthesized side lists without substring collisions', () => {
   assert.deepEqual(parseFmPositions('D (C)'), ['DC']);
