@@ -91,6 +91,9 @@ export function buildPostHogPrivacyInitOptions(
   | 'enable_heatmaps'
   | 'disable_session_recording'
   | 'disable_external_dependency_loading'
+  | 'advanced_disable_flags'
+  | 'advanced_disable_feature_flags'
+  | 'advanced_disable_decide'
   | 'capture_exceptions'
   | 'property_denylist'
   | 'before_send'
@@ -100,6 +103,9 @@ export function buildPostHogPrivacyInitOptions(
     enable_heatmaps: false,
     disable_session_recording: true,
     disable_external_dependency_loading: true,
+    advanced_disable_flags: true,
+    advanced_disable_feature_flags: true,
+    advanced_disable_decide: true,
     capture_exceptions: false,
     property_denylist: [...POSTHOG_PROPERTY_DENYLIST],
     before_send: createPostHogPrivacyFilter(isTelemetryBlocked),

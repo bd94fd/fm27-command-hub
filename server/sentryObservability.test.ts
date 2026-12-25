@@ -152,7 +152,16 @@ test('createServerSentryRuntime initializes @sentry/node with beforeSend, attach
   assert.equal(initArgs[0].dsn, 'https://key@o1.ingest.de.sentry.io/2');
   assert.equal(initArgs[0].environment, 'production');
   assert.equal(initArgs[0].release, '1.0.0');
-  assert.equal(initArgs[0].tracesSampleRate, 0.1);
+  assert.equal(initArgs[0].tracesSampleRate, undefined);
+  assert.equal(typeof initArgs[0].tracesSampler, 'function');
+  assert.equal(
+    initArgs[0].tracesSampler?.({
+      name: 'GET /api/health',
+      attributes: {},
+      inheritOrSampleWith: (rate) => rate,
+    }),
+    0.1,
+  );
   assert.equal(initArgs[0].sendDefaultPii, false);
   assert.equal(typeof initArgs[0].beforeSend, 'function');
   assert.equal(typeof initArgs[0].beforeSendTransaction, 'function');
@@ -758,4 +767,145 @@ test('R739: createServerSentryRuntime setupExpressErrorHandler suppresses Sentry
   assert.equal(normalForwarded, normalErr);
   assert.equal(normalRes.sentry, 'evt-123');
   assert.deepEqual(sentryHandledErrors, [normalErr]);
+});
+
+test('R796: createServerSentryRuntime tracesSampler, beforeSend, and beforeSendTransaction suppress opted-out requests and fail closed', () => {
+  const initArgs: Array<Parameters<ServerSentryModuleLike['init']>[0]> = [];
+
+  const mockSentry: ServerSentryModuleLike = {
+    init: (options) => {
+      initArgs.push(options);
+    },
+    setupExpressErrorHandler: () => {},
+    captureException: () => {},
+    flush: async () => true,
+  };
+
+  createServerSentryRuntime(
+    {
+      dsn: 'https://key@o1.ingest.de.sentry.io/2',
+      environment: 'production',
+      tracesSampleRate: 0.25,
+    },
+    mockSentry,
+  );
+
+  assert.equal(initArgs.length, 1);
+  const { tracesSampler, beforeSend, beforeSendTransaction } = initArgs[0];
+  assert.equal(typeof tracesSampler, 'function');
+  assert.equal(typeof beforeSend, 'function');
+  assert.equal(typeof beforeSendTransaction, 'function');
+
+  const makeSamplingContext = (extra: Record<string, unknown>) =>
+    ({
+      name: 'POST /api/fm27/tactical-chat',
+      attributes: {},
+      inheritOrSampleWith: (rate: number) => rate,
+      ...extra,
+    }) as Parameters<NonNullable<typeof tracesSampler>>[0];
+
+  // Opted-out headers return 0 even when parentSampled is true
+  for (const optOutHeaders of [
+    { 'x-fm27-telemetry-opt-out': '1' },
+    { 'Sec-GPC': '1' },
+    { DNT: '1' },
+  ]) {
+    assert.equal(
+      tracesSampler?.(
+        makeSamplingContext({
+          parentSampled: true,
+          normalizedRequest: { headers: optOutHeaders },
+        }),
+      ),
+      0,
+    );
+    assert.equal(
+      tracesSampler?.(
+        makeSamplingContext({
+          parentSampled: true,
+          request: { headers: optOutHeaders },
+        }),
+      ),
+      0,
+    );
+  }
+
+  // Non-opted-out requests and spans without HTTP headers receive the configured sample rate
+  assert.equal(
+    tracesSampler?.(
+      makeSamplingContext({
+        normalizedRequest: { headers: { 'x-fm27-telemetry-opt-out': '0', dnt: '0' } },
+      }),
+    ),
+    0.25,
+  );
+  assert.equal(tracesSampler?.(makeSamplingContext({})), 0.25);
+
+  // Throwing header inspection fails closed (returns 0)
+  const throwingContext = makeSamplingContext({});
+  Object.defineProperty(throwingContext, 'normalizedRequest', {
+    get() {
+      throw new Error('corrupt sampling context');
+    },
+  });
+  assert.equal(tracesSampler?.(throwingContext), 0);
+
+  // beforeSend and beforeSendTransaction drop opted-out events before scrubbing strips headers
+  for (const optOutHeaders of [
+    { 'x-fm27-telemetry-opt-out': '1' },
+    { 'Sec-GPC': '1' },
+    { DNT: '1' },
+  ]) {
+    const errorEvent = {
+      message: 'opted-out error',
+      request: {
+        url: 'https://hub.example/api/fm27/tactical-chat',
+        headers: optOutHeaders,
+      },
+    } as unknown as Sentry.ErrorEvent;
+    assert.equal(beforeSend?.(errorEvent, {}), null);
+
+    const txEvent = {
+      type: 'transaction',
+      transaction: 'POST /api/fm27/tactical-chat',
+      request: {
+        url: 'https://hub.example/api/fm27/tactical-chat',
+        headers: optOutHeaders,
+      },
+    } as unknown as Parameters<NonNullable<typeof beforeSendTransaction>>[0];
+    assert.equal(beforeSendTransaction?.(txEvent, {}), null);
+  }
+
+  // Throwing event header getter fails closed (returns null)
+  const throwingEvent = {} as unknown as Sentry.ErrorEvent;
+  Object.defineProperty(throwingEvent, 'request', {
+    get() {
+      throw new Error('corrupt event request');
+    },
+  });
+  assert.equal(beforeSend?.(throwingEvent, {}), null);
+
+  // Non-opted-out events and transactions are scrubbed and preserved (with request.headers stripped)
+  const normalEvent = {
+    message: 'normal error',
+    request: {
+      url: 'https://hub.example/api/fm27/tactical-chat?token=secret',
+      headers: { 'user-agent': 'FM27-Test' },
+    },
+  } as unknown as Sentry.ErrorEvent;
+  const scrubbedEvent = beforeSend?.(normalEvent, {});
+  assert.ok(scrubbedEvent);
+  assert.equal(scrubbedEvent.request?.headers, undefined);
+
+  const normalTx = {
+    type: 'transaction',
+    transaction: 'POST /api/fm27/tactical-chat',
+    request: {
+      url: 'https://hub.example/api/fm27/tactical-chat?token=secret',
+      headers: { 'user-agent': 'FM27-Test' },
+    },
+  } as unknown as Parameters<NonNullable<typeof beforeSendTransaction>>[0];
+  const scrubbedTx = beforeSendTransaction?.(normalTx, {});
+  assert.ok(scrubbedTx);
+  assert.equal((scrubbedTx as { request?: { headers?: unknown } }).request?.headers, undefined);
 });

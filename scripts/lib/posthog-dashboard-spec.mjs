@@ -19,6 +19,28 @@ export const ALLOWED_SOURCE_QUERY_KINDS = new Set(['TrendsQuery', 'FunnelsQuery'
 export const ALLOWED_LEGACY_ACTIONS = new Set(['unpin', 'archive']);
 
 /**
+ * Explicit allowlist for server-emitted PostHog events (e.g. `@posthog/ai`
+ * `$ai_generation`) and their known safe metadata properties. Kept separate
+ * from frontend `ANALYTICS_EVENT_CATALOG` so client event validation stays strict.
+ */
+export const SERVER_ANALYTICS_EVENT_ALLOWLIST = Object.freeze({
+  $ai_generation: new Set([
+    'app_version',
+    '$ai_is_error',
+    'route',
+    'reasoning_mode',
+    'is_failover',
+  ]),
+});
+
+/**
+ * Global event-level properties allowed in tile `properties` filters (such as
+ * excluding the synthetic server `distinct_id` on user-facing tiles) without
+ * permitting them as arbitrary breakdown properties or relaxing catalog checks.
+ */
+export const ALLOWED_GLOBAL_EVENT_FILTER_PROPERTIES = new Set(['distinct_id']);
+
+/**
  * Loads and parses the PostHog dashboard spec JSON from disk.
  *
  * @param {string} [specPath]
@@ -403,8 +425,9 @@ export function validateDashboardSpecAgainstCatalog(spec, catalog) {
         if (FORBIDDEN_POSTHOG_EVENTS.has(eventName)) {
           continue; // Already reported by structural check.
         }
-        plottedEvents.add(eventName);
-        if (!Object.hasOwn(catalog, eventName)) {
+        if (Object.hasOwn(catalog, eventName)) {
+          plottedEvents.add(eventName);
+        } else if (!Object.hasOwn(SERVER_ANALYTICS_EVENT_ALLOWLIST, eventName)) {
           errors.push(
             `Tile "${tileLabel}" references unknown event "${eventName}" not present in ANALYTICS_EVENT_CATALOG.`,
           );
@@ -416,25 +439,50 @@ export function validateDashboardSpecAgainstCatalog(spec, catalog) {
       for (const breakdownProp of refs.breakdowns) {
         if (breakdownTargetEvents.length === 0) continue;
         for (const eventName of breakdownTargetEvents) {
-          if (!Object.hasOwn(catalog, eventName)) continue;
-          const schema = catalog[eventName];
-          if (!schema || !Object.hasOwn(schema, breakdownProp)) {
-            errors.push(
-              `Tile "${tileLabel}" breaks down event "${eventName}" by unknown property "${breakdownProp}" not present in ANALYTICS_EVENT_CATALOG.${eventName}.`,
-            );
+          if (Object.hasOwn(catalog, eventName)) {
+            const schema = catalog[eventName];
+            if (!schema || !Object.hasOwn(schema, breakdownProp)) {
+              errors.push(
+                `Tile "${tileLabel}" breaks down event "${eventName}" by unknown property "${breakdownProp}" not present in ANALYTICS_EVENT_CATALOG.${eventName}.`,
+              );
+            }
+          } else if (Object.hasOwn(SERVER_ANALYTICS_EVENT_ALLOWLIST, eventName)) {
+            const allowedServerProps =
+              SERVER_ANALYTICS_EVENT_ALLOWLIST[
+                /** @type {keyof typeof SERVER_ANALYTICS_EVENT_ALLOWLIST} */ (eventName)
+              ];
+            if (!allowedServerProps.has(breakdownProp)) {
+              errors.push(
+                `Tile "${tileLabel}" breaks down server event "${eventName}" by unknown property "${breakdownProp}" not present in SERVER_ANALYTICS_EVENT_ALLOWLIST.${eventName}.`,
+              );
+            }
           }
         }
       }
 
       for (const filterRef of refs.eventProperties) {
+        if (ALLOWED_GLOBAL_EVENT_FILTER_PROPERTIES.has(filterRef.property)) {
+          continue;
+        }
         const targetEvents = filterRef.event ? [filterRef.event] : refs.events;
         for (const eventName of targetEvents) {
-          if (!Object.hasOwn(catalog, eventName)) continue;
-          const schema = catalog[eventName];
-          if (!schema || !Object.hasOwn(schema, filterRef.property)) {
-            errors.push(
-              `Tile "${tileLabel}" filters event "${eventName}" by unknown property "${filterRef.property}" not present in ANALYTICS_EVENT_CATALOG.${eventName}.`,
-            );
+          if (Object.hasOwn(catalog, eventName)) {
+            const schema = catalog[eventName];
+            if (!schema || !Object.hasOwn(schema, filterRef.property)) {
+              errors.push(
+                `Tile "${tileLabel}" filters event "${eventName}" by unknown property "${filterRef.property}" not present in ANALYTICS_EVENT_CATALOG.${eventName}.`,
+              );
+            }
+          } else if (Object.hasOwn(SERVER_ANALYTICS_EVENT_ALLOWLIST, eventName)) {
+            const allowedServerProps =
+              SERVER_ANALYTICS_EVENT_ALLOWLIST[
+                /** @type {keyof typeof SERVER_ANALYTICS_EVENT_ALLOWLIST} */ (eventName)
+              ];
+            if (!allowedServerProps.has(filterRef.property)) {
+              errors.push(
+                `Tile "${tileLabel}" filters server event "${eventName}" by unknown property "${filterRef.property}" not present in SERVER_ANALYTICS_EVENT_ALLOWLIST.${eventName}.`,
+              );
+            }
           }
         }
       }

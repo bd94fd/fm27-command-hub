@@ -3,7 +3,9 @@
   "host": "https://eu.posthog.com",
   "projectId": 401618,
   "managedTag": "fm27-managed",
-  "preservedDashboardIds": [1215047],
+  "preservedDashboardIds": [
+    1215047
+  ],
   "legacyDashboards": [
     {
       "id": 1215017,
@@ -37,13 +39,19 @@
       "name": "FM27 Activation & Retention",
       "description": "Cookieless activation funnels, import reliability and failure reasons, squad view activation breakdowns, demo club conversion, on-device return buckets, repeat syncs, PWA adoption, share-link conversions, and core navigation backed strictly by ANALYTICS_EVENT_CATALOG.",
       "pinned": true,
-      "tags": ["fm27-managed", "fm27-dashboard:fm27-activation-retention"],
+      "tags": [
+        "fm27-managed",
+        "fm27-dashboard:fm27-activation-retention"
+      ],
       "tiles": [
         {
           "slug": "fm27-activation-funnel-fm-save",
           "name": "Activation funnel: Onboarding to FM save import",
           "description": "In-session progression from onboarding_viewed to import_started to fm_save_imported.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-activation-funnel-fm-save"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-activation-funnel-fm-save"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -52,7 +60,14 @@
                 "date_from": "-30d"
               },
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -93,7 +108,10 @@
           "slug": "fm27-activation-funnel-squad-view",
           "name": "Activation funnel: Onboarding to Squad view import",
           "description": "In-session progression from onboarding_viewed to import_started to squad_view_imported.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-activation-funnel-squad-view"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-activation-funnel-squad-view"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -102,7 +120,14 @@
                 "date_from": "-30d"
               },
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -143,7 +168,10 @@
           "slug": "fm27-import-completion-funnel-fm-save",
           "name": "Import completion funnel: FM save (all sessions)",
           "description": "In-session progression from import_started (file_kind: fm_save) to fm_save_imported broken down by entry_point, capturing returning users who skip onboarding_viewed.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-import-completion-funnel-fm-save"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-import-completion-funnel-fm-save"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -152,7 +180,14 @@
                 "date_from": "-30d"
               },
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -193,7 +228,10 @@
           "slug": "fm27-import-completion-funnel-squad-view",
           "name": "Import completion funnel: Squad view (all sessions)",
           "description": "In-session progression from import_started (file_kind: squad_view) to squad_view_imported broken down by entry_point, capturing returning users who skip onboarding_viewed.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-import-completion-funnel-squad-view"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-import-completion-funnel-squad-view"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -202,7 +240,14 @@
                 "date_from": "-30d"
               },
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -243,7 +288,10 @@
           "slug": "fm27-import-file-rejected-by-kind",
           "name": "Rejected import files by file kind",
           "description": "Daily totals of import_file_rejected broken down by file_kind (fmf_archive, backup_json, image, unsupported).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-import-file-rejected-by-kind"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-import-file-rejected-by-kind"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -253,7 +301,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -282,7 +337,10 @@
           "slug": "fm27-import-reliability-fm-save",
           "name": "Import reliability: FM save success vs failure",
           "description": "Daily totals comparing fm_save_imported against fm_save_import_failed.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-import-reliability-fm-save"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-import-reliability-fm-save"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -292,7 +350,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -318,7 +383,10 @@
           "slug": "fm27-import-reliability-squad-view",
           "name": "Import reliability: Squad view success vs failure",
           "description": "Daily totals comparing squad_view_imported against squad_view_import_failed.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-import-reliability-squad-view"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-import-reliability-squad-view"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -328,7 +396,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -354,7 +429,10 @@
           "slug": "fm27-demo-club-lifecycle",
           "name": "Demo club conversion: Load started, loaded, failed, and exited",
           "description": "Tracks sample_club_load_started, sample_club_loaded, sample_club_load_failed, and sample_club_exited totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-demo-club-lifecycle"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-demo-club-lifecycle"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -364,7 +442,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -402,7 +487,10 @@
           "slug": "fm27-demo-club-exits-by-reason",
           "name": "Demo club exits by reason",
           "description": "Breaks down sample_club_exited by reason (manual vs real_import).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-demo-club-exits-by-reason"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-demo-club-exits-by-reason"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -412,7 +500,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -441,7 +536,10 @@
           "slug": "fm27-return-sessions-returning-user",
           "name": "Cookieless return: Returning vs first-time sessions",
           "description": "Breaks down session_started by is_returning_user without cookies or person profiles.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-returning-user"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-return-sessions-returning-user"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -451,7 +549,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -480,7 +585,10 @@
           "slug": "fm27-return-sessions-existing-save",
           "name": "Cookieless return: Existing save on session start",
           "description": "Breaks down session_started by has_existing_save.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-existing-save"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-return-sessions-existing-save"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -490,7 +598,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -519,7 +634,10 @@
           "slug": "fm27-return-sessions-days-since-last-visit",
           "name": "Cookieless return: Days since last visit",
           "description": "Breaks down session_started by days_since_last_visit_bucket.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-days-since-last-visit"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-return-sessions-days-since-last-visit"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -529,7 +647,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -558,7 +683,10 @@
           "slug": "fm27-return-sessions-days-since-first-visit",
           "name": "Cookieless return: Days since first visit",
           "description": "Breaks down session_started by days_since_first_visit_bucket.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-days-since-first-visit"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-return-sessions-days-since-first-visit"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -568,7 +696,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -597,7 +732,10 @@
           "slug": "fm27-return-sessions-save-sync-count",
           "name": "Cookieless return: Cumulative save sync buckets",
           "description": "Breaks down session_started by save_sync_count_bucket.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-save-sync-count"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-return-sessions-save-sync-count"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -607,7 +745,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -636,7 +781,10 @@
           "slug": "fm27-repeat-syncs-by-repeat-flag",
           "name": "Repeat syncs: Repeat vs initial FM save imports",
           "description": "Breaks down fm_save_imported by is_repeat_sync.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-repeat-syncs-by-repeat-flag"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-repeat-syncs-by-repeat-flag"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -646,7 +794,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -675,7 +830,10 @@
           "slug": "fm27-repeat-syncs-from-demo",
           "name": "Repeat syncs: Demo-to-real FM save conversions",
           "description": "Breaks down fm_save_imported by from_demo.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-repeat-syncs-from-demo"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-repeat-syncs-from-demo"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -685,7 +843,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -714,7 +879,10 @@
           "slug": "fm27-navigation-sections-viewed",
           "name": "Core navigation: Sections viewed",
           "description": "Breaks down section_viewed by section.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-navigation-sections-viewed"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-navigation-sections-viewed"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -724,7 +892,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -753,7 +928,10 @@
           "slug": "fm27-navigation-features-opened",
           "name": "Core navigation: Features opened",
           "description": "Breaks down feature_opened by feature.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-navigation-features-opened"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-navigation-features-opened"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -763,7 +941,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -792,7 +977,10 @@
           "slug": "fm27-import-failures-fm-save-by-reason",
           "name": "Import failures: FM save failure reasons",
           "description": "Breaks down fm_save_import_failed by reason.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-import-failures-fm-save-by-reason"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-import-failures-fm-save-by-reason"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -802,7 +990,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -831,7 +1026,10 @@
           "slug": "fm27-import-failures-squad-view-by-reason",
           "name": "Import failures: Squad view failure reasons",
           "description": "Breaks down squad_view_import_failed by failure_reason.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-import-failures-squad-view-by-reason"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-import-failures-squad-view-by-reason"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -841,7 +1039,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -870,7 +1075,10 @@
           "slug": "fm27-squad-view-imports-from-demo",
           "name": "Squad view activation: Demo-to-real squad view conversions",
           "description": "Breaks down squad_view_imported by from_demo.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-squad-view-imports-from-demo"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-squad-view-imports-from-demo"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -880,7 +1088,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -909,7 +1124,10 @@
           "slug": "fm27-squad-view-imports-by-destination",
           "name": "Squad view activation: Imports by destination",
           "description": "Breaks down squad_view_imported by destination.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-squad-view-imports-by-destination"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-squad-view-imports-by-destination"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -919,7 +1137,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -948,7 +1173,10 @@
           "slug": "fm27-pwa-install-lifecycle",
           "name": "PWA adoption: Prompt available, installed, and banner dismissed",
           "description": "Tracks pwa_install_prompt_available, pwa_app_installed, and pwa_install_banner_dismissed totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-pwa-install-lifecycle"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-pwa-install-lifecycle"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -958,7 +1186,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -990,7 +1225,10 @@
           "slug": "fm27-pwa-install-prompt-outcomes",
           "name": "PWA adoption: Install prompt outcomes",
           "description": "Breaks down pwa_install_prompt_outcome by outcome.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-pwa-install-prompt-outcomes"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-pwa-install-prompt-outcomes"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1000,7 +1238,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1029,7 +1274,10 @@
           "slug": "fm27-pwa-standalone-sessions",
           "name": "PWA adoption: Standalone vs browser sessions",
           "description": "Breaks down session_started by is_pwa_standalone.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-pwa-standalone-sessions"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-pwa-standalone-sessions"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1039,7 +1287,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1068,7 +1323,10 @@
           "slug": "fm27-share-links-shared-vs-converted",
           "name": "Share conversion: Links shared, failed vs share-link conversions",
           "description": "Daily totals comparing club_summary_link_shared, share_link_failed, and share_link_converted.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-share-links-shared-vs-converted"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-share-links-shared-vs-converted"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1078,7 +1336,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1110,7 +1375,10 @@
           "slug": "fm27-share-link-conversions-by-mode",
           "name": "Share conversion: Conversions by shared view mode",
           "description": "Breaks down share_link_converted by mode.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-share-link-conversions-by-mode"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-share-link-conversions-by-mode"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1120,7 +1388,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1149,7 +1424,10 @@
           "slug": "fm27-share-link-conversions-by-action",
           "name": "Share conversion: Conversions by entry action",
           "description": "Breaks down share_link_converted by action.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-share-link-conversions-by-action"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-share-link-conversions-by-action"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1159,7 +1437,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1188,7 +1473,10 @@
           "slug": "fm27-hub-panels-viewed",
           "name": "Hub navigation: Panels viewed",
           "description": "Breaks down hub_panel_viewed by panel (analyst, league, finances, journey, quality).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-hub-panels-viewed"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-hub-panels-viewed"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1198,7 +1486,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1227,7 +1522,10 @@
           "slug": "fm27-journey-diff-cta-funnel",
           "name": "Save Journey CTA: Impressions vs clicks by surface",
           "description": "Compares journey_diff_cta_shown against journey_diff_cta_clicked broken down by source (toast, hub_tab, mobile_home_tile).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-journey-diff-cta-funnel"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-journey-diff-cta-funnel"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1237,7 +1535,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1272,7 +1577,10 @@
           "slug": "fm27-journey-engagement",
           "name": "Save Journey engagement: Handoffs & diff exploration",
           "description": "Tracks journey_analyst_handoff, journey_diff_tab_changed, journey_snapshot_pair_changed, and journey_timeline_metric_changed totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-journey-engagement"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-journey-engagement"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1282,7 +1590,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1320,7 +1635,10 @@
           "slug": "fm27-ai-analyst-reliability",
           "name": "AI Analyst reliability: Prompts, responses, aborts, downgrades & failures",
           "description": "Compares analyst_prompt_submitted, analyst_response_received, analyst_request_aborted, analyst_mode_downgraded, analyst_offline_fallback, and analyst_request_failed.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-ai-analyst-reliability"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-ai-analyst-reliability"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1330,7 +1648,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1380,7 +1705,10 @@
           "slug": "fm27-ai-analyst-failures-by-reason",
           "name": "AI Analyst failures by reason",
           "description": "Breaks down analyst_request_failed by reason.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-ai-analyst-failures-by-reason"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-ai-analyst-failures-by-reason"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1390,7 +1718,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1419,7 +1754,10 @@
           "slug": "fm27-ai-match-debrief-reliability",
           "name": "AI Match Debrief reliability: Requested, completed, incomplete & failed",
           "description": "Tracks ai_match_debrief_requested, ai_match_debrief_completed, ai_match_debrief_incomplete, and ai_match_debrief_failed totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-ai-match-debrief-reliability"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-ai-match-debrief-reliability"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1429,7 +1767,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1467,7 +1812,10 @@
           "slug": "fm27-ai-journey-briefing-reliability",
           "name": "AI Journey Briefing reliability: Requested, completed & failed",
           "description": "Tracks ai_journey_briefing_requested, ai_journey_briefing_completed, and ai_journey_briefing_failed totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-ai-journey-briefing-reliability"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-ai-journey-briefing-reliability"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1477,7 +1825,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1509,7 +1864,10 @@
           "slug": "fm27-workflow-tactics",
           "name": "Core workflow: Tactics edits & Best XI applies",
           "description": "Tracks tactics_slot_updated and tactics_best_xi_applied totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-tactics"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-workflow-tactics"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1519,7 +1877,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1545,7 +1910,10 @@
           "slug": "fm27-workflow-recruitment",
           "name": "Core workflow: Recruitment cases, shortlists & targets",
           "description": "Tracks recruitment_case_created, recruitment_shortlist_created, and recruitment_target_toggled totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-recruitment"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-workflow-recruitment"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1555,7 +1923,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1587,7 +1962,10 @@
           "slug": "fm27-workflow-chronicle",
           "name": "Core workflow: Save Chronicle chapters",
           "description": "Tracks chronicle_chapter_created and chronicle_chapter_saved totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-chronicle"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-workflow-chronicle"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1597,7 +1975,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1623,7 +2008,10 @@
           "slug": "fm27-workflow-league-report",
           "name": "Core workflow: League Report scope & Analyst handoffs",
           "description": "Tracks league_report_scope_changed and league_report_analyst_handoff totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-league-report"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-workflow-league-report"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1633,7 +2021,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1659,7 +2054,10 @@
           "slug": "fm27-workflow-staff-contracts",
           "name": "Core workflow: Staff & contract decisions",
           "description": "Tracks staff_view_changed, staff_analyst_handoff, and contract_decision_saved totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-workflow-staff-contracts"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-workflow-staff-contracts"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1669,7 +2067,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1701,7 +2106,10 @@
           "slug": "fm27-full-sync-cta-by-source",
           "name": "Full Sync recovery: Upgrade CTA clicks by surface",
           "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip, match_prep, market_scan, staff_hire_targets, career_job_market, squad_stats_notice, player_contract_tab, club_governance).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-full-sync-cta-by-source"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-full-sync-cta-by-source"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1711,7 +2119,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1740,7 +2155,10 @@
           "slug": "fm27-navigation-subtabs-by-workspace",
           "name": "Core navigation: Workspace sub-tabs by workspace",
           "description": "Breaks down workspace_subtab_viewed by workspace (squad, training, tactics, recruitment, matches).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-navigation-subtabs-by-workspace"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-navigation-subtabs-by-workspace"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1750,7 +2168,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1779,7 +2204,10 @@
           "slug": "fm27-navigation-subtabs-by-subtab",
           "name": "Core navigation: Workspace sub-tabs by sub-tab",
           "description": "Breaks down workspace_subtab_viewed by subtab across Squad, Training, Tactics, Recruitment, and Matches.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-navigation-subtabs-by-subtab"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-navigation-subtabs-by-subtab"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1789,7 +2217,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1818,7 +2253,10 @@
           "slug": "fm27-retention-league-views-by-mode",
           "name": "Retention features: League Report view modes",
           "description": "Breaks down league_report_view_changed by view_mode (standings, finances, all, projections, charts, bargain_markets).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-retention-league-views-by-mode"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-retention-league-views-by-mode"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1828,7 +2266,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1857,7 +2302,10 @@
           "slug": "fm27-retention-feature-adoption",
           "name": "Retention features: Rivals, Mentoring, Captaincy, Reopened Targets & Eligibility",
           "description": "Tracks league_rival_drawer_opened, mentoring_map_interacted, mentoring_market_action, captaincy_audit_analyst_handoff, journey_reopened_targets_shown, and shortlist_eligibility_filter_changed totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-retention-feature-adoption"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-retention-feature-adoption"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1867,7 +2315,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1917,7 +2372,10 @@
           "slug": "fm27-save-library-lifecycle",
           "name": "Save Library: Opened, switched, failed, and deleted",
           "description": "Tracks save_library_opened, save_library_switched, save_library_switch_failed, and save_library_deleted totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-save-library-lifecycle"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-save-library-lifecycle"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1927,7 +2385,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -1965,7 +2430,10 @@
           "slug": "fm27-partial-recovery-lifecycle",
           "name": "Partial decode recovery: Previewed vs resolved",
           "description": "Tracks partial_recovery_previewed and partial_recovery_resolved totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-partial-recovery-lifecycle"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-partial-recovery-lifecycle"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -1975,7 +2443,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2001,7 +2476,10 @@
           "slug": "fm27-partial-recovery-outcomes",
           "name": "Partial decode recovery: Resolutions by outcome",
           "description": "Breaks down partial_recovery_resolved by outcome (confirmed, restored, retried).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-partial-recovery-outcomes"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-partial-recovery-outcomes"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2011,7 +2489,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2040,7 +2525,10 @@
           "slug": "fm27-campaign-backup-lifecycle",
           "name": "Campaign backup: Exported, restored, and failed",
           "description": "Tracks campaign_backup_exported, campaign_backup_export_failed, campaign_backup_restored, and campaign_backup_restore_failed totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-campaign-backup-lifecycle"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-campaign-backup-lifecycle"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2050,7 +2538,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2088,7 +2583,10 @@
           "slug": "fm27-report-export-lifecycle",
           "name": "Report exports: Exported vs failed",
           "description": "Tracks report_exported and report_export_failed totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-report-export-lifecycle"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-report-export-lifecycle"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2098,7 +2596,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2124,7 +2629,10 @@
           "slug": "fm27-storage-write-failures-by-store",
           "name": "Storage reliability: Write failures by store",
           "description": "Breaks down storage_write_failed by store (save_history, save_chronicle, save_library, role_weight_profiles).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-storage-write-failures-by-store"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-storage-write-failures-by-store"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2134,7 +2642,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2163,7 +2678,10 @@
           "slug": "fm27-compare-tray-adoption",
           "name": "Compare tray: Added, removed, full rejected, and cleared",
           "description": "Tracks compare_tray_player_added, compare_tray_player_removed, compare_tray_full_rejected, and compare_tray_cleared totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-compare-tray-adoption"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-compare-tray-adoption"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2173,7 +2691,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2211,7 +2736,10 @@
           "slug": "fm27-command-palette-by-category",
           "name": "Core navigation: Command Palette selections by category",
           "description": "Breaks down command_palette_item_selected by category (navigation, formation_preset, squad_player, staff, scout_target, recent, settings).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-command-palette-by-category"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-command-palette-by-category"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2221,7 +2749,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2250,7 +2785,10 @@
           "slug": "fm27-training-schedule-import-reliability",
           "name": "Training schedule imports: Succeeded vs failed",
           "description": "Tracks training_schedule_imported against training_schedule_import_failed totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-training-schedule-import-reliability"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-training-schedule-import-reliability"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2260,7 +2798,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2286,7 +2831,10 @@
           "slug": "fm27-league-report-analyst-handoffs-by-kind",
           "name": "League Report: Analyst handoffs by kind",
           "description": "Breaks down league_report_analyst_handoff by kind (benchmark, rival, bargain_market).",
-          "tags": ["fm27-managed", "fm27-tile:fm27-league-report-analyst-handoffs-by-kind"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-league-report-analyst-handoffs-by-kind"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2296,7 +2844,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2325,7 +2880,10 @@
           "slug": "fm27-set-piece-fmf-roundtrip",
           "name": "Set-piece FMF round-trip: Exports, imports & failures",
           "description": "Tracks set_piece_fmf_exported, set_piece_fmf_export_failed, set_piece_fmf_imported, and set_piece_fmf_import_failed totals.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-set-piece-fmf-roundtrip"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-set-piece-fmf-roundtrip"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2335,7 +2893,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2373,7 +2938,10 @@
           "slug": "fm27-set-piece-fmf-import-failures-by-reason",
           "name": "Set-piece FMF import failures by reason",
           "description": "Breaks down set_piece_fmf_import_failed by classified allow-listed reason.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-set-piece-fmf-import-failures-by-reason"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-set-piece-fmf-import-failures-by-reason"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2383,7 +2951,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2412,7 +2987,10 @@
           "slug": "fm27-set-piece-editor-adoption",
           "name": "Set-piece editor adoption: Variants, edits, throw-ins & audit loads",
           "description": "Tracks set_piece_audit_routine_switched, set_piece_audit_loaded, set_piece_variant_cloned, set_piece_variant_deleted, set_piece_category_reset, set_piece_routine_edited, and set_piece_throw_in_style_changed.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-set-piece-editor-adoption"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-set-piece-editor-adoption"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2422,7 +3000,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2478,7 +3063,10 @@
           "slug": "fm27-tactics-war-room-r717-adoption",
           "name": "Tactical War Room R717: Ball Sim, 15-Zone Grid & Role Weights",
           "description": "Tracks tactics_ball_sim_toggled, tactics_zone_grid_toggled, role_weight_editor_opened, role_weight_profile_selected, role_weight_profile_created, role_weight_profile_saved, role_weight_profile_reset, and role_weight_profile_deleted.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-tactics-war-room-r717-adoption"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-tactics-war-room-r717-adoption"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2488,7 +3076,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2550,7 +3145,10 @@
           "slug": "fm27-role-weight-profile-json-reliability",
           "name": "Role Weight Profiles: JSON export & import reliability",
           "description": "Tracks role_weight_profile_exported, role_weight_profile_export_failed, role_weight_profile_imported, and role_weight_profile_import_failed.",
-          "tags": ["fm27-managed", "fm27-tile:fm27-role-weight-profile-json-reliability"],
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-role-weight-profile-json-reliability"
+          ],
           "query": {
             "kind": "InsightVizNode",
             "source": {
@@ -2560,7 +3158,14 @@
               },
               "interval": "day",
               "filterTestAccounts": false,
-              "properties": [],
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
               "series": [
                 {
                   "kind": "EventsNode",
@@ -2587,6 +3192,166 @@
                   "math": "total"
                 }
               ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-sessions-by-app-version",
+          "name": "Sessions by app release (app_version)",
+          "description": "Daily tab-scoped session_started counts broken down by app_version (excluding fm27-command-hub-server) for release-cohort tracking.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-sessions-by-app-version"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "session_started",
+                  "name": "Session started",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "app_version",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-activation-imports-by-app-version",
+          "name": "Activation imports by app release (app_version)",
+          "description": "Daily fm_save_imported and squad_view_imported counts broken down by app_version (excluding fm27-command-hub-server) to compare activation across releases.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-activation-imports-by-app-version"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "fm_save_imported",
+                  "name": "FM save imported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_view_imported",
+                  "name": "Squad view imported",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "app_version",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-server-ai-generation-by-app-version",
+          "name": "Server AI generations & errors by app release (app_version)",
+          "description": "Daily server-side $ai_generation total calls and error calls ($ai_is_error = true) broken down by normalized app_version to track AI reliability across deployments.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-server-ai-generation-by-app-version"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "$ai_generation",
+                  "name": "AI generation (total)",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "$ai_generation",
+                  "name": "AI generation (errors)",
+                  "math": "total",
+                  "properties": [
+                    {
+                      "key": "$ai_is_error",
+                      "value": true,
+                      "operator": "exact",
+                      "type": "event"
+                    }
+                  ]
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "app_version",
+                    "type": "event"
+                  }
+                ]
+              },
               "trendsFilter": {
                 "display": "ActionsBar",
                 "showLegend": true
