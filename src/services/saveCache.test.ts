@@ -3211,6 +3211,7 @@ test('R774: collectHistoricalClubPlayerUids filters by clubName, excludes triali
     saveName: 'zelzate-oct.fm',
     clubName: 'KVV Zelzate',
     inGameDate: '01/10/2027',
+    capturedAt: '2027-10-03T10:00:00.000Z',
     players: [
       makePlayer({ id: 'p1', uid: 1001, name: 'Core Mid' }),
       makePlayer({ id: 'p2', uid: 1002, name: 'Trialist Wing', onTrial: true }),
@@ -3250,6 +3251,7 @@ test('R774: collectHistoricalClubPlayerUids filters by clubName, excludes triali
     saveName: 'gent-oct.fm',
     clubName: 'KAA Gent',
     inGameDate: '02/10/2027',
+    capturedAt: '2027-10-02T10:00:00.000Z',
     players: [makePlayer({ id: 'g1', uid: 9001, name: 'Rival Star' })],
     matches: [],
   });
@@ -3258,6 +3260,7 @@ test('R774: collectHistoricalClubPlayerUids filters by clubName, excludes triali
     saveName: 'zelzate-nov.fm',
     clubName: 'KVV Zelzate',
     inGameDate: '01/11/2027',
+    capturedAt: '2027-10-01T10:00:00.000Z',
     players: [
       makePlayer({ id: 'p1b', uid: 1001, name: 'Core Mid Duplicate' }),
       makePlayer({ id: 'p7', uid: 1005, name: 'New Signing' }),
