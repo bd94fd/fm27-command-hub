@@ -506,9 +506,10 @@ interface WorldwideU18IntakeBuildResult {
 function buildWorldwideU18IntakeSnapshots(
   recruitmentTargets: readonly RecruitmentTarget[] | undefined,
   managedSquadUids: ReadonlySet<number>,
+  storage?: StorageLike | null,
 ): WorldwideU18IntakeBuildResult | undefined {
   if (!Array.isArray(recruitmentTargets) || recruitmentTargets.length === 0) return undefined;
-  const dnaWeights = loadPersistedClubDnaWeights();
+  const dnaWeights = loadPersistedClubDnaWeights(storage);
   const entries: WorldwideU18IntakeSnapshot[] = [];
   const seenUids = new Set<number>();
 
@@ -673,6 +674,7 @@ export function buildProgressionSnapshot(
   mentoringGroups?: readonly ProgressionMentoringGroupSnapshot[],
   clubBudgets?: ProgressionClubBudgets | null,
   formerPlayers?: readonly FormerPlayerRecord[],
+  storage?: StorageLike | null,
 ): ProgressionSnapshot {
   const playersByUid: Record<number, PlayerProgressionSnapshot> = {};
 
@@ -731,7 +733,11 @@ export function buildProgressionSnapshot(
   }
   const formerPlayerSnapshots = buildFormerPlayerSnapshots(formerPlayers);
   const shortlistTargets = buildShortlistTargetSnapshots(recruitmentTargets);
-  const worldwideU18 = buildWorldwideU18IntakeSnapshots(recruitmentTargets, managedSquadUids);
+  const worldwideU18 = buildWorldwideU18IntakeSnapshots(
+    recruitmentTargets,
+    managedSquadUids,
+    storage,
+  );
   const normalizedMentoringGroups = buildMentoringGroupSnapshots(mentoringGroups);
   const clubWageBudgetWeekly =
     typeof clubBudgets?.wageBudgetWeekly === 'number' &&
@@ -803,9 +809,29 @@ export function loadProgressionArchive(storage?: StorageLike | null): Progressio
   }
 }
 
+function hasWorldwideU18Payload(snapshot: ProgressionSnapshot): boolean {
+  return snapshot.worldwideU18Intake !== undefined || snapshot.worldwideU18SeenUids !== undefined;
+}
+
+function stripWorldwideU18Payload(snapshot: ProgressionSnapshot): ProgressionSnapshot {
+  if (!hasWorldwideU18Payload(snapshot)) return snapshot;
+  const copy: ProgressionSnapshot = { ...snapshot };
+  delete copy.worldwideU18Intake;
+  delete copy.worldwideU18SeenUids;
+  return copy;
+}
+
+function stripShortlistTargetsPayload(snapshot: ProgressionSnapshot): ProgressionSnapshot {
+  if (snapshot.shortlistTargets === undefined) return snapshot;
+  const copy: ProgressionSnapshot = { ...snapshot };
+  delete copy.shortlistTargets;
+  return copy;
+}
+
 /**
  * Persists the rolling progression archive, capping at MAX_PROGRESSION_SNAPSHOTS
- * and automatically pruning oldest entries if `QuotaExceededError` is thrown.
+ * and automatically trimming optional worldwide U18 intake and shortlist target
+ * payloads before pruning oldest entries if `QuotaExceededError` is thrown.
  */
 export function saveProgressionArchive(
   archive: ProgressionSnapshot[],
@@ -833,7 +859,37 @@ export function saveProgressionArchive(
     };
   }
 
+  if (archive.length === 0) {
+    const emptyRaw = '[]';
+    const emptyResult = writeStringStorage(FM27_PROGRESSION_ARCHIVE_KEY, emptyRaw, store);
+    if (emptyResult.ok) {
+      progressionArchiveCache.set(store, { raw: emptyRaw, parsed: [] });
+      if (!isMemoryStorage(store)) {
+        publishCrossTabUpdate('progressionArchive');
+      }
+      return {
+        saved: true,
+        ok: true,
+        quotaExceeded: false,
+        unavailable: false,
+        prunedCount: 0,
+        count: 0,
+      };
+    }
+    return {
+      saved: false,
+      ok: false,
+      quotaExceeded: emptyResult.quotaExceeded,
+      unavailable: emptyResult.unavailable,
+      prunedCount: 0,
+      count: 0,
+    };
+  }
+
   let sawQuotaExceeded = false;
+  let strippedOlderU18 = false;
+  let strippedAllU18 = false;
+  let strippedAllShortlists = false;
   while (working.length > 0) {
     const serialized = JSON.stringify(working);
     const result = writeStringStorage(FM27_PROGRESSION_ARCHIVE_KEY, serialized, store);
@@ -856,6 +912,40 @@ export function saveProgressionArchive(
     }
     if (result.quotaExceeded) {
       sawQuotaExceeded = true;
+      if (!strippedOlderU18) {
+        strippedOlderU18 = true;
+        const keepFullFrom = Math.max(0, working.length - 2);
+        let strippedAny = false;
+        for (let i = 0; i < keepFullFrom; i += 1) {
+          if (hasWorldwideU18Payload(working[i])) {
+            working[i] = stripWorldwideU18Payload(working[i]);
+            strippedAny = true;
+          }
+        }
+        if (strippedAny) continue;
+      }
+      if (!strippedAllU18) {
+        strippedAllU18 = true;
+        let strippedAny = false;
+        for (let i = 0; i < working.length; i += 1) {
+          if (hasWorldwideU18Payload(working[i])) {
+            working[i] = stripWorldwideU18Payload(working[i]);
+            strippedAny = true;
+          }
+        }
+        if (strippedAny) continue;
+      }
+      if (!strippedAllShortlists) {
+        strippedAllShortlists = true;
+        let strippedAny = false;
+        for (let i = 0; i < working.length; i += 1) {
+          if (working[i].shortlistTargets !== undefined) {
+            working[i] = stripShortlistTargetsPayload(working[i]);
+            strippedAny = true;
+          }
+        }
+        if (strippedAny) continue;
+      }
       working.shift();
       prunedCount += 1;
     } else {
@@ -871,21 +961,11 @@ export function saveProgressionArchive(
     }
   }
 
-  const emptyRaw = '[]';
-  const emptyResult = writeStringStorage(FM27_PROGRESSION_ARCHIVE_KEY, emptyRaw, store);
-  if (emptyResult.ok) {
-    progressionArchiveCache.set(store, { raw: emptyRaw, parsed: [] });
-    if (!isMemoryStorage(store)) {
-      publishCrossTabUpdate('progressionArchive');
-    }
-  } else {
-    progressionArchiveCache.delete(store);
-  }
   return {
     saved: false,
     ok: false,
-    quotaExceeded: sawQuotaExceeded || emptyResult.quotaExceeded,
-    unavailable: emptyResult.unavailable,
+    quotaExceeded: sawQuotaExceeded,
+    unavailable: false,
     prunedCount,
     count: 0,
   };
@@ -923,6 +1003,7 @@ export function captureProgressionSnapshot(
     mentoringGroups,
     clubBudgets,
     formerPlayers,
+    storage,
   );
   if (Object.keys(snapshot.players).length === 0) {
     const existing = loadProgressionArchive(storage);
@@ -950,8 +1031,11 @@ export function captureProgressionSnapshot(
   const capped = deduped.slice(-MAX_PROGRESSION_SNAPSHOTS);
   const result = saveProgressionArchive(capped, storage);
 
-  const finalArchive =
-    result.count < capped.length ? capped.slice(capped.length - result.count) : capped;
+  const resolvedStore = storage === undefined ? resolveBrowserStorage() : storage;
+  const finalArchive = !result.saved
+    ? existing
+    : ((resolvedStore ? progressionArchiveCache.get(resolvedStore)?.parsed : undefined) ??
+      (result.count < capped.length ? capped.slice(capped.length - result.count) : capped));
 
   return {
     archive: finalArchive,

@@ -2574,4 +2574,95 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     assert.ok(screen.getByRole('button', { name: 'Parent Tick (1)' }));
     unmount();
   });
+
+  test('R792: handleMoveChapter preserves prior UI chapter order and emits error toast when saveChaptersOrder fails', async () => {
+    __resetFeedbackBusForTests();
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubFeedback = subscribeFeedback((msg) => {
+      feedbackMessages.push(msg);
+    });
+
+    const ch1: ChronicleChapter = {
+      id: 'ch-r792-1',
+      clubScope: 'ajax',
+      title: 'First Era',
+      kicker: '2026/27',
+      pullQuote: '',
+      body: 'Opening chapter',
+      startDate: '01/08/2026',
+      endDate: '31/12/2026',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2026-08-01T10:00:00.000Z',
+    };
+    const ch2: ChronicleChapter = {
+      id: 'ch-r792-2',
+      clubScope: 'ajax',
+      title: 'Second Era',
+      kicker: '2027/28',
+      pullQuote: '',
+      body: 'Follow-up chapter',
+      startDate: '01/01/2027',
+      endDate: '18/05/2027',
+      sortOrder: 1,
+      createdAt: '2027-01-01T10:00:00.000Z',
+      updatedAt: '2027-01-01T10:00:00.000Z',
+    };
+
+    restoreDb = installInMemoryChronicleDb([ch1, ch2], [], {
+      failPut: () => true,
+    });
+
+    try {
+      const { unmount } = render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="18/05/2027"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="r792-reorder-fail"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.equal((screen.getByLabelText('Title') as HTMLInputElement).value, 'First Era');
+      });
+
+      const moveFirstDown = screen.getByRole('button', { name: /Move First Era down/i });
+      const moveFirstUp = screen.getByRole('button', { name: /Move First Era up/i });
+      assert.equal((moveFirstUp as HTMLButtonElement).disabled, true);
+      assert.equal((moveFirstDown as HTMLButtonElement).disabled, false);
+
+      await act(async () => {
+        fireEvent.click(moveFirstDown);
+      });
+
+      await waitFor(() => {
+        assert.ok(
+          feedbackMessages.some(
+            (m) => m.tone === 'error' && m.text === 'Could not save chapter order.',
+          ),
+          'Expected error toast when chapter reorder persistence fails',
+        );
+      });
+
+      // UI order must remain unchanged: First Era is still index 0 (Move up disabled, Move down enabled)
+      assert.equal(
+        (screen.getByRole('button', { name: /Move First Era up/i }) as HTMLButtonElement).disabled,
+        true,
+        'First Era must remain at the top after failed reorder',
+      );
+      assert.equal(
+        (screen.getByRole('button', { name: /Move First Era down/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+        'First Era must still have Move down enabled after failed reorder',
+      );
+      unmount();
+    } finally {
+      unsubFeedback();
+    }
+  });
 });

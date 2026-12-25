@@ -2169,3 +2169,315 @@ test('R783: empty recruitmentTargets array (Fast Sync) omits worldwideU18Intake 
   assert.equal(diff.worldwideIntakeWave.totalNewArrivals, 0);
   assert.deepEqual(diff.worldwideNewgenRadar, []);
 });
+
+test('R792: saveProgressionArchive strips worldwideU18Intake in stages on quota pressure before evicting snapshots', () => {
+  const squad = Array.from({ length: 25 }, (_, i) =>
+    makePlayer(80_001 + i, `Squad Player ${i + 1}`, 21 + (i % 8), {
+      pace: 14,
+      acceleration: 14,
+      passing: 13,
+      determination: 14,
+    }),
+  );
+  const fiveHundredTargets = Array.from({ length: 500 }, (_, i) =>
+    makeRecruitmentTarget({
+      uid: 90_001 + i,
+      name: `Worldwide Wonderkid ${i + 1}`,
+      age: 16 + (i % 3),
+      currentClub: `Academy Club ${i % 40}`,
+      nationality: 'Belgium',
+      transferValue: 1_500_000 + i * 1000,
+      transferValueState: 'ok',
+    }),
+  );
+
+  // Stage 1: With 3 snapshots, strip older snapshot's U18 payload while keeping the two newest intact
+  const s1 = buildProgressionSnapshot(
+    '2027-08-01',
+    'KVV Zelzate',
+    squad,
+    '2027-08-01T10:00:00Z',
+    fiveHundredTargets.slice(0, 80),
+  );
+  const s2 = buildProgressionSnapshot(
+    '2027-09-01',
+    'KVV Zelzate',
+    squad,
+    '2027-09-01T10:00:00Z',
+    fiveHundredTargets.slice(0, 80),
+  );
+  const s3 = buildProgressionSnapshot(
+    '2027-10-01',
+    'KVV Zelzate',
+    squad,
+    '2027-10-01T10:00:00Z',
+    fiveHundredTargets.slice(0, 80),
+  );
+  const s1Stripped: ProgressionSnapshot = { ...s1 };
+  delete s1Stripped.worldwideU18Intake;
+  delete s1Stripped.worldwideU18SeenUids;
+  const stage1Cap = JSON.stringify([s1Stripped, s2, s3]).length + 256;
+  const fullThreeSize = JSON.stringify([s1, s2, s3]).length;
+  assert.ok(fullThreeSize > stage1Cap, 'Full 3-snapshot payload must exceed stage 1 cap');
+
+  const stage1Store = createMemoryStorage(stage1Cap);
+  const stage1Res = saveProgressionArchive([s1, s2, s3], stage1Store);
+  assert.equal(stage1Res.saved, true);
+  assert.equal(stage1Res.ok, true);
+  assert.equal(stage1Res.prunedCount, 0);
+  assert.equal(stage1Res.count, 3);
+  const loadedStage1 = loadProgressionArchive(stage1Store);
+  assert.equal(loadedStage1.length, 3);
+  assert.equal(loadedStage1[0].worldwideU18Intake, undefined);
+  assert.equal(loadedStage1[0].worldwideU18SeenUids, undefined);
+  assert.ok(loadedStage1[1].worldwideU18Intake !== undefined, 'Second newest keeps U18 intake');
+  assert.ok(loadedStage1[2].worldwideU18Intake !== undefined, 'Newest keeps U18 intake');
+
+  // Stage 2: 100,000-byte quota cap with 1 saved snapshot + new import with 500 U18 targets
+  const cap100kStore = createMemoryStorage(100_000);
+  const firstCapture = captureProgressionSnapshot(
+    '2027-08-01',
+    'KVV Zelzate',
+    squad,
+    cap100kStore,
+    '2027-08-01T10:00:00Z',
+  );
+  assert.equal(firstCapture.saved, true);
+  assert.equal(firstCapture.archive.length, 1);
+
+  const secondCapture = captureProgressionSnapshot(
+    '2027-09-01',
+    'KVV Zelzate',
+    squad,
+    cap100kStore,
+    '2027-09-01T10:00:00Z',
+    fiveHundredTargets,
+  );
+  assert.equal(secondCapture.saved, true);
+  assert.equal(secondCapture.ok, true);
+  assert.equal(secondCapture.prunedCount, 0);
+  assert.equal(secondCapture.archive.length, 2);
+  assert.equal(secondCapture.archive[0].worldwideU18Intake, undefined);
+  assert.equal(secondCapture.archive[1].worldwideU18Intake, undefined);
+  const persistedTwo = loadProgressionArchive(cap100kStore);
+  assert.deepEqual(
+    persistedTwo.map((s) => s.saveDate),
+    ['2027-08-01', '2027-09-01'],
+  );
+  const diffAfterStrip = computeProgressionDiff(persistedTwo[0], persistedTwo[1]);
+  assert.equal(diffAfterStrip.worldwideIntakeWave.available, false);
+});
+
+test('R792: quota exhaustion preserves existing archive, cache, and skips cross-tab broadcast, while intentional empty write succeeds', async () => {
+  const { resetCrossTabSyncForTests } = await import('../services/crossTabSync');
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  const posted: Array<{ storeId: string }> = [];
+  class MockBroadcastChannel {
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    constructor(_name: string) {}
+    postMessage(data: { storeId: string }) {
+      posted.push(data);
+    }
+    close() {}
+  }
+  const map = new Map<string, string>();
+  let quotaCap = Infinity;
+  const nonMemoryStore: StorageLike = {
+    getItem: (key) => (map.has(key) ? (map.get(key) as string) : null),
+    setItem: (key, value) => {
+      if (value.length > quotaCap) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      map.set(key, value);
+    },
+    removeItem: (key) => {
+      map.delete(key);
+    },
+  };
+  (globalThis as { window?: unknown }).window = {
+    BroadcastChannel: MockBroadcastChannel,
+    localStorage: nonMemoryStore,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  resetCrossTabSyncForTests('tab-r792-quota');
+
+  try {
+    const squad = [makePlayer(81_001, 'Preserved Core', 23, { pace: 15 })];
+    const initial = captureProgressionSnapshot(
+      '2027-08-01',
+      'KVV Zelzate',
+      squad,
+      nonMemoryStore,
+      '2027-08-01T10:00:00Z',
+    );
+    assert.equal(initial.saved, true);
+    const rawBefore = nonMemoryStore.getItem(FM27_PROGRESSION_ARCHIVE_KEY);
+    assert.ok(rawBefore && rawBefore !== '[]');
+    const broadcastsBefore = posted.length;
+
+    // Impossibly small cap: cannot fit any snapshot
+    quotaCap = 10;
+    const failedCapture = captureProgressionSnapshot(
+      '2027-09-01',
+      'KVV Zelzate',
+      [makePlayer(81_001, 'Preserved Core', 23, { pace: 16 })],
+      nonMemoryStore,
+      '2027-09-01T10:00:00Z',
+    );
+    assert.equal(failedCapture.saved, false);
+    assert.equal(failedCapture.ok, false);
+    assert.equal(failedCapture.quotaExceeded, true);
+    assert.equal(failedCapture.writeAttempted, true);
+    assert.deepEqual(
+      failedCapture.archive.map((s) => s.saveDate),
+      ['2027-08-01'],
+      'captureProgressionSnapshot must return existing archive on save failure',
+    );
+    assert.equal(
+      nonMemoryStore.getItem(FM27_PROGRESSION_ARCHIVE_KEY),
+      rawBefore,
+      'Existing persisted archive must remain untouched on quota exhaustion',
+    );
+    assert.equal(
+      posted.length,
+      broadcastsBefore,
+      'Quota exhaustion must not broadcast a cross-tab wipe',
+    );
+    assert.deepEqual(
+      loadProgressionArchive(nonMemoryStore).map((s) => s.saveDate),
+      ['2027-08-01'],
+      'Cached archive must not be cleared to [] on quota exhaustion',
+    );
+
+    // Direct saveProgressionArchive with non-empty array under impossible cap returns count: 0 and skips wipe
+    const directFail = saveProgressionArchive(initial.archive, nonMemoryStore);
+    assert.equal(directFail.saved, false);
+    assert.equal(directFail.ok, false);
+    assert.equal(directFail.quotaExceeded, true);
+    assert.equal(directFail.count, 0);
+    assert.equal(nonMemoryStore.getItem(FM27_PROGRESSION_ARCHIVE_KEY), rawBefore);
+    assert.equal(posted.length, broadcastsBefore);
+
+    // Intentional empty-array write still writes '[]', updates cache, broadcasts, and returns saved: true
+    quotaCap = Infinity;
+    const emptyWrite = saveProgressionArchive([], nonMemoryStore);
+    assert.equal(emptyWrite.saved, true);
+    assert.equal(emptyWrite.ok, true);
+    assert.equal(emptyWrite.quotaExceeded, false);
+    assert.equal(emptyWrite.count, 0);
+    assert.equal(nonMemoryStore.getItem(FM27_PROGRESSION_ARCHIVE_KEY), '[]');
+    assert.deepEqual(loadProgressionArchive(nonMemoryStore), []);
+    assert.equal(posted.length, broadcastsBefore + 1);
+    assert.equal(posted.at(-1)?.storeId, 'progressionArchive');
+  } finally {
+    resetCrossTabSyncForTests();
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
+});
+
+test('R792: captureProgressionSnapshot forwards explicit storage to loadPersistedClubDnaWeights without reading global localStorage', async () => {
+  const { DNA_STORAGE_KEY } = await import('./clubDnaWeightsSchema');
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  let globalReads = 0;
+
+  const globalStorage: StorageLike = {
+    getItem: (key) => {
+      if (key === DNA_STORAGE_KEY) {
+        globalReads += 1;
+        return JSON.stringify({
+          physicalIntensity: 100,
+          technicalSecurity: 0,
+          tacticalDiscipline: 0,
+          aerialDominance: 0,
+        });
+      }
+      return null;
+    },
+    setItem: () => {},
+    removeItem: () => {},
+  };
+
+  (globalThis as { window?: unknown }).window = {
+    localStorage: globalStorage,
+  };
+
+  try {
+    const isolatedStore = createMemoryStorage();
+    isolatedStore.setItem(
+      DNA_STORAGE_KEY,
+      JSON.stringify({
+        physicalIntensity: 0,
+        technicalSecurity: 0,
+        tacticalDiscipline: 0,
+        aerialDominance: 100,
+      }),
+    );
+
+    const target = makeRecruitmentTarget({
+      uid: 82_001,
+      name: 'Aerial Prospect',
+      age: 17,
+      primaryPosition: 'DC',
+      attributes: {
+        pace: 6,
+        acceleration: 6,
+        stamina: 6,
+        workRate: 6,
+        jumpingReach: 20,
+        heading: 20,
+        strength: 20,
+        bravery: 20,
+        passing: 6,
+        firstTouch: 6,
+        technique: 6,
+        decisions: 6,
+        positioning: 6,
+        concentration: 6,
+        determination: 14,
+      },
+    });
+
+    const isolatedRes = captureProgressionSnapshot(
+      '2027-09-01',
+      'KVV Zelzate',
+      [makePlayer(82_000, 'Squad Anchor', 24)],
+      isolatedStore,
+      '2027-09-01T10:00:00Z',
+      [target],
+    );
+    assert.equal(globalReads, 0, 'Explicit storage must not read global browser localStorage');
+
+    const globalSnap = buildProgressionSnapshot(
+      '2027-09-01',
+      'KVV Zelzate',
+      [makePlayer(82_000, 'Squad Anchor', 24)],
+      '2027-09-01T10:00:00Z',
+      [target],
+      undefined,
+      undefined,
+      undefined,
+      globalStorage,
+    );
+    assert.equal(globalReads, 1);
+
+    const isolatedFit = isolatedRes.archive[0]?.worldwideU18Intake?.[82_001]?.clubDnaFitPct ?? 0;
+    const globalFit = globalSnap.worldwideU18Intake?.[82_001]?.clubDnaFitPct ?? 0;
+    assert.ok(
+      isolatedFit > globalFit + 20,
+      `Expected isolated aerial DNA fit (${isolatedFit}) to exceed global physical DNA fit (${globalFit})`,
+    );
+  } finally {
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
+});
