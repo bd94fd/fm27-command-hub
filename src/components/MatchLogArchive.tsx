@@ -6,7 +6,12 @@ import { LazyBoundary } from './LazyBoundary';
 import { ToggleButton } from './ToggleButton';
 import { ChartStackSkeleton } from './WorkspaceSkeletons';
 import { hubAuthFetch } from '../utils/hubAuth';
-import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse';
+import {
+  ApiResponseError,
+  formatAiErrorMessage,
+  isDeviceOffline,
+  parseJsonApiResponse,
+} from '../utils/apiResponse';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
@@ -307,7 +312,20 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   };
 
   const handleRequestAiDebrief = async (m: MatchLogEntry) => {
-    const { signal, isCurrent } = beginDebriefRequest();
+    if (isDeviceOffline()) {
+      const offlineError = new ApiResponseError('Device is offline', {
+        status: 0,
+        kind: 'network',
+        retryable: true,
+        reason: 'Device is offline',
+      });
+      setAiDebriefErrorByMatchId((prev) => ({
+        ...prev,
+        [m.id]: formatAiErrorMessage(offlineError, { surface: 'match-debrief' }),
+      }));
+      return;
+    }
+    const { signal, isCurrent, didTimeout, finish } = beginDebriefRequest();
     setLoadingAiMatchId(m.id);
     handleDismissAiDebriefError(m.id);
     captureEvent('ai_match_debrief_requested', {
@@ -419,17 +437,28 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         }));
       }
     } catch (err) {
-      if (signal.aborted || isAbortError(err) || !isCurrent()) return;
-      const classified = classifyAiFailure(err);
+      if (!isCurrent()) return;
+      const timedOut = didTimeout();
+      if (!timedOut && (signal.aborted || isAbortError(err))) return;
+      const effectiveError = timedOut
+        ? new ApiResponseError('The AI request timed out before finishing.', {
+            status: 408,
+            kind: 'http',
+            retryable: true,
+            reason: 'Client request timeout',
+          })
+        : err;
+      const classified = classifyAiFailure(effectiveError);
       captureEvent('ai_match_debrief_failed', {
         reason: classified.reason,
         http_status: classified.httpStatus,
       });
       setAiDebriefErrorByMatchId((prev) => ({
         ...prev,
-        [m.id]: formatAiErrorMessage(err, { surface: 'match-debrief' }),
+        [m.id]: formatAiErrorMessage(effectiveError, { surface: 'match-debrief' }),
       }));
     } finally {
+      finish();
       if (isCurrent()) {
         setLoadingAiMatchId(null);
       }

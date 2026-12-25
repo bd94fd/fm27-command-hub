@@ -120,13 +120,17 @@ export function useRelegatedClubRaids({
     if (!enabled || isDemoMode) return;
     let active = true;
     let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
-      if (!active) return;
-      unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
+    void import('../services/crossTabSync')
+      .then(({ subscribeCrossTabStore }) => {
         if (!active) return;
-        void loadRaids();
+        unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
+          if (!active) return;
+          void loadRaids();
+        });
+      })
+      .catch(() => {
+        // Non-fatal if cross-tab coordinator chunk fails to load
       });
-    });
     return () => {
       active = false;
       unsubscribe?.();

@@ -27,7 +27,7 @@ import { StatusBanner } from './StatusBanner';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { STATUS_TONE_CLASSES } from '../design/statusTokens';
 import { hubAuthFetch } from '../utils/hubAuth';
-import React, { Suspense, useId, useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useId, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { DisclosureButton } from './DisclosureButton';
 import {
@@ -2460,7 +2460,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {/* SHARED UPLOAD / DECODE PROGRESS CARD (visible across both mobile Hub views) */}
         {fmDecodeStage && (
           <div className="px-4 sm:px-5 pt-4">
-            <Suspense fallback={<UploadProgressSkeleton label={fmDecodeStage.label} />}>
+            <LazyBoundary
+              scopeLabel="Save Upload Progress"
+              fallback={<UploadProgressSkeleton label={fmDecodeStage.label} />}
+            >
               <FmUploadProgressCard
                 stage={fmDecodeStage}
                 clubCoreReady={clubCoreReadyDuringDecode}
@@ -2477,7 +2480,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   onBackgroundSyncStatusChange?.(null);
                 }}
               />
-            </Suspense>
+            </LazyBoundary>
           </div>
         )}
 

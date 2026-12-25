@@ -1,15 +1,8 @@
 import { feedback } from '../utils/feedbackBus';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
-import React, {
-  Suspense,
-  useCallback,
-  useState,
-  useMemo,
-  useDeferredValue,
-  useEffect,
-  useRef,
-} from 'react';
+import React, { useCallback, useState, useMemo, useDeferredValue, useEffect, useRef } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { LazyBoundary } from './LazyBoundary';
 import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
@@ -792,7 +785,11 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
               />
             </div>
           ) : viewMode === 'analytics' && squadTransferAudit ? (
-            <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
+            <LazyBoundary
+              key="analytics"
+              scopeLabel="Squad Analytics"
+              fallback={<SquadSubViewSkeleton variant="analytics" />}
+            >
               <SquadAnalyticsView
                 players={players}
                 lastMatchTactic={lastMatchTactic}
@@ -805,13 +802,21 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 scatterState={scatterState}
                 onChangeScatterState={setScatterState}
               />
-            </Suspense>
+            </LazyBoundary>
           ) : viewMode === 'compare' ? (
-            <Suspense fallback={<SquadSubViewSkeleton variant="compare" />}>
+            <LazyBoundary
+              key="compare"
+              scopeLabel="Player Comparison"
+              fallback={<SquadSubViewSkeleton variant="compare" />}
+            >
               <SquadCompareView players={players} clubName={clubName} onAskAnalyst={onAskAnalyst} />
-            </Suspense>
+            </LazyBoundary>
           ) : viewMode === 'training' ? (
-            <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
+            <LazyBoundary
+              key="training"
+              scopeLabel="Squad Training"
+              fallback={<SquadSubViewSkeleton variant="analytics" />}
+            >
               <SquadTrainingView
                 players={players}
                 mentoringGroups={mentoringGroups}
@@ -834,9 +839,13 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 onAskAnalyst={onAskAnalyst}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
               />
-            </Suspense>
+            </LazyBoundary>
           ) : viewMode === 'progression' ? (
-            <Suspense fallback={<SquadSubViewSkeleton variant="progression" />}>
+            <LazyBoundary
+              key="progression"
+              scopeLabel="Squad Progression"
+              fallback={<SquadSubViewSkeleton variant="progression" />}
+            >
               <SquadProgressionView
                 progressionArchive={progressionArchive}
                 progressionDiff={progressionDiff}
@@ -859,7 +868,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 players={players}
                 onSelectPlayer={onSelectPlayer}
               />
-            </Suspense>
+            </LazyBoundary>
           ) : (
             /* ── MAIN SQUAD LIST VIEW ── */
             <SquadListView

@@ -118,9 +118,11 @@ export interface AppOverlaysProps {
   showSaveLibrary?: boolean;
   saveLibraryEntries?: readonly SaveLibraryEntry[];
   saveLibraryLoading?: boolean;
+  saveLibraryLoadError?: string | null;
   saveLibraryBusyKey?: string | null;
   activeSaveLibraryKey?: string | null;
   onSetSaveLibraryOpen?: (open: boolean) => void;
+  onRetrySaveLibrary?: () => void;
   onOpenSaveLibraryEntry?: (entry: SaveLibraryEntry) => void;
   onDeleteSaveLibraryEntry?: (entry: SaveLibraryEntry) => void;
   onImportNewSave?: () => void;
@@ -227,9 +229,11 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     showSaveLibrary = false,
     saveLibraryEntries = [],
     saveLibraryLoading = false,
+    saveLibraryLoadError = null,
     saveLibraryBusyKey = null,
     activeSaveLibraryKey = null,
     onSetSaveLibraryOpen,
+    onRetrySaveLibrary,
     onOpenSaveLibraryEntry,
     onDeleteSaveLibraryEntry,
     onImportNewSave,
@@ -547,9 +551,11 @@ function AppOverlaysInner(props: AppOverlaysProps) {
               entries={saveLibraryEntries}
               activeSaveKey={activeSaveLibraryKey}
               loading={saveLibraryLoading}
+              loadError={saveLibraryLoadError}
               busyKey={saveLibraryBusyKey}
               isDemoMode={isDemoMode}
               onClose={handleCloseSaveLibrary}
+              onRetry={onRetrySaveLibrary}
               onOpenSave={onOpenSaveLibraryEntry}
               onDeleteSave={onDeleteSaveLibraryEntry}
               onImportNewSave={onImportNewSave}

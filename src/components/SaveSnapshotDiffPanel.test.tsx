@@ -1416,4 +1416,59 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       unsubFeedback();
     }
   });
+
+  test('R795: skips offline auto-trigger without poisoning autoTriggeredPairsRef and fast-fails manual briefing when offline', async () => {
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const mockNavigator = { onLine: false };
+    Object.defineProperty(globalThis, 'navigator', {
+      value: mockNavigator,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const [older, newer] = makeComponentSaveHistoryPoints();
+      restoreIdb = installInMemoryIndexedDb([newer, older]);
+      let journeyFetchCalls = 0;
+      harness.fetchStub.reset();
+      harness.fetchStub.setHandler((url) => {
+        if (!url.includes('/api/fm27/journey-report')) return undefined;
+        journeyFetchCalls += 1;
+        return new Response(JSON.stringify({ headline: 'Online Journey' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      });
+
+      const { unmount } = render(
+        <CurrencyProvider currencySymbol="€">
+          <SaveSnapshotDiffPanel refreshToken="r795-offline-journey" />
+        </CurrencyProvider>,
+      );
+
+      // Pair loads while offline -> must NOT auto-trigger /api/fm27/journey-report
+      await screen.findByLabelText('Baseline snapshot');
+      await act(async () => {
+        await harness.flushMicrotasks(12);
+      });
+      assert.equal(journeyFetchCalls, 0, 'Offline pair load must not auto-trigger AI briefing');
+
+      // Manual click while offline -> fast-fails with offline message and zero fetch calls
+      const generateBtn = screen.getByRole('button', { name: /Generate AI Briefing/i });
+      await act(async () => {
+        fireEvent.click(generateBtn);
+        await harness.flushMicrotasks(8);
+      });
+      assert.equal(journeyFetchCalls, 0, 'Manual briefing while offline must not call fetch');
+      assert.ok(screen.getByText(/appear to be offline/i));
+
+      unmount();
+    } finally {
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      } else {
+        delete (globalThis as { navigator?: unknown }).navigator;
+      }
+    }
+  });
 });

@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { FolderOpen, Loader2, Plus, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, FolderOpen, Loader2, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { SaveLibraryEntry } from '../../services/saveCache';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
@@ -26,9 +26,11 @@ export interface SaveLibraryDrawerProps {
   maxCachedSaves?: number;
   activeSaveKey: string | null;
   loading?: boolean;
+  loadError?: string | null;
   busyKey?: string | null;
   isDemoMode?: boolean;
   onClose: () => void;
+  onRetry?: () => void;
   onOpenSave: (entry: SaveLibraryEntry) => void;
   onDeleteSave: (entry: SaveLibraryEntry) => void;
   onImportNewSave: () => void;
@@ -70,9 +72,11 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
   maxCachedSaves = DEFAULT_MAX_CACHED_SAVES,
   activeSaveKey,
   loading = false,
+  loadError = null,
   busyKey = null,
   isDemoMode = false,
   onClose,
+  onRetry,
   onOpenSave,
   onDeleteSave,
   onImportNewSave,
@@ -168,6 +172,36 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
           >
             <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin text-emerald-500" />
             <span>Loading saved careers…</span>
+          </div>
+        ) : entries.length === 0 && loadError ? (
+          <div
+            role="alert"
+            data-testid="save-library-load-error"
+            className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-5 text-center space-y-3"
+          >
+            <div className="mx-auto w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <AlertTriangle aria-hidden="true" className="w-4 h-4" />
+            </div>
+            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
+              Could not load Save Library
+            </SectionHeading>
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              {loadError}
+            </p>
+            {onRetry && (
+              <div className="pt-1 flex justify-center">
+                <PrimaryButton
+                  size="sm"
+                  onClick={() => {
+                    void onRetry();
+                  }}
+                  className="desktop-shell:min-h-[36px]"
+                >
+                  <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  <span>Retry</span>
+                </PrimaryButton>
+              </div>
+            )}
           </div>
         ) : entries.length === 0 ? (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-5 text-center space-y-2">
@@ -265,7 +299,7 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                               fallbackRef: importButtonRef,
                             });
                             setConfirmDeleteKey(null);
-                            onDeleteSave(entry);
+                            void onDeleteSave(entry);
                           }}
                           disabled={isAnyBusy || isDemoMode}
                         >
@@ -283,7 +317,9 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                         <PrimaryButton
                           ref={focusHandoff.registerTarget(`open:${entry.cacheKey}`)}
                           size="sm"
-                          onClick={() => onOpenSave(entry)}
+                          onClick={() => {
+                            void onOpenSave(entry);
+                          }}
                           disabled={isDemoMode || isAnyBusy}
                           aria-label={`Open ${entry.clubName}`}
                           className="desktop-shell:min-h-[36px]"

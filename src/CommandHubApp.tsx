@@ -396,15 +396,19 @@ export function CommandHubApp({
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
     let cancelled = false;
-    void import('./services/crossTabSync').then(({ subscribeCrossTabStore }) => {
-      if (cancelled) return;
-      unsubscribe = subscribeCrossTabStore('importedScoutingTargets', () => {
-        if (isDemoModeRef.current) return;
-        updateImportedScoutingTargets(
-          loadImportedScoutingTargets(resolvePersistentBrowserStorage()),
-        );
+    void import('./services/crossTabSync')
+      .then(({ subscribeCrossTabStore }) => {
+        if (cancelled) return;
+        unsubscribe = subscribeCrossTabStore('importedScoutingTargets', () => {
+          if (isDemoModeRef.current) return;
+          updateImportedScoutingTargets(
+            loadImportedScoutingTargets(resolvePersistentBrowserStorage()),
+          );
+        });
+      })
+      .catch(() => {
+        // Non-fatal if cross-tab coordinator chunk fails to load
       });
-    });
     return () => {
       cancelled = true;
       unsubscribe?.();
@@ -1117,31 +1121,34 @@ export function CommandHubApp({
       setActiveSaveLibraryKey(null);
       saveLibraryControlsRef.current?.refreshIfLoaded();
       resetTransientWorkspaceState();
+      setIsRestoredFromMemory(true);
+      setStorageWarningOpen(false);
+      resetImportBaseline();
+      const restoredImportEpoch = getImportEpoch();
 
       if (result.saveHistory.length >= 2) {
         const restoredHistory = result.saveHistory;
         const restoredMatches = result.state.matches;
-        void Promise.all([
-          import('./utils/saveJourneyTimeline'),
-          import('./services/saveCache'),
-        ]).then(([{ selectJourneyPair }, { buildDeepJourneyReport }]) => {
-          const pair = selectJourneyPair(restoredHistory);
-          if (!pair) return;
-          const report = buildDeepJourneyReport(
-            pair.previous,
-            pair.latest,
-            pair.sameClub,
-            restoredMatches,
-          );
-          if (report) {
-            setLatestJourneyReport(report);
-          }
-        });
+        void Promise.all([import('./utils/saveJourneyTimeline'), import('./services/saveCache')])
+          .then(([{ selectJourneyPair }, { buildDeepJourneyReport }]) => {
+            if (getImportEpoch() !== restoredImportEpoch || isDemoModeRef.current) return;
+            const pair = selectJourneyPair(restoredHistory);
+            if (!pair) return;
+            const report = buildDeepJourneyReport(
+              pair.previous,
+              pair.latest,
+              pair.sameClub,
+              restoredMatches,
+            );
+            if (report) {
+              setLatestJourneyReport(report);
+            }
+          })
+          .catch(() => {
+            // Non-fatal if journey diff chunks fail to load offline
+          });
       }
 
-      setIsRestoredFromMemory(true);
-      setStorageWarningOpen(false);
-      resetImportBaseline();
       persistence.syncKnownRevision(result.committedRevision);
       showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
     },
@@ -1854,9 +1861,11 @@ export function CommandHubApp({
                     showSaveLibrary={showSaveLibrary}
                     saveLibraryEntries={saveLibrary.entries}
                     saveLibraryLoading={saveLibrary.loading}
+                    saveLibraryLoadError={saveLibrary.loadError}
                     saveLibraryBusyKey={saveLibrary.busyKey}
                     activeSaveLibraryKey={saveLibrary.activeKey}
                     onSetSaveLibraryOpen={saveLibrary.setOpen}
+                    onRetrySaveLibrary={saveLibrary.refreshLibrary}
                     onOpenSaveLibraryEntry={saveLibrary.openEntry}
                     onDeleteSaveLibraryEntry={saveLibrary.deleteEntry}
                     onImportNewSave={saveLibrary.importNewSave}

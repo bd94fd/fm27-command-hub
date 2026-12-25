@@ -7,8 +7,9 @@
  * and visible-data Mentoring Group Optimiser alongside squad development.
  */
 
-import React, { Suspense, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
+import { LazyBoundary } from '../LazyBoundary';
 import { Activity, Calendar, ChevronLeft, ChevronRight, RotateCcw, Upload } from 'lucide-react';
 import { EmptyStatePanel } from '../EmptyStatePanel';
 import { StatusBanner } from '../StatusBanner';
@@ -334,7 +335,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
 
       <div className="space-y-4 desktop-shell:space-y-3">
         {activeSubTab === 'individual' ? (
-          <Suspense
+          <LazyBoundary
+            scopeLabel="Individual Focus & Traits Audit"
             fallback={
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 Loading Individual Focus &amp; Traits audit...
@@ -346,7 +348,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               activeInjuries={activeInjuries}
               onSelectPlayer={onSelectPlayer}
             />
-          </Suspense>
+          </LazyBoundary>
         ) : (
           <>
             <MentoringOptimizerCard

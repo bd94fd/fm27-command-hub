@@ -128,14 +128,18 @@ export function useCampaignState(): CampaignStateOwner {
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
-      if (!active) return;
-      unsubscribe = subscribeCrossTabStore('trackedTargets', () => {
-        if (campaignRef.current.isDemoMode) return;
-        setTrackedTargets(loadTrackedScoutTargets());
-        feedback.info('Shortlist updated from another tab.');
+    void import('../services/crossTabSync')
+      .then(({ subscribeCrossTabStore }) => {
+        if (!active) return;
+        unsubscribe = subscribeCrossTabStore('trackedTargets', () => {
+          if (campaignRef.current.isDemoMode) return;
+          setTrackedTargets(loadTrackedScoutTargets());
+          feedback.info('Shortlist updated from another tab.');
+        });
+      })
+      .catch(() => {
+        // Non-fatal if cross-tab coordinator chunk fails to load
       });
-    });
     return () => {
       active = false;
       unsubscribe?.();

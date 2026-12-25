@@ -95,8 +95,56 @@ describe('useCancellableAiRequest (R689)', () => {
     const req3 = (latest as UseCancellableAiRequestResult).beginRequest();
     assert.equal(req3.signal.aborted, false);
     assert.equal(req3.isCurrent(), true);
+    assert.equal(req3.didTimeout(), false);
     unmount();
     assert.equal(req3.signal.aborted, true);
     assert.equal(req3.isCurrent(), false);
+    assert.equal(req3.didTimeout(), false);
+  });
+
+  test('R795: tracks client timeout aborts separately from manual cancel, supersede, and finish', async () => {
+    let latest: UseCancellableAiRequestResult | null = null;
+
+    function Probe() {
+      latest = useCancellableAiRequest();
+      return null;
+    }
+
+    const { unmount } = render(
+      createElement(CurrencyProvider, {
+        currencySymbol: '£',
+        children: createElement(Probe),
+      }),
+    );
+
+    assert.ok(latest);
+
+    // 1. Timeout aborts signal, sets didTimeout() === true, and keeps isCurrent() === true
+    const timedReq = (latest as UseCancellableAiRequestResult).beginRequest(15);
+    assert.equal(timedReq.didTimeout(), false);
+    assert.equal(timedReq.signal.aborted, false);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(timedReq.signal.aborted, true);
+    assert.equal(timedReq.didTimeout(), true);
+    assert.equal(timedReq.isCurrent(), true);
+
+    // 2. Manual cancel clears timer and does not mark didTimeout()
+    const cancelledReq = (latest as UseCancellableAiRequestResult).beginRequest(25);
+    (latest as UseCancellableAiRequestResult).cancel();
+    assert.equal(cancelledReq.signal.aborted, true);
+    assert.equal(cancelledReq.didTimeout(), false);
+    assert.equal(cancelledReq.isCurrent(), false);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(cancelledReq.didTimeout(), false);
+
+    // 3. finish() clears timer before expiry so settled requests never time out
+    const settledReq = (latest as UseCancellableAiRequestResult).beginRequest(20);
+    settledReq.finish();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(settledReq.signal.aborted, false);
+    assert.equal(settledReq.didTimeout(), false);
+    assert.equal(settledReq.isCurrent(), true);
+
+    unmount();
   });
 });

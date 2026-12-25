@@ -35,6 +35,7 @@ import {
   formatAiErrorMessage,
   formatAnalystFallbackNotice,
   formatOfflineFallbackReason,
+  isDeviceOffline,
   isMissingAiKeyError,
   isRecoverableAnalystFailure,
   parseJsonApiResponse,
@@ -569,8 +570,6 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       return offlineTurn.id;
     };
 
-    const isDeviceOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
-
     try {
       const isFmSaveImportTurn = fmFilesToSend.some((f) => f.kind === 'FM_SAVE_DECODED');
       const effectiveReasoningMode = resolveChatTurnReasoningMode(reasoningMode, {
@@ -758,12 +757,31 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       }
 
       const postTacticalChat = async (mode: AnalystReasoningMode) => {
+        const timeoutMs = mode === 'deep_high' || mode === 'max_xhigh' ? 70_000 : 55_000;
+        const attemptAbort = new AbortController();
+        let timedOut = false;
+        const onParentAbort = () => {
+          if (!attemptAbort.signal.aborted) {
+            attemptAbort.abort();
+          }
+        };
+        if (requestAbort?.signal.aborted) {
+          attemptAbort.abort();
+        } else {
+          requestAbort?.signal.addEventListener('abort', onParentAbort, { once: true });
+        }
+        const timerId = setTimeout(() => {
+          if (!requestAbort?.signal.aborted && !attemptAbort.signal.aborted) {
+            timedOut = true;
+            attemptAbort.abort();
+          }
+        }, timeoutMs);
         try {
           const response = await hubAuthFetch('/api/fm27/tactical-chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ...requestPayload, reasoningMode: mode }),
-            signal: requestAbort?.signal,
+            signal: attemptAbort.signal,
           });
           return await parseJsonApiResponse<unknown>(
             response,
@@ -773,7 +791,18 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           if (requestAbort?.signal.aborted) {
             throw err;
           }
+          if (timedOut) {
+            throw new ApiResponseError('The AI request timed out before finishing.', {
+              status: 408,
+              kind: 'http',
+              retryable: true,
+              reason: 'Client request timeout',
+            });
+          }
           throw toApiResponseError(err);
+        } finally {
+          clearTimeout(timerId);
+          requestAbort?.signal.removeEventListener('abort', onParentAbort);
         }
       };
 

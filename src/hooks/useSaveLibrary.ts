@@ -12,11 +12,20 @@ import type { SaveLibraryEntry } from '../services/saveCache';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import type { ApplyDecodedSaveOptions } from './fmSaveImportRuntime';
 import type { FeedbackTone } from '../utils/feedbackBus';
+import { createLazyModuleLoader, type LazyModuleLoader } from '../utils/lazyModuleCache';
+import { reportWorkflowFailure } from '../utils/telemetry';
 import type { SaveLibraryRuntimeDeps } from './saveLibraryRuntime';
 
 export type { SaveLibraryRuntimeDeps } from './saveLibraryRuntime';
 
-const loadSaveLibraryRuntime = () => import('./saveLibraryRuntime');
+export type SaveLibraryRuntimeModule = typeof import('./saveLibraryRuntime');
+
+const defaultSaveLibraryRuntimeLoader = createLazyModuleLoader<SaveLibraryRuntimeModule>(
+  () => import('./saveLibraryRuntime'),
+);
+
+const SAVE_LIBRARY_RUNTIME_LOAD_ERROR =
+  'Could not load your Save Library right now. Check your connection and try again.';
 
 const PLACEHOLDER_SAVE_DATES = new Set(['', '--', '—', 'unknown', 'unknown date', 'n/a']);
 
@@ -87,6 +96,7 @@ export interface UseSaveLibraryOptions {
   getImportEpoch?: () => number;
   showGlobalToast: (msg: string, tone?: FeedbackTone) => void;
   loadDeps?: () => Promise<SaveLibraryRuntimeDeps>;
+  loadRuntime?: () => Promise<SaveLibraryRuntimeModule>;
 }
 
 export function useSaveLibrary(options: UseSaveLibraryOptions) {
@@ -103,12 +113,25 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   } = options;
 
   const [entries, setEntries] = useState<SaveLibraryEntry[]>([]);
+  const entriesRef = useRef<SaveLibraryEntry[]>(entries);
+  entriesRef.current = entries;
   const [loading, setLoading] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [uncontrolledActiveKey, setUncontrolledActiveKey] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
   const loadSeqRef = useRef(0);
   const actionSeqRef = useRef(0);
+  const customRuntimeFnRef = useRef(options.loadRuntime);
+  const customRuntimeLoaderRef = useRef<LazyModuleLoader<SaveLibraryRuntimeModule> | null>(
+    options.loadRuntime ? createLazyModuleLoader(options.loadRuntime) : null,
+  );
+  if (customRuntimeFnRef.current !== options.loadRuntime) {
+    customRuntimeFnRef.current = options.loadRuntime;
+    customRuntimeLoaderRef.current = options.loadRuntime
+      ? createLazyModuleLoader(options.loadRuntime)
+      : null;
+  }
   const activeKey = controlledActiveKey !== undefined ? controlledActiveKey : uncontrolledActiveKey;
   const setActiveKey = controlledSetActiveKey ?? setUncontrolledActiveKey;
 
@@ -117,11 +140,16 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
     [activeKey, clubName, entries, isDemoMode, saveDate],
   );
 
+  const loadRuntime = useCallback(
+    () => (customRuntimeLoaderRef.current ?? defaultSaveLibraryRuntimeLoader).load(),
+    [],
+  );
+
   const resolveDeps = useCallback(async () => {
     if (optsRef.current.loadDeps) return optsRef.current.loadDeps();
-    const runtime = await loadSaveLibraryRuntime();
+    const runtime = await loadRuntime();
     return runtime.loadDefaultSaveLibraryDeps();
-  }, []);
+  }, [loadRuntime]);
 
   const loadEntries = useCallback(
     async (emitOpened: boolean) => {
@@ -130,26 +158,46 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
       const isLoadStale = () =>
         loadSeqRef.current !== loadSeq || actionSeqRef.current !== actionSeq;
       setLoading(true);
+      setLoadError(null);
       try {
-        const runtime = await loadSaveLibraryRuntime();
+        const runtime = await loadRuntime();
         if (isLoadStale()) return [];
+        let runtimeError: string | null = null;
         const next = await runtime.refreshSaveLibraryRuntime({
           loadDeps: resolveDeps,
           showGlobalToast: optsRef.current.showGlobalToast,
           emitOpened,
           isStale: isLoadStale,
+          onLoadError: (message) => {
+            runtimeError = message;
+          },
         });
         if (isLoadStale()) return [];
+        if (runtimeError) {
+          setLoadError(runtimeError);
+          return entriesRef.current;
+        }
         hasLoadedRef.current = true;
+        setLoadError(null);
         setEntries(next);
         return next;
+      } catch (err) {
+        if (isLoadStale()) return [];
+        reportWorkflowFailure({
+          scope: 'save_library.runtime',
+          stage: 'load_runtime',
+          error: err,
+        });
+        setLoadError(SAVE_LIBRARY_RUNTIME_LOAD_ERROR);
+        optsRef.current.showGlobalToast(SAVE_LIBRARY_RUNTIME_LOAD_ERROR, 'error');
+        return entriesRef.current;
       } finally {
         if (loadSeqRef.current === loadSeq) {
           setLoading(false);
         }
       }
     },
-    [resolveDeps],
+    [loadRuntime, resolveDeps],
   );
 
   const refreshLibrary = useCallback(() => loadEntries(false), [loadEntries]);
@@ -165,6 +213,7 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
     actionSeqRef.current += 1;
     hasLoadedRef.current = false;
     setLoading(false);
+    setLoadError(null);
     setBusyKey(null);
     setEntries([]);
   }, []);
@@ -193,7 +242,7 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
           optsRef.current.getImportEpoch?.() !== expectedImportEpoch);
       setBusyKey(entry.cacheKey);
       try {
-        const runtime = await loadSaveLibraryRuntime();
+        const runtime = await loadRuntime();
         if (isPreApplyStale()) return;
         await runtime.openSaveLibraryEntryRuntime({
           ...optsRef.current,
@@ -204,13 +253,28 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
           isStale: isPreApplyStale,
           isPostApplyStale: isSeqStale,
         });
+      } catch (err) {
+        if (isSeqStale()) return;
+        reportWorkflowFailure({
+          scope: 'save_library.switch',
+          stage: 'load_runtime',
+          error: err,
+          event: {
+            name: 'save_library_switch_failed',
+            properties: {},
+          },
+        });
+        optsRef.current.showGlobalToast(
+          `Could not open ${entry.clubName} from the Save Library. Please try again.`,
+          'error',
+        );
       } finally {
         if (actionSeqRef.current === seq) {
           setBusyKey(null);
         }
       }
     },
-    [refreshLibrary, resolveDeps],
+    [loadRuntime, refreshLibrary, resolveDeps],
   );
 
   const deleteEntry = useCallback(
@@ -225,7 +289,7 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
           optsRef.current.getImportEpoch?.() !== expectedImportEpoch);
       setBusyKey(entry.cacheKey);
       try {
-        const runtime = await loadSaveLibraryRuntime();
+        const runtime = await loadRuntime();
         if (isPreApplyStale()) return;
         await runtime.deleteSaveLibraryEntryRuntime({
           ...optsRef.current,
@@ -241,13 +305,24 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
         if (!isSeqStale()) {
           hasLoadedRef.current = true;
         }
+      } catch (err) {
+        if (isSeqStale()) return;
+        reportWorkflowFailure({
+          scope: 'save_library.delete',
+          stage: 'load_runtime',
+          error: err,
+        });
+        optsRef.current.showGlobalToast(
+          `Could not remove ${entry.clubName} from Save Library. Please try again.`,
+          'error',
+        );
       } finally {
         if (actionSeqRef.current === seq) {
           setBusyKey(null);
         }
       }
     },
-    [effectiveActiveKey, resolveDeps, setActiveKey],
+    [effectiveActiveKey, loadRuntime, resolveDeps, setActiveKey],
   );
 
   const importNewSave = useCallback(() => {
@@ -263,6 +338,7 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   return {
     entries,
     loading,
+    loadError,
     busyKey,
     activeKey: effectiveActiveKey,
     setActiveKey,

@@ -1037,4 +1037,50 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     fireEvent.click(leagueCard);
     assert.equal(leagueCard.getAttribute('aria-pressed'), 'false');
   });
+
+  test('R795: fast-fails AI Match Debrief when offline without calling fetch', async () => {
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false },
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const hydrated = makeComponentHydratedSave();
+      let fetchCalls = 0;
+      harness.fetchStub.reset();
+      harness.fetchStub.setHandler((url) => {
+        if (!url.includes('/api/fm27/match-debrief')) return undefined;
+        fetchCalls += 1;
+        return new Response(JSON.stringify({}), { status: 200 });
+      });
+
+      render(
+        <CurrencyProvider currencySymbol="€">
+          <MatchLogArchive
+            matches={[hydrated.updatedMatches[0]]}
+            clubName="KVV Zelzate"
+            saveDate={hydrated.saveDateLabel}
+            importCoverage="full_save"
+          />
+        </CurrencyProvider>,
+      );
+
+      fireEvent.click(screen.getAllByRole('button', { name: /Debrief/i })[0]);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+        await harness.flushMicrotasks(8);
+      });
+
+      assert.equal(fetchCalls, 0, 'Offline AI Match Debrief must not call fetch');
+      assert.ok(screen.getByText(/appear to be offline/i));
+    } finally {
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      } else {
+        delete (globalThis as { navigator?: unknown }).navigator;
+      }
+    }
+  });
 });
