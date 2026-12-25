@@ -116,7 +116,10 @@ describe('PlayerQuickActionBar', () => {
     assert.ok(screen.getByText('Added'));
 
     fireEvent.click(screen.getByRole('button', { name: /Find Similar/i }));
-    fireEvent.click(screen.getByRole('button', { name: /\+ Track/i }));
+    const trackButton = screen.getByRole('button', { name: /\+ Track/i });
+    assert.equal(trackButton.getAttribute('aria-pressed'), 'false');
+    assert.equal(trackButton.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
+    fireEvent.click(trackButton);
     fireEvent.click(screen.getByRole('button', { name: /Added/i }));
     assert.equal(findSimilarCalls, 1);
     assert.equal(trackedCalls, 1);
@@ -145,7 +148,10 @@ describe('PlayerQuickActionBar', () => {
       </CompareTrayProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Tracked/i }));
+    const trackedButton = screen.getByRole('button', { name: /Tracked/i });
+    assert.equal(trackedButton.getAttribute('aria-pressed'), 'true');
+    assert.equal(trackedButton.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
+    fireEvent.click(trackedButton);
     assert.equal(recruitmentCalls, 1);
   });
 });

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useRovingTablist } from '../hooks/useRovingTablist';
 import { ToggleButton } from './ToggleButton';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { useCurrency } from '../context/CurrencyContext';
@@ -53,6 +54,8 @@ export interface ScoutTargetDetailModalProps {
 }
 
 type DossierTab = 'fit' | 'attributes' | 'compare';
+
+const DOSSIER_TABS: readonly DossierTab[] = ['fit', 'attributes', 'compare'];
 
 const TONE_TEXT: Record<string, string> = {
   emerald: 'text-emerald-300',
@@ -171,6 +174,13 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [activeTab, setActiveTab] = useState<DossierTab>('fit');
+  const dossierTablist = useRovingTablist<DossierTab>({
+    items: DOSSIER_TABS,
+    activeId: activeTab,
+    onChange: setActiveTab,
+    ariaLabel: 'Scout dossier sections',
+    idPrefix: 'scout-dossier',
+  });
 
   useEffect(() => {
     setActiveTab('fit');
@@ -249,8 +259,8 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
       }
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
+          <ToggleButton
+            pressed={isTracked}
             onClick={() => onToggleTrack(target)}
             className={`min-h-[44px] inline-flex items-center gap-2 rounded-xl px-4 text-xs font-semibold border transition-colors cursor-pointer ${
               isTracked
@@ -260,17 +270,17 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           >
             {isTracked ? (
               <>
-                <BookmarkCheck className="h-4 w-4" /> ★ Priority Pinned
+                <BookmarkCheck aria-hidden="true" className="h-4 w-4" /> ★ Priority Pinned
               </>
             ) : (
               <>
-                <Bookmark className="h-4 w-4" /> Pin Priority Target
+                <Bookmark aria-hidden="true" className="h-4 w-4" /> Pin Priority Target
               </>
             )}
-          </button>
+          </ToggleButton>
 
           <PrimaryButton onClick={handleAsk} className="gap-2">
-            <MessageSquare className="h-4 w-4" /> Ask Analyst About{' '}
+            <MessageSquare aria-hidden="true" className="h-4 w-4" /> Ask Analyst About{' '}
             {target.name.split(' ').slice(-1)[0]}
           </PrimaryButton>
         </div>
@@ -314,6 +324,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
 
       {/* 3-Tab Dossier Switcher */}
       <div
+        {...dossierTablist.getTablistProps()}
         data-testid="scout-dossier-tab-bar"
         className="flex flex-wrap gap-1.5 rounded-xl surface-recessed border p-1"
       >
@@ -323,11 +334,10 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             { id: 'attributes', label: '52 Attrs & Positions' },
             { id: 'compare', label: 'Head-to-Head' },
           ] as const
-        ).map((tab) => (
-          <ToggleButton
+        ).map((tab, index) => (
+          <button
             key={tab.id}
-            pressed={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            {...dossierTablist.getTabProps(tab.id, index)}
             className={`flex-1 min-h-[44px] desktop-shell:min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold text-center whitespace-normal leading-snug transition cursor-pointer ${
               activeTab === tab.id
                 ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
@@ -335,635 +345,643 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             }`}
           >
             {tab.label}
-          </ToggleButton>
+          </button>
         ))}
       </div>
 
-      {/* TAB 1: FIT & VERDICT (NOW VS FUTURE) */}
-      {activeTab === 'fit' && (
-        <div className="space-y-4">
-          {/* Verdict Banner */}
-          <div
-            className={`rounded-xl border p-4 space-y-2 ${TONE_BORDER[displayTone] || TONE_BORDER.slate}`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className={`text-sm font-bold ${TONE_TEXT[displayTone] || 'text-white'}`}>
-                {displayVerdict}
-                {shortlistAdvice ? ` · ${shortlistAdvice.headline}` : ''}
-              </span>
-              <span className="font-mono text-xs tabular-nums text-slate-200">
-                Club DNA {intel.dnaFitPct !== null ? `${intel.dnaFitPct}%` : '--'} · Role Fit{' '}
-                {displayRoleFit}%
-              </span>
-            </div>
-            <p className="text-xs text-slate-200 leading-relaxed">
-              {shortlistAdvice?.whyUpgradeOrHold || intel.inlineRationale}
-            </p>
-          </div>
-
-          {/* How He Fits NOW vs IN FUTURE */}
-          {shortlistAdvice && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-1.5">
-                <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-emerald-300">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                  How He Helps Right Now
-                </div>
-                <p className="text-slate-200 leading-relaxed">{shortlistAdvice.howFitsNow}</p>
+      <div {...dossierTablist.getPanelProps(activeTab)}>
+        {/* TAB 1: FIT & VERDICT (NOW VS FUTURE) */}
+        {activeTab === 'fit' && (
+          <div className="space-y-4">
+            {/* Verdict Banner */}
+            <div
+              className={`rounded-xl border p-4 space-y-2 ${TONE_BORDER[displayTone] || TONE_BORDER.slate}`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className={`text-sm font-bold ${TONE_TEXT[displayTone] || 'text-white'}`}>
+                  {displayVerdict}
+                  {shortlistAdvice ? ` · ${shortlistAdvice.headline}` : ''}
+                </span>
+                <span className="font-mono text-xs tabular-nums text-slate-200">
+                  Club DNA {intel.dnaFitPct !== null ? `${intel.dnaFitPct}%` : '--'} · Role Fit{' '}
+                  {displayRoleFit}%
+                </span>
               </div>
-              <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4 space-y-1.5">
-                <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-sky-300">
-                  <Clock className="h-3.5 w-3.5 shrink-0" />
-                  1–3 Year Future Outlook
-                </div>
-                <p className="text-slate-200 leading-relaxed">{shortlistAdvice.howFitsFuture}</p>
-              </div>
+              <p className="text-xs text-slate-200 leading-relaxed">
+                {shortlistAdvice?.whyUpgradeOrHold || intel.inlineRationale}
+              </p>
             </div>
-          )}
 
-          {/* Deal Economics & Strict Budget Gate Strip */}
-          <InlineMetricStrip
-            ariaLabel="Deal economics and role fit summary"
-            size="summary"
-            className="grid-cols-1 sm:grid-cols-3 py-2"
-            items={[
-              {
-                id: 'dual-phase-roles',
-                label: 'FM27 Dual-Phase Roles',
-                value: `IP: ${displayIpRole} (${displayRoleFit}%)`,
-                valueClassName: 'text-emerald-300',
-                sublabel: `OOP: ${displayOopRole}${shortlistAdvice ? ` (${shortlistAdvice.oopRoleFitPct}%)` : ''}`,
-                sublabelClassName: 'font-semibold text-sky-300',
-              },
-              {
-                id: 'incumbent-comparison',
-                label: `vs. ${shortlistAdvice?.incumbentRoleLabel || 'Current Starter'}`,
-                value: incumbentName || 'Fills open depth slot',
-                valueClassName: 'text-white',
-                sublabel:
-                  shortlistAdvice?.footballDelta != null
-                    ? `${shortlistAdvice.footballDelta >= 0 ? '+' : ''}${shortlistAdvice.footballDelta.toFixed(1)} overall role/DNA delta`
-                    : intel.starterDnaDelta != null
-                      ? `${intel.starterDnaDelta >= 0 ? '+' : ''}${intel.starterDnaDelta}% Club DNA delta`
-                      : 'Direct gap coverage',
-                sublabelClassName: `font-mono tabular-nums ${
-                  (shortlistAdvice?.footballDelta ?? intel.starterDnaDelta ?? 0) >= 0
-                    ? 'text-emerald-400'
-                    : 'text-amber-300'
-                }`,
-              },
-              {
-                id: 'budget-gate',
-                label: (
-                  <span className="inline-flex items-center gap-1">
-                    {shortlistAdvice?.budget.passesBudgetGate === false ? (
-                      <AlertTriangle className="h-3 w-3 text-amber-400 shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="h-3 w-3 text-emerald-400 shrink-0" />
-                    )}
-                    Budget Gate &amp; Deal
-                  </span>
-                ),
-                value: shortlistAdvice?.budget.feeLabel || intel.valueTag,
-                valueClassName: 'text-slate-100',
-                sublabel:
-                  shortlistAdvice?.dealStructureAdvice ||
-                  intel.promiseTag ||
-                  'Within club guidelines',
-              },
-            ]}
-          />
-
-          {/* Bid Estimator, Signing Realism (Rep vs You) & Loan Availability */}
-          {shortlistAdvice &&
-            (shortlistAdvice.bidEstimate ||
-              shortlistAdvice.willingness ||
-              shortlistAdvice.loanRealism) && (
+            {/* How He Fits NOW vs IN FUTURE */}
+            {shortlistAdvice && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                {shortlistAdvice.bidEstimate && (
-                  <div className="rounded-xl border surface-recessed p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="type-label font-bold uppercase tracking-wider text-slate-300">
-                        Bid Estimator
-                      </span>
-                      <span className="type-meta text-slate-400">Deterministic Estimate</span>
-                    </div>
-                    {(shortlistAdvice.bidEstimate.openingBidLabel ||
-                      shortlistAdvice.bidEstimate.askingRangeLabel ||
-                      shortlistAdvice.bidEstimate.walkAwayLabel) && (
-                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2 font-mono tabular-nums">
-                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                          <div className="type-meta font-sans text-slate-400">Opening Bid</div>
-                          <div className="mt-0.5 text-xs font-bold text-emerald-300">
-                            {shortlistAdvice.bidEstimate.openingBidLabel ?? MISSING_VALUE}
-                          </div>
-                        </div>
-                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                          <div className="type-meta font-sans text-slate-400">Est. Asking</div>
-                          <div className="mt-0.5 text-xs font-bold text-white">
-                            {shortlistAdvice.bidEstimate.askingRangeLabel ?? MISSING_VALUE}
-                          </div>
-                        </div>
-                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                          <div className="type-meta font-sans text-slate-400">Walk-Away Cap</div>
-                          <div className="mt-0.5 text-xs font-bold text-amber-300">
-                            {shortlistAdvice.bidEstimate.walkAwayLabel ?? MISSING_VALUE}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    <p className="type-meta text-slate-300 leading-relaxed">
-                      {shortlistAdvice.bidEstimate.basisNote}
-                    </p>
-                    {shortlistAdvice.bidEstimate.instalmentTip && (
-                      <p className="type-meta text-sky-300 leading-relaxed">
-                        {shortlistAdvice.bidEstimate.instalmentTip}
-                      </p>
-                    )}
-                    {shortlistAdvice.bidEstimate.sellOnTip && (
-                      <p className="type-meta text-slate-300 leading-relaxed">
-                        {shortlistAdvice.bidEstimate.sellOnTip}
-                      </p>
-                    )}
-                    {shortlistAdvice.bidEstimate.u24TribunalWarning && (
-                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200 type-meta leading-relaxed flex items-start gap-2">
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" />
-                        <span>{shortlistAdvice.bidEstimate.u24TribunalWarning}</span>
-                      </div>
-                    )}
-                    {shortlistAdvice.bidEstimate.fifaMinorWarning && (
-                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
-                        <AlertTriangle
-                          className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-                          aria-hidden="true"
-                        />
-                        <span>{shortlistAdvice.bidEstimate.fifaMinorWarning}</span>
-                      </div>
-                    )}
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-1.5">
+                  <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-emerald-300">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    How He Helps Right Now
                   </div>
-                )}
-
-                {!shortlistAdvice?.bidEstimate?.fifaMinorWarning &&
-                  (() => {
-                    const eligibilityWarning = evaluateTargetEligibility(target, {
-                      managedClubCountry,
-                      gameDateIso,
-                    }).fifaMinorWarning;
-                    if (!eligibilityWarning) return null;
-                    return (
-                      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
-                        <AlertTriangle
-                          className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-                          aria-hidden="true"
-                        />
-                        <span>{eligibilityWarning}</span>
-                      </div>
-                    );
-                  })()}
-
-                {shortlistAdvice.willingness && (
-                  <div className="rounded-xl border surface-recessed p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="type-label font-bold uppercase tracking-wider text-slate-300">
-                        Rep vs You · Signing Realism
-                      </span>
-                      <StatusBadge
-                        tone={
-                          shortlistAdvice.willingness.verdict === 'Likely'
-                            ? 'positive'
-                            : shortlistAdvice.willingness.verdict === 'Possible'
-                              ? 'warning'
-                              : shortlistAdvice.willingness.verdict === 'Unlikely'
-                                ? 'critical'
-                                : 'neutral'
-                        }
-                        size="sm"
-                        className="font-bold"
-                      >
-                        {shortlistAdvice.willingness.verdict}
-                      </StatusBadge>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 type-meta font-mono tabular-nums text-slate-300">
-                      {shortlistAdvice.willingness.repDelta !== null && (
-                        <span>
-                          Rep Gap vs You:{' '}
-                          <strong
-                            className={
-                              shortlistAdvice.willingness.repDelta < 500
-                                ? 'text-emerald-300'
-                                : shortlistAdvice.willingness.repDelta < 1500
-                                  ? 'text-amber-300'
-                                  : 'text-rose-300'
-                            }
-                          >
-                            {shortlistAdvice.willingness.repDelta >= 0 ? '+' : ''}
-                            {shortlistAdvice.willingness.repDelta.toLocaleString()}
-                          </strong>
-                        </span>
-                      )}
-                      {target.squadStatus && (
-                        <span className="font-sans text-slate-400">
-                          · Squad Status:{' '}
-                          <strong className="text-slate-200">{target.squadStatus}</strong>
-                        </span>
-                      )}
-                    </div>
-                    <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
-                      {shortlistAdvice.willingness.reasons.map((reason, idx) => (
-                        <li key={idx} className="leading-relaxed">
-                          {reason}
-                        </li>
-                      ))}
-                    </ul>
+                  <p className="text-slate-200 leading-relaxed">{shortlistAdvice.howFitsNow}</p>
+                </div>
+                <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4 space-y-1.5">
+                  <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-sky-300">
+                    <Clock className="h-3.5 w-3.5 shrink-0" />
+                    1–3 Year Future Outlook
                   </div>
-                )}
-
-                {shortlistAdvice.loanRealism && (
-                  <div
-                    data-testid="loan-availability-promise-panel"
-                    className="rounded-xl border surface-recessed p-4 space-y-2 sm:col-span-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="type-label font-bold uppercase tracking-wider text-slate-300">
-                        Loan Availability &amp; Promise
-                      </span>
-                      <StatusBadge
-                        tone={
-                          shortlistAdvice.loanRealism.verdict === 'Realistic'
-                            ? 'positive'
-                            : shortlistAdvice.loanRealism.verdict === 'Stretch'
-                              ? 'warning'
-                              : 'critical'
-                        }
-                        size="sm"
-                        className="font-bold"
-                      >
-                        {shortlistAdvice.loanRealism.verdict}
-                      </StatusBadge>
-                    </div>
-                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
-                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                        <div className="type-meta text-slate-400">Parent Club Status</div>
-                        <div className="mt-0.5 text-xs font-bold text-white break-words">
-                          {shortlistAdvice.loanRealism.parentClubStatus ?? 'Unverified'}
-                        </div>
-                      </div>
-                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                        <div className="type-meta text-slate-400">Demanded Promise</div>
-                        <div className="mt-0.5 text-xs font-bold text-slate-100 break-words">
-                          {shortlistAdvice.loanRealism.demandedPromise ?? 'Not Available for Loan'}
-                        </div>
-                      </div>
-                      <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                        <div className="type-meta text-slate-400">Your Offered Role</div>
-                        <div
-                          className={`mt-0.5 text-xs font-bold break-words ${
-                            shortlistAdvice.loanRealism.verdict === 'Realistic'
-                              ? 'text-emerald-300'
-                              : shortlistAdvice.loanRealism.verdict === 'Stretch'
-                                ? 'text-amber-300'
-                                : 'text-rose-300'
-                          }`}
-                        >
-                          {shortlistAdvice.loanRealism.offeredRole} · Starter{' '}
-                          {shortlistAdvice.loanRealism.starterFloor.toFixed(1)}★ / Rot{' '}
-                          {shortlistAdvice.loanRealism.rotationFloor.toFixed(1)}★
-                        </div>
-                      </div>
-                    </div>
-                    <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
-                      {shortlistAdvice.loanRealism.reasons.map((reason, idx) => (
-                        <li key={idx} className="leading-relaxed">
-                          {reason}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                  <p className="text-slate-200 leading-relaxed">{shortlistAdvice.howFitsFuture}</p>
+                </div>
               </div>
             )}
 
-          {/* Season Output Breakdown Panel */}
-          <div className="rounded-xl border surface-recessed p-4 space-y-3 text-xs">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div className="type-label font-bold uppercase tracking-wider text-slate-200">
-                  Season Output
-                </div>
-                {target.seasonStats ? (
-                  <div className="type-meta font-mono tabular-nums text-slate-400 mt-0.5">
-                    {target.seasonStats.minutes.toLocaleString()} mins · {target.seasonStats.starts}{' '}
-                    ({target.seasonStats.subApps}) apps
-                  </div>
-                ) : null}
-              </div>
-              {target.seasonStats && (
-                <div className="text-right font-mono tabular-nums">
-                  <div className="text-sm font-bold text-white">
-                    {target.seasonStats.averageRating !== null
-                      ? `${target.seasonStats.averageRating.toFixed(2)} Avg Rating`
-                      : `${MISSING_VALUE} Avg Rating`}
-                    {target.seasonStats.minutes >= 450 &&
-                      target.seasonStats.ratingVsLeaguePeer !== null && (
-                        <span
-                          className={`ml-1.5 text-xs font-semibold ${
-                            target.seasonStats.ratingVsLeaguePeer >= 0
-                              ? 'text-emerald-300'
-                              : 'text-amber-300'
-                          }`}
-                        >
-                          ({target.seasonStats.ratingVsLeaguePeer >= 0 ? '+' : ''}
-                          {target.seasonStats.ratingVsLeaguePeer.toFixed(2)} vs peers)
-                        </span>
+            {/* Deal Economics & Strict Budget Gate Strip */}
+            <InlineMetricStrip
+              ariaLabel="Deal economics and role fit summary"
+              size="summary"
+              className="grid-cols-1 sm:grid-cols-3 py-2"
+              items={[
+                {
+                  id: 'dual-phase-roles',
+                  label: 'FM27 Dual-Phase Roles',
+                  value: `IP: ${displayIpRole} (${displayRoleFit}%)`,
+                  valueClassName: 'text-emerald-300',
+                  sublabel: `OOP: ${displayOopRole}${shortlistAdvice ? ` (${shortlistAdvice.oopRoleFitPct}%)` : ''}`,
+                  sublabelClassName: 'font-semibold text-sky-300',
+                },
+                {
+                  id: 'incumbent-comparison',
+                  label: `vs. ${shortlistAdvice?.incumbentRoleLabel || 'Current Starter'}`,
+                  value: incumbentName || 'Fills open depth slot',
+                  valueClassName: 'text-white',
+                  sublabel:
+                    shortlistAdvice?.footballDelta != null
+                      ? `${shortlistAdvice.footballDelta >= 0 ? '+' : ''}${shortlistAdvice.footballDelta.toFixed(1)} overall role/DNA delta`
+                      : intel.starterDnaDelta != null
+                        ? `${intel.starterDnaDelta >= 0 ? '+' : ''}${intel.starterDnaDelta}% Club DNA delta`
+                        : 'Direct gap coverage',
+                  sublabelClassName: `font-mono tabular-nums ${
+                    (shortlistAdvice?.footballDelta ?? intel.starterDnaDelta ?? 0) >= 0
+                      ? 'text-emerald-400'
+                      : 'text-amber-300'
+                  }`,
+                },
+                {
+                  id: 'budget-gate',
+                  label: (
+                    <span className="inline-flex items-center gap-1">
+                      {shortlistAdvice?.budget.passesBudgetGate === false ? (
+                        <AlertTriangle className="h-3 w-3 text-amber-400 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="h-3 w-3 text-emerald-400 shrink-0" />
                       )}
-                  </div>
-                  {target.seasonStats.minutes >= 450 &&
-                    target.seasonStats.leaguePeerMedianRating !== null && (
-                      <div className="type-meta text-slate-400">
-                        {target.seasonStats.leaguePeerMedianRating.toFixed(2)} League Peer Median
-                      </div>
-                    )}
-                </div>
-              )}
-            </div>
+                      Budget Gate &amp; Deal
+                    </span>
+                  ),
+                  value: shortlistAdvice?.budget.feeLabel || intel.valueTag,
+                  valueClassName: 'text-slate-100',
+                  sublabel:
+                    shortlistAdvice?.dealStructureAdvice ||
+                    intel.promiseTag ||
+                    'Within club guidelines',
+                },
+              ]}
+            />
 
-            {target.seasonStats ? (
-              <>
-                {target.seasonStats.minutes >= 450 &&
-                  target.seasonStats.averageRating !== null &&
-                  target.seasonStats.leaguePeerMedianRating !== null &&
-                  (() => {
-                    const playerPct = Math.max(
-                      0,
-                      Math.min(100, ((target.seasonStats.averageRating - 6.0) / 2.0) * 100),
-                    );
-                    const medianPct = Math.max(
-                      0,
-                      Math.min(
-                        100,
-                        ((target.seasonStats.leaguePeerMedianRating - 6.0) / 2.0) * 100,
-                      ),
-                    );
-                    return (
-                      <div className="space-y-1">
-                        <div className="relative h-2 rounded-full bg-slate-800 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-emerald-500"
-                            style={{ width: `${playerPct}%` }}
-                          />
-                          <div
-                            className="absolute top-0 bottom-0 w-0.5 bg-sky-300"
-                            style={{ left: `${medianPct}%` }}
-                          />
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 type-meta font-mono tabular-nums text-slate-400">
-                          <span>6.00</span>
-                          <span className="text-sky-300">
-                            {target.seasonStats.leaguePeerMedianRating.toFixed(2)} Median
-                          </span>
-                          <span className="text-emerald-300">
-                            {target.seasonStats.averageRating.toFixed(2)}{' '}
-                            {target.name.split(' ').slice(-1)[0]}
-                          </span>
-                          <span>8.00</span>
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono tabular-nums">
-                  {[
-                    { label: 'G/90', value: target.seasonStats.goalsPer90 },
-                    { label: 'xG/90', value: target.seasonStats.xGPer90 },
-                    { label: 'A/90', value: target.seasonStats.assistsPer90 },
-                    { label: 'xA/90', value: target.seasonStats.xAPer90 },
-                    { label: 'Key Passes/90', value: target.seasonStats.keyPassesPer90 },
-                    { label: 'Tck+Int/90', value: target.seasonStats.tacklesIntPer90 },
-                  ].map((stat) => (
-                    <div
-                      key={stat.label}
-                      className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2 text-center"
-                    >
-                      <div className="type-meta font-sans text-slate-400">{stat.label}</div>
-                      <div className="mt-0.5 text-sm font-bold text-white">
-                        {stat.value !== null ? stat.value.toFixed(2) : MISSING_VALUE}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {target.seasonStats.minutes >= 450 &&
-                  (target.seasonStats.goalsMinusXg !== null ||
-                    target.seasonStats.assistsMinusXa !== null) && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80 type-meta font-mono tabular-nums">
-                      {target.seasonStats.goalsMinusXg !== null && (
-                        <span
-                          className={
-                            target.seasonStats.goalsMinusXg >= 0
-                              ? 'text-emerald-300 font-semibold'
-                              : 'text-amber-300 font-semibold'
-                          }
-                        >
-                          {target.seasonStats.goalsMinusXg >= 0 ? '+' : ''}
-                          {target.seasonStats.goalsMinusXg.toFixed(2)} Goals vs xG (
-                          {target.seasonStats.goals}G /{' '}
-                          {target.seasonStats.expectedGoals?.toFixed(2) ?? MISSING_VALUE} xG)
+            {/* Bid Estimator, Signing Realism (Rep vs You) & Loan Availability */}
+            {shortlistAdvice &&
+              (shortlistAdvice.bidEstimate ||
+                shortlistAdvice.willingness ||
+                shortlistAdvice.loanRealism) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {shortlistAdvice.bidEstimate && (
+                    <div className="rounded-xl border surface-recessed p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="type-label font-bold uppercase tracking-wider text-slate-300">
+                          Bid Estimator
                         </span>
+                        <span className="type-meta text-slate-400">Deterministic Estimate</span>
+                      </div>
+                      {(shortlistAdvice.bidEstimate.openingBidLabel ||
+                        shortlistAdvice.bidEstimate.askingRangeLabel ||
+                        shortlistAdvice.bidEstimate.walkAwayLabel) && (
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2 font-mono tabular-nums">
+                          <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                            <div className="type-meta font-sans text-slate-400">Opening Bid</div>
+                            <div className="mt-0.5 text-xs font-bold text-emerald-300">
+                              {shortlistAdvice.bidEstimate.openingBidLabel ?? MISSING_VALUE}
+                            </div>
+                          </div>
+                          <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                            <div className="type-meta font-sans text-slate-400">Est. Asking</div>
+                            <div className="mt-0.5 text-xs font-bold text-white">
+                              {shortlistAdvice.bidEstimate.askingRangeLabel ?? MISSING_VALUE}
+                            </div>
+                          </div>
+                          <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                            <div className="type-meta font-sans text-slate-400">Walk-Away Cap</div>
+                            <div className="mt-0.5 text-xs font-bold text-amber-300">
+                              {shortlistAdvice.bidEstimate.walkAwayLabel ?? MISSING_VALUE}
+                            </div>
+                          </div>
+                        </div>
                       )}
-                      {target.seasonStats.assistsMinusXa !== null && (
-                        <span
-                          className={
-                            target.seasonStats.assistsMinusXa >= 0
-                              ? 'text-sky-300 font-semibold'
-                              : 'text-amber-300 font-semibold'
-                          }
-                        >
-                          {target.seasonStats.assistsMinusXa >= 0 ? '+' : ''}
-                          {target.seasonStats.assistsMinusXa.toFixed(2)} Assists vs xA (
-                          {target.seasonStats.assists}A /{' '}
-                          {target.seasonStats.expectedAssists?.toFixed(2) ?? MISSING_VALUE} xA)
-                        </span>
+                      <p className="type-meta text-slate-300 leading-relaxed">
+                        {shortlistAdvice.bidEstimate.basisNote}
+                      </p>
+                      {shortlistAdvice.bidEstimate.instalmentTip && (
+                        <p className="type-meta text-sky-300 leading-relaxed">
+                          {shortlistAdvice.bidEstimate.instalmentTip}
+                        </p>
+                      )}
+                      {shortlistAdvice.bidEstimate.sellOnTip && (
+                        <p className="type-meta text-slate-300 leading-relaxed">
+                          {shortlistAdvice.bidEstimate.sellOnTip}
+                        </p>
+                      )}
+                      {shortlistAdvice.bidEstimate.u24TribunalWarning && (
+                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                          <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" />
+                          <span>{shortlistAdvice.bidEstimate.u24TribunalWarning}</span>
+                        </div>
+                      )}
+                      {shortlistAdvice.bidEstimate.fifaMinorWarning && (
+                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                          <AlertTriangle
+                            className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <span>{shortlistAdvice.bidEstimate.fifaMinorWarning}</span>
+                        </div>
                       )}
                     </div>
                   )}
-              </>
-            ) : (
-              <p className="type-meta text-slate-400">
-                No current-season match output decoded for this target yet (run Full Sync to load
-                external season stats).
-              </p>
-            )}
-          </div>
 
-          {/* Personality, Scout Badges & Traits */}
-          <div className="rounded-xl border surface-recessed p-4 space-y-2 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="type-label font-bold uppercase tracking-wider text-slate-400">
-                Personality, Reliability &amp; Player Traits
-              </span>
-              <span className="font-mono type-meta text-slate-200">
-                {personality} · Det {intel.syntheticPlayerRecord.attributes.determination}/20
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {(target.scoutBadges || []).map((badge) => (
-                <StatusBadge
-                  key={badge}
-                  tone={badge === 'Injury-Prone' ? 'critical' : 'positive'}
-                  size="sm"
-                >
-                  {badge}
-                </StatusBadge>
-              ))}
-              {(shortlistAdvice?.character.traitNotes || []).map((note, idx) => (
-                <StatusBadge key={idx} tone={note.startsWith('!') ? 'warning' : 'info'} size="sm">
-                  {note}
-                </StatusBadge>
-              ))}
-              {(!target.traits || target.traits.length === 0) &&
-                (!target.scoutBadges || target.scoutBadges.length === 0) && (
-                  <span className="type-meta text-slate-400">
-                    No special traits or reliability flags recorded in save.
-                  </span>
+                  {!shortlistAdvice?.bidEstimate?.fifaMinorWarning &&
+                    (() => {
+                      const eligibilityWarning = evaluateTargetEligibility(target, {
+                        managedClubCountry,
+                        gameDateIso,
+                      }).fifaMinorWarning;
+                      if (!eligibilityWarning) return null;
+                      return (
+                        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                          <AlertTriangle
+                            className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <span>{eligibilityWarning}</span>
+                        </div>
+                      );
+                    })()}
+
+                  {shortlistAdvice.willingness && (
+                    <div className="rounded-xl border surface-recessed p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="type-label font-bold uppercase tracking-wider text-slate-300">
+                          Rep vs You · Signing Realism
+                        </span>
+                        <StatusBadge
+                          tone={
+                            shortlistAdvice.willingness.verdict === 'Likely'
+                              ? 'positive'
+                              : shortlistAdvice.willingness.verdict === 'Possible'
+                                ? 'warning'
+                                : shortlistAdvice.willingness.verdict === 'Unlikely'
+                                  ? 'critical'
+                                  : 'neutral'
+                          }
+                          size="sm"
+                          className="font-bold"
+                        >
+                          {shortlistAdvice.willingness.verdict}
+                        </StatusBadge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 type-meta font-mono tabular-nums text-slate-300">
+                        {shortlistAdvice.willingness.repDelta !== null && (
+                          <span>
+                            Rep Gap vs You:{' '}
+                            <strong
+                              className={
+                                shortlistAdvice.willingness.repDelta < 500
+                                  ? 'text-emerald-300'
+                                  : shortlistAdvice.willingness.repDelta < 1500
+                                    ? 'text-amber-300'
+                                    : 'text-rose-300'
+                              }
+                            >
+                              {shortlistAdvice.willingness.repDelta >= 0 ? '+' : ''}
+                              {shortlistAdvice.willingness.repDelta.toLocaleString()}
+                            </strong>
+                          </span>
+                        )}
+                        {target.squadStatus && (
+                          <span className="font-sans text-slate-400">
+                            · Squad Status:{' '}
+                            <strong className="text-slate-200">{target.squadStatus}</strong>
+                          </span>
+                        )}
+                      </div>
+                      <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
+                        {shortlistAdvice.willingness.reasons.map((reason, idx) => (
+                          <li key={idx} className="leading-relaxed">
+                            {reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {shortlistAdvice.loanRealism && (
+                    <div
+                      data-testid="loan-availability-promise-panel"
+                      className="rounded-xl border surface-recessed p-4 space-y-2 sm:col-span-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="type-label font-bold uppercase tracking-wider text-slate-300">
+                          Loan Availability &amp; Promise
+                        </span>
+                        <StatusBadge
+                          tone={
+                            shortlistAdvice.loanRealism.verdict === 'Realistic'
+                              ? 'positive'
+                              : shortlistAdvice.loanRealism.verdict === 'Stretch'
+                                ? 'warning'
+                                : 'critical'
+                          }
+                          size="sm"
+                          className="font-bold"
+                        >
+                          {shortlistAdvice.loanRealism.verdict}
+                        </StatusBadge>
+                      </div>
+                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                          <div className="type-meta text-slate-400">Parent Club Status</div>
+                          <div className="mt-0.5 text-xs font-bold text-white break-words">
+                            {shortlistAdvice.loanRealism.parentClubStatus ?? 'Unverified'}
+                          </div>
+                        </div>
+                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                          <div className="type-meta text-slate-400">Demanded Promise</div>
+                          <div className="mt-0.5 text-xs font-bold text-slate-100 break-words">
+                            {shortlistAdvice.loanRealism.demandedPromise ??
+                              'Not Available for Loan'}
+                          </div>
+                        </div>
+                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                          <div className="type-meta text-slate-400">Your Offered Role</div>
+                          <div
+                            className={`mt-0.5 text-xs font-bold break-words ${
+                              shortlistAdvice.loanRealism.verdict === 'Realistic'
+                                ? 'text-emerald-300'
+                                : shortlistAdvice.loanRealism.verdict === 'Stretch'
+                                  ? 'text-amber-300'
+                                  : 'text-rose-300'
+                            }`}
+                          >
+                            {shortlistAdvice.loanRealism.offeredRole} · Starter{' '}
+                            {shortlistAdvice.loanRealism.starterFloor.toFixed(1)}★ / Rot{' '}
+                            {shortlistAdvice.loanRealism.rotationFloor.toFixed(1)}★
+                          </div>
+                        </div>
+                      </div>
+                      <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
+                        {shortlistAdvice.loanRealism.reasons.map((reason, idx) => (
+                          <li key={idx} className="leading-relaxed">
+                            {reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+            {/* Season Output Breakdown Panel */}
+            <div className="rounded-xl border surface-recessed p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="type-label font-bold uppercase tracking-wider text-slate-200">
+                    Season Output
+                  </div>
+                  {target.seasonStats ? (
+                    <div className="type-meta font-mono tabular-nums text-slate-400 mt-0.5">
+                      {target.seasonStats.minutes.toLocaleString()} mins ·{' '}
+                      {target.seasonStats.starts} ({target.seasonStats.subApps}) apps
+                    </div>
+                  ) : null}
+                </div>
+                {target.seasonStats && (
+                  <div className="text-right font-mono tabular-nums">
+                    <div className="text-sm font-bold text-white">
+                      {target.seasonStats.averageRating !== null
+                        ? `${target.seasonStats.averageRating.toFixed(2)} Avg Rating`
+                        : `${MISSING_VALUE} Avg Rating`}
+                      {target.seasonStats.minutes >= 450 &&
+                        target.seasonStats.ratingVsLeaguePeer !== null && (
+                          <span
+                            className={`ml-1.5 text-xs font-semibold ${
+                              target.seasonStats.ratingVsLeaguePeer >= 0
+                                ? 'text-emerald-300'
+                                : 'text-amber-300'
+                            }`}
+                          >
+                            ({target.seasonStats.ratingVsLeaguePeer >= 0 ? '+' : ''}
+                            {target.seasonStats.ratingVsLeaguePeer.toFixed(2)} vs peers)
+                          </span>
+                        )}
+                    </div>
+                    {target.seasonStats.minutes >= 450 &&
+                      target.seasonStats.leaguePeerMedianRating !== null && (
+                        <div className="type-meta text-slate-400">
+                          {target.seasonStats.leaguePeerMedianRating.toFixed(2)} League Peer Median
+                        </div>
+                      )}
+                  </div>
                 )}
-            </div>
-          </div>
+              </div>
 
-          {/* Tactical Fit, Strengths & Risks */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 rounded-xl border surface-recessed divide-y sm:divide-y-0 sm:divide-x divide-slate-800/80 text-xs">
-            <div className="p-3 space-y-1">
-              <div className="flex items-center gap-1.5 type-label uppercase tracking-wider text-emerald-400 font-semibold">
-                <TrendingUp className="h-3.5 w-3.5" /> Top Strength
-              </div>
-              <p className="text-slate-200">{intel.topStrength}</p>
-            </div>
-            <div className="p-3 space-y-1">
-              <div className="flex items-center gap-1.5 type-label uppercase tracking-wider text-amber-400 font-semibold">
-                <ShieldCheck className="h-3.5 w-3.5" /> Primary Risk
-              </div>
-              <p className="text-slate-200">
-                {shortlistAdvice?.character.riskSignals.length
-                  ? shortlistAdvice.character.riskSignals.join(' · ')
-                  : intel.primaryRisk}
-              </p>
-            </div>
-            <div className="p-3 space-y-1">
-              <div className="type-label uppercase tracking-wider text-sky-400 font-semibold">
-                Active Tactic Fit
-              </div>
-              <p className="text-slate-200">{intel.tacticalFitNote}</p>
-            </div>
-          </div>
-        </div>
-      )}
+              {target.seasonStats ? (
+                <>
+                  {target.seasonStats.minutes >= 450 &&
+                    target.seasonStats.averageRating !== null &&
+                    target.seasonStats.leaguePeerMedianRating !== null &&
+                    (() => {
+                      const playerPct = Math.max(
+                        0,
+                        Math.min(100, ((target.seasonStats.averageRating - 6.0) / 2.0) * 100),
+                      );
+                      const medianPct = Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          ((target.seasonStats.leaguePeerMedianRating - 6.0) / 2.0) * 100,
+                        ),
+                      );
+                      return (
+                        <div className="space-y-1">
+                          <div className="relative h-2 rounded-full bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-500"
+                              style={{ width: `${playerPct}%` }}
+                            />
+                            <div
+                              className="absolute top-0 bottom-0 w-0.5 bg-sky-300"
+                              style={{ left: `${medianPct}%` }}
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 type-meta font-mono tabular-nums text-slate-400">
+                            <span>6.00</span>
+                            <span className="text-sky-300">
+                              {target.seasonStats.leaguePeerMedianRating.toFixed(2)} Median
+                            </span>
+                            <span className="text-emerald-300">
+                              {target.seasonStats.averageRating.toFixed(2)}{' '}
+                              {target.name.split(' ').slice(-1)[0]}
+                            </span>
+                            <span>8.00</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
-      {/* TAB 2: FULL 52 ATTRIBUTES & POSITIONAL FAMILIARITY */}
-      {activeTab === 'attributes' && (
-        <div className="space-y-4">
-          {posEntries.length > 0 && (
-            <div className="rounded-xl border surface-recessed p-4 space-y-2">
-              <div className="type-label font-bold uppercase tracking-wider text-slate-400">
-                Positional Familiarity (1–20)
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono tabular-nums">
+                    {[
+                      { label: 'G/90', value: target.seasonStats.goalsPer90 },
+                      { label: 'xG/90', value: target.seasonStats.xGPer90 },
+                      { label: 'A/90', value: target.seasonStats.assistsPer90 },
+                      { label: 'xA/90', value: target.seasonStats.xAPer90 },
+                      { label: 'Key Passes/90', value: target.seasonStats.keyPassesPer90 },
+                      { label: 'Tck+Int/90', value: target.seasonStats.tacklesIntPer90 },
+                    ].map((stat) => (
+                      <div
+                        key={stat.label}
+                        className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2 text-center"
+                      >
+                        <div className="type-meta font-sans text-slate-400">{stat.label}</div>
+                        <div className="mt-0.5 text-sm font-bold text-white">
+                          {stat.value !== null ? stat.value.toFixed(2) : MISSING_VALUE}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {target.seasonStats.minutes >= 450 &&
+                    (target.seasonStats.goalsMinusXg !== null ||
+                      target.seasonStats.assistsMinusXa !== null) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80 type-meta font-mono tabular-nums">
+                        {target.seasonStats.goalsMinusXg !== null && (
+                          <span
+                            className={
+                              target.seasonStats.goalsMinusXg >= 0
+                                ? 'text-emerald-300 font-semibold'
+                                : 'text-amber-300 font-semibold'
+                            }
+                          >
+                            {target.seasonStats.goalsMinusXg >= 0 ? '+' : ''}
+                            {target.seasonStats.goalsMinusXg.toFixed(2)} Goals vs xG (
+                            {target.seasonStats.goals}G /{' '}
+                            {target.seasonStats.expectedGoals?.toFixed(2) ?? MISSING_VALUE} xG)
+                          </span>
+                        )}
+                        {target.seasonStats.assistsMinusXa !== null && (
+                          <span
+                            className={
+                              target.seasonStats.assistsMinusXa >= 0
+                                ? 'text-sky-300 font-semibold'
+                                : 'text-amber-300 font-semibold'
+                            }
+                          >
+                            {target.seasonStats.assistsMinusXa >= 0 ? '+' : ''}
+                            {target.seasonStats.assistsMinusXa.toFixed(2)} Assists vs xA (
+                            {target.seasonStats.assists}A /{' '}
+                            {target.seasonStats.expectedAssists?.toFixed(2) ?? MISSING_VALUE} xA)
+                          </span>
+                        )}
+                      </div>
+                    )}
+                </>
+              ) : (
+                <p className="type-meta text-slate-400">
+                  No current-season match output decoded for this target yet (run Full Sync to load
+                  external season stats).
+                </p>
+              )}
+            </div>
+
+            {/* Personality, Scout Badges & Traits */}
+            <div className="rounded-xl border surface-recessed p-4 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="type-label font-bold uppercase tracking-wider text-slate-400">
+                  Personality, Reliability &amp; Player Traits
+                </span>
+                <span className="font-mono type-meta text-slate-200">
+                  {personality} · Det {intel.syntheticPlayerRecord.attributes.determination}/20
+                </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {posEntries.map(([code, rating]) => (
+                {(target.scoutBadges || []).map((badge) => (
                   <StatusBadge
-                    key={code}
-                    tone={rating >= 18 ? 'positive' : rating >= 15 ? 'info' : 'warning'}
+                    key={badge}
+                    tone={badge === 'Injury-Prone' ? 'critical' : 'positive'}
                     size="sm"
-                    className="font-mono tabular-nums"
                   >
-                    {code}: {rating}/20
+                    {badge}
                   </StatusBadge>
                 ))}
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {(isGk
-              ? [
-                  { title: 'Goalkeeping', items: GK_ATTR_GROUP },
-                  OUTFIELD_ATTR_GROUPS[1],
-                  OUTFIELD_ATTR_GROUPS[2],
-                ]
-              : OUTFIELD_ATTR_GROUPS
-            ).map((group) => (
-              <div key={group.title} className="rounded-xl border surface-recessed p-3 space-y-1.5">
-                <div className="type-label font-bold uppercase tracking-wider text-emerald-400 pb-1 border-b border-slate-800">
-                  {group.title}
-                </div>
-                {group.items.map((item) => {
-                  const val = Math.round(
-                    Number(intel.syntheticPlayerRecord.attributes[item.key] ?? 10),
-                  );
-                  return (
-                    <div
-                      key={item.key}
-                      className="flex items-center justify-between text-xs py-0.5"
-                    >
-                      <span className="text-slate-300">{item.label}</span>
-                      <span className={`font-mono tabular-nums ${attrToneClass(val)}`}>{val}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: HEAD-TO-HEAD VISUAL COMPARISON */}
-      {activeTab === 'compare' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl border surface-recessed p-4 flex items-center justify-center">
-              <PercentilePizzaChart
-                slices={intel.pizzaSlices}
-                playerName={target.name}
-                subtitle="8-spoke percentile vs. squad & division"
-                size={255}
-              />
-            </div>
-            <div className="rounded-xl border surface-recessed p-4 flex items-center justify-center">
-              <AttributeRadarChart
-                player={intel.syntheticPlayerRecord}
-                comparePlayer={incumbent}
-                size={250}
-              />
-            </div>
-          </div>
-
-          {shortlistAdvice?.comparison && incumbent && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {shortlistAdvice.comparison.radarAxes.map((ax) => (
-                <div
-                  key={ax.label}
-                  className="rounded-xl border surface-recessed px-3 py-2 flex items-center justify-between text-xs font-mono"
-                >
-                  <span className="text-slate-300 font-semibold">{ax.label}</span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-emerald-300 font-bold">{ax.targetVal}</span>
-                    <span className="text-slate-500">/</span>
-                    <span className="text-sky-300">{ax.starterVal}</span>
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 type-meta font-bold ${
-                        ax.delta > 0
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : ax.delta < 0
-                            ? 'bg-rose-500/20 text-rose-300'
-                            : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {ax.delta > 0 ? `+${ax.delta}` : ax.delta}
+                {(shortlistAdvice?.character.traitNotes || []).map((note, idx) => (
+                  <StatusBadge key={idx} tone={note.startsWith('!') ? 'warning' : 'info'} size="sm">
+                    {note}
+                  </StatusBadge>
+                ))}
+                {(!target.traits || target.traits.length === 0) &&
+                  (!target.scoutBadges || target.scoutBadges.length === 0) && (
+                    <span className="type-meta text-slate-400">
+                      No special traits or reliability flags recorded in save.
                     </span>
+                  )}
+              </div>
+            </div>
+
+            {/* Tactical Fit, Strengths & Risks */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 rounded-xl border surface-recessed divide-y sm:divide-y-0 sm:divide-x divide-slate-800/80 text-xs">
+              <div className="p-3 space-y-1">
+                <div className="flex items-center gap-1.5 type-label uppercase tracking-wider text-emerald-400 font-semibold">
+                  <TrendingUp className="h-3.5 w-3.5" /> Top Strength
+                </div>
+                <p className="text-slate-200">{intel.topStrength}</p>
+              </div>
+              <div className="p-3 space-y-1">
+                <div className="flex items-center gap-1.5 type-label uppercase tracking-wider text-amber-400 font-semibold">
+                  <ShieldCheck className="h-3.5 w-3.5" /> Primary Risk
+                </div>
+                <p className="text-slate-200">
+                  {shortlistAdvice?.character.riskSignals.length
+                    ? shortlistAdvice.character.riskSignals.join(' · ')
+                    : intel.primaryRisk}
+                </p>
+              </div>
+              <div className="p-3 space-y-1">
+                <div className="type-label uppercase tracking-wider text-sky-400 font-semibold">
+                  Active Tactic Fit
+                </div>
+                <p className="text-slate-200">{intel.tacticalFitNote}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: FULL 52 ATTRIBUTES & POSITIONAL FAMILIARITY */}
+        {activeTab === 'attributes' && (
+          <div className="space-y-4">
+            {posEntries.length > 0 && (
+              <div className="rounded-xl border surface-recessed p-4 space-y-2">
+                <div className="type-label font-bold uppercase tracking-wider text-slate-400">
+                  Positional Familiarity (1–20)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {posEntries.map(([code, rating]) => (
+                    <StatusBadge
+                      key={code}
+                      tone={rating >= 18 ? 'positive' : rating >= 15 ? 'info' : 'warning'}
+                      size="sm"
+                      className="font-mono tabular-nums"
+                    >
+                      {code}: {rating}/20
+                    </StatusBadge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {(isGk
+                ? [
+                    { title: 'Goalkeeping', items: GK_ATTR_GROUP },
+                    OUTFIELD_ATTR_GROUPS[1],
+                    OUTFIELD_ATTR_GROUPS[2],
+                  ]
+                : OUTFIELD_ATTR_GROUPS
+              ).map((group) => (
+                <div
+                  key={group.title}
+                  className="rounded-xl border surface-recessed p-3 space-y-1.5"
+                >
+                  <div className="type-label font-bold uppercase tracking-wider text-emerald-400 pb-1 border-b border-slate-800">
+                    {group.title}
                   </div>
+                  {group.items.map((item) => {
+                    const val = Math.round(
+                      Number(intel.syntheticPlayerRecord.attributes[item.key] ?? 10),
+                    );
+                    return (
+                      <div
+                        key={item.key}
+                        className="flex items-center justify-between text-xs py-0.5"
+                      >
+                        <span className="text-slate-300">{item.label}</span>
+                        <span className={`font-mono tabular-nums ${attrToneClass(val)}`}>
+                          {val}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               ))}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+
+        {/* TAB 3: HEAD-TO-HEAD VISUAL COMPARISON */}
+        {activeTab === 'compare' && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rounded-xl border surface-recessed p-4 flex items-center justify-center">
+                <PercentilePizzaChart
+                  slices={intel.pizzaSlices}
+                  playerName={target.name}
+                  subtitle="8-spoke percentile vs. squad & division"
+                  size={255}
+                />
+              </div>
+              <div className="rounded-xl border surface-recessed p-4 flex items-center justify-center">
+                <AttributeRadarChart
+                  player={intel.syntheticPlayerRecord}
+                  comparePlayer={incumbent}
+                  size={250}
+                />
+              </div>
+            </div>
+
+            {shortlistAdvice?.comparison && incumbent && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {shortlistAdvice.comparison.radarAxes.map((ax) => (
+                  <div
+                    key={ax.label}
+                    className="rounded-xl border surface-recessed px-3 py-2 flex items-center justify-between text-xs font-mono"
+                  >
+                    <span className="text-slate-300 font-semibold">{ax.label}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-emerald-300 font-bold">{ax.targetVal}</span>
+                      <span className="text-slate-500">/</span>
+                      <span className="text-sky-300">{ax.starterVal}</span>
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 type-meta font-bold ${
+                          ax.delta > 0
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : ax.delta < 0
+                              ? 'bg-rose-500/20 text-rose-300'
+                              : 'bg-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {ax.delta > 0 ? `+${ax.delta}` : ax.delta}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </MobileSheetFrame>
   );
 };

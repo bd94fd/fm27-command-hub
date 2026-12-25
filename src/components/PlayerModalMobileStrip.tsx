@@ -3,6 +3,7 @@ import { BookmarkPlus, ClipboardPlus, Download, Search } from 'lucide-react';
 import { CompareTrayToggle } from './CompareTrayToggle';
 import { MetricInfoPopover } from './MetricInfoPopover';
 import { KpiStrip, KpiTile } from './KpiTile';
+import { ToggleButton } from './ToggleButton';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { formatPlayerPressingSummary } from '../utils/playerBadgeFormatters';
 import { MISSING_VALUE } from '../utils/formatting';
@@ -75,8 +76,8 @@ export const PlayerQuickActionBar: React.FC<PlayerQuickActionBarProps> = ({
       />
 
       {!isManagedClubPlayer && (
-        <button
-          type="button"
+        <ToggleButton
+          pressed={isTracked}
           onClick={() => (onToggleTrack ? onToggleTrack(player) : onAddRecruitment(player))}
           className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 sm:px-2.5 py-1.5 text-xs font-medium transition cursor-pointer shrink-0 ${
             isTracked
@@ -84,9 +85,9 @@ export const PlayerQuickActionBar: React.FC<PlayerQuickActionBarProps> = ({
               : 'bg-slate-900/70 hover:bg-slate-800 border-slate-700 text-slate-200'
           }`}
         >
-          <ClipboardPlus className="h-3.5 w-3.5 shrink-0" />
+          <ClipboardPlus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
           <span>{isTracked ? '✓ Tracked' : '+ Track'}</span>
-        </button>
+        </ToggleButton>
       )}
 
       {shortlists.length > 0 && (

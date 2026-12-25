@@ -187,7 +187,7 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     assert.ok(screen.getByText('Minor hamstring history'));
 
     // Switch to Attributes tab (outfield view)
-    fireEvent.click(screen.getByRole('button', { name: '52 Attrs & Positions' }));
+    fireEvent.click(screen.getByRole('tab', { name: '52 Attrs & Positions' }));
     assert.ok(screen.getByText('Positional Familiarity (1–20)'));
     assert.ok(screen.getByText('ST (C): 20/20'));
     assert.ok(screen.getByText('AM (R): 16/20'));
@@ -198,7 +198,7 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     assert.ok(screen.getByText('Finishing'));
 
     // Switch to Compare tab (Head-to-Head)
-    fireEvent.click(screen.getByRole('button', { name: 'Head-to-Head' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Head-to-Head' }));
     assert.ok(screen.getAllByText('Finishing').length >= 1);
     assert.ok(screen.getAllByText('+1').length >= 1);
     assert.ok(screen.getByText('-1'));
@@ -273,7 +273,7 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
 
     assert.ok(screen.getByText(/Free Agent · wage demand unverified/));
 
-    fireEvent.click(screen.getByRole('button', { name: '52 Attrs & Positions' }));
+    fireEvent.click(screen.getByRole('tab', { name: '52 Attrs & Positions' }));
     assert.ok(screen.getByText('Goalkeeping'));
     assert.ok(screen.getByText('Reflexes'));
     assert.ok(screen.getByText('Aerial Reach'));
@@ -303,12 +303,15 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
 
     // Toggle tracking when untracked
     const pinButton = screen.getByRole('button', { name: /Pin Priority Target/i });
+    assert.equal(pinButton.getAttribute('aria-pressed'), 'false');
+    assert.equal(pinButton.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
     fireEvent.click(pinButton);
     assert.equal(trackedCalls.length, 1);
     assert.equal(trackedCalls[0].uid, 9020);
 
     // Ask Analyst without verified agent quote
     const askButton = screen.getByRole('button', { name: /Ask Analyst About Smet/i });
+    assert.equal(askButton.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
     fireEvent.click(askButton);
     assert.equal(closeCount, 1);
     assert.equal(analystPrompts.length, 1);
@@ -341,6 +344,8 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     );
 
     const pinnedButton = screen.getByRole('button', { name: /Priority Pinned/i });
+    assert.equal(pinnedButton.getAttribute('aria-pressed'), 'true');
+    assert.equal(pinnedButton.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
     fireEvent.click(pinnedButton);
     assert.equal(trackedCalls.length, 2);
 
@@ -420,7 +425,7 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     assert.equal(barTokens.includes('grid-cols-3'), false);
 
     for (const label of ['Fit & Verdict', '52 Attrs & Positions', 'Head-to-Head']) {
-      const btn = screen.getByRole('button', { name: label });
+      const btn = screen.getByRole('tab', { name: label });
       const tokens = btn.className.split(/\s+/);
       assert.ok(tokens.includes('min-h-[44px]'), `Tab "${label}" missing min-h-[44px]`);
       assert.ok(
@@ -536,5 +541,62 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     assert.ok(screen.getByText('6.00'));
     assert.ok(screen.getByText('7.18 Zubimendi'));
     assert.ok(screen.getByText('8.00'));
+  });
+
+  test('R813: dossier switcher uses roving tablist/tabpanel ARIA with ArrowRight/ArrowLeft navigation', () => {
+    const target = makeTarget();
+    render(
+      <ScoutTargetDetailModal
+        target={target}
+        agentQuote={null}
+        shortlistAdvice={makeShortlistAdvice(target)}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
+        squadPlayers={makeComponentSquad()}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    const tablist = screen.getByRole('tablist', { name: 'Scout dossier sections' });
+    assert.equal(tablist.getAttribute('data-testid'), 'scout-dossier-tab-bar');
+
+    const fitTab = screen.getByRole('tab', { name: 'Fit & Verdict' });
+    const attrsTab = screen.getByRole('tab', { name: '52 Attrs & Positions' });
+    const compareTab = screen.getByRole('tab', { name: 'Head-to-Head' });
+
+    assert.equal(fitTab.getAttribute('aria-selected'), 'true');
+    assert.equal(fitTab.getAttribute('tabindex'), '0');
+    assert.equal(attrsTab.getAttribute('aria-selected'), 'false');
+    assert.equal(attrsTab.getAttribute('tabindex'), '-1');
+    assert.equal(compareTab.getAttribute('aria-selected'), 'false');
+    assert.equal(compareTab.getAttribute('tabindex'), '-1');
+
+    const initialPanel = screen.getByRole('tabpanel');
+    assert.equal(initialPanel.getAttribute('id'), fitTab.getAttribute('aria-controls'));
+    assert.equal(initialPanel.getAttribute('aria-labelledby'), fitTab.getAttribute('id'));
+
+    // ArrowRight moves focus and activates Attributes tab
+    fitTab.focus();
+    fireEvent.keyDown(fitTab, { key: 'ArrowRight' });
+    assert.equal(harness.document.activeElement, attrsTab);
+    assert.equal(attrsTab.getAttribute('aria-selected'), 'true');
+    assert.equal(attrsTab.getAttribute('tabindex'), '0');
+    assert.equal(fitTab.getAttribute('aria-selected'), 'false');
+    assert.equal(fitTab.getAttribute('tabindex'), '-1');
+    assert.ok(screen.getByText('Positional Familiarity (1–20)'));
+
+    const attrsPanel = screen.getByRole('tabpanel');
+    assert.equal(attrsPanel.getAttribute('id'), attrsTab.getAttribute('aria-controls'));
+    assert.equal(attrsPanel.getAttribute('aria-labelledby'), attrsTab.getAttribute('id'));
+
+    // ArrowLeft moves focus back to Fit tab
+    fireEvent.keyDown(attrsTab, { key: 'ArrowLeft' });
+    assert.equal(harness.document.activeElement, fitTab);
+    assert.equal(fitTab.getAttribute('aria-selected'), 'true');
+    assert.equal(fitTab.getAttribute('tabindex'), '0');
+    assert.equal(attrsTab.getAttribute('aria-selected'), 'false');
+    assert.equal(attrsTab.getAttribute('tabindex'), '-1');
   });
 });
