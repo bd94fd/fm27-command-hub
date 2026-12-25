@@ -6,6 +6,7 @@ import {
   type SaveCompatibilityLevel,
   type SaveCompatibilityResolution,
 } from '../utils/fm27SaveCompatibility';
+export { resolveSaveCompatibility } from '../utils/fm27SaveCompatibility';
 import { StatusBadge } from './ui/StatusBadge';
 import { SectionHeading } from './ui/SectionHeading';
 import type { SemanticTone } from '../design/statusTokens';
