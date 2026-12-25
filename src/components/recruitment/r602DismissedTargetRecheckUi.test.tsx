@@ -288,6 +288,17 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
     assert.ok(screen.getByText('Now Free Agent'));
     assert.ok(screen.getByText('Bosman ≤6m'));
 
+    // R811: Player summary button in Worth Another Try enforces 44px mobile touch height and wrapping badges
+    const recheckPlayerBtn = screen.getByRole('button', { name: /Tomas Araujo/i });
+    const recheckBtnTokens = recheckPlayerBtn.className.split(/\s+/);
+    assert.ok(recheckBtnTokens.includes('min-h-[44px]'));
+    assert.ok(recheckBtnTokens.includes('desktop-shell:min-h-[36px]'));
+    assert.ok(recheckBtnTokens.includes('inline-flex'));
+    assert.ok(recheckBtnTokens.includes('items-center'));
+    assert.ok(recheckBtnTokens.includes('py-2'));
+    const freeAgentBadge = screen.getByText('Now Free Agent');
+    assert.ok(freeAgentBadge.className.split(/\s+/).includes('whitespace-normal'));
+
     const toggleBtn = screen.getByLabelText('Collapse Worth Another Try banner');
     fireEvent.click(toggleBtn);
     assert.equal(screen.queryByText('Now Free Agent'), null);

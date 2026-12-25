@@ -13,6 +13,10 @@ import React, {
   useState,
 } from 'react';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
+import {
+  computeAnchoredPopoverCoords,
+  type AnchoredPopoverCoords,
+} from '../hooks/useAnchoredPopover';
 import { usePopoverDialog } from '../hooks/usePopoverDialog';
 import { DisclosureButton } from './DisclosureButton';
 import { CHART_COLORS } from '../design/chartTokens';
@@ -1817,8 +1821,42 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const [opponentFormation, setOpponentFormation] = useState<OpponentFormationKey>('4-4-2');
   const [opponentBlockHeight, setOpponentBlockHeight] = useState<OpponentBlockHeight>('mid-block');
   const [showOpponentPopover, setShowOpponentPopover] = useState(false);
+  const [opponentPopoverCoords, setOpponentPopoverCoords] = useState<AnchoredPopoverCoords | null>(
+    null,
+  );
   const opponentTriggerRef = useRef<HTMLButtonElement | null>(null);
   const opponentPanelRef = useRef<HTMLDivElement | null>(null);
+  const updateOpponentPopoverCoords = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const rect = opponentTriggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const rootFontSize =
+      typeof getComputedStyle === 'function'
+        ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+        : 16;
+    setOpponentPopoverCoords(
+      computeAnchoredPopoverCoords({
+        triggerRect: rect,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        maxWidth: Math.round(16 * rootFontSize),
+        align: window.innerWidth >= 768 ? 'right' : 'left',
+        estimatedHeight: 240,
+        offset: 4,
+        margin: 16,
+      }),
+    );
+  }, []);
+  useEffect(() => {
+    if (!showOpponentPopover || typeof window === 'undefined') return;
+    updateOpponentPopoverCoords();
+    window.addEventListener('resize', updateOpponentPopoverCoords);
+    window.addEventListener('scroll', updateOpponentPopoverCoords, true);
+    return () => {
+      window.removeEventListener('resize', updateOpponentPopoverCoords);
+      window.removeEventListener('scroll', updateOpponentPopoverCoords, true);
+    };
+  }, [showOpponentPopover, updateOpponentPopoverCoords]);
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'setup' | 'fit-retraining'>('none');
   const showSetup = activeDrawer === 'setup';
   const showFitRetrainingDrawer = activeDrawer === 'fit-retraining';
@@ -2667,7 +2705,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           <div className="relative shrink-0">
             <DisclosureButton
               ref={opponentTriggerRef}
-              onClick={() => setShowOpponentPopover((v) => !v)}
+              onClick={() => {
+                if (!showOpponentPopover) {
+                  updateOpponentPopoverCoords();
+                }
+                setShowOpponentPopover((v) => !v);
+              }}
               expanded={showOpponentPopover}
               controlsId={opponentPopoverId}
               className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
@@ -2697,7 +2740,17 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 tabIndex={-1}
                 role="region"
                 aria-label="Opposition overlay controls"
-                className="absolute left-0 right-auto md:left-auto md:right-0 top-full mt-1 w-[min(16rem,calc(100vw-2rem))] max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-xl bg-slate-900 border border-sky-500/35 p-3 z-40 shadow-xl space-y-2 text-slate-100 focus:outline-none"
+                className="fixed overflow-y-auto rounded-xl bg-slate-900 border border-sky-500/35 p-3 z-40 shadow-xl space-y-2 text-slate-100 focus:outline-none"
+                style={
+                  opponentPopoverCoords
+                    ? {
+                        top: `${opponentPopoverCoords.top}px`,
+                        left: `${opponentPopoverCoords.left}px`,
+                        width: `${opponentPopoverCoords.width}px`,
+                        maxHeight: `${opponentPopoverCoords.maxHeight}px`,
+                      }
+                    : undefined
+                }
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="type-meta font-mono uppercase tracking-wider text-slate-300">

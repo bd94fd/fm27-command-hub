@@ -484,13 +484,13 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                     <div
                       role="group"
                       aria-label="Squad audit scope"
-                      className="flex items-center gap-0.5 p-0.5 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800 shrink-0"
+                      className="flex flex-wrap items-center gap-0.5 p-0.5 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800 min-w-0 max-w-full desktop-shell:shrink-0"
                     >
                       <button
                         type="button"
                         aria-pressed={!includeYouthInAudit}
                         onClick={() => setIncludeYouthInAudit(false)}
-                        className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md border type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
+                        className={`min-h-[44px] desktop-shell:min-h-[32px] max-w-full px-2 py-1 rounded-md border type-meta font-semibold transition cursor-pointer whitespace-normal text-center leading-tight ${
                           !includeYouthInAudit
                             ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                             : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -502,7 +502,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                         type="button"
                         aria-pressed={includeYouthInAudit}
                         onClick={() => setIncludeYouthInAudit(true)}
-                        className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md border type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
+                        className={`min-h-[44px] desktop-shell:min-h-[32px] max-w-full px-2 py-1 rounded-md border type-meta font-semibold transition cursor-pointer whitespace-normal text-center leading-tight ${
                           includeYouthInAudit
                             ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                             : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'

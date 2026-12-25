@@ -482,4 +482,59 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     assert.ok(screen.getByText('£240k–£320k'));
     assert.ok(screen.getByText('£360k'));
   });
+
+  test('R811: rating bar legend uses flex-wrap with horizontal and vertical gaps at 200% text scale', () => {
+    const target = makeTarget({
+      name: 'Martin Zubimendi',
+      seasonStats: {
+        starts: 16,
+        subApps: 1,
+        minutes: 1450,
+        goals: 2,
+        assists: 4,
+        keyPasses: 23,
+        tacklesCompleted: 31,
+        interceptions: 19,
+        expectedGoals: 1.8,
+        expectedAssists: 3.5,
+        goalsMinusXg: 0.2,
+        assistsMinusXa: 0.5,
+        averageRating: 7.18,
+        leaguePeerMedianRating: 6.92,
+        ratingVsLeaguePeer: 0.26,
+        goalsPer90: 0.12,
+        xGPer90: 0.11,
+        assistsPer90: 0.25,
+        xAPer90: 0.22,
+        keyPassesPer90: 1.45,
+        tacklesIntPer90: 3.1,
+      },
+    });
+
+    render(
+      <ScoutTargetDetailModal
+        target={target}
+        agentQuote={null}
+        shortlistAdvice={makeShortlistAdvice(target)}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
+        squadPlayers={makeComponentSquad()}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    const medianLabel = screen.getByText('6.92 Median');
+    const legendRow = medianLabel.parentElement;
+    assert.ok(legendRow);
+    const legendTokens = legendRow.className.split(/\s+/);
+    assert.ok(legendTokens.includes('flex'));
+    assert.ok(legendTokens.includes('flex-wrap'));
+    assert.ok(legendTokens.includes('gap-x-3'));
+    assert.ok(legendTokens.includes('gap-y-1'));
+    assert.ok(screen.getByText('6.00'));
+    assert.ok(screen.getByText('7.18 Zubimendi'));
+    assert.ok(screen.getByText('8.00'));
+  });
 });

@@ -516,15 +516,23 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
             )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge tone={getShortlistTierTone(item.badgeTone)} className="font-bold">
+            <StatusBadge
+              tone={getShortlistTierTone(item.badgeTone)}
+              wrap
+              className="font-bold max-w-full"
+            >
               {item.tierLabel}
             </StatusBadge>
             {target.transferValueState === 'capped' && (
-              <StatusBadge tone="warning">Not For Sale</StatusBadge>
+              <StatusBadge tone="warning" wrap className="max-w-full">
+                Not For Sale
+              </StatusBadge>
             )}
             {target.hasAgreedFutureTransfer === true && (
               <StatusBadge
                 tone="warning"
+                wrap
+                className="max-w-full"
                 title={(() => {
                   const dest = target.agreedTransferClub?.trim();
                   const dt = target.agreedTransferDate?.trim();
@@ -545,18 +553,26 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
               </StatusBadge>
             )}
             {eligibility.shortBadgeLabel && (
-              <StatusBadge tone="warning">{eligibility.shortBadgeLabel}</StatusBadge>
+              <StatusBadge tone="warning" wrap className="max-w-full">
+                {eligibility.shortBadgeLabel}
+              </StatusBadge>
             )}
             {eligibility.hasEuEeaPassport &&
               (passportFilter === 'EU_EEA' || eligibility.hasDualNationality) && (
-                <StatusBadge tone="positive">EU / EEA Passport</StatusBadge>
+                <StatusBadge tone="positive" wrap className="max-w-full">
+                  EU / EEA Passport
+                </StatusBadge>
               )}
             {eligibility.needsNoWorkPermit &&
               (passportFilter === 'NO_WORK_PERMIT' || eligibility.hasDualNationality) && (
-                <StatusBadge tone="positive">No Work Permit</StatusBadge>
+                <StatusBadge tone="positive" wrap className="max-w-full">
+                  No Work Permit
+                </StatusBadge>
               )}
             {item.willingness && item.willingness.verdict !== 'Unknown' && (
               <StatusBadge
+                wrap
+                className="max-w-full"
                 tone={
                   item.willingness.verdict === 'Likely'
                     ? 'positive'
@@ -573,6 +589,8 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
               item.target.isLoanCandidate) &&
               item.loanRealism && (
                 <StatusBadge
+                  wrap
+                  className="max-w-full"
                   tone={
                     item.loanRealism.verdict === 'Realistic'
                       ? 'positive'
@@ -585,7 +603,12 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                 </StatusBadge>
               )}
             {diffBadges.map((badge, idx) => (
-              <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone}>
+              <StatusBadge
+                key={`${badge.kind}-${idx}`}
+                tone={badge.tone}
+                wrap
+                className="max-w-full"
+              >
                 {badge.label}
               </StatusBadge>
             ))}
@@ -817,7 +840,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
               ' ',
             )}
             onClick={() => onToggleCompareTray(target)}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 type-meta font-semibold whitespace-nowrap transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[32px] min-w-0 max-w-full inline-flex items-center justify-center rounded-lg border px-2 py-1 type-meta font-semibold whitespace-normal text-center leading-tight transition cursor-pointer ${
               inCompareTray
                 ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
                 : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
@@ -828,7 +851,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
           <button
             type="button"
             onClick={() => onCompareTarget(target)}
-            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 type-meta font-semibold text-sky-300 whitespace-nowrap transition cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[32px] min-w-0 max-w-full inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 type-meta font-semibold text-sky-300 whitespace-normal text-center leading-tight transition cursor-pointer"
           >
             <GitCompare className="h-3 w-3 shrink-0" />
             <span>Compare</span>
@@ -840,7 +863,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                 quote ? `Edit Quote for ${target.name}` : `Log agent quote for ${target.name}`
               }
               onClick={() => onLogAgentQuote(target)}
-              className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[32px] min-w-0 max-w-full inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold whitespace-normal text-center leading-tight transition cursor-pointer ${
                 quote
                   ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
                   : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
@@ -853,7 +876,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
             pressed={isPinned}
             aria-label={buildVisiblePrefixAriaLabel(isPinned ? 'Pinned' : 'Pin', target.name, ' ')}
             onClick={() => onToggleTrack(target)}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold whitespace-nowrap transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[32px] min-w-0 max-w-full inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold whitespace-normal text-center leading-tight transition cursor-pointer ${
               isPinned
                 ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
                 : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
@@ -971,15 +994,23 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <StatusBadge tone={getShortlistTierTone(advice.badgeTone)} className="font-bold">
+              <StatusBadge
+                tone={getShortlistTierTone(advice.badgeTone)}
+                wrap
+                className="font-bold max-w-full"
+              >
                 {advice.tierLabel}
               </StatusBadge>
               {target.transferValueState === 'capped' && (
-                <StatusBadge tone="warning">Not For Sale</StatusBadge>
+                <StatusBadge tone="warning" wrap className="max-w-full">
+                  Not For Sale
+                </StatusBadge>
               )}
               {target.hasAgreedFutureTransfer === true && (
                 <StatusBadge
                   tone="warning"
+                  wrap
+                  className="max-w-full"
                   title={
                     target.agreedTransferClub
                       ? `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry for ${target.agreedTransferClub}${target.agreedTransferDate ? ` on ${target.agreedTransferDate}` : ''}. FM27 save contract chains can include unaccepted offers, so this does not prove an agreed move.`
@@ -992,7 +1023,12 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                 </StatusBadge>
               )}
               {diffBadges.map((badge, idx) => (
-                <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone}>
+                <StatusBadge
+                  key={`${badge.kind}-${idx}`}
+                  tone={badge.tone}
+                  wrap
+                  className="max-w-full"
+                >
                   {badge.label}
                 </StatusBadge>
               ))}
@@ -1046,7 +1082,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
             </div>
           )}
 
-          <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
+          <div className="relative z-10 flex flex-wrap gap-1.5 pt-1 border-t border-slate-800/80">
             <ToggleButton
               pressed={inCompareTray}
               aria-label={buildVisiblePrefixAriaLabel(
@@ -1055,7 +1091,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                 ' ',
               )}
               onClick={() => onToggleCompareTray(target)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-fit max-w-full inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold whitespace-normal text-center leading-tight transition cursor-pointer ${
                 inCompareTray
                   ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
                   : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
@@ -1066,7 +1102,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
             <button
               type="button"
               onClick={() => onCompareTarget(target)}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-xs font-semibold text-sky-300 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-fit max-w-full inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-xs font-semibold text-sky-300 whitespace-normal text-center leading-tight transition cursor-pointer"
             >
               <GitCompare className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>Compare</span>
@@ -1075,7 +1111,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
               <button
                 type="button"
                 onClick={() => onRemoveFromShortlist(shortlistId, entryId)}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-fit max-w-full inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 whitespace-normal text-center leading-tight transition cursor-pointer"
               >
                 <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>Remove</span>
@@ -3085,7 +3121,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     )}
                   </div>
                   {activeTierCounts.actionable > 0 && (
-                    <StatusBadge tone="positive" className="font-mono shrink-0">
+                    <StatusBadge tone="positive" wrap className="font-mono max-w-full">
                       {activeTierCounts.actionable} Budget-Ready Moves
                     </StatusBadge>
                   )}
@@ -3116,7 +3152,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   disabled={isImportingScouting}
                   aria-busy={isImportingScouting}
                   onClick={() => scoutingImportInputRef.current?.click()}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-sky-200 whitespace-nowrap transition cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-sky-200 whitespace-normal text-left leading-tight transition cursor-pointer"
                   title="Import FM27 scouting view exports (.html, .csv, .rtf) directly into Shortlists without touching your managed squad"
                 >
                   <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -3132,7 +3168,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   : filteredItems.length === 0
               }
               onClick={handleExportActiveCsv}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-slate-200 whitespace-nowrap transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-slate-200 whitespace-normal text-left leading-tight transition cursor-pointer"
             >
               <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Export CSV
@@ -3142,7 +3178,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleDeleteShortlistClick(activeCustomShortlist.id)}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-rose-200 whitespace-nowrap transition cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-rose-200 whitespace-normal text-left leading-tight transition cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Delete List
@@ -3153,7 +3189,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 type="button"
                 disabled={activeSourceItems.length === 0 || !onAskAnalyst}
                 onClick={handleAskAnalystCompareShortlist}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-emerald-200 whitespace-nowrap transition cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-emerald-200 whitespace-normal text-left leading-tight transition cursor-pointer"
               >
                 <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Ask Analyst to Rank Shortlist
@@ -3244,7 +3280,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenTargetCard(matchedAdvice.target)}
-                          className="text-xs font-semibold text-white hover:text-emerald-300 text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center py-2 text-xs font-semibold text-white hover:text-emerald-300 text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                         >
                           {item.name}
                           {ageText}
@@ -3259,7 +3295,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           {clubText}
                         </span>
                       )}
-                      <StatusBadge tone="critical">
+                      <StatusBadge tone="critical" wrap className="max-w-full">
                         Dismissed · {AGENT_QUOTE_DISMISS_REASON_LABELS[item.dismissReason]}
                         {dismissedDateText}
                       </StatusBadge>
@@ -3267,7 +3303,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <StatusBadge
                           key={trigger.kind}
                           tone={trigger.tone}
-                          className="tabular-nums"
+                          wrap
+                          className="tabular-nums max-w-full"
                         >
                           {trigger.label}
                         </StatusBadge>

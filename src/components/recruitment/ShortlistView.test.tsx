@@ -2221,4 +2221,89 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       'false',
     );
   });
+
+  test('R811: wraps multi-word StatusBadge pills and uses wrapping flex footers on standard and custom shortlist cards', () => {
+    const foreignMinor = makeTarget({
+      uid: 8111,
+      name: 'Estevao Willian',
+      primaryPosition: 'AM (R)',
+      age: 17,
+      nationality: 'Brazil',
+      birthDate: '24/04/2009',
+      currentClub: 'Palmeiras',
+    });
+    const audit = makeAudit([
+      makeAdvice(foreignMinor, {
+        bucketCode: 'W',
+        targetRoleName: 'Inside Forward',
+        tierLabel: 'Watch · Fee/Wage Blocked',
+      }),
+    ]);
+    const customList: ShortlistRecord = {
+      id: 'sl-r811',
+      name: 'Wonderkids',
+      description: 'U18 targets',
+      playerIds: [String(foreignMinor.uid)],
+      createdAt: '2026-08-01',
+    };
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={audit}
+          trackedTargets={[]}
+          clubName="Arsenal"
+          clubCountry="England"
+          saveDate="15/08/2026"
+          shortlists={[customList]}
+          onRemoveFromShortlist={() => {}}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    // Standard shortlist card: multi-word badges wrap and footer uses wrapping flex
+    const tierBadge = screen.getByText('Watch · Fee/Wage Blocked');
+    assert.ok(tierBadge.className.split(/\s+/).includes('whitespace-normal'));
+    const foreignU18Badge = screen.getByText(/Foreign U18/i);
+    assert.ok(foreignU18Badge.className.split(/\s+/).includes('whitespace-normal'));
+
+    const stdCompareBtn = screen.getByRole('button', { name: 'Compare' });
+    const stdBtnTokens = stdCompareBtn.className.split(/\s+/);
+    assert.ok(stdBtnTokens.includes('min-w-0'));
+    assert.ok(stdBtnTokens.includes('max-w-full'));
+    assert.ok(stdBtnTokens.includes('whitespace-normal'));
+    assert.ok(stdBtnTokens.includes('min-h-[44px]'));
+
+    // Switch to custom shortlist -> CustomShortlistEntryCard uses flex-wrap instead of grid-cols-3
+    fireEvent.click(screen.getByRole('button', { name: /Wonderkids/i }));
+    const customTierBadge = screen.getByText('Watch · Fee/Wage Blocked');
+    assert.ok(customTierBadge.className.split(/\s+/).includes('whitespace-normal'));
+
+    const removeBtn = screen.getByRole('button', { name: 'Remove' });
+    const customFooter = removeBtn.parentElement;
+    assert.ok(customFooter);
+    const customFooterTokens = customFooter.className.split(/\s+/);
+    assert.ok(customFooterTokens.includes('flex'));
+    assert.ok(customFooterTokens.includes('flex-wrap'));
+    assert.equal(customFooterTokens.includes('grid-cols-3'), false);
+
+    for (const btn of [
+      screen.getByRole('button', { name: /Tray for Estevao Willian/i }),
+      screen.getByRole('button', { name: 'Compare' }),
+      removeBtn,
+    ]) {
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'));
+      assert.ok(tokens.includes('flex-1'));
+      assert.ok(tokens.includes('min-w-fit'));
+      assert.ok(tokens.includes('max-w-full'));
+      assert.ok(tokens.includes('whitespace-normal'));
+    }
+  });
 });
