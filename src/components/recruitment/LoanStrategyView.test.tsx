@@ -316,4 +316,90 @@ describe('R591 LoanStrategyView behavioral DOM suite', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R805: excludes free agents and capped targets from loan candidate count and expands wage-relief & guardrail lists beyond 6 rows', () => {
+    const base = makeBaseAudit();
+    const sampleAdviceItem = base.playerAdvice[0];
+    const wageReliefList = Array.from({ length: 8 }, (_, idx) => ({
+      ...sampleAdviceItem,
+      player: makeComponentPlayer({
+        id: `wage-relief-${idx + 1}`,
+        name: `Surplus Senior ${idx + 1}`,
+        age: 30,
+        position: 'D (C)',
+        wagePw: 2500 + idx * 100,
+      }),
+      primaryBucketCode: 'CB' as const,
+    }));
+    const guardrailsList = Array.from({ length: 8 }, (_, idx) => ({
+      ...sampleAdviceItem,
+      player: makeComponentPlayer({
+        id: `guardrail-${idx + 1}`,
+        name: `Protected U21 ${idx + 1}`,
+        age: 19,
+        position: 'M (C)',
+        ability: 3.5,
+      }),
+      tags: ['Promote to Starter'],
+    }));
+
+    const auditWithLongLists: SquadTransferAuditSummary = {
+      ...base,
+      loanAdvice: {
+        ...base.loanAdvice,
+        wageReliefLoanFallbacks: wageReliefList,
+        doNotLoanGuardrails: guardrailsList,
+      },
+    };
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <LoanStrategyView
+          audit={auditWithLongLists}
+          scoutedTargets={[
+            makeLoanCandidateTarget({ uid: 9101, name: 'Valid Loanee' }),
+            makeLoanCandidateTarget({ uid: 9102, name: 'Free Agent Mistagged', isFreeAgent: true }),
+            makeLoanCandidateTarget({
+              uid: 9103,
+              name: 'Capped Not For Sale',
+              transferValueState: 'capped',
+            }),
+          ]}
+          realisticLoanCount={1}
+          onJumpToLoanTargets={() => {}}
+          onSelectPlayer={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Only the 1 valid contracted loan candidate counts (free agent & capped excluded)
+    assert.ok(
+      screen.getByRole('button', { name: /Shortlisted Loan Options \(1 realistic \/ 1\)/i }),
+    );
+
+    // Initially shows 6 rows and hides 7th & 8th in both panels
+    assert.ok(screen.getByRole('button', { name: /Surplus Senior 6/i }));
+    assert.ok(screen.queryByRole('button', { name: /Surplus Senior 7/i }) === null);
+    assert.ok(screen.getByRole('button', { name: /Protected U21 6/i }));
+    assert.ok(screen.queryByRole('button', { name: /Protected U21 7/i }) === null);
+
+    const expandButtons = screen.getAllByRole('button', { name: /Show 2 more players/i });
+    assert.equal(expandButtons.length, 2);
+
+    // Expand wage-relief list -> reveals 7 & 8
+    fireEvent.click(expandButtons[0]);
+    assert.ok(screen.getByRole('button', { name: /Surplus Senior 7/i }));
+    assert.ok(screen.getByRole('button', { name: /Surplus Senior 8/i }));
+
+    // Expand guardrails list -> reveals 7 & 8
+    fireEvent.click(expandButtons[1]);
+    assert.ok(screen.getByRole('button', { name: /Protected U21 7/i }));
+    assert.ok(screen.getByRole('button', { name: /Protected U21 8/i }));
+
+    // Collapse first list back to 6 rows
+    const collapseButtons = screen.getAllByRole('button', { name: /Show fewer/i });
+    assert.equal(collapseButtons.length, 2);
+    fireEvent.click(collapseButtons[0]);
+    assert.ok(screen.queryByRole('button', { name: /Surplus Senior 7/i }) === null);
+  });
 });

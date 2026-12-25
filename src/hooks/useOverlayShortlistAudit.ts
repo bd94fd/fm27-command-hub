@@ -12,8 +12,10 @@ import type { PlayerRecord } from '../types/fm27';
 import type { LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { ShortlistAuditSummary } from '../utils/shortlistAdviceEngine';
+import type { ClubFinancialInput } from '../utils/transferAudit';
 import type { StorageLike } from '../utils/browserStorage';
 import { resolveClubKey } from '../utils/clubKey';
+import { resolveCurrencySymbol, type CurrencySymbol } from '../utils/formatting';
 import type { ClubDnaPillarWeights } from '../utils/clubDnaWeightsSchema';
 import type { ShortlistAgentQuoteMap } from '../utils/shortlistAgentQuotesSchema';
 
@@ -44,6 +46,7 @@ export interface UseOverlayShortlistAuditOptions {
   liveLastMatchTactic: LastMatchTacticBlueprint | null;
   saveDate: string;
   clubKey?: string;
+  currencySymbol?: CurrencySymbol;
   storage?: StorageLike | null;
   clubDnaWeights?: ClubDnaPillarWeights;
   agentQuotes?: ShortlistAgentQuoteMap;
@@ -59,6 +62,7 @@ export function useOverlayShortlistAudit({
   liveLastMatchTactic,
   saveDate,
   clubKey,
+  currencySymbol,
   storage,
   clubDnaWeights,
   agentQuotes,
@@ -107,7 +111,15 @@ export function useOverlayShortlistAudit({
         ([transferAuditMod, shortlistMod, dnaMod, quotesMod, roleWeightsMod, bidRealismMod]) => {
           if (cancelled) return;
           const decodedFinances = hydratedFmSave?.decodedPayload?.finances;
-          const finances =
+          const resolvedCurrency =
+            currencySymbol ??
+            (hydratedFmSave?.balanceLabel || hydratedFmSave?.wageComplianceLabel
+              ? resolveCurrencySymbol(
+                  hydratedFmSave?.balanceLabel,
+                  hydratedFmSave?.wageComplianceLabel,
+                )
+              : undefined);
+          const finances: ClubFinancialInput | undefined =
             decodedFinances || hydratedFmSave?.canonicalBalanceNum !== undefined
               ? {
                   balanceNum:
@@ -116,8 +128,11 @@ export function useOverlayShortlistAudit({
                   wageBudgetWeekly: decodedFinances?.wageBudgetWeekly ?? null,
                   transferBudgetRemaining: decodedFinances?.transferBudgetRemaining ?? null,
                   monthlyBurnRate: hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
+                  ...(resolvedCurrency ? { currencySymbol: resolvedCurrency } : {}),
                 }
-              : undefined;
+              : resolvedCurrency
+                ? { currencySymbol: resolvedCurrency }
+                : undefined;
 
           const effectiveTargets = agentQuotes
             ? quotesMod.stabilizeQuotedTargets(
@@ -192,6 +207,7 @@ export function useOverlayShortlistAudit({
     liveLastMatchTactic,
     saveDate,
     clubKey,
+    currencySymbol,
     storage,
     clubDnaWeights,
     agentQuotes,

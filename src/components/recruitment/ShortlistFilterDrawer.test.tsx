@@ -880,3 +880,76 @@ test('R797: ShortlistFilterDrawer emits telemetry for Signing Realism, Loan Real
     harness.cleanup();
   }
 });
+
+test('R805: ShortlistFilterDrawer shows Reset button when hideAgreedFutureTransfers is the only active filter', async () => {
+  const { countActiveShortlistAdvancedFilters, EMPTY_SHORTLIST_ADVANCED_FILTERS } =
+    await import('../../utils/shortlistFilterEngine');
+  const harness = createComponentTestHarness({ width: 1280, height: 900 });
+  try {
+    let resetCalls = 0;
+    const Wrapper: React.FC = () => {
+      const [hideAgreedFutureTransfers, setHideAgreedFutureTransfers] = useState(false);
+      const hasAnyActiveFilter =
+        countActiveShortlistAdvancedFilters({
+          ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+          hideAgreedFutureTransfers,
+        }) > 0;
+
+      return (
+        <ShortlistFilterDrawer
+          filtersOpen={true}
+          numericRanges={{}}
+          setNumericRanges={() => {}}
+          preferredFoot="ALL"
+          setPreferredFoot={() => {}}
+          nationalityFilter=""
+          setNationalityFilter={() => {}}
+          hideAgreedFutureTransfers={hideAgreedFutureTransfers}
+          setHideAgreedFutureTransfers={setHideAgreedFutureTransfers}
+          hasReleaseClauseOnly={false}
+          setHasReleaseClauseOnly={() => {}}
+          ipRoleFilter="ALL"
+          setIpRoleFilter={() => {}}
+          oopRoleFilter="ALL"
+          setOopRoleFilter={() => {}}
+          roleMatchMode="fit"
+          setRoleMatchMode={() => {}}
+          roleFitMinPct={0}
+          setRoleFitMinPct={() => {}}
+          attributeRules={[]}
+          setAttributeRules={() => {}}
+          presets={[]}
+          activePresetId={null}
+          onApplyPreset={() => {}}
+          onSavePreset={() => {}}
+          onRenamePreset={() => {}}
+          onDeletePreset={() => {}}
+          hasAnyActiveFilter={hasAnyActiveFilter}
+          onResetFilters={() => {
+            resetCalls += 1;
+            setHideAgreedFutureTransfers(false);
+          }}
+        />
+      );
+    };
+
+    render(<Wrapper />);
+
+    // Reset button hidden when no filters are active
+    assert.ok(screen.queryByRole('button', { name: /^Reset$/i }) === null);
+
+    // Enabling only Hide Future Contract Entries surfaces the Reset button
+    const futureSwitch = screen.getByRole('switch', { name: /Hide Future Contract Entries/i });
+    fireEvent.click(futureSwitch);
+    assert.equal(futureSwitch.getAttribute('aria-checked'), 'true');
+    const resetBtn = screen.getByRole('button', { name: /^Reset$/i });
+    assert.ok(resetBtn);
+
+    fireEvent.click(resetBtn);
+    assert.equal(resetCalls, 1);
+    assert.equal(futureSwitch.getAttribute('aria-checked'), 'false');
+    assert.ok(screen.queryByRole('button', { name: /^Reset$/i }) === null);
+  } finally {
+    harness.cleanup();
+  }
+});

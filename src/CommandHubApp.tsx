@@ -1343,6 +1343,7 @@ export function CommandHubApp({
     liveLastMatchTactic,
     saveDate,
     clubKey: workspaceClubKey,
+    currencySymbol,
     storage: sessionStorage,
     clubDnaWeights: recruitmentDossier.clubDnaWeights,
     agentQuotes: recruitmentDossier.agentQuotes,

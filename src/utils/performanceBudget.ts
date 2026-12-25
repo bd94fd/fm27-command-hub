@@ -20,8 +20,9 @@ export const PERFORMANCE_BUDGETS = {
     // R799: +~10 KiB gzip (+~55 KB dist) from Manager Report Card & Style Fingerprint + 4 Season Data Graphics SVG charts & HTML/Markdown export renderers (precache <= 130 unchanged).
     // R801: +~4.4 KiB gzip (+~18 KB dist) from shared 7-domain Manager Action Radar selector, per-save dismissal store, Hub card, and unified Mobile Club Home radar (precache <= 130 unchanged).
     // R802: +~1.6 KiB gzip (+~8 KB dist) from multi-save Stalled U23 Prospect Detector in progressionDiff.ts and triage card + Stalled U23 filter in SquadProgressionView.tsx (initial/shell/precache unchanged).
-    totalDistBytes: 5_155_000,
-    totalJsGzipBytes: 1_168_000,
+    // R805: +~0.5 KiB gzip (+~3 KB dist) from overlay currency propagation, future-contract near-miss/filter sync, unified loan candidate predicate, drilldown fallback, and expandable Loan Strategy lists (initial/shell/precache unchanged).
+    totalDistBytes: 5_160_000,
+    totalJsGzipBytes: 1_170_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,

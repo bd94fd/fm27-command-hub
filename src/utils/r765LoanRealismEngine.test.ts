@@ -12,7 +12,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
 import type { RecruitmentTarget } from '../types/fmSave';
-import { attachBidRealismToShortlistAudit, evaluateLoanTermsRealism } from './shortlistBidRealism';
+import {
+  attachBidRealismToShortlistAudit,
+  evaluateLoanTermsRealism,
+  isShortlistLoanCandidate,
+} from './shortlistBidRealism';
 import { evaluateInGameShortlist, type ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import {
   buildShortlistActiveFilterBadges,
@@ -20,6 +24,7 @@ import {
   EMPTY_SHORTLIST_ADVANCED_FILTERS,
   findShortlistNearMisses,
   matchesShortlistAdvancedFilters,
+  matchesShortlistTierFilter,
 } from './shortlistFilterEngine';
 import {
   createShortlistFilterPreset,
@@ -126,6 +131,7 @@ test('R765: evaluateLoanTermsRealism marks parent-club Star, Important, Regular 
     'First Choice Goalkeeper',
   ]) {
     const res = evaluateLoanTermsRealism(makeAdviceStub({ squadStatus: status, age: 25 }), FLOORS);
+    assert.ok(res);
     assert.equal(res.verdict, 'Unavailable', `Expected ${status} to be Unavailable`);
     assert.equal(res.parentClubStatus, status);
     assert.equal(res.demandedPromise, null);
@@ -146,6 +152,7 @@ test('R765: evaluateLoanTermsRealism maps U21 Fringe Player meeting rotation flo
     ),
     FLOORS,
   );
+  assert.ok(res);
   assert.equal(res.verdict, 'Realistic');
   assert.equal(res.parentClubStatus, 'Fringe Player');
   assert.equal(res.demandedPromise, 'Squad Player');
@@ -168,6 +175,7 @@ test('R765: evaluateLoanTermsRealism classifies Squad Player vs Starter, Rotatio
     ),
     FLOORS,
   );
+  assert.ok(starterLoan);
   assert.equal(starterLoan.verdict, 'Realistic');
   assert.equal(starterLoan.demandedPromise, 'Regular Starter');
   assert.equal(starterLoan.offeredRole, 'Starter');
@@ -186,6 +194,7 @@ test('R765: evaluateLoanTermsRealism classifies Squad Player vs Starter, Rotatio
     ),
     FLOORS,
   );
+  assert.ok(stretchLoan);
   assert.equal(stretchLoan.verdict, 'Stretch');
   assert.equal(stretchLoan.demandedPromise, 'Regular Starter');
   assert.equal(stretchLoan.offeredRole, 'Rotation');
@@ -204,6 +213,7 @@ test('R765: evaluateLoanTermsRealism classifies Squad Player vs Starter, Rotatio
     ),
     FLOORS,
   );
+  assert.ok(gapTooWide);
   assert.equal(gapTooWide.verdict, 'Unavailable');
   assert.equal(gapTooWide.demandedPromise, 'Regular Starter');
   assert.equal(gapTooWide.offeredRole, 'Backup');
@@ -215,6 +225,7 @@ test('R765: evaluateLoanTermsRealism handles Impact Sub, Surplus, senior Fringe,
     makeAdviceStub({ squadStatus: 'Impact Sub', age: 23 }),
     FLOORS,
   );
+  assert.ok(impactSub);
   assert.equal(impactSub.demandedPromise, 'Squad Player');
   assert.equal(impactSub.verdict, 'Realistic');
 
@@ -229,6 +240,7 @@ test('R765: evaluateLoanTermsRealism handles Impact Sub, Surplus, senior Fringe,
     ),
     FLOORS,
   );
+  assert.ok(surplus);
   assert.equal(surplus.demandedPromise, 'Impact Sub / Backup');
   assert.equal(surplus.offeredRole, 'Backup');
   assert.equal(surplus.verdict, 'Realistic');
@@ -237,6 +249,7 @@ test('R765: evaluateLoanTermsRealism handles Impact Sub, Surplus, senior Fringe,
     makeAdviceStub({ squadStatus: 'Fringe Player', age: 25 }),
     FLOORS,
   );
+  assert.ok(seniorFringe);
   assert.equal(seniorFringe.demandedPromise, 'Impact Sub / Backup');
   assert.equal(seniorFringe.verdict, 'Realistic');
 
@@ -244,6 +257,7 @@ test('R765: evaluateLoanTermsRealism handles Impact Sub, Surplus, senior Fringe,
     makeAdviceStub({ squadStatus: 'Development Loanee', age: 19 }),
     FLOORS,
   );
+  assert.ok(customStatus);
   assert.equal(customStatus.demandedPromise, 'Squad Player');
   assert.equal(customStatus.verdict, 'Realistic');
 
@@ -252,6 +266,7 @@ test('R765: evaluateLoanTermsRealism handles Impact Sub, Surplus, senior Fringe,
     makeAdviceStub({ squadStatus: undefined, age: 21 }),
     FLOORS,
   );
+  assert.ok(missingStatus);
   assert.equal(missingStatus.verdict, 'Stretch');
   assert.equal(missingStatus.parentClubStatus, null);
   assert.match(missingStatus.promiseSummary, /Status unverified/i);
@@ -261,6 +276,7 @@ test('R765: evaluateLoanTermsRealism handles Impact Sub, Surplus, senior Fringe,
     makeAdviceStub({ squadStatus: '   ', age: 26 }),
     FLOORS,
   );
+  assert.ok(emptyStatus);
   assert.equal(emptyStatus.verdict, 'Stretch');
   assert.equal(emptyStatus.demandedPromise, 'Impact Sub / Backup');
 });
@@ -327,9 +343,9 @@ test('R765: attachBidRealismToShortlistAudit attaches loanRealism, replaces term
   assert.equal(permItem.budget.passesBudgetGate, true);
 
   const freeItem = enriched.items.find((i) => i.target.uid === 9712);
-  assert.ok(freeItem?.loanRealism);
-  assert.equal(freeItem.budget.dealRoute, 'free_agent');
-  assert.equal(freeItem.budget.passesBudgetGate, true);
+  assert.equal(freeItem?.loanRealism, undefined);
+  assert.equal(freeItem?.budget.dealRoute, 'free_agent');
+  assert.equal(freeItem?.budget.passesBudgetGate, true);
 
   // Cache invalidates when tierBenchmarks floors change
   const stricterAudit = {
@@ -486,4 +502,106 @@ test('R765: shortlistFilterEngine filters Loan Realism, reports near-misses/badg
   ]);
   assert.equal(restored[0].loanRealism, 'REALISTIC_OR_STRETCH');
   assert.equal(restored[1].loanRealism, 'ALL');
+});
+
+test('R805: free agents return null loanRealism, are excluded from active loan filters, and shared loan candidate predicate matches healthy-budget loan candidates', () => {
+  const freeAgentStub = makeAdviceStub({
+    isFreeAgent: true,
+    isLoanCandidate: true,
+    squadStatus: undefined,
+    age: 23,
+  });
+  assert.equal(evaluateLoanTermsRealism(freeAgentStub, FLOORS), null);
+  assert.equal(
+    evaluateLoanTermsRealism(
+      { ...makeAdviceStub({ isFreeAgent: false }), budget: { dealRoute: 'free_agent' } },
+      FLOORS,
+    ),
+    null,
+  );
+
+  const squad = makeComponentSquad();
+  const healthyAudit = buildSquadTransferAudit(squad, '2026-08-01', {
+    balanceNum: 25_000_000,
+    transferBudgetRemaining: 12_000_000,
+    wageBudgetWeekly: 500_000,
+    wagePayrollWeekly: 300_000,
+  });
+
+  const healthyLoanCandidate = makeTarget({
+    uid: 9801,
+    name: 'Healthy Budget Loanee',
+    age: 20,
+    squadStatus: 'Fringe Player',
+    isLoanCandidate: true,
+    isFreeAgent: false,
+    transferValue: 1_500_000,
+  });
+  const cappedNotForSale = makeTarget({
+    uid: 9802,
+    name: 'Capped Untouchable',
+    age: 21,
+    squadStatus: 'Fringe Player',
+    isLoanCandidate: true,
+    isFreeAgent: false,
+    transferValueState: 'capped',
+    transferValue: 100_000_000,
+  });
+  const unattachedFreeAgent = makeTarget({
+    uid: 9803,
+    name: 'Unattached Free Agent',
+    age: 24,
+    isFreeAgent: true,
+    isLoanCandidate: true,
+    transferValue: 0,
+  });
+
+  const base = evaluateInGameShortlist({
+    shortlistTargets: [healthyLoanCandidate, cappedNotForSale, unattachedFreeAgent],
+    squadPlayers: squad,
+    audit: healthyAudit,
+    transferBudgetRemaining: 12_000_000,
+  });
+  const enriched = attachBidRealismToShortlistAudit(base, {
+    audit: healthyAudit,
+    transferBudgetRemaining: 12_000_000,
+  });
+
+  const loanItem = enriched.items.find((i) => i.target.uid === 9801)!;
+  const cappedItem = enriched.items.find((i) => i.target.uid === 9802)!;
+  const freeItem = enriched.items.find((i) => i.target.uid === 9803)!;
+
+  // Healthy budget assigns cash_fee, yet shared predicate & LOAN tier still include the contracted loan candidate
+  assert.equal(loanItem.budget.dealRoute, 'cash_fee');
+  assert.equal(isShortlistLoanCandidate(loanItem), true);
+  assert.equal(matchesShortlistTierFilter(loanItem, 'LOAN', []), true);
+  assert.equal(loanItem.loanRealism?.verdict, 'Realistic');
+
+  // Capped / not_for_sale and free agents are excluded from shared loan candidate predicate and LOAN tier
+  assert.equal(cappedItem.budget.dealRoute, 'not_for_sale');
+  assert.equal(isShortlistLoanCandidate(cappedItem), false);
+  assert.equal(matchesShortlistTierFilter(cappedItem, 'LOAN', []), false);
+
+  assert.equal(freeItem.loanRealism, undefined);
+  assert.equal(isShortlistLoanCandidate(freeItem), false);
+  assert.equal(matchesShortlistTierFilter(freeItem, 'LOAN', []), false);
+
+  // Active loanRealism filters exclude targets with missing loanRealism (free agents), while ALL allows them
+  assert.equal(
+    matchesShortlistAdvancedFilters(freeItem, {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+      loanRealism: 'ALL',
+    }),
+    true,
+  );
+  for (const filter of ['REALISTIC', 'REALISTIC_OR_STRETCH', 'HIDE_UNAVAILABLE'] as const) {
+    assert.equal(
+      matchesShortlistAdvancedFilters(freeItem, {
+        ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+        loanRealism: filter,
+      }),
+      false,
+      `Expected free agent without loanRealism to fail ${filter} filter`,
+    );
+  }
 });
