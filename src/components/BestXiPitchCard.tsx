@@ -66,6 +66,106 @@ export function computeBestXiPitchNodePosition(
   return { cx, cy };
 }
 
+export const BEST_XI_MIN_PILL_GAP_PX = 8;
+const BEST_XI_PILL_HEIGHT_PX = 18;
+const BEST_XI_SAME_BAND_DY_PX = 22;
+const BEST_XI_PILL_EDGE_PAD_PX = 4;
+const BEST_XI_PILL_CHAR_WIDTH_PX = 7.4;
+const BEST_XI_PILL_INNER_PAD_PX = 12;
+
+export interface BestXiPitchPillLayout {
+  cx: number;
+  cy: number;
+  pillX: number;
+  pillY: number;
+  pillWidth: number;
+  pillHeight: number;
+  pillCenterX: number;
+  displayName: string;
+}
+
+/**
+ * Truncates a player shortName cleanly with an ellipsis when a clamped pill
+ * cannot fit the full label at 12px SVG font size.
+ */
+export function truncateBestXiPillName(shortName: string, pillWidth: number): string {
+  const maxChars = Math.max(
+    3,
+    Math.floor((pillWidth - BEST_XI_PILL_INNER_PAD_PX) / BEST_XI_PILL_CHAR_WIDTH_PX),
+  );
+  if (shortName.length <= maxChars) {
+    return shortName;
+  }
+  return `${shortName.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
+}
+
+/**
+ * Computes neighbor-aware pill bounding boxes for every pitch slot so no two
+ * name pills in the same vertical band overlap across any formation preset.
+ */
+export function computeBestXiPitchPillLayouts(
+  slots: ReadonlyArray<Pick<BestXiSlot, 'x' | 'y' | 'shortName'>>,
+  pitchWidth: number = BEST_XI_PITCH_WIDTH,
+  pitchHeight: number = BEST_XI_PITCH_HEIGHT,
+): BestXiPitchPillLayout[] {
+  const positions = slots.map((slot) =>
+    computeBestXiPitchNodePosition(slot, pitchWidth, pitchHeight),
+  );
+
+  return slots.map((slot, index) => {
+    const { cx, cy } = positions[index];
+    let minNeighborDx = Infinity;
+
+    for (let otherIdx = 0; otherIdx < positions.length; otherIdx += 1) {
+      if (otherIdx === index) continue;
+      const other = positions[otherIdx];
+      if (Math.abs(cy - other.cy) < BEST_XI_SAME_BAND_DY_PX) {
+        const dx = Math.abs(cx - other.cx);
+        if (dx > 0 && dx < minNeighborDx) {
+          minNeighborDx = dx;
+        }
+      }
+    }
+
+    const edgeBoundWidth = Math.max(
+      44,
+      Math.floor(
+        Math.min(
+          (cx - BEST_XI_PILL_EDGE_PAD_PX) * 2,
+          (pitchWidth - BEST_XI_PILL_EDGE_PAD_PX - cx) * 2,
+        ),
+      ),
+    );
+    const neighborBoundWidth = Number.isFinite(minNeighborDx)
+      ? Math.max(44, Math.floor(minNeighborDx - BEST_XI_MIN_PILL_GAP_PX))
+      : 108;
+    const maxAllowedWidth = Math.min(108, edgeBoundWidth, neighborBoundWidth);
+    const desiredWidth = Math.max(
+      Math.min(64, maxAllowedWidth),
+      Math.min(108, Math.round(slot.shortName.length * BEST_XI_PILL_CHAR_WIDTH_PX + 14)),
+    );
+    const pillWidth = Math.min(desiredWidth, maxAllowedWidth);
+    const pillX = Math.max(
+      BEST_XI_PILL_EDGE_PAD_PX,
+      Math.min(pitchWidth - pillWidth - BEST_XI_PILL_EDGE_PAD_PX, Math.round(cx - pillWidth / 2)),
+    );
+    const pillY = cy + 19;
+    const pillCenterX = pillX + pillWidth / 2;
+    const displayName = truncateBestXiPillName(slot.shortName, pillWidth);
+
+    return {
+      cx,
+      cy,
+      pillX,
+      pillY,
+      pillWidth,
+      pillHeight: BEST_XI_PILL_HEIGHT_PX,
+      pillCenterX,
+      displayName,
+    };
+  });
+}
+
 export function resolveBestXiFormationLine(
   slot: Pick<BestXiSlot, 'slotId' | 'label' | 'y'>,
 ): BestXiFormationLine {
@@ -187,110 +287,10 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
   const displayLegend = showLegend ?? effectiveLineup.hasNewArrivals;
   const activeView: BestXiViewMode = viewOverride ?? (preferListView ? 'list' : 'pitch');
   const groupedLines = groupBestXiSlotsByLine(effectiveLineup.slots);
+  const hasFormationComparison = rankings.length > 0;
 
-  return (
-    <div
-      ref={cardRef}
-      data-testid={testId}
-      className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 space-y-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
-            {title}
-          </SectionHeading>
-          <StatusBadge tone="info" size="sm" className="font-mono">
-            {effectiveLineup.formation}
-          </StatusBadge>
-          {typeof effectiveLineup.totalScore === 'number' && rankings.length > 0 && (
-            <StatusBadge tone="positive" size="xs">
-              {effectiveLineup.totalScore} pts
-            </StatusBadge>
-          )}
-        </div>
-
-        <div
-          role="group"
-          aria-label="Best XI view mode"
-          className="inline-flex items-center p-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-        >
-          {(
-            [
-              { id: 'list', label: 'List' },
-              { id: 'pitch', label: 'Pitch' },
-            ] as const
-          ).map((mode) => {
-            const isActive = activeView === mode.id;
-            return (
-              <ToggleButton
-                key={mode.id}
-                pressed={isActive}
-                onClick={() => setViewOverride(mode.id)}
-                className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                  isActive
-                    ? 'bg-emerald-600/15 dark:bg-emerald-600/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/50'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-transparent'
-                }`}
-              >
-                {mode.label}
-              </ToggleButton>
-            );
-          })}
-        </div>
-      </div>
-
-      {rankings.length > 0 && (
-        <div
-          role="group"
-          aria-label="Best XI formation comparison"
-          data-testid={`${testId}-formation-strip`}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
-        >
-          {rankings.map((rank, index) => {
-            const isSelected = rank.formation === effectiveLineup.formation;
-            return (
-              <ToggleButton
-                key={rank.formation}
-                pressed={isSelected}
-                onClick={() => handleSelectFormation(rank.formation)}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] w-full text-left rounded-lg border px-3 py-2 transition cursor-pointer flex flex-col gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                  isSelected
-                    ? 'border-sky-500/60 bg-sky-500/15 text-slate-900 dark:text-white'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 w-full">
-                  <span className="font-mono type-meta font-semibold truncate">
-                    #{index + 1} {rank.formation}
-                  </span>
-                  <span className="font-mono type-meta font-bold tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
-                    {rank.totalScore}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  {rank.isOptimal && (
-                    <StatusBadge tone="positive" size="xs" wrap>
-                      Optimal
-                    </StatusBadge>
-                  )}
-                  {rank.isActiveTactic && (
-                    <StatusBadge tone="info" size="xs" wrap>
-                      Active
-                    </StatusBadge>
-                  )}
-                  {!rank.isActiveTactic && (
-                    <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums">
-                      {rank.deltaVsActive >= 0 ? `+${rank.deltaVsActive}` : rank.deltaVsActive} vs
-                      active
-                    </span>
-                  )}
-                </div>
-              </ToggleButton>
-            );
-          })}
-        </div>
-      )}
-
+  const pitchOrListContent = (
+    <div className={hasFormationComparison ? 'lg:col-span-7 min-w-0 space-y-3' : 'space-y-3'}>
       {displayLegend && (
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5 type-meta text-slate-600 dark:text-slate-300">
@@ -370,16 +370,25 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
         <>
           <ResponsiveChartFrame
             minWidth={280}
-            maxWidth={440}
-            fallbackWidth={440}
-            height={(w) => Math.round((w * BEST_XI_PITCH_HEIGHT) / BEST_XI_PITCH_WIDTH)}
-            className="mx-auto max-w-[440px]"
+            maxWidth={hasFormationComparison ? 680 : 440}
+            fallbackWidth={hasFormationComparison ? 560 : 440}
+            height={(w) =>
+              hasFormationComparison
+                ? Math.min(460, Math.round((w * BEST_XI_PITCH_HEIGHT) / BEST_XI_PITCH_WIDTH))
+                : Math.round((w * BEST_XI_PITCH_HEIGHT) / BEST_XI_PITCH_WIDTH)
+            }
+            className={hasFormationComparison ? 'mx-auto max-w-[680px]' : 'mx-auto max-w-[440px]'}
           >
             {({ width, height }) => {
               const inset = Math.round((14 / BEST_XI_PITCH_WIDTH) * width);
               const centerCircleR = Math.round((42 / BEST_XI_PITCH_WIDTH) * width);
               const penaltyBoxW = Math.round((152 / BEST_XI_PITCH_WIDTH) * width);
               const penaltyBoxH = Math.round((58 / BEST_XI_PITCH_HEIGHT) * height);
+              const pillLayouts = computeBestXiPitchPillLayouts(
+                effectiveLineup.slots,
+                width,
+                height,
+              );
 
               return (
                 <svg
@@ -452,23 +461,23 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                     strokeWidth={1.2}
                   />
 
-                  {effectiveLineup.slots.map((slot) => {
-                    const { cx, cy } = computeBestXiPitchNodePosition(slot, width, height);
+                  {effectiveLineup.slots.map((slot, slotIdx) => {
+                    const {
+                      cx,
+                      cy,
+                      pillX,
+                      pillY,
+                      pillWidth,
+                      pillHeight,
+                      pillCenterX,
+                      displayName,
+                    } = pillLayouts[slotIdx];
                     const ringColor = slot.isNewArrival
                       ? CHART_COLORS.amber[500]
                       : CHART_COLORS.emerald[400];
                     const ratingColor = slot.isNewArrival
                       ? CHART_COLORS.amber[300]
                       : CHART_COLORS.emerald[300];
-                    const pillWidth = Math.max(
-                      64,
-                      Math.min(108, Math.round(slot.shortName.length * 7.4 + 14)),
-                    );
-                    const clampedPillX = Math.max(
-                      4,
-                      Math.min(width - pillWidth - 4, cx - pillWidth / 2),
-                    );
-                    const pillCenterX = clampedPillX + pillWidth / 2;
 
                     return (
                       <g
@@ -497,10 +506,10 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                           {slot.label}
                         </text>
                         <rect
-                          x={clampedPillX}
-                          y={cy + 19}
+                          x={pillX}
+                          y={pillY}
                           width={pillWidth}
-                          height={18}
+                          height={pillHeight}
                           rx={4}
                           fill="rgba(6, 14, 32, 0.88)"
                         />
@@ -512,7 +521,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                           fontSize={12}
                           fontWeight={600}
                         >
-                          {slot.shortName}
+                          {displayName}
                         </text>
                         {slot.rating !== null && (
                           <text
@@ -550,6 +559,120 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
             </ol>
           </div>
         </>
+      )}
+    </div>
+  );
+
+  return (
+    <div
+      ref={cardRef}
+      data-testid={testId}
+      className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 space-y-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
+            {title}
+          </SectionHeading>
+          <StatusBadge tone="info" size="sm" className="font-mono">
+            {effectiveLineup.formation}
+          </StatusBadge>
+          {typeof effectiveLineup.totalScore === 'number' && hasFormationComparison && (
+            <StatusBadge tone="positive" size="xs">
+              {effectiveLineup.totalScore} pts
+            </StatusBadge>
+          )}
+        </div>
+
+        <div
+          role="group"
+          aria-label="Best XI view mode"
+          className="inline-flex items-center p-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+        >
+          {(
+            [
+              { id: 'list', label: 'List' },
+              { id: 'pitch', label: 'Pitch' },
+            ] as const
+          ).map((mode) => {
+            const isActive = activeView === mode.id;
+            return (
+              <ToggleButton
+                key={mode.id}
+                pressed={isActive}
+                onClick={() => setViewOverride(mode.id)}
+                className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  isActive
+                    ? 'bg-emerald-600/15 dark:bg-emerald-600/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/50'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-transparent'
+                }`}
+              >
+                {mode.label}
+              </ToggleButton>
+            );
+          })}
+        </div>
+      </div>
+
+      {hasFormationComparison ? (
+        <div
+          data-testid={`${testId}-layout`}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
+        >
+          <div
+            role="group"
+            aria-label="Best XI formation comparison"
+            data-testid={`${testId}-formation-strip`}
+            className="lg:col-span-5 flex flex-col gap-2 min-w-0"
+          >
+            {rankings.map((rank, index) => {
+              const isSelected = rank.formation === effectiveLineup.formation;
+              return (
+                <ToggleButton
+                  key={rank.formation}
+                  pressed={isSelected}
+                  onClick={() => handleSelectFormation(rank.formation)}
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] w-full text-left rounded-lg border px-3 py-2 transition cursor-pointer flex flex-col gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    isSelected
+                      ? 'border-sky-500/60 bg-sky-500/15 text-slate-900 dark:text-white'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span className="font-mono type-meta font-semibold truncate">
+                      #{index + 1} {rank.formation}
+                    </span>
+                    <span className="font-mono type-meta font-bold tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
+                      {rank.totalScore}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {rank.isOptimal && (
+                      <StatusBadge tone="positive" size="xs" wrap>
+                        Optimal
+                      </StatusBadge>
+                    )}
+                    {rank.isActiveTactic && (
+                      <StatusBadge tone="info" size="xs" wrap>
+                        Active
+                      </StatusBadge>
+                    )}
+                    {!rank.isActiveTactic && (
+                      <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums">
+                        {rank.deltaVsActive >= 0 ? `+${rank.deltaVsActive}` : rank.deltaVsActive} vs
+                        active
+                      </span>
+                    )}
+                  </div>
+                </ToggleButton>
+              );
+            })}
+          </div>
+
+          {pitchOrListContent}
+        </div>
+      ) : (
+        pitchOrListContent
       )}
     </div>
   );

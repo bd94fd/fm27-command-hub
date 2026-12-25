@@ -482,7 +482,7 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       defaultIpRole: 'Wide Centre-Back',
       defaultOopRole: 'Covering Wide Centre-Back',
       flank: 'R',
-      x: 77,
+      x: 82,
       y: 76,
     },
     {
@@ -502,7 +502,7 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       defaultIpRole: 'Wide Centre-Back',
       defaultOopRole: 'Covering Wide Centre-Back',
       flank: 'L',
-      x: 23,
+      x: 18,
       y: 76,
     },
     {
@@ -594,7 +594,7 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       defaultIpRole: 'Wide Centre-Back',
       defaultOopRole: 'Covering Wide Centre-Back',
       flank: 'R',
-      x: 77,
+      x: 82,
       y: 76,
     },
     {
@@ -614,7 +614,7 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       defaultIpRole: 'Wide Centre-Back',
       defaultOopRole: 'Covering Wide Centre-Back',
       flank: 'L',
-      x: 23,
+      x: 18,
       y: 76,
     },
     {
@@ -706,7 +706,7 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       defaultIpRole: 'Wide Centre-Back',
       defaultOopRole: 'Covering Wide Centre-Back',
       flank: 'R',
-      x: 77,
+      x: 82,
       y: 76,
     },
     {
@@ -726,7 +726,7 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       defaultIpRole: 'Wide Centre-Back',
       defaultOopRole: 'Covering Wide Centre-Back',
       flank: 'L',
-      x: 23,
+      x: 18,
       y: 76,
     },
     {
