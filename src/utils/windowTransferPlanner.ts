@@ -90,6 +90,8 @@ export interface WindowPlanSlot {
   picked: WindowPlanCandidate | null;
   isManualOverride: boolean;
   alternatives: WindowPlanCandidate[];
+  /** Total non-picked candidate count before slicing to `WINDOW_PLAN_MAX_ALTERNATIVES`. */
+  totalAlternativeCount: number;
   /** Plain-English warning when slot is unfilled or when higher-ranked cash targets exceed remaining room. */
   warning: string | null;
   roomBeforeSlot: SpendingRoom;
@@ -630,9 +632,11 @@ export function buildWindowTransferPlan(input: WindowTransferPlannerInput): Wind
       weeklyWageRoom: remainingWage,
     };
 
-    const alternatives = evaluatedCandidates
-      .filter((c) => c.candidateKey !== picked?.candidateKey)
-      .slice(0, WINDOW_PLAN_MAX_ALTERNATIVES);
+    const allAlternatives = evaluatedCandidates.filter(
+      (c) => c.candidateKey !== picked?.candidateKey,
+    );
+    const totalAlternativeCount = allAlternatives.length;
+    const alternatives = allAlternatives.slice(0, WINDOW_PLAN_MAX_ALTERNATIVES);
 
     let warning: string | null = null;
     if (!picked) {
@@ -675,6 +679,7 @@ export function buildWindowTransferPlan(input: WindowTransferPlannerInput): Wind
       picked,
       isManualOverride,
       alternatives,
+      totalAlternativeCount,
       warning,
       roomBeforeSlot,
       roomAfterSlot,

@@ -19,6 +19,7 @@ import {
   formatMonthlyMoney,
   formatOrdinal,
   formatSignedClubMoney,
+  formatSignedCompactWeeklyWage,
   formatSignedMoneyDelta,
   formatSignedWeeklyWageDelta,
   formatStarRating,
@@ -90,6 +91,21 @@ test('R703: formatCompactWeeklyWageOrZero renders explicit zero as <currency>0/w
   assert.equal(formatCompactWeeklyWageOrZero(null, '£'), MISSING_VALUE);
   assert.equal(formatCompactWeeklyWageOrZero(undefined), MISSING_VALUE);
   assert.equal(formatCompactWeeklyWageOrZero(Number.NaN, '€'), MISSING_VALUE);
+});
+
+test('R804: formatSignedCompactWeeklyWage formats negative, zero, and positive weekly room without altering non-negative helpers', () => {
+  assert.equal(formatSignedCompactWeeklyWage(42_000, '£'), '£42.0K/wk');
+  assert.equal(formatSignedCompactWeeklyWage(4_500, '€'), '€4.50K/wk');
+  assert.equal(formatSignedCompactWeeklyWage(0, '£'), '£0/wk');
+  assert.equal(formatSignedCompactWeeklyWage(-0.2, '€'), '€0/wk');
+  assert.equal(formatSignedCompactWeeklyWage(-12_500, '£'), '-£12.5K/wk');
+  assert.equal(formatSignedCompactWeeklyWage(-4_500, '€'), '-€4.50K/wk');
+  assert.equal(formatSignedCompactWeeklyWage(-1_250_000, '$'), '-$1.25M/wk');
+  assert.equal(formatSignedCompactWeeklyWage(-450, '£'), '-£450/wk');
+  assert.equal(formatSignedCompactWeeklyWage(null, '£'), MISSING_VALUE);
+  assert.equal(formatSignedCompactWeeklyWage(undefined, '€'), MISSING_VALUE);
+  assert.equal(formatSignedCompactWeeklyWage(Number.NaN, '£'), MISSING_VALUE);
+  assert.equal(formatSignedCompactWeeklyWage(Number.NEGATIVE_INFINITY, '£'), MISSING_VALUE);
 });
 
 test('formatStarRating formats canonical 1dp star ratings, signed deltas, and missing values', () => {

@@ -514,6 +514,8 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
         shortlistByBucketCode={shortlistByBucketCode}
         moveOnItems={decisions.moveOnItems}
         postDealBudgetLedger={postDealBudgetLedger}
+        onOpenShortlistTarget={onOpenShortlistTarget}
+        onSelectPlayer={onSelectPlayer}
       />
       {queues.map((queue) => {
         const isOpen =

@@ -9,9 +9,11 @@
 import test, { afterEach, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
+  within,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import type { PlayerRecord } from '../../types/fm27';
@@ -26,8 +28,13 @@ import type { SquadAudit } from './recruitmentTypes';
 import { buildTransferDecisionsSummary } from '../../utils/transferDecisionsQueues';
 import { buildContractExpiryCentre } from '../../utils/contractExpiryCentre';
 import { createMemoryStorage } from '../../utils/browserStorage';
-import { loadPlanMoves } from '../../services/transferPlan';
+import { loadPlanMoves, savePlanMoves } from '../../services/transferPlan';
 import { buildPlanImpact } from '../../utils/transferPlan';
+import {
+  __resetFeedbackBusForTests,
+  subscribeFeedback,
+  type FeedbackMessage,
+} from '../../utils/feedbackBus';
 import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 import { CurrencyProvider } from '../../context/CurrencyContext';
@@ -384,7 +391,10 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
     harness = createComponentTestHarness();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await act(async () => {
+      await harness.flushMicrotasks(4);
+    });
     harness.cleanup();
   });
 
@@ -597,8 +607,10 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
       /£0 spent of £14\.50M/,
     );
 
-    // Reset via Auto-build button -> Tomas Silva restored
-    fireEvent.click(view.getByTestId('window-plan-auto-build-btn'));
+    // Reset via ArmedConfirmButton -> Tomas Silva restored
+    const resetGuard = view.getByTestId('window-plan-reset-confirm');
+    fireEvent.click(within(resetGuard).getByRole('button', { name: 'Reset to Auto-build' }));
+    fireEvent.click(within(resetGuard).getByRole('button', { name: 'Confirm reset' }));
     assert.ok(view.getByText(/Picked: Tomas Silva/));
 
     // Toggle suggested sales -> starting cash rises from £14.5M to £18.7M
@@ -881,5 +893,366 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
     // Exporting with failing storage renders storage warning
     fireEvent.click(view.getByTestId('window-plan-export-btn'));
     assert.match(view.getByTestId('window-plan-export-status').textContent ?? '', /Transfer plan/i);
+  });
+});
+
+describe('R804 WindowTransferPlannerPanel deficits, guardrails, inspect, exit chips, and cap notice', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+    __resetFeedbackBusForTests();
+  });
+
+  afterEach(() => {
+    __resetFeedbackBusForTests();
+    harness.cleanup();
+  });
+
+  test('renders signed deficits and explicit over wording for negative cash/wage room, and -- for null room', () => {
+    const memoryStorage = createMemoryStorage();
+    const negativeAudit = {
+      clubProfile: {
+        balanceNum: -1_000_000,
+        balanceLabel: '-£1.00M',
+        isInDebt: true,
+        wagePayrollWeekly: 120_000,
+        wageBudgetWeekly: 108_000,
+        wageHeadroomWeekly: -12_000,
+        wageComplianceSeverity: 'breach',
+        wageComplianceLabel: '£120K/wk / £108K/wk',
+        isMateriallyOverWageBudget: true,
+        transferBudgetRemaining: -500_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Sell to Buy',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      playerAdvice: [],
+      tierBenchmarks: {
+        p75PaidWeeklyWage: 25_000,
+        medianPaidWeeklyWage: 15_000,
+        p75AbilityStars: 3.5,
+        top11AvgAbility: 3.5,
+        firstTeamStarterFloor: 3.5,
+        firstTeamRotationFloor: 3.0,
+        squadBestAbility: 4.0,
+        divisionCompared: false,
+        divisionDeficits: [],
+      },
+    } as unknown as SquadAudit;
+
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      ST: [
+        makeTargetAdvice('Expensive Striker', 'ST', {
+          uid: 910,
+          age: 24,
+          dealRoute: 'cash_fee',
+          estimatedFee: 2_000_000,
+          expectedWagePw: 8_000,
+          ipRoleFitPct: 84,
+          dnaFitPct: 80,
+          priorityScore: 88,
+        }),
+      ],
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:deficit"
+        sessionResetNonce={1}
+        storage={memoryStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={negativeAudit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={[]}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // Collapsed summary bar displays exact deficits ("over"), never "-- left"
+    const summaryCash = view.getByTestId('window-plan-summary-cash').textContent ?? '';
+    const summaryWage = view.getByTestId('window-plan-summary-wage').textContent ?? '';
+    assert.match(summaryCash, /£500K over/);
+    assert.match(summaryWage, /£12\.0K\/wk over/);
+    assert.doesNotMatch(summaryCash, /--/);
+    assert.doesNotMatch(summaryWage, /--/);
+
+    // Expanded budget rail displays signed starting deficits and explicit "over" remaining wording
+    fireEvent.click(view.getByTestId('window-plan-toggle-btn'));
+    const railCash = view.getByTestId('window-plan-cash-summary').textContent ?? '';
+    const railWage = view.getByTestId('window-plan-wage-summary').textContent ?? '';
+    assert.match(railCash, /of -£500K \(£500K over\)/);
+    assert.match(railWage, /of -£12\.0K\/wk \(£12\.0K\/wk over\)/);
+    assert.doesNotMatch(railCash, /-- left/);
+    assert.doesNotMatch(railWage, /-- left/);
+
+    // Null starting cash and wage room still render "--" cleanly
+    const nullBudgetAudit = {
+      ...negativeAudit,
+      clubProfile: {
+        ...negativeAudit.clubProfile,
+        transferBudgetRemaining: null,
+        wageHeadroomWeekly: null,
+      },
+    } as unknown as SquadAudit;
+
+    view.rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:null-budget"
+        sessionResetNonce={2}
+        storage={memoryStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={nullBudgetAudit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={[]}
+            defaultExpanded={true}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.match(view.getByTestId('window-plan-cash-summary').textContent ?? '', /of -- \(--\)/);
+    assert.match(view.getByTestId('window-plan-wage-summary').textContent ?? '', /of -- \(--\)/);
+  });
+
+  test('guards export and reset with ArmedConfirmButton + feedback.undo, supports dossier inspect, per-exit chips, and alternatives cap notice', () => {
+    const memoryStorage = createMemoryStorage();
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => {
+      feedbackMessages.push(msg);
+    });
+
+    const priorSavedMoves = [
+      {
+        id: 'prior-move-1',
+        kind: 'sign' as const,
+        playerId: null,
+        playerName: 'Existing Sandbox Signing',
+        position: 'MID' as const,
+        age: 24,
+        wagePw: 12_000,
+        fee: 3_000_000,
+        note: 'Custom move',
+      },
+    ];
+    savePlanMoves(priorSavedMoves, 'club:r804', memoryStorage);
+
+    const exitOne = makePlayer({
+      id: 'exit-a',
+      name: 'Alpha Exit',
+      position: 'MC',
+      wagePw: 10_000,
+      marketValue: 3_000_000,
+      marketValueState: 'ok',
+    });
+    const exitTwo = makePlayer({
+      id: 'exit-b',
+      name: 'Beta Exit',
+      position: 'ST',
+      wagePw: 5_000,
+      marketValue: 1_200_000,
+      marketValueState: 'ok',
+    });
+    const moveOnItems = [
+      {
+        player: exitOne,
+        verdict: 'Sell / Transfer List' as const,
+        priority: 'High' as const,
+        monthsLeft: 18,
+        headline: '',
+        rationale: '',
+        recommendedMove: '',
+        tags: [],
+      },
+      {
+        player: exitTwo,
+        verdict: 'Sell / Transfer List' as const,
+        priority: 'Medium' as const,
+        monthsLeft: 14,
+        headline: '',
+        rationale: '',
+        recommendedMove: '',
+        tags: [],
+      },
+    ] as unknown as PlayerTransferAdvice[];
+
+    const audit = {
+      clubProfile: {
+        balanceNum: 15_000_000,
+        balanceLabel: '£15M',
+        isInDebt: false,
+        wagePayrollWeekly: 80_000,
+        wageBudgetWeekly: 120_000,
+        wageHeadroomWeekly: 40_000,
+        wageComplianceSeverity: 'safe',
+        wageComplianceLabel: '£80K/wk / £120K/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 5_000_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      playerAdvice: moveOnItems,
+      tierBenchmarks: {
+        p75PaidWeeklyWage: 25_000,
+        medianPaidWeeklyWage: 15_000,
+        p75AbilityStars: 3.5,
+        top11AvgAbility: 3.5,
+        firstTeamStarterFloor: 3.5,
+        firstTeamRotationFloor: 3.0,
+        squadBestAbility: 4.0,
+        divisionCompared: false,
+        divisionDeficits: [],
+      },
+    } as unknown as SquadAudit;
+
+    // 8 ST candidates -> 1 picked + 7 alternatives (capped at 5 in UI with disclosure note)
+    const stCandidates = Array.from({ length: 8 }, (_, idx) =>
+      makeTargetAdvice(`Target ST ${idx + 1}`, 'ST', {
+        uid: 9500 + idx,
+        age: 21 + idx,
+        dealRoute: idx === 0 ? 'cash_fee' : 'free_agent',
+        estimatedFee: idx === 0 ? 2_000_000 : 0,
+        expectedWagePw: 8_000,
+        ipRoleFitPct: 86 - idx,
+        dnaFitPct: 80,
+        priorityScore: 95 - idx,
+      }),
+    );
+
+    const inspectedTargets: RecruitmentTarget[] = [];
+    const inspectedPlayers: PlayerRecord[] = [];
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:r804"
+        sessionResetNonce={1}
+        storage={memoryStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={{ ST: stCandidates }}
+            moveOnItems={moveOnItems}
+            defaultExpanded={true}
+            onOpenShortlistTarget={(target) => inspectedTargets.push(target)}
+            onSelectPlayer={(player) => inspectedPlayers.push(player)}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // 1. Inspect picked target dossier
+    fireEvent.click(view.getByTestId('window-plan-inspect-pick-ST'));
+    assert.equal(inspectedTargets.length, 1);
+    assert.equal(inspectedTargets[0].name, 'Target ST 1');
+
+    // 2. Open alternatives drawer -> cap disclosure shows "Showing top 5 of 7 alternatives"
+    fireEvent.click(view.getByTestId('window-plan-swap-btn-ST'));
+    assert.equal(
+      view.getByTestId('window-plan-alternatives-cap-ST').textContent,
+      'Showing top 5 of 7 alternatives',
+    );
+
+    // 3. Inspect alternative target dossier
+    fireEvent.click(view.getByTestId('window-plan-inspect-alt-ST-1'));
+    assert.equal(inspectedTargets.length, 2);
+    assert.equal(inspectedTargets[1].name, 'Target ST 2');
+
+    // 4. Swap to Target ST 2 -> Reset to Auto-build requires confirmation + supports undo
+    fireEvent.click(view.getByTestId('window-plan-pick-ST-1'));
+    assert.ok(view.getByText(/Picked: Target ST 2/));
+
+    const resetGuard = view.getByTestId('window-plan-reset-confirm');
+    fireEvent.click(within(resetGuard).getByRole('button', { name: 'Reset to Auto-build' }));
+    // Still Target ST 2 until confirmed
+    assert.ok(view.getByText(/Picked: Target ST 2/));
+    fireEvent.click(within(resetGuard).getByRole('button', { name: 'Confirm reset' }));
+    assert.ok(view.getByText(/Picked: Target ST 1/));
+
+    const resetUndoMsg = feedbackMessages[feedbackMessages.length - 1];
+    assert.ok(resetUndoMsg?.isUndo);
+    assert.ok(resetUndoMsg.action);
+    act(() => {
+      resetUndoMsg.action?.run();
+    });
+    assert.ok(view.getByText(/Picked: Target ST 2/));
+
+    // 5. Inspect suggested exit player and toggle only exit-a via per-exit chip
+    fireEvent.click(view.getByTestId('window-plan-exit-inspect-exit-a'));
+    assert.equal(inspectedPlayers.length, 1);
+    assert.equal(inspectedPlayers[0].id, 'exit-a');
+
+    const exitAToggle = view.getByTestId('window-plan-exit-toggle-exit-a');
+    const exitBToggle = view.getByTestId('window-plan-exit-toggle-exit-b');
+    assert.equal(exitAToggle.getAttribute('aria-pressed'), 'false');
+    assert.equal(exitBToggle.getAttribute('aria-pressed'), 'false');
+
+    fireEvent.click(exitAToggle);
+    assert.equal(exitAToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(exitBToggle.getAttribute('aria-pressed'), 'false');
+    // Starting cash rises from £5.00M to £8.00M (+£3.00M from exit-a only, not +£1.20M from exit-b)
+    assert.match(view.getByTestId('window-plan-cash-summary').textContent ?? '', /of £8\.00M/);
+
+    // 6. Export with existing saved moves requires ArmedConfirmButton confirmation + supports undo
+    const exportGuard = view.getByTestId('window-plan-export-confirm');
+    fireEvent.click(
+      within(exportGuard).getByRole('button', { name: /Send plan to Finance Sandbox/i }),
+    );
+    // Prior moves untouched until confirmed
+    assert.deepEqual(
+      loadPlanMoves('club:r804', memoryStorage).map((m) => m.playerName),
+      ['Existing Sandbox Signing'],
+    );
+    fireEvent.click(within(exportGuard).getByRole('button', { name: 'Replace 1 saved move' }));
+
+    // Exported moves include picked Target ST 2 + only selected Alpha Exit
+    const exportedMoves = loadPlanMoves('club:r804', memoryStorage);
+    assert.deepEqual(
+      exportedMoves.map((m) => m.playerName),
+      ['Target ST 2', 'Alpha Exit'],
+    );
+
+    // Undo restores exact prior move list to original clubKey
+    const exportUndoMsg = feedbackMessages[feedbackMessages.length - 1];
+    assert.ok(exportUndoMsg?.isUndo);
+    assert.ok(exportUndoMsg.action);
+    act(() => {
+      exportUndoMsg.action?.run();
+    });
+    assert.deepEqual(
+      loadPlanMoves('club:r804', memoryStorage).map((m) => m.playerName),
+      ['Existing Sandbox Signing'],
+    );
+
+    unsubscribe();
   });
 });
