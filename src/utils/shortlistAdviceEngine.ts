@@ -24,7 +24,7 @@ import type {
 } from '../types/fmSave';
 import { isAgeAtMost, readValidAge } from './ageValidity';
 import { readValidAttribute } from './attributeValidity';
-import { ClubDnaPillarWeights, evaluatePlayerClubDna } from './clubDnaEngine';
+import { ClubDnaPillarWeights, evaluatePlayerClubDnaScore } from './clubDnaEngine';
 import {
   getPreContractWindowMonths,
   resolveTargetContractExpiryMonths,
@@ -40,6 +40,7 @@ import {
   computeTargetBestRoleFit,
   evaluatePlaybookArchetype,
   ExactPositionSlot,
+  PlaybookArchetypeMatch,
   TargetVsStarterComparison,
 } from './recruitmentHelpers';
 import { formatAge } from './displayValue';
@@ -405,6 +406,24 @@ function computeHolisticFootballScore(
   return Math.round((dualRole * 0.45 + dnaScore * 0.35 + archScore * 0.2 + charMod) * 10) / 10;
 }
 
+function findMinReleaseClause(target: RecruitmentTarget): number | undefined {
+  const clauses = target.contractDetails?.releaseClauses;
+  if (!clauses || clauses.length === 0) return undefined;
+  let min: number | undefined;
+  for (let i = 0; i < clauses.length; i++) {
+    const rc = clauses[i];
+    if (
+      typeof rc.amount === 'number' &&
+      Number.isFinite(rc.amount) &&
+      rc.amount > 0 &&
+      /minimum|release|relegation/i.test(rc.type || '')
+    ) {
+      if (min === undefined || rc.amount < min) min = rc.amount;
+    }
+  }
+  return min;
+}
+
 function evaluateBudgetGate(
   target: RecruitmentTarget,
   incumbent: PlayerRecord | null,
@@ -412,9 +431,11 @@ function evaluateBudgetGate(
   transferBudgetRemaining: number | null | undefined,
   managedClubCountry?: string | null,
   pendingBidsTransferBudgetRemaining?: number | null,
+  precomputedCurrencySymbol?: ReturnType<typeof resolveCurrencySymbol>,
 ): ShortlistBudgetEvaluation {
   const { clubProfile, leagueLevelCalibration, loanAdvice, tierBenchmarks } = audit;
   const currencySymbol =
+    precomputedCurrencySymbol ??
     resolveCurrencySymbol(clubProfile.balanceLabel, clubProfile.wageComplianceLabel) ??
     DEFAULT_CURRENCY_SYMBOL;
   const isInDebt = clubProfile.isInDebt;
@@ -426,16 +447,7 @@ function evaluateBudgetGate(
     : 0;
 
   // Resolve release clause if lower than valuation
-  const minReleaseClause = (target.contractDetails?.releaseClauses || [])
-    .filter(
-      (rc) =>
-        typeof rc.amount === 'number' &&
-        Number.isFinite(rc.amount) &&
-        rc.amount > 0 &&
-        /minimum|release|relegation/i.test(rc.type || ''),
-    )
-    .map((rc) => rc.amount)
-    .sort((a, b) => a - b)[0];
+  const minReleaseClause = findMinReleaseClause(target);
 
   const rawTransferVal = readValidTransferValue(target, { requirePositive: true });
 
@@ -677,14 +689,20 @@ function evaluateBudgetGate(
 
 interface BucketPlayersEntry {
   need: PositionalSigningNeed | null;
-  activeSeniors: PlayerRecord[];
+  starters: PlayerRecord[];
+  backups: PlayerRecord[];
   exitCandidates: PlayerTransferAdvice[];
+  hasReplaceBeforeSelling: boolean;
+  hasLetExpireExit: boolean;
 }
 
 const EMPTY_BUCKET_PLAYERS_ENTRY: BucketPlayersEntry = {
   need: null,
-  activeSeniors: [],
+  starters: [],
+  backups: [],
   exitCandidates: [],
+  hasReplaceBeforeSelling: false,
+  hasLetExpireExit: false,
 };
 
 function buildBucketPlayersIndex(
@@ -698,7 +716,15 @@ function buildBucketPlayersIndex(
         (p) =>
           p.status !== 'Surplus' && !/surplus/i.test(p.contractDetails?.promisedPlayingTime || ''),
       );
-      index.set(need.code, { need, activeSeniors, exitCandidates: [] });
+      const starterSlots = need.code === 'CB' || need.code === 'CM' || need.code === 'W' ? 2 : 1;
+      index.set(need.code, {
+        need,
+        starters: activeSeniors.slice(0, starterSlots),
+        backups: activeSeniors.slice(starterSlots),
+        exitCandidates: [],
+        hasReplaceBeforeSelling: false,
+        hasLetExpireExit: false,
+      });
     }
   }
 
@@ -711,14 +737,101 @@ function buildBucketPlayersIndex(
     ) {
       let entry = index.get(advice.primaryBucketCode);
       if (!entry) {
-        entry = { need: null, activeSeniors: [], exitCandidates: [] };
+        entry = {
+          need: null,
+          starters: [],
+          backups: [],
+          exitCandidates: [],
+          hasReplaceBeforeSelling: false,
+          hasLetExpireExit: false,
+        };
         index.set(advice.primaryBucketCode, entry);
       }
       entry.exitCandidates.push(advice);
+      if (advice.verdict === 'Replace Before Selling') entry.hasReplaceBeforeSelling = true;
+      else if (advice.verdict === 'Let Expire') entry.hasLetExpireExit = true;
     }
   }
 
   return index;
+}
+
+interface StaticTargetSquadMatch {
+  readonly need: PositionalSigningNeed | null;
+  readonly hasReplace: boolean;
+  readonly hasExpire: boolean;
+  readonly starter: {
+    player: PlayerRecord;
+    delta: number;
+    trailsOnBothFitAndDna: boolean;
+  } | null;
+  readonly backup: {
+    player: PlayerRecord;
+    delta: number;
+    isExitSlot: boolean;
+  } | null;
+  readonly beatsStarter: boolean;
+  readonly meetsBase: boolean;
+  readonly youngSucc: boolean;
+  readonly incumbent: PlayerRecord | null;
+  readonly roleLabel: ShortlistTargetAdvice['incumbentRoleLabel'];
+  readonly delta: number | null;
+  readonly comparison: TargetVsStarterComparison | null;
+  readonly attrEdge: string;
+  readonly charBit: string;
+}
+
+function formatAttrEdgeText(comparison: TargetVsStarterComparison | null): string {
+  const axes = comparison?.radarAxes;
+  if (!axes || axes.length === 0) return '';
+  const edges = axes
+    .filter((a) => a.delta > 0)
+    .sort((a, b) => b.delta - a.delta)
+    .slice(0, 3)
+    .map((a) => `${a.label} +${a.delta}`);
+  return edges.length > 0 ? ` (${edges.join(', ')})` : '';
+}
+
+const TIER_BASE_SCORE: Record<ShortlistRecommendationTier, number> = {
+  direct_xi_upgrade: 1000,
+  fills_gap_now: 800,
+  cheaper_squad_upgrade: 650,
+  future_succession: 500,
+  monitor_budget_blocked: 250,
+  below_squad_level: 50,
+};
+
+interface StaticTargetFootballProfile {
+  readonly synthetic: PlayerRecord;
+  readonly exactSlot: ExactPositionSlot;
+  readonly bucketCode: PositionBucketCode;
+  readonly ipRole: string;
+  readonly oopRole: string;
+  readonly ipFit: number;
+  readonly oopFit: number;
+  readonly dna: number | null;
+  readonly archetype: PlaybookArchetypeMatch;
+  readonly character: ShortlistCharacterEvaluation;
+  readonly holistic: number;
+}
+
+interface SquadStaticCacheEntry {
+  readonly bench: DivisionBenchmarks | null;
+  readonly dnaKey: string;
+  readonly roleKey: string;
+  readonly squad: readonly PlayerRecord[];
+  readonly buckets: ReturnType<typeof buildBucketPlayersIndex>;
+  readonly baseCache: Map<
+    string,
+    { dna: number | null; ipFit: number; oopFit: number; charMod: number }
+  >;
+  readonly scoreCache: Map<
+    string,
+    { score: number; dna: number | null; ipFit: number; oopFit: number }
+  >;
+  readonly archCache: Map<string, PlaybookArchetypeMatch>;
+  readonly targetProfiles: WeakMap<RecruitmentTarget, StaticTargetFootballProfile>;
+  readonly matchCache: WeakMap<RecruitmentTarget, StaticTargetSquadMatch>;
 }
 
 interface ShortlistContextCacheEntry {
@@ -731,72 +844,121 @@ interface ShortlistContextCacheEntry {
   readonly managedClubCountry: string | null;
   readonly gameDateIso: string | null;
   readonly squadPlayers: readonly PlayerRecord[];
-  readonly bucketPlayersIndex: ReturnType<typeof buildBucketPlayersIndex>;
+  readonly squadStatic: SquadStaticCacheEntry;
   readonly currencySymbol: ReturnType<typeof resolveCurrencySymbol>;
-  readonly squadBaseCache: Map<
-    string,
-    { dna: number | null; ipFit: number; oopFit: number; charMod: number }
-  >;
-  readonly squadScoreCache: Map<
-    string,
-    { score: number; dna: number | null; ipFit: number; oopFit: number }
-  >;
   readonly targetAdviceCache: WeakMap<RecruitmentTarget, ShortlistTargetAdvice>;
 }
 
 const MAX_CONTEXT_CACHE_ENTRIES_PER_AUDIT = 4;
 const SHORTLIST_EVAL_CACHE = new WeakMap<SquadTransferAuditSummary, ShortlistContextCacheEntry[]>();
+const SHORTLIST_SQUAD_STATIC_CACHE = new WeakMap<
+  SquadTransferAuditSummary,
+  SquadStaticCacheEntry[]
+>();
+
+function getOrCreateCacheList<K extends object, V>(map: WeakMap<K, V[]>, key: K): V[] {
+  let list = map.get(key);
+  if (!list) {
+    list = [];
+    map.set(key, list);
+  }
+  return list;
+}
+
+function pushBounded<T>(list: T[], item: T): T {
+  if (list.length >= MAX_CONTEXT_CACHE_ENTRIES_PER_AUDIT) list.shift();
+  list.push(item);
+  return item;
+}
+
+function getOrCreateSquadStaticCache(
+  audit: SquadTransferAuditSummary,
+  bench: DivisionBenchmarks | null,
+  dnaKey: string,
+  roleKey: string,
+  squad: readonly PlayerRecord[],
+): SquadStaticCacheEntry {
+  const entries = getOrCreateCacheList(SHORTLIST_SQUAD_STATIC_CACHE, audit);
+  const hit = entries.find(
+    (e) => e.bench === bench && e.dnaKey === dnaKey && e.roleKey === roleKey && e.squad === squad,
+  );
+  if (hit) return hit;
+  return pushBounded(entries, {
+    bench,
+    dnaKey,
+    roleKey,
+    squad,
+    buckets: buildBucketPlayersIndex(audit),
+    baseCache: new Map(),
+    scoreCache: new Map(),
+    archCache: new Map(),
+    targetProfiles: new WeakMap(),
+    matchCache: new WeakMap(),
+  });
+}
 
 function serializeClubDnaWeightsKey(weights: ClubDnaPillarWeights | undefined): string {
-  if (!weights) return '';
-  return `${weights.physicalIntensity}|${weights.technicalSecurity}|${weights.tacticalDiscipline}|${weights.aerialDominance}`;
+  return weights
+    ? `${weights.physicalIntensity}|${weights.technicalSecurity}|${weights.tacticalDiscipline}|${weights.aerialDominance}`
+    : '';
 }
 
 function serializeCustomRoleWeightsKey(weights: RoleWeightOverridesMap | null | undefined): string {
-  if (!weights) return '';
-  const keys = Object.keys(weights);
-  if (keys.length === 0) return '';
-  return JSON.stringify(weights);
+  return weights && Object.keys(weights).length > 0 ? JSON.stringify(weights) : '';
+}
+
+type ShortlistContextLookupOptions = Omit<EvaluateShortlistOptions, 'shortlistTargets'>;
+
+function findShortlistContextCacheEntry(
+  entries: readonly ShortlistContextCacheEntry[],
+  options: ShortlistContextLookupOptions,
+  clubDnaWeightsKey: string,
+  customRoleWeightsKey: string,
+): ShortlistContextCacheEntry | undefined {
+  return entries.find(
+    (e) =>
+      e.divisionBenchmarks === (options.divisionBenchmarks ?? null) &&
+      e.lastMatchTactic === (options.lastMatchTactic ?? null) &&
+      e.clubDnaWeightsKey === clubDnaWeightsKey &&
+      e.customRoleWeightsKey === customRoleWeightsKey &&
+      Object.is(e.transferBudgetRemaining, options.transferBudgetRemaining ?? null) &&
+      Object.is(
+        e.pendingBidsTransferBudgetRemaining,
+        options.pendingBidsTransferBudgetRemaining ?? null,
+      ) &&
+      e.managedClubCountry === (options.managedClubCountry ?? null) &&
+      e.gameDateIso === (options.gameDateIso ?? null) &&
+      e.squadPlayers === options.squadPlayers,
+  );
 }
 
 function getOrCreateShortlistContextCache(
-  audit: SquadTransferAuditSummary,
-  divisionBenchmarks: DivisionBenchmarks | null,
-  lastMatchTactic: LastMatchTacticBlueprint | null,
-  clubDnaWeights: ClubDnaPillarWeights | undefined,
-  customRoleWeights: RoleWeightOverridesMap | null | undefined,
-  transferBudgetRemaining: number | null,
-  pendingBidsTransferBudgetRemaining: number | null,
-  managedClubCountry: string | null,
-  gameDateIso: string | null,
-  squadPlayers: readonly PlayerRecord[],
+  options: ShortlistContextLookupOptions,
 ): ShortlistContextCacheEntry {
+  const {
+    audit,
+    squadPlayers,
+    divisionBenchmarks = null,
+    lastMatchTactic = null,
+    clubDnaWeights,
+    customRoleWeights = null,
+    transferBudgetRemaining = null,
+    pendingBidsTransferBudgetRemaining = null,
+    managedClubCountry = null,
+    gameDateIso = null,
+  } = options;
   const clubDnaWeightsKey = serializeClubDnaWeightsKey(clubDnaWeights);
   const customRoleWeightsKey = serializeCustomRoleWeightsKey(customRoleWeights);
-  let entries = SHORTLIST_EVAL_CACHE.get(audit);
-  if (entries) {
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
-      if (
-        entry.divisionBenchmarks === divisionBenchmarks &&
-        entry.lastMatchTactic === lastMatchTactic &&
-        entry.clubDnaWeightsKey === clubDnaWeightsKey &&
-        entry.customRoleWeightsKey === customRoleWeightsKey &&
-        Object.is(entry.transferBudgetRemaining, transferBudgetRemaining) &&
-        Object.is(entry.pendingBidsTransferBudgetRemaining, pendingBidsTransferBudgetRemaining) &&
-        entry.managedClubCountry === managedClubCountry &&
-        entry.gameDateIso === gameDateIso &&
-        entry.squadPlayers === squadPlayers
-      ) {
-        return entry;
-      }
-    }
-  } else {
-    entries = [];
-    SHORTLIST_EVAL_CACHE.set(audit, entries);
-  }
+  const entries = getOrCreateCacheList(SHORTLIST_EVAL_CACHE, audit);
+  const hit = findShortlistContextCacheEntry(
+    entries,
+    options,
+    clubDnaWeightsKey,
+    customRoleWeightsKey,
+  );
+  if (hit) return hit;
 
-  const created: ShortlistContextCacheEntry = {
+  return pushBounded(entries, {
     divisionBenchmarks,
     lastMatchTactic,
     clubDnaWeightsKey,
@@ -806,21 +968,19 @@ function getOrCreateShortlistContextCache(
     managedClubCountry,
     gameDateIso,
     squadPlayers,
-    bucketPlayersIndex: buildBucketPlayersIndex(audit),
+    squadStatic: getOrCreateSquadStaticCache(
+      audit,
+      divisionBenchmarks,
+      clubDnaWeightsKey,
+      customRoleWeightsKey,
+      squadPlayers,
+    ),
     currencySymbol: resolveCurrencySymbol(
       audit.clubProfile.balanceLabel,
       audit.clubProfile.wageComplianceLabel,
     ),
-    squadBaseCache: new Map(),
-    squadScoreCache: new Map(),
     targetAdviceCache: new WeakMap(),
-  };
-
-  if (entries.length >= MAX_CONTEXT_CACHE_ENTRIES_PER_AUDIT) {
-    entries.shift();
-  }
-  entries.push(created);
-  return created;
+  });
 }
 
 /**
@@ -829,45 +989,29 @@ function getOrCreateShortlistContextCache(
  * without mutating caches or scoring any targets.
  */
 export function hasWarmShortlistEvaluationCache(
-  options: Omit<EvaluateShortlistOptions, 'shortlistTargets'> & {
+  options: ShortlistContextLookupOptions & {
     shortlistTargets?: readonly RecruitmentTarget[];
   },
 ): boolean {
-  const {
-    shortlistTargets,
-    squadPlayers,
-    audit,
-    divisionBenchmarks = null,
-    lastMatchTactic = null,
-    clubDnaWeights,
-    customRoleWeights = null,
-    transferBudgetRemaining = null,
-    pendingBidsTransferBudgetRemaining = null,
-    managedClubCountry = null,
-    gameDateIso = null,
-  } = options;
-  const entries = SHORTLIST_EVAL_CACHE.get(audit);
+  const entries = SHORTLIST_EVAL_CACHE.get(options.audit);
   if (!entries || entries.length === 0) return false;
-  const clubDnaWeightsKey = serializeClubDnaWeightsKey(clubDnaWeights);
-  const customRoleWeightsKey = serializeCustomRoleWeightsKey(customRoleWeights);
-  const entry = entries.find(
-    (e) =>
-      e.divisionBenchmarks === divisionBenchmarks &&
-      e.lastMatchTactic === lastMatchTactic &&
-      e.clubDnaWeightsKey === clubDnaWeightsKey &&
-      e.customRoleWeightsKey === customRoleWeightsKey &&
-      Object.is(e.transferBudgetRemaining, transferBudgetRemaining) &&
-      Object.is(e.pendingBidsTransferBudgetRemaining, pendingBidsTransferBudgetRemaining) &&
-      e.managedClubCountry === managedClubCountry &&
-      e.gameDateIso === gameDateIso &&
-      e.squadPlayers === squadPlayers,
+  const entry = findShortlistContextCacheEntry(
+    entries,
+    options,
+    serializeClubDnaWeightsKey(options.clubDnaWeights),
+    serializeCustomRoleWeightsKey(options.customRoleWeights),
   );
   if (!entry) return false;
+  const { shortlistTargets } = options;
   if (!shortlistTargets || shortlistTargets.length === 0) return true;
   for (let i = 0; i < shortlistTargets.length; i++) {
     if (!entry.targetAdviceCache.has(shortlistTargets[i])) return false;
   }
   return true;
+}
+
+function createEmptyByBucket(): Record<PositionBucketCode, ShortlistTargetAdvice[]> {
+  return { GK: [], RB: [], CB: [], LB: [], DM: [], CM: [], AM: [], W: [], ST: [] };
 }
 
 /**
@@ -877,7 +1021,6 @@ export function hasWarmShortlistEvaluationCache(
 export function evaluateInGameShortlist(options: EvaluateShortlistOptions): ShortlistAuditSummary {
   const {
     shortlistTargets,
-    squadPlayers,
     audit,
     divisionBenchmarks = null,
     lastMatchTactic = null,
@@ -886,20 +1029,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     transferBudgetRemaining = null,
     pendingBidsTransferBudgetRemaining = null,
     managedClubCountry = null,
-    gameDateIso = null,
   } = options;
-
-  const emptyByBucket: Record<PositionBucketCode, ShortlistTargetAdvice[]> = {
-    GK: [],
-    RB: [],
-    CB: [],
-    LB: [],
-    DM: [],
-    CM: [],
-    AM: [],
-    W: [],
-    ST: [],
-  };
 
   if (!shortlistTargets.length) {
     return {
@@ -912,25 +1042,33 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       belowLevel: [],
       actionableCount: 0,
       bySquadPlayerId: {},
-      byBucketCode: emptyByBucket,
+      byBucketCode: createEmptyByBucket(),
       loanViableTargets: [],
     };
   }
 
-  const contextCache = getOrCreateShortlistContextCache(
-    audit,
-    divisionBenchmarks,
-    lastMatchTactic,
-    clubDnaWeights,
-    customRoleWeights,
-    transferBudgetRemaining,
-    pendingBidsTransferBudgetRemaining,
-    managedClubCountry,
-    gameDateIso,
-    squadPlayers,
-  );
-  const { bucketPlayersIndex, currencySymbol, squadBaseCache, squadScoreCache, targetAdviceCache } =
-    contextCache;
+  const contextCache = getOrCreateShortlistContextCache(options);
+  const { currencySymbol, squadStatic, targetAdviceCache } = contextCache;
+  const {
+    buckets: bucketPlayersIndex,
+    baseCache: squadBaseCache,
+    scoreCache: squadScoreCache,
+    archCache: starterArchetypeCache,
+    targetProfiles,
+    matchCache: targetMatchCache,
+  } = squadStatic;
+  const getStarterArchetype = (
+    starter: PlayerRecord,
+    exactSlot: ExactPositionSlot,
+    primaryPosition: string,
+  ): PlaybookArchetypeMatch => {
+    const key = `${starter.id}::${exactSlot}`;
+    const cached = starterArchetypeCache.get(key);
+    if (cached) return cached;
+    const computed = evaluatePlaybookArchetype(primaryPosition, starter.attributes);
+    starterArchetypeCache.set(key, computed);
+    return computed;
+  };
   const getSquadPlayerScore = (p: PlayerRecord, posRef: string) => {
     const key = `${p.id}::${posRef}`;
     const cached = squadScoreCache.get(key);
@@ -938,12 +1076,12 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
 
     let base = squadBaseCache.get(p.id);
     if (!base) {
-      const dna = evaluatePlayerClubDna(
+      const dna = evaluatePlayerClubDnaScore(
         p.position,
         p.attributes,
         clubDnaWeights,
         divisionBenchmarks,
-      ).overallDnaScore;
+      );
       const dual = evaluateDualPhaseRoles(p, 1, customRoleWeights);
       const ipFit = dual.bestInPossession?.fit ?? 55;
       const oopFit = dual.bestOutOfPossession?.fit ?? ipFit;
@@ -967,153 +1105,230 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
   const items: ShortlistTargetAdvice[] = shortlistTargets.map((target) => {
     const cachedAdvice = targetAdviceCache.get(target);
     if (cachedAdvice) return cachedAdvice;
-    const synthetic = buildScoutTargetPlayerRecord(target);
-    const exactSlot = classifyExactPositionSlot(target.primaryPosition);
-    const bucketCode = mapExactSlotToBucketCode(exactSlot);
 
-    const dual = evaluateDualPhaseRoles(synthetic, 2, customRoleWeights);
-    const needsFallbackRole =
-      !dual.bestInPossession || !dual.bestInPossession.name || dual.bestInPossession.fit == null;
-    const fallbackRole = needsFallbackRole ? computeTargetBestRoleFit(target) : null;
-    const bestIpRole =
-      dual.bestInPossession?.name || fallbackRole?.roleName || 'Central Midfielder';
-    const bestOopRole = dual.bestOutOfPossession?.name || bestIpRole;
-    const ipRoleFitPct = dual.bestInPossession?.fit ?? fallbackRole?.fitPct ?? 50;
-    const oopRoleFitPct = dual.bestOutOfPossession?.fit ?? ipRoleFitPct;
+    let staticProfile = targetProfiles.get(target);
+    if (!staticProfile) {
+      const synthetic = buildScoutTargetPlayerRecord(target);
+      const exactSlot = classifyExactPositionSlot(target.primaryPosition);
+      const bucketCode = mapExactSlotToBucketCode(exactSlot);
 
-    const dna = evaluatePlayerClubDna(
-      target.primaryPosition,
-      synthetic.attributes,
-      clubDnaWeights,
-      divisionBenchmarks,
-    );
-    const archetype = evaluatePlaybookArchetype(target.primaryPosition, target.attributes);
-    const character = evaluateTargetCharacter(target, synthetic);
-    const precomputedArchScore = hasAllArchetypeAttributes(exactSlot, target.attributes)
-      ? archetype.score
-      : undefined;
-    const targetHolistic = computeHolisticFootballScore(
+      const dual = evaluateDualPhaseRoles(synthetic, 1, customRoleWeights);
+      const needsFallbackRole =
+        !dual.bestInPossession || !dual.bestInPossession.name || dual.bestInPossession.fit == null;
+      const fallbackRole = needsFallbackRole ? computeTargetBestRoleFit(target) : null;
+      const bestIpRole =
+        dual.bestInPossession?.name || fallbackRole?.roleName || 'Central Midfielder';
+      const bestOopRole = dual.bestOutOfPossession?.name || bestIpRole;
+      const ipRoleFitPct = dual.bestInPossession?.fit ?? fallbackRole?.fitPct ?? 50;
+      const oopRoleFitPct = dual.bestOutOfPossession?.fit ?? ipRoleFitPct;
+
+      const dnaScore = evaluatePlayerClubDnaScore(
+        target.primaryPosition,
+        synthetic.attributes,
+        clubDnaWeights,
+        divisionBenchmarks,
+      );
+      const archetype = evaluatePlaybookArchetype(target.primaryPosition, target.attributes);
+      const character = evaluateTargetCharacter(target, synthetic);
+      const precomputedArchScore = hasAllArchetypeAttributes(exactSlot, target.attributes)
+        ? archetype.score
+        : undefined;
+      const targetHolistic = computeHolisticFootballScore(
+        synthetic,
+        target.primaryPosition,
+        dnaScore,
+        ipRoleFitPct,
+        oopRoleFitPct,
+        character.modifier,
+        precomputedArchScore,
+      );
+
+      staticProfile = {
+        synthetic,
+        exactSlot,
+        bucketCode,
+        ipRole: bestIpRole,
+        oopRole: bestOopRole,
+        ipFit: ipRoleFitPct,
+        oopFit: oopRoleFitPct,
+        dna: dnaScore,
+        archetype,
+        character,
+        holistic: targetHolistic,
+      };
+      targetProfiles.set(target, staticProfile);
+    }
+
+    const {
       synthetic,
-      target.primaryPosition,
-      dna.overallDnaScore,
-      ipRoleFitPct,
-      oopRoleFitPct,
-      character.modifier,
-      precomputedArchScore,
-    );
+      exactSlot,
+      bucketCode,
+      ipRole: bestIpRole,
+      oopRole: bestOopRole,
+      ipFit: ipRoleFitPct,
+      oopFit: oopRoleFitPct,
+      dna: dnaScore,
+      archetype,
+      character,
+      holistic: targetHolistic,
+    } = staticProfile;
 
-    const { need, activeSeniors, exitCandidates } =
-      bucketPlayersIndex.get(bucketCode) ?? EMPTY_BUCKET_PLAYERS_ENTRY;
+    const buildComparisonForIncumbent = (incumbent: PlayerRecord) =>
+      buildTargetVsStarterComparison(target, incumbent, {
+        syntheticTarget: synthetic,
+        targetArchetype: archetype,
+        starterArchetype: getStarterArchetype(incumbent, exactSlot, target.primaryPosition),
+        exactSlot,
+      });
 
-    // Determine primary starters in this bucket (top 2 for CB/CM/W, top 1 for GK/RB/LB/DM/AM/ST)
-    const starterSlots = bucketCode === 'CB' || bucketCode === 'CM' || bucketCode === 'W' ? 2 : 1;
-    const starters = activeSeniors.slice(0, starterSlots);
-    const backups = activeSeniors.slice(starterSlots);
+    let squadMatch = targetMatchCache.get(target);
+    if (!squadMatch) {
+      const { need, starters, backups, exitCandidates, hasReplaceBeforeSelling, hasLetExpireExit } =
+        bucketPlayersIndex.get(bucketCode) ?? EMPTY_BUCKET_PLAYERS_ENTRY;
 
-    // Find the weakest current starter we could directly upgrade, or an exit/backup candidate
-    const targetDualFit = ipRoleFitPct * 0.6 + oopRoleFitPct * 0.4;
-    let bestStarterToUpgrade: {
-      player: PlayerRecord;
-      delta: number;
-      trailsOnBothFitAndDna: boolean;
-    } | null = null;
-    for (const st of starters) {
-      const stEval = getSquadPlayerScore(st, target.primaryPosition);
-      const delta = Math.round((targetHolistic - stEval.score) * 10) / 10;
-      const stDualFit = stEval.ipFit * 0.6 + stEval.oopFit * 0.4;
-      const trailsOnBothFitAndDna =
-        targetDualFit < stDualFit - 0.5 &&
-        dna.overallDnaScore !== null &&
-        stEval.dna !== null &&
-        dna.overallDnaScore < stEval.dna - 0.5;
-      if (!bestStarterToUpgrade || delta > bestStarterToUpgrade.delta) {
-        bestStarterToUpgrade = { player: st, delta, trailsOnBothFitAndDna };
-      }
-    }
-
-    let bestExitOrBackup: {
-      player: PlayerRecord;
-      delta: number;
-      isExitSlot: boolean;
-    } | null = null;
-    for (const ex of exitCandidates) {
-      const exEval = getSquadPlayerScore(ex.player, target.primaryPosition);
-      const delta = Math.round((targetHolistic - exEval.score) * 10) / 10;
-      if (!bestExitOrBackup || delta > bestExitOrBackup.delta) {
-        bestExitOrBackup = { player: ex.player, delta, isExitSlot: true };
-      }
-    }
-    if (!bestExitOrBackup) {
-      for (const bk of backups) {
-        const bkEval = getSquadPlayerScore(bk, target.primaryPosition);
-        const delta = Math.round((targetHolistic - bkEval.score) * 10) / 10;
-        if (!bestExitOrBackup || delta > bestExitOrBackup.delta) {
-          bestExitOrBackup = { player: bk, delta, isExitSlot: false };
+      // Find the weakest current starter we could directly upgrade, or an exit/backup candidate
+      const targetDualFit = ipRoleFitPct * 0.6 + oopRoleFitPct * 0.4;
+      let bestStarterToUpgrade: {
+        player: PlayerRecord;
+        delta: number;
+        trailsOnBothFitAndDna: boolean;
+      } | null = null;
+      for (let i = 0; i < starters.length; i++) {
+        const st = starters[i];
+        const stEval = getSquadPlayerScore(st, target.primaryPosition);
+        const delta = Math.round((targetHolistic - stEval.score) * 10) / 10;
+        const stDualFit = stEval.ipFit * 0.6 + stEval.oopFit * 0.4;
+        const trailsOnBothFitAndDna =
+          targetDualFit < stDualFit - 0.5 &&
+          dnaScore !== null &&
+          stEval.dna !== null &&
+          dnaScore < stEval.dna - 0.5;
+        if (!bestStarterToUpgrade || delta > bestStarterToUpgrade.delta) {
+          bestStarterToUpgrade = { player: st, delta, trailsOnBothFitAndDna };
         }
       }
+
+      const pickBestCandidate = (
+        players: readonly PlayerRecord[],
+        isExitSlot: boolean,
+      ): { player: PlayerRecord; delta: number; isExitSlot: boolean } | null => {
+        let best: { player: PlayerRecord; delta: number; isExitSlot: boolean } | null = null;
+        for (let i = 0; i < players.length; i++) {
+          const p = players[i];
+          const delta =
+            Math.round(
+              (targetHolistic - getSquadPlayerScore(p, target.primaryPosition).score) * 10,
+            ) / 10;
+          if (!best || delta > best.delta) best = { player: p, delta, isExitSlot };
+        }
+        return best;
+      };
+      const bestExitOrBackup =
+        pickBestCandidate(
+          exitCandidates.map((ex) => ex.player),
+          true,
+        ) ?? pickBestCandidate(backups, false);
+
+      let initialTargetIncumbent: PlayerRecord | null = null;
+      let initialIncumbentRoleLabel: ShortlistTargetAdvice['incumbentRoleLabel'] = null;
+      let initialFootballDelta: number | null = null;
+
+      const beatsStarterClearly =
+        bestStarterToUpgrade !== null &&
+        bestStarterToUpgrade.delta >= 2.5 &&
+        !bestStarterToUpgrade.trailsOnBothFitAndDna &&
+        !character.hasSeriousRedFlag;
+
+      if (beatsStarterClearly && bestStarterToUpgrade) {
+        initialTargetIncumbent = bestStarterToUpgrade.player;
+        initialIncumbentRoleLabel = 'First-Team Starter';
+        initialFootballDelta = bestStarterToUpgrade.delta;
+      } else if ((hasReplaceBeforeSelling || exitCandidates.length > 0) && bestExitOrBackup) {
+        initialTargetIncumbent = bestExitOrBackup.player;
+        initialIncumbentRoleLabel = 'Expiring/Exit Slot';
+        initialFootballDelta = bestExitOrBackup.delta;
+      } else if (bestStarterToUpgrade) {
+        initialTargetIncumbent = bestStarterToUpgrade.player;
+        initialIncumbentRoleLabel = 'First-Team Starter';
+        initialFootballDelta = bestStarterToUpgrade.delta;
+      } else if (bestExitOrBackup) {
+        initialTargetIncumbent = bestExitOrBackup.player;
+        initialIncumbentRoleLabel = 'Senior Rotation/Backup';
+        initialFootballDelta = bestExitOrBackup.delta;
+      }
+
+      const initialComparison = initialTargetIncumbent
+        ? buildComparisonForIncumbent(initialTargetIncumbent)
+        : null;
+      const initialAttrEdgeText = formatAttrEdgeText(initialComparison);
+
+      const meetsStarterBaseline =
+        ipRoleFitPct >= 58 ||
+        (dnaScore !== null && dnaScore >= 56) ||
+        (initialFootballDelta ?? -99) >= -1;
+      const isYoungSuccessorProfile =
+        isAgeAtMost(target.age, 23) &&
+        !character.hasSeriousRedFlag &&
+        ((dnaScore !== null && dnaScore >= 52) ||
+          ipRoleFitPct >= 55 ||
+          (initialFootballDelta ?? -99) >= -4);
+      const charBit =
+        character.positiveSignals.length > 0
+          ? ` · ${character.positiveSignals.slice(0, 2).join(', ')}`
+          : character.riskSignals.length > 0
+            ? ` · Watch: ${character.riskSignals.slice(0, 2).join(', ')}`
+            : '';
+
+      squadMatch = {
+        need,
+        hasReplace: hasReplaceBeforeSelling,
+        hasExpire: hasLetExpireExit,
+        starter: bestStarterToUpgrade,
+        backup: bestExitOrBackup,
+        beatsStarter: beatsStarterClearly,
+        meetsBase: meetsStarterBaseline,
+        youngSucc: isYoungSuccessorProfile,
+        incumbent: initialTargetIncumbent,
+        roleLabel: initialIncumbentRoleLabel,
+        delta: initialFootballDelta,
+        comparison: initialComparison,
+        attrEdge: initialAttrEdgeText,
+        charBit,
+      };
+      targetMatchCache.set(target, squadMatch);
     }
 
+    const {
+      need,
+      hasReplace: hasReplaceBeforeSelling,
+      hasExpire: hasLetExpireExit,
+      starter: bestStarterToUpgrade,
+      backup: bestExitOrBackup,
+      beatsStarter: beatsStarterClearly,
+      meetsBase: meetsStarterBaseline,
+      youngSucc: isYoungSuccessorProfile,
+      charBit,
+    } = squadMatch;
     const isGenuineSigningGap = need?.status === 'Need Signing';
     const isSuccessionGap = Boolean(need?.hasSuccessionGap);
-    const hasReplaceBeforeSelling = exitCandidates.some(
-      (e) => e.verdict === 'Replace Before Selling',
-    );
 
-    // Pick the primary incumbent to compare against & test budget against
-    let targetIncumbent: PlayerRecord | null = null;
-    let incumbentRoleLabel: ShortlistTargetAdvice['incumbentRoleLabel'] = null;
-    let footballDelta: number | null = null;
+    let targetIncumbent = squadMatch.incumbent;
+    let incumbentRoleLabel = squadMatch.roleLabel;
+    let footballDelta = squadMatch.delta;
+    let comparison = squadMatch.comparison;
+    let comparisonChanged = false;
 
-    const beatsStarterClearly =
-      bestStarterToUpgrade !== null &&
-      bestStarterToUpgrade.delta >= 2.5 &&
-      !bestStarterToUpgrade.trailsOnBothFitAndDna &&
-      !character.hasSeriousRedFlag;
-
-    if (beatsStarterClearly && bestStarterToUpgrade) {
-      targetIncumbent = bestStarterToUpgrade.player;
-      incumbentRoleLabel = 'First-Team Starter';
-      footballDelta = bestStarterToUpgrade.delta;
-    } else if ((hasReplaceBeforeSelling || exitCandidates.length > 0) && bestExitOrBackup) {
-      targetIncumbent = bestExitOrBackup.player;
-      incumbentRoleLabel = 'Expiring/Exit Slot';
-      footballDelta = bestExitOrBackup.delta;
-    } else if (bestStarterToUpgrade) {
-      targetIncumbent = bestStarterToUpgrade.player;
-      incumbentRoleLabel = 'First-Team Starter';
-      footballDelta = bestStarterToUpgrade.delta;
-    } else if (bestExitOrBackup) {
-      targetIncumbent = bestExitOrBackup.player;
-      incumbentRoleLabel = 'Senior Rotation/Backup';
-      footballDelta = bestExitOrBackup.delta;
-    }
-
-    const comparisonPrecomputed = { syntheticTarget: synthetic, targetArchetype: archetype };
-    let comparison = targetIncumbent
-      ? buildTargetVsStarterComparison(target, targetIncumbent, comparisonPrecomputed)
-      : null;
-
-    let budget = evaluateBudgetGate(
-      target,
-      targetIncumbent,
-      audit,
-      transferBudgetRemaining,
-      managedClubCountry,
-      pendingBidsTransferBudgetRemaining,
-    );
-
-    // Determine whether target meets division/squad baseline quality
-    const meetsStarterBaseline =
-      ipRoleFitPct >= 58 ||
-      (dna.overallDnaScore !== null && dna.overallDnaScore >= 56) ||
-      (footballDelta ?? -99) >= -1;
-    const isYoungSuccessorProfile =
-      isAgeAtMost(target.age, 23) &&
-      !character.hasSeriousRedFlag &&
-      ((dna.overallDnaScore !== null && dna.overallDnaScore >= 52) ||
-        ipRoleFitPct >= 55 ||
-        (footballDelta ?? -99) >= -4);
-    const hasLetExpireExit = exitCandidates.some((e) => e.verdict === 'Let Expire');
+    const evalBudget = (incumbent: PlayerRecord | null) =>
+      evaluateBudgetGate(
+        target,
+        incumbent,
+        audit,
+        transferBudgetRemaining,
+        managedClubCountry,
+        pendingBidsTransferBudgetRemaining,
+        currencySymbol,
+      );
+    let budget = evalBudget(targetIncumbent);
 
     // Classify into exact tier
     let tier: ShortlistRecommendationTier = 'below_squad_level';
@@ -1128,14 +1343,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
 
     const starterBudget =
       bestStarterToUpgrade && targetIncumbent?.id !== bestStarterToUpgrade.player.id
-        ? evaluateBudgetGate(
-            target,
-            bestStarterToUpgrade.player,
-            audit,
-            transferBudgetRemaining,
-            managedClubCountry,
-            pendingBidsTransferBudgetRemaining,
-          )
+        ? evalBudget(bestStarterToUpgrade.player)
         : budget;
 
     const cheaperThanStarterSameLevel =
@@ -1181,7 +1389,8 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
         targetIncumbent = bestStarterToUpgrade.player;
         incumbentRoleLabel = 'First-Team Starter';
         footballDelta = bestStarterToUpgrade.delta;
-        comparison = buildTargetVsStarterComparison(target, targetIncumbent, comparisonPrecomputed);
+        comparison = buildComparisonForIncumbent(targetIncumbent);
+        comparisonChanged = true;
         budget = starterBudget;
       }
       tier = 'direct_xi_upgrade';
@@ -1199,15 +1408,9 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
         : 'Senior Rotation/Backup';
       footballDelta = bestExitOrBackup.delta;
       if (switchedIncumbent) {
-        comparison = buildTargetVsStarterComparison(target, targetIncumbent, comparisonPrecomputed);
-        budget = evaluateBudgetGate(
-          target,
-          targetIncumbent,
-          audit,
-          transferBudgetRemaining,
-          managedClubCountry,
-          pendingBidsTransferBudgetRemaining,
-        );
+        comparison = buildComparisonForIncumbent(targetIncumbent);
+        comparisonChanged = true;
+        budget = evalBudget(targetIncumbent);
       }
       tier = 'cheaper_squad_upgrade';
       tierLabel = 'Cheaper Squad Upgrade';
@@ -1232,18 +1435,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       tier === 'future_succession';
 
     // Build crisp plain-English narratives ("Now", "Future", "Why", "Deal")
-    const topPosDeltas = (comparison?.radarAxes || [])
-      .filter((ax) => ax.delta > 0)
-      .sort((a, b) => b.delta - a.delta)
-      .slice(0, 3)
-      .map((ax) => `${ax.label} +${ax.delta}`);
-    const attrEdgeText = topPosDeltas.length > 0 ? ` (${topPosDeltas.join(', ')})` : '';
-    const charBit =
-      character.positiveSignals.length > 0
-        ? ` · ${character.positiveSignals.slice(0, 2).join(', ')}`
-        : character.riskSignals.length > 0
-          ? ` · Watch: ${character.riskSignals.slice(0, 2).join(', ')}`
-          : '';
+    const attrEdgeText = comparisonChanged ? formatAttrEdgeText(comparison) : squadMatch.attrEdge;
     const formationLabel = lastMatchTactic?.inPossessionFormation || '4-3-3';
 
     let headline = '';
@@ -1355,18 +1547,10 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       dealStructureAdvice = `Check Scout Report for interest & sell-on clauses, then Ask Agent About Availability in FM27 to verify wage demands.`;
     }
 
-    const tierBaseScore: Record<ShortlistRecommendationTier, number> = {
-      direct_xi_upgrade: 1000,
-      fills_gap_now: 800,
-      cheaper_squad_upgrade: 650,
-      future_succession: 500,
-      monitor_budget_blocked: 250,
-      below_squad_level: 50,
-    };
     const priorityScore =
-      tierBaseScore[tier] +
+      TIER_BASE_SCORE[tier] +
       (footballDelta ?? 0) * 6 +
-      (dna.overallDnaScore ?? 0) * 0.5 +
+      (dnaScore ?? 0) * 0.5 +
       ipRoleFitPct * 0.4 +
       (budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0 ? 18 : 0);
 
@@ -1384,7 +1568,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       bestOopRole,
       ipRoleFitPct,
       oopRoleFitPct,
-      dnaFitPct: dna.overallDnaScore,
+      dnaFitPct: dnaScore,
       archetypeName: archetype.name,
       archetypeScore: archetype.score,
       targetIncumbent,
@@ -1407,36 +1591,35 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
   items.sort((a, b) => b.priorityScore - a.priorityScore);
 
   const bySquadPlayerId: Record<string, ShortlistTargetAdvice[]> = {};
-  const byBucketCode: Record<PositionBucketCode, ShortlistTargetAdvice[]> = {
-    GK: [],
-    RB: [],
-    CB: [],
-    LB: [],
-    DM: [],
-    CM: [],
-    AM: [],
-    W: [],
-    ST: [],
+  const byBucketCode = createEmptyByBucket();
+
+  const directUpgrades: ShortlistTargetAdvice[] = [];
+  const gapFillersNow: ShortlistTargetAdvice[] = [];
+  const cheaperBackups: ShortlistTargetAdvice[] = [];
+  const futureSuccessors: ShortlistTargetAdvice[] = [];
+  const budgetBlocked: ShortlistTargetAdvice[] = [];
+  const belowLevel: ShortlistTargetAdvice[] = [];
+  const loanViableTargets: ShortlistTargetAdvice[] = [];
+  const tierBuckets: Record<ShortlistRecommendationTier, ShortlistTargetAdvice[]> = {
+    direct_xi_upgrade: directUpgrades,
+    fills_gap_now: gapFillersNow,
+    cheaper_squad_upgrade: cheaperBackups,
+    future_succession: futureSuccessors,
+    monitor_budget_blocked: budgetBlocked,
+    below_squad_level: belowLevel,
   };
 
-  for (const item of items) {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
     byBucketCode[item.bucketCode].push(item);
     if (item.isActionable && item.targetIncumbent) {
-      const pid = item.targetIncumbent.id;
-      if (!bySquadPlayerId[pid]) bySquadPlayerId[pid] = [];
-      bySquadPlayerId[pid].push(item);
+      (bySquadPlayerId[item.targetIncumbent.id] ??= []).push(item);
+    }
+    tierBuckets[item.tier].push(item);
+    if (item.budget.passesBudgetGate && item.budget.dealRoute === 'loan_option') {
+      loanViableTargets.push(item);
     }
   }
-
-  const directUpgrades = items.filter((i) => i.tier === 'direct_xi_upgrade');
-  const gapFillersNow = items.filter((i) => i.tier === 'fills_gap_now');
-  const cheaperBackups = items.filter((i) => i.tier === 'cheaper_squad_upgrade');
-  const futureSuccessors = items.filter((i) => i.tier === 'future_succession');
-  const budgetBlocked = items.filter((i) => i.tier === 'monitor_budget_blocked');
-  const belowLevel = items.filter((i) => i.tier === 'below_squad_level');
-  const loanViableTargets = items.filter(
-    (i) => i.budget.passesBudgetGate && i.budget.dealRoute === 'loan_option',
-  );
 
   return {
     items,

@@ -17,14 +17,20 @@ import {
   runPreFlightAnalystValidation,
   validateStructuralPreFlightAnalystState,
 } from './analystPayload';
-import { loadPersistedClubDnaWeights } from './clubDnaEngine';
+import {
+  evaluatePlayerClubDna,
+  evaluatePlayerClubDnaScore,
+  loadPersistedClubDnaWeights,
+} from './clubDnaEngine';
+import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
+import { evaluateTargetEligibility, prepareFifaEligibilityContext } from './fifaEligibility';
 import { buildOfflineTacticalBriefing } from './offlineBriefingEngine';
 import {
   resolveOverlayPlayerBucket,
   resolveOverlayTargetBucket,
   scopeOverlayCandidateTargets,
 } from './overlayShortlistScope';
-import { classifyExactPositionSlot } from './recruitmentHelpers';
+import { buildScoutTargetPlayerRecord, classifyExactPositionSlot } from './recruitmentHelpers';
 import {
   evaluateInGameShortlist,
   hasWarmShortlistEvaluationCache,
@@ -35,6 +41,7 @@ import {
   buildCompactShortlistSummaryBlock,
   SHORTLIST_FAST_PATH_TARGET_LIMIT,
 } from './shortlistAnalystContext';
+import { attachBidRealismToShortlistAudit, evaluateLoanTermsRealism } from './shortlistBidRealism';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 import {
   buildSquadTransferAudit,
@@ -772,7 +779,7 @@ describe('R751 Optimization 3: Overlay target scoping and quoted target identity
       })),
     );
 
-    // 4. FindSimilarReplacementsDrawer -> GK-only for GK, outfield-only for outfield
+    // 4. FindSimilarReplacementsDrawer -> GK-only for GK, position-group narrowed + secondary-position inclusive for outfield (R790)
     const gkSimilarScoped = scopeOverlayCandidateTargets({
       candidateTargets: targets,
       selectedPlayer: null,
@@ -783,8 +790,15 @@ describe('R751 Optimization 3: Overlay target scoping and quoted target identity
     assert.ok(gkSimilarScoped.length > 0);
     assert.ok(gkSimilarScoped.every((t) => t.primaryPosition === 'GK'));
 
+    const secondaryStTarget: RecruitmentTarget = {
+      ...targets[5],
+      uid: 79_999,
+      primaryPosition: 'M (C)',
+      secondaryPositions: ['ST (C)'],
+    };
+    const targetsWithSecondary = [...targets, secondaryStTarget];
     const outfieldSimilarScoped = scopeOverlayCandidateTargets({
-      candidateTargets: targets,
+      candidateTargets: targetsWithSecondary,
       selectedPlayer: null,
       findSimilarPlayer: stPlayer,
       selectedShortlistTarget: null,
@@ -792,6 +806,14 @@ describe('R751 Optimization 3: Overlay target scoping and quoted target identity
     });
     assert.ok(outfieldSimilarScoped.length > 0);
     assert.ok(outfieldSimilarScoped.every((t) => t.primaryPosition !== 'GK'));
+    assert.ok(
+      outfieldSimilarScoped.length < targets.length * 0.5,
+      `Expected R790 outfield Find Similar scoping to narrow below 50% of 9-position pool, got ${outfieldSimilarScoped.length}/${targets.length}`,
+    );
+    assert.ok(
+      outfieldSimilarScoped.some((t) => t.uid === secondaryStTarget.uid),
+      'Expected outfield Find Similar scoping to preserve targets matching via secondaryPositions',
+    );
   });
 
   test('stabilizeQuotedTargets preserves object references across repeated applyAgentQuotesToTargets runs', () => {
@@ -833,5 +855,189 @@ describe('R751 Optimization 3: Overlay target scoping and quoted target identity
     assert.match(hookSource, /import\('\.\.\/utils\/shortlistAdviceEngine'\)/);
     assert.match(hookSource, /import\('\.\.\/utils\/transferAudit'\)/);
     assert.doesNotMatch(appSource, /from\s+['"]\.\/utils\/transferAudit['"]/);
+  });
+});
+
+describe('R790: shortlist static cache, hot scoring parity, and deferred loan realism', () => {
+  test('hot-path scoring helpers preserve exact parity across all 9 position buckets', () => {
+    const targets = makeTargets(POSITION_CYCLE.length, 90_000);
+    const prepared = prepareFifaEligibilityContext({
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+    });
+
+    for (let i = 0; i < targets.length; i++) {
+      const target: RecruitmentTarget = {
+        ...targets[i],
+        age: i === 0 ? 17 : 20 + i,
+        nationality: i % 3 === 0 ? 'England' : i % 3 === 1 ? 'France' : 'Brazil / Spain',
+        currentClub: i === 0 ? 'Santos' : `Club ${i}`,
+      };
+      const synthetic = buildScoutTargetPlayerRecord(target);
+
+      const dualTop1 = evaluateDualPhaseRoles(synthetic, 1);
+      const dualTop3 = evaluateDualPhaseRoles(synthetic, 3);
+      assert.deepEqual(dualTop1.bestInPossession, dualTop3.bestInPossession);
+      assert.deepEqual(dualTop1.bestOutOfPossession, dualTop3.bestOutOfPossession);
+
+      const dnaScore = evaluatePlayerClubDnaScore(target.primaryPosition, synthetic.attributes);
+      const dnaFull = evaluatePlayerClubDna(target.primaryPosition, synthetic.attributes);
+      assert.equal(dnaScore, dnaFull.overallDnaScore);
+
+      const eligWithPrepared = evaluateTargetEligibility(target, prepared);
+      const eligWithoutPrepared = evaluateTargetEligibility(target, {
+        managedClubCountry: 'England',
+        gameDateIso: '2026-07-15',
+      });
+      assert.deepEqual(eligWithPrepared, eligWithoutPrepared);
+    }
+  });
+
+  test('static target profile cache reuses football profile across transferBudgetRemaining changes without re-reading attributes', () => {
+    const squad = makeComponentSquad();
+    const audit = buildSquadTransferAudit(squad, '2026-07-15');
+    const rawTargets = makeTargets(9, 91_000);
+
+    let attributeGetterReads = 0;
+    const instrumentedTargets = rawTargets.map((target) => {
+      const attrs = target.attributes;
+      const clone: RecruitmentTarget = { ...target };
+      Object.defineProperty(clone, 'attributes', {
+        enumerable: true,
+        configurable: true,
+        get() {
+          attributeGetterReads += 1;
+          return attrs;
+        },
+      });
+      return clone;
+    });
+
+    assert.equal(
+      hasWarmShortlistEvaluationCache({
+        shortlistTargets: instrumentedTargets,
+        squadPlayers: squad,
+        audit,
+        transferBudgetRemaining: 25_000_000,
+        managedClubCountry: 'England',
+        gameDateIso: '2026-07-15',
+      }),
+      false,
+    );
+
+    const first = evaluateInGameShortlist({
+      shortlistTargets: instrumentedTargets,
+      squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 25_000_000,
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+    });
+    assert.equal(first.items.length, 9);
+    const readsAfterCold = attributeGetterReads;
+    assert.ok(readsAfterCold > 0, 'Expected cold evaluation to read target attributes');
+
+    assert.equal(
+      hasWarmShortlistEvaluationCache({
+        shortlistTargets: instrumentedTargets,
+        squadPlayers: squad,
+        audit,
+        transferBudgetRemaining: 25_000_000,
+        managedClubCountry: 'England',
+        gameDateIso: '2026-07-15',
+      }),
+      true,
+    );
+
+    // 1-unit transferBudgetRemaining change must miss the budget cache initially,
+    // but reuse the static football profile + squad match without re-reading target.attributes.
+    assert.equal(
+      hasWarmShortlistEvaluationCache({
+        shortlistTargets: instrumentedTargets,
+        squadPlayers: squad,
+        audit,
+        transferBudgetRemaining: 24_999_999,
+        managedClubCountry: 'England',
+        gameDateIso: '2026-07-15',
+      }),
+      false,
+    );
+
+    const second = evaluateInGameShortlist({
+      shortlistTargets: instrumentedTargets,
+      squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 24_999_999,
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+    });
+    assert.equal(second.items.length, 9);
+    assert.equal(
+      attributeGetterReads,
+      readsAfterCold,
+      'Expected static target profile cache to avoid re-reading target.attributes on 1-unit budget change',
+    );
+    assert.equal(
+      hasWarmShortlistEvaluationCache({
+        shortlistTargets: instrumentedTargets,
+        squadPlayers: squad,
+        audit,
+        transferBudgetRemaining: 24_999_999,
+        managedClubCountry: 'England',
+        gameDateIso: '2026-07-15',
+      }),
+      true,
+    );
+  });
+
+  test('attachBidRealismToShortlistAudit defers loanRealism for non-loan targets and computes identically on demand', () => {
+    const squad = makeComponentSquad();
+    const audit = buildSquadTransferAudit(squad, '2026-07-15');
+    const baseTargets = makeTargets(4, 92_000);
+    const targets: RecruitmentTarget[] = [
+      { ...baseTargets[0], isFreeAgent: false, isLoanCandidate: false },
+      { ...baseTargets[1], isFreeAgent: true, isLoanCandidate: false },
+      { ...baseTargets[2], isFreeAgent: false, isLoanCandidate: true },
+    ];
+
+    const summary = evaluateInGameShortlist({
+      shortlistTargets: targets,
+      squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 25_000_000,
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+    });
+    const enriched = attachBidRealismToShortlistAudit(summary, {
+      audit,
+      transferBudgetRemaining: 25_000_000,
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+      managedClubReputation: 150,
+    });
+
+    const permBase = summary.items.find((i) => i.target.uid === targets[0].uid)!;
+    const permEnriched = enriched.items.find((i) => i.target.uid === targets[0].uid)!;
+    const loanEnriched = enriched.items.find((i) => i.target.uid === targets[2].uid)!;
+
+    assert.equal(
+      typeof Object.getOwnPropertyDescriptor(permEnriched, 'loanRealism')?.get,
+      'function',
+      'Expected non-loan target to defer loanRealism via a lazy getter instead of eagerly materializing a data property',
+    );
+    assert.equal(
+      typeof Object.getOwnPropertyDescriptor(loanEnriched, 'loanRealism')?.get,
+      'undefined',
+      'Expected loan candidate to compute loanRealism eagerly as a plain data property',
+    );
+
+    const expectedPermLoan = evaluateLoanTermsRealism(permBase, {
+      firstTeamStarterFloor: audit.tierBenchmarks?.firstTeamStarterFloor ?? 3.0,
+      firstTeamRotationFloor: audit.tierBenchmarks?.firstTeamRotationFloor ?? 2.5,
+    });
+    const firstRead = permEnriched.loanRealism;
+    const secondRead = permEnriched.loanRealism;
+    assert.deepEqual(firstRead, expectedPermLoan);
+    assert.equal(firstRead, secondRead, 'Expected deferred loanRealism getter to memoize result');
   });
 });

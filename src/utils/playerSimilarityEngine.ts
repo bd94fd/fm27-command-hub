@@ -468,35 +468,52 @@ function createStringMemo<T>(compute: (key: string) => T): (key: string) => T {
   };
 }
 
+interface PreparedReplacementEntry {
+  readonly target: RecruitmentTarget;
+  readonly positionCoverage: PositionCoverageTier;
+  readonly positionCoverageLabel: string;
+  readonly ageDelta: number | null;
+  readonly baseRankScore: number;
+  readonly scalar: ScalarSimilarityMetrics;
+  finalizedSimilarity?: VisibleAttributeSimilarityResult;
+}
+
+export interface PreparedSimilarReplacementPool {
+  readonly sourceCtx: PrecomputedSourceContext;
+  readonly entries: readonly PreparedReplacementEntry[];
+}
+
+export interface PrepareSimilarReplacementPoolOptions {
+  departingPlayer: PlayerRecord;
+  candidates: readonly RecruitmentTarget[];
+}
+
+export interface FinalizeSimilarReplacementRankingOptions {
+  shortlistAdviceByUid?: ReadonlyMap<number, ShortlistTargetAdvice>;
+  limit?: number;
+}
+
 interface ScoredReplacementEntry {
-  target: RecruitmentTarget;
+  entry: PreparedReplacementEntry;
   advice: ShortlistTargetAdvice | null;
   budget: ShortlistBudgetEvaluation | null;
   passesBudgetGate: boolean | null;
-  positionCoverage: PositionCoverageTier;
-  positionCoverageLabel: string;
-  ageDelta: number | null;
   rankScore: number;
-  scalar: ScalarSimilarityMetrics;
 }
 
 /**
- * Ranks candidate replacements for a departing squad player by:
- * 1. Visible-attribute similarity
- * 2. Position coverage (exact / secondary / line / out-of-position)
- * 3. Age delta (younger & U26 succession bonus)
- * 4. Strict club budget gate status from `ShortlistTargetAdvice`
+ * Stage 1 of similarity ranking: scans visible attributes, position coverage, and age curve
+ * once per `(departingPlayer, candidates)` pair so subsequent budget-advice updates can merge
+ * `budgetScore` and slice top-K without re-scanning all 36 attributes.
  */
-export function rankSimilarReplacements({
+export function prepareSimilarReplacementPool({
   departingPlayer,
   candidates,
-  shortlistAdviceByUid,
-  limit,
-}: RankSimilarReplacementsOptions): RankedReplacementCandidate[] {
+}: PrepareSimilarReplacementPoolOptions): PreparedSimilarReplacementPool {
   const sourceCtx = buildSourceContext(departingPlayer);
   const getPositionGroup = createStringMemo(classifyPositionGroup);
   const getPositionSet = createStringMemo(parseFmPositionSet);
-  const scored: ScoredReplacementEntry[] = [];
+  const entries: PreparedReplacementEntry[] = [];
 
   for (let i = 0; i < candidates.length; i += 1) {
     const target = candidates[i];
@@ -513,9 +530,6 @@ export function rankSimilarReplacements({
       candidateGroup,
       getPositionSet,
     );
-    const advice = shortlistAdviceByUid?.get(target.uid) ?? null;
-    const budget = advice?.budget ?? null;
-    const passesBudgetGate = budget ? budget.passesBudgetGate : null;
 
     const candidateAge = typeof target.age === 'number' && target.age > 0 ? target.age : null;
     const ageDelta =
@@ -533,58 +547,99 @@ export function rankSimilarReplacements({
       ageScore += 3;
     }
 
-    const budgetScore = passesBudgetGate === true ? 12 : passesBudgetGate === false ? -4 : 0;
     const isLowConfidence = scalar.sharedAttributeCount < LOW_CONFIDENCE_SHARED_ATTR_THRESHOLD;
     const confidenceAdjustment = isLowConfidence ? -8 : 0;
+    const baseRankScore =
+      scalar.similarityPct * 0.65 + coverage.score + ageScore + confidenceAdjustment;
 
-    const rankScore =
-      Math.round(
-        (scalar.similarityPct * 0.65 +
-          coverage.score +
-          ageScore +
-          budgetScore +
-          confidenceAdjustment) *
-          10,
-      ) / 10;
-
-    scored.push({
+    entries.push({
       target,
-      advice,
-      budget,
-      passesBudgetGate,
       positionCoverage: coverage.tier,
       positionCoverageLabel: coverage.label,
       ageDelta,
-      rankScore,
+      baseRankScore,
       scalar,
     });
   }
 
-  scored.sort((a, b) => {
-    if (b.rankScore !== a.rankScore) return b.rankScore - a.rankScore;
-    if (b.scalar.similarityPct !== a.scalar.similarityPct) {
-      return b.scalar.similarityPct - a.scalar.similarityPct;
-    }
-    return a.target.name.localeCompare(b.target.name);
-  });
+  return { sourceCtx, entries };
+}
 
+function compareScoredEntries(a: ScoredReplacementEntry, b: ScoredReplacementEntry): number {
+  if (b.rankScore !== a.rankScore) return b.rankScore - a.rankScore;
+  if (b.entry.scalar.similarityPct !== a.entry.scalar.similarityPct) {
+    return b.entry.scalar.similarityPct - a.entry.scalar.similarityPct;
+  }
+  return a.entry.target.name.localeCompare(b.entry.target.name);
+}
+
+/**
+ * Stage 2 of similarity ranking: merges `shortlistAdviceByUid` budget-gate scores onto a
+ * pre-scored pool, sorts, applies optional top-K `limit`, and finalizes top attributes/gaps
+ * only for the returned slice.
+ */
+export function finalizeSimilarReplacementRanking(
+  pool: PreparedSimilarReplacementPool,
+  options: FinalizeSimilarReplacementRankingOptions = {},
+): RankedReplacementCandidate[] {
+  const { shortlistAdviceByUid, limit } = options;
+  const { sourceCtx, entries } = pool;
+  const scored: ScoredReplacementEntry[] = entries.map((entry) => {
+    const advice = shortlistAdviceByUid?.get(entry.target.uid) ?? null;
+    const budget = advice?.budget ?? null;
+    const passesBudgetGate = budget ? budget.passesBudgetGate : null;
+    const budgetScore = passesBudgetGate === true ? 12 : passesBudgetGate === false ? -4 : 0;
+    return {
+      entry,
+      advice,
+      budget,
+      passesBudgetGate,
+      rankScore: Math.round((entry.baseRankScore + budgetScore) * 10) / 10,
+    };
+  });
+  scored.sort(compareScoredEntries);
   const selected = typeof limit === 'number' && limit > 0 ? scored.slice(0, limit) : scored;
 
-  return selected.map((entry) => ({
-    target: entry.target,
-    advice: entry.advice,
-    similarity: finalizeSimilarityResult(
-      sourceCtx.attrKeys,
-      sourceCtx.values,
-      (entry.target.attributes ?? null) as Record<string, unknown> | null,
-      sourceCtx.isGk,
-      entry.scalar,
-    ),
-    positionCoverage: entry.positionCoverage,
-    positionCoverageLabel: entry.positionCoverageLabel,
-    ageDelta: entry.ageDelta,
-    passesBudgetGate: entry.passesBudgetGate,
-    budget: entry.budget,
-    rankScore: entry.rankScore,
-  }));
+  return selected.map(({ entry, advice, budget, passesBudgetGate, rankScore }) => {
+    let similarity = entry.finalizedSimilarity;
+    if (!similarity) {
+      similarity = finalizeSimilarityResult(
+        sourceCtx.attrKeys,
+        sourceCtx.values,
+        (entry.target.attributes ?? null) as Record<string, unknown> | null,
+        sourceCtx.isGk,
+        entry.scalar,
+      );
+      entry.finalizedSimilarity = similarity;
+    }
+
+    return {
+      target: entry.target,
+      advice,
+      similarity,
+      positionCoverage: entry.positionCoverage,
+      positionCoverageLabel: entry.positionCoverageLabel,
+      ageDelta: entry.ageDelta,
+      passesBudgetGate,
+      budget,
+      rankScore,
+    };
+  });
+}
+
+/**
+ * Ranks candidate replacements for a departing squad player by:
+ * 1. Visible-attribute similarity
+ * 2. Position coverage (exact / secondary / line / out-of-position)
+ * 3. Age delta (younger & U26 succession bonus)
+ * 4. Strict club budget gate status from `ShortlistTargetAdvice`
+ */
+export function rankSimilarReplacements({
+  departingPlayer,
+  candidates,
+  shortlistAdviceByUid,
+  limit,
+}: RankSimilarReplacementsOptions): RankedReplacementCandidate[] {
+  const pool = prepareSimilarReplacementPool({ departingPlayer, candidates });
+  return finalizeSimilarReplacementRanking(pool, { shortlistAdviceByUid, limit });
 }

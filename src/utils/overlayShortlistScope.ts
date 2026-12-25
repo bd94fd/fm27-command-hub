@@ -129,6 +129,58 @@ export interface ScopeOverlayCandidateTargetsInput {
   compareReplacement: { target: RecruitmentTarget; departingPlayer: PlayerRecord } | null;
 }
 
+type OverlayPositionGroup = 'GK' | 'DEF' | 'MID' | 'FWD';
+
+function bucketToOverlayPositionGroup(bucket: OverlayPositionBucketCode): OverlayPositionGroup {
+  if (bucket === 'GK') return 'GK';
+  if (bucket === 'RB' || bucket === 'CB' || bucket === 'LB') return 'DEF';
+  if (bucket === 'ST') return 'FWD';
+  return 'MID';
+}
+
+function collectPositionGroupsFromText(rawPosition: string, out: Set<OverlayPositionGroup>): void {
+  const upper = (rawPosition || '').toUpperCase().trim();
+  if (!upper) return;
+  for (const segment of upper.split(/[,;]+/)) {
+    const trimmed = segment.trim();
+    if (!trimmed) continue;
+    const bucket = parseFirstPrimaryBucketFromText(trimmed) ?? resolveOverlayTargetBucket(trimmed);
+    const group = bucketToOverlayPositionGroup(bucket);
+    if (group !== 'GK') out.add(group);
+  }
+}
+
+function resolveOutfieldCompatibleGroups(player: PlayerRecord): Set<OverlayPositionGroup> {
+  const groups = new Set<OverlayPositionGroup>();
+  const primaryGroup = bucketToOverlayPositionGroup(resolveOverlayPlayerBucket(player));
+  if (primaryGroup !== 'GK') groups.add(primaryGroup);
+  collectPositionGroupsFromText(player.position, groups);
+  if (groups.size === 0) groups.add('MID');
+  return groups;
+}
+
+function targetMatchesOutfieldGroups(
+  target: RecruitmentTarget,
+  compatibleGroups: ReadonlySet<OverlayPositionGroup>,
+): boolean {
+  if (isGkPos(target.primaryPosition)) return false;
+  const primaryGroup = bucketToOverlayPositionGroup(
+    resolveOverlayTargetBucket(target.primaryPosition),
+  );
+  if (compatibleGroups.has(primaryGroup)) return true;
+
+  const secondary = target.secondaryPositions;
+  if (secondary && secondary.length > 0) {
+    for (let i = 0; i < secondary.length; i++) {
+      const sec = secondary[i];
+      if (!sec || isGkPos(sec)) continue;
+      const secGroup = bucketToOverlayPositionGroup(resolveOverlayTargetBucket(sec));
+      if (compatibleGroups.has(secGroup)) return true;
+    }
+  }
+  return false;
+}
+
 export function scopeOverlayCandidateTargets({
   candidateTargets,
   selectedPlayer,
@@ -160,13 +212,17 @@ export function scopeOverlayCandidateTargets({
   const scoped: RecruitmentTarget[] = [];
   const seen = new Set<number>();
   const sourceIsGk = findSimilarPlayer ? isGkPos(findSimilarPlayer.position) : false;
+  const compatibleOutfieldGroups =
+    findSimilarPlayer && !sourceIsGk ? resolveOutfieldCompatibleGroups(findSimilarPlayer) : null;
   const playerBucket =
     !findSimilarPlayer && selectedPlayer ? resolveOverlayPlayerBucket(selectedPlayer) : null;
 
   for (let i = 0; i < candidateTargets.length; i++) {
     const t = candidateTargets[i];
     const match = findSimilarPlayer
-      ? isGkPos(t.primaryPosition) === sourceIsGk
+      ? sourceIsGk
+        ? isGkPos(t.primaryPosition)
+        : targetMatchesOutfieldGroups(t, compatibleOutfieldGroups!)
       : resolveOverlayTargetBucket(t.primaryPosition) === playerBucket;
     if (match) pushUnique(scoped, seen, t);
   }
