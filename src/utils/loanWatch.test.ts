@@ -229,3 +229,108 @@ test('R759: buildLoanWatchSummary marks Fast Sync loans as statsPending and omit
   assert.match(analystText, /stats pending \(Fast Sync\)/);
   assert.doesNotMatch(analystText, /0 apps, 0m, avg --, 0G\/0A/);
 });
+
+test('R783: normalizes zero rating and age sentinels on loansOut and loansIn', () => {
+  const unratedSummary = buildLoanWatchSummary({
+    saveDate: '2027-11-15',
+    clubMatchesPlayed: 12,
+    loansOut: [
+      out({
+        uid: 9101,
+        name: 'Unrated Out',
+        age: 0,
+        minutes: 360,
+        rating: 0,
+      }),
+      out({
+        uid: 9102,
+        name: 'Negative Out',
+        age: -2,
+        minutes: 300,
+        rating: -1,
+      }),
+    ],
+    players: [
+      inPlayer({
+        id: 'in-unrated',
+        name: 'Unrated In',
+        age: 0,
+        minutes: 450,
+        rating: 0,
+      }),
+      inPlayer({
+        id: 'in-negative',
+        name: 'Negative In',
+        age: -1,
+        minutes: 270,
+        rating: -0.5,
+      }),
+    ],
+  });
+
+  const outByName = Object.fromEntries(unratedSummary.loansOut.map((i) => [i.name, i]));
+  const inByName = Object.fromEntries(unratedSummary.loansIn.map((i) => [i.name, i]));
+
+  assert.equal(outByName['Unrated Out'].rating, null);
+  assert.equal(outByName['Unrated Out'].age, null);
+  assert.equal(outByName['Unrated Out'].verdict, 'Getting Minutes');
+  assert.equal(outByName['Unrated Out'].tone, 'sky');
+  assert.equal(outByName['Unrated Out'].urgent, false);
+  assert.match(outByName['Unrated Out'].reason, /no rating yet/);
+  assert.doesNotMatch(outByName['Unrated Out'].reason, /0\.00 avg/);
+
+  assert.equal(outByName['Negative Out'].rating, null);
+  assert.equal(outByName['Negative Out'].age, null);
+  assert.equal(outByName['Negative Out'].verdict, 'Getting Minutes');
+
+  assert.equal(inByName['Unrated In'].rating, null);
+  assert.equal(inByName['Unrated In'].age, null);
+  assert.equal(inByName['Unrated In'].verdict, 'Useful Rotation');
+  assert.equal(inByName['Unrated In'].tone, 'sky');
+  assert.equal(inByName['Unrated In'].urgent, false);
+  assert.match(inByName['Unrated In'].reason, /no rating yet/);
+  assert.doesNotMatch(inByName['Unrated In'].reason, /0\.00 avg/);
+
+  assert.equal(inByName['Negative In'].rating, null);
+  assert.equal(inByName['Negative In'].age, null);
+  assert.equal(inByName['Negative In'].verdict, 'Useful Rotation');
+  assert.equal(unratedSummary.urgentCount, 0);
+
+  const analystText = formatLoanWatchForAnalyst(unratedSummary);
+  assert.match(analystText, /Unrated Out.*rating --/);
+  assert.match(analystText, /Unrated In.*rating --/);
+  assert.doesNotMatch(analystText, /rating 0\.00/);
+
+  const fastSyncSummary = buildLoanWatchSummary({
+    saveDate: '2027-08-10',
+    fastSync: true,
+    loansOut: [
+      out({
+        uid: 9103,
+        name: 'Fast Zero Out',
+        age: 0,
+        minutes: 0,
+        rating: 0,
+      }),
+    ],
+    players: [
+      inPlayer({
+        id: 'in-fast-zero',
+        name: 'Fast Zero In',
+        age: 0,
+        minutes: 0,
+        rating: 0,
+      }),
+    ],
+  });
+
+  assert.equal(fastSyncSummary.loansOut[0]?.rating, null);
+  assert.equal(fastSyncSummary.loansOut[0]?.age, null);
+  assert.equal(fastSyncSummary.loansOut[0]?.verdict, 'Stats Pending');
+  assert.equal(fastSyncSummary.loansOut[0]?.statsPending, true);
+
+  assert.equal(fastSyncSummary.loansIn[0]?.rating, null);
+  assert.equal(fastSyncSummary.loansIn[0]?.age, null);
+  assert.equal(fastSyncSummary.loansIn[0]?.verdict, 'Stats Pending');
+  assert.equal(fastSyncSummary.loansIn[0]?.statsPending, true);
+});

@@ -7,6 +7,7 @@
  */
 import type { PlayerRecord } from '../types/fm27';
 import type { DecodedLoanedOutPlayer, PlayerMatchRating } from '../types/fmSave';
+import { readValidAge } from './ageValidity';
 import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyAmount, type CurrencySymbol } from './formatting';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { parseFmDate } from './fmDate';
@@ -79,6 +80,10 @@ const POOR_RATING = 6.45;
 
 function finiteOrNull(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+function positiveOrNull(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
 }
 
 function wageSplitLabel(
@@ -181,7 +186,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
 
   const loansOut: LoanWatchItem[] = (input.loansOut ?? []).map((lo) => {
     const minutes = finiteOrNull(lo.minutes) ?? 0;
-    const rating = finiteOrNull(lo.rating);
+    const rating = positiveOrNull(lo.rating);
     const loanMonthsLeft = finiteOrNull(lo.loanMonthsLeft);
     const parentMonths = finiteOrNull(lo.parentContractMonthsLeft);
     const j = judge('out', minutes, rating, monthsIn, fastSync, null);
@@ -192,7 +197,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
       direction: 'out',
       name: lo.name,
       position: lo.position || '--',
-      age: finiteOrNull(lo.age),
+      age: readValidAge(lo.age),
       playerId: null,
       otherClub: lo.loanClub ?? null,
       loanEnd: lo.loanEnd ?? null,
@@ -226,7 +231,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
     .filter((p) => isIncomingLoanPlayer(p))
     .map((p) => {
       const minutes = finiteOrNull(p.minutes) ?? 0;
-      const rating = finiteOrNull(p.rating);
+      const rating = positiveOrNull(p.rating);
       const ld = p.loanDetails ?? null;
       const minutesShare =
         clubMatches !== null && clubMatches > 0 ? minutes / (clubMatches * 90) : null;
@@ -238,7 +243,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
         direction: 'in',
         name: p.name,
         position: p.position || '--',
-        age: finiteOrNull(p.age),
+        age: readValidAge(p.age),
         playerId: p.id,
         otherClub: ld?.parentClub ?? null,
         loanEnd: ld?.loanEnd ?? null,

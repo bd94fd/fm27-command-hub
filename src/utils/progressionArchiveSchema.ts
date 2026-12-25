@@ -11,6 +11,7 @@
 import { readValidAttribute } from './attributeValidity';
 import { parseFmDate } from './fmDate';
 import { isRecord } from './storeSchemaGuards';
+import { readValidTransferValue } from './valuationGuards';
 import type { FormerPlayerStatus } from '../types/fmSave';
 
 export const FM27_PROGRESSION_ARCHIVE_KEY = 'fm27_command_hub_progression_archive_v1';
@@ -106,6 +107,8 @@ export interface ProgressionSnapshot {
   shortlistTargets?: Record<number, ShortlistTargetSnapshot>;
   /** R768: Compact visible-only index of external U18 targets for worldwide intake wave diffs. */
   worldwideU18Intake?: Record<number, WorldwideU18IntakeSnapshot>;
+  /** R783: Compact list of all seen external U18 UIDs so top-500 card truncation never causes false new arrivals. */
+  worldwideU18SeenUids?: number[];
   mentoringGroups?: ProgressionMentoringGroupSnapshot[];
   /** Optional visible club weekly wage budget at snapshot capture (zero raw CA/PA). */
   clubWageBudgetWeekly?: number | null;
@@ -389,12 +392,16 @@ function normalizeWorldwideU18IntakeMap(
         : 0;
     const determination = readValidAttribute(entry.determination) ?? 0;
     const pace = readValidAttribute(entry.pace) ?? 0;
-    const transferValue = parseNullableFiniteNumber(entry.transferValue);
     const rawState = entry.transferValueState;
     const transferValueState =
       typeof rawState === 'string' && VALID_VALUE_STATES.has(rawState as ShortlistTargetValueState)
         ? (rawState as ShortlistTargetValueState)
         : undefined;
+    const rawTransferValue = parseNullableFiniteNumber(entry.transferValue);
+    const validTransferValue = readValidTransferValue({
+      transferValue: rawTransferValue,
+      transferValueState,
+    });
 
     result[cleanUid] = {
       uid: cleanUid,
@@ -409,7 +416,7 @@ function normalizeWorldwideU18IntakeMap(
       physicalEngineScore,
       determination,
       pace,
-      transferValue: transferValue !== null ? Math.round(transferValue) : null,
+      transferValue: validTransferValue !== null ? Math.round(validTransferValue) : null,
       ...(transferValueState ? { transferValueState } : {}),
     };
     count += 1;
@@ -417,6 +424,16 @@ function normalizeWorldwideU18IntakeMap(
   }
 
   return result;
+}
+
+function normalizeWorldwideU18SeenUids(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<number>();
+  for (const item of raw) {
+    if (typeof item !== 'number' || !Number.isFinite(item) || item <= 0) continue;
+    seen.add(Math.round(item));
+  }
+  return Array.from(seen);
 }
 
 export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[] {
@@ -429,6 +446,7 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
     const formerPlayers = normalizeFormerPlayersMap(item.formerPlayers);
     const shortlistTargets = normalizeShortlistTargetsMap(item.shortlistTargets);
     const worldwideU18Intake = normalizeWorldwideU18IntakeMap(item.worldwideU18Intake);
+    const worldwideU18SeenUids = normalizeWorldwideU18SeenUids(item.worldwideU18SeenUids);
     const mentoringGroups = normalizeMentoringGroups(item.mentoringGroups);
     const clubWageBudgetWeekly =
       typeof item.clubWageBudgetWeekly === 'number' &&
@@ -450,6 +468,7 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
       ...(formerPlayers ? { formerPlayers } : {}),
       ...(shortlistTargets ? { shortlistTargets } : {}),
       ...(worldwideU18Intake !== undefined ? { worldwideU18Intake } : {}),
+      ...(worldwideU18SeenUids !== undefined ? { worldwideU18SeenUids } : {}),
       ...(mentoringGroups ? { mentoringGroups } : {}),
       ...(clubWageBudgetWeekly !== undefined ? { clubWageBudgetWeekly } : {}),
       ...(clubTransferBudget !== undefined ? { clubTransferBudget } : {}),

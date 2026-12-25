@@ -12,6 +12,7 @@ import { formatClubMoney } from '../../utils/formatting';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionArchiveSchema';
 import { formatAge, formatNation } from '../../utils/squadViewHelpers';
+import { readValidTransferValue } from '../../utils/valuationGuards';
 import type { ProgressionDiffReport, ProgressionSnapshot } from '../../utils/progressionDiff';
 import type { InlineConfirmStatusRegionProps } from '../../hooks/useInlineConfirm';
 
@@ -852,12 +853,12 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                       {filteredWorldwideRadar.map((prospect, idx) => {
+                        const validTransferValue = readValidTransferValue(prospect, {
+                          requirePositive: true,
+                        });
                         const formattedValue =
-                          prospect.transferValue !== null &&
-                          prospect.transferValue > 0 &&
-                          prospect.transferValueState !== 'unset' &&
-                          prospect.transferValueState !== 'zero'
-                            ? formatClubMoney(prospect.transferValue, currencySymbol)
+                          validTransferValue !== null
+                            ? formatClubMoney(validTransferValue, currencySymbol)
                             : null;
                         const nationLabel = prospect.nationality
                           ? formatNation(prospect.nationality)

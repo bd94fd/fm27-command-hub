@@ -498,11 +498,16 @@ function compareWorldwideU18Rank(
  * via `extractNumericCamelCaseAttributes` (strictly zero raw CA/PA) and persists
  * only precomputed visible metrics (never raw 36-attribute maps).
  */
+interface WorldwideU18IntakeBuildResult {
+  intake: Record<number, WorldwideU18IntakeSnapshot>;
+  seenUids: number[];
+}
+
 function buildWorldwideU18IntakeSnapshots(
   recruitmentTargets: readonly RecruitmentTarget[] | undefined,
   managedSquadUids: ReadonlySet<number>,
-): Record<number, WorldwideU18IntakeSnapshot> | undefined {
-  if (!Array.isArray(recruitmentTargets)) return undefined;
+): WorldwideU18IntakeBuildResult | undefined {
+  if (!Array.isArray(recruitmentTargets) || recruitmentTargets.length === 0) return undefined;
   const dnaWeights = loadPersistedClubDnaWeights();
   const entries: WorldwideU18IntakeSnapshot[] = [];
   const seenUids = new Set<number>();
@@ -544,10 +549,6 @@ function buildWorldwideU18IntakeSnapshots(
     const physicalEngineScore = computeSnapshotPhysicalEngineScore(sanitizedAttrs);
     const determination = readValidAttribute(sanitizedAttrs.determination) ?? 0;
     const pace = readValidAttribute(sanitizedAttrs.pace) ?? 0;
-    const transferValue =
-      typeof target.transferValue === 'number' && Number.isFinite(target.transferValue)
-        ? Math.round(target.transferValue)
-        : null;
     const transferValueState =
       target.transferValueState === 'ok' ||
       target.transferValueState === 'capped' ||
@@ -555,6 +556,11 @@ function buildWorldwideU18IntakeSnapshots(
       target.transferValueState === 'zero'
         ? target.transferValueState
         : undefined;
+    const validTransferValue = readValidTransferValue({
+      transferValue: target.transferValue,
+      transferValueState,
+    });
+    const transferValue = validTransferValue !== null ? Math.round(validTransferValue) : null;
 
     entries.push({
       uid: cleanUid,
@@ -583,7 +589,7 @@ function buildWorldwideU18IntakeSnapshots(
   for (const entry of entries) {
     byUid[entry.uid] = entry;
   }
-  return byUid;
+  return { intake: byUid, seenUids: Array.from(seenUids) };
 }
 
 function buildMentoringGroupSnapshots(
@@ -725,7 +731,7 @@ export function buildProgressionSnapshot(
   }
   const formerPlayerSnapshots = buildFormerPlayerSnapshots(formerPlayers);
   const shortlistTargets = buildShortlistTargetSnapshots(recruitmentTargets);
-  const worldwideU18Intake = buildWorldwideU18IntakeSnapshots(recruitmentTargets, managedSquadUids);
+  const worldwideU18 = buildWorldwideU18IntakeSnapshots(recruitmentTargets, managedSquadUids);
   const normalizedMentoringGroups = buildMentoringGroupSnapshots(mentoringGroups);
   const clubWageBudgetWeekly =
     typeof clubBudgets?.wageBudgetWeekly === 'number' &&
@@ -747,7 +753,12 @@ export function buildProgressionSnapshot(
     players: playersByUid,
     ...(formerPlayerSnapshots ? { formerPlayers: formerPlayerSnapshots } : {}),
     ...(shortlistTargets ? { shortlistTargets } : {}),
-    ...(worldwideU18Intake !== undefined ? { worldwideU18Intake } : {}),
+    ...(worldwideU18 !== undefined
+      ? {
+          worldwideU18Intake: worldwideU18.intake,
+          worldwideU18SeenUids: worldwideU18.seenUids,
+        }
+      : {}),
     ...(normalizedMentoringGroups ? { mentoringGroups: normalizedMentoringGroups } : {}),
     ...(clubWageBudgetWeekly !== undefined ? { clubWageBudgetWeekly } : {}),
     ...(clubTransferBudget !== undefined ? { clubTransferBudget } : {}),
@@ -1396,17 +1407,31 @@ export function computeProgressionDiff(
     personalityTransitions,
   };
 
-  // R768: Diff compact worldwide U18 intake maps when both snapshots carry the index
+  // R768 / R783: Diff compact worldwide U18 intake maps when both snapshots carry the index
   const hasWorldwideIndex =
     baseline.worldwideU18Intake !== undefined && latest.worldwideU18Intake !== undefined;
   const worldwideNewgenRadar: WorldwideNewgenRadarEntry[] = [];
   if (hasWorldwideIndex) {
     const baselineWorldwide = baseline.worldwideU18Intake ?? {};
+    const baselineSeenUids =
+      baseline.worldwideU18SeenUids !== undefined
+        ? new Set<number>(baseline.worldwideU18SeenUids)
+        : null;
     const latestWorldwide = latest.worldwideU18Intake ?? {};
     for (const prospect of Object.values(latestWorldwide)) {
       if (!isAgeAtMost(prospect.age, 18)) continue;
-      if (baselineWorldwide[prospect.uid]) continue;
+      if (
+        baselineSeenUids !== null
+          ? baselineSeenUids.has(prospect.uid) || Boolean(baselineWorldwide[prospect.uid])
+          : Boolean(baselineWorldwide[prospect.uid])
+      ) {
+        continue;
+      }
       if (latestPlayers[prospect.uid] || baselinePlayers[prospect.uid]) continue;
+      const validTransferValue = readValidTransferValue({
+        transferValue: prospect.transferValue,
+        transferValueState: prospect.transferValueState,
+      });
       worldwideNewgenRadar.push({
         uid: prospect.uid,
         playerName: prospect.name,
@@ -1420,7 +1445,7 @@ export function computeProgressionDiff(
         physicalEngineScore: prospect.physicalEngineScore,
         determination: prospect.determination,
         pace: prospect.pace,
-        transferValue: prospect.transferValue,
+        transferValue: validTransferValue !== null ? Math.round(validTransferValue) : null,
         ...(prospect.transferValueState ? { transferValueState: prospect.transferValueState } : {}),
       });
     }
