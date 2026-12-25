@@ -458,4 +458,79 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
     fireEvent.click(toggleButton);
     assert.equal(toggleButton.getAttribute('aria-expanded'), 'false');
   });
+
+  test('R812: wraps weekly wage compliance badge, stacks KpiStrip at 200% zoom, and wraps KPI labels and commitments heading', () => {
+    const base = makeBaseFinancesData();
+    const squad = makeComponentSquad();
+    const ledger = buildPostDealBudgetLedger({
+      transferBudgetRemaining: 14_000_000,
+      wagePayrollWeekly: 100_000,
+      wageBudgetWeekly: 142_000,
+      players: squad,
+      saveDate: '15/08/2027',
+      agreedDeals: [
+        {
+          playerUid: 901,
+          playerName: 'Agreed Winger',
+          position: 'AML',
+          age: 22,
+          fromClub: 'PSV',
+          dealType: 'transfer',
+          transferDate: '2028-01-01',
+          weeklyWage: 20_000,
+          transferFee: 3_300_000,
+        },
+      ],
+      activeTransferOffers: [],
+      priorSnapshots: [],
+      currencySymbol: '£',
+    });
+    const fullData: ClubFinancesPanelData = {
+      ...base,
+      cash: {
+        ...base.cash,
+        balanceAmount: 22_000_000,
+        balanceLabel: '£22.00M',
+        monthlyNetAmount: -120_000,
+        monthlyNetLabel: '-£120K',
+        runwayMonths: 18,
+        runwayLabel: '18 months',
+        runwayStatus: 'Healthy',
+      },
+      payroll: {
+        ...base.payroll,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 142_000,
+        wageHeadroomWeekly: 42_000,
+        wageSeverity: 'under',
+        wageComplianceLabel: '£100,000 / £142,000/wk (Under budget)',
+      },
+      postDealBudgetLedger: ledger,
+    };
+
+    render(<HubFinancesPanel data={fullData} players={squad} saveDate="15/08/2027" />);
+
+    const wageBadge = screen.getByText('£100,000 / £142,000/wk (Under budget)');
+    assert.ok(wageBadge.classList.contains('whitespace-normal'));
+    assert.ok(wageBadge.classList.contains('break-words'));
+    assert.ok(wageBadge.classList.contains('max-w-full'));
+
+    const bankLabel = screen.getByText('Bank Balance');
+    assert.ok(bankLabel.classList.contains('break-words'));
+
+    const kpiStrip = bankLabel.closest('.grid');
+    assert.ok(kpiStrip);
+    assert.ok(kpiStrip.parentElement?.classList.contains('@container'));
+    assert.ok(kpiStrip.classList.contains('grid-cols-1'));
+    assert.ok(kpiStrip.classList.contains('@[15em]:grid-cols-2'));
+
+    const runwayTile = screen.getByText('Financial Runway').closest('[class*="rounded-xl"]');
+    assert.ok(runwayTile);
+    assert.ok(runwayTile.classList.contains('@[15em]:col-span-2'));
+    assert.equal(runwayTile.classList.contains('col-span-2'), false);
+
+    const commitmentsHeading = screen.getByText(/Active & Post-Cutoff Commitments \(1\)/);
+    assert.ok(commitmentsHeading.classList.contains('min-w-0'));
+    assert.ok(commitmentsHeading.classList.contains('break-words'));
+  });
 });

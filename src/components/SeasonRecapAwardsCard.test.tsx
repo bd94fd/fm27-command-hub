@@ -1085,4 +1085,61 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       URL.revokeObjectURL = originalRevokeObjectURL;
     }
   });
+
+  test('R812: wraps award winners cleanly without truncate and enforces 44x44px mobile touch targets in Squad Grades', () => {
+    const squad = makeFullSquad();
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={squad}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+        onSelectPlayer={() => {}}
+      />,
+    );
+
+    // Overview & Awards: winner rows wrap without truncate and cards include min-w-0
+    const winnerNameEl = screen.getAllByText('Jamie Tartt')[0];
+    assert.ok(winnerNameEl);
+    assert.match(winnerNameEl.className, /\bbreak-words\b/);
+    const winnerRow = winnerNameEl.parentElement;
+    assert.ok(winnerRow);
+    assert.doesNotMatch(winnerRow.className, /\btruncate\b/);
+    assert.match(winnerRow.className, /\bflex-wrap\b/);
+    assert.match(winnerRow.className, /\bmin-w-0\b/);
+    const awardCard = winnerRow.closest('button, div.rounded-lg');
+    assert.ok(awardCard);
+    assert.match(awardCard.className, /\bmin-w-0\b/);
+
+    // Switch to Squad Grades tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
+
+    const gradeGroup = screen.getByRole('group', { name: 'Filter by grade tier' });
+    for (const chip of within(gradeGroup).getAllByRole('button')) {
+      assert.ok(chip.classList.contains('min-h-[44px]'));
+      assert.ok(chip.classList.contains('min-w-[44px]'));
+      assert.ok(chip.classList.contains('desktop-shell:min-w-0'));
+    }
+
+    const posGroup = screen.getByRole('group', { name: 'Filter by position group' });
+    const posChips = within(posGroup).getAllByRole('button');
+    assert.equal(posChips.length, 5);
+    for (const chip of posChips) {
+      assert.ok(chip.classList.contains('min-h-[44px]'));
+      assert.ok(chip.classList.contains('min-w-[44px]'));
+      assert.ok(chip.classList.contains('desktop-shell:min-w-0'));
+    }
+
+    const table = screen.getByRole('table');
+    for (const label of ['Score', 'Avg Rating', 'Mins', 'G / A']) {
+      const sortBtn = within(table).getByRole('button', { name: label });
+      assert.ok(sortBtn.classList.contains('min-h-[44px]'));
+      assert.ok(sortBtn.classList.contains('min-w-[44px]'));
+      assert.ok(sortBtn.classList.contains('desktop-shell:min-h-[32px]'));
+      assert.ok(sortBtn.classList.contains('desktop-shell:min-w-0'));
+      assert.ok(sortBtn.classList.contains('whitespace-nowrap'));
+    }
+  });
 });

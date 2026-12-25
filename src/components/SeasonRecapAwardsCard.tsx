@@ -659,10 +659,10 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{award.title}</span>
                     </div>
-                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                      {award.winnerName}
+                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 text-xs font-bold text-slate-900 dark:text-slate-100">
+                      <span className="break-words">{award.winnerName}</span>
                       {award.position ? (
-                        <span className="ml-1 font-mono type-meta font-normal text-slate-500 dark:text-slate-400">
+                        <span className="font-mono type-meta font-normal text-slate-500 dark:text-slate-400 break-words">
                           ({award.position})
                         </span>
                       ) : null}
@@ -682,7 +682,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       key={award.id}
                       type="button"
                       onClick={() => onSelectPlayer?.(matchedPlayer)}
-                      className="w-full text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1 transition-colors hover:border-sky-500/50 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="w-full min-w-0 text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1 transition-colors hover:border-sky-500/50 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       {awardBody}
                     </button>
@@ -692,7 +692,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 return (
                   <div
                     key={award.id}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1"
+                    className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1"
                   >
                     {awardBody}
                   </div>
@@ -904,7 +904,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     key={opt.id}
                     pressed={isActive}
                     onClick={() => handleGradeFilterChange(opt.id)}
-                    className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
+                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
                       isActive
                         ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300 font-semibold'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -929,7 +929,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       key={opt.id}
                       pressed={isActive}
                       onClick={() => handlePositionFilterChange(opt.id)}
-                      className={`min-h-[44px] desktop-shell:min-h-[30px] px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                         isActive
                           ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -1000,13 +1000,13 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
                       <th
                         scope="col"
-                        className="py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
+                        className="py-1 desktop-shell:py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
                       >
                         Player &amp; Position
                       </th>
                       <th
                         scope="col"
-                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-center"
+                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-center"
                       >
                         Grade
                       </th>
@@ -1019,12 +1019,12 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                               : 'ascending'
                             : 'none'
                         }
-                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
+                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
                       >
                         <button
                           type="button"
                           onClick={() => handleColumnSort('score')}
-                          className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
                         >
                           <span>Score</span>
                           <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -1039,12 +1039,12 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                               : 'ascending'
                             : 'none'
                         }
-                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
+                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
                       >
                         <button
                           type="button"
                           onClick={() => handleColumnSort('rating')}
-                          className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center justify-end gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
                         >
                           <span>Avg Rating</span>
                           <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -1059,12 +1059,12 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                               : 'ascending'
                             : 'none'
                         }
-                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
+                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
                       >
                         <button
                           type="button"
                           onClick={() => handleColumnSort('minutes')}
-                          className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center justify-end gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
                         >
                           <span>Mins</span>
                           <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -1079,12 +1079,12 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                               : 'ascending'
                             : 'none'
                         }
-                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
+                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
                       >
                         <button
                           type="button"
                           onClick={() => handleColumnSort('ga')}
-                          className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center justify-end gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
                         >
                           <span>G / A</span>
                           <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -1092,7 +1092,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       </th>
                       <th
                         scope="col"
-                        className="py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
+                        className="py-1 desktop-shell:py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
                       >
                         Rationale
                       </th>

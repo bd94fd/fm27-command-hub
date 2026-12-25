@@ -51,7 +51,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   'data-testid': dataTestId,
 }) => {
   const toneClass = interactive ? getStatusInteractiveBadgeClass(tone) : getStatusBadgeClass(tone);
-  const wrapClass = wrap ? 'whitespace-normal' : 'whitespace-nowrap';
+  const wrapClass = wrap ? 'whitespace-normal break-words max-w-full' : 'whitespace-nowrap';
   return (
     <span
       data-testid={dataTestId}

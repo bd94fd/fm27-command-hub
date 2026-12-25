@@ -107,7 +107,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <Briefcase className="h-4 w-4 text-emerald-400 shrink-0" />
           <SectionHeading level={2} scale="section" className="text-white">
             Manager Mandate, Board Standing &amp; Promises

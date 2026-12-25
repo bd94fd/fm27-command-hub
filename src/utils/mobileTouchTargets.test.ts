@@ -174,10 +174,15 @@ test('SquadFilterDrawer and SquadColumnsPicker adopt target-min and responsive c
 test('SquadProgressionView constrains baseline selector and uses target-min on controls', () => {
   assert.match(squadProgressionSource, /w-full sm:w-auto max-w-full min-w-0/);
   assert.doesNotMatch(squadProgressionSource, /min-h-\[34px\]/);
+  assert.match(
+    squadProgressionSource,
+    /target-min flex flex-col justify-center text-left min-w-0 flex-1/,
+    'Expected SquadProgressionView player impact card header button to include target-min flex flex-col justify-center',
+  );
   const progressionTargetMins = squadProgressionSource.match(/\btarget-min\b/g) ?? [];
   assert.ok(
-    progressionTargetMins.length >= 6,
-    'Expected target-min on baseline select, Clear Snapshots, filter buttons, and minor-shift toggles',
+    progressionTargetMins.length >= 7,
+    'Expected target-min on baseline select, Clear Snapshots, filter buttons, minor-shift toggles, and player card header buttons',
   );
 });
 

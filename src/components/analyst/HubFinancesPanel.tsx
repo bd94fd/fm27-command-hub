@@ -286,7 +286,8 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   : 'neutral'
           }
           size="sm"
-          className="font-mono tabular-nums"
+          wrap
+          className="font-mono tabular-nums max-w-full"
         >
           {financesPanel.payroll.wageComplianceLabel}
         </StatusBadge>
@@ -346,7 +347,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           <FinancesStat
             label="Financial Runway"
             value={financesPanel.cash.runwayLabel}
-            className={runwaySpansMobileRow ? 'col-span-2 sm:col-span-1' : undefined}
+            className={runwaySpansMobileRow ? '@[15em]:col-span-2 sm:col-span-1' : undefined}
             valueClassName={
               financesPanel.cash.runwayStatus === null || financesPanel.cash.runwayLabel === '--'
                 ? NEUTRAL_VALUE_CLASS
@@ -361,7 +362,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             <FinancesStat
               label="Scouting Budget"
               value={financesPanel.cash.scoutingBudgetLabel!}
-              className={scoutingSpansMobileRow ? 'col-span-2 sm:col-span-1' : undefined}
+              className={scoutingSpansMobileRow ? '@[15em]:col-span-2 sm:col-span-1' : undefined}
             />
           )}
         </KpiStrip>
@@ -501,7 +502,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
           <div className="surface-recessed overflow-hidden">
             <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-slate-900 dark:text-white">
+              <span className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-white">
                 Active &amp; Post-Cutoff Commitments ({postDealLedger.commitments.length})
               </span>
               {postDealLedger.commitments.length > 0 && (
