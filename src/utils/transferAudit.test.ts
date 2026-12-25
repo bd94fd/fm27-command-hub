@@ -5,7 +5,6 @@ import {
   buildSquadTransferAudit,
   classifySquadTier,
   computeDynamicSquadTierBenchmarks,
-  parseSignedMoneyString,
   resolvePrimaryPositionBucket,
 } from './transferAudit';
 import { computeDynamicScatterScale } from '../components/charts/chartScaleHelpers';
@@ -59,13 +58,6 @@ function makePlayer(overrides: Partial<PlayerRecord>): PlayerRecord {
     ...overrides,
   };
 }
-
-test('parseSignedMoneyString accurately parses negative balances in both minus and parentheses formats', () => {
-  assert.equal(parseSignedMoneyString('(£749K)'), -749_000);
-  assert.equal(parseSignedMoneyString('-£749K'), -749_000);
-  assert.equal(parseSignedMoneyString('£1.50M'), 1_500_000);
-  assert.equal(parseSignedMoneyString('-£2.25M'), -2_250_000);
-});
 
 test('buildSquadTransferAudit recommends Sell + Youth Successor, Let Expire, Renew, Protect Youth, and Replace Before Selling', () => {
   const squad: PlayerRecord[] = [

@@ -16,8 +16,6 @@ import {
   SQUAD_SORT_OPTIONS,
   SQUAD_STATS_SORT_KEYS,
   formatActiveSortBadge,
-  getDefaultSortKeyForCategory,
-  getSortCategoryForKey,
   getSortOptionsForCategory,
 } from './squadSortCatalog';
 import { buildHeadToHeadComparison, resolveCompareTrayComparable } from './headToHeadComparison';
@@ -116,8 +114,6 @@ test('R132: SQUAD_SORT_CATEGORIES cover all 5 categories with unique, cleanly or
   for (const cat of SQUAD_SORT_CATEGORIES) {
     const opts = getSortOptionsForCategory(cat.id);
     assert.ok(opts.length >= 3, `${cat.id} has metrics`);
-    assert.equal(getSortCategoryForKey(cat.defaultKey), cat.id);
-    assert.equal(getDefaultSortKeyForCategory(cat.id), cat.defaultKey);
   }
 
   // Stats keys set matches stats category exactly

@@ -14,7 +14,6 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { PlayerRecord } from '../types/fm27';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { StatusBanner } from './StatusBanner';
 import { ToggleButton } from './ToggleButton';
@@ -93,7 +92,6 @@ interface Fm27BinaryCalibrationLabProps {
   isOpen: boolean;
   initialTab?: CalibrationLabTab;
   decodedPayload: DecodedFmSavePayload | null;
-  players: PlayerRecord[];
   onClose: () => void;
   onDictionaryChanged: () => void;
 }
@@ -259,7 +257,6 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   isOpen,
   initialTab = 'roles',
   decodedPayload,
-  players: _players,
   onClose,
   onDictionaryChanged,
 }) => {

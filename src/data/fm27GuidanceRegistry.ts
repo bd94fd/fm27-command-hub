@@ -71,6 +71,3 @@ export const FM27_GUIDANCE_REGISTRY = {
       'Short turnarounds (<= 4 days) accelerate fatigue and injury risk; follow Recovery sessions and PFA Concussion Protocol.',
   },
 } as const satisfies Record<string, Fm27GuidanceRule>;
-
-export const FM27_GUIDANCE_RULES: readonly Fm27GuidanceRule[] =
-  /*#__PURE__*/ Object.values(FM27_GUIDANCE_REGISTRY);

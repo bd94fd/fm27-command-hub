@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R776`)
-- **Roadmap Status:** Complete (`R01`–`R776` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R777`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R777`)
+- **Roadmap Status:** Complete (`R01`–`R777` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R778`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R777`** — Improve Code Health (bundled dead/unused code cleanup, zero runtime or visual behavior changes): deleted 19 unreferenced exports and cascading private helpers/imports across 15 files in `src/utils/` and `src/data/` (`apiResponse.ts`, `fm27TeamInstructionCatalog.ts`, `transferAudit.ts`, `fmPositionParser.ts`, `ageValidity.ts`, `formatting.ts`, `staffHireTargets.ts`, `squadSortCatalog.ts`, `setPieceEditor.ts`, `fmSaveUiHelpers.ts`, `roleWeightProfilesSchema.ts`, `saveMemoryBudget.ts`, `matchAndTacticsData.ts`, `fm27GuidanceRegistry.ts`, `fm27RoleMatcher.ts`) while keeping `OPTION_BY_KEY`, `isDeviceOffline`, and `shortenReason`; removed 7 unused component props across `AppOverlays.tsx`, `Fm27BinaryCalibrationLab.tsx`, `ArmedConfirmButton.tsx`, and `ClubBaselineStrip.tsx` (preserving `const ownsPrimaryHeading =`), dropped ignored `hasMatches` from `resolveInitialAnalyticsDeckTab` (`mobileAnalyticsSelectors.ts`), and pruned cascading unused parent wiring (`CommandHubApp.tsx`, `AppMainContent.tsx`, `SquadAnalyticsTable.tsx`, `SquadAnalyticsView.tsx`); deleted 8 unused exported TypeScript types across `fm27.ts`, `fmSave.ts`, `CommandPaletteModal.tsx`, `recruitmentTypes.ts`, and `PrimaryButton.tsx`; and cleaned up or adapted all 25 affected unit/component test files.
 
 - **`Roadmap: R776`** — Expand Test Coverage & QA (PR 4 of 4, final PR — enriched built-in campaign seed, R715–R718 Chromium E2E workflows, and 7-overlay axe-core & keyboard audits): extended `buildBuiltinCampaignSeed()` in `scripts/lib/campaign-seed.mjs` with all eight strictly visible R715/R716 fields (`crossLeagueValueIndex`, `hasAgreedFutureTransfer`/`agreedTransferClub`, `teamType`/`ownerTeamType`, `formerPlayers`, `captainUid`/`viceCaptainUid`, zero raw CA/PA or hidden attributes) locked in `src/services/campaignSeedContract.test.ts`; extended 5 Chromium E2E scenarios (`league-rivals-projections.mjs`, `mentoring-map-market.mjs`, `save-chronicle.mjs`, `tactics-mutations.mjs`, `set-piece-import.mjs`) across desktop (`90/90`) and mobile (`88/88`); expanded `scripts/a11y-audit.mjs` (`426/426`) and `scripts/keyboard-audit.mjs` (`408/408`) across `SquadFilterDrawer`, `FormationFitRetrainingDrawer`, `RoleWeightEditorDrawer`, `PitchPositionCoverSheet`, `QuickCompareSheet`, `StaffDetailModal`, and `AgentQuoteEditorModal`; fixed three genuine WCAG 2.2 defects uncovered (`RoleWeightEditorDrawer.tsx` & `PitchPositionCoverSheet.tsx` `SectionHeading` `level={2} scale="section"` heading order; `ShortlistView.tsx` target-name button `min-h-6`).
 

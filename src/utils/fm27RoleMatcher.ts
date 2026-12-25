@@ -44,9 +44,6 @@ export const IN_POSSESSION_ROLES = FM27_ROLES.filter((r) => r.phase === 'In Poss
 
 export const OUT_OF_POSSESSION_ROLES = FM27_ROLES.filter((r) => r.phase === 'Out of Possession');
 
-export const IP_ROLE_NAMES = new Set(IN_POSSESSION_ROLES.map((r) => r.name));
-export const OOP_ROLE_NAMES = new Set(OUT_OF_POSSESSION_ROLES.map((r) => r.name));
-
 const IP_ROLE_BY_LOWER_NAME = new Map<string, Fm27RoleItem>(
   IN_POSSESSION_ROLES.map((role) => [role.name.toLowerCase(), role]),
 );

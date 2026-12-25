@@ -7,7 +7,6 @@
  */
 
 export const LARGE_SAVE_BYTES = 200 * 1024 * 1024;
-export const BROWSER_WORKER_BUFFER_LIMIT_BYTES = 64 * 1024 * 1024;
 export const LOW_MEMORY_DEVICE_GB = 4;
 
 export function isLargeSaveFile(fileSizeBytes: number): boolean {

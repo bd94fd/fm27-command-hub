@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BROWSER_WORKER_BUFFER_LIMIT_BYTES,
   isLargeSaveFile,
   isLowMemoryDevice,
   LARGE_SAVE_BYTES,
@@ -10,7 +9,6 @@ import {
 
 test('large save threshold covers 250-265 MB FM saves', () => {
   assert.equal(LARGE_SAVE_BYTES, 200 * 1024 * 1024);
-  assert.equal(BROWSER_WORKER_BUFFER_LIMIT_BYTES, 64 * 1024 * 1024);
   assert.equal(isLargeSaveFile(10), false);
   assert.equal(isLargeSaveFile(199 * 1024 * 1024), false);
   assert.equal(isLargeSaveFile(250 * 1024 * 1024), true);

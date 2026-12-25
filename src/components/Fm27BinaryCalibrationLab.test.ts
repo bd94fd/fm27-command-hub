@@ -60,7 +60,6 @@ test('Fm27BinaryCalibrationLab renders dialog semantics and tabIndex=-1 when ope
     React.createElement(Fm27BinaryCalibrationLab, {
       isOpen: false,
       decodedPayload: null,
-      players: [],
       onClose: () => {},
       onDictionaryChanged: () => {},
     }),
@@ -71,7 +70,6 @@ test('Fm27BinaryCalibrationLab renders dialog semantics and tabIndex=-1 when ope
     React.createElement(Fm27BinaryCalibrationLab, {
       isOpen: true,
       decodedPayload: null,
-      players: [],
       onClose: () => {},
       onDictionaryChanged: () => {},
     }),

@@ -14,7 +14,7 @@ import {
   waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
-import { makeComponentHydratedSave, makeComponentSquad } from '../test/componentFixtures';
+import { makeComponentHydratedSave } from '../test/componentFixtures';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import type { DeepTacticRecord } from '../types/fmSave';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
@@ -187,14 +187,12 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
 
   test('switches tabs (roles, instructions, diff, governance), switches tactic slots, and toggles technical details', async () => {
     const payload = makeDecodedPayload();
-    const players = makeComponentSquad();
     let closeCalls = 0;
 
     render(
       <Fm27BinaryCalibrationLab
         isOpen={true}
         decodedPayload={payload}
-        players={players}
         onClose={() => {
           closeCalls += 1;
         }}
@@ -254,14 +252,12 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
 
   test('executes handleBindRole, handleBindTiByte, handleBindPiUnit, and handleCopyPatchDiagnosticReport', async () => {
     const payload = makeDecodedPayload();
-    const players = makeComponentSquad();
     let dictChangedCount = 0;
 
     render(
       <Fm27BinaryCalibrationLab
         isOpen={true}
         decodedPayload={payload}
-        players={players}
         onClose={() => {}}
         onDictionaryChanged={() => {
           dictChangedCount += 1;
@@ -441,7 +437,6 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
         isOpen={true}
         initialTab="diff"
         decodedPayload={payloadA}
-        players={makeComponentSquad()}
         onClose={() => {}}
         onDictionaryChanged={() => {
           dictChangedCount += 1;
@@ -515,7 +510,6 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
         isOpen={true}
         initialTab="instructions"
         decodedPayload={makeDecodedPayload()}
-        players={makeComponentSquad()}
         onClose={() => {}}
         onDictionaryChanged={() => {}}
       />,
@@ -613,7 +607,6 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
       <Fm27BinaryCalibrationLab
         isOpen={true}
         decodedPayload={payload}
-        players={makeComponentSquad()}
         onClose={() => {}}
         onDictionaryChanged={() => {}}
       />,

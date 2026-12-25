@@ -12,7 +12,6 @@
 import React from 'react';
 
 export type ActionButtonVariant = 'primary' | 'danger' | 'warning' | 'info';
-export type PrimaryButtonVariant = ActionButtonVariant;
 export type PrimaryButtonSize = 'sm' | 'md';
 export type PrimaryButtonShape = 'control' | 'pill';
 
@@ -24,8 +23,6 @@ export interface PrimaryButtonProps extends React.ButtonHTMLAttributes<HTMLButto
   shape?: PrimaryButtonShape;
   ref?: React.Ref<HTMLButtonElement>;
 }
-
-export type ActionButtonProps = PrimaryButtonProps;
 
 const VARIANT_CLASSES: Readonly<Record<ActionButtonVariant, string>> = {
   primary: 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 focus-visible:ring-emerald-400',

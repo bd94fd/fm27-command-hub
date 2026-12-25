@@ -248,12 +248,3 @@ export function formatStarRating(
   }
   return `${normalized.toFixed(1)}★`;
 }
-
-/** Normalizes any string/numeric value or placeholder token to `MISSING_VALUE`. */
-export function formatDisplayValue(raw: string | number | null | undefined): string {
-  if (raw === null || raw === undefined) return MISSING_VALUE;
-  if (typeof raw === 'number') {
-    return Number.isFinite(raw) ? String(raw) : MISSING_VALUE;
-  }
-  return isPlaceholderValue(raw) ? MISSING_VALUE : raw.trim();
-}

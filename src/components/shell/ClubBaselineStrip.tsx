@@ -27,7 +27,6 @@ const StripDivider = () => (
 
 export interface ClubBaselineStripProps {
   activeTab?: ActiveTab;
-  isPrimaryHeading?: boolean;
   hubPanel?: HubPanel;
   clubName?: string;
   hydrated: HydratedSaveState | null;
@@ -53,7 +52,6 @@ export interface ClubBaselineStripProps {
  */
 export function ClubBaselineStrip({
   activeTab = 'sync',
-  isPrimaryHeading,
   hubPanel = 'analyst',
   clubName,
   hydrated,
@@ -75,7 +73,7 @@ export function ClubBaselineStrip({
   const { currencyBadge } = useCurrency();
   if (!hasSave) return null;
 
-  const ownsPrimaryHeading = isPrimaryHeading ?? (!isCompactShell && activeTab === 'sync');
+  const ownsPrimaryHeading = !isCompactShell && activeTab === 'sync';
   const partialKind = isDemoMode
     ? null
     : hydrated?.fastSync ||

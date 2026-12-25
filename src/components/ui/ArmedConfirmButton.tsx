@@ -28,10 +28,6 @@ export interface ArmedConfirmButtonProps extends UseArmedConfirmOptions {
   resetKey?: string | number;
   /** Optional CSS classes applied to the unarmed trigger button. */
   triggerClassName?: string;
-  /** Optional CSS classes applied to the armed confirm button. */
-  confirmClassName?: string;
-  /** Optional CSS classes applied to the armed cancel button. */
-  cancelClassName?: string;
   /** Optional height classes applied to buttons (default `min-h-[44px]`). */
   heightClassName?: string;
   /** Optional test ID prefix for the guardrail container. */
@@ -61,8 +57,6 @@ export function ArmedConfirmButton({
   disabled = false,
   resetKey,
   triggerClassName,
-  confirmClassName,
-  cancelClassName,
   heightClassName = 'min-h-[44px]',
   timeoutMs = DEFAULT_ARMED_CONFIRM_TIMEOUT_MS,
   armedMessage,
@@ -109,30 +103,19 @@ export function ArmedConfirmButton({
     <span className="inline-flex flex-wrap items-center gap-1.5" data-testid={dataTestId}>
       {armed ? (
         <>
-          {confirmClassName ? (
-            <button
-              ref={confirmRef}
-              type="button"
-              onClick={() => confirm(onConfirm)}
-              className={`${heightClasses} ${confirmClassName}`.trim()}
-            >
-              {confirmLabel}
-            </button>
-          ) : (
-            <ActionButton
-              ref={confirmRef}
-              variant="danger"
-              size="sm"
-              onClick={() => confirm(onConfirm)}
-              className={`border border-rose-500/60 ${heightClasses}`.trim()}
-            >
-              {confirmLabel}
-            </ActionButton>
-          )}
+          <ActionButton
+            ref={confirmRef}
+            variant="danger"
+            size="sm"
+            onClick={() => confirm(onConfirm)}
+            className={`border border-rose-500/60 ${heightClasses}`.trim()}
+          >
+            {confirmLabel}
+          </ActionButton>
           <button
             type="button"
             onClick={() => cancel()}
-            className={`${heightClasses} ${cancelClassName ?? DEFAULT_CANCEL_CLASSES}`.trim()}
+            className={`${heightClasses} ${DEFAULT_CANCEL_CLASSES}`.trim()}
           >
             {cancelLabel}
           </button>

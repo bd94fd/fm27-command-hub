@@ -34,7 +34,7 @@ describe('R503 empty-state chrome gating & Analyst import routing', () => {
     const squad = makeComponentSquad();
     const { container, rerender } = render(
       <CompareTrayProvider>
-        <SquadAnalyticsTable players={[]} matches={[]} clubName="Awaiting .fm Save" />
+        <SquadAnalyticsTable players={[]} clubName="Awaiting .fm Save" />
       </CompareTrayProvider>,
     );
 
@@ -47,7 +47,7 @@ describe('R503 empty-state chrome gating & Analyst import routing', () => {
     // Loaded state: pills and 5-tab bar restored
     rerender(
       <CompareTrayProvider>
-        <SquadAnalyticsTable players={squad} matches={[]} clubName="KVV Zelzate" />
+        <SquadAnalyticsTable players={squad} clubName="KVV Zelzate" />
       </CompareTrayProvider>,
     );
     assert.ok(container.querySelector('[aria-label="Squad views"]'));

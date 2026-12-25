@@ -325,13 +325,6 @@ export function filterPreScoredStaffCandidates(
   });
 }
 
-export function scoreAndFilterStaffCandidates(
-  candidates: readonly StaffMarketCandidate[],
-  filters: HireTargetFilterState,
-): ScoredStaffCandidate[] {
-  return filterPreScoredStaffCandidates(preScoreStaffCandidates(candidates), filters);
-}
-
 export function countStaffMarketAvailability(candidates: readonly StaffMarketCandidate[]): {
   all: number;
   freeAgent: number;

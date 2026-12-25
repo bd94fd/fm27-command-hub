@@ -20,13 +20,6 @@ export function readValidAge(raw: unknown): number | null {
 }
 
 /**
- * Type guard checking whether a raw value is a valid positive finite age.
- */
-export function isValidAge(raw: unknown): raw is number {
-  return readValidAge(raw) !== null;
-}
-
-/**
  * Returns true only when `raw` is a valid positive finite age and `<= maxAge`.
  */
 export function isAgeAtMost(raw: unknown, maxAge: number): boolean {
@@ -40,12 +33,4 @@ export function isAgeAtMost(raw: unknown, maxAge: number): boolean {
 export function isAgeAtLeast(raw: unknown, minAge: number): boolean {
   const age = readValidAge(raw);
   return age !== null && age >= minAge;
-}
-
-/**
- * Returns true only when `raw` is a valid positive finite age within `[minAge, maxAge]`.
- */
-export function isAgeInRange(raw: unknown, minAge: number, maxAge: number): boolean {
-  const age = readValidAge(raw);
-  return age !== null && age >= minAge && age <= maxAge;
 }

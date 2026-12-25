@@ -379,7 +379,7 @@ export async function runSaveChronicleScenario({ client, profile, args, seedJson
             try {
               const db = req.result;
               if (!db.objectStoreNames.contains('snapshot_history')) {
-                const st = db.createObjectStore('snapshot_history', { keyPath: 'cacheKey' });
+                const st = db.createObjectStore('snapshot_history');
                 st.createIndex('by_captured_at', 'capturedAt');
               }
             } catch {
@@ -420,8 +420,16 @@ export async function runSaveChronicleScenario({ client, profile, args, seedJson
         urlPattern: '*/api/fm27/journey-report*',
         status: 200,
         body: JSON.stringify({
-          briefing: 'R716 seeded journey comparison summary.',
-          headline: 'Arsenal strong start',
+          briefing: {
+            headline: 'R716 seeded journey comparison summary.',
+            journeyArc: 'Arsenal sustained strong form across the two seeded snapshots.',
+            whatImproved: ['Points climbed from 3 to 31.'],
+            whatWorsened: ['Transfer budget edged down from £62M to £55M.'],
+            thingsToNote: ['Former players tracked cleanly in snapshot diff.'],
+            tacticalEvolution: '4-3-3 DM Wide remained steady.',
+            governanceAndPromisesAudit: 'Zero promises at risk.',
+            priorityNextActions: ['Monitor squad rotation ahead of winter fixtures.'],
+          },
         }),
       },
       async () => {
@@ -472,9 +480,19 @@ export async function runSaveChronicleScenario({ client, profile, args, seedJson
         }
         formerDiffDetail = `tabClicked=${formerTabClicked}, content=${formerDiffOk}`;
 
-        // Navigate away from Journey while /api/fm27/journey-report stub is still active
+        // Navigate away from Journey while /api/fm27/journey-report stub is still active,
+        // and wait for the new Progression document to commit & hydrate so SaveSnapshotDiffPanel
+        // is completely unmounted before Fetch.disable tears down interception.
         const progressionUrl = new URL('?tab=squad&panel=progression', args.url).toString();
         await client.navigate(progressionUrl, 0);
+        await client.waitFor(
+          `new URLSearchParams(location.search).get('panel') === 'progression' && Boolean(${SEEDED_HYDRATED_EXPR})`,
+          {
+            timeout: 20000,
+            interval: 150,
+            label: 'Squad Progression panel hydrated before disabling journey-report stub',
+          },
+        );
       },
     );
 

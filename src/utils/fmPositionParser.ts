@@ -24,23 +24,6 @@ export type CanonicalFmPositionCode =
   | 'AMR'
   | 'ST';
 
-export const CANONICAL_FM_POSITION_CODES: readonly CanonicalFmPositionCode[] = [
-  'GK',
-  'DL',
-  'DC',
-  'DR',
-  'WBL',
-  'WBR',
-  'DM',
-  'ML',
-  'MC',
-  'MR',
-  'AML',
-  'AMC',
-  'AMR',
-  'ST',
-] as const;
-
 const EXACT_CODE_MAP: Readonly<Record<string, CanonicalFmPositionCode>> = {
   GK: 'GK',
   DL: 'DL',

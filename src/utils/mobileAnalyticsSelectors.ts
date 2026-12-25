@@ -31,8 +31,7 @@ export const ANALYTICS_DECK_TABS: readonly AnalyticsDeckTabOption[] = [
   { id: 'depth', label: 'Depth & Planner', shortLabel: 'Depth' },
 ];
 
-export function resolveInitialAnalyticsDeckTab(hasMatches: boolean): AnalyticsDeckTabId {
-  void hasMatches;
+export function resolveInitialAnalyticsDeckTab(): AnalyticsDeckTabId {
   return 'pitch';
 }
 

@@ -282,12 +282,6 @@ export function isThrowInCategory(category: SetPieceCategoryKey): boolean {
   return category === 'attacking_throw_ins' || category === 'defending_throw_ins';
 }
 
-export function frequencyWeightToRev60Byte(weight: SetPieceFrequencyWeight | undefined): number {
-  if (weight === 2) return 0;
-  if (weight === 8) return 2;
-  return 1;
-}
-
 export function rev60FrequencyByteToWeight(byte: number | undefined): SetPieceFrequencyWeight {
   if (byte === 0) return 2;
   if (byte === 2 || byte === 8) return 8;

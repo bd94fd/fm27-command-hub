@@ -22,7 +22,6 @@ import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SQUAD_PLAYERS } from '../data/squadData';
-import { COMPETITIVE_MATCH_LOGS } from '../data/matchAndTacticsData';
 import {
   applyCheckpointRecoveryWarning,
   buildCheckpointRecoveryWarning,
@@ -286,11 +285,7 @@ test('hydrateAppFromDecodedFmSave updates squad stats/attributes, logs new match
     ],
   };
 
-  const hydrated = hydrateAppFromDecodedFmSave(
-    sampleDecoded,
-    SQUAD_PLAYERS,
-    COMPETITIVE_MATCH_LOGS,
-  );
+  const hydrated = hydrateAppFromDecodedFmSave(sampleDecoded, SQUAD_PLAYERS, []);
 
   // Save date & live KPIs updated
   assert.equal(hydrated.saveDateLabel, '19/09/2027');
@@ -386,11 +381,7 @@ test('hydrateAppFromDecodedFmSave handles non-contract players with null expires
     mentoring: [],
   };
 
-  const hydrated = hydrateAppFromDecodedFmSave(
-    payloadWithNullExpiry,
-    SQUAD_PLAYERS,
-    COMPETITIVE_MATCH_LOGS,
-  );
+  const hydrated = hydrateAppFromDecodedFmSave(payloadWithNullExpiry, SQUAD_PLAYERS, []);
   const trialist = hydrated.updatedSquad.find((p) => p.name === 'Lucas Youth Trialist');
   assert.ok(trialist);
   assert.equal(trialist.expires, MISSING_VALUE);
@@ -451,7 +442,7 @@ test('fmsave 0.14.4 staff jobs thread through while 0.14.3 payloads stay valid',
       staff: [oldStaff] as never,
     },
     SQUAD_PLAYERS,
-    COMPETITIVE_MATCH_LOGS,
+    [],
   );
   const legacyStaff = legacy.updatedStaff.find((s) => s.name === 'Pieter Coach');
   assert.ok(legacyStaff);
@@ -465,7 +456,7 @@ test('fmsave 0.14.4 staff jobs thread through while 0.14.3 payloads stay valid',
       staff: [newStaff] as never,
     },
     SQUAD_PLAYERS,
-    COMPETITIVE_MATCH_LOGS,
+    [],
   );
   const currentStaff = current.updatedStaff.find((s) => s.name === 'Wouter Analyst');
   assert.ok(currentStaff);
@@ -517,7 +508,7 @@ test('fmsave 0.14.4 sponsorship dates_reordered raises an extraction warning', (
     ],
   } as unknown as DecodedFmSavePayload;
 
-  const hydrated = hydrateAppFromDecodedFmSave(payload, SQUAD_PLAYERS, COMPETITIVE_MATCH_LOGS);
+  const hydrated = hydrateAppFromDecodedFmSave(payload, SQUAD_PLAYERS, []);
   const warning = hydrated.extractionWarnings.find((w) => w.startsWith('sponsorships:'));
   assert.ok(warning, 'expected a sponsorship date warning');
   assert.match(warning, /1 ended FM27 contract/);
@@ -3308,7 +3299,7 @@ test('missing player/staff age, wage, nation and name stay explicit gaps (no 20/
     mentoring: [],
   };
 
-  const hydrated = hydrateAppFromDecodedFmSave(payload, SQUAD_PLAYERS, COMPETITIVE_MATCH_LOGS);
+  const hydrated = hydrateAppFromDecodedFmSave(payload, SQUAD_PLAYERS, []);
   const player = hydrated.updatedSquad.find((p) => p.uid === 9001);
   assert.ok(player);
   assert.equal(player.name, MISSING_VALUE);

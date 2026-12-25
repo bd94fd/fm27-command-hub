@@ -1166,7 +1166,6 @@ test('R530: Tactical, Chart, KnowledgeBase, AttributesTab, and CalibrationLab to
           deepTactics[1],
         ],
       } as unknown as DecodedFmSavePayload,
-      players: [player],
       onClose: () => {},
       onDictionaryChanged: () => {},
     }),

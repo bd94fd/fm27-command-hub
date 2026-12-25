@@ -973,7 +973,6 @@ function AppMainContentInner(props: AppMainContentProps) {
                 isColdStartHydrated={isColdStartHydrated}
                 onAskAnalyst={onAskAnalystPrompt}
                 players={players}
-                matches={matches}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
                 saveDate={saveDate}
                 finances={finances}
