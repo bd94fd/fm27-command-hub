@@ -171,6 +171,10 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
     new URL('./mobileClubHomeSummary.ts', import.meta.url),
     'utf8',
   );
+  const managerActionRadarSource = readFileSync(
+    new URL('./managerActionRadar.ts', import.meta.url),
+    'utf8',
+  );
   const campaignStateSource = readFileSync(new URL('./campaignState.ts', import.meta.url), 'utf8');
 
   assert.match(moneyFormatSource, /export function formatClubMoney\(/);
@@ -178,7 +182,8 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
   assert.match(moneyFormatSource, /export function formatSignedClubMoney\(/);
   assert.doesNotMatch(moneyFormatSource, /^import\s/m);
 
-  assert.match(mobileHomeSummarySource, /from '\.\/moneyFormat'/);
+  assert.match(managerActionRadarSource, /from '\.\/moneyFormat'/);
+  assert.doesNotMatch(managerActionRadarSource, /from '\.\/clubFinances'/);
   assert.doesNotMatch(mobileHomeSummarySource, /from '\.\/clubFinances'/);
   assert.doesNotMatch(campaignStateSource, /from '\.\.\/data\/matchAndTacticsData'/);
 

@@ -1059,11 +1059,26 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'MobileClubHome',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]shell[\\/]MobileClubHome\.tsx|hooks[\\/]useManagerActionRadar\.ts|utils[\\/](?:mobileClubHomeSummary|managerActionRadar)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'MobileClubHome';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'lazy-analyst-panels',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|NextMatchBriefingCard)\.tsx|utils[\\/]analystMarkdown\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|ManagerActionRadarCard|NextMatchBriefingCard)\.tsx|utils[\\/]analystMarkdown\.ts)$/.test(
                       moduleId,
                     )
                   ) {

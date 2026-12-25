@@ -698,4 +698,119 @@ describe('MobileClubHome interactive component tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R801: renders shared tiered Action Radar with >4 alerts, Compared-with subtitle, onNavigate deep links, and per-save dismiss/restore', () => {
+    const navigated: Array<{ tab: string; panel?: string }> = [];
+    const baseHydrated = makeComponentHydratedSave();
+    const richHydrated = {
+      ...baseHydrated,
+      activeSuspensions: [{ playerName: 'Red Carded', matchesRemaining: 1 }],
+      loansOut: [
+        {
+          name: 'Loaned Striker',
+          loanClub: 'Coventry',
+          minutes: 12,
+          rating: 6.2,
+          parentContractMonthsLeft: 5,
+          loanMonthsLeft: 5,
+        },
+      ],
+      governance: {
+        clubPromises: [
+          {
+            id: 'cp-1',
+            subject: 'Improve Attacking Coaching',
+            targetName: 'Board',
+            status: 'breached',
+            dueDate: '2027-01-20',
+            source: 'board',
+          },
+        ],
+        playerPromiseAudits: [
+          {
+            playerName: 'Star Winger',
+            promisedPlayingTime: 'Star Player',
+            actualMinutesSharePct: 25,
+            expectedMinMinutesSharePct: 75,
+            status: 'breached',
+          },
+        ],
+        pendingContractRenewals: [{ playerName: 'Midfielder' }],
+        agentContractDiscussions: [],
+      },
+      decodedPayload: {
+        ...baseHydrated.decodedPayload,
+        meta: {
+          ...baseHydrated.decodedPayload?.meta,
+          clubName: 'Brighton',
+          saveDate: '2027-01-15',
+        },
+        finances: {
+          ...baseHydrated.decodedPayload?.finances,
+          wagePayrollWeekly: 1_250_000,
+          wageBudgetWeekly: 1_000_000,
+        },
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+
+    const players = makeComponentSquad().map((p, i) =>
+      i === 0 ? { ...p, status: 'Injured' as const, expires: '30/06/2027' } : p,
+    );
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+
+    render(
+      <MobileClubHome
+        clubName="Brighton"
+        saveDate="2027-01-15"
+        hasSave={true}
+        hydrated={richHydrated}
+        players={players}
+        matches={[makeComponentMatch()]}
+        staff={staff}
+        latestJourneyReport={
+          {
+            fromDate: '2026-12-01',
+            baseDiff: { kpiDeltas: { clubWagePayrollDeltaPw: 7_500 } },
+          } as never
+        }
+        leagueRecordLabel="12-4-2"
+        leagueStandingSub="2nd · 40 pts"
+        nextFixture="vs Arsenal"
+        balance="€25M"
+        wageSpend="€1.25M"
+        activeShape="4-3-3 DM Wide"
+        onOpenSection={() => {}}
+        onNavigate={(...args) => {
+          const first = args[0];
+          if (typeof first === 'object' && first !== null) {
+            navigated.push(first);
+          }
+        }}
+        onSelectPlayer={() => {}}
+        onAskAnalystPrompt={() => {}}
+        onQuickSync={() => {}}
+        onTrySampleClub={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        onOpenShare={() => {}}
+      />,
+    );
+
+    assert.ok(screen.getByText('Action Radar'));
+    assert.ok(screen.getByText('Compared with 2026-12-01'));
+    assert.ok(screen.getByText(/\d+ Act Now/));
+
+    // Expand beyond top-5 cap (no 4-item flat slice)
+    fireEvent.click(screen.getByRole('button', { name: /Show \d+ more/i }));
+    assert.ok(screen.getByText('Contract Negotiations'));
+
+    // Deep-link navigation uses NavigationDescriptor
+    fireEvent.click(screen.getByRole('button', { name: /Improve Attacking Coaching/i }));
+    assert.deepEqual(navigated[0], { tab: 'sync', panel: 'journey' });
+
+    // Dismiss & Restore on mobile
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
+    assert.equal(screen.queryByRole('button', { name: /Improve Attacking Coaching/i }), null);
+    fireEvent.click(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+    assert.ok(screen.getByRole('button', { name: /Improve Attacking Coaching/i }));
+  });
 });

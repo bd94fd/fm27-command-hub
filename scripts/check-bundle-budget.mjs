@@ -413,7 +413,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'view: MobileClubHome',
       prefix: 'MobileClubHome-',
       // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
-      maxIncrementalGzipBytes: 66 * 1024,
+      // R801: +~1.0 KiB from shared 7-domain Manager Action Radar selector + per-save dismissal/restore.
+      maxIncrementalGzipBytes: 68 * 1024,
       forbidden: [
         /^shared-lazy-core-utils-/,
         ...SPLIT_FINANCES_STAFF_PATTERNS,

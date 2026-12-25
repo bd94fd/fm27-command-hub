@@ -8,24 +8,31 @@
  * the decoded .fm save (zero fake data, zero duplicate menu tiles).
  */
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   BookOpen,
   Calendar,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Download,
   MessageSquare,
+  RotateCcw,
   Share2,
   Sparkles,
   Trophy,
   Upload,
+  X,
 } from 'lucide-react';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
+import type { SemanticTone } from '../../design/statusTokens';
+import { useManagerActionRadar } from '../../hooks/useManagerActionRadar';
+import { DisclosureButton } from '../DisclosureButton';
+import { IconButton } from '../IconButton';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { StatusBadge } from '../ui/StatusBadge';
-import type { HubPanel } from '../../utils/navigationUrl';
+import type { HubPanel, SelectTabHandler } from '../../utils/navigationUrl';
+import { RADAR_TIER_LABELS, type ManagerActionRadarTier } from '../../utils/managerActionRadar';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../../types/fm27';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -69,6 +76,8 @@ export interface MobileClubHomeProps {
   wageSpend: string;
   activeShape: string;
   onOpenSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
+  /** Optional full NavigationDescriptor handler for deep-linking radar alerts straight to sub-panels. */
+  onNavigate?: SelectTabHandler;
   onSelectPlayer: (player: PlayerRecord) => void;
   onAskAnalystPrompt: (prompt: string, source?: AnalystPromptSourceValue) => void;
   onQuickSync: (entryPoint?: ImportEntryPoint) => void;
@@ -86,12 +95,13 @@ const ALERT_TONES = {
   emerald: 'border-emerald-500/35 bg-emerald-950/20 text-emerald-200',
 } as const;
 
-const ALERT_ICON_TONES = {
-  rose: 'text-rose-400',
-  amber: 'text-amber-400',
-  sky: 'text-sky-400',
-  emerald: 'text-emerald-400',
-} as const;
+const RADAR_TIER_SEMANTIC_TONE: Readonly<Record<ManagerActionRadarTier, SemanticTone>> = {
+  act_now: 'critical',
+  soon: 'warning',
+  fyi: 'info',
+};
+
+const MOBILE_RADAR_COLLAPSED_LIMIT = 5;
 
 const FORM_BADGE_TONES = {
   W: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
@@ -120,6 +130,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   wageSpend,
   activeShape,
   onOpenSection,
+  onNavigate,
   onSelectPlayer,
   onAskAnalystPrompt,
   onQuickSync,
@@ -170,10 +181,26 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             matches,
             staff,
             saveDate,
+            latestJourneyReport,
           })
         : null,
-    [hasSave, hydrated, players, matches, staff, saveDate],
+    [hasSave, hydrated, players, matches, staff, saveDate, latestJourneyReport],
   );
+  const { radar, dismissAlert, restoreDismissed } = useManagerActionRadar({
+    enabled: hasSave,
+    clubName,
+    hydrated,
+    players,
+    staff,
+    saveDate,
+    latestJourneyReport,
+  });
+  const [showAllRadarAlerts, setShowAllRadarAlerts] = useState(false);
+  const mobileRadarListId = useId();
+  const visibleRadarAlerts = showAllRadarAlerts
+    ? radar.alerts
+    : radar.alerts.slice(0, MOBILE_RADAR_COLLAPSED_LIMIT);
+  const hiddenRadarCount = Math.max(0, radar.alerts.length - visibleRadarAlerts.length);
 
   return (
     <section aria-label="Club Home" className="desktop-shell:hidden space-y-2.5 pb-2">
@@ -480,40 +507,115 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
           </div>
         )}
 
-      {/* 3. Manager Action Radar (live save alerts, 1-tap straight to the right screen) */}
-      {hasSave && summary && summary.alerts.length > 0 && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Needs Attention
-            </h2>
-            <span className="type-meta font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-              {summary.alerts.length} active
-            </span>
-          </div>
-          <div className="space-y-1.5">
-            {summary.alerts.map((alert) => (
-              <button
-                key={alert.id}
-                type="button"
-                onClick={() => onOpenSection(alert.tab, alert.hubPanel)}
-                className={`w-full min-h-[44px] rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-opacity hover:opacity-90 ${ALERT_TONES[alert.tone]}`}
-              >
-                <div className="flex items-start gap-2 min-w-0">
-                  <AlertTriangle
-                    className={`w-4 h-4 shrink-0 mt-0.5 ${ALERT_ICON_TONES[alert.tone]}`}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold leading-tight">{alert.title}</div>
-                    <div className="type-meta opacity-90 leading-snug line-clamp-2 mt-0.5">
-                      {alert.detail}
-                    </div>
-                  </div>
+      {/* 3. Manager Action Radar (shared R801 tiered selector, 1-tap straight to tab/panel) */}
+      {hasSave && (radar.alerts.length > 0 || radar.dismissedCount > 0) && (
+        <div
+          data-testid="mobile-action-radar"
+          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Action Radar
+              </h2>
+              {radar.sinceLabel && (
+                <div className="type-meta font-mono text-slate-600 dark:text-slate-400 tabular-nums mt-0.5">
+                  {radar.sinceLabel}
                 </div>
-                <ChevronRight className="w-4 h-4 shrink-0 opacity-75" />
-              </button>
-            ))}
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {radar.urgentCount > 0 ? (
+                <StatusBadge tone="critical" size="xs" className="font-mono tabular-nums">
+                  {radar.urgentCount} Act Now
+                </StatusBadge>
+              ) : (
+                <span className="type-meta font-mono text-slate-600 dark:text-slate-400 tabular-nums">
+                  {radar.alerts.length} active
+                </span>
+              )}
+            </div>
           </div>
+
+          {visibleRadarAlerts.length > 0 ? (
+            <div id={mobileRadarListId} className="space-y-1.5">
+              {visibleRadarAlerts.map((alert) => (
+                <div
+                  key={alert.id}
+                  className={`rounded-lg border flex items-stretch gap-1 ${ALERT_TONES[alert.tone]}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigate
+                        ? onNavigate(alert.target)
+                        : onOpenSection(alert.tab, alert.hubPanel)
+                    }
+                    className="flex-1 min-w-0 min-h-[44px] px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-l-lg"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge tone={RADAR_TIER_SEMANTIC_TONE[alert.tier]} size="xs">
+                          {RADAR_TIER_LABELS[alert.tier]}
+                        </StatusBadge>
+                        <span className="text-xs font-bold leading-tight">{alert.title}</span>
+                      </div>
+                      <div className="type-meta opacity-90 leading-snug line-clamp-2">
+                        {alert.detail}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 shrink-0 opacity-75" aria-hidden="true" />
+                  </button>
+                  <IconButton
+                    aria-label={`Dismiss ${alert.title}`}
+                    title="Dismiss for this save"
+                    onClick={() => dismissAlert(alert.id)}
+                    className="min-h-[44px] min-w-[44px] shrink-0 self-center text-current opacity-75 hover:opacity-100 rounded-r-lg"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </IconButton>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 py-1 text-xs text-slate-600 dark:text-slate-400">
+              <span>
+                All {radar.dismissedCount} alert{radar.dismissedCount === 1 ? '' : 's'} dismissed
+                for this save.
+              </span>
+            </div>
+          )}
+
+          {(radar.alerts.length > MOBILE_RADAR_COLLAPSED_LIMIT || radar.dismissedCount > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-slate-800">
+              {radar.alerts.length > MOBILE_RADAR_COLLAPSED_LIMIT && (
+                <DisclosureButton
+                  expanded={showAllRadarAlerts}
+                  controlsId={mobileRadarListId}
+                  alwaysMounted
+                  onClick={() => setShowAllRadarAlerts((prev) => !prev)}
+                  className="inline-flex items-center gap-1 min-h-[44px] px-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+                >
+                  <span>{showAllRadarAlerts ? 'Show fewer' : `Show ${hiddenRadarCount} more`}</span>
+                  {showAllRadarAlerts ? (
+                    <ChevronUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                </DisclosureButton>
+              )}
+              {radar.dismissedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={restoreDismissed}
+                  className="inline-flex items-center gap-1 min-h-[44px] px-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Restore {radar.dismissedCount} dismissed</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

@@ -1,0 +1,235 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import {
+  makeComponentHydratedSave,
+  makeComponentSquad,
+  makeComponentStaff,
+} from '../../test/componentFixtures';
+import type { DeepJourneyReport } from '../../services/saveCache';
+import type { NavigationDescriptor } from '../../utils/navigationUrl';
+import { ManagerActionRadarCard } from './ManagerActionRadarCard';
+
+function makeRichHydratedSave() {
+  const base = makeComponentHydratedSave();
+  return {
+    ...base,
+    activeSuspensions: [{ playerName: 'Suspended CM', matchesRemaining: 1 }],
+    loansOut: [
+      {
+        name: 'Loaned Striker',
+        loanClub: 'Coventry',
+        minutes: 10,
+        rating: 6.3,
+        parentContractMonthsLeft: 5,
+        loanMonthsLeft: 5,
+      },
+    ],
+    governance: {
+      clubPromises: [
+        {
+          id: 'cp-1',
+          subject: 'Improve Attacking Coaching',
+          targetName: 'Board',
+          status: 'breached',
+          dueDate: '2027-01-20',
+          source: 'board',
+        },
+      ],
+      playerPromiseAudits: [
+        {
+          playerName: 'Star Winger',
+          promisedPlayingTime: 'Star Player',
+          actualMinutesSharePct: 30,
+          expectedMinMinutesSharePct: 75,
+          status: 'breached',
+        },
+      ],
+      pendingContractRenewals: [{ playerName: 'Midfielder' }],
+      agentContractDiscussions: [],
+    },
+    decodedPayload: {
+      ...base.decodedPayload,
+      meta: {
+        ...base.decodedPayload?.meta,
+        clubName: 'Brighton',
+        saveDate: '2027-01-15',
+      },
+      finances: {
+        ...base.decodedPayload?.finances,
+        wagePayrollWeekly: 1_250_000,
+        wageBudgetWeekly: 1_000_000,
+      },
+    },
+  } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+}
+
+describe('ManagerActionRadarCard interactive component tests', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('renders nothing when no save is loaded', () => {
+    const { container } = render(
+      <ManagerActionRadarCard hydrated={null} players={[]} staff={[]} saveDate="--" />,
+    );
+    assert.equal(container.innerHTML, '');
+  });
+
+  test('renders tiered radar with urgent badge, compared-with subtitle, filter pills, 5-row cap, deep links, Ask Analyst, and per-save dismiss/restore', () => {
+    const navigated: NavigationDescriptor[] = [];
+    const askedPrompts: string[] = [];
+    const hydrated = makeRichHydratedSave();
+    const players = makeComponentSquad().map((p, idx) =>
+      idx === 0 ? { ...p, status: 'Injured' as const, expires: '30/06/2027' } : p,
+    );
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+    const journey = {
+      fromDate: '2026-12-01',
+      baseDiff: { kpiDeltas: { clubWagePayrollDeltaPw: 8_000 } },
+    } as unknown as DeepJourneyReport;
+
+    const { unmount } = render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-01-15"
+        latestJourneyReport={journey}
+        onNavigate={(target) => navigated.push(target)}
+        onAskAnalyst={(prompt) => askedPrompts.push(prompt)}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Manager Action Radar/i));
+    assert.ok(screen.getByText('Compared with 2026-12-01'));
+    assert.ok(screen.getByTestId('radar-urgent-badge').textContent?.includes('Act Now'));
+
+    // Default top-5 cap with Show N more toggle
+    const initialRows = screen.getAllByTestId(/^radar-row-/);
+    assert.equal(initialRows.length, 5);
+    const showMoreBtn = screen.getByRole('button', { name: /Show \d+ more/i });
+    fireEvent.click(showMoreBtn);
+    assert.ok(screen.getAllByTestId(/^radar-row-/).length > 5);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    assert.equal(screen.getAllByTestId(/^radar-row-/).length, 5);
+
+    // Filter by FYI tier
+    const fyiFilter = screen.getByRole('button', { name: /^FYI \(\d+\)$/ });
+    fireEvent.click(fyiFilter);
+    assert.equal(fyiFilter.getAttribute('aria-pressed'), 'true');
+    assert.ok(screen.getByText('Contract Negotiations'));
+
+    // Switch back to All
+    fireEvent.click(screen.getByRole('button', { name: /^All \(\d+\)$/ }));
+
+    // Deep link CTA and Ask Analyst secondary action
+    fireEvent.click(screen.getByRole('button', { name: 'Open Journey' }));
+    assert.deepEqual(navigated[0], { tab: 'sync', panel: 'journey' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Analyst about Club Promise Urgent' }));
+    assert.equal(askedPrompts.length, 1);
+    assert.ok(askedPrompts[0]?.includes('Improve Attacking Coaching'));
+
+    // Dismiss one alert and verify Restore button appears
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
+    assert.equal(screen.queryByTestId('radar-row-promises-club'), null);
+    assert.ok(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+
+    // Collapse & expand card via DisclosureButton
+    const collapseBtn = screen.getByRole('button', { name: 'Collapse Manager Action Radar' });
+    assert.equal(collapseBtn.getAttribute('aria-expanded'), 'true');
+    fireEvent.click(collapseBtn);
+    assert.equal(screen.queryByTestId('radar-alert-list'), null);
+    const expandBtn = screen.getByRole('button', { name: 'Expand Manager Action Radar' });
+    assert.equal(expandBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(expandBtn);
+    assert.ok(screen.getByTestId('radar-alert-list'));
+
+    // Remount with same saveDate persists dismissal
+    unmount();
+    const { rerender } = render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-01-15"
+        latestJourneyReport={journey}
+      />,
+    );
+    assert.equal(screen.queryByTestId('radar-row-promises-club'), null);
+
+    // Restore dismissed alert
+    fireEvent.click(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+    assert.ok(screen.getByTestId('radar-row-promises-club'));
+
+    // Dismiss again, then advance saveDate -> automatically resets!
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
+    assert.equal(screen.queryByTestId('radar-row-promises-club'), null);
+    rerender(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-02-01"
+        latestJourneyReport={journey}
+      />,
+    );
+    assert.ok(screen.getByTestId('radar-row-promises-club'));
+  });
+
+  test('renders clean empty state when no alerts are active', () => {
+    const cleanHydrated = {
+      ...makeComponentHydratedSave(),
+      activeSuspensions: [],
+      loansOut: [],
+      financialRunway: null,
+      governance: {
+        clubPromises: [],
+        playerPromiseAudits: [],
+        pendingContractRenewals: [],
+        agentContractDiscussions: [],
+      },
+      decodedPayload: {
+        ...makeComponentHydratedSave().decodedPayload,
+        finances: {
+          wagePayrollWeekly: 500_000,
+          wageBudgetWeekly: 1_000_000,
+        },
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+
+    render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={cleanHydrated}
+        players={[]}
+        staff={[]}
+        saveDate="2027-01-15"
+      />,
+    );
+
+    assert.ok(screen.getByText('All Clear'));
+    assert.ok(screen.getByText('No urgent club risks detected on this save.'));
+  });
+});
