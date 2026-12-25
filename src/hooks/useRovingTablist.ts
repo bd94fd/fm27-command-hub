@@ -55,6 +55,7 @@ export interface UseRovingTablistResult<T extends string = string> {
   getTablistProps: () => TablistAriaProps;
   getTabProps: (id: T, index: number) => TabButtonAriaProps;
   getPanelProps: (id: T) => TabPanelAriaProps;
+  focusTab: (id: T) => boolean;
 }
 
 interface FocusableTabElement {
@@ -187,11 +188,29 @@ export function createRovingTablistController<T extends string = string>({
 
   const getPanelProps = (id: T): TabPanelAriaProps => getTabPanelProps(idPrefix, id);
 
+  const focusTab = (id: T): boolean => {
+    const target = tabRefs[items.indexOf(id)];
+    const dom = target as Partial<HTMLButtonElement> | null | undefined;
+    if (
+      !dom ||
+      typeof dom.focus !== 'function' ||
+      dom.isConnected === false ||
+      dom.disabled ||
+      dom.hidden ||
+      dom.getAttribute?.('aria-disabled') === 'true'
+    ) {
+      return false;
+    }
+    dom.focus();
+    return true;
+  };
+
   return {
     idPrefix: sanitizeTabIdSegment(idPrefix),
     getTablistProps,
     getTabProps,
     getPanelProps,
+    focusTab,
   };
 }
 

@@ -51,6 +51,7 @@ import {
 import { formatAge } from '../../utils/squadViewHelpers';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
+import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import type { SemanticTone } from '../../design/statusTokens';
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
@@ -142,6 +143,10 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
 
   const clubKeyRef = useRef(clubKey);
   const storageRef = useRef(storage);
+  const plannerToggleRef = useRef<HTMLButtonElement | null>(null);
+  const { registerTarget, requestFocus } = useInlineFocusHandoff({
+    fallbackRef: plannerToggleRef,
+  });
   useEffect(() => {
     clubKeyRef.current = clubKey;
     storageRef.current = storage;
@@ -242,6 +247,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
       includedExitIds,
       currencySymbol,
     });
+    requestFocus(`slot-swap-${bucketCode}`);
     setOverrides(nextOverrides);
     setExpandedSlot(null);
     setExportStatus(null);
@@ -424,6 +430,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
             </button>
           )}
           <DisclosureButton
+            ref={plannerToggleRef}
             expanded={isPlannerExpanded}
             controlsId={bodyId}
             onClick={() => setIsPlannerExpanded((prev) => !prev)}
@@ -839,6 +846,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
 
                       {slot.alternatives.length > 0 && (
                         <DisclosureButton
+                          ref={registerTarget(`slot-swap-${slot.bucketCode}`)}
                           expanded={isExpanded}
                           controlsId={drawerId}
                           onClick={() =>

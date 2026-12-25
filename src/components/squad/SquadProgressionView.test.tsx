@@ -680,9 +680,13 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
       </Profiler>,
     );
 
-    // Initial mount keeps live region silent
-    const statusRegion = screen.getByRole('status');
-    assert.equal(statusRegion.textContent?.trim(), '');
+    // Initial mount keeps all live regions silent
+    const statusRegions = screen.getAllByRole('status');
+    assert.equal(statusRegions.length, 2);
+    for (const region of statusRegions) {
+      assert.equal(region.textContent?.trim(), '');
+    }
+    const statusRegion = statusRegions[0];
     assert.equal(commits.length, 1);
 
     // Switch to Worldwide U18 in a single React commit and verify 36-card initial cap
@@ -1458,5 +1462,353 @@ describe('R806: SquadProgressionView Worldwide U18 actions, Import Save CTAs, an
     );
     fireEvent.click(within(fallback).getByRole('button', { name: /Import Save/i }));
     assert.equal(importClicks, 2);
+  });
+});
+
+describe('R814: SquadProgressionView FilterResultsStatus, grouping, card semantics, and focus handoff', () => {
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('mounts quiet FilterResultsStatus, updates on direction/departed/minor-shift/baseline changes, groups direction toggles, and renders non-interactive cards when unselectable', () => {
+    const riserBase = makePlayer({
+      uid: 94001,
+      name: 'Riser Active',
+      position: 'MC',
+      attributes: {
+        pace: 12,
+        acceleration: 12,
+        stamina: 12,
+        jumpingReach: 11,
+        determination: 13,
+        passing: 12,
+        finishing: 10,
+        tackling: 11,
+        firstTouch: 12,
+        decisions: 12,
+        workRate: 12,
+        offTheBall: 12,
+      },
+    });
+    const riserLatest = makePlayer({
+      uid: 94001,
+      name: 'Riser Active',
+      position: 'MC',
+      attributes: {
+        pace: 14,
+        acceleration: 12,
+        stamina: 12,
+        jumpingReach: 11,
+        determination: 13,
+        passing: 14,
+        finishing: 10,
+        tackling: 11,
+        firstTouch: 12,
+        decisions: 12,
+        workRate: 12,
+        offTheBall: 12,
+      },
+    });
+    const minorOnlyBase = makePlayer({
+      uid: 94002,
+      name: 'Minor Shift Player',
+      position: 'DC',
+      attributes: {
+        pace: 12,
+        acceleration: 12,
+        stamina: 12,
+        jumpingReach: 12,
+        determination: 12,
+        passing: 12,
+        finishing: 10,
+        tackling: 12,
+        firstTouch: 12,
+        decisions: 12,
+        workRate: 12,
+        offTheBall: 11,
+      },
+    });
+    const minorOnlyLatest = makePlayer({
+      uid: 94002,
+      name: 'Minor Shift Player',
+      position: 'DC',
+      attributes: {
+        pace: 12,
+        acceleration: 12,
+        stamina: 12,
+        jumpingReach: 12,
+        determination: 12,
+        passing: 12,
+        finishing: 11,
+        tackling: 12,
+        firstTouch: 12,
+        decisions: 12,
+        workRate: 12,
+        offTheBall: 11,
+      },
+    });
+    const departedBase = makePlayer({
+      uid: 94003,
+      name: 'Departed Striker',
+      position: 'ST (C)',
+    });
+    const intakeNewgen = makePlayer({
+      uid: 94004,
+      name: 'Academy Mid',
+      age: 16,
+      position: 'MC',
+    });
+
+    const formerRecords: FormerPlayerRecord[] = [
+      {
+        uid: 94003,
+        name: 'Departed Striker',
+        position: 'ST (C)',
+        age: 24,
+        status: 'at_new_club',
+        currentClub: 'Gent',
+        attributes: {
+          pace: 15,
+          acceleration: 13,
+          stamina: 13,
+          jumpingReach: 11,
+          determination: 14,
+          passing: 13,
+          finishing: 13,
+          tackling: 12,
+          firstTouch: 13,
+          decisions: 13,
+          workRate: 13,
+          offTheBall: 12,
+        },
+      },
+    ];
+
+    const snap0 = buildProgressionSnapshot(
+      '01 Sep 2027',
+      'KVV Zelzate',
+      [riserBase, minorOnlyBase, departedBase],
+      '2027-09-01T10:00:00Z',
+    );
+    const snap1 = buildProgressionSnapshot(
+      '01 Nov 2027',
+      'KVV Zelzate',
+      [riserLatest, minorOnlyBase, departedBase],
+      '2027-11-01T10:00:00Z',
+    );
+    const snap2 = buildProgressionSnapshot(
+      '01 Feb 2028',
+      'KVV Zelzate',
+      [riserLatest, minorOnlyLatest, intakeNewgen],
+      '2028-02-01T10:00:00Z',
+      [],
+      undefined,
+      null,
+      formerRecords,
+    );
+
+    const archive = [snap0, snap1, snap2];
+    const selectedPlayers: PlayerRecord[] = [];
+    const currentSquad = [riserLatest, minorOnlyLatest, intakeNewgen];
+
+    const Controlled: React.FC<{ readOnly?: boolean }> = ({ readOnly = false }) => {
+      const [baselineIdx, setBaselineIdx] = useState(0);
+      const [direction, setDirection] = useState<ProgressionDirectionFilter>('ALL');
+      const [showMinor, setShowMinor] = useState(false);
+      const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+      const diff = computeProgressionDiff(archive[baselineIdx], snap2, { players: currentSquad });
+      return (
+        <SquadProgressionView
+          progressionArchive={archive}
+          progressionDiff={diff}
+          baselineIdx={baselineIdx}
+          setBaselineIdx={setBaselineIdx}
+          confirmClearProgression={false}
+          handleClearProgressionSnapshots={() => {}}
+          progressionDirection={direction}
+          setProgressionDirection={setDirection}
+          showMinorProgressionShifts={showMinor}
+          setShowMinorProgressionShifts={setShowMinor}
+          expandedMinorUids={expanded}
+          setExpandedMinorUids={setExpanded}
+          players={currentSquad}
+          onSelectPlayer={readOnly ? undefined : (p) => selectedPlayers.push(p)}
+        />
+      );
+    };
+
+    const view = render(<Controlled />);
+
+    // 1. Direction toggle wrapper exposes role="group" + aria-label="Progression direction filter"
+    const dirGroup = screen.getByRole('group', { name: 'Progression direction filter' });
+    assert.ok(within(dirGroup).getByRole('button', { name: 'All Players' }));
+    assert.ok(within(dirGroup).getByRole('button', { name: 'Net Risers' }));
+    assert.ok(within(dirGroup).getByRole('button', { name: 'Net Decliners' }));
+
+    // 2. FilterResultsStatus is mounted and quiet on initial render
+    const filterStatus = screen.getByTestId('squad-progression-filter-status');
+    assert.equal(filterStatus.getAttribute('role'), 'status');
+    assert.equal(filterStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(filterStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(filterStatus.textContent?.trim(), '');
+
+    // 3. Selectable active player card & managed intake card render native buttons
+    const activeCardBtn = screen.getByRole('button', { name: /Riser Active/i });
+    fireEvent.click(activeCardBtn);
+    assert.equal(selectedPlayers.length, 1);
+    assert.equal(selectedPlayers[0].uid, 94001);
+
+    const managedIntakeBtn = screen.getByRole('button', { name: /Academy Mid/i });
+    fireEvent.click(managedIntakeBtn);
+    assert.equal(selectedPlayers.length, 2);
+    assert.equal(selectedPlayers[1].uid, 94004);
+
+    // 4. Toggling Include Departed updates FilterResultsStatus and renders departed card as non-interactive (no button)
+    fireEvent.click(screen.getByRole('button', { name: /Include Departed \(1\)/i }));
+    assert.match(filterStatus.textContent ?? '', /Showing 2 of 3 players with progression shifts/i);
+    assert.ok(screen.getByText('Departed Striker'));
+    assert.equal(screen.queryByRole('button', { name: /Departed Striker/i }), null);
+
+    // 5. Toggling Net Decliners announces empty-state text via FilterResultsStatus
+    fireEvent.click(within(dirGroup).getByRole('button', { name: 'Net Decliners' }));
+    assert.match(
+      filterStatus.textContent ?? '',
+      /No players match this filter with meaningful shifts/i,
+    );
+
+    // 6. Toggling showMinorProgressionShifts updates FilterResultsStatus
+    fireEvent.click(within(dirGroup).getByRole('button', { name: 'All Players' }));
+    fireEvent.click(screen.getByRole('button', { name: /Meaningful Shifts First/i }));
+    assert.match(filterStatus.textContent ?? '', /Showing 3 of 3 players with progression shifts/i);
+
+    // 7. Changing baseline snapshot updates FilterResultsStatus changeKey & message
+    const baselineSelect = screen.getByLabelText('Baseline snapshot');
+    fireEvent.change(baselineSelect, { target: { value: '1' } });
+    assert.match(filterStatus.textContent ?? '', /Showing 2 of 2 players with progression shifts/i);
+
+    // 8. Read-only view (onSelectPlayer omitted) renders zero buttons for progression or managed intake cards
+    view.rerender(<Controlled readOnly />);
+    assert.equal(screen.queryByRole('button', { name: /Riser Active/i }), null);
+    assert.equal(screen.queryByRole('button', { name: /Academy Mid/i }), null);
+    assert.ok(screen.getByText(/#1 Academy Mid/));
+  });
+
+  test('hands off keyboard focus to surviving toggles when Filter U18, Back to Managed Club, or Show All Positions unmount', () => {
+    const baseSquad = [makePlayer({ uid: 95001, name: 'Core Mid', age: 24 })];
+    const academyDef = makePlayer({
+      uid: 95002,
+      name: 'Academy Defender',
+      age: 16,
+      position: 'DC',
+    });
+    const latestSquad = [...baseSquad, academyDef];
+
+    // Scenario A: Worldwide U18 available -> Filter U18 focuses Worldwide U18 toggle; Show All Positions (both scopes) focuses All toggle
+    const baseSnap = buildProgressionSnapshot(
+      '15 Feb 2028',
+      'KVV Zelzate',
+      baseSquad,
+      '2028-02-15T10:00:00Z',
+      [makeTarget({ uid: 95100, name: 'Known U18', primaryPosition: 'MC' })],
+    );
+    const latestSnap = buildProgressionSnapshot(
+      '18 Mar 2028',
+      'KVV Zelzate',
+      latestSquad,
+      '2028-03-18T10:00:00Z',
+      [
+        makeTarget({ uid: 95100, name: 'Known U18', primaryPosition: 'MC' }),
+        makeTarget({ uid: 95101, name: 'Worldwide Forward', primaryPosition: 'ST (C)' }),
+      ],
+    );
+    const diffWithWorldwide = computeProgressionDiff(baseSnap, latestSnap);
+
+    const view = render(
+      <SquadProgressionView
+        progressionArchive={[baseSnap, latestSnap]}
+        progressionDiff={diffWithWorldwide}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={latestSquad}
+      />,
+    );
+
+    const posGroup = screen.getByRole('group', { name: 'Youth intake position filter' });
+    const allPosToggle = within(posGroup).getByRole('button', { name: 'All' });
+    const scopeGroup = screen.getByRole('group', { name: 'Youth intake radar scope' });
+    const worldwideToggle = within(scopeGroup).getByRole('button', { name: /Worldwide U18/i });
+
+    // Managed Club empty position filter -> Show All Positions restores focus to All toggle
+    fireEvent.click(within(posGroup).getByRole('button', { name: 'GK' }));
+    const managedResetBtn = screen.getByRole('button', { name: 'Show All Positions' });
+    managedResetBtn.focus();
+    fireEvent.click(managedResetBtn);
+    assert.equal(document.activeElement, allPosToggle);
+
+    // Filter U18 CTA -> switches to Worldwide U18 and moves focus to Worldwide U18 toggle
+    const filterU18Btn = screen.getByRole('button', { name: 'Filter U18' });
+    filterU18Btn.focus();
+    fireEvent.click(filterU18Btn);
+    assert.equal(worldwideToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(document.activeElement, worldwideToggle);
+
+    // Worldwide U18 empty position filter -> Show All Positions restores focus to All toggle
+    fireEvent.click(within(posGroup).getByRole('button', { name: 'GK' }));
+    const worldwideResetBtn = screen.getByRole('button', { name: 'Show All Positions' });
+    worldwideResetBtn.focus();
+    fireEvent.click(worldwideResetBtn);
+    assert.equal(document.activeElement, allPosToggle);
+
+    // Scenario B: Legacy snapshots without worldwide index -> Back to Managed Club focuses Managed Club toggle
+    const legacyBase = buildProgressionSnapshot(
+      '01 Jan 2028',
+      'KVV Zelzate',
+      baseSquad,
+      '2028-01-01T10:00:00Z',
+    );
+    const legacyLatest = buildProgressionSnapshot(
+      '01 Feb 2028',
+      'KVV Zelzate',
+      latestSquad,
+      '2028-02-01T10:00:00Z',
+    );
+    const legacyDiff = computeProgressionDiff(legacyBase, legacyLatest);
+
+    view.rerender(
+      <SquadProgressionView
+        progressionArchive={[legacyBase, legacyLatest]}
+        progressionDiff={legacyDiff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={latestSquad}
+      />,
+    );
+
+    const managedToggle = within(scopeGroup).getByRole('button', { name: /Managed Club/i });
+    const backBtn = screen.getByRole('button', { name: /Back to Managed Club/i });
+    backBtn.focus();
+    fireEvent.click(backBtn);
+    assert.equal(managedToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(document.activeElement, managedToggle);
   });
 });

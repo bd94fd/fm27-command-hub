@@ -13,10 +13,12 @@ import {
 } from 'lucide-react';
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { useCurrency } from '../../context/CurrencyContext';
+import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -149,7 +151,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   const [intakeScope, setIntakeScope] = useState<IntakeRadarScope>('MANAGED_CLUB');
   const [intakePositionFilter, setIntakePositionFilter] = useState<PositionGroupFilter>('ALL');
   const [intakeFilterAnnouncement, setIntakeFilterAnnouncement] = useState('');
-  const [directionFilterAnnouncement, setDirectionFilterAnnouncement] = useState('');
+  const { registerTarget, requestFocus } = useInlineFocusHandoff();
   const [worldwideWindowState, setWorldwideWindowState] = useState<{
     diff: ProgressionDiffReport | null;
     limit: number;
@@ -386,32 +388,6 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     if (nextDirection === progressionDirection) return;
     setProgressionDirection(nextDirection);
     emitProgressionControl('direction', { direction: nextDirection });
-    if (nextDirection === 'STALLED_U23') {
-      setDirectionFilterAnnouncement(
-        `Showing ${stalledProspects.length} stalled U23 prospect${stalledProspects.length === 1 ? '' : 's'}.`,
-      );
-    } else if (progressionDiff) {
-      const active = includeDeparted
-        ? [...progressionDiff.playerSummaries, ...(progressionDiff.departedPlayerSummaries ?? [])]
-        : progressionDiff.playerSummaries;
-      const nextCount = active.filter((s) => {
-        if (nextDirection === 'RISERS' && s.netDelta <= 0) return false;
-        if (nextDirection === 'FALLERS' && s.netDelta >= 0) return false;
-        if (!showMinorProgressionShifts && s.meaningfulDeltas.length === 0 && !s.isDeparted) {
-          return false;
-        }
-        return true;
-      }).length;
-      const label =
-        nextDirection === 'RISERS'
-          ? 'Net Risers'
-          : nextDirection === 'FALLERS'
-            ? 'Net Decliners'
-            : 'All Players';
-      setDirectionFilterAnnouncement(
-        `Showing ${nextCount} player${nextCount === 1 ? '' : 's'} for ${label}.`,
-      );
-    }
   };
   const handleToggleDeparted = () => {
     const nextEnabled = !includeDeparted;
@@ -431,10 +407,44 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     }`;
   const cancelButtonClass = (surface: string, padding: string) =>
     `target-min inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 ${surface} ${padding} text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer`;
+  const progressionStatusMessage = useMemo(() => {
+    if (!progressionDiff) return '';
+    if (progressionDirection === 'STALLED_U23') {
+      if (stalledProspects.length === 0) {
+        return isShortStalledWindow
+          ? `Baseline interval is ${elapsedDays} days (under ${STALLED_U23_MIN_DAYS} days). Pick an older baseline snapshot to inspect stalled U23 prospects.`
+          : 'No stalled U23 prospects detected across this comparison window.';
+      }
+      return `Showing ${stalledProspects.length} stalled U23 prospect${stalledProspects.length === 1 ? '' : 's'}.`;
+    }
+    if (filteredSummaries.length === 0) {
+      return totalPlayersChanged === 0
+        ? 'No relevant attribute changes recorded between these two saves.'
+        : 'No players match this filter with meaningful shifts (|Δ| ≥ 2 or key role attributes).';
+    }
+    const directionSuffix =
+      progressionDirection === 'RISERS'
+        ? ' (Net Risers)'
+        : progressionDirection === 'FALLERS'
+          ? ' (Net Decliners)'
+          : '';
+    return `Showing ${filteredSummaries.length} of ${totalPlayersChanged} player${totalPlayersChanged === 1 ? '' : 's'} with progression shifts${directionSuffix}.`;
+  }, [
+    elapsedDays,
+    filteredSummaries.length,
+    isShortStalledWindow,
+    progressionDiff,
+    progressionDirection,
+    stalledProspects.length,
+    totalPlayersChanged,
+  ]);
+  const progressionStatusKey = progressionDiff
+    ? `${progressionDiff.baselineSaveDate}|${progressionDirection}|${includeDeparted ? '1' : '0'}|${showMinorProgressionShifts ? '1' : '0'}|${filteredSummaries.length}|${totalPlayersChanged}|${stalledProspects.length}`
+    : '';
   return (
     <div className="pt-4 space-y-5">
       <div {...clearStatusRegionProps} className="sr-only">
-        {clearStatusMessage || directionFilterAnnouncement || intakeFilterAnnouncement}
+        {clearStatusMessage || intakeFilterAnnouncement}
       </div>
       {progressionArchive.length < 2 || !progressionDiff ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-6 text-center space-y-3">
@@ -800,28 +810,38 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 <div className="divide-y divide-slate-200 dark:divide-slate-800">
                   {stalledProspects.map((prospect) => {
                     const matchedPlayer = playerByUid.get(prospect.uid);
+                    const isSelectable = Boolean(matchedPlayer && onSelectPlayer);
+                    const stalledRowHeaderContent = (
+                      <>
+                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
+                          {prospect.playerName}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 surface-elevated text-xs font-mono text-slate-700 dark:text-slate-200">
+                          {prospect.position}
+                        </span>
+                        <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                          Age {formatAge(prospect.age)}
+                        </span>
+                      </>
+                    );
                     return (
                       <div
                         key={`stalled-row-${prospect.uid}`}
                         className="px-4 py-3 flex flex-wrap items-center justify-between gap-3"
                       >
-                        <button
-                          type="button"
-                          onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
-                          className={`target-min text-left inline-flex flex-wrap items-center gap-2 min-w-0 ${
-                            matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
-                          }`}
-                        >
-                          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
-                            {prospect.playerName}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 surface-elevated text-xs font-mono text-slate-700 dark:text-slate-200">
-                            {prospect.position}
-                          </span>
-                          <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                            Age {formatAge(prospect.age)}
-                          </span>
-                        </button>
+                        {isSelectable && matchedPlayer ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectPlayer?.(matchedPlayer)}
+                            className="target-min text-left inline-flex flex-wrap items-center gap-2 min-w-0 cursor-pointer group"
+                          >
+                            {stalledRowHeaderContent}
+                          </button>
+                        ) : (
+                          <div className="text-left inline-flex flex-wrap items-center gap-2 min-w-0">
+                            {stalledRowHeaderContent}
+                          </div>
+                        )}
 
                         <div className="flex flex-wrap items-center gap-2 text-xs">
                           <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
@@ -947,6 +967,12 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               </div>
             </div>
 
+            <FilterResultsStatus
+              message={progressionStatusMessage}
+              changeKey={progressionStatusKey}
+              testId="squad-progression-filter-status"
+            />
+
             {/* Player-Grouped Impact Cards */}
             {progressionDirection === 'STALLED_U23' ? (
               stalledProspects.length === 0 ? (
@@ -961,44 +987,54 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {stalledProspects.map((prospect) => {
                     const matchedPlayer = playerByUid.get(prospect.uid);
+                    const isSelectable = Boolean(matchedPlayer && onSelectPlayer);
+                    const stalledCardHeaderContent = (
+                      <>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 surface-recessed text-xs font-mono text-slate-700 dark:text-slate-200">
+                            {prospect.position}
+                          </span>
+                          <span className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
+                            {prospect.playerName}
+                          </span>
+                          <span className="type-meta font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                            Age {formatAge(prospect.age)}
+                          </span>
+                        </div>
+                        <div className="type-meta text-slate-600 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-2">
+                          {prospect.onLoan ? (
+                            <StatusBadge tone="info" size="sm">
+                              On Loan
+                            </StatusBadge>
+                          ) : prospect.squadUnit ? (
+                            <span>{prospect.squadUnit}</span>
+                          ) : null}
+                          <span className="font-mono tabular-nums">
+                            {prospect.abilityStars.toFixed(1)}&#9733; &rarr;{' '}
+                            {prospect.potentialStars.toFixed(1)}&#9733;
+                          </span>
+                        </div>
+                      </>
+                    );
                     return (
                       <div
                         key={`stalled-card-${prospect.uid}`}
                         className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-4 space-y-3"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
-                            className={`target-min text-left min-w-0 flex-1 ${
-                              matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 surface-recessed text-xs font-mono text-slate-700 dark:text-slate-200">
-                                {prospect.position}
-                              </span>
-                              <span className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
-                                {prospect.playerName}
-                              </span>
-                              <span className="type-meta font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                                Age {formatAge(prospect.age)}
-                              </span>
+                          {isSelectable && matchedPlayer ? (
+                            <button
+                              type="button"
+                              onClick={() => onSelectPlayer?.(matchedPlayer)}
+                              className="target-min text-left min-w-0 flex-1 cursor-pointer group"
+                            >
+                              {stalledCardHeaderContent}
+                            </button>
+                          ) : (
+                            <div className="text-left min-w-0 flex-1">
+                              {stalledCardHeaderContent}
                             </div>
-                            <div className="type-meta text-slate-600 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-2">
-                              {prospect.onLoan ? (
-                                <StatusBadge tone="info" size="sm">
-                                  On Loan
-                                </StatusBadge>
-                              ) : prospect.squadUnit ? (
-                                <span>{prospect.squadUnit}</span>
-                              ) : null}
-                              <span className="font-mono tabular-nums">
-                                {prospect.abilityStars.toFixed(1)}&#9733; &rarr;{' '}
-                                {prospect.potentialStars.toFixed(1)}&#9733;
-                              </span>
-                            </div>
-                          </button>
+                          )}
 
                           <StatusBadge
                             tone={stalledActionTone(prospect.actionTag)}
@@ -1075,12 +1111,44 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {filteredSummaries.map((summary) => {
                   const matchedPlayer = playerByUid.get(summary.uid);
+                  const isSelectable = Boolean(matchedPlayer && onSelectPlayer);
                   const isExpanded = Boolean(expandedMinorUids[summary.uid]);
                   const visibleDeltas =
                     showMinorProgressionShifts || isExpanded
                       ? summary.deltas
                       : summary.meaningfulDeltas;
                   const deltasPanelId = `${minorShiftsPanelPrefix}-deltas-${summary.uid}`;
+                  const playerCardHeaderContent = (
+                    <>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
+                          {summary.playerName}
+                        </span>
+                        {summary.isDeparted && (
+                          <StatusBadge tone="warning" size="sm">
+                            Left
+                          </StatusBadge>
+                        )}
+                      </div>
+                      <div className="type-meta font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                        {summary.position} · Age {formatAge(summary.age)}
+                        {summary.isDeparted
+                          ? ` · ${
+                              summary.formerStatus === 'on_loan'
+                                ? `On Loan at ${summary.currentClub || 'Loan Club'}`
+                                : summary.formerStatus === 'free_agent'
+                                  ? 'Free Agent'
+                                  : summary.formerStatus === 'retired_or_removed'
+                                    ? 'Retired / Removed'
+                                    : `Now at ${summary.currentClub || 'New Club'}`
+                            }`
+                          : ''}
+                        {summary.majorCount > 0
+                          ? ` · ${summary.majorCount} major shift${summary.majorCount === 1 ? '' : 's'}`
+                          : ''}
+                      </div>
+                    </>
+                  );
 
                   return (
                     <div
@@ -1088,41 +1156,19 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-4 space-y-3"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
-                          className={`target-min flex flex-col justify-center text-left min-w-0 flex-1 ${
-                            matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
-                              {summary.playerName}
-                            </span>
-                            {summary.isDeparted && (
-                              <StatusBadge tone="warning" size="sm">
-                                Left
-                              </StatusBadge>
-                            )}
+                        {isSelectable && matchedPlayer ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectPlayer?.(matchedPlayer)}
+                            className="target-min flex flex-col justify-center text-left min-w-0 flex-1 cursor-pointer group"
+                          >
+                            {playerCardHeaderContent}
+                          </button>
+                        ) : (
+                          <div className="flex flex-col justify-center text-left min-w-0 flex-1">
+                            {playerCardHeaderContent}
                           </div>
-                          <div className="type-meta font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                            {summary.position} · Age {formatAge(summary.age)}
-                            {summary.isDeparted
-                              ? ` · ${
-                                  summary.formerStatus === 'on_loan'
-                                    ? `On Loan at ${summary.currentClub || 'Loan Club'}`
-                                    : summary.formerStatus === 'free_agent'
-                                      ? 'Free Agent'
-                                      : summary.formerStatus === 'retired_or_removed'
-                                        ? 'Retired / Removed'
-                                        : `Now at ${summary.currentClub || 'New Club'}`
-                                }`
-                              : ''}
-                            {summary.majorCount > 0
-                              ? ` · ${summary.majorCount} major shift${summary.majorCount === 1 ? '' : 's'}`
-                              : ''}
-                          </div>
-                        </button>
+                        )}
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span
@@ -1230,6 +1276,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 surface-recessed p-1"
                   >
                     <ToggleButton
+                      ref={registerTarget('intake-scope-managed')}
                       pressed={intakeScope === 'MANAGED_CLUB'}
                       onClick={() => updateIntakeFilter('MANAGED_CLUB', intakePositionFilter)}
                       className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
@@ -1241,6 +1288,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       Managed Club ({progressionDiff.newgenRadar.length})
                     </ToggleButton>
                     <ToggleButton
+                      ref={registerTarget('intake-scope-worldwide')}
                       pressed={intakeScope === 'WORLDWIDE_U18'}
                       onClick={() => updateIntakeFilter('WORLDWIDE_U18', intakePositionFilter)}
                       className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
@@ -1307,7 +1355,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     {intakeScope !== 'WORLDWIDE_U18' ? (
                       <button
                         type="button"
-                        onClick={() => updateIntakeFilter('WORLDWIDE_U18', 'ALL', 'wave_alert_cta')}
+                        onClick={() => {
+                          requestFocus('intake-scope-worldwide');
+                          updateIntakeFilter('WORLDWIDE_U18', 'ALL', 'wave_alert_cta');
+                        }}
                         className="target-min shrink-0 rounded-md border border-sky-400/60 bg-sky-100 dark:bg-sky-500/20 px-3 py-1 text-xs font-mono font-semibold text-sky-900 dark:text-sky-200 hover:bg-sky-200 dark:hover:bg-sky-500/30 transition-colors cursor-pointer"
                       >
                         Filter U18
@@ -1332,6 +1383,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       return (
                         <ToggleButton
                           key={posOption.id}
+                          ref={
+                            posOption.id === 'ALL'
+                              ? registerTarget('intake-position-all')
+                              : undefined
+                          }
                           pressed={isActive}
                           onClick={() => updateIntakeFilter(intakeScope, posOption.id)}
                           className={`target-min px-3 py-1 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
@@ -1375,13 +1431,14 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         )}
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            requestFocus('intake-scope-managed');
                             updateIntakeFilter(
                               'MANAGED_CLUB',
                               intakePositionFilter,
                               'legacy_fallback_back',
-                            )
-                          }
+                            );
+                          }}
                           className="target-min inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
                           Back to Managed Club ({progressionDiff.newgenRadar.length})
@@ -1398,7 +1455,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       {intakePositionFilter !== 'ALL' && (
                         <button
                           type="button"
-                          onClick={() => updateIntakeFilter(intakeScope, 'ALL')}
+                          onClick={() => {
+                            requestFocus('intake-position-all');
+                            updateIntakeFilter(intakeScope, 'ALL');
+                          }}
                           className="target-min rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
                           Show All Positions
@@ -1591,7 +1651,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     {intakePositionFilter !== 'ALL' && (
                       <button
                         type="button"
-                        onClick={() => updateIntakeFilter(intakeScope, 'ALL')}
+                        onClick={() => {
+                          requestFocus('intake-position-all');
+                          updateIntakeFilter(intakeScope, 'ALL');
+                        }}
                         className="target-min rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       >
                         Show All Positions
@@ -1602,17 +1665,15 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {filteredManagedRadar.map((n, idx) => {
                       const matchedPlayer = playerByUid.get(n.uid);
-                      return (
-                        <button
-                          key={n.uid}
-                          type="button"
-                          onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
-                          className={`text-left rounded-xl p-3 text-xs border transition ${
-                            n.isYouthIntakeHighlight
-                              ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40 hover:border-sky-500 dark:hover:border-sky-400'
-                              : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
-                          } ${matchedPlayer && onSelectPlayer ? 'cursor-pointer' : ''}`}
-                        >
+                      const isSelectable = Boolean(matchedPlayer && onSelectPlayer);
+                      const managedToneClass = n.isYouthIntakeHighlight
+                        ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40'
+                        : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+                      const managedHoverClass = n.isYouthIntakeHighlight
+                        ? 'hover:border-sky-500 dark:hover:border-sky-400'
+                        : 'hover:border-slate-400 dark:hover:border-slate-600';
+                      const managedCardContent = (
+                        <>
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-bold text-slate-900 dark:text-white truncate">
                               #{idx + 1} {n.playerName}
@@ -1643,7 +1704,27 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               Det {n.determination} · Pac {n.pace}
                             </span>
                           </div>
-                        </button>
+                        </>
+                      );
+                      if (isSelectable && matchedPlayer) {
+                        return (
+                          <button
+                            key={n.uid}
+                            type="button"
+                            onClick={() => onSelectPlayer?.(matchedPlayer)}
+                            className={`text-left rounded-xl p-3 text-xs border transition cursor-pointer ${managedToneClass} ${managedHoverClass}`}
+                          >
+                            {managedCardContent}
+                          </button>
+                        );
+                      }
+                      return (
+                        <article
+                          key={n.uid}
+                          className={`text-left rounded-xl p-3 text-xs border ${managedToneClass}`}
+                        >
+                          {managedCardContent}
+                        </article>
                       );
                     })}
                   </div>
