@@ -25,11 +25,10 @@ import {
   applyProfileEmulation,
   clickTab,
   connect,
-  fetchJson,
+  ensureBrowser,
   FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
-  startBrowser,
   TAB_TARGETS,
 } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
@@ -1503,12 +1502,7 @@ async function main() {
     process.exit(2);
   }
 
-  let stopBrowser = () => {};
-  try {
-    await fetchJson(`${args.cdp}/json/version`);
-  } catch {
-    stopBrowser = await startBrowser(args.cdp);
-  }
+  const stopBrowser = await ensureBrowser(args.cdp);
 
   const results = [];
   const client = await connect(args.cdp);

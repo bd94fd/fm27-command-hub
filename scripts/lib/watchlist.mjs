@@ -10,9 +10,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const defaultRepoRoot = path.resolve(import.meta.dirname, '..', '..');
 
 const GITHUB_SLUG_RE = /github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/i;
 const BACKTICK_SLUG_RE = /`([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)`/;

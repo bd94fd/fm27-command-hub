@@ -226,7 +226,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
                 </div>
                 <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-400"
+                    className="h-full rounded-full bg-linear-to-r from-emerald-500 to-amber-400"
                     style={{ width: `${r.score ?? 0}%` }}
                   />
                 </div>

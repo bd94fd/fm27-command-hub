@@ -26,9 +26,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const defaultRepoRoot = path.resolve(import.meta.dirname, '..');
 
 export const FM27_STEAM_APP_ID = 4530370;
 export const STEAM_NEWS_API_URL = `https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=${FM27_STEAM_APP_ID}&count=50&maxlength=0`;
@@ -326,8 +325,7 @@ export function formatSummaryMarkdown(report) {
   return lines.join('\n');
 }
 
-const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectExecution) {
   const args = process.argv.slice(2);

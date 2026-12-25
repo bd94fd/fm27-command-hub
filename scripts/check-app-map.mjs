@@ -11,10 +11,9 @@
  */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, join, relative, resolve } from 'node:path';
 
-const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_REPO_ROOT = resolve(import.meta.dirname, '..');
 
 /**
  * Shared dialog/modal primitives, root error boundaries, and lightweight inline
@@ -685,7 +684,7 @@ export function checkAppMap(repoRoot = DEFAULT_REPO_ROOT) {
 }
 
 const isDirectExecution =
-  process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+  process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename);
 
 if (isDirectExecution) {
   const result = checkAppMap(process.cwd());

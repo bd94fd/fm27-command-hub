@@ -29,26 +29,18 @@
  * decoded save in .agents_tmp/uploads/ and the newest .fm file is used.
  */
 
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readSync,
-  readdirSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { closeSync, mkdirSync, openSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import {
   cleanJsonDownloads,
   clickTab,
   connect,
-  fetchJson,
+  currentBundle,
+  ensureBrowser,
+  findNewestSave,
   FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
-  startBrowser,
   TAB_TARGETS,
   waitForJsonDownload,
   withFetchStub,
@@ -120,21 +112,6 @@ function parseArgs(argv) {
     else throw new Error(`Unknown argument ${raw}`);
   }
   return args;
-}
-
-function findSave(explicit) {
-  if (explicit) {
-    const path = isAbsolute(explicit) ? explicit : resolve(process.cwd(), explicit);
-    if (!existsSync(path)) throw new Error(`No save at ${path}`);
-    return path;
-  }
-  const dir = resolve(process.cwd(), '.agents_tmp/uploads');
-  if (!existsSync(dir)) return null;
-  const candidates = readdirSync(dir)
-    .filter((name) => name.toLowerCase().endsWith('.fm'))
-    .map((name) => join(dir, name))
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
-  return candidates[0] || null;
 }
 
 const toMb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -329,17 +306,6 @@ async function serverDecodeAvailable(url) {
     return Boolean(status.serverDecodeAvailable);
   } catch {
     return false;
-  }
-}
-
-/** The hashed script name the deployed index.html points at. */
-async function currentBundle(url) {
-  try {
-    const response = await fetch(`${url.replace(/\/$/, '')}/`);
-    const html = await response.text();
-    return (html.match(/assets\/index-[A-Za-z0-9_-]+\.js/) || [null])[0];
-  } catch {
-    return null;
   }
 }
 
@@ -759,18 +725,13 @@ async function main() {
     );
     return;
   }
-  const savePath = findSave(args.save);
+  const savePath = findNewestSave(args.save);
   if (!savePath) {
     console.error('No .fm save found. Put one in .agents_tmp/uploads/ or pass --save=<path>.');
     process.exit(2);
   }
 
-  let stopBrowser = () => {};
-  try {
-    await fetchJson(`${args.cdp}/json/version`);
-  } catch {
-    stopBrowser = await startBrowser(args.cdp);
-  }
+  const stopBrowser = await ensureBrowser(args.cdp);
 
   const results = [];
   const failures = [];

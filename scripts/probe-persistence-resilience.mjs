@@ -17,7 +17,6 @@
  */
 
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 import {
   COMPANION_STORE_REGISTRY,
@@ -589,8 +588,7 @@ export async function runPersistenceResilienceProbe() {
   };
 }
 
-const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectExecution) {
   const report = await runPersistenceResilienceProbe();

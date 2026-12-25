@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import {
   applyPerFileBaselineRatchet,
   DEFAULT_PER_FILE_MANIFEST_PATH,
@@ -249,8 +249,7 @@ async function runCli() {
   }
 }
 
-const isDirectRun =
-  process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+const isDirectRun = process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename);
 
 if (isDirectRun) {
   await runCli();

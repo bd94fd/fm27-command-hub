@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { buildSquadTransferAudit } from './transferAudit';
 import { evaluateInGameShortlist } from './shortlistAdviceEngine';
 import { buildTacticalChatSystemPrompt } from '../../server/prompts';
 
-const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
+const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
 function makeSquadPlayer(
   overrides: Partial<PlayerRecord> & { id: string; name: string },
@@ -136,12 +136,15 @@ test('R141: shortlistAdviceEngine never invents £0 Loan Path and protects Not F
 });
 
 test('R141: ScoutTargetDetailModal and server/prompts.ts enforce FM27 transfer/loan realism and Agent follow-up law', () => {
-  const modalSrc = readFileSync(`${repoRoot}src/components/ScoutTargetDetailModal.tsx`, 'utf8');
+  const modalSrc = readFileSync(
+    path.join(repoRoot, 'src/components/ScoutTargetDetailModal.tsx'),
+    'utf8',
+  );
   assert.match(modalSrc, /Current club wage/);
   assert.match(modalSrc, /demand unverified/);
   assert.match(modalSrc, /ask his agent in FM27/i);
 
-  const mapperSrc = readFileSync(`${repoRoot}public/fm-save-mapper.py`, 'utf8');
+  const mapperSrc = readFileSync(path.join(repoRoot, 'public/fm-save-mapper.py'), 'utf8');
   assert.match(
     mapperSrc,
     /est_demanded_wage = demanded_raw if \(demanded_raw and demanded_raw > 0\) else 0/,

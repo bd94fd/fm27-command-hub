@@ -14,7 +14,6 @@
 import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, writeSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_PORT = 12000;
@@ -422,8 +421,7 @@ async function main() {
 }
 
 const isDirectExecution =
-  typeof process.argv[1] === 'string' &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  typeof process.argv[1] === 'string' && resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectExecution) {
   await main();

@@ -22,10 +22,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = process.cwd();
-const SCRIPT_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPT_REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const PYCACHE_DIR = '/tmp/fm27-pycache';
 const OXLINT_EXACT_FILES = new Set([
   'server.ts',
@@ -459,8 +458,7 @@ function main() {
   }
 }
 
-const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectExecution) {
   main();

@@ -21,7 +21,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   FM27_SAVE_COMPATIBILITY_MATRIX,
   deriveVerifiedBaselinesFromMatrix,
@@ -29,7 +28,7 @@ import {
 } from '../src/utils/fm27SaveCompatibility.ts';
 import { FM27_KNOWLEDGE_BASE } from '../src/data/fm27KnowledgeBase.ts';
 
-const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const defaultRepoRoot = path.resolve(import.meta.dirname, '..');
 
 function parseMarkdownTableRows(doc) {
   const rows = [];
@@ -155,8 +154,7 @@ export function runKbBuildSyncProbe(options = {}) {
   };
 }
 
-const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectExecution) {
   const report = runKbBuildSyncProbe();

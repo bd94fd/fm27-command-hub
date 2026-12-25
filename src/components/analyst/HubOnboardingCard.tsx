@@ -126,7 +126,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         aria-label={label}
         className={`${
           mobileHubView === 'chat' ? 'block' : 'hidden'
-        } p-4 sm:p-5 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
+        } p-4 sm:p-5 bg-linear-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
       >
         <span className="sr-only">{label}…</span>
         <div className="max-w-2xl mx-auto space-y-3 animate-pulse motion-reduce:animate-none">
@@ -142,7 +142,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
     <div
       className={`${
         mobileHubView === 'chat' ? 'block' : 'hidden'
-      } p-4 sm:p-5 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
+      } p-4 sm:p-5 bg-linear-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
     >
       <div className="max-w-2xl mx-auto space-y-3 text-center">
         <StatusBadge tone="positive" icon={<Sparkles className="w-3.5 h-3.5" />}>

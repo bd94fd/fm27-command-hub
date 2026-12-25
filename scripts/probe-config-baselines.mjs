@@ -22,10 +22,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { readWatchlistRepos } from './lib/watchlist.mjs';
 
-const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const defaultRepoRoot = path.resolve(import.meta.dirname, '..');
 
 function safeReadText(filePath) {
   try {
@@ -329,8 +328,7 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
   };
 }
 
-const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectExecution) {
   const report = runConfigBaselinesProbe();

@@ -1976,7 +1976,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             {mobileHubView === 'chat' && isColdStartHydrated && (
               <div
                 data-mobile-onboarding-banner="true"
-                className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-3 py-3 flex flex-col gap-2"
+                className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-linear-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-3 py-3 flex flex-col gap-2"
               >
                 <div className="min-w-0 space-y-1">
                   <SectionHeading

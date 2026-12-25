@@ -18,10 +18,9 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
 
-const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_REPO_ROOT = resolve(import.meta.dirname, '..');
 
 export const DEFAULT_VERCEL_PROJECT_ID = 'prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ';
 export const FORBIDDEN_ENV_KEY = 'NPM_CONFIG_LEGACY_PEER_DEPS';
@@ -312,8 +311,7 @@ function parseCliArgs(argv) {
   return { projectId, teamId, strict };
 }
 
-const isDirectRun =
-  process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+const isDirectRun = process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename);
 
 if (isDirectRun) {
   const { projectId, teamId, strict } = parseCliArgs(process.argv);

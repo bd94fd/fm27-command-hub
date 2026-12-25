@@ -42,9 +42,9 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import {
   connect,
-  fetchJson,
+  currentBundle,
+  ensureBrowser,
   SAVE_HYDRATED_MARKER_EXPR,
-  startBrowser,
   TAB_TARGETS,
   waitForDownload,
   withExpectedErrors,
@@ -158,16 +158,6 @@ function parseArgs(argv) {
     else throw new Error(`Unknown argument: ${raw}`);
   }
   return args;
-}
-
-async function currentBundle(url) {
-  try {
-    const response = await fetch(`${url.replace(/\/$/, '')}/`);
-    const html = await response.text();
-    return (html.match(/assets\/index-[A-Za-z0-9_-]+\.js/) || [null])[0];
-  } catch {
-    return null;
-  }
 }
 
 async function captureScreenshot(client, dir, filename) {
@@ -1457,12 +1447,7 @@ async function main() {
     throw new Error(`Could not reach app at ${args.url}. Start the production server first.`);
   }
 
-  let stopBrowser = () => {};
-  try {
-    await fetchJson(`${args.cdp}/json/version`);
-  } catch {
-    stopBrowser = await startBrowser(args.cdp);
-  }
+  const stopBrowser = await ensureBrowser(args.cdp);
 
   const results = [];
   const client = await connect(args.cdp);

@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 24 December 2026 (`Roadmap: R778`)
-- **Roadmap Status:** Complete (`R01`–`R778` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R779`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 24 December 2026 (`Roadmap: R779`)
+- **Roadmap Status:** Complete (`R01`–`R779` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R780`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R779`** — Improve Code Health (PR 3 of 3, final PR — bundled browser harness deduplication, Node ESM path shim modernization, obsolete TypeScript config cleanup, and Tailwind CSS v4 gradient migration, zero runtime or visual regressions): exported shared `ensureBrowser`, `findNewestSave`, and `currentBundle` in `scripts/lib/browser.mjs`, migrated all nine verification scripts (`ui-audit.mjs` also adopting canonical `clickTab`, `e2e-smoke.mjs`, `device-matrix.mjs`, `offline-check.mjs`, `probe-visual-hierarchy.mjs`, `sanity-check.mjs`, `e2e-seeded.mjs`, `a11y-audit.mjs`, `verify-gate.mjs`), and added unit + static deduplication tests in `src/utils/browserLauncher.test.ts`; replaced legacy `fileURLToPath(import.meta.url)` shims across 26 Node ESM files (`server.ts`, 22 scripts in `scripts/`, and 3 test files in `src/utils/`) with native `import.meta.dirname` and `import.meta.filename`; removed `"experimentalDecorators": true` and `"useDefineForClassFields": false` from `tsconfig.json` with regression guards in `src/utils/typeSafety.test.ts`; and migrated all 11 deprecated Tailwind CSS v3 `bg-gradient-to-*` classes across 8 React components (`ScrollableTableRegion.tsx`, `PlayerDetailModal.tsx`, `SquadDataTable.tsx`, `AutoSyncWorkspace.tsx`, `StaffDetailModal.tsx`, `InteractivePitchBuilder.tsx`, `RolesTab.tsx`, `HubOnboardingCard.tsx`) to canonical v4 `bg-linear-to-*`.
 
 - **`Roadmap: R778`** — Improve Code Health (bundled slide-over drawer shell extraction and pure utility helper consolidation, zero runtime or visual regressions): extracted `src/components/ui/SlideOverDrawerShell.tsx` to unify `z-[60]` overlay, backdrop dismissal, `useModalDialog`, 3-arg `trapTabKey`, outer scroll reflow classes, safe-area `SectionHeading` header, 44px/36px close button, and `mobileSheet` layout across `RivalSquadDrawer.tsx`, `SetPieceImportAuditDrawer.tsx`, `FindSimilarReplacementsDrawer.tsx`, and `SaveLibraryDrawer.tsx` with new `SlideOverDrawerShell.test.tsx` and updated contract tests (`accessibilityContract.test.ts`, `r708MobileReflowAndOverlayScroll.test.ts`); consolidated six duplicated pure helper groups into canonical modules (`formatOrdinal`, `escapeHtml`, and `computeMedian` in `formatting.ts` (with `computeMedian` re-exported from `percentileCohort.ts` and `sellHighTiming.ts`), `formatStarRating` across `staffRatings.ts` and `SharedTacticsPitchView.tsx`, `readCurrentShareToken`/`isShareLinkSession` in `useShareSummary.ts`, and `SquadViewFormat`/`SQUAD_VIEW_EXT_RE`/`resolveSquadViewFileFormat` in `activationFunnel.ts`) while preserving all exported contracts and adding/updating tests (`formatting.test.ts`, `useShareSummary.test.ts`, `r242ShareLinkIsolation.test.ts`).
 

@@ -266,14 +266,14 @@ export const ScrollableTableRegion: React.FC<ScrollableTableRegionProps> = ({
         <div
           aria-hidden="true"
           data-scroll-fade="left"
-          className="pointer-events-none absolute inset-y-0 left-0 z-40 w-6 bg-gradient-to-r from-white dark:from-slate-900 to-transparent"
+          className="pointer-events-none absolute inset-y-0 left-0 z-40 w-6 bg-linear-to-r from-white dark:from-slate-900 to-transparent"
         />
       )}
       {scrollEdges.canScrollRight && (
         <div
           aria-hidden="true"
           data-scroll-fade="right"
-          className="pointer-events-none absolute inset-y-0 right-0 z-40 w-6 bg-gradient-to-l from-white dark:from-slate-900 to-transparent"
+          className="pointer-events-none absolute inset-y-0 right-0 z-40 w-6 bg-linear-to-l from-white dark:from-slate-900 to-transparent"
         />
       )}
     </div>

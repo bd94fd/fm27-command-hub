@@ -344,7 +344,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
         {scrollState.canScrollRight && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 right-0 bottom-0 w-5 z-30 bg-gradient-to-l from-white via-white/75 dark:from-slate-950 dark:via-slate-950/75 to-transparent"
+            className="pointer-events-none absolute top-0 right-0 bottom-0 w-5 z-30 bg-linear-to-l from-white via-white/75 dark:from-slate-950 dark:via-slate-950/75 to-transparent"
           />
         )}
 

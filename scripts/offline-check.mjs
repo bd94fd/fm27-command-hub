@@ -15,17 +15,17 @@
  *
  * Needs the production build being served and Chromium on port 9222.
  */
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import {
   cleanJsonDownloads,
   clickTab,
   connect,
-  fetchJson,
+  ensureBrowser,
+  findNewestSave,
   FM_FILE_INPUT_SELECTOR,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
-  startBrowser,
   waitForJsonDownload,
 } from './lib/browser.mjs';
 
@@ -39,17 +39,7 @@ const args = Object.fromEntries(
 const URL_BASE = args.url || 'http://localhost:12000';
 const CDP = args.cdp || 'http://127.0.0.1:9222';
 
-function newestSave() {
-  const dir = resolve(process.cwd(), '.agents_tmp/uploads');
-  if (!existsSync(dir)) return null;
-  const files = readdirSync(dir)
-    .filter((name) => name.endsWith('.fm'))
-    .map((name) => resolve(dir, name))
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
-  return files[0] ?? null;
-}
-
-const savePath = args.save ? resolve(args.save) : newestSave();
+const savePath = findNewestSave(args.save, { throwOnMissingExplicit: false });
 if (!savePath || !existsSync(savePath)) {
   console.error('FAIL: no .fm save found. Pass --save=/path/to/save.fm');
   process.exit(1);
@@ -102,15 +92,6 @@ const CLEAR_SAVE_ONLY = `(async () => {
 })()`;
 
 const SQUAD_LOADED = SAVE_HYDRATED_MARKER_EXPR;
-
-async function ensureBrowser(cdp) {
-  try {
-    await fetchJson(`${cdp}/json/version`);
-    return () => {};
-  } catch {
-    return startBrowser(cdp);
-  }
-}
 
 async function main() {
   const stopBrowser = await ensureBrowser(CDP);
