@@ -567,6 +567,7 @@ export async function runCancellableAiRequestsScenario({ client, profile, args, 
     );
   } finally {
     await clearSaveCacheDb(client);
+    await client.navigate(args.url, 0).catch(() => null);
     await seedAndReload(client, seedJson, 're-seed Arsenal after Cancellable AI scenario');
   }
 }
