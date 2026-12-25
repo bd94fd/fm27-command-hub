@@ -1091,7 +1091,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         <button
                           type="button"
                           onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
-                          className={`text-left min-w-0 flex-1 ${
+                          className={`target-min flex flex-col justify-center text-left min-w-0 flex-1 ${
                             matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
                           }`}
                         >

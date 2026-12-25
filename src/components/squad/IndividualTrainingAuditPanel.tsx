@@ -170,11 +170,11 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
     <div className="space-y-4 desktop-shell:space-y-3">
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated px-4 py-2 desktop-shell:px-3 desktop-shell:py-1.5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           <div
             role="group"
             aria-label="Squad Unit Filter"
-            className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-0.5"
+            className="inline-flex flex-wrap items-center gap-0.5 max-w-full rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-0.5"
           >
             {UNIT_OPTIONS.map((opt) => {
               const active = unitFilter === opt.id;
@@ -334,7 +334,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                                 e.stopPropagation();
                                 onSelectPlayer?.(row.player);
                               }}
-                              className="flex items-center gap-2 text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                              className="min-h-[44px] desktop-shell:min-h-[36px] py-1 flex items-center gap-2 text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                             >
                               {playerIdentity}
                             </button>

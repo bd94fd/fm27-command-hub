@@ -543,4 +543,35 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       new RegExp(`^${players.length} players match the current audit filters\\.$`),
     );
   });
+
+  test('R812: enforces 44px landscape touch targets on table player buttons and wraps Squad Unit Filter at 200% zoom', () => {
+    const players = makeAuditSquad();
+    render(
+      <IndividualTrainingAuditPanel
+        players={players}
+        activeInjuries={[]}
+        onSelectPlayer={() => {}}
+      />,
+    );
+
+    const unitGroup = screen.getByRole('group', { name: 'Squad Unit Filter' });
+    assert.match(unitGroup.className, /\bflex-wrap\b/);
+    assert.match(unitGroup.className, /\bmax-w-full\b/);
+    assert.ok(unitGroup.parentElement);
+    assert.match(unitGroup.parentElement.className, /\bmin-w-0\b/);
+    assert.match(unitGroup.parentElement.className, /\bmax-w-full\b/);
+
+    const table = screen.getByRole('table');
+    const playerBtns = within(table)
+      .getAllByRole('button')
+      .filter((btn) =>
+        (btn.getAttribute('aria-label') ?? '').includes('individual training details'),
+      );
+    assert.equal(playerBtns.length, players.length);
+    for (const btn of playerBtns) {
+      assert.ok(btn.classList.contains('min-h-[44px]'));
+      assert.ok(btn.classList.contains('desktop-shell:min-h-[36px]'));
+      assert.ok(btn.classList.contains('py-1'));
+    }
+  });
 });

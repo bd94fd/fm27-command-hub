@@ -2969,7 +2969,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
         {/* CLUB FINANCES & GOVERNANCE PANEL (Finances sub-tab) */}
         {mobileHubView === 'finances' && (
-          <div {...getTabPanelProps('hub', 'finances')} className="p-4 sm:p-5 space-y-4">
+          <div {...getTabPanelProps('hub', 'finances')} className="p-2 sm:p-5 space-y-4">
             {hydratedFmSave && liveGovernance && (
               <LazyBoundary
                 scopeLabel="Club Governance"

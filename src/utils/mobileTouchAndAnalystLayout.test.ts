@@ -203,17 +203,17 @@ test('R330: HubFinancesPanel suppresses duplicate mobile h2, spans odd mobile KP
   const financesSrc = readSrc('src/components/analyst/HubFinancesPanel.tsx');
   assert.match(financesSrc, /aria-label="Club Finances"/);
   assert.match(financesSrc, /id="hub-finances-heading"[\s\S]{0,120}hidden md:flex/);
-  assert.match(financesSrc, /col-span-2 sm:col-span-1/);
+  assert.match(financesSrc, /@\[15em\]:col-span-2 sm:col-span-1/);
 
   const kpiSrc = readSrc('src/components/KpiTile.tsx');
-  assert.match(kpiSrc, /whitespace-normal sm:truncate/);
+  assert.match(kpiSrc, /whitespace-normal break-words sm:truncate/);
   assert.match(kpiSrc, /title=\{typeof label === 'string' \? label : undefined\}/);
 
   const kpiHtml = renderToStaticMarkup(
     React.createElement(KpiTile, { label: 'Latest Monthly Net', value: '--' }),
   );
   assert.match(kpiHtml, /title="Latest Monthly Net"/);
-  assert.match(kpiHtml, /whitespace-normal sm:truncate/);
+  assert.match(kpiHtml, /whitespace-normal break-words sm:truncate/);
 
   // 3-tile Cash & Runway state: Financial Runway spans 2 columns on mobile
   const threeTileData = buildClubFinancesPanel({

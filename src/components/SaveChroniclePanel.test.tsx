@@ -38,7 +38,7 @@ import {
   truncateBestXiPillName,
 } from './BestXiPitchCard';
 import { FORMATION_SLOT_COORDS } from '../utils/formationCoords';
-import { selectBestXiLineup } from '../utils/bestXiPitch';
+import { compareBestXiFormations, selectBestXiLineup } from '../utils/bestXiPitch';
 import { REPORT_HINTS, ShareReportModal } from './ShareReportModal';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
@@ -2714,5 +2714,47 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     fireEvent.click(brobbeyRowBtn);
     assert.deepEqual(selectedUids, [1011, 1011, 1011, 1011]);
     assert.ok(screen.queryByRole('button', { name: /Remko Pasveer/i }) === null);
+  });
+
+  test('R812: BestXiPitchCard formation comparison labels wrap cleanly without truncate', () => {
+    const positions = ['GK', 'DL', 'DC', 'DC', 'DR', 'DM', 'MC', 'MC', 'AML', 'AMR', 'STC'];
+    const squad = positions.map((pos, idx) => ({
+      id: `p-${2001 + idx}`,
+      uid: 2001 + idx,
+      name: `Starter ${idx + 1}`,
+      position: pos,
+      rating: 7.2 + idx * 0.02,
+      minutes: 2100,
+      goals: idx === 10 ? 18 : 2,
+      assists: 4,
+      ability: 4.0,
+    }));
+    const comparison = compareBestXiFormations(squad, { tacticFormation: '4-3-3 DM Wide' });
+    assert.ok(comparison);
+    assert.ok(comparison.rankings.length >= 7);
+
+    render(
+      <BestXiPitchCard lineup={comparison.rankings[0].lineup} formationComparison={comparison} />,
+    );
+
+    const strip = screen.getByTestId('best-xi-pitch-card-formation-strip');
+    const buttons = strip.querySelectorAll('button');
+    assert.equal(buttons.length, comparison.rankings.length);
+
+    for (const btn of buttons) {
+      assert.match(btn.className, /\bmin-w-0\b/);
+      const headerRow = btn.firstElementChild;
+      assert.ok(headerRow);
+      assert.match(headerRow.className, /\bflex-wrap\b/);
+      assert.match(headerRow.className, /\bmin-w-0\b/);
+      const [labelSpan, scoreSpan] = headerRow.querySelectorAll('span');
+      assert.ok(labelSpan);
+      assert.ok(scoreSpan);
+      assert.doesNotMatch(labelSpan.className, /\btruncate\b/);
+      assert.match(labelSpan.className, /\bmin-w-0\b/);
+      assert.match(labelSpan.className, /\bbreak-words\b/);
+      assert.match(scoreSpan.className, /\bshrink-0\b/);
+      assert.match(scoreSpan.className, /\btabular-nums\b/);
+    }
   });
 });

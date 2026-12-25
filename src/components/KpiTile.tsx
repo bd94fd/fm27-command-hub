@@ -14,14 +14,16 @@ export interface KpiStripProps {
 }
 
 const STRIP_COLS: Record<2 | 3 | 4, string> = {
-  2: 'grid-cols-2',
-  3: 'grid-cols-2 sm:grid-cols-3',
-  4: 'grid-cols-2 lg:grid-cols-4',
+  2: 'grid-cols-1 @[15em]:grid-cols-2',
+  3: 'grid-cols-1 @[15em]:grid-cols-2 sm:grid-cols-3',
+  4: 'grid-cols-1 @[15em]:grid-cols-2 lg:grid-cols-4',
 };
 
 export const KpiStrip: React.FC<KpiStripProps> = ({ columns = 4, className = '', children }) => (
-  <div className={`grid ${STRIP_COLS[columns]} gap-2 sm:gap-2.5 ${className}`.trim()}>
-    {children}
+  <div className="@container">
+    <div className={`grid ${STRIP_COLS[columns]} gap-2 sm:gap-2.5 ${className}`.trim()}>
+      {children}
+    </div>
   </div>
 );
 
@@ -62,7 +64,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       <div className="flex items-center gap-1.5 min-w-0 flex-1 type-label text-slate-500 dark:text-slate-400 leading-tight">
         {icon && <span className="shrink-0">{icon}</span>}
         <span
-          className="whitespace-normal sm:truncate"
+          className="whitespace-normal break-words sm:truncate"
           title={typeof label === 'string' ? label : undefined}
         >
           {label}

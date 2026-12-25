@@ -708,14 +708,14 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                   key={rank.formation}
                   pressed={isSelected}
                   onClick={() => handleSelectFormation(rank.formation)}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] w-full text-left rounded-lg border px-3 py-2 transition cursor-pointer flex flex-col gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] w-full min-w-0 text-left rounded-lg border px-3 py-2 transition cursor-pointer flex flex-col gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     isSelected
                       ? 'border-sky-500/60 bg-sky-500/15 text-slate-900 dark:text-white'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="font-mono type-meta font-semibold truncate">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 w-full min-w-0">
+                    <span className="font-mono type-meta font-semibold min-w-0 break-words leading-snug">
                       #{index + 1} {rank.formation}
                     </span>
                     <span className="font-mono type-meta font-bold tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
