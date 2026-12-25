@@ -34,7 +34,29 @@ export function usePriorSnapshots(
   } = options;
   const { isDemoMode, sessionResetNonce, storage } = useWorkspaceSession();
   const [snapshots, setSnapshots] = useState<ReadonlyArray<SaveHistoryPoint>>(EMPTY_SNAPSHOTS);
+  const [crossTabRevision, setCrossTabRevision] = useState(0);
   const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    if (!enabled || isDemoMode || overrideSnapshots !== undefined) return;
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+    void import('../services/crossTabSync')
+      .then(({ subscribeCrossTabStore }) => {
+        if (!active) return;
+        unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
+          if (!active) return;
+          setCrossTabRevision((prev) => prev + 1);
+        });
+      })
+      .catch(() => {
+        // Cross-tab sync is optional; same-tab snapshotHistoryRevision remains active.
+      });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [enabled, isDemoMode, overrideSnapshots]);
 
   useEffect(() => {
     if (overrideSnapshots !== undefined) return;
@@ -73,6 +95,7 @@ export function usePriorSnapshots(
     };
   }, [
     clubName,
+    crossTabRevision,
     enabled,
     isDemoMode,
     overrideSnapshots,

@@ -46,7 +46,10 @@ import {
   loadFm27BinaryDictionary,
 } from '../utils/fm27BinaryDictionary.ts';
 import { ROLE_WEIGHT_PROFILES_STORAGE_KEY } from '../utils/roleWeightProfilesSchema.ts';
-import type { StorageLike } from '../utils/browserStorage.ts';
+import {
+  createMemoryStorage as createDemoMemoryStorage,
+  type StorageLike,
+} from '../utils/browserStorage.ts';
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
   dump: () => Record<string, string>;
@@ -1249,4 +1252,67 @@ test('R487: replaceCompanionStores two-phase rollback under 1000-char quota rest
   // Campaign B personalPlaybook must be removed and Campaign A chatHistory + contractPlan fully restored.
   assert.deepEqual(Object.fromEntries(backing.entries()), initialDump);
   assert.equal(backing.has('fm27_personal_playbook_v1'), false);
+});
+
+test('R794: clearAllCompanionStores and replaceCompanionStores suppress cross-tab broadcasts for Demo Mode memory storage and emit clear metadata for persistent storage', async () => {
+  const { resetCrossTabSyncForTests } = await import('./crossTabSync');
+  resetCrossTabSyncForTests('tab-companion-stores');
+
+  const posted: Array<{ storeId?: string; action?: string; revision?: number }> = [];
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const fakeWindow = {
+    BroadcastChannel: class FakeBroadcastChannel {
+      name: string;
+      constructor(name: string) {
+        this.name = name;
+      }
+      postMessage(msg: { storeId?: string; action?: string; revision?: number }) {
+        posted.push(msg);
+      }
+      addEventListener() {}
+      removeEventListener() {}
+      close() {}
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: fakeWindow });
+
+  try {
+    // 1. Demo Mode memory storage must emit ZERO cross-tab broadcasts on replace or clear
+    const demoStorage = createDemoMemoryStorage();
+    assert.equal(replaceCompanionStores(makeFullCompanionPayload(), demoStorage), true);
+    assert.equal(clearAllCompanionStores(demoStorage), true);
+    assert.equal(
+      posted.length,
+      0,
+      'Demo Mode memory storage must not broadcast cross-tab updates during replace or clear',
+    );
+
+    // 2. Persistent (non-memory) custom StorageLike broadcasts normally, and clearAllCompanionStores passes { action: "clear", revision: 0 }
+    const persistentMap = new Map<string, string>();
+    const persistentStorage: StorageLike = {
+      getItem: (k) => persistentMap.get(k) ?? null,
+      setItem: (k, v) => void persistentMap.set(k, v),
+      removeItem: (k) => void persistentMap.delete(k),
+    };
+    assert.equal(replaceCompanionStores(makeFullCompanionPayload(), persistentStorage), true);
+    assert.equal(posted.length, COMPANION_STORE_REGISTRY.length);
+    assert.ok(posted.every((msg) => msg.action === undefined));
+
+    posted.length = 0;
+    assert.equal(clearAllCompanionStores(persistentStorage), true);
+    assert.equal(posted.length, COMPANION_STORE_REGISTRY.length);
+    for (const msg of posted) {
+      assert.equal(msg.action, 'clear');
+      assert.equal(msg.revision, 0);
+    }
+  } finally {
+    resetCrossTabSyncForTests();
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  }
 });

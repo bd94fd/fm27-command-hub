@@ -201,6 +201,40 @@ export function loadPlanMoves(
   }
 }
 
+const sameTabListenersByStorage = new WeakMap<StorageLike, Set<() => void>>();
+
+function notifySameTabTransferPlanListeners(storage: StorageLike | null): void {
+  if (!storage) return;
+  const listeners = sameTabListenersByStorage.get(storage);
+  if (!listeners || listeners.size === 0) return;
+  for (const listener of [...listeners]) {
+    listener();
+  }
+}
+
+export function subscribeTransferPlanUpdates(
+  listener: () => void,
+  storage?: StorageLike | null,
+): () => void {
+  const resolved = storage === undefined ? resolveBrowserStorage() : storage;
+  if (!resolved) {
+    return () => {};
+  }
+  let listeners = sameTabListenersByStorage.get(resolved);
+  if (!listeners) {
+    listeners = new Set();
+    sameTabListenersByStorage.set(resolved, listeners);
+  }
+  listeners.add(listener);
+  const targetListeners = listeners;
+  return () => {
+    targetListeners.delete(listener);
+    if (targetListeners.size === 0) {
+      sameTabListenersByStorage.delete(resolved);
+    }
+  };
+}
+
 export function savePlanMoves(
   moves: PlanMove[],
   clubKey?: string,
@@ -258,8 +292,11 @@ export function savePlanMoves(
     { version: 2, clubs: boundedClubs } satisfies StoredTransferPlanV2,
     storage,
   );
-  if (result.ok && !isMemoryStorage(storage)) {
-    publishCrossTabUpdate('transferPlan');
+  if (result.ok) {
+    notifySameTabTransferPlanListeners(storage as StorageLike);
+    if (!isMemoryStorage(storage)) {
+      publishCrossTabUpdate('transferPlan');
+    }
   }
   return result.ok;
 }
@@ -270,6 +307,7 @@ export function clearPlanMoves(
 ): void {
   if (!storage) return;
   try {
+    let cleared = true;
     if (typeof clubKey === 'string') {
       const targetClubKey = normalizeClubKey(clubKey);
       const parsed = parseTransferPlanStore(storage.getItem(PLAN_STORAGE_KEY));
@@ -278,15 +316,18 @@ export function clearPlanMoves(
       if (Object.keys(nextClubs).length === 0) {
         storage.removeItem(PLAN_STORAGE_KEY);
       } else {
-        writeJsonStorage(
+        const writeResult = writeJsonStorage(
           PLAN_STORAGE_KEY,
           { version: 2, clubs: nextClubs } satisfies StoredTransferPlanV2,
           storage,
         );
+        cleared = writeResult.ok;
       }
     } else {
       storage.removeItem(PLAN_STORAGE_KEY);
     }
+    if (!cleared) return;
+    notifySameTabTransferPlanListeners(storage);
     if (!isMemoryStorage(storage)) {
       publishCrossTabUpdate('transferPlan');
     }

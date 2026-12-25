@@ -710,7 +710,8 @@ if (fs.existsSync(assetsDir)) {
       // R697: tightened after splitting mentoring, training planner, and tactical depth out of shared-lazy-core-utils.
       // R764: +~2.9 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff (imported via clubFinances).
       // R789: +~1.5 KiB multi-chunk gzip overhead from splitting shared-lazy-guidance and shared-lazy-analyst-grounding out of core-utils and recruitment-engines.
-      maxIncrementalGzipBytes: 180 * 1024,
+      // R794: +~0.2 KiB from storage-scoped same-tab transferPlan listener bus in shared-lazy-core-utils.
+      maxIncrementalGzipBytes: 181 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,

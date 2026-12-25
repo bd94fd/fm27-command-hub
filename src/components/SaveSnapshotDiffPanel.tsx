@@ -89,6 +89,8 @@ interface SaveSnapshotDiffPanelProps {
   activeBuild?: string | null;
   /** Optional callback notifying parent of the active DeepJourneyReport (for Analyst Chat context) */
   onJourneyReportChange?: (report: DeepJourneyReport | null) => void;
+  /** Optional callback notifying parent that persisted snapshot history changed (delete, undo restore, clear-all) */
+  onSnapshotHistoryMutated?: () => void;
   /** Optional 1-tap handoff to discuss the Save-to-Save Journey directly in Tactical Analyst Chat */
   onAskAnalyst?: (prompt: string) => void;
   /** Optional navigation callback to open the Transfers Shortlist view */
@@ -117,6 +119,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   liveMatches = EMPTY_LIVE_MATCHES,
   activeBuild = null,
   onJourneyReportChange,
+  onSnapshotHistoryMutated,
   onAskAnalyst,
   onOpenShortlist,
   onRequestImport,
@@ -589,6 +592,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       feedback.error('Could not delete that snapshot — storage is unavailable.');
       return;
     }
+    onSnapshotHistoryMutated?.();
     captureEvent('journey_snapshot_deleted', {
       remaining_count: Math.max(0, snapshots.length - 1),
     });
@@ -599,7 +603,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         if (!restored) {
           reportSnapshotStorageFailure('undo_restore_snapshot', 'restore');
           feedback.error('Could not restore that snapshot.');
+          return;
         }
+        onSnapshotHistoryMutated?.();
       });
     }
   };
@@ -632,6 +638,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     setAiBriefing(null);
     setAiError(null);
     onJourneyReportChange?.(null);
+    onSnapshotHistoryMutated?.();
     await loadSnapshots();
     // Clears only SNAPSHOT_HISTORY_STORE; cached decoded saves and AI briefings in SAVE_CACHE_STORE remain intact.
     feedback.success(clearedSummary);

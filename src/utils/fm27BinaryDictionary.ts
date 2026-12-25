@@ -16,6 +16,7 @@ import {
   type StorageLike,
 } from './browserStorage';
 import { emitStorageQuotaWarning } from './feedbackBus';
+import { notifyGovernanceStoreUpdated } from './governanceStoreSync';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 
 import {
@@ -264,6 +265,7 @@ export function saveFm27BinaryDictionary(
   };
   const result = writeJsonStorage(FM27_DICTIONARY_STORAGE_KEY, updated, storage);
   if (result.ok) {
+    notifyGovernanceStoreUpdated('binaryDictionary', storage);
     if (!isMemoryStorage(storage)) {
       publishCrossTabUpdate('binaryDictionary');
     }

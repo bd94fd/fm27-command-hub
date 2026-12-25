@@ -106,3 +106,59 @@ test('R360: subscribePersonalPlaybookUpdates works safely without window', () =>
   assert.equal(typeof unsubscribe, 'function');
   unsubscribe();
 });
+
+test('R794: subscribePersonalPlaybookUpdates passes local vs cross-tab source argument', async () => {
+  const { PERSONAL_PLAYBOOK_UPDATED_EVENT } = await import('./personalPlaybookMeta');
+  const { resetCrossTabSyncForTests } = await import('../services/crossTabSync');
+  resetCrossTabSyncForTests('tab-playbook-meta');
+
+  const listeners = new Map<string, Set<(event?: unknown) => void>>();
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      addEventListener: (type: string, fn: (event?: unknown) => void) => {
+        let set = listeners.get(type);
+        if (!set) {
+          set = new Set();
+          listeners.set(type, set);
+        }
+        set.add(fn);
+      },
+      removeEventListener: (type: string, fn: (event?: unknown) => void) => {
+        listeners.get(type)?.delete(fn);
+      },
+    },
+  });
+
+  try {
+    const receivedSources: Array<string | undefined> = [];
+    const unsubscribe = subscribePersonalPlaybookUpdates((source) => {
+      receivedSources.push(source);
+    });
+
+    // Fire local window event
+    for (const fn of listeners.get(PERSONAL_PLAYBOOK_UPDATED_EVENT) ?? []) {
+      fn();
+    }
+    assert.deepEqual(receivedSources, ['local']);
+
+    // Fire cross-tab storage event on PERSONAL_PLAYBOOK_STORAGE_KEY
+    for (const fn of listeners.get('storage') ?? []) {
+      fn({
+        key: PERSONAL_PLAYBOOK_STORAGE_KEY,
+        newValue: JSON.stringify({ activePlaybookId: 'pragmatic-counter', customPlaybooks: [] }),
+      });
+    }
+    assert.deepEqual(receivedSources, ['local', 'cross-tab']);
+
+    unsubscribe();
+  } finally {
+    resetCrossTabSyncForTests();
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  }
+});

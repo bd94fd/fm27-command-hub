@@ -3455,4 +3455,165 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       globalThis.cancelAnimationFrame = origCancelRaf;
     }
   });
+
+  test('R794: TransferPlanSandbox reloads on same-tab external exports in live and Demo Mode without firing cross-tab toast, preserves exports on subsequent edit, and keeps cross-tab toast for peer tabs', async () => {
+    const { subscribeFeedback } = await import('./feedbackBus');
+    const { resetCrossTabSyncForTests } = await import('../services/crossTabSync');
+    resetCrossTabSyncForTests('tab-transfer-sandbox');
+
+    const toasts: string[] = [];
+    const unsubFeedback = subscribeFeedback((msg) => {
+      toasts.push(msg.text);
+    });
+
+    try {
+      const realStorage = resolveBrowserStorage();
+      assert.ok(realStorage);
+
+      const view = render(
+        <CurrencyProvider currencySymbol="£">
+          <WorkspaceSessionProvider
+            isDemoMode={false}
+            clubKey="club:export-live"
+            sessionResetNonce={0}
+          >
+            <TransferPlanSandbox squad={[]} finance={TEST_FINANCE} />
+          </WorkspaceSessionProvider>
+        </CurrencyProvider>,
+      );
+
+      // Simulate external same-tab export (e.g. WindowTransferPlannerPanel) in live mode
+      act(() => {
+        savePlanMoves(
+          [
+            {
+              id: 'exp-1',
+              kind: 'sign',
+              playerId: null,
+              playerName: 'Exported Winger',
+              position: 'FWD',
+              age: 22,
+              wagePw: 5_000,
+              fee: 1_200_000,
+              note: null,
+            },
+          ],
+          'club:export-live',
+          realStorage,
+        );
+      });
+
+      assert.ok(
+        view.getByText(/Exported Winger/),
+        'Mounted TransferPlanSandbox must immediately display same-tab exported moves in live mode',
+      );
+      assert.equal(
+        toasts.some((t) => t.includes('Transfer plan updated from another tab.')),
+        false,
+        'Same-tab export must not emit the cross-tab toast',
+      );
+
+      // Adding a move in TransferPlanSandbox after an export preserves the exported move
+      fireEvent.change(view.getByLabelText('Player name'), { target: { value: 'Sandbox Keeper' } });
+      fireEvent.change(view.getByLabelText('Weekly wage offered'), { target: { value: '2500' } });
+      fireEvent.click(view.getByRole('button', { name: /add to plan/i }));
+
+      const storedAfterEdit = loadPlanMoves('club:export-live', realStorage);
+      assert.equal(storedAfterEdit.length, 2);
+      assert.ok(storedAfterEdit.some((m) => m.playerName === 'Exported Winger'));
+      assert.ok(storedAfterEdit.some((m) => m.playerName === 'Sandbox Keeper'));
+
+      // Cross-tab update in live mode still reloads and emits the cross-tab toast
+      const peerPayload = JSON.stringify({
+        version: 2,
+        clubs: {
+          'club:export-live': [
+            {
+              id: 'peer-1',
+              kind: 'sign',
+              playerId: null,
+              playerName: 'Peer Tab Defender',
+              position: 'DEF',
+              age: 25,
+              wagePw: 7_000,
+              fee: 2_000_000,
+              note: null,
+            },
+          ],
+        },
+      });
+      realStorage.setItem(PLAN_STORAGE_KEY, peerPayload);
+      act(() => {
+        const StorageEventCtor = harness.window.StorageEvent;
+        harness.window.dispatchEvent(
+          new StorageEventCtor('storage', {
+            key: PLAN_STORAGE_KEY,
+            newValue: peerPayload,
+          }),
+        );
+      });
+
+      assert.ok(view.getByText(/Peer Tab Defender/));
+      assert.equal(
+        toasts.some((t) => t.includes('Transfer plan updated from another tab.')),
+        true,
+        'Cross-tab update in live mode must emit the cross-tab toast',
+      );
+
+      // Demo Mode same-tab export updates mounted TransferPlanSandbox without touching realStorage or emitting cross-tab toast
+      toasts.length = 0;
+      const demoStorage = createMemoryStorage();
+      const preDemoRealRaw = realStorage.getItem(PLAN_STORAGE_KEY);
+      view.rerender(
+        <CurrencyProvider currencySymbol="£">
+          <WorkspaceSessionProvider
+            isDemoMode={true}
+            clubKey="club:fc-northbridge"
+            sessionResetNonce={1}
+            storage={demoStorage}
+          >
+            <TransferPlanSandbox squad={[]} finance={TEST_FINANCE} />
+          </WorkspaceSessionProvider>
+        </CurrencyProvider>,
+      );
+
+      act(() => {
+        savePlanMoves(
+          [
+            {
+              id: 'demo-exp-1',
+              kind: 'sign',
+              playerId: null,
+              playerName: 'Demo Exported Midfielder',
+              position: 'MID',
+              age: 21,
+              wagePw: 3_500,
+              fee: 400_000,
+              note: null,
+            },
+          ],
+          'club:fc-northbridge',
+          demoStorage,
+        );
+      });
+
+      assert.ok(
+        view.getByText(/Demo Exported Midfielder/),
+        'Mounted TransferPlanSandbox must immediately display same-tab exported moves in Demo Mode',
+      );
+      assert.equal(
+        realStorage.getItem(PLAN_STORAGE_KEY),
+        preDemoRealRaw,
+        'Demo Mode same-tab export must not mutate persistent localStorage',
+      );
+      assert.equal(
+        toasts.some((t) => t.includes('Transfer plan updated from another tab.')),
+        false,
+        'Demo Mode same-tab export must not emit the cross-tab toast',
+      );
+    } finally {
+      unsubFeedback();
+      resetCrossTabSyncForTests();
+    }
+  });
 });
