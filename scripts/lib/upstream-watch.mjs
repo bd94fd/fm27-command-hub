@@ -8,9 +8,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const defaultRepoRoot = path.resolve(import.meta.dirname, '..', '..');
 
 export const STEAM_FM27_APP_ID = 4530370;
 export const STEAM_NEWS_API_URL = `https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=${STEAM_FM27_APP_ID}&count=20&maxlength=0&feeds=steam_community_announcements&format=json`;

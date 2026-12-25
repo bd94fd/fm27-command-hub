@@ -17,13 +17,7 @@
  */
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import {
-  clickTab as clickTabShared,
-  connect,
-  fetchJson,
-  sleep,
-  startBrowser,
-} from './lib/browser.mjs';
+import { clickTab as clickTabShared, connect, ensureBrowser, sleep } from './lib/browser.mjs';
 import {
   MATRIX_TABS,
   MIN_INPUT_FONT_PX,
@@ -116,15 +110,6 @@ const PROFILES = [
     note: 'Phone with text scaled to 200% (WCAG 1.4.4)',
   },
 ];
-
-async function ensureBrowser(cdp) {
-  try {
-    await fetchJson(`${cdp}/json/version`);
-    return () => {};
-  } catch {
-    return startBrowser(cdp);
-  }
-}
 
 async function applyProfile(send, evaluate, profile, url, seedPayload) {
   await send('Emulation.setDeviceMetricsOverride', {

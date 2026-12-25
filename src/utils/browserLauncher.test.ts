@@ -5,7 +5,16 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -16,8 +25,11 @@ import {
   buildChromeLaunchArgs,
   CHROME_STDERR_MAX_BYTES,
   createErrorTracker,
+  currentBundle,
   DEFAULT_BROWSER_POLL_INTERVAL_MS,
   DEFAULT_BROWSER_START_ATTEMPTS,
+  ensureBrowser,
+  findNewestSave,
   installFetchStub,
   startBrowser,
   withExpectedErrors,
@@ -502,12 +514,25 @@ test('all browser audit scripts delegate headless Chrome startup to scripts/lib/
   const uiAuditSource = readFileSync(join(scriptsDir, 'ui-audit.mjs'), 'utf8');
   assert.match(
     uiAuditSource,
-    /import\s+\{[^}]*\bstartBrowser\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
+    /import\s+\{[^}]*\bensureBrowser\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
+  );
+  assert.match(
+    uiAuditSource,
+    /import\s+\{[^}]*\bclickTab\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
   );
   assert.match(
     uiAuditSource,
     /import\s+\{[^}]*\bconnect\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
   );
+
+  for (const file of topLevelScripts) {
+    const source = readFileSync(join(scriptsDir, file), 'utf8');
+    assert.doesNotMatch(
+      source,
+      /\bfunction\s+(ensureBrowser|ensureBrowserEndpoint|findNewestSave|findSave|findSavePath|newestSave|currentBundle|clickTab|waitForDownload)\b/,
+      `${file} should reuse shared helpers from scripts/lib/browser.mjs instead of redefining them`,
+    );
+  }
 
   for (const file of ['a11y-audit.mjs', 'keyboard-audit.mjs']) {
     const source = readFileSync(join(scriptsDir, file), 'utf8');
@@ -516,4 +541,105 @@ test('all browser audit scripts delegate headless Chrome startup to scripts/lib/
       /import\s+\{[^}]*\bapplyProfileEmulation\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
     );
   }
+});
+
+test('ensureBrowser returns a no-op when CDP is reachable and delegates to startBrowser when unreachable', async () => {
+  let beforeStartCalled = 0;
+  let startCalled = 0;
+
+  const stopReused = await ensureBrowser('http://127.0.0.1:9222', {
+    fetchJsonImpl: async () => ({ Browser: 'Chrome' }),
+    beforeStart: () => {
+      beforeStartCalled += 1;
+    },
+    startBrowserImpl: async () => {
+      startCalled += 1;
+      return () => {};
+    },
+  });
+  assert.equal(typeof stopReused, 'function');
+  stopReused();
+  assert.equal(beforeStartCalled, 0);
+  assert.equal(startCalled, 0);
+
+  let stopLaunchedCalled = 0;
+  const order: string[] = [];
+  const stopLaunched = await ensureBrowser('http://127.0.0.1:9222', {
+    fetchJsonImpl: async () => {
+      throw new Error('ECONNREFUSED');
+    },
+    beforeStart: async () => {
+      order.push('beforeStart');
+    },
+    startBrowserImpl: async (cdp: string) => {
+      order.push(`start:${cdp}`);
+      return () => {
+        stopLaunchedCalled += 1;
+      };
+    },
+  });
+  assert.deepEqual(order, ['beforeStart', 'start:http://127.0.0.1:9222']);
+  stopLaunched();
+  assert.equal(stopLaunchedCalled, 1);
+});
+
+test('findNewestSave resolves explicit paths and scans uploadsDir case-insensitively by mtime', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fm27-save-find-'));
+  try {
+    const explicit = join(dir, 'custom.FM');
+    writeFileSync(explicit, 'explicit');
+
+    assert.equal(findNewestSave('custom.FM', { baseDir: dir }), explicit);
+    assert.equal(findNewestSave(explicit, { baseDir: dir }), explicit);
+    assert.throws(() => findNewestSave('missing.fm', { baseDir: dir }), /Save file not found/);
+    assert.equal(
+      findNewestSave('missing.fm', { baseDir: dir, throwOnMissingExplicit: false }),
+      null,
+    );
+    assert.equal(findNewestSave(null, { baseDir: dir }), null);
+
+    const uploads = join(dir, '.agents_tmp/uploads');
+    mkdirSync(uploads, { recursive: true });
+    const older = join(uploads, 'older.fm');
+    const newer = join(uploads, 'NEWER.FM');
+    const ignored = join(uploads, 'notes.txt');
+    writeFileSync(older, 'old');
+    writeFileSync(newer, 'new');
+    writeFileSync(ignored, 'txt');
+    const tOld = new Date(Date.now() - 10_000);
+    const tNew = new Date(Date.now() - 1_000);
+    utimesSync(older, tOld, tOld);
+    utimesSync(newer, tNew, tNew);
+    utimesSync(ignored, new Date(), new Date());
+
+    assert.equal(findNewestSave(null, { baseDir: dir }), newer);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('currentBundle extracts hashed assets/index-*.js filename and returns null on error or miss', async () => {
+  const matched = await currentBundle('http://localhost:12000/', {
+    fetchImpl: async (url: string) => {
+      assert.equal(url, 'http://localhost:12000/');
+      return {
+        text: async () =>
+          '<html><script type="module" src="/assets/index-AbC_123-xy.js"></script></html>',
+      } as Response;
+    },
+  });
+  assert.equal(matched, 'assets/index-AbC_123-xy.js');
+
+  const missed = await currentBundle('http://localhost:12000', {
+    fetchImpl: async () =>
+      ({ text: async () => '<html><body>no bundle</body></html>' }) as Response,
+  });
+  assert.equal(missed, null);
+
+  const failed = await currentBundle('http://localhost:12000', {
+    fetchImpl: async () => {
+      throw new Error('network down');
+    },
+  });
+  assert.equal(failed, null);
 });

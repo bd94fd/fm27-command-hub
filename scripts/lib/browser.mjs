@@ -20,7 +20,7 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve as resolvePath } from 'node:path';
+import { isAbsolute, join, resolve as resolvePath } from 'node:path';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -462,6 +462,99 @@ export async function startBrowser(cdp, options = undefined) {
   throw new Error(
     `Could not start ${binary} on ${cdp} within ${timeoutSeconds}s. Set CHROME_BIN or pass --cdp.${formatStderrSuffix()}`,
   );
+}
+
+/**
+ * Ensures a CDP endpoint is reachable on `cdp`. Returns a no-op cleanup
+ * function when a browser is already running, or invokes an optional
+ * `beforeStart` hook and launches a disposable headless browser via
+ * `startBrowser`.
+ *
+ * @param {string} cdp
+ * @param {{
+ *   beforeStart?: () => Promise<void> | void;
+ *   fetchJsonImpl?: (url: string) => Promise<unknown>;
+ *   startBrowserImpl?: typeof startBrowser;
+ *   [key: string]: unknown;
+ * }} [options]
+ * @returns {Promise<() => void>}
+ */
+export async function ensureBrowser(cdp, options = {}) {
+  const {
+    beforeStart,
+    fetchJsonImpl = fetchJson,
+    startBrowserImpl = startBrowser,
+    ...startOptions
+  } = options;
+  try {
+    await fetchJsonImpl(`${cdp}/json/version`);
+    return () => {};
+  } catch {
+    if (typeof beforeStart === 'function') {
+      await beforeStart();
+    }
+    return startBrowserImpl(cdp, startOptions);
+  }
+}
+
+/**
+ * Resolves an explicit `.fm` save path or returns the newest `.fm` file in
+ * `uploadsDir` (case-insensitive).
+ *
+ * @param {string | null | undefined} explicitPath
+ * @param {{
+ *   baseDir?: string;
+ *   uploadsDir?: string;
+ *   throwOnMissingExplicit?: boolean;
+ * }} [options]
+ * @returns {string | null}
+ */
+export function findNewestSave(
+  explicitPath,
+  {
+    baseDir = process.cwd(),
+    uploadsDir = '.agents_tmp/uploads',
+    throwOnMissingExplicit = true,
+  } = {},
+) {
+  if (explicitPath) {
+    const abs = isAbsolute(explicitPath) ? explicitPath : resolvePath(baseDir, explicitPath);
+    if (!existsSync(abs)) {
+      if (throwOnMissingExplicit) {
+        throw new Error(`Save file not found: ${abs}`);
+      }
+      return null;
+    }
+    return abs;
+  }
+  const dir = isAbsolute(uploadsDir) ? uploadsDir : resolvePath(baseDir, uploadsDir);
+  if (!existsSync(dir)) return null;
+  const candidates = readdirSync(dir)
+    .filter((name) => name.toLowerCase().endsWith('.fm'))
+    .map((name) => {
+      const full = join(dir, name);
+      return { full, mtime: statSync(full).mtimeMs };
+    })
+    .sort((a, b) => b.mtime - a.mtime);
+  return candidates[0]?.full ?? null;
+}
+
+/**
+ * Fetches the index HTML from `url` and returns the hashed `assets/index-*.js`
+ * bundle filename, or `null` when unreachable or unmatched.
+ *
+ * @param {string} url
+ * @param {{ fetchImpl?: (url: string) => Promise<{ text: () => Promise<string> }> }} [options]
+ * @returns {Promise<string | null>}
+ */
+export async function currentBundle(url, { fetchImpl = fetch } = {}) {
+  try {
+    const response = await fetchImpl(`${url.replace(/\/$/, '')}/`);
+    const html = await response.text();
+    return (html.match(/assets\/index-[A-Za-z0-9_-]+\.js/) || [null])[0];
+  } catch {
+    return null;
+  }
 }
 
 /**

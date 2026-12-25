@@ -52,7 +52,7 @@ function RoleList({
 export function RolesTab({ player, analysis }: RolesTabProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-      <div className="rounded-xl border border-emerald-900/50 bg-gradient-to-b from-emerald-950/40 to-slate-950 p-3.5 sm:p-4 space-y-3">
+      <div className="rounded-xl border border-emerald-900/50 bg-linear-to-b from-emerald-950/40 to-slate-950 p-3.5 sm:p-4 space-y-3">
         <SectionHeading level={3} scale="card" className="text-emerald-300 text-center">
           FM27 Positional Familiarity Map
         </SectionHeading>

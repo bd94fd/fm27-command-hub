@@ -2,10 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { PERFORMANCE_BUDGETS, evaluateBundleBudget } from '../src/utils/performanceBudget.ts';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repoRoot = path.resolve(import.meta.dirname, '..');
 const distDir = path.join(repoRoot, 'dist');
 const indexPath = path.join(distDir, 'index.html');
 

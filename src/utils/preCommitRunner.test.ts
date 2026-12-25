@@ -13,7 +13,6 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   getOverlappingStagedFiles,
   getStagedFiles,
@@ -29,7 +28,7 @@ import {
   runPreCommit,
 } from '../../scripts/run-pre-commit.mjs';
 
-const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
 function runGit(repoRoot: string, args: string[]): string {
   const result = spawnSync('git', args, {

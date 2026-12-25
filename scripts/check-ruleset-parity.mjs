@@ -18,7 +18,6 @@
 
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 export const EXPECTED_REPO = 'bd94fd/fm27-command-hub';
 export const EXPECTED_RULESET_ID = 27718811;
@@ -221,8 +220,7 @@ function parseCliArgs(argv) {
   return { repo, rulesetId };
 }
 
-const isDirectRun =
-  process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+const isDirectRun = process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename);
 
 if (isDirectRun) {
   const { repo, rulesetId } = parseCliArgs(process.argv);

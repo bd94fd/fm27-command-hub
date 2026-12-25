@@ -4,7 +4,6 @@ import compression from 'compression';
 import helmet from 'helmet';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { loadServerConfig, type ServerConfig } from './server/config.ts';
 import { GeminiService } from './server/geminiService.ts';
@@ -437,7 +436,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
 }
 
 const isDirectEntry =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 
 if (isDirectEntry) {
   void startServer();

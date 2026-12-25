@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { test } from 'node:test';
 import { WORKER_CACHE_BUSTER } from './fmSaveHydrator';
 import { normalizeDecoderVersionTag } from './decoderVersion';
@@ -23,11 +23,11 @@ const EXPECTED = {
   'public/fm_layout_patcher.py': 'c9ff51652e679c33147f600e91a1281086322ae1963101186bf0030efd2753d0',
 };
 
-const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
+const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
 function hashOf(relativePath: string): string {
   return createHash('sha256')
-    .update(readFileSync(`${repoRoot}${relativePath}`))
+    .update(readFileSync(path.join(repoRoot, relativePath)))
     .digest('hex');
 }
 
@@ -42,7 +42,7 @@ test('decoder files match the recorded hashes, so the cache buster is current', 
 });
 
 test('the worker, mapper, and decoded-save cache schema versions agree', () => {
-  const mapperSrc = readFileSync(`${repoRoot}public/fm-save-mapper.py`, 'utf8');
+  const mapperSrc = readFileSync(path.join(repoRoot, 'public/fm-save-mapper.py'), 'utf8');
   const mapperMatch = mapperSrc.match(/MAPPER_CACHE_BUSTER\s*=\s*"(\?v=\d+)"/);
   assert.ok(mapperMatch, 'MAPPER_CACHE_BUSTER must be declared in public/fm-save-mapper.py');
   assert.equal(

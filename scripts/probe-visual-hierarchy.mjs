@@ -25,19 +25,17 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   clickTab,
   connect,
-  fetchJson,
+  ensureBrowser,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
-  startBrowser,
 } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 import { HEADING_HIERARCHY_AUDIT_EXPR } from './lib/heading-hierarchy.mjs';
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const AXE_PATH = path.join(REPO_ROOT, 'node_modules/axe-core/axe.min.js');
 
 export const DESKTOP_TABS = ['Hub', 'Squad', 'Tactics', 'Transfers', 'Matches', 'Staff'];
@@ -250,15 +248,6 @@ async function ensureAppServer(explicitUrl) {
   throw new Error(`Timed out waiting for temporary production server at ${url}`);
 }
 
-async function ensureBrowserEndpoint(cdp) {
-  try {
-    await fetchJson(`${cdp}/json/version`);
-    return () => {};
-  } catch {
-    return startBrowser(cdp);
-  }
-}
-
 async function runAxeHeadingRules(client, axeSource) {
   const hasAxe = await client.evaluate(`Boolean(window.axe)`);
   if (!hasAxe) {
@@ -287,7 +276,7 @@ export async function measureVisualHierarchy(options = {}) {
   const seedJson = buildBuiltinCampaignSeed();
 
   const { url, stopServer } = await ensureAppServer(explicitUrl);
-  const stopBrowser = await ensureBrowserEndpoint(cdp);
+  const stopBrowser = await ensureBrowser(cdp);
   const client = await connect(cdp);
 
   try {
@@ -372,8 +361,7 @@ export async function measureVisualHierarchy(options = {}) {
   }
 }
 
-const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectExecution) {
   const args = parseArgs(process.argv);

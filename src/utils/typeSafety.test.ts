@@ -41,4 +41,11 @@ test('the compiler keeps the checks that catch unused code and bad overrides', (
   ]) {
     assert.equal(tsconfig.compilerOptions[flag], true, `${flag} must stay on`);
   }
+  for (const legacyFlag of ['experimentalDecorators', 'useDefineForClassFields']) {
+    assert.equal(
+      tsconfig.compilerOptions[legacyFlag],
+      undefined,
+      `${legacyFlag} must remain unset for standard ES2022 class semantics`,
+    );
+  }
 });

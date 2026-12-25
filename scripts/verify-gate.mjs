@@ -12,9 +12,9 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, statSync, writeSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, mkdirSync, readdirSync, writeSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { findNewestSave } from './lib/browser.mjs';
 import { runTypographyAudit } from './lib/typography-audit.mjs';
 
 const REPO_ROOT = process.cwd();
@@ -169,24 +169,6 @@ export function buildBrowserSteps(browserMode, savePath = null) {
     });
   }
   return browserSteps;
-}
-
-function findSavePath(explicit) {
-  if (explicit) {
-    const abs = isAbsolute(explicit) ? explicit : resolve(REPO_ROOT, explicit);
-    if (!existsSync(abs)) throw new Error(`Save file not found: ${abs}`);
-    return abs;
-  }
-  const dir = resolve(REPO_ROOT, '.agents_tmp/uploads');
-  if (!existsSync(dir)) return null;
-  const saves = readdirSync(dir)
-    .filter((file) => file.toLowerCase().endsWith('.fm'))
-    .map((file) => {
-      const full = join(dir, file);
-      return { full, mtime: statSync(full).mtimeMs };
-    })
-    .sort((a, b) => b.mtime - a.mtime);
-  return saves[0]?.full ?? null;
 }
 
 /**
@@ -368,7 +350,7 @@ async function main() {
   mkdirSync(PYCACHE_DIR, { recursive: true });
   const pyFiles = collectPythonFiles(REPO_ROOT);
 
-  const savePath = args.browser === 'ci' ? null : findSavePath(args.save);
+  const savePath = args.browser === 'ci' ? null : findNewestSave(args.save, { baseDir: REPO_ROOT });
   const browserSteps = buildBrowserSteps(args.browser, savePath);
 
   const totalSteps = 17 + browserSteps.length;
@@ -486,7 +468,7 @@ async function main() {
 }
 
 const isDirectExecution =
-  process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+  process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename);
 
 if (isDirectExecution) {
   main().catch((error) => {

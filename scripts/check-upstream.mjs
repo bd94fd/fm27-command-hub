@@ -19,11 +19,10 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { checkSteamFm27Patch } from './lib/upstream-watch.mjs';
 import { readWatchlistRepos } from './lib/watchlist.mjs';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repoRoot = path.resolve(import.meta.dirname, '..');
 
 const args = process.argv.slice(2);
 const jsonMode = args.includes('--json');
@@ -285,8 +284,7 @@ export function formatSummaryMarkdown(report) {
   return lines.join('\n');
 }
 
-const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectExecution) {
   const fmsave = runFmsaveCheck();

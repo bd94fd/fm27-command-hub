@@ -15,7 +15,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { connect, fetchJson, sleep, startBrowser } from './lib/browser.mjs';
+import { clickTab, connect, ensureBrowser, sleep } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const MIN_TAP_PX = 36;
@@ -73,15 +73,6 @@ function parseArgs(argv) {
     else throw new Error(`Unknown argument: ${raw}`);
   }
   return args;
-}
-
-async function ensureBrowser(cdp) {
-  try {
-    await fetchJson(`${cdp}/json/version`);
-    return null;
-  } catch {
-    return startBrowser(cdp);
-  }
 }
 
 // Runs in the page: one pass over the visible viewport.
@@ -170,108 +161,6 @@ const PROBE = `(() => {
   });
 })()`;
 
-const MOBILE_TAB_ALIASES = {
-  Hub: { primary: 'Analyst', subTab: null },
-  'Hub & Analyst': { primary: 'Analyst', subTab: null },
-  Squad: { primary: 'Squad', subTab: null },
-  Tactics: { primary: 'Tactics', subTab: null },
-  'Tactics & Corners': { primary: 'Tactics', subTab: null },
-  Transfers: { primary: 'Transfers', subTab: null },
-  Matches: { primary: 'Matches', subTab: null },
-  Staff: { primary: 'Staff', subTab: null },
-};
-
-async function clickTab(evaluate, label) {
-  const shortLabel = label.split(/\s*[&·]\s*/)[0].trim();
-  const alias = MOBILE_TAB_ALIASES[label] ?? { primary: shortLabel, subTab: null };
-  const clickedMode = await evaluate(`(() => {
-    const wanted = ${JSON.stringify(label)};
-    const mobilePrimary = ${JSON.stringify(alias.primary)};
-    const isVisible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
-    const mobileNav = document.querySelector('nav[aria-label="Mobile sections"]');
-    if (mobileNav && isVisible(mobileNav)) {
-      if (mobilePrimary === 'Analyst') {
-        const askBtn = document.querySelector('button[aria-label="Ask AI Analyst"]');
-        if (askBtn && isVisible(askBtn)) {
-          askBtn.click();
-          return 'mobile-header-ask';
-        }
-      }
-      const mBtn = [...mobileNav.querySelectorAll('button')].find(
-        (b) => isVisible(b) && (b.textContent.trim() === mobilePrimary || b.textContent.trim().startsWith(mobilePrimary)),
-      );
-      if (mBtn) {
-        mBtn.click();
-        return 'mobile-strip';
-      }
-    }
-    const nav = document.querySelector('nav[aria-label="Primary sections"]');
-    const scope = nav && isVisible(nav) ? nav : null;
-    if (!scope) return '';
-    const button =
-      [...scope.querySelectorAll('button')].find(
-        (b) => isVisible(b) && b.textContent.trim().startsWith(wanted),
-      ) ||
-      [...scope.querySelectorAll('button')].find(
-        (b) => isVisible(b) && b.textContent.trim().startsWith(${JSON.stringify(shortLabel)}),
-      );
-    if (!button) return '';
-    button.click();
-    return 'desktop-nav';
-  })()`);
-
-  if (clickedMode === 'mobile-strip' && alias.subTab) {
-    await sleep(350);
-    await evaluate(`(() => {
-      const subLabel = ${JSON.stringify(alias.subTab)};
-      const scope = document.querySelector('main') || document;
-      const buttons = [...scope.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
-      const subBtn =
-        buttons.find((b) => b.textContent.trim() === subLabel) ||
-        buttons.find((b) => b.textContent.trim().startsWith(subLabel));
-      if (subBtn) subBtn.click();
-      return Boolean(subBtn);
-    })()`);
-    return true;
-  }
-  if (clickedMode) return true;
-
-  // Mobile uses the top-left Menu quick-switcher drawer (aria-controls="mobile-more-sheet").
-  const opened = await evaluate(`(() => {
-    if (document.getElementById('mobile-more-sheet')) return true;
-    const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
-    if (menuBtn && menuBtn.getClientRects().length > 0) {
-      menuBtn.click();
-      return true;
-    }
-    const more = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More');
-    if (!more) return false;
-    more.click();
-    return true;
-  })()`);
-  if (!opened) return false;
-  for (let i = 0; i < 25; i += 1) {
-    const hasSheet = await evaluate(`Boolean(document.getElementById('mobile-more-sheet'))`);
-    if (hasSheet) break;
-    await sleep(100);
-  }
-  return evaluate(`(() => {
-    const wanted = ${JSON.stringify(label)};
-    const shortWanted = ${JSON.stringify(shortLabel)};
-    const mobilePrimary = ${JSON.stringify(alias.primary)};
-    const sheet = document.getElementById('mobile-more-sheet');
-    if (!sheet) return false;
-    const buttons = [...sheet.querySelectorAll('button')];
-    const button =
-      buttons.find((b) => b.textContent.trim().startsWith(wanted)) ||
-      buttons.find((b) => b.textContent.trim().startsWith(shortWanted)) ||
-      buttons.find((b) => b.textContent.trim().startsWith(mobilePrimary));
-    if (!button) return false;
-    button.click();
-    return true;
-  })()`);
-}
-
 async function measureDock(evaluate) {
   return evaluate(`(() => {
     const dock = [...document.querySelectorAll('div')]
@@ -347,7 +236,7 @@ async function main() {
 
       const tabs = {};
       for (const tab of TABS) {
-        if (!(await clickTab(evaluate, tab))) {
+        if (!(await clickTab(evaluate, sleep, tab))) {
           tabs[tab] = { error: 'tab button not found' };
           report.violations.push(`${viewport.name}/${tab}: tab button not found`);
           continue;
@@ -385,7 +274,7 @@ async function main() {
         mobile: true,
       });
       await sleep(500);
-      await clickTab(evaluate, 'Squad');
+      await clickTab(evaluate, sleep, 'Squad');
       await sleep(1500);
       const toggled = await evaluate(`(() => {
         const toggle = [...document.querySelectorAll('button')]

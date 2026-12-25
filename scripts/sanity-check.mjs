@@ -15,15 +15,14 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename } from 'node:path';
 import {
   clickTab,
   connect,
-  fetchJson,
+  ensureBrowser,
+  findNewestSave,
   FM_FILE_INPUT_SELECTOR,
   sleep,
-  startBrowser,
   TAB_TARGETS,
 } from './lib/browser.mjs';
 import { auditLoadedSaveScreens } from '../src/utils/uiSanityChecks.ts';
@@ -64,31 +63,6 @@ function resolveChromeBinary() {
   }
 }
 
-function findNewestSave(explicitPath) {
-  if (explicitPath) {
-    const abs = resolve(explicitPath);
-    if (!existsSync(abs)) throw new Error(`Save file not found: ${abs}`);
-    return abs;
-  }
-  const dir = resolve('.agents_tmp/uploads');
-  if (!existsSync(dir)) return null;
-  const files = readdirSync(dir)
-    .filter((f) => f.toLowerCase().endsWith('.fm'))
-    .map((f) => ({ full: join(dir, f), mtime: statSync(join(dir, f)).mtimeMs }))
-    .sort((a, b) => b.mtime - a.mtime);
-  return files[0]?.full ?? null;
-}
-
-async function ensureBrowser(cdp) {
-  try {
-    await fetchJson(`${cdp}/json/version`);
-    return null;
-  } catch {
-    resolveChromeBinary();
-    return startBrowser(cdp);
-  }
-}
-
 async function main() {
   const args = parseArgs(process.argv);
   const savePath = findNewestSave(args.save);
@@ -99,7 +73,7 @@ async function main() {
     process.exit(1);
   }
 
-  const stopBrowser = await ensureBrowser(args.cdp);
+  const stopBrowser = await ensureBrowser(args.cdp, { beforeStart: resolveChromeBinary });
   let client;
   try {
     client = await connect(args.cdp);

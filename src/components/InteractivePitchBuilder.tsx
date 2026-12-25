@@ -975,7 +975,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
             }
             applyBallClientPoint(event.clientX, event.clientY, true);
           }}
-          className={`relative overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[30rem] select-none ${
+          className={`relative overflow-hidden border border-emerald-700/40 bg-linear-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[30rem] select-none ${
             ballSimEnabled && ballSimScene ? 'rounded-t-xl' : 'rounded-xl'
           }`}
         >

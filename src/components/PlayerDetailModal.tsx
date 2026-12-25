@@ -831,7 +831,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             <div
               aria-hidden="true"
               data-tab-fade="left"
-              className="sm:hidden pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-slate-950 via-slate-950/85 to-transparent flex items-center justify-start pl-1"
+              className="sm:hidden pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-slate-950 via-slate-950/85 to-transparent flex items-center justify-start pl-1"
             >
               <ChevronLeft className="h-3.5 w-3.5 text-slate-400" />
             </div>
@@ -840,7 +840,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             <div
               aria-hidden="true"
               data-tab-fade="right"
-              className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-slate-950 via-slate-950/85 to-transparent flex items-center justify-end pr-1.5"
+              className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-12 bg-linear-to-l from-slate-950 via-slate-950/85 to-transparent flex items-center justify-end pr-1.5"
             >
               <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
             </div>
