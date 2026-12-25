@@ -1046,4 +1046,48 @@ describe('windowTransferPlanner (R766)', () => {
     });
     assert.equal(planWithoutAdvice.slots.length, 0);
   });
+
+  test('R804: reports totalAlternativeCount before slicing alternatives to WINDOW_PLAN_MAX_ALTERNATIVES', () => {
+    const audit = makeAudit(
+      [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+        makeNeed('CB', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      { transferBudgetRemaining: 20_000_000, wageHeadroomWeekly: 100_000 },
+    );
+
+    const stCandidates = Array.from({ length: 8 }, (_, idx) =>
+      makeCandidate(`Striker ${idx + 1}`, 'ST', {
+        uid: 7000 + idx,
+        dealRoute: 'free_agent',
+        estimatedFee: 0,
+        expectedWagePw: 5_000,
+        priorityScore: 95 - idx,
+      }),
+    );
+    const cbCandidates = Array.from({ length: 3 }, (_, idx) =>
+      makeCandidate(`Defender ${idx + 1}`, 'CB', {
+        uid: 7100 + idx,
+        dealRoute: 'free_agent',
+        estimatedFee: 0,
+        expectedWagePw: 5_000,
+        priorityScore: 90 - idx,
+      }),
+    );
+
+    const plan = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: { ST: stCandidates, CB: cbCandidates },
+    });
+
+    const stSlot = plan.slots.find((s) => s.bucketCode === 'ST');
+    assert.ok(stSlot);
+    assert.equal(stSlot.alternatives.length, WINDOW_PLAN_MAX_ALTERNATIVES);
+    assert.equal(stSlot.totalAlternativeCount, 7);
+
+    const cbSlot = plan.slots.find((s) => s.bucketCode === 'CB');
+    assert.ok(cbSlot);
+    assert.equal(cbSlot.alternatives.length, 2);
+    assert.equal(cbSlot.totalAlternativeCount, 2);
+  });
 });

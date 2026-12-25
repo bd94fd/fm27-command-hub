@@ -152,6 +152,26 @@ export function formatCompactWeeklyWageOrZero(
 }
 
 /**
+ * Signed compact weekly wage formatter (`£42.0K/wk`, `-£12.5K/wk`, `£0/wk`, or `MISSING_VALUE`).
+ * Preserves negative headroom balances without forcing a `+` prefix on positive values.
+ */
+export function formatSignedCompactWeeklyWage(
+  wagePw?: number | null,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): string {
+  if (typeof wagePw !== 'number' || !Number.isFinite(wagePw)) {
+    return MISSING_VALUE;
+  }
+  if (Math.abs(wagePw) < 0.5) {
+    return `${currencySymbol}0/wk`;
+  }
+  if (wagePw < 0) {
+    return `-${formatCompactWeeklyWage(Math.abs(wagePw), currencySymbol)}`;
+  }
+  return formatCompactWeeklyWage(wagePw, currencySymbol);
+}
+
+/**
  * Exact weekly wage formatter (`£1,234/wk`, `€0/wk`, or `MISSING_VALUE`).
  * Preserves explicit zero for aggregate savings/totals where `0` is meaningful.
  */

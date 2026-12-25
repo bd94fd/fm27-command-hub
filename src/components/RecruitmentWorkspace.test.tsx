@@ -813,4 +813,112 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       'Switching from Raids to Squad Audit tab must trigger shortlist evaluation',
     );
   });
+
+  test('R804: recomputes shortlistAudit when pendingBidsTransferBudgetRemaining changes via activeTransferOffers', () => {
+    const players = makeComponentSquad();
+    let budgetGateReads = 0;
+    const baseTarget = makeScoutedTarget({
+      uid: 9902,
+      name: 'Pending Bid Target',
+      transferValue: 1_500_000,
+    });
+    const spiedTarget: RecruitmentTarget = { ...baseTarget };
+    Object.defineProperty(spiedTarget, 'transferValue', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        budgetGateReads += 1;
+        return 1_500_000;
+      },
+    });
+    const stableTargets = [spiedTarget];
+
+    const storage = createMemoryStorage();
+    const sharedFinances = {
+      balanceNum: 5_000_000,
+      wagePayrollWeekly: 12_000,
+      wageBudgetWeekly: 25_000,
+      transferBudgetRemaining: 2_000_000,
+    };
+
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:kvv-zelzate"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CompareTrayProvider>
+            <RecruitmentWorkspace
+              players={players}
+              cases={[]}
+              shortlists={[]}
+              saveDate="14/03/2027"
+              clubName="KVV Zelzate"
+              scoutedTargets={stableTargets}
+              finances={sharedFinances}
+              activeTransferOffers={[]}
+              onAddCase={() => {}}
+              onUpdateCase={() => {}}
+              onDeleteCase={() => {}}
+              onCreateShortlist={() => {}}
+              onDeleteShortlist={() => {}}
+              onRemoveFromShortlist={() => {}}
+              onSelectPlayer={() => {}}
+            />
+          </CompareTrayProvider>
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    const initialReads = budgetGateReads;
+    assert.ok(initialReads > 0, 'Initial Decisions mount should evaluate shortlist');
+
+    // Re-render with an active incoming bid (same transferBudgetRemaining & stableTargets, different pendingBidsTransferBudgetRemaining)
+    view.rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:kvv-zelzate"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CompareTrayProvider>
+            <RecruitmentWorkspace
+              players={players}
+              cases={[]}
+              shortlists={[]}
+              saveDate="14/03/2027"
+              clubName="KVV Zelzate"
+              scoutedTargets={stableTargets}
+              finances={sharedFinances}
+              activeTransferOffers={[
+                {
+                  id: 1,
+                  playerName: 'Rival Midfielder',
+                  direction: 'incoming',
+                  fee: 1_500_000,
+                  status: 'Pending',
+                  otherClubName: 'Other FC',
+                },
+              ]}
+              onAddCase={() => {}}
+              onUpdateCase={() => {}}
+              onDeleteCase={() => {}}
+              onCreateShortlist={() => {}}
+              onDeleteShortlist={() => {}}
+              onRemoveFromShortlist={() => {}}
+              onSelectPlayer={() => {}}
+            />
+          </CompareTrayProvider>
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    assert.ok(
+      budgetGateReads > initialReads,
+      'Changing activeTransferOffers must invalidate shortlistAudit memo via pendingBidsTransferBudgetRemaining',
+    );
+  });
 });
