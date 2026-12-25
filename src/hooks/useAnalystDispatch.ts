@@ -67,6 +67,7 @@ import type {
   AnalystReasoningMode,
   ExtendedPlayerAutoUpdate,
 } from '../utils/tacticalAnalystContext';
+import type { WorkspaceAlert } from '../utils/workspaceAlerts';
 
 export interface AttachedFmFile {
   id: string;
@@ -138,7 +139,8 @@ export interface AnalystDispatchOptions {
   selectedSavedTacticIndex?: number;
   sessionStorage?: StorageLike | null;
   sessionStorageRef?: React.RefObject<StorageLike | null | undefined>;
-  setChatError: React.Dispatch<React.SetStateAction<string | null>>;
+  setChatError?: React.Dispatch<React.SetStateAction<string | null>>;
+  onWorkspaceAlert?: (alert: WorkspaceAlert | null) => void;
   setChatFallbackNotice: React.Dispatch<React.SetStateAction<string | null>>;
   setDismissedPreFlightSignature: React.Dispatch<React.SetStateAction<string | null>>;
   setIsSending: React.Dispatch<React.SetStateAction<boolean>>;
@@ -215,6 +217,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     sessionStorage,
     sessionStorageRef,
     setChatError,
+    onWorkspaceAlert,
     setChatFallbackNotice,
     setDismissedPreFlightSignature,
     setIsSending,
@@ -449,7 +452,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     };
     const setActiveChatError = (error: string | null) => {
       if (isCurrentRequest()) {
-        setChatError(error);
+        setChatError?.(error);
+        onWorkspaceAlert?.(error ? { kind: 'analyst_dispatch', message: error } : null);
       }
     };
 
@@ -457,7 +461,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       updateTurnsForClub(targetClubKey, (prev) => [...prev, userTurn], dispatchContextSnapshot);
     }
     setIsSending(true);
-    setChatError(null);
+    setChatError?.(null);
+    onWorkspaceAlert?.(null);
     setChatFallbackNotice(null);
 
     const rollbackAppendedUserTurn = () => {

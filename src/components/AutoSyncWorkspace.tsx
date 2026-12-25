@@ -2,13 +2,15 @@ import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { trackOnboardingViewed, type ImportEntryPoint } from '../utils/activationFunnel';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import {
-  NON_FALLBACK_FM_ERROR_CODES,
   useFmFileIngest,
   type ExternalFmFileOptions,
-  type FailedFmImportState,
-  type FailedNonFmImportState,
   type StructuredExportDestination,
 } from '../hooks/useFmFileIngest';
+import { resolveWorkspaceAlertBannerConfig, type WorkspaceAlert } from '../utils/workspaceAlerts';
+import {
+  COMPOSER_SYNC_STATUS_COPY,
+  formatComposerMissingDetailsStatus,
+} from '../utils/saveValidationCopy';
 import type { ApplyDecodedSaveOptions, InterimRollbackReason } from '../hooks/useFmSaveImport';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
@@ -174,9 +176,9 @@ const HubFinancesPanel = createRetryableLazy(() =>
     default: m.HubFinancesPanel,
   })),
 );
-const LeagueReportPanel = createRetryableLazy(() =>
-  import('./LeagueReportPanel').then((m) => ({
-    default: m.LeagueReportPanel,
+const HubLeagueSubTab = createRetryableLazy(() =>
+  import('./analyst/HubJourneySubTab').then((m) => ({
+    default: m.HubLeagueSubTab,
   })),
 );
 const DataQualityPanel = createRetryableLazy(() =>
@@ -190,19 +192,9 @@ const SaveCompatibilityPanel = createRetryableLazy(() =>
   })),
 );
 
-const SaveSnapshotDiffPanel = createRetryableLazy(() =>
-  import('./SaveSnapshotDiffPanel').then((m) => ({
-    default: m.SaveSnapshotDiffPanel,
-  })),
-);
-const SeasonRecapAwardsCard = createRetryableLazy(() =>
-  import('./SeasonRecapAwardsCard').then((m) => ({
-    default: m.SeasonRecapAwardsCard,
-  })),
-);
-const SaveChroniclePanel = createRetryableLazy(() =>
-  import('./SaveChroniclePanel').then((m) => ({
-    default: m.SaveChroniclePanel,
+const HubJourneySubTab = createRetryableLazy(() =>
+  import('./analyst/HubJourneySubTab').then((m) => ({
+    default: m.HubJourneySubTab,
   })),
 );
 
@@ -359,33 +351,28 @@ export function resolveComposerSyncStatus(params: {
     warning,
     highlighted,
   });
-  if (params.isFmImportInProgress) return status('Syncing remaining save data…');
+  const c = COMPOSER_SYNC_STATUS_COPY;
+  const withFastSync = (base: string) => (params.fastSync ? `${c.fastSyncPrefix} · ${base}` : base);
+  if (params.isFmImportInProgress) return status(c.syncingRemainingData);
   if (params.activePreFlightValidation && !params.activePreFlightValidation.valid) {
     return status(
-      `Sync Status: ${params.activePreFlightValidation.missingFields.length} core field(s) missing — re-import advised`,
+      formatComposerMissingDetailsStatus(params.activePreFlightValidation.missingFields.length),
       true,
     );
   }
   if (params.decodeTarget === 'server') {
-    if (params.isDeviceOnline === false) {
-      return status(
-        params.fastSync ? 'Fast Sync Active · Server Decoder Offline' : 'Server Decoder Offline',
-        true,
-      );
+    if (params.isDeviceOnline === false) return status(withFastSync(c.serverOffline), true);
+    if (params.serverDecodeAvailable === false) {
+      return status(withFastSync(c.serverUnavailable), true);
     }
-    if (!params.serverDecodeAvailable) {
-      return status(
-        params.fastSync
-          ? 'Fast Sync Active · Server Decoder Unavailable'
-          : 'Server Decoder Unavailable',
-        true,
-      );
+    if (params.serverDecodeAvailable === null) {
+      return status(withFastSync(c.checkingServer), params.fastSync);
     }
   }
-  const baseLabel =
-    params.decodeTarget === 'local' ? 'On-device Sync Selected' : 'Server Upload Ready';
-  if (params.fastSync) return status(`Fast Sync Active · ${baseLabel}`, true);
-  if (params.fullSyncHighlighted) return status(`Full Sync Ready · ${baseLabel}`, false, true);
+  const baseLabel = params.decodeTarget === 'local' ? c.onDeviceSelected : c.serverReady;
+  if (params.fastSync) return status(withFastSync(baseLabel), true);
+  if (params.fullSyncHighlighted)
+    return status(`${c.fullSyncReadyPrefix} · ${baseLabel}`, false, true);
   return status(baseLabel);
 }
 
@@ -731,7 +718,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const [clubCoreReadyDuringDecode, setClubCoreReadyDuringDecode] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [isSending, setIsSending] = useState(false);
-  const [chatError, setChatError] = useState<string | null>(null);
+  const [chatError, setChatError] = useState<WorkspaceAlert | null>(null);
   const [showInlineExportGuide, setShowInlineExportGuide] = useState(false);
   const [lastFailedDispatch, setLastFailedDispatch] = useState<{
     payload: AnalystDispatchParams;
@@ -745,9 +732,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const [isDeviceOnline, setIsDeviceOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false,
   );
-  const [offlineServerRouteFile, setOfflineServerRouteFile] = useState<File | null>(null);
-  const [failedFmImport, setFailedFmImport] = useState<FailedFmImportState | null>(null);
-  const [failedNonFmImport, setFailedNonFmImport] = useState<FailedNonFmImportState | null>(null);
   const [chatFallbackNotice, setChatFallbackNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
@@ -1095,7 +1079,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     selectedSavedTacticIndex,
     sessionStorage,
     sessionStorageRef,
-    setChatError,
+    onWorkspaceAlert: setChatError,
     setChatFallbackNotice,
     setDismissedPreFlightSignature,
     setIsSending,
@@ -1151,8 +1135,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       clubKey: startClubKey,
     };
     activeDispatchSessionRef.current = dispatchSession;
-    setFailedFmImport(null);
-    setFailedNonFmImport(null);
     let outcome: AnalystDispatchOutcome;
     try {
       outcome = await dispatchToAnalyst(payload);
@@ -1189,7 +1171,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         clubKey: outcomeClubKey,
         ...(payload.replaceTurnIds ? { replaceTurnIds: payload.replaceTurnIds } : {}),
       });
-      setChatError(formatRestoredDraftNotice(outcome.errorMessage, retryPayload));
+      setChatError({
+        kind: 'analyst_dispatch',
+        message: formatRestoredDraftNotice(outcome.errorMessage, retryPayload),
+      });
       return outcome;
     }
     if (outcome.status === 'offline_fallback') {
@@ -1247,15 +1232,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     setAttachedFmFiles,
     setCacheHitFile,
     setCacheHitNotice,
-    setChatError,
+    onWorkspaceAlert: setChatError,
     setChatFallbackNotice,
     setClubCoreReadyDuringDecode,
     setExtractionWarnings,
-    setFailedFmImport,
-    setFailedNonFmImport,
     setFmDecodeStage,
     setLastStepTimingsMs,
-    setOfflineServerRouteFile,
     setUploadedImages,
     uploadControlRef,
   });
@@ -1304,15 +1286,20 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const handleWelcomeImportClick = () =>
     openImportPicker('onboarding', welcomeFileInputRef.current);
 
+  const getChatFileInput = () =>
+    document.getElementById('chat-multi-file-upload') as HTMLInputElement | null;
+  const setComposerNotice = useCallback(
+    (message: string) => setChatError({ kind: 'composer_notice', message }),
+    [],
+  );
+
   const handleHubEmptyStateImportClick = (
     entryPoint:
       'finances_empty_state' | 'league_empty_state' | 'journey_empty_state' | 'file_ingest',
   ) =>
     openImportPicker(
       entryPoint,
-      financesFileInputRef.current ??
-        welcomeFileInputRef.current ??
-        (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null),
+      financesFileInputRef.current ?? welcomeFileInputRef.current ?? getChatFileInput(),
     );
 
   const handleFinancesImportClick = () => handleHubEmptyStateImportClick('finances_empty_state');
@@ -1379,27 +1366,28 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     }
   };
 
-  const handleCopyText = useCallback(async (id: string, text: string) => {
-    if (!text.trim()) return;
-    const { copyTextToClipboard } = await import('../utils/reportDelivery');
-    const copied = await copyTextToClipboard(text);
-    if (copied) {
-      setCopiedId(id);
-      feedback.success(
-        id === 'full-chat' ? 'Copied full chat to clipboard.' : 'Copied message to clipboard.',
-      );
-      window.setTimeout(() => {
-        setCopiedId((curr) => (curr === id ? null : curr));
-      }, 1800);
-    } else {
-      setChatError('Could not copy to clipboard in this browser.');
-    }
-  }, []);
+  const handleCopyText = useCallback(
+    async (id: string, text: string) => {
+      if (!text.trim()) return;
+      const { copyTextToClipboard } = await import('../utils/reportDelivery');
+      const copied = await copyTextToClipboard(text);
+      if (copied) {
+        setCopiedId(id);
+        feedback.success(
+          id === 'full-chat' ? 'Copied full chat to clipboard.' : 'Copied message to clipboard.',
+        );
+        window.setTimeout(() => {
+          setCopiedId((curr) => (curr === id ? null : curr));
+        }, 1800);
+      } else {
+        setComposerNotice('Could not copy to clipboard in this browser.');
+      }
+    },
+    [setComposerNotice],
+  );
 
   const formatTurnForCopy = (turn: ChatTurnPayload): string => {
-    if (turn.role === 'user') {
-      return turn.userText || '';
-    }
+    if (turn.role === 'user') return turn.userText || '';
     const parts: string[] = [];
     const cleanedMarkdown = stripInlineCitations(turn.analysisMarkdown).trim();
     if (cleanedMarkdown) parts.push(cleanedMarkdown);
@@ -1459,8 +1447,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     setChatError(null);
     setChatFallbackNotice(null);
     setLastFailedDispatch(null);
-    setFailedFmImport(null);
-    setFailedNonFmImport(null);
     clearChatConfirm.complete('Chat history cleared.');
   }, [chatClubKey, setTurns, clearChatConfirm]);
 
@@ -1522,7 +1508,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         }
       }
     } catch {
-      setChatError(
+      setComposerNotice(
         'Clipboard paste was blocked by the browser — tap inside the message box and paste directly (Ctrl+V / long-press Paste).',
       );
     }
@@ -1571,7 +1557,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     if (e) e.preventDefault();
     const promptToSend = (quickPrompt ?? getComposerInput()).trim();
     if (!promptToSend && uploadedImages.length === 0 && attachedFmFiles.length === 0) {
-      setChatError('Import your .fm save file, attach a screenshot, or type a question first.');
+      setComposerNotice(
+        'Import your .fm save file, attach a screenshot, or type a question first.',
+      );
       return;
     }
 
@@ -1766,18 +1754,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       setShowInlineExportGuide(false);
     }
   }, [chatError, isOnboardingActive]);
-  const isFormatFmImportError = Boolean(
-    failedFmImport && NON_FALLBACK_FM_ERROR_CODES.has(failedFmImport.errorCode),
-  );
   const openChooseAnotherFile = () => {
     pendingImportRef.current = {
       entryPoint: lastImportEntryPointRef.current,
       isRetry: true,
     };
-    (
-      welcomeFileInputRef.current ??
-      (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null)
-    )?.click();
+    (welcomeFileInputRef.current ?? getChatFileInput())?.click();
   };
   const canRetryFailedDispatch = Boolean(
     lastFailedDispatch &&
@@ -1789,131 +1771,87 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     lastFailedDispatch.source === 'offline_fallback' &&
     lastFailedDispatch.clubKey === chatClubKey,
   );
-  const activeImportErrorProps: HubOnboardingImportError | null = chatError
+  const hasWarningAttachedFmExport = attachedFmFiles.some(
+    (item) =>
+      item.isWarning ||
+      (item.kind === 'FM_EXPORT' && (item.parsedExport?.parsedPlayers.length ?? 0) === 0),
+  );
+  const alertBannerConfig = resolveWorkspaceAlertBannerConfig(chatError, {
+    isDeviceOnline,
+    canRetryFailedDispatch,
+    hasWarningAttachedFmExport,
+  });
+  const secondaryBtnCls =
+    'min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-normal text-center disabled:opacity-50';
+  const runLocalDecode = (file: File) => {
+    handleChangeDecodeTarget('local');
+    retryImport(file, { forceLocal: true });
+  };
+  const primary = alertBannerConfig?.primaryAction;
+  const secondary = alertBannerConfig?.secondaryAction;
+  const activeImportErrorProps: HubOnboardingImportError | null = alertBannerConfig
     ? {
-        message: chatError,
-        technicalDetail: failedFmImport?.technicalDetail,
-        retryLabel: isFormatFmImportError
-          ? 'Choose another file'
-          : failedFmImport
-            ? 'Retry import'
-            : failedNonFmImport?.canRetrySameFile && failedNonFmImport.file
-              ? 'Retry import'
-              : failedNonFmImport
-                ? 'Choose another file'
-                : canRetryFailedDispatch
-                  ? 'Retry'
-                  : 'Choose another file',
-        onRetry: isFormatFmImportError
-          ? openChooseAnotherFile
-          : failedFmImport
-            ? () => retryImport(failedFmImport.file)
-            : failedNonFmImport?.canRetrySameFile && failedNonFmImport.file
-              ? () =>
-                  retryImport(failedNonFmImport.file!, {
-                    exportDestination: failedNonFmImport.exportDestination,
-                  })
-              : failedNonFmImport
-                ? openChooseAnotherFile
-                : canRetryFailedDispatch
-                  ? () => void handleRetryLastDispatch()
-                  : openChooseAnotherFile,
+        message: alertBannerConfig.message,
+        technicalDetail: alertBannerConfig.technicalDetail,
+        retryLabel: primary?.label,
+        onRetry: primary
+          ? primary.kind === 'choose_another_file'
+            ? openChooseAnotherFile
+            : primary.kind === 'retry_fm_import'
+              ? () => retryImport(primary.file)
+              : primary.kind === 'decode_on_device'
+                ? () => runLocalDecode(primary.file)
+                : primary.kind === 'retry_non_fm_import'
+                  ? () =>
+                      retryImport(primary.file, { exportDestination: primary.exportDestination })
+                  : () => void handleRetryLastDispatch()
+          : undefined,
         retryDisabled: isSending || Boolean(fmDecodeStage),
-        secondaryAction: (() => {
-          if (isFormatFmImportError) return undefined;
-          const secondaryBtnCls =
-            'min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-normal text-center disabled:opacity-50';
-          const localFallbackFile =
-            (failedFmImport?.fallbackModes.includes('local') ? failedFmImport.file : null) ??
-            offlineServerRouteFile;
-          if (localFallbackFile) {
-            return (
-              <button
-                type="button"
-                disabled={Boolean(fmDecodeStage)}
-                onClick={() => {
-                  handleChangeDecodeTarget('local');
-                  retryImport(localFallbackFile, { forceLocal: true });
-                }}
-                className={secondaryBtnCls}
-              >
-                Decode on this device
-              </button>
-            );
-          }
-          if (failedFmImport?.fallbackModes.includes('fast_sync')) {
-            const fastSyncFile = failedFmImport.file;
-            return (
-              <button
-                type="button"
-                disabled={Boolean(fmDecodeStage)}
-                onClick={() => {
-                  fastSyncManuallyToggledRef.current = true;
-                  setFastSync(true);
-                  retryImport(fastSyncFile, { fastSyncOverride: true });
-                }}
-                className={secondaryBtnCls}
-              >
-                Try Fast Sync
-              </button>
-            );
-          }
-          if (failedNonFmImport?.canRetrySameFile) {
-            return (
-              <button
-                type="button"
-                disabled={Boolean(fmDecodeStage)}
-                onClick={openChooseAnotherFile}
-                className={secondaryBtnCls}
-              >
-                Choose another file
-              </button>
-            );
-          }
-          if (
-            failedNonFmImport?.showExportGuide ||
-            attachedFmFiles.some(
-              (item) =>
-                item.isWarning ||
-                (item.kind === 'FM_EXPORT' && (item.parsedExport?.parsedPlayers.length ?? 0) === 0),
-            )
-          ) {
-            return (
-              <button
-                type="button"
-                aria-expanded={!isOnboardingActive ? showInlineExportGuide : undefined}
-                aria-controls={
-                  !isOnboardingActive && showInlineExportGuide
-                    ? 'inline-squad-view-export-guide'
-                    : undefined
-                }
-                onClick={() => {
-                  setMobileOnboardingExpanded(true);
-                  const guideEl = document.getElementById(
-                    'squad-view-export-guide',
-                  ) as HTMLDetailsElement | null;
-                  if (guideEl) {
-                    guideEl.open = true;
-                    guideEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  } else {
-                    setShowInlineExportGuide((prev) => !prev);
-                  }
-                }}
-                className={secondaryBtnCls}
-              >
-                View export guide
-              </button>
-            );
-          }
-          return undefined;
-        })(),
+        secondaryAction: secondary ? (
+          <button
+            type="button"
+            disabled={secondary.kind !== 'view_export_guide' && Boolean(fmDecodeStage)}
+            aria-expanded={
+              secondary.kind === 'view_export_guide' && !isOnboardingActive
+                ? showInlineExportGuide
+                : undefined
+            }
+            aria-controls={
+              secondary.kind === 'view_export_guide' && !isOnboardingActive && showInlineExportGuide
+                ? 'inline-squad-view-export-guide'
+                : undefined
+            }
+            onClick={() => {
+              if (secondary.kind === 'decode_on_device') runLocalDecode(secondary.file);
+              else if (secondary.kind === 'try_fast_sync') {
+                fastSyncManuallyToggledRef.current = true;
+                setFastSync(true);
+                retryImport(secondary.file, { fastSyncOverride: true });
+              } else if (secondary.kind === 'choose_another_file') openChooseAnotherFile();
+              else {
+                setMobileOnboardingExpanded(true);
+                const guideEl = document.getElementById(
+                  'squad-view-export-guide',
+                ) as HTMLDetailsElement | null;
+                if (guideEl) {
+                  guideEl.open = true;
+                  guideEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else setShowInlineExportGuide((prev) => !prev);
+              }
+            }}
+            className={secondaryBtnCls}
+          >
+            {secondary.kind === 'decode_on_device'
+              ? 'Decode on this device'
+              : secondary.kind === 'try_fast_sync'
+                ? 'Try Fast Sync'
+                : secondary.label}
+          </button>
+        ) : undefined,
         onDismiss: () => {
           setChatError(null);
           setShowInlineExportGuide(false);
           setLastFailedDispatch(null);
-          setOfflineServerRouteFile(null);
-          setFailedFmImport(null);
-          setFailedNonFmImport(null);
         },
       }
     : null;
@@ -2371,21 +2309,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span
-                    className={`font-mono font-semibold ${
+                    className={`font-semibold ${
                       activePreFlightValidation.valid
                         ? STATUS_TONE_CLASSES.positive.text
                         : STATUS_TONE_CLASSES.warning.text
                     }`}
                   >
                     Save Data Check:{' '}
-                    {(() => {
-                      const coreFieldCount = Object.values(activePreFlightValidation.fields).filter(
-                        (f) => !f.informational,
-                      ).length;
-                      return activePreFlightValidation.valid
-                        ? `All ${coreFieldCount} core club details loaded`
-                        : `Some club details could not be read (${activePreFlightValidation.missingFields.length}/${coreFieldCount} missing)`;
-                    })()}
+                    {activePreFlightValidation.valid
+                      ? 'All club details loaded'
+                      : 'Some club details could not be read from your save'}
                   </span>
                   {activePreFlightValidation.needsReimport && (
                     <ActionButton
@@ -2407,38 +2340,40 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     </ActionButton>
                   )}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {Object.values(activePreFlightValidation.fields).map((field) => (
-                    <div
-                      key={field.key}
-                      title={field.detail}
-                      className={`px-3 py-1.5 rounded-lg border flex items-center justify-between gap-2 ${
-                        field.informational
-                          ? 'bg-white dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                          : field.present
-                            ? 'bg-white dark:bg-slate-900/95 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                            : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1.5 font-medium shrink-0">
-                        {field.informational ? (
-                          <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                        ) : field.present ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        ) : (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                        )}
-                        {field.label}
-                      </span>
-                      <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
-                        {field.detail}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                {developerDiagnosticsEnabled && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {Object.values(activePreFlightValidation.fields).map((field) => (
+                      <div
+                        key={field.key}
+                        title={field.detail}
+                        className={`px-3 py-1.5 rounded-lg border flex items-center justify-between gap-2 ${
+                          field.informational
+                            ? 'bg-white dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            : field.present
+                              ? 'bg-white dark:bg-slate-900/95 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 font-medium shrink-0">
+                          {field.informational ? (
+                            <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                          ) : field.present ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                          )}
+                          {field.label}
+                        </span>
+                        <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
+                          {field.detail}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
-            {Object.keys(lastStepTimingsMs).length > 0 && (
+            {developerDiagnosticsEnabled && Object.keys(lastStepTimingsMs).length > 0 && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                   Timings:
@@ -2985,31 +2920,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 <WorkspaceCardSkeleton label="League report" heightClass="min-h-[320px]" rows={5} />
               }
             >
-              <LeagueReportPanel
-                key={snapshotResetNonce}
-                clubName={decodedSavePayload?.meta?.clubName || clubName || 'Your Club'}
-                clubUid={decodedSavePayload?.clubUid ?? null}
+              <HubLeagueSubTab
+                clubName={clubName}
+                decodedSavePayload={decodedSavePayload}
+                hydratedFmSave={hydratedFmSave}
                 players={players}
-                leagueStanding={decodedSavePayload?.leagueStanding ?? null}
-                divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
-                crossLeagueValueIndex={
-                  hydratedFmSave?.crossLeagueValueIndex ??
-                  decodedSavePayload?.crossLeagueValueIndex ??
-                  null
-                }
-                upcomingFixtures={decodedSavePayload?.upcomingFixtures ?? null}
-                competitionRules={hydratedFmSave?.competitionRules ?? null}
-                startingXiIds={customSlots
-                  .map((slot) => slot.playerId)
-                  .filter((id): id is string => Boolean(id))}
-                agreedDeals={hydratedFmSave?.agreedDeals ?? decodedSavePayload?.agreedDeals ?? null}
-                wagePayrollWeekly={decodedSavePayload?.finances?.wagePayrollWeekly ?? null}
-                wageBudgetWeekly={decodedSavePayload?.finances?.wageBudgetWeekly ?? null}
-                saveDate={hydratedFmSave?.saveDateLabel ?? null}
-                relegatedClubsCount={leagueRelegatedClubsCount}
-                onOpenRelegatedRaids={
-                  onOpenRelegatedRaids ?? (onNavigate ? () => onNavigate('recruitment') : undefined)
-                }
+                customSlots={customSlots}
+                snapshotResetNonce={snapshotResetNonce}
+                leagueRelegatedClubsCount={leagueRelegatedClubsCount}
+                onOpenRelegatedRaids={onOpenRelegatedRaids}
+                onNavigate={onNavigate}
                 onAskAnalyst={(prompt) => {
                   setMobileHubView('chat');
                   void handleSendToAnalyst(undefined, prompt, 'league_report');
@@ -3213,64 +3133,24 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {mobileHubView === 'journey' && (
           <div {...getTabPanelProps('hub', 'journey')} className="p-4 sm:p-5 space-y-4">
             <LazyBoundary scopeLabel="Journey" fallback={<JourneyPanelSkeleton />}>
-              <SeasonRecapAwardsCard
-                key={snapshotResetNonce}
-                clubName={decodedSavePayload?.meta?.clubName || clubName || 'Your Club'}
-                saveDate={hydratedFmSave?.saveDateLabel || '--'}
+              <HubJourneySubTab
+                clubName={clubName}
+                decodedSavePayload={decodedSavePayload}
+                hydratedFmSave={hydratedFmSave}
+                liveGovernance={liveGovernance}
                 players={players}
                 matches={matches}
-                loansOut={hydratedFmSave?.loansOut ?? null}
-                leagueStanding={decodedSavePayload?.leagueStanding ?? null}
-                bankBalance={decodedSavePayload?.finances?.balance ?? null}
-                finances={decodedSavePayload?.finances ?? null}
-                governance={liveGovernance ?? decodedSavePayload?.governance ?? null}
-                divisionBenchmarks={
-                  hydratedFmSave?.divisionBenchmarks ??
-                  decodedSavePayload?.divisionBenchmarks ??
-                  null
-                }
-                runwayLabel={
-                  hydratedFmSave?.financialRunway?.status
-                    ? `Runway: ${hydratedFmSave.financialRunway.status}`
-                    : null
-                }
-                tacticFormation={hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null}
-                isDemoMode={effectiveIsDemoMode}
-                isFastSync={Boolean(hydratedFmSave?.fastSync)}
+                hasLoadedSave={hasLoadedSave}
+                effectiveIsDemoMode={effectiveIsDemoMode}
+                snapshotResetNonce={snapshotResetNonce}
+                snapshotHistoryRevision={snapshotHistoryRevision}
                 onRequestFullSync={onRequestFullSync}
                 onSelectPlayer={onSelectPlayer}
-                onAskAnalyst={handleJourneyAskAnalyst}
-              />
-              {hasLoadedSave && (
-                <SaveChroniclePanel
-                  clubName={decodedSavePayload?.meta?.clubName || clubName || 'Your Club'}
-                  saveDate={hydratedFmSave?.saveDateLabel || '--'}
-                  players={players}
-                  matches={matches}
-                  leagueStanding={decodedSavePayload?.leagueStanding ?? null}
-                  bankBalance={decodedSavePayload?.finances?.balance ?? null}
-                  runwayLabel={
-                    hydratedFmSave?.financialRunway?.status
-                      ? `Runway: ${hydratedFmSave.financialRunway.status}`
-                      : null
-                  }
-                  refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}-${snapshotHistoryRevision}`}
-                />
-              )}
-              <SaveSnapshotDiffPanel
-                refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}-${snapshotHistoryRevision}`}
-                liveMatches={matches}
-                activeBuild={
-                  decodedSavePayload?.meta?.patchCompatibility?.detectedBuild ??
-                  decodedSavePayload?.meta?.build ??
-                  null
-                }
                 onJourneyReportChange={onJourneyReportChange}
                 onSnapshotHistoryMutated={onSnapshotHistoryMutated}
-                onAskAnalyst={(prompt) => handleJourneyAskAnalyst(prompt, true)}
-                onOpenShortlist={
-                  onOpenShortlist ?? (onNavigate ? () => onNavigate('recruitment') : undefined)
-                }
+                onAskAnalyst={handleJourneyAskAnalyst}
+                onOpenShortlist={onOpenShortlist}
+                onNavigate={onNavigate}
                 onRequestImport={() => handleHubEmptyStateImportClick('journey_empty_state')}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}

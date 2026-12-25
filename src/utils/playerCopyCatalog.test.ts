@@ -9,9 +9,12 @@ import {
   SAVE_IMPORT_ERROR_COPY,
   SAVE_IMPORT_STAGE_COPY,
   findProhibitedPlayerCopyTerms,
+  formatComposerMissingDetailsStatus,
+  formatSaveValidationWarningMessage,
   resolveSaveImportErrorCopy,
   resolveSaveImportStageCopy,
 } from './playerCopyCatalog.ts';
+import { validatePreFlightAnalystPayload } from './analystPayload.ts';
 import { FmUploadProgressCard } from '../components/FmUploadProgressCard.tsx';
 import { InlineAiErrorBanner } from '../components/InlineAiErrorBanner.tsx';
 import { ClubBaselineStrip } from '../components/shell/ClubBaselineStrip.tsx';
@@ -71,7 +74,9 @@ test('R185: findProhibitedPlayerCopyTerms catches every prohibited engineering t
     'UID-first hydration',
     'hydrating Command Hub',
     'Pre-Flight Payload Check',
+    'Pre-flight check found missing save data',
     'Core Fields Failed Extraction',
+    '2 core field(s) missing',
     'Strict auto-extract mode',
     'Gemini 3.5 Tactical Analyst',
     'Export JSON Backup',
@@ -93,6 +98,33 @@ test('R185: findProhibitedPlayerCopyTerms catches every prohibited engineering t
       `Expected denylist to catch "${sample}"`,
     );
   }
+});
+
+test('R807: save validation warnings and composer sync status helpers emit plain English with zero prohibited terms', () => {
+  const warningMsg = formatSaveValidationWarningMessage(['Club Standing', 'Next Opponent']);
+  assert.match(warningMsg, /Club Standing, Next Opponent/);
+  assert.match(warningMsg, /Re-import/i);
+  assert.deepEqual(findProhibitedPlayerCopyTerms(warningMsg), []);
+
+  const oneMissing = formatComposerMissingDetailsStatus(1);
+  const twoMissing = formatComposerMissingDetailsStatus(2);
+  assert.equal(oneMissing, 'Save incomplete: 1 club detail missing — re-import advised');
+  assert.equal(twoMissing, 'Save incomplete: 2 club details missing — re-import advised');
+  assert.deepEqual(findProhibitedPlayerCopyTerms(oneMissing), []);
+  assert.deepEqual(findProhibitedPlayerCopyTerms(twoMissing), []);
+
+  const validation = validatePreFlightAnalystPayload({
+    clubStanding: null,
+    nextOpponent: null,
+    squadRoleFits: null,
+    boardPromises: null,
+  });
+  assert.equal(validation.valid, false);
+  assert.ok(validation.warningTitle);
+  assert.ok(validation.warningMessage);
+  assert.deepEqual(findProhibitedPlayerCopyTerms(validation.warningTitle), []);
+  assert.deepEqual(findProhibitedPlayerCopyTerms(validation.warningMessage), []);
+  assert.doesNotMatch(validation.warningMessage, /Pre-flight check|core field\(s\) missing/i);
 });
 
 test('R185: resolveSaveImportStageCopy maps structured codes and scrubs raw jargon while preserving technicalDetail', () => {

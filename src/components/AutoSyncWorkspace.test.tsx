@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import {
   act,
   createComponentTestHarness,
@@ -2938,5 +2938,301 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       globalThis.fetch = originalFetch;
       resetCrossTabSyncForTests();
     }
+  });
+
+  test('R807: empty submit and blocked paste render dismissible composer notice without Choose another file even after an earlier import failure', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const squad = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: squad });
+
+    const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(
+      harness.window.navigator,
+      'clipboard',
+    );
+    Object.defineProperty(harness.window.navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        read: async () => {
+          throw new Error('Clipboard permission denied');
+        },
+      },
+    });
+
+    try {
+      render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={squad}
+          hydratedFmSave={hydrated}
+          clubName="KVV Zelzate"
+          currentSaveDate="11/08/2027"
+          onAddMatch={() => {}}
+        />,
+      );
+
+      // 1. Trigger an earlier non-FM import failure that shows "Choose another file"
+      const fileInput = document.getElementById('chat-multi-file-upload') as HTMLInputElement;
+      assert.ok(fileInput);
+      const unsupported = new File(['bad'], 'notes.pdf', { type: 'application/pdf' });
+      fireEvent.change(fileInput, { target: { files: [unsupported] } });
+
+      await waitFor(() => {
+        const alert = screen.getByRole('alert');
+        assert.match(alert.textContent ?? '', /Unsupported file "notes\.pdf"/);
+        assert.ok(screen.getByRole('button', { name: 'Choose another file' }));
+      });
+
+      // 2. Submit an empty prompt: banner switches to composer_notice with NO "Choose another file"
+      const form = document.querySelector('form');
+      assert.ok(form);
+      fireEvent.submit(form);
+
+      await waitFor(() => {
+        const alert = screen.getByRole('alert');
+        assert.match(
+          alert.textContent ?? '',
+          /Import your \.fm save file, attach a screenshot, or type a question first\./,
+        );
+      });
+      assert.equal(screen.queryByRole('button', { name: 'Choose another file' }), null);
+      assert.ok(screen.getByRole('button', { name: 'Dismiss alert' }));
+
+      // 3. Trigger a blocked paste: banner still omits "Choose another file"
+      const pasteBtn = screen.getByRole('button', { name: 'Paste text or screenshot' });
+      fireEvent.click(pasteBtn);
+
+      await waitFor(() => {
+        const alert = screen.getByRole('alert');
+        assert.match(alert.textContent ?? '', /Clipboard paste was blocked by the browser/);
+      });
+      assert.equal(screen.queryByRole('button', { name: 'Choose another file' }), null);
+      assert.ok(screen.getByRole('button', { name: 'Dismiss alert' }));
+    } finally {
+      if (originalClipboardDescriptor) {
+        Object.defineProperty(harness.window.navigator, 'clipboard', originalClipboardDescriptor);
+      } else {
+        Reflect.deleteProperty(harness.window.navigator, 'clipboard');
+      }
+    }
+  });
+
+  test('R807: offline server_unreachable FM import promotes Decode on this device as the sole primary CTA and switches to local decode on click', async () => {
+    harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+    const originalOnLineDescriptor = Object.getOwnPropertyDescriptor(
+      harness.window.navigator,
+      'onLine',
+    );
+    Object.defineProperty(harness.window.navigator, 'onLine', {
+      configurable: true,
+      get: () => false,
+    });
+
+    try {
+      render(
+        <AutoSyncWorkspace matches={[]} players={[]} currentSaveDate="--" onAddMatch={() => {}} />,
+      );
+
+      const fileInput = screen.getByLabelText('Import .fm save file or squad view export');
+      const fmFile = new File(
+        [new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]), 'synthetic'],
+        'offline_club.fm',
+        { type: 'application/octet-stream' },
+      );
+      fireEvent.change(fileInput, { target: { files: [fmFile] } });
+
+      await waitFor(() => {
+        const alert = screen.getByRole('alert');
+        assert.match(
+          alert.textContent ?? '',
+          /You're offline, so the server decoder can't be reached/,
+        );
+      });
+
+      const decodeButtons = screen.getAllByRole('button', { name: 'Decode on this device' });
+      assert.equal(
+        decodeButtons.length,
+        1,
+        'Decode on this device should appear once as primary CTA with no duplicate secondary button',
+      );
+      assert.equal(
+        screen.queryByRole('button', { name: 'Retry import' }),
+        null,
+        'Failing Retry import button must not appear while offline',
+      );
+
+      fireEvent.click(decodeButtons[0]!);
+      await waitFor(() => {
+        assert.equal(harness.window.localStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'local');
+      });
+    } finally {
+      if (originalOnLineDescriptor) {
+        Object.defineProperty(harness.window.navigator, 'onLine', originalOnLineDescriptor);
+      } else {
+        Reflect.deleteProperty(harness.window.navigator, 'onLine');
+      }
+    }
+  });
+
+  test('R807: initial null server probe does not flash Server Decoder Unavailable and validation warning uses plain English with diagnostic checklist gated', async () => {
+    harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+    const originalFetch = globalThis.fetch;
+    // Keep /api/fm27/decode-status pending so serverDecodeAvailable stays null
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Promise<Response>(() => {});
+      }
+      return originalFetch(input);
+    }) as typeof fetch;
+
+    try {
+      const squad = makeComponentSquad();
+      const hydrated = makeComponentHydratedSave({
+        updatedSquad: squad,
+        leagueStandingLabel: '--',
+        nextFixtureLabel: '--',
+      });
+      // Strip decoded leagueStanding / upcomingFixtures to trigger missing-details validation
+      const incompleteHydrated = {
+        ...hydrated,
+        leagueRecordLabel: '',
+        decodedPayload: {
+          ...hydrated.decodedPayload!,
+          leagueStanding: null,
+          upcomingFixtures: [],
+        },
+      };
+
+      const { rerender } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={squad}
+          hydratedFmSave={hydrated}
+          clubName="KVV Zelzate"
+          currentSaveDate="11/08/2027"
+          developerDiagnosticsEnabled={true}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      // While probe is pending, neutral checking copy is shown instead of Server Decoder Unavailable
+      await waitFor(() => {
+        assert.ok(screen.getByText('Checking server decoder…'));
+      });
+      assert.equal(screen.queryByText('Server Decoder Unavailable'), null);
+
+      // With developerDiagnosticsEnabled=false and missing save data, plain English is shown and checklist stays hidden
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={squad}
+          hydratedFmSave={incompleteHydrated}
+          clubName="KVV Zelzate"
+          currentSaveDate="11/08/2027"
+          developerDiagnosticsEnabled={false}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      await waitFor(() => {
+        const alert = screen.getByRole('alert');
+        assert.match(alert.textContent ?? '', /Incomplete Save Data — Re-import Advised/);
+        assert.match(alert.textContent ?? '', /Some club details were missing from your save/);
+        assert.doesNotMatch(alert.textContent ?? '', /Pre-flight check|core field\(s\) missing/i);
+      });
+
+      assert.ok(screen.getByText(/Save incomplete: \d+ club detail/i));
+      const statusToggle = screen.getByRole('button', {
+        name: /Sync Status · \d+ Missing/i,
+      });
+      fireEvent.click(statusToggle);
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Some club details could not be read from your save/));
+      });
+      assert.equal(screen.queryByText('Missing or failed extraction'), null);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('R807: HubJourneySubTab and HubLeagueSubTab forward hydrated and empty save props cleanly', async () => {
+    const { HubJourneySubTab, HubLeagueSubTab } = await import('./analyst/HubJourneySubTab');
+    const squad = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: squad });
+    const navigated: string[] = [];
+    const onNavigate = (...args: unknown[]) => {
+      navigated.push(typeof args[0] === 'string' ? args[0] : 'descriptor');
+    };
+
+    const { rerender } = render(
+      <Suspense fallback={<div>Loading…</div>}>
+        <HubJourneySubTab
+          clubName="Fallback Club"
+          decodedSavePayload={hydrated.decodedPayload ?? null}
+          hydratedFmSave={hydrated}
+          liveGovernance={null}
+          players={squad}
+          matches={[]}
+          hasLoadedSave={true}
+          effectiveIsDemoMode={false}
+          snapshotResetNonce={1}
+          snapshotHistoryRevision={2}
+          onAskAnalyst={() => {}}
+          onNavigate={onNavigate}
+          onRequestImport={() => {}}
+        />
+        <HubLeagueSubTab
+          clubName="Fallback Club"
+          decodedSavePayload={hydrated.decodedPayload ?? null}
+          hydratedFmSave={hydrated}
+          players={squad}
+          customSlots={[
+            { slotId: 'GK', playerId: squad[0]?.id ?? null, ipRole: 'GK', oopRole: 'GK' },
+          ]}
+          snapshotResetNonce={1}
+          leagueRelegatedClubsCount={2}
+          onNavigate={onNavigate}
+          onAskAnalyst={() => {}}
+          onRequestImport={() => {}}
+        />
+      </Suspense>,
+    );
+
+    await waitFor(() => {
+      assert.equal(screen.queryByText('Loading…'), null);
+    });
+
+    rerender(
+      <Suspense fallback={<div>Loading…</div>}>
+        <HubJourneySubTab
+          decodedSavePayload={null}
+          hydratedFmSave={null}
+          liveGovernance={null}
+          players={[]}
+          matches={[]}
+          hasLoadedSave={false}
+          effectiveIsDemoMode={true}
+          snapshotResetNonce={0}
+          snapshotHistoryRevision={0}
+          onAskAnalyst={() => {}}
+          onRequestImport={() => {}}
+        />
+        <HubLeagueSubTab
+          decodedSavePayload={null}
+          hydratedFmSave={null}
+          players={[]}
+          customSlots={[]}
+          snapshotResetNonce={0}
+          leagueRelegatedClubsCount={0}
+          onAskAnalyst={() => {}}
+          onRequestImport={() => {}}
+        />
+      </Suspense>,
+    );
+
+    await waitFor(() => {
+      assert.equal(screen.queryByText('Loading…'), null);
+    });
+    assert.deepEqual(navigated, []);
   });
 });

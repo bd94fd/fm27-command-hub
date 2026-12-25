@@ -50,28 +50,28 @@ import type {
 } from '../services/fmSaveReader';
 import type { AnalystDispatch, AttachedFmFile } from './useAnalystDispatch';
 import type { ApplyDecodedSaveOptions, InterimRollbackReason } from './useFmSaveImport';
+import {
+  NON_FALLBACK_FM_ERROR_CODES,
+  type FailedFmImportState,
+  type FailedNonFmImportState,
+  type FmImportFallbackMode,
+  type NonFmImportFailureKind,
+  type StructuredExportDestination,
+  type WorkspaceAlert,
+} from '../utils/workspaceAlerts';
 
-export type FmImportFallbackMode = 'local' | 'fast_sync';
-export type StructuredExportDestination = 'managed_squad' | 'recruitment_shortlist';
+export {
+  NON_FALLBACK_FM_ERROR_CODES,
+  type FailedFmImportState,
+  type FailedNonFmImportState,
+  type FmImportFallbackMode,
+  type NonFmImportFailureKind,
+  type StructuredExportDestination,
+};
 export { classifyImportFileKind, type ImportFileKind };
 export type SquadViewFileFormat = SquadViewFormat;
 export type SquadViewFailureReason =
   'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
-export type NonFmImportFailureKind =
-  | 'unsupported_file'
-  | 'squad_view_format'
-  | 'squad_view_parse'
-  | 'shortlist_quota'
-  | 'fmf_file'
-  | 'invalid_backup_json';
-
-export interface FailedNonFmImportState {
-  kind: NonFmImportFailureKind;
-  file?: File;
-  exportDestination?: StructuredExportDestination;
-  showExportGuide: boolean;
-  canRetrySameFile: boolean;
-}
 
 async function readTextFromFile(file: File): Promise<string> {
   if (typeof file.text === 'function') {
@@ -90,21 +90,6 @@ async function readTextFromFile(file: File): Promise<string> {
 
 const makeAttachmentId = (prefix: string) =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-
-export const NON_FALLBACK_FM_ERROR_CODES: ReadonlySet<FmSaveErrorCode> = new Set([
-  'not_fm_save',
-  'unsupported_game',
-  'corrupt_save',
-]);
-
-export interface FailedFmImportState {
-  file: File;
-  decodeTarget: DecodeTarget;
-  errorCode: FmSaveErrorCode;
-  message: string;
-  technicalDetail?: string;
-  fallbackModes: FmImportFallbackMode[];
-}
 
 export function resolveFailedFmImportFallbackModes(
   decodeTarget: DecodeTarget,
@@ -206,7 +191,8 @@ export interface FmFileIngestOptions {
   setAttachedFmFiles: React.Dispatch<React.SetStateAction<AttachedFmFile[]>>;
   setCacheHitFile?: React.Dispatch<React.SetStateAction<File | null>>;
   setCacheHitNotice: React.Dispatch<React.SetStateAction<string | null>>;
-  setChatError: React.Dispatch<React.SetStateAction<string | null>>;
+  setChatError?: React.Dispatch<React.SetStateAction<string | null>>;
+  onWorkspaceAlert?: (alert: WorkspaceAlert | null) => void;
   setChatFallbackNotice: React.Dispatch<React.SetStateAction<string | null>>;
   setClubCoreReadyDuringDecode: React.Dispatch<React.SetStateAction<boolean>>;
   setExtractionWarnings: React.Dispatch<React.SetStateAction<string[]>>;
@@ -214,7 +200,7 @@ export interface FmFileIngestOptions {
   setFailedNonFmImport?: React.Dispatch<React.SetStateAction<FailedNonFmImportState | null>>;
   setFmDecodeStage: React.Dispatch<React.SetStateAction<FmSaveProgressStage | null>>;
   setLastStepTimingsMs: React.Dispatch<React.SetStateAction<Record<string, number>>>;
-  setOfflineServerRouteFile: React.Dispatch<React.SetStateAction<File | null>>;
+  setOfflineServerRouteFile?: React.Dispatch<React.SetStateAction<File | null>>;
   setUploadedImages: React.Dispatch<React.SetStateAction<UploadedImage[]>>;
   uploadControlRef: React.RefObject<UploadController | null>;
   fmImportStateRef?: React.RefObject<{ latestRunId: number; activeRunId: number | null }>;
@@ -272,6 +258,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     setCacheHitFile,
     setCacheHitNotice,
     setChatError,
+    onWorkspaceAlert,
     setChatFallbackNotice,
     setClubCoreReadyDuringDecode,
     setExtractionWarnings,
@@ -299,9 +286,32 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     } = {},
   ) => {
     if (files.length === 0) return;
-    setChatError(null);
+    const clearWorkspaceAlert = () => {
+      setChatError?.(null);
+      onWorkspaceAlert?.(null);
+    };
+    const emitFmImportFailure = (state: FailedFmImportState) => {
+      setFailedFmImport?.(state);
+      setChatError?.(state.message);
+      onWorkspaceAlert?.({
+        kind: 'fm_import',
+        message: state.message,
+        technicalDetail: state.technicalDetail,
+        failure: state,
+      });
+    };
+    const emitNonFmImportFailure = (state: FailedNonFmImportState, chatMsg: string) => {
+      setFailedNonFmImport?.(state);
+      setChatError?.(chatMsg);
+      onWorkspaceAlert?.({
+        kind: 'non_fm_import',
+        message: chatMsg,
+        failure: state,
+      });
+    };
+    clearWorkspaceAlert();
     setChatFallbackNotice(null);
-    setOfflineServerRouteFile(null);
+    setOfflineServerRouteFile?.(null);
     setFailedFmImport?.(null);
     setFailedNonFmImport?.(null);
     const routeTarget: DecodeTarget = options.forceLocal ? 'local' : decodeTarget;
@@ -312,8 +322,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     const forceRefresh = Boolean(options.forceRefresh);
 
     const failNonFm = (state: FailedNonFmImportState, chatMsg: string, toastMsg = chatMsg) => {
-      setFailedNonFmImport?.(state);
-      setChatError(chatMsg);
+      emitNonFmImportFailure(state, chatMsg);
       emitFeedback({ tone: 'error', text: toastMsg });
     };
 
@@ -346,15 +355,14 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         // not a valid save", which sends the user to fix a file that is fine.
         if (routeTarget === 'server' && !isDeviceOnline) {
           const offlineMessage = `You're offline, so the server decoder can't be reached and ${file.name} was not uploaded. Decode it on this device instead.`;
-          setOfflineServerRouteFile(file);
-          setFailedFmImport?.({
+          setOfflineServerRouteFile?.(file);
+          emitFmImportFailure({
             file,
             decodeTarget: routeTarget,
             errorCode: 'server_unreachable',
             message: offlineMessage,
             fallbackModes: ['local'],
           });
-          setChatError(offlineMessage);
           captureEvent('fm_save_import_failed', {
             transport: 'server',
             reason: 'offline_server_route',
@@ -825,7 +833,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             fileType: 'fm',
           });
           onRollbackInterimSave?.('error');
-          setFailedFmImport?.({
+          emitFmImportFailure({
             file,
             decodeTarget: routeTarget,
             errorCode: resolved.code,
@@ -838,7 +846,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               { localDecodeAttempted: fallbackLocalRan },
             ),
           });
-          setChatError(resolved.message);
           emitFeedback({
             tone: 'error',
             text: resolved.message,
@@ -941,14 +948,14 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 file_format: fileFormat,
                 failure_reason: 'storage_quota',
               });
-              setFailedNonFmImport?.({
-                kind: 'shortlist_quota',
-                file,
-                exportDestination: 'recruitment_shortlist',
-                showExportGuide: false,
-                canRetrySameFile: true,
-              });
-              setChatError(
+              emitNonFmImportFailure(
+                {
+                  kind: 'shortlist_quota',
+                  file,
+                  exportDestination: 'recruitment_shortlist',
+                  showExportGuide: false,
+                  canRetrySameFile: true,
+                },
                 `Browser storage is full, so ${file.name} could not be saved to the Recruitment Shortlist. Free some space or export a backup, then retry.`,
               );
               continue;
@@ -1122,7 +1129,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             continue;
           }
           if (onImportBackupFile) {
-            setChatError(null);
+            clearWorkspaceAlert();
             setFailedNonFmImport?.(null);
             onImportBackupFile(file);
           } else {

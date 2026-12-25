@@ -14,8 +14,22 @@
 
 import { SAVE_IMPORT_ERROR_COPY, type FmSaveErrorCode } from './saveImportErrorCopy';
 import { MOBILE_MORE_COPY } from './mobileMoreCopy';
+import {
+  COMPOSER_SYNC_STATUS_COPY,
+  SAVE_VALIDATION_COPY,
+  formatComposerMissingDetailsStatus,
+  formatSaveValidationWarningMessage,
+} from './saveValidationCopy';
 
-export { MOBILE_MORE_COPY, SAVE_IMPORT_ERROR_COPY, type FmSaveErrorCode };
+export {
+  COMPOSER_SYNC_STATUS_COPY,
+  MOBILE_MORE_COPY,
+  SAVE_IMPORT_ERROR_COPY,
+  SAVE_VALIDATION_COPY,
+  formatComposerMissingDetailsStatus,
+  formatSaveValidationWarningMessage,
+  type FmSaveErrorCode,
+};
 
 export type FmSaveStageCode =
   | 'boot'
@@ -193,6 +207,8 @@ export const PLAYER_COPY = {
     technicalDetailsLabel: 'Technical details',
     technicalDetailsHint: 'Decoder info & raw save data',
   },
+  saveValidation: SAVE_VALIDATION_COPY,
+  composerSyncStatus: COMPOSER_SYNC_STATUS_COPY,
   governance: {
     loadedFromSave: 'Loaded from your .fm save',
     notAvailableInSave: 'Not available in this save file',
@@ -248,7 +264,9 @@ export const PROHIBITED_PLAYER_COPY_PATTERNS: ReadonlyArray<{
   { term: 'UID-first hydration', pattern: /\bUID-first hydration\b/i },
   { term: 'hydrating Command Hub', pattern: /\bhydrating Command Hub\b/i },
   { term: 'Pre-Flight Payload Check', pattern: /\bPre-Flight Payload Check\b/i },
+  { term: 'Pre-flight check', pattern: /\bPre-flight check\b/i },
   { term: 'Core Fields Failed Extraction', pattern: /\bCore Fields Failed Extraction\b/i },
+  { term: 'core field(s) missing', pattern: /\bcore field\(s\) missing\b/i },
   { term: 'Strict auto-extract mode', pattern: /\bStrict auto-extract mode\b/i },
   { term: 'Gemini 3.5 Tactical Analyst', pattern: /\bGemini 3\.5 Tactical Analyst\b/i },
   { term: 'Export JSON Backup', pattern: /\bExport JSON Backup\b/i },
