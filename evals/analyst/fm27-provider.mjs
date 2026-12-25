@@ -11,6 +11,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  buildZelzateEvalSaveState,
+  createInMemoryStorage,
+} from './fixtures/zelzate-save-state.mjs';
 
 export const VALID_REASONING_MODES = ['fast_lite', 'deep_high', 'max_xhigh'];
 export const VALID_ENDPOINTS = ['tactical-chat', 'match-debrief', 'journey-report'];
@@ -19,13 +23,20 @@ const EVAL_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const DEFAULT_CLUB_NAME = 'KVV Zelzate';
 const DEFAULT_SAVE_DATE = '15/09/2027';
-const DEFAULT_SAVE_CONTEXT =
-  'Club: KVV Zelzate | Date: 15/09/2027 | Balance: -£631K | Wage bill: £8.66K/wk | Wage budget: £9.50K/wk | Runway: overdrawn | Squad: 28 First Team | Key players: Nathan Kaninda (AMR, 4.0★, 6 months left), René Vanden Borre (GK, 4.0★).';
 
 const KNOWLEDGE_BASE_MARKER = '=== VERIFIED FM27 KNOWLEDGE BASE';
 
 let cachedBuildLiveKnowledgeGroundingBlock = null;
+let cachedBuildLiveTacticalAnalystContext = null;
 let tsxLoaderRegistered = false;
+
+async function ensureTsxRegistered() {
+  if (!tsxLoaderRegistered) {
+    const { register } = await import('tsx/esm/api');
+    register();
+    tsxLoaderRegistered = true;
+  }
+}
 
 async function loadBuildLiveKnowledgeGroundingBlock() {
   if (cachedBuildLiveKnowledgeGroundingBlock) {
@@ -36,15 +47,40 @@ async function loadBuildLiveKnowledgeGroundingBlock() {
     cachedBuildLiveKnowledgeGroundingBlock = mod.buildLiveKnowledgeGroundingBlock;
     return cachedBuildLiveKnowledgeGroundingBlock;
   } catch {
-    if (!tsxLoaderRegistered) {
-      const { register } = await import('tsx/esm/api');
-      register();
-      tsxLoaderRegistered = true;
-    }
+    await ensureTsxRegistered();
     const mod = await import('../../src/utils/knowledgeGrounding.ts');
     cachedBuildLiveKnowledgeGroundingBlock = mod.buildLiveKnowledgeGroundingBlock;
     return cachedBuildLiveKnowledgeGroundingBlock;
   }
+}
+
+async function loadBuildLiveTacticalAnalystContext() {
+  if (cachedBuildLiveTacticalAnalystContext) {
+    return cachedBuildLiveTacticalAnalystContext;
+  }
+  try {
+    const mod = await import('../../src/utils/tacticalAnalystContext.ts');
+    cachedBuildLiveTacticalAnalystContext = mod.buildLiveTacticalAnalystContext;
+    return cachedBuildLiveTacticalAnalystContext;
+  } catch {
+    await ensureTsxRegistered();
+    const mod = await import('../../src/utils/tacticalAnalystContext.ts');
+    cachedBuildLiveTacticalAnalystContext = mod.buildLiveTacticalAnalystContext;
+    return cachedBuildLiveTacticalAnalystContext;
+  }
+}
+
+async function buildDefaultSaveContext(prompt, vars) {
+  const buildLiveTacticalAnalystContext = await loadBuildLiveTacticalAnalystContext();
+  const state = buildZelzateEvalSaveState({
+    clubName: typeof vars.clubName === 'string' ? vars.clubName : DEFAULT_CLUB_NAME,
+    saveDate: typeof vars.currentSaveDate === 'string' ? vars.currentSaveDate : DEFAULT_SAVE_DATE,
+    activeBuild: typeof vars.activeBuild === 'string' ? vars.activeBuild : undefined,
+    fmsaveVersion: typeof vars.fmsaveVersion === 'string' ? vars.fmsaveVersion : undefined,
+    userQuery: typeof prompt === 'string' ? prompt : '',
+    storage: createInMemoryStorage(),
+  });
+  return buildLiveTacticalAnalystContext(state);
 }
 
 function isPlainObject(value) {
@@ -170,27 +206,34 @@ function extractTacticalChatResponse(data) {
     : { output: data.analysisMarkdown };
 }
 
-function extractMatchDebriefResponse(data) {
+export function extractMatchDebriefResponse(data) {
   if (
     !data ||
     typeof data.headlineVerdict !== 'string' ||
-    typeof data.xgAndExecutionAudit !== 'string'
+    data.headlineVerdict.trim().length === 0 ||
+    typeof data.xgAndExecutionAudit !== 'string' ||
+    data.xgAndExecutionAudit.trim().length === 0
   ) {
     return {
       error:
-        'Missing or non-string headlineVerdict/xgAndExecutionAudit in /api/fm27/match-debrief response.',
+        'Missing or empty headlineVerdict/xgAndExecutionAudit in /api/fm27/match-debrief response.',
     };
   }
 
+  const headlineVerdict = data.headlineVerdict.trim();
+  const xgAndExecutionAudit = data.xgAndExecutionAudit.trim();
   const sections = [
-    data.headlineVerdict.trim(),
-    data.xgAndExecutionAudit.trim(),
+    headlineVerdict,
+    xgAndExecutionAudit,
     formatStringListSection('Primary Tactical Flaws', data.primaryTacticalFlaws),
     formatStringListSection('Role Combinations', data.subOptimalRoleCombinations),
     formatStringListSection('In-Game Adjustments', data.inGameAdjustmentRecommendations),
   ].filter(Boolean);
 
-  const metadata = {};
+  const metadata = {
+    headlineVerdict,
+    xgAndExecutionAudit,
+  };
   if (Array.isArray(data.accuracyWarnings)) {
     metadata.accuracyWarnings = data.accuracyWarnings;
   }
@@ -211,16 +254,24 @@ function extractMatchDebriefResponse(data) {
   return Object.keys(metadata).length > 0 ? { output, metadata } : { output };
 }
 
-function extractJourneyReportResponse(data) {
-  if (!data || typeof data.headline !== 'string' || typeof data.journeyArc !== 'string') {
+export function extractJourneyReportResponse(data) {
+  if (
+    !data ||
+    typeof data.headline !== 'string' ||
+    data.headline.trim().length === 0 ||
+    typeof data.journeyArc !== 'string' ||
+    data.journeyArc.trim().length === 0
+  ) {
     return {
-      error: 'Missing or non-string headline/journeyArc in /api/fm27/journey-report response.',
+      error: 'Missing or empty headline/journeyArc in /api/fm27/journey-report response.',
     };
   }
 
+  const headline = data.headline.trim();
+  const journeyArc = data.journeyArc.trim();
   const sections = [
-    data.headline.trim(),
-    data.journeyArc.trim(),
+    headline,
+    journeyArc,
     typeof data.tacticalEvolution === 'string' && data.tacticalEvolution.trim()
       ? `### Tactical Evolution\n${data.tacticalEvolution.trim()}`
       : '',
@@ -233,7 +284,10 @@ function extractJourneyReportResponse(data) {
     formatStringListSection('Priority Next Actions', data.priorityNextActions),
   ].filter(Boolean);
 
-  const metadata = {};
+  const metadata = {
+    headline,
+    journeyArc,
+  };
   if (Array.isArray(data.accuracyWarnings)) {
     metadata.accuracyWarnings = data.accuracyWarnings;
   }
@@ -299,7 +353,10 @@ export default class Fm27AnalystProvider {
 
     if (endpoint === 'tactical-chat') {
       routePath = '/api/fm27/tactical-chat';
-      const saveContext = vars.saveContext ?? DEFAULT_SAVE_CONTEXT;
+      const saveContext =
+        vars.saveContext !== undefined
+          ? vars.saveContext
+          : await buildDefaultSaveContext(prompt, vars);
       const currentSaveDate = vars.currentSaveDate ?? DEFAULT_SAVE_DATE;
       const history = Array.isArray(vars.history) ? vars.history : [];
       const liveAppContext = await buildGroundedLiveAppContext(
@@ -334,6 +391,9 @@ export default class Fm27AnalystProvider {
       }
       if (vars.importedFileContext !== undefined) {
         payload.importedFileContext = vars.importedFileContext;
+      }
+      if (vars.isFmSaveImport !== undefined) {
+        payload.isFmSaveImport = vars.isFmSaveImport;
       }
       if (vars.images !== undefined) {
         payload.images = normalizeImagesVar(vars.images);

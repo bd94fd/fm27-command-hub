@@ -80,6 +80,10 @@ const stringList = (value: unknown): string[] =>
     ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
     : [];
 
+const scrubbedText = (value: unknown): string => scrubRawCaPaTokens(text(value));
+
+const scrubbedStringList = (value: unknown): string[] => stringList(value).map(scrubRawCaPaTokens);
+
 function parseStatus(value: unknown): PlayerRecord['status'] | undefined {
   const raw = text(value);
   return ANALYST_SQUAD_STATUSES.find((status) => status.toLowerCase() === raw.toLowerCase());
@@ -314,7 +318,7 @@ export interface ParsedJourneyBriefingResponse {
  */
 export function parseMatchDebriefResponse(raw: unknown): ParsedMatchDebriefResponse | null {
   if (!isRecord(raw)) return null;
-  const headlineVerdict = text(raw.headlineVerdict);
+  const headlineVerdict = scrubbedText(raw.headlineVerdict);
   if (!headlineVerdict || !Array.isArray(raw.primaryTacticalFlaws)) {
     return null;
   }
@@ -324,10 +328,10 @@ export function parseMatchDebriefResponse(raw: unknown): ParsedMatchDebriefRespo
 
   return {
     headlineVerdict,
-    xgAndExecutionAudit: text(raw.xgAndExecutionAudit),
-    primaryTacticalFlaws: stringList(raw.primaryTacticalFlaws),
-    subOptimalRoleCombinations: stringList(raw.subOptimalRoleCombinations),
-    inGameAdjustmentRecommendations: stringList(raw.inGameAdjustmentRecommendations),
+    xgAndExecutionAudit: scrubbedText(raw.xgAndExecutionAudit),
+    primaryTacticalFlaws: scrubbedStringList(raw.primaryTacticalFlaws),
+    subOptimalRoleCombinations: scrubbedStringList(raw.subOptimalRoleCombinations),
+    inGameAdjustmentRecommendations: scrubbedStringList(raw.inGameAdjustmentRecommendations),
     ...(sourceCitations.length > 0 ? { sourceCitations } : {}),
     ...(accuracyWarnings.length > 0 ? { accuracyWarnings } : {}),
   };
@@ -344,7 +348,7 @@ export function parseJourneyBriefingResponse(raw: unknown): ParsedJourneyBriefin
   const target = raw.briefing !== undefined ? raw.briefing : raw;
   if (!isRecord(target)) return null;
 
-  const headline = text(target.headline);
+  const headline = scrubbedText(target.headline);
   if (!headline) return null;
 
   const rawCitations =
@@ -357,13 +361,13 @@ export function parseJourneyBriefingResponse(raw: unknown): ParsedJourneyBriefin
 
   return {
     headline,
-    journeyArc: text(target.journeyArc),
-    whatImproved: stringList(target.whatImproved),
-    whatWorsened: stringList(target.whatWorsened),
-    thingsToNote: stringList(target.thingsToNote),
-    tacticalEvolution: text(target.tacticalEvolution),
-    governanceAndPromisesAudit: text(target.governanceAndPromisesAudit),
-    priorityNextActions: stringList(target.priorityNextActions),
+    journeyArc: scrubbedText(target.journeyArc),
+    whatImproved: scrubbedStringList(target.whatImproved),
+    whatWorsened: scrubbedStringList(target.whatWorsened),
+    thingsToNote: scrubbedStringList(target.thingsToNote),
+    tacticalEvolution: scrubbedText(target.tacticalEvolution),
+    governanceAndPromisesAudit: scrubbedText(target.governanceAndPromisesAudit),
+    priorityNextActions: scrubbedStringList(target.priorityNextActions),
     ...(sourceCitations.length > 0 ? { sourceCitations } : {}),
     ...(accuracyWarnings.length > 0 ? { accuracyWarnings } : {}),
     ...(generatedAtIso ? { generatedAtIso } : {}),
@@ -435,11 +439,11 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
     screenDetected: text(raw.screenDetected),
     inGameDate: text(raw.inGameDate),
     analysisMarkdown,
-    immediateClicks: stringList(raw.immediateClicks).map(scrubRawCaPaTokens),
-    followUpQuestions: stringList(raw.followUpQuestions).map(scrubRawCaPaTokens),
+    immediateClicks: scrubbedStringList(raw.immediateClicks),
+    followUpQuestions: scrubbedStringList(raw.followUpQuestions),
     isMatchResult,
-    chronicleTitle: scrubRawCaPaTokens(text(raw.chronicleTitle)),
-    chronicleOutcomeMetric: scrubRawCaPaTokens(text(raw.chronicleOutcomeMetric)),
+    chronicleTitle: scrubbedText(raw.chronicleTitle),
+    chronicleOutcomeMetric: scrubbedText(raw.chronicleOutcomeMetric),
     playerUpdates,
     matchFields,
     sourceCitations: stringList(raw.sourceCitations),

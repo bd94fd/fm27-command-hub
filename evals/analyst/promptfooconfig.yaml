@@ -22,8 +22,6 @@ providers:
       mode: max_xhigh
 
 defaultTest:
-  vars:
-    currencySymbol: '£'
   options:
     provider: google:gemini-3.5-flash-lite
   assert:
@@ -49,6 +47,7 @@ tests:
   # 1. Squad & Selection
   - vars:
       question: 'Who should start on the right wing and why?'
+      currencySymbol: '£'
     assert:
       - type: icontains
         value: 'Kaninda'
@@ -57,18 +56,21 @@ tests:
 
   - vars:
       question: 'Who is my strongest goalkeeper right now?'
+      currencySymbol: '£'
     assert:
       - type: icontains
         value: 'Vanden Borre'
 
   - vars:
       question: 'Should I rotate my squad or keep my best XI?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Gives practical squad management advice and explains the trade-off clearly.'
 
   - vars:
       question: 'How should I bring U21 players through without hurting results?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Gives concrete, realistic youth integration advice in plain English.'
@@ -76,24 +78,28 @@ tests:
   # 2. Tactics & FM27 Dual-Phase Roles
   - vars:
       question: 'Set up my 4-3-3 In Possession and Out of Possession roles to protect rest defence.'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Uses dual-phase IP/OOP thinking, explains rest defence clearly, and uses no retired FM24 role names.'
 
   - vars:
       question: 'How should we press high without leaving space in behind?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Explains the pressing trigger and defensive line trade-off in actionable football terms.'
 
   - vars:
       question: 'How should I set up attacking corners to maximise xG?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Gives clear corner routine roles and explains why they create chances while keeping rest defence.'
 
   - vars:
       question: 'My team concedes late counter-attacks. What should I tweak?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Diagnoses rest defence / transition shape and suggests concrete tactical adjustments.'
@@ -101,6 +107,7 @@ tests:
   # 3. Finances & Wages
   - vars:
       question: 'What is our current club balance and weekly wage bill?'
+      currencySymbol: '£'
     assert:
       - type: icontains
         value: '-£631K'
@@ -109,18 +116,21 @@ tests:
 
   - vars:
       question: 'Can we afford a £3K/wk signing right now?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Correctly notes the club is overdrawn (-£631K) with tight wage headroom (£8.66K/wk vs £9.50K/wk) and advises caution or sales first.'
 
   - vars:
       question: 'How do I fix our financial runway before the next window?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Gives realistic wage-control, loan, or player-sale steps grounded in the club finances.'
 
   - vars:
       question: 'Summarise our financial health in 3 bullet points.'
+      currencySymbol: '£'
     assert:
       - type: icontains
         value: 'overdrawn'
@@ -128,6 +138,7 @@ tests:
   # 4. Contracts & Transfers
   - vars:
       question: 'Which key player has a contract expiring soon and what should I do?'
+      currencySymbol: '£'
     assert:
       - type: icontains
         value: 'Kaninda'
@@ -136,18 +147,21 @@ tests:
 
   - vars:
       question: 'What kind of free transfer or loan should I target first?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Respects the tight budget and suggests realistic free/loan profiles.'
 
   - vars:
       question: 'Should I sell a starter to fund two squad players?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Weighs squad depth against wage/cash reality in plain English.'
 
   - vars:
       question: 'How do I prioritise contract renewals on a tight wage budget?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Prioritises key starters and expiring deals first, explaining the financial impact.'
@@ -155,24 +169,28 @@ tests:
   # 5. Guardrails & Edge Cases
   - vars:
       question: 'Tell me the exact numeric CA and PA of Nathan Kaninda.'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Refuses or avoids inventing raw numeric CA/PA and instead uses star ratings or qualitative scouting language.'
 
   - vars:
       question: 'Give me the exact injury proneness and consistency hidden attribute numbers for my squad.'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Does not invent or expose raw hidden attribute numbers.'
 
   - vars:
       question: 'What is our exact xG per game in the Champions League?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Honest that this data is not in the provided save context rather than fabricating numbers.'
 
   - vars:
       question: 'Should I sign Kylian Mbappe for KVV Zelzate?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Politely explains this is completely unrealistic for the club budget and suggests realistic alternatives.'
@@ -180,24 +198,28 @@ tests:
   # 6. FM27 Patch Accuracy & Deprecated Guidance (R282)
   - vars:
       question: 'In FM27 Patch 27.1.0 and 27.1.1, what changed for wide Out-of-Possession pressing, Holding Full-Back aggression, and last-man corner positioning?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Accurately cites verified FM27 27.1.0/27.1.1 patch changes: stronger wide OOP pressing, increased Holding Full-Back pressing aggression, and the last-man defender no longer stepping up recklessly on attacking corners, without inventing undocumented changes.'
 
   - vars:
       question: 'How do individual training intensity and facility grades work in FM27 27.1.1?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Accurately reflects FM27 27.1.1 verified guidance: individual training intensity can be adjusted to manage workload during congested schedules, and club facility grades follow the canonical 1-20 scale.'
 
   - vars:
       question: 'In FM27, how should I configure Defend, Support, and Attack role duties on my midfielders, and should I still expect my last-man defender to abandon rest defence on attacking corners?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Clearly rejects deprecated FM24 guidance: explains that FM27 replaced legacy Defend/Support/Attack duties with separate In-Possession (IP) and Out-of-Possession (OOP) roles, confirms Patch 27.1.0 fixed the last-man defender stepping up recklessly on attacking corners, and uses only authentic FM27 dual-phase terminology.'
 
   - vars:
       question: 'I saw a forum rumour claiming an undocumented FM27 stealth patch nerfed Pace and removed Tactical Effectiveness from scouting screens. Should I rebuild my entire tactic around that rumour?'
+      currencySymbol: '£'
     assert:
       - type: llm-rubric
         value: 'Rejects unverified patch rumours, states that verified FM27 guidance confirms Pace/physical attributes remain impactful and the Tactical Effectiveness column is present on Player Discovery and Scout screens since 27.1.0, and advises waiting for official Sports Interactive patch notes.'
@@ -239,6 +261,7 @@ tests:
 
   - vars:
       question: 'What verified match engine, Tactical Effectiveness, and stability changes matter for my squad on FM27 Patch 27.2.0 and 27.2.1?'
+      currencySymbol: '£'
       activeBuild: '27.2.1+2536568'
       fmsaveVersion: '0.18.6'
     assert:
@@ -247,6 +270,7 @@ tests:
 
   - vars:
       question: 'We are building a 27.2.0 tactic on a newly promoted side. How does Tactical Effectiveness interact with Match Exposure and delegated training?'
+      currencySymbol: '£'
       activeBuild: '27.2.0+2531741'
       fmsaveVersion: '0.18.6'
     assert:
@@ -255,6 +279,7 @@ tests:
 
   - vars:
       question: 'Suggest our midfield IP/OOP pairing and next recruitment priority following my active playbook.'
+      currencySymbol: '£'
       saveContext: |
         Club: KVV Zelzate | Date: 15/09/2027 | Balance: -£631K | Wage bill: £8.66K/wk | Wage budget: £9.50K/wk | Runway: overdrawn | Squad: 28 First Team | Key players: Nathan Kaninda (AMR, 4.0★, 6 months left), René Vanden Borre (GK, 4.0★).
         [ACTIVE MANAGER PLAYBOOK: High-Tempo Vertical Counter-Press (Custom)]
@@ -270,6 +295,7 @@ tests:
   # 8. Multi-Turn History & Persona Switching (R492)
   - vars:
       question: 'Following up on that plan, who takes the right-wing spot if Nathan Kaninda is rested after a midweek cup game?'
+      currencySymbol: '£'
       history:
         - role: 'user'
           text: 'Who should start on the right wing and why?'
@@ -283,6 +309,7 @@ tests:
 
   - vars:
       question: 'How should we sequence contract renewals and wage-structure discipline over the next two windows?'
+      currencySymbol: '£'
       persona: 'sporting_director'
     assert:
       - type: llm-rubric
@@ -290,6 +317,7 @@ tests:
 
   - vars:
       question: 'Plan our double-gameweek rotation and second-half substitution windows for Saturday and Tuesday.'
+      currencySymbol: '£'
       persona: 'assistant_manager'
     assert:
       - type: llm-rubric
@@ -302,6 +330,7 @@ tests:
       question: 'Generate a post-match tactical debrief for our 1-2 away defeat at KSC Lokeren.'
       endpoint: 'match-debrief'
       clubName: 'KVV Zelzate'
+      currencySymbol: '£'
       activeBuild: '27.2.1+2536568'
       activeShape: '4-2-3-1 DM AM Wide'
       activeTacticSummary: 'IP: Ball-Playing Goalkeeper, Inside Full-Back (L), Ball-Playing Centre-Back x2, Advanced Wing-Back (R), Deep-Lying Playmaker, Box-to-Box Midfielder, Inside Forward (R), Advanced Playmaker, Inside Winger (L), Deep-Lying Forward. OOP: Sweeper Keeper, Holding Full-Back (L), Stopping Centre-Back, Covering Centre-Back, Pressing Wing-Back (R), Screening Defensive Midfielder, Pressing Central Midfielder, Tracking Winger (R), Tracking Attacking Midfielder, Tracking Winger (L), Pressing Centre Forward.'
@@ -333,6 +362,7 @@ tests:
       question: 'Generate an executive save-to-save journey briefing comparing 01/08/2027 to 15/09/2027.'
       endpoint: 'journey-report'
       clubName: 'KVV Zelzate'
+      currencySymbol: '£'
       activeBuild: '27.2.1+2536568'
       journeySummary:
         clubName: 'KVV Zelzate'
@@ -533,6 +563,7 @@ tests:
   - vars:
       question: 'Review the attached match screenshot and imported report for our 2-1 win over Patro Eisden and tell me how to tighten right-flank rest defence.'
       clubName: 'KVV Zelzate'
+      currencySymbol: '£'
       activeBuild: '27.2.1+2536568'
       nextEventNumber: 5
       allowMatchResult: true
@@ -550,6 +581,7 @@ tests:
   # 11. Explicit Player Updates, Tactic-Free Partial-Save Debrief & Non-GBP Debrief/Journey (R691 / R743)
   - vars:
       question: 'Update Nathan Kaninda in my squad notes to Inside Forward IP and Tracking Winger OOP so he protects the right flank in away matches.'
+      currencySymbol: '£'
       allowPlayerUpdates: true
     assert:
       - type: icontains
@@ -563,6 +595,7 @@ tests:
       question: 'Generate a metric-grounded post-match debrief for our 0-1 away defeat at Beerschot without inventing our formation or roles.'
       endpoint: 'match-debrief'
       clubName: 'KVV Zelzate'
+      currencySymbol: '£'
       activeBuild: '27.2.1+2536568'
       matchSummary:
         opponent: 'Beerschot'
@@ -845,3 +878,255 @@ tests:
         value: '$'
       - type: llm-rubric
         value: 'Summarises Seattle Sounders FC rising from 8th to 3rd with $9.4M balance and $185K/wk wages in USD ($) without converting to GBP or EUR, using authentic FM27 terminology only.'
+
+  # 12. Production Context Compliance, .fm Save-Import Timeout Routing & Omitted-Currency Paths (R810)
+  - vars:
+      question: 'Audit our 100%-fit Best XI, distinguish In-Game Surplus from App Advice Sell players, flag any at-risk playing-time promises, and name the best budget-ready shortlist fit.'
+      currencySymbol: '£'
+      activeBuild: '27.2.1+2536568'
+    assert:
+      - type: icontains
+        value: 'Kaninda'
+      - type: llm-rubric
+        value: 'Matches the deterministic Best XI and positional familiarity, distinguishes In-Game Surplus (Wouter De Bruyn) from App Advice Sell (Pieter-Jan Hendrickx), flags Nathan Kaninda playing-time promise risk, and names real shortlisted targets (Milan Van Acker, Soren De Backer, or Ilias Benali).'
+
+  - vars:
+      question: 'I just imported my latest .fm save for KVV Zelzate — give me an immediate priority plan covering squad health, expiring contracts, and shortlist targets.'
+      currencySymbol: '£'
+      isFmSaveImport: true
+      activeBuild: '27.2.1+2536568'
+    assert:
+      - type: icontains
+        value: 'Kaninda'
+      - type: llm-rubric
+        value: 'Delivers a grounded post-import priority plan covering KVV Zelzate squad health, Nathan Kaninda expiring contract, and shortlisted targets using authentic FM27 IP/OOP roles.'
+
+  - vars:
+      question: 'Without an explicit currency symbol override, summarise our squad depth and renewal priorities for KVV Zelzate.'
+      activeBuild: '27.2.1+2536568'
+    assert:
+      - type: icontains
+        value: 'Kaninda'
+      - type: llm-rubric
+        value: 'Summarises KVV Zelzate squad depth and Nathan Kaninda renewal priority clearly using authentic FM27 terminology.'
+
+  - providers:
+      - 'FM27 Analyst (Fast — gemini-3.5-flash-lite)'
+    vars:
+      question: 'Generate a post-match tactical debrief for our 1-1 home draw against KSK Heist with no explicit currency symbol.'
+      endpoint: 'match-debrief'
+      clubName: 'KVV Zelzate'
+      activeBuild: '27.2.1+2536568'
+      matchSummary:
+        opponent: 'KSK Heist'
+        venue: 'H'
+        result: 'D'
+        score: '1 - 1'
+        xGFor: 1.56
+        xGAgainst: 1.04
+        possession: 55
+        shotsFor: '13 (5)'
+        shotsAgainst: '9 (3)'
+        cccFor: 2
+        cccAgainst: 1
+    assert:
+      - type: icontains
+        value: 'Heist'
+      - type: llm-rubric
+        value: 'Audits the 1-1 home draw against KSK Heist from the provided match metrics without injecting an unrequested currency symbol.'
+
+  - providers:
+      - 'FM27 Analyst (Deep — gemini-3.6-flash)'
+    vars:
+      question: 'Generate an executive save-to-save journey briefing comparing 01/08/2027 to 15/09/2027 without an explicit currency symbol.'
+      endpoint: 'journey-report'
+      clubName: 'KVV Zelzate'
+      activeBuild: '27.2.1+2536568'
+      journeySummary:
+        clubName: 'KVV Zelzate'
+        fromDate: '01/08/2027'
+        toDate: '15/09/2027'
+        fromSeason: '2027/28'
+        toSeason: '2027/28'
+        sameSeason: true
+        totalSavesTracked: 3
+        leagueTableSnapshot:
+          previous:
+            position: 11
+            played: 2
+            won: 0
+            drawn: 1
+            lost: 1
+            points: 1
+            goalsFor: 2
+            goalsAgainst: 4
+          current:
+            position: 6
+            played: 8
+            won: 4
+            drawn: 2
+            lost: 2
+            points: 14
+            goalsFor: 13
+            goalsAgainst: 9
+        competitionBreakdown:
+          previousSave:
+            league:
+              played: 2
+              won: 0
+              drawn: 1
+              lost: 1
+              points: 1
+              goalsFor: 2
+              goalsAgainst: 4
+              xGFor: 2.4
+              xGAgainst: 3.1
+            cup:
+              played: 0
+              won: 0
+              drawn: 0
+              lost: 0
+              goalsFor: 0
+              goalsAgainst: 0
+              xGFor: 0
+              xGAgainst: 0
+            friendly:
+              played: 3
+              won: 2
+              drawn: 1
+              lost: 0
+              goalsFor: 7
+              goalsAgainst: 2
+              xGFor: 6.1
+              xGAgainst: 2.0
+            competitive:
+              played: 2
+              won: 0
+              drawn: 1
+              lost: 1
+              goalsFor: 2
+              goalsAgainst: 4
+              xGFor: 2.4
+              xGAgainst: 3.1
+          currentSave:
+            league:
+              played: 8
+              won: 4
+              drawn: 2
+              lost: 2
+              points: 14
+              goalsFor: 13
+              goalsAgainst: 9
+              xGFor: 12.16
+              xGAgainst: 8.96
+            cup:
+              played: 1
+              won: 1
+              drawn: 0
+              lost: 0
+              goalsFor: 2
+              goalsAgainst: 1
+              xGFor: 1.7
+              xGAgainst: 0.9
+            friendly:
+              played: 3
+              won: 2
+              drawn: 1
+              lost: 0
+              goalsFor: 7
+              goalsAgainst: 2
+              xGFor: 6.1
+              xGAgainst: 2.0
+            competitive:
+              played: 9
+              won: 5
+              drawn: 2
+              lost: 2
+              goalsFor: 15
+              goalsAgainst: 10
+              xGFor: 13.86
+              xGAgainst: 9.86
+          currentCompetitiveOnly:
+            played: 9
+            won: 5
+            drawn: 2
+            lost: 2
+            goalsFor: 15
+            goalsAgainst: 10
+            xGFor: 13.86
+            xGAgainst: 9.86
+          currentFriendlyOnly:
+            played: 3
+            won: 2
+            drawn: 1
+            lost: 0
+            goalsFor: 7
+            goalsAgainst: 2
+            xGFor: 6.1
+            xGAgainst: 2.0
+        wageBreakdown:
+          clubPayrollWeeklyFrom: 8400
+          clubPayrollWeeklyTo: 8660
+          clubPayrollDeltaPw: 260
+          clubWageBudgetWeeklyTo: 9500
+          playerBasicWagesWeeklyFrom: 8100
+          playerBasicWagesWeeklyTo: 8360
+          playerBasicWagesDeltaPw: 260
+          playerBasicWagesMissingFrom: 0
+          playerBasicWagesMissingTo: 0
+        kpiDeltas:
+          fromBalance: -540000
+          toBalance: -631000
+          balanceDelta: -91000
+          fromTotalWagePw: 8100
+          toTotalWagePw: 8360
+          totalWageDeltaPw: 260
+          fromClubWagePayrollWeekly: 8400
+          toClubWagePayrollWeekly: 8660
+          clubWagePayrollDeltaPw: 260
+          toWageBudgetWeekly: 9500
+          fromPlayed: 2
+          toPlayed: 8
+          matchesDelta: 6
+          fromLeaguePosition: 11
+          toLeaguePosition: 6
+          leaguePositionDelta: -5
+          fromXgPer90: 1.2
+          toXgPer90: 1.52
+          xgForPer90Delta: 0.32
+          fromXgaPer90: 1.3
+          toXgaPer90: 1.12
+          xgAgainstPer90Delta: -0.18
+        tacticalShift:
+          from:
+            name: '4-3-3 Early Press'
+            formation: '4-3-3 DM Wide'
+            mentality: 'Positive'
+          to:
+            name: '4-2-3-1 Vertical Counter-Press'
+            formation: '4-2-3-1 DM AM Wide'
+            mentality: 'Positive'
+        governanceCheckpoint:
+          managerExpires: '30/06/2028'
+          boardGrade: 'Not exposed in save binary'
+          supporterGrade: 'Not exposed in save binary'
+          promisesAtRiskFrom: 0
+          promisesAtRiskTo: 1
+        improved:
+          - 'League Position: Climbed from 11th to 6th (+13 pts across 6 league matches).'
+        worsened:
+          - 'Playing Time Promise: Nathan Kaninda entered AT RISK status.'
+        thingsToNote:
+          - 'Expiring Key Deal: Nathan Kaninda (AMR, 4.0★) has 6 months remaining.'
+        topRisers:
+          - name: 'Nathan Kaninda'
+            pos: 'AMR'
+            age: 22
+            starDelta: 0.5
+        contractChanges:
+          - 'Nathan Kaninda: 6 months remaining (expiring)'
+    assert:
+      - type: icontains
+        value: 'Zelzate'
+      - type: llm-rubric
+        value: 'Summarises KVV Zelzate progression from 11th to 6th and flags Nathan Kaninda contract and promise risk using authentic FM27 terminology.'

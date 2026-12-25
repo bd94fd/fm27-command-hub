@@ -699,16 +699,53 @@ describe('Fm27AnalystProvider contract', () => {
     assert.equal(badUpdates.pass, false);
     assert.match(badUpdates.reason, /unexpected playerUpdates/);
 
-    // match-debrief & journey-report contract checks
+    // match-debrief & journey-report contract checks (R610 + R810 required narrative fields)
     assert.equal(
       assertFm27AnalystContract('Debrief', {
         vars: { endpoint: 'match-debrief' },
         providerResponse: {
           metadata: {
             sourceCitations: ['Matches · Match Log'],
+            headlineVerdict: 'Zelzate controlled territory and deserved the 2-1 win.',
+            xgAndExecutionAudit: '1.92 xG for vs 0.88 xG against confirmed clear superiority.',
             primaryTacticalFlaws: ['Flaw 1'],
             subOptimalRoleCombinations: ['Role 1'],
             inGameAdjustmentRecommendations: ['Adjust 1'],
+          },
+        },
+      }).pass,
+      true,
+    );
+    assert.equal(
+      assertFm27AnalystContract('Debrief', {
+        vars: { endpoint: 'match-debrief' },
+        providerResponse: {
+          metadata: {
+            sourceCitations: ['Matches · Match Log'],
+            headlineVerdict: '   ',
+            xgAndExecutionAudit: '1.92 xG for vs 0.88 xG against.',
+            primaryTacticalFlaws: ['Flaw 1'],
+            subOptimalRoleCombinations: ['Role 1'],
+            inGameAdjustmentRecommendations: ['Adjust 1'],
+          },
+        },
+      }).pass,
+      false,
+    );
+    assert.equal(
+      assertFm27AnalystContract('Journey', {
+        vars: { endpoint: 'journey-report' },
+        providerResponse: {
+          metadata: {
+            sourceCitations: ['Hub · Journey'],
+            headline: 'Zelzate steadied the 4-2-3-1 DM AM Wide shape through September.',
+            journeyArc: 'Points per game climbed as rest-defence spacing stabilised.',
+            whatImproved: ['Improved 1'],
+            whatWorsened: ['Worsened 1'],
+            thingsToNote: ['Note 1'],
+            tacticalEvolution: '4-2-3-1 DM AM Wide tightened rest defence.',
+            governanceAndPromisesAudit: 'No promises at risk.',
+            priorityNextActions: ['Action 1'],
           },
         },
       }).pass,
@@ -720,6 +757,8 @@ describe('Fm27AnalystProvider contract', () => {
         providerResponse: {
           metadata: {
             sourceCitations: ['Hub · Journey'],
+            headline: 'Zelzate steadied the shape.',
+            journeyArc: '',
             whatImproved: ['Improved 1'],
             whatWorsened: ['Worsened 1'],
             thingsToNote: ['Note 1'],
@@ -729,7 +768,7 @@ describe('Fm27AnalystProvider contract', () => {
           },
         },
       }).pass,
-      true,
+      false,
     );
   });
 

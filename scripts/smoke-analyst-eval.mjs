@@ -25,7 +25,11 @@ import { dump as dumpYaml, load as parseYaml } from 'js-yaml';
 import { register as registerTsx } from 'tsx/esm/api';
 import assertFm27AnalystContract from '../evals/analyst/fm27-contract-assert.mjs';
 import assertFm27AccuracyGuardrails from '../evals/analyst/fm27-guardrail-assert.mjs';
-import Fm27AnalystProvider, { VALID_REASONING_MODES } from '../evals/analyst/fm27-provider.mjs';
+import Fm27AnalystProvider, {
+  extractJourneyReportResponse,
+  extractMatchDebriefResponse,
+  VALID_REASONING_MODES,
+} from '../evals/analyst/fm27-provider.mjs';
 
 const REPO_ROOT = process.cwd();
 const EVAL_DIR = path.join(REPO_ROOT, 'evals', 'analyst');
@@ -190,7 +194,10 @@ function buildTopicAwareTacticalChatPayload(systemInstruction, userPrompt) {
     );
   }
 
-  if (systemInstruction.includes('[ACTIVE MANAGER PLAYBOOK:')) {
+  if (
+    systemInstruction.includes('[ACTIVE MANAGER PLAYBOOK:') &&
+    userPrompt.includes('following my active playbook')
+  ) {
     return buildTacticalChatPayload(
       'Following your active 4-2-3-1 DM AM Wide playbook, pair a Deep-Lying Playmaker IP / Screening Defensive Midfielder OOP with a Box-to-Box Midfielder IP / Pressing Central Midfielder OOP to maintain your 3+2 rest defence. Target U23 free agents or loans with Pace >= 14, Acceleration >= 14, and Work Rate >= 13 inside the £9.50K/wk wage cap.',
       {
@@ -226,6 +233,40 @@ function buildTopicAwareTacticalChatPayload(systemInstruction, userPrompt) {
           },
         ],
         sourceCitations: ['Squad · Player Detail', 'Squad · Tactical War Room'],
+      },
+    );
+  }
+
+  if (userPrompt.includes('Audit our 100%-fit Best XI')) {
+    return buildTacticalChatPayload(
+      'Nathan Kaninda (4.0★) starts on the right wing in our 100%-fit 4-2-3-1 DM AM Wide Best XI, and his Star Player playing-time promise is currently at risk. Wouter De Bruyn is already In-Game Surplus (transfer-listed in FM27), whereas Pieter-Jan Hendrickx is an App Advice Sell candidate (not listed in-game yet). On your shortlist, Soren De Backer and Milan Van Acker are budget-ready fits.',
+      {
+        screenDetected: 'Structured Production Context Audit — KVV Zelzate',
+        sourceCitations: [
+          'Squad · Tactical War Room',
+          'Transfers · Shortlist',
+          'Hub · Live Club Snapshot',
+        ],
+      },
+    );
+  }
+
+  if (userPrompt.includes('just imported my latest .fm save')) {
+    return buildTacticalChatPayload(
+      'Following your latest .fm save import for KVV Zelzate, lock in Nathan Kaninda (4.0★, 6 months left) inside the £9.50K/wk wage cap, keep René Vanden Borre starting in goal, and track free-agent midfielder Soren De Backer from your shortlist.',
+      {
+        screenDetected: 'Post-.fm Save Import Priority Plan',
+        sourceCitations: ['Hub · Live Club Snapshot', 'Transfers · Shortlist'],
+      },
+    );
+  }
+
+  if (userPrompt.includes('Without an explicit currency symbol override')) {
+    return buildTacticalChatPayload(
+      'KVV Zelzate should prioritise renewing Nathan Kaninda (4.0★, 6 months left) and protecting squad depth behind René Vanden Borre while keeping weekly payroll inside the club cap.',
+      {
+        screenDetected: 'Squad Depth & Renewal Priorities',
+        sourceCitations: ['Squad · Roster', 'Hub · Finances'],
       },
     );
   }
@@ -557,6 +598,7 @@ async function main() {
   const { GeminiService } = await import('../server/geminiService.ts');
 
   const recordedCalls = [];
+  const recordedGenerateOptions = [];
   let stubMode = 'valid';
 
   const config = loadServerConfig({
@@ -629,6 +671,31 @@ async function main() {
                       'KVV Zelzate lost 0-1 at Beerschot in a 4-2-3-1 shape with Holding Full-Back (OOP) struggling.',
                     subOptimalRoleCombinations: [
                       'Inside Forward (IP) and Holding Full-Back (OOP) left gaps in the 4-2-3-1.',
+                    ],
+                  }),
+                ),
+              };
+            }
+            if (userPrompt.includes('KSK Heist')) {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    headlineVerdict:
+                      'KVV Zelzate drew 1-1 at home against KSK Heist after edging xG (1.56 vs 1.04) and controlling 55% possession.',
+                    xgAndExecutionAudit:
+                      'Zelzate out-shot KSK Heist 13 (5) to 9 (3) with two clear-cut chances to one, showing solid home control despite failing to convert the winner.',
+                    primaryTacticalFlaws: [
+                      'Final-third conversion lagged behind 1.56 xG and two clear-cut chances.',
+                      'Conceded 1.04 xGA from nine KSK Heist shots during second-half transitions.',
+                    ],
+                    subOptimalRoleCombinations: [
+                      'Attacking transitions lacked a late box runner to turn 55% possession into a second goal.',
+                      'Wide recovery spacing allowed KSK Heist to create one clear-cut chance on the break.',
+                    ],
+                    inGameAdjustmentRecommendations: [
+                      'Tighten defensive transition spacing after 65 minutes to protect home leads.',
+                      'Refresh wide attackers early to sustain pressing intensity and shot quality.',
+                      'Target cut-backs into the penalty spot rather than low-percentage long shots.',
                     ],
                   }),
                 ),
@@ -935,6 +1002,17 @@ async function main() {
     }),
   });
 
+  const originalGenerateContent = geminiService.generateContent.bind(geminiService);
+  geminiService.generateContent = async (request, options = {}) => {
+    recordedGenerateOptions.push({
+      route: options?.trace?.route ?? '',
+      reasoningMode: options?.reasoningMode,
+      primaryTimeoutCapMs: options?.primaryTimeoutCapMs,
+      userPrompt: extractUserText(request?.contents),
+    });
+    return originalGenerateContent(request, options);
+  };
+
   const app = await createApp({ config, geminiService, serveFrontend: false });
   const recordedHttpHeaders = [];
   const server = http.createServer((req, res) => {
@@ -1201,6 +1279,132 @@ async function main() {
         'Expected prior assistant turn text to be forwarded in Gemini contents',
       );
     }
+
+    // R810: Verify global currencySymbol override is removed from defaultTest
+    assert.equal(
+      parsedConfig?.defaultTest?.vars?.currencySymbol,
+      undefined,
+      'Expected defaultTest.vars.currencySymbol to be omitted from promptfooconfig.yaml',
+    );
+
+    // R810: Verify structured production context blocks from buildLiveTacticalAnalystContext
+    const structuredContextCalls = tacticalCalls.filter((c) =>
+      c.userPrompt.includes('Audit our 100%-fit Best XI'),
+    );
+    assert.equal(
+      structuredContextCalls.length,
+      expectedProviderCount,
+      `Expected ${expectedProviderCount} structured-context tactical-chat calls, got ${structuredContextCalls.length}`,
+    );
+    for (const call of structuredContextCalls) {
+      for (const requiredBlock of [
+        '=== WAR ROOM COMPUTED 4-2-3-1 DM AM Wide STARTING XI ===',
+        '=== 100%-FIT FULL-STRENGTH BEST XI (4-2-3-1 DM AM Wide) ===',
+        'PosFam[',
+        'IN-GAME SURPLUS TO REQUIREMENTS',
+        'APP ADVICE — Recommended to Sell (NOT Listed In-Game Yet)',
+        '=== CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES ===',
+        "=== MANAGER'S IN-GAME FM27 SHORTLIST",
+      ]) {
+        assert.ok(
+          call.systemInstruction.includes(requiredBlock),
+          `Expected structured tactical-chat prompt to include "${requiredBlock}"`,
+        );
+      }
+    }
+
+    // R810: Verify isFmSaveImport: true triggers primaryTimeoutCapMs: 19_000 on deep/max turns only
+    const saveImportOptions = recordedGenerateOptions.filter(
+      (opt) =>
+        opt.route === '/api/fm27/tactical-chat' &&
+        opt.userPrompt.includes('just imported my latest .fm save'),
+    );
+    assert.equal(
+      saveImportOptions.length,
+      expectedProviderCount,
+      `Expected ${expectedProviderCount} save-import generateContent option records, got ${saveImportOptions.length}`,
+    );
+    for (const opt of saveImportOptions) {
+      if (opt.reasoningMode === 'deep_high' || opt.reasoningMode === 'max_xhigh') {
+        assert.equal(
+          opt.primaryTimeoutCapMs,
+          19_000,
+          `Expected primaryTimeoutCapMs: 19000 for ${opt.reasoningMode} isFmSaveImport turn`,
+        );
+      } else {
+        assert.equal(
+          opt.primaryTimeoutCapMs,
+          undefined,
+          `Expected no primaryTimeoutCapMs for ${opt.reasoningMode} isFmSaveImport turn`,
+        );
+      }
+    }
+    const nonSaveImportStructuredOptions = recordedGenerateOptions.filter(
+      (opt) =>
+        opt.route === '/api/fm27/tactical-chat' &&
+        opt.userPrompt.includes('Audit our 100%-fit Best XI'),
+    );
+    assert.equal(nonSaveImportStructuredOptions.length, expectedProviderCount);
+    for (const opt of nonSaveImportStructuredOptions) {
+      assert.equal(
+        opt.primaryTimeoutCapMs,
+        undefined,
+        `Expected no primaryTimeoutCapMs on non-save-import ${opt.reasoningMode} turn`,
+      );
+    }
+
+    // R810: Verify omitted-currency prompt branching across tactical-chat, match-debrief, and journey-report
+    const omittedCurrencyChatCalls = tacticalCalls.filter((c) =>
+      c.userPrompt.includes('Without an explicit currency symbol override'),
+    );
+    assert.equal(omittedCurrencyChatCalls.length, expectedProviderCount);
+    for (const call of omittedCurrencyChatCalls) {
+      assert.match(
+        call.systemInstruction,
+        /Active Save Currency \(£\)/,
+        'Expected tactical-chat omitted currencySymbol to default via resolveDefaultedCurrencySymbol',
+      );
+    }
+    const emptySaveCurrencyCalls = tacticalCalls.filter((c) =>
+      c.userPrompt.includes('Who is my best striker and what is our current club balance?'),
+    );
+    assert.equal(emptySaveCurrencyCalls.length, expectedProviderCount);
+    for (const call of emptySaveCurrencyCalls) {
+      assert.doesNotMatch(
+        call.systemInstruction,
+        /Active Save Currency \(/,
+        'Expected empty currencySymbol ("") on tactical-chat to omit Active Save Currency rule',
+      );
+      assert.match(
+        call.systemInstruction,
+        /zero-fee loan deals/,
+        'Expected empty currencySymbol ("") on tactical-chat to use neutral zero-fee loan phrasing',
+      );
+    }
+
+    const heistDebriefCall = debriefCalls.find((c) => c.userPrompt.includes('KSK Heist'));
+    assert.ok(heistDebriefCall, 'Expected omitted-currency KSK Heist match-debrief call');
+    assert.doesNotMatch(
+      heistDebriefCall.systemInstruction,
+      /Active Save Currency \(/,
+      'Expected omitted currencySymbol on match-debrief to omit Active Save Currency rule (no global £ injection)',
+    );
+
+    const omittedCurrencyJourneyCalls = journeyCalls.filter(
+      (c) =>
+        c.userPrompt.includes('KVV Zelzate') &&
+        c.userPrompt.includes('Nathan Kaninda entered AT RISK status'),
+    );
+    assert.equal(
+      omittedCurrencyJourneyCalls.length,
+      1,
+      'Expected omitted-currency KVV Zelzate journey-report call',
+    );
+    assert.match(
+      omittedCurrencyJourneyCalls[0].systemInstruction,
+      /wages in £ \(use the active save currency £ for all financial figures\)/,
+      'Expected journey-report omitted currencySymbol to follow resolveDefaultedCurrencySymbol',
+    );
 
     // Forwarded currencySymbol across GBP, EUR, and USD
     assert.ok(
@@ -1860,6 +2064,103 @@ async function main() {
       }).pass,
       true,
     );
+
+    // R810: Negative tests verifying whitespace-only headlineVerdict, xgAndExecutionAudit,
+    // headline, and journeyArc fail BOTH provider extraction AND fm27-contract-assert.mjs.
+    const validDebriefData = buildMatchDebriefPayload();
+    const validDebriefExtracted = extractMatchDebriefResponse(validDebriefData);
+    assert.equal(validDebriefExtracted.error, undefined);
+    assert.equal(validDebriefExtracted.metadata?.headlineVerdict, validDebriefData.headlineVerdict);
+    assert.equal(
+      validDebriefExtracted.metadata?.xgAndExecutionAudit,
+      validDebriefData.xgAndExecutionAudit,
+    );
+    assert.equal(
+      assertFm27AnalystContract(validDebriefExtracted.output, {
+        vars: { endpoint: 'match-debrief' },
+        providerResponse: validDebriefExtracted,
+      }).pass,
+      true,
+    );
+
+    for (const [fieldName, badValue] of [
+      ['headlineVerdict', ''],
+      ['headlineVerdict', '   \t\n  '],
+      ['xgAndExecutionAudit', ''],
+      ['xgAndExecutionAudit', '   \t\n  '],
+    ]) {
+      const badDebriefPayload = { ...validDebriefData, [fieldName]: badValue };
+      const extracted = extractMatchDebriefResponse(badDebriefPayload);
+      assert.match(
+        String(extracted.error ?? ''),
+        /Missing or empty headlineVerdict\/xgAndExecutionAudit/,
+        `Expected extractMatchDebriefResponse to reject blank ${fieldName}`,
+      );
+      const contractRes = assertFm27AnalystContract('Valid debrief output', {
+        vars: { endpoint: 'match-debrief' },
+        providerResponse: {
+          metadata: {
+            ...validDebriefExtracted.metadata,
+            [fieldName]: badValue,
+          },
+        },
+      });
+      assert.equal(
+        contractRes.pass,
+        false,
+        `Expected assertFm27AnalystContract to reject blank ${fieldName}`,
+      );
+      assert.match(
+        contractRes.reason,
+        new RegExp(`metadata\\.${fieldName} must be a non-empty string`),
+      );
+    }
+
+    const validJourneyData = buildJourneyReportPayload();
+    const validJourneyExtracted = extractJourneyReportResponse(validJourneyData);
+    assert.equal(validJourneyExtracted.error, undefined);
+    assert.equal(validJourneyExtracted.metadata?.headline, validJourneyData.headline);
+    assert.equal(validJourneyExtracted.metadata?.journeyArc, validJourneyData.journeyArc);
+    assert.equal(
+      assertFm27AnalystContract(validJourneyExtracted.output, {
+        vars: { endpoint: 'journey-report' },
+        providerResponse: validJourneyExtracted,
+      }).pass,
+      true,
+    );
+
+    for (const [fieldName, badValue] of [
+      ['headline', ''],
+      ['headline', '   \t\n  '],
+      ['journeyArc', ''],
+      ['journeyArc', '   \t\n  '],
+    ]) {
+      const badJourneyPayload = { ...validJourneyData, [fieldName]: badValue };
+      const extracted = extractJourneyReportResponse(badJourneyPayload);
+      assert.match(
+        String(extracted.error ?? ''),
+        /Missing or empty headline\/journeyArc/,
+        `Expected extractJourneyReportResponse to reject blank ${fieldName}`,
+      );
+      const contractRes = assertFm27AnalystContract('Valid journey output', {
+        vars: { endpoint: 'journey-report' },
+        providerResponse: {
+          metadata: {
+            ...validJourneyExtracted.metadata,
+            [fieldName]: badValue,
+          },
+        },
+      });
+      assert.equal(
+        contractRes.pass,
+        false,
+        `Expected assertFm27AnalystContract to reject blank ${fieldName}`,
+      );
+      assert.match(
+        contractRes.reason,
+        new RegExp(`metadata\\.${fieldName} must be a non-empty string`),
+      );
+    }
 
     const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
     console.log(

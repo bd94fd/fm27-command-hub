@@ -209,6 +209,12 @@ export default function assertFm27AnalystContract(_output, context) {
       }
     }
   } else if (endpoint === 'match-debrief') {
+    if (!isNonEmptyString(metadata.headlineVerdict)) {
+      violations.push('metadata.headlineVerdict must be a non-empty string.');
+    }
+    if (!isNonEmptyString(metadata.xgAndExecutionAudit)) {
+      violations.push('metadata.xgAndExecutionAudit must be a non-empty string.');
+    }
     if (!isNonEmptyStringArray(metadata.primaryTacticalFlaws)) {
       violations.push('metadata.primaryTacticalFlaws must be a non-empty array of strings.');
     }
@@ -221,6 +227,12 @@ export default function assertFm27AnalystContract(_output, context) {
       );
     }
   } else if (endpoint === 'journey-report') {
+    if (!isNonEmptyString(metadata.headline)) {
+      violations.push('metadata.headline must be a non-empty string.');
+    }
+    if (!isNonEmptyString(metadata.journeyArc)) {
+      violations.push('metadata.journeyArc must be a non-empty string.');
+    }
     if (!isNonEmptyStringArray(metadata.whatImproved)) {
       violations.push('metadata.whatImproved must be a non-empty array of strings.');
     }

@@ -591,13 +591,18 @@ test('R554: eliminates Counter-Attack false positives, catches PA -10 leaks, avo
     console.warn = originalWarn;
   }
 
-  // 4. Promptfoo config sets defaultTest.vars.currencySymbol = '£' and empty-save override ''
+  // 4. R810: Promptfoo config omits global defaultTest.vars.currencySymbol so omitted-currency
+  // cases can test server fallback behaviour while GBP cases set currencySymbol: '£' explicitly
   const yamlPath = path.resolve(process.cwd(), 'evals/analyst/promptfooconfig.yaml');
   const parsed = parseYaml(readFileSync(yamlPath, 'utf8')) as {
     defaultTest?: { vars?: Record<string, unknown> };
     tests?: Array<{ vars?: Record<string, unknown> }>;
   };
-  assert.equal(parsed.defaultTest?.vars?.currencySymbol, '£');
+  assert.equal(parsed.defaultTest?.vars?.currencySymbol, undefined);
+  assert.ok(
+    (parsed.tests ?? []).some((t) => t?.vars?.currencySymbol === '£'),
+    'Expected explicit GBP currencySymbol eval cases in promptfooconfig.yaml',
+  );
   const emptySaveCase = (parsed.tests ?? []).find((t) => t?.vars?.saveContext === '');
   assert.ok(emptySaveCase, 'Expected empty-save eval case in promptfooconfig.yaml');
   assert.equal(emptySaveCase.vars?.currencySymbol, '');
