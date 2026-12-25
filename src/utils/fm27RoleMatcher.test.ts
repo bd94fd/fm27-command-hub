@@ -2471,3 +2471,117 @@ test('R738: doesPlayerMatchRolePositionGroup(s) and scorePlayerForFm27Role enfor
     `Expected penalized LW score <= 35 for pure AM (R), got ${rwAtLeft}`,
   );
 });
+
+test('R782: resolveNaturalDefaultRoles respects precomputed.customRoleWeights and preserves saved natural roles', () => {
+  const striker: PlayerRecord = {
+    id: 'r782-striker',
+    number: 9,
+    name: 'Custom Weight Striker',
+    age: 24,
+    position: 'ST (C)',
+    positionRatings: { ST: 20 },
+    nation: 'BEL',
+    personality: 'Professional',
+    ipRole: '',
+    oopRole: '',
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 5000,
+    expires: '2029-06-30',
+    status: 'Starter',
+    apps: '10',
+    minutes: 900,
+    rating: 7.1,
+    goals: 6,
+    xG: 5.2,
+    xGPer90: 0.52,
+    assists: 2,
+    xA: 1.5,
+    xAPer90: 0.15,
+    drbPer90: 1.2,
+    prPassesPer90: 2.0,
+    hdrPct: 60,
+    tckPct: 50,
+    intPer90: 0.4,
+    notes: '',
+    attributes: {
+      finishing: 18,
+      pace: 18,
+      acceleration: 18,
+      offTheBall: 18,
+      composure: 16,
+      dribbling: 15,
+      firstTouch: 15,
+      jumpingReach: 20,
+      strength: 20,
+      heading: 19,
+      balance: 19,
+      bravery: 19,
+      passing: 9,
+      vision: 9,
+      technique: 10,
+      workRate: 19,
+      stamina: 19,
+      aggression: 19,
+      tackling: 16,
+      anticipation: 14,
+      decisions: 13,
+      teamwork: 18,
+    },
+  };
+
+  const baselineDefaults = resolveNaturalDefaultRoles(striker);
+  const customRoleWeights = {
+    'in::Deep-Lying Forward': {
+      jumpingReach: 5,
+      strength: 5,
+      heading: 5,
+      balance: 5,
+      bravery: 5,
+      passing: 0,
+      vision: 0,
+      technique: 0,
+      firstTouch: 0,
+      decisions: 0,
+      offTheBall: 0,
+      teamwork: 0,
+      composure: 0,
+      dribbling: 0,
+      finishing: 0,
+    },
+    'out::Splitting Outlet Centre Forward': {
+      workRate: 5,
+      stamina: 5,
+      aggression: 5,
+      jumpingReach: 5,
+      strength: 5,
+      teamwork: 0,
+      pace: 0,
+      acceleration: 0,
+      tackling: 0,
+      anticipation: 0,
+      decisions: 0,
+      bravery: 0,
+      positioning: 0,
+      concentration: 0,
+      offTheBall: 0,
+      firstTouch: 0,
+      dribbling: 0,
+    },
+  };
+
+  const weightedDefaults = resolveNaturalDefaultRoles(striker, { customRoleWeights });
+  assert.notEqual(baselineDefaults.ipRole, 'Deep-Lying Forward');
+  assert.notEqual(baselineDefaults.oopRole, 'Splitting Outlet Centre Forward');
+  assert.equal(weightedDefaults.ipRole, 'Deep-Lying Forward');
+  assert.equal(weightedDefaults.oopRole, 'Splitting Outlet Centre Forward');
+
+  const withSavedRoles: PlayerRecord = {
+    ...striker,
+    ipRole: 'Poacher',
+    oopRole: 'Tracking Centre Forward',
+  };
+  const preservedDefaults = resolveNaturalDefaultRoles(withSavedRoles, { customRoleWeights });
+  assert.equal(preservedDefaults.ipRole, 'Poacher');
+  assert.equal(preservedDefaults.oopRole, 'Tracking Centre Forward');
+});

@@ -821,3 +821,209 @@ test('R737: evaluateContractStanding delegates directly to resolvePlayerContract
   assert.equal(loanStanding.monthsRemaining, 5);
   assert.equal(loanStanding.renewalRisk, 'Secure');
 });
+
+test('R782: analyzePlayerCard aligns bestIpRole/bestOopRole with topIpRoles/topOopRoles under customRoleWeights while preserving saved natural roles', () => {
+  const striker = makePlayer({
+    id: 'r782-card-striker',
+    position: 'ST (C)',
+    positionRatings: { ST: 20 },
+    ipRole: '',
+    oopRole: '',
+    attributes: {
+      finishing: 18,
+      pace: 17,
+      acceleration: 17,
+      offTheBall: 17,
+      composure: 16,
+      dribbling: 15,
+      firstTouch: 14,
+      jumpingReach: 20,
+      strength: 20,
+      heading: 20,
+      balance: 19,
+      bravery: 19,
+      passing: 10,
+      vision: 10,
+      technique: 11,
+      workRate: 20,
+      stamina: 20,
+      aggression: 20,
+      teamwork: 19,
+      tackling: 16,
+      anticipation: 14,
+      decisions: 13,
+    },
+  });
+
+  const customWeights = {
+    'in::Deep-Lying Forward': {
+      jumpingReach: 5,
+      strength: 5,
+      heading: 5,
+      balance: 5,
+      bravery: 5,
+      passing: 0,
+      vision: 0,
+      technique: 0,
+      firstTouch: 0,
+      decisions: 0,
+      offTheBall: 0,
+      teamwork: 0,
+      composure: 0,
+      dribbling: 0,
+      finishing: 0,
+    },
+    'out::Splitting Outlet Centre Forward': {
+      workRate: 5,
+      stamina: 5,
+      aggression: 5,
+      jumpingReach: 5,
+      strength: 5,
+      teamwork: 0,
+      tackling: 0,
+      pace: 0,
+      acceleration: 0,
+      anticipation: 0,
+      decisions: 0,
+      bravery: 0,
+      positioning: 0,
+      concentration: 0,
+      offTheBall: 0,
+      firstTouch: 0,
+      dribbling: 0,
+    },
+  };
+
+  const unweightedAnalysis = analyzePlayerCard(striker, [striker], null);
+  assert.notEqual(unweightedAnalysis.bestIpRole?.role.name, 'Deep-Lying Forward');
+  assert.notEqual(unweightedAnalysis.bestOopRole?.role.name, 'Splitting Outlet Centre Forward');
+
+  const analysis = analyzePlayerCard(
+    striker,
+    [striker],
+    null,
+    undefined,
+    undefined,
+    null,
+    customWeights,
+  );
+  assert.ok(analysis.bestIpRole);
+  assert.ok(analysis.bestOopRole);
+  assert.equal(analysis.bestIpRole.role.name, analysis.topIpRoles[0]?.role.name);
+  assert.equal(analysis.bestIpRole.fitPct, analysis.topIpRoles[0]?.fitPct);
+  assert.equal(analysis.bestOopRole.role.name, analysis.topOopRoles[0]?.role.name);
+  assert.equal(analysis.bestOopRole.fitPct, analysis.topOopRoles[0]?.fitPct);
+  assert.equal(analysis.bestIpRole.role.name, 'Deep-Lying Forward');
+  assert.equal(analysis.bestOopRole.role.name, 'Splitting Outlet Centre Forward');
+
+  const withSavedNatural = makePlayer({
+    ...striker,
+    ipRole: 'Poacher',
+    oopRole: 'Tracking Centre Forward',
+  });
+  const preserved = analyzePlayerCard(
+    withSavedNatural,
+    [withSavedNatural],
+    null,
+    undefined,
+    undefined,
+    null,
+    customWeights,
+  );
+  assert.equal(preserved.bestIpRole?.role.name, 'Poacher');
+  assert.equal(preserved.bestOopRole?.role.name, 'Tracking Centre Forward');
+});
+
+test('R782: analyzePlayerCard excludes youth, reserve, and loaned-out peers from senior fallback baseline and retains <4 fallback', () => {
+  const makeMid = (
+    id: string,
+    attrVal: number,
+    overrides: Partial<PlayerRecord> = {},
+  ): PlayerRecord =>
+    makePlayer({
+      id,
+      name: `Player ${id}`,
+      position: 'M (C)',
+      positionRatings: { MC: 20 },
+      teamSlot: undefined,
+      attributes: {
+        passing: attrVal,
+        vision: attrVal,
+        firstTouch: attrVal,
+        technique: attrVal,
+        decisions: attrVal,
+        teamwork: attrVal,
+        workRate: attrVal,
+        stamina: attrVal,
+        positioning: attrVal,
+        tackling: attrVal,
+        composure: attrVal,
+        anticipation: attrVal,
+        offTheBall: attrVal,
+        pace: attrVal,
+        acceleration: attrVal,
+      },
+      ...overrides,
+    });
+
+  const targetSenior = makeMid('senior-target', 14, { teamType: 0, squadUnit: 'First Team' });
+  const seniorSquad: PlayerRecord[] = [
+    targetSenior,
+    makeMid('senior-2', 14, { teamType: 0, squadUnit: 'First Team' }),
+    makeMid('senior-3', 14, { teamType: 0, squadUnit: 'First Team' }),
+    makeMid('senior-4', 14, { teamType: 0, squadUnit: 'First Team' }),
+  ];
+
+  const seniorOnlyAnalysis = analyzePlayerCard(targetSenior, seniorSquad, null);
+
+  const nonSeniorPeers: PlayerRecord[] = [
+    makeMid('u18-1', 5, { teamType: 12, squadUnit: 'U18', teamSlot: undefined }),
+    makeMid('u18-2', 5, { teamType: 12, squadUnit: 'U18', teamSlot: undefined }),
+    makeMid('u21-1', 6, { teamType: 10, squadUnit: 'U21', teamSlot: undefined }),
+    makeMid('res-1', 6, { teamType: 1, squadUnit: 'Reserves', teamSlot: undefined }),
+    Object.assign(
+      makeMid('loan-out-1', 4, {
+        teamType: 0,
+        ownerTeamType: 0,
+        onLoan: true,
+        teamSlot: undefined,
+      }),
+      { isLoanedOut: true },
+    ),
+    makeMid('loan-out-2', 4, {
+      teamType: 5,
+      ownerTeamType: 0,
+      onLoan: true,
+      teamSlot: undefined,
+    }),
+  ];
+
+  const withNonSeniorPeers = analyzePlayerCard(
+    targetSenior,
+    [...seniorSquad, ...nonSeniorPeers],
+    null,
+  );
+  assert.deepEqual(
+    withNonSeniorPeers.strengths.map((s) => s.attrKey),
+    seniorOnlyAnalysis.strengths.map((s) => s.attrKey),
+    'Adding U18, U21, reserve, and loaned-out players must not inflate senior strengths',
+  );
+  assert.deepEqual(
+    withNonSeniorPeers.watchpoints.map((w) => w.attrKey),
+    seniorOnlyAnalysis.watchpoints.map((w) => w.attrKey),
+  );
+
+  // When fewer than 4 active first-team players exist, fall back cleanly to activeSquadPlayers
+  const tinySeniorSquad = [
+    targetSenior,
+    makeMid('senior-small-2', 14, { teamType: 0, squadUnit: 'First Team' }),
+    makeMid('u18-fallback-1', 6, { teamType: 12, squadUnit: 'U18', teamSlot: undefined }),
+    makeMid('u18-fallback-2', 6, { teamType: 12, squadUnit: 'U18', teamSlot: undefined }),
+    makeMid('u18-fallback-3', 6, { teamType: 12, squadUnit: 'U18', teamSlot: undefined }),
+  ];
+  const fallbackAnalysis = analyzePlayerCard(targetSenior, tinySeniorSquad, null);
+  assert.ok(
+    fallbackAnalysis.strengths.length > seniorOnlyAnalysis.strengths.length,
+    'When fewer than 4 first-team players exist, fallback to activeSquadPlayers must remain active',
+  );
+});

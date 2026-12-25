@@ -18,7 +18,10 @@ import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SolvedSlot } from '../../utils/bestXiSolver';
 import type { PositionCoverCandidate } from '../../utils/pitchLensHelpers';
-import type { ShortlistCoverCandidate } from '../../utils/pitchShortlistCover';
+import {
+  findShortlistCoverTargets,
+  type ShortlistCoverCandidate,
+} from '../../utils/pitchShortlistCover';
 import { PitchPositionCoverSheet } from './PitchPositionCoverSheet';
 
 function makeSlot(withPlayer = true): SolvedSlot {
@@ -268,5 +271,84 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
 
     assert.ok(screen.getByText('Wout Vermeulen'));
     assert.ok(screen.getByText(/Shortlist Fits \(1\)/i));
+  });
+
+  test('R782: forwards customRoleWeights into internal shortlist cover target evaluation', () => {
+    const slot: SolvedSlot = {
+      ...makeSlot(true),
+      positionGroup: 'Striker',
+      combinedFitPct: 75,
+    };
+    const target: RecruitmentTarget = {
+      uid: 9102,
+      name: 'Koen Peeters',
+      age: 23,
+      nationality: 'BEL',
+      primaryPosition: 'ST (C)',
+      currentClub: 'KVC Westerlo',
+      shortlistOrigin: 'in_game_shortlist',
+      currentWagePw: 1200,
+      transferValue: 300000,
+      isFreeAgent: false,
+      contractExpiryMonths: 14,
+      demandedWageEur: 1300,
+      attributes: {
+        pace: 10,
+        acceleration: 10,
+        finishing: 10,
+        offTheBall: 10,
+        composure: 10,
+        firstTouch: 10,
+        decisions: 10,
+        jumpingReach: 20,
+        strength: 20,
+        heading: 20,
+      },
+    };
+    const customRoleWeights = {
+      'in::Channel Forward': {
+        jumpingReach: 5,
+        strength: 5,
+        heading: 5,
+        pace: 0,
+        acceleration: 0,
+        finishing: 0,
+        offTheBall: 0,
+      },
+      'out::Pressing Centre Forward': {
+        jumpingReach: 5,
+        strength: 5,
+        heading: 5,
+        pace: 0,
+        acceleration: 0,
+      },
+    };
+
+    const unweighted = findShortlistCoverTargets([target], slot, {}, 3, '€');
+    const weighted = findShortlistCoverTargets([target], slot, {}, 3, '€', customRoleWeights);
+    assert.ok(weighted[0] && unweighted[0]);
+    assert.ok(
+      weighted[0].combinedFitPct > unweighted[0].combinedFitPct + 10,
+      'Custom role weights should substantially lift Koen Peeters fit',
+    );
+
+    render(
+      <PitchPositionCoverSheet
+        isOpen={true}
+        onClose={() => {}}
+        slot={slot}
+        candidates={[]}
+        recruitmentTargets={[target]}
+        customRoleWeights={customRoleWeights}
+        currencySymbol="€"
+      />,
+    );
+
+    assert.ok(screen.getByText('Koen Peeters'));
+    const expectedDelta = weighted[0].combinedFitPct - slot.combinedFitPct;
+    assert.ok(
+      screen.getByText(new RegExp(`\\+${expectedDelta}% vs Starter`)),
+      `Expected custom-weighted +${expectedDelta}% vs Starter delta to render`,
+    );
   });
 });

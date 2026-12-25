@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27';
 import type { ActiveSuspensionRecord } from '../types/fmSave';
-import type { SolvedSlot } from './bestXiSolver';
+import { evaluatePlayerForSlot, type SolvedSlot } from './bestXiSolver';
 import {
   abbreviatePitchRole,
   buildPitchTileLensBadge,
@@ -195,4 +195,165 @@ test('R750: buildPitchTileLensBadge status lens surfaces active competition susp
   assert.equal(badge.text, 'SUS');
   assert.equal(badge.tone, 'rose');
   assert.equal(badge.ariaLabel, 'Suspended for next match');
+});
+
+test('R782: findPositionCoverPlayers excludes loaned-out players, keeps loaned-in players, and matches evaluatePlayerForSlot under customRoleWeights', () => {
+  const makeStriker = (
+    id: string,
+    name: string,
+    attrs: Record<string, number>,
+    overrides: Partial<PlayerRecord> = {},
+  ): PlayerRecord => ({
+    id,
+    number: 9,
+    name,
+    age: 23,
+    position: 'ST (C)',
+    positionRatings: { ST: 20 },
+    nation: 'BEL',
+    personality: 'Balanced',
+    ipRole: 'Channel Forward',
+    oopRole: 'Pressing Centre Forward',
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 2000,
+    expires: '2029-06-30',
+    status: 'Rotation',
+    apps: '8',
+    minutes: 500,
+    rating: 7.0,
+    goals: 3,
+    xG: 2.5,
+    xGPer90: 0.45,
+    assists: 1,
+    xA: 0.8,
+    xAPer90: 0.14,
+    drbPer90: 1.0,
+    prPassesPer90: 2.0,
+    hdrPct: 55,
+    tckPct: 50,
+    intPer90: 0.5,
+    notes: '',
+    attributes: attrs,
+    ...overrides,
+  });
+
+  const starter = makeStriker('st-starter', 'Starter ST', {
+    pace: 15,
+    acceleration: 15,
+    finishing: 15,
+    offTheBall: 15,
+    composure: 14,
+  });
+  const loanedOutFlagged: PlayerRecord = Object.assign(
+    makeStriker(
+      'st-loan-out-1',
+      'Loaned Out Flagged',
+      { pace: 18, acceleration: 18, finishing: 18, offTheBall: 18 },
+      { onLoan: true },
+    ),
+    { isLoanedOut: true },
+  );
+  const loanedOutInferred = makeStriker(
+    'st-loan-out-2',
+    'Loaned Out Inferred',
+    { pace: 18, acceleration: 18, finishing: 18, offTheBall: 18 },
+    { onLoan: true, ownerTeamType: 0, teamType: 5 },
+  );
+  const loanedIn = makeStriker(
+    'st-loan-in',
+    'Incoming Loanee',
+    {
+      pace: 11,
+      acceleration: 11,
+      finishing: 11,
+      offTheBall: 11,
+      jumpingReach: 20,
+      strength: 20,
+      heading: 20,
+    },
+    {
+      onLoan: true,
+      loanDetails: {
+        parentClub: 'Parent FC',
+        parentClubUid: 77,
+        loanStart: null,
+        loanEnd: null,
+        loanMonthsLeft: 8,
+        parentWagePw: 2000,
+        borrowerWagePw: 1000,
+        wageSharePct: 50,
+      },
+    },
+  );
+  const permanentBackup = makeStriker('st-perm', 'Permanent Backup', {
+    pace: 18,
+    acceleration: 18,
+    finishing: 18,
+    offTheBall: 18,
+    jumpingReach: 6,
+    strength: 6,
+    heading: 6,
+  });
+
+  const slot: SolvedSlot = {
+    slotId: 'ST',
+    label: 'ST',
+    positionGroup: 'Striker',
+    flank: 'C',
+    x: 50,
+    y: 16,
+    ipRole: 'Channel Forward',
+    oopRole: 'Pressing Centre Forward',
+    player: starter,
+    ipFitPct: 80,
+    oopFitPct: 80,
+    combinedFitPct: 80,
+    isNaturalPosition: true,
+    warnings: [],
+  };
+
+  const customRoleWeights = {
+    'in::Channel Forward': {
+      jumpingReach: 5,
+      strength: 5,
+      heading: 5,
+      pace: 0,
+      acceleration: 0,
+      finishing: 0,
+      offTheBall: 0,
+    },
+    'out::Pressing Centre Forward': {
+      jumpingReach: 5,
+      strength: 5,
+      heading: 5,
+      pace: 0,
+      acceleration: 0,
+      workRate: 0,
+      stamina: 0,
+      aggression: 0,
+    },
+  };
+
+  const cover = findPositionCoverPlayers(
+    [starter, loanedOutFlagged, loanedOutInferred, loanedIn, permanentBackup],
+    slot,
+    customRoleWeights,
+  );
+
+  assert.deepEqual(
+    cover.map((c) => c.player.id),
+    ['st-loan-in', 'st-perm'],
+    'Outgoing loaned-out players must be excluded while incoming loaned-in and permanent backups remain eligible',
+  );
+
+  const expectedLoanedIn = evaluatePlayerForSlot(
+    loanedIn,
+    slot.positionGroup,
+    slot.ipRole,
+    slot.oopRole,
+    slot.flank,
+    customRoleWeights,
+  );
+  assert.equal(cover[0]?.combinedFitPct, expectedLoanedIn.combinedFitPct);
 });

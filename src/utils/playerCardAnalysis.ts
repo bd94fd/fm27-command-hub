@@ -42,6 +42,7 @@ import {
   isActiveClubPlayer,
   resolveClubWeeklyWageShare,
 } from './loanSemantics';
+import { isFirstTeamPlayer, isLoanedOutSquadPlayer } from './squadPoolSummary';
 import { formatStarRating } from './formatting';
 import {
   auditPlayerIndividualTraining,
@@ -1003,6 +1004,7 @@ export function analyzePlayerCard(
     indexedPositionRatings,
     primaryPositionCodes,
     combinedPositionCodes,
+    customRoleWeights,
   });
 
   const bestIpRole =
@@ -1036,7 +1038,7 @@ export function analyzePlayerCard(
   const activeSquadPlayers = squadPlayers.filter((sp) => isActiveClubPlayer(sp));
   if (benchmarkValues.length === 0 && activeSquadPlayers.length >= 4) {
     const peerPool = activeSquadPlayers.filter(
-      (sp) => sp.teamSlot === undefined || sp.teamSlot === 0,
+      (sp) => isFirstTeamPlayer(sp) && !isLoanedOutSquadPlayer(sp),
     );
     const activePool = peerPool.length >= 4 ? peerPool : activeSquadPlayers;
     for (const sp of activePool) {

@@ -1063,6 +1063,7 @@ export function resolveNaturalDefaultRoles(
     indexedPositionRatings?: ReadonlyMap<string, number> | null;
     primaryPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
     combinedPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
+    customRoleWeights?: RoleWeightOverridesMap | null;
   },
 ): {
   ipRole: string;
@@ -1070,6 +1071,9 @@ export function resolveNaturalDefaultRoles(
 } {
   const slotContext = buildPlayerPositionContext(player, precomputed);
   const { indexedPositionRatings, combinedPositionCodes } = slotContext;
+  const scoreContext = precomputed?.customRoleWeights
+    ? { ...slotContext, customRoleWeights: precomputed.customRoleWeights }
+    : slotContext;
 
   let cachedInferred: { ipRole: string; oopRole: string } | null = null;
   const getInferred = () => {
@@ -1102,7 +1106,7 @@ export function resolveNaturalDefaultRoles(
     let bestScore = -1;
     for (let i = 0; i < naturalPool.length; i++) {
       const role = naturalPool[i];
-      const score = scorePlayerForFm27Role(player, role, slotContext);
+      const score = scorePlayerForFm27Role(player, role, scoreContext);
       if (score !== null && score > bestScore) {
         bestScore = score;
         bestName = role.name;

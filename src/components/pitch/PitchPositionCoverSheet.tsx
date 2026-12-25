@@ -21,6 +21,7 @@ import {
   type ShortlistCoverCandidate,
 } from '../../utils/pitchShortlistCover';
 import { buildTargetVsStarterComparison } from '../../utils/recruitmentHelpers';
+import type { RoleWeightOverridesMap } from '../../utils/roleAttributeFit';
 import { readShortlistAgentQuotes } from '../../utils/shortlistAgentQuotesSchema';
 import { OverlayBoundary } from '../LazyBoundary';
 import { MobileSheetFrame } from '../MobileSheetFrame';
@@ -44,6 +45,7 @@ export interface PitchPositionCoverSheetProps {
   recruitmentTargets?: readonly RecruitmentTarget[];
   currencySymbol?: CurrencySymbol;
   sessionStorage?: Parameters<typeof readShortlistAgentQuotes>[0];
+  customRoleWeights?: RoleWeightOverridesMap | null;
   readOnly?: boolean;
   onSwapIntoSlot?: (playerId: string) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
@@ -61,6 +63,7 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
     recruitmentTargets,
     currencySymbol = DEFAULT_CURRENCY_SYMBOL,
     sessionStorage = null,
+    customRoleWeights,
     readOnly = false,
     onSwapIntoSlot,
     onSelectPlayer,
@@ -81,8 +84,17 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
         readShortlistAgentQuotes(sessionStorage),
         3,
         currencySymbol,
+        customRoleWeights,
       );
-    }, [shortlistCandidates, isOpen, slot, recruitmentTargets, sessionStorage, currencySymbol]);
+    }, [
+      shortlistCandidates,
+      isOpen,
+      slot,
+      recruitmentTargets,
+      sessionStorage,
+      currencySymbol,
+      customRoleWeights,
+    ]);
 
     const shortlistComparison = useMemo(() => {
       if (!compareShortlistTarget || !slot?.player) return null;
