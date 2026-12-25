@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { useState } from 'react';
 import {
   act,
   createComponentTestHarness,
@@ -2519,5 +2520,58 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       URL.revokeObjectURL = originalRevokeObjectURL;
       harness.document.createElement = originalCreateElement;
     }
+  });
+
+  test('R791: SeasonRecapAwardsCard is memoized with React.memo and SaveChroniclePanel mounts cleanly with lightweight recap mode', async () => {
+    const memoSymbol = Symbol.for('react.memo');
+    assert.equal(
+      (SeasonRecapAwardsCard as unknown as { $$typeof?: symbol }).$$typeof,
+      memoSymbol,
+      'SeasonRecapAwardsCard must be wrapped in React.memo',
+    );
+
+    const stablePlayers = [
+      makePlayer({ id: 'p-stable', uid: 2001, minutes: 0, rating: null, goals: 0 }),
+    ];
+    const stableMatches: MatchLogEntry[] = [];
+    const stableAsk = () => {};
+
+    function ParentHarness() {
+      const [parentTicks, setParentTicks] = useState(0);
+      return (
+        <div>
+          <button type="button" onClick={() => setParentTicks((n) => n + 1)}>
+            Parent Tick ({parentTicks})
+          </button>
+          <SeasonRecapAwardsCard
+            clubName="Ajax"
+            saveDate="18/05/2027"
+            players={stablePlayers}
+            matches={stableMatches}
+            onAskAnalyst={stableAsk}
+          />
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="18/05/2027"
+            players={stablePlayers}
+            matches={stableMatches}
+            refreshToken="r791-lightweight"
+          />
+        </div>
+      );
+    }
+
+    const { unmount } = render(<ParentHarness />);
+    await waitFor(() => {
+      assert.equal(
+        (screen.getByRole('button', { name: /Export HTML/i }) as HTMLButtonElement).disabled,
+        false,
+        'SaveChroniclePanel should preserve canExport parity via activePlayers in lightweight mode',
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Parent Tick (0)' }));
+    assert.ok(screen.getByRole('button', { name: 'Parent Tick (1)' }));
+    unmount();
   });
 });

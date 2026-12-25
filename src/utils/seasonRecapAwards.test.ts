@@ -641,3 +641,163 @@ test('R767: deterministic 0-100 S-F grading, edge cases (low mins, missing ratin
   assert.deepEqual(noLoansReport.loanedOutGrades, []);
   assert.doesNotMatch(formatSeasonRecapForAnalyst(noLoansReport), /LOANED-OUT PERFORMERS/);
 });
+
+test('R791: buildSeasonRecapReport caches by players/matches references, invalidates on scalar/optional input changes, and preserves parity with includeDetailedGrades: false', () => {
+  const players: PlayerRecord[] = [
+    mkPlayer({ id: 'p1', uid: 101, name: 'Keeper One', position: 'GK', rating: 7.1, minutes: 900 }),
+    mkPlayer({
+      id: 'p2',
+      uid: 102,
+      name: 'Star Forward',
+      position: 'STC',
+      age: 20,
+      rating: 7.45,
+      minutes: 900,
+      goals: 10,
+      xG: 6.5,
+      wagePw: 300,
+    }),
+  ];
+  const matches: MatchLogEntry[] = [
+    mkMatch({ result: 'W', score: '3-0', opponent: 'Rival FC' }),
+    mkMatch({ result: 'D', score: '1-1', opponent: 'Town FC' }),
+  ];
+  const loansOut: DecodedLoanedOutPlayer[] = [
+    {
+      uid: 901,
+      name: 'Loan Star',
+      age: 19,
+      position: 'MC',
+      primaryPosition: 'MC',
+      loanClub: 'Watford',
+      loanClubUid: 55,
+      loanStart: '01/07/2026',
+      loanEnd: '2027-05-31',
+      loanMonthsLeft: 4,
+      parentContractEnd: '30/06/2029',
+      parentContractMonthsLeft: 25,
+      parentWagePw: 2000,
+      borrowerWagePw: 1500,
+      wageSharePct: 75,
+      apps: '12',
+      minutes: 960,
+      goals: 2,
+      assists: 4,
+      rating: 7.15,
+      abilityStars: 3.0,
+      potentialStars: 4.5,
+    },
+  ];
+  const baseInput = {
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players,
+    matches,
+    loansOut,
+    leagueStanding: {
+      competitionName: 'Eerste Nationale VV',
+      position: 2,
+      played: 20,
+      points: 44,
+      goalDiff: 18,
+    },
+    bankBalance: 500_000,
+    runwayLabel: 'Runway: Stable',
+    tacticFormation: '4-3-3 DM Wide',
+    currencySymbol: '£' as const,
+  };
+
+  // Same array references + equivalent inputs hit WeakMap cache and return identical reference
+  const fullA = buildSeasonRecapReport(baseInput);
+  const fullB = buildSeasonRecapReport({
+    ...baseInput,
+    leagueStanding: { ...baseInput.leagueStanding },
+  });
+  assert.strictEqual(fullA, fullB, 'Expected WeakMap cache hit for matching inputs');
+
+  // Scalar or optional input changes invalidate cache cleanly
+  assert.notStrictEqual(fullA, buildSeasonRecapReport({ ...baseInput, clubName: 'Ajax' }));
+  assert.notStrictEqual(fullA, buildSeasonRecapReport({ ...baseInput, saveDate: '2027-04-01' }));
+  assert.notStrictEqual(fullA, buildSeasonRecapReport({ ...baseInput, bankBalance: 600_000 }));
+  assert.notStrictEqual(
+    fullA,
+    buildSeasonRecapReport({ ...baseInput, runwayLabel: 'Runway: Watch' }),
+  );
+  assert.notStrictEqual(
+    fullA,
+    buildSeasonRecapReport({ ...baseInput, tacticFormation: '4-2-3-1 Wide' }),
+  );
+  assert.notStrictEqual(fullA, buildSeasonRecapReport({ ...baseInput, currencySymbol: '€' }));
+  assert.notStrictEqual(fullA, buildSeasonRecapReport({ ...baseInput, loansOut: [...loansOut] }));
+  assert.notStrictEqual(
+    fullA,
+    buildSeasonRecapReport({
+      ...baseInput,
+      leagueStanding: { ...baseInput.leagueStanding, points: 47 },
+    }),
+  );
+  assert.notStrictEqual(fullA, buildSeasonRecapReport({ ...baseInput, players: [...players] }));
+  assert.notStrictEqual(fullA, buildSeasonRecapReport({ ...baseInput, matches: [...matches] }));
+
+  // Lightweight mode skips Best XI & squad/loan grading while keeping record, headline, awards, and hasData identical
+  const lightA = buildSeasonRecapReport({ ...baseInput, includeDetailedGrades: false });
+  const lightB = buildSeasonRecapReport({ ...baseInput, includeDetailedGrades: false });
+  assert.strictEqual(lightA, lightB, 'Expected WeakMap cache hit for lightweight mode');
+  assert.notStrictEqual(fullA, lightA);
+
+  assert.equal(lightA.bestXi, null);
+  assert.equal(lightA.formationComparison, null);
+  assert.deepEqual(lightA.squadGrades, []);
+  assert.deepEqual(lightA.loanedOutGrades, []);
+  assert.equal(lightA.hasData, fullA.hasData);
+  assert.deepEqual(lightA.record, fullA.record);
+  assert.equal(lightA.headline, fullA.headline);
+  assert.equal(lightA.leagueLine, fullA.leagueLine);
+  assert.equal(lightA.financeLine, fullA.financeLine);
+  assert.deepEqual(lightA.awards, fullA.awards);
+
+  // hasData parity edge cases with 0 matches: active players only, loansOut only, and empty
+  const activeOnlyFull = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players: [mkPlayer({ id: 'p-only', minutes: 0, rating: null, goals: 0 })],
+    matches: [],
+  });
+  const activeOnlyLight = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players: [mkPlayer({ id: 'p-only', minutes: 0, rating: null, goals: 0 })],
+    matches: [],
+    includeDetailedGrades: false,
+  });
+  assert.equal(activeOnlyLight.hasData, true);
+  assert.equal(activeOnlyLight.hasData, activeOnlyFull.hasData);
+
+  const loansOnlyFull = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players: [],
+    matches: [],
+    loansOut,
+  });
+  const loansOnlyLight = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players: [],
+    matches: [],
+    loansOut,
+    includeDetailedGrades: false,
+  });
+  assert.equal(loansOnlyLight.hasData, true);
+  assert.equal(loansOnlyLight.hasData, loansOnlyFull.hasData);
+
+  const emptyLight = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players: [],
+    matches: [],
+    loansOut: [],
+    includeDetailedGrades: false,
+  });
+  assert.equal(emptyLight.hasData, false);
+});

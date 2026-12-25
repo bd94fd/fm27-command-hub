@@ -122,7 +122,7 @@ function sortSquadPlayers(
   });
 }
 
-export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
+const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   clubName,
   saveDate,
   players,
@@ -1013,3 +1013,6 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
     </section>
   );
 };
+
+export const SeasonRecapAwardsCard = React.memo(SeasonRecapAwardsCardInner);
+SeasonRecapAwardsCard.displayName = 'SeasonRecapAwardsCard';

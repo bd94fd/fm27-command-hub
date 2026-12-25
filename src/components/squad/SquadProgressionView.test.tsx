@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { useState } from 'react';
+import { Profiler, useState } from 'react';
 import {
   createComponentTestHarness,
   fireEvent,
@@ -611,5 +611,157 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
     assert.ok(screen.getByText('Current Minor Only'));
     assert.ok(screen.getByText('Alex Sold'));
     assert.ok(screen.getByText('Carl Released'));
+  });
+
+  test('R791: caps 500 Worldwide U18 prospects to 36 cards, supports Show 36 More / Show All, resets on filter/scope/diff change, and commits filter clicks in a single render', () => {
+    const baseSquad = [makePlayer({ uid: 1001, name: 'Core Mid', age: 24 })];
+    const latestSquad = [
+      ...baseSquad,
+      makePlayer({ uid: 1002, name: 'Academy Arrival', age: 16, position: 'MC' }),
+    ];
+
+    const positions = ['ST (C)', 'D (C)', 'MC', 'GK'] as const;
+    const baseTargets: RecruitmentTarget[] = [
+      makeTarget({ uid: 50_000, name: 'Existing Baseline U18', currentClub: 'Genk' }),
+    ];
+    const latestTargets: RecruitmentTarget[] = Array.from({ length: 500 }, (_, i) =>
+      makeTarget({
+        uid: 60_001 + i,
+        name: `Prospect ${i + 1}`,
+        primaryPosition: positions[i % positions.length],
+        currentClub: `Club ${(i % 20) + 1}`,
+        age: 16,
+      }),
+    );
+
+    const baseSnap = buildProgressionSnapshot(
+      '15 Feb 2028',
+      'KVV Zelzate',
+      baseSquad,
+      '2028-02-15T10:00:00Z',
+      baseTargets,
+    );
+    const latestSnap = buildProgressionSnapshot(
+      '18 Mar 2028',
+      'KVV Zelzate',
+      latestSquad,
+      '2028-03-18T10:00:00Z',
+      latestTargets,
+    );
+    const diffA = computeProgressionDiff(baseSnap, latestSnap);
+    const diffB = computeProgressionDiff(baseSnap, latestSnap);
+    assert.ok(diffA && diffB);
+    assert.equal(diffA.worldwideNewgenRadar.length, 500);
+
+    const commits: Array<{ phase: string }> = [];
+    const onRender = (_id: string, phase: 'mount' | 'update' | 'nested-update') => {
+      commits.push({ phase });
+    };
+
+    const view = render(
+      <Profiler id="squad-progression" onRender={onRender}>
+        <SquadProgressionView
+          progressionArchive={[baseSnap, latestSnap]}
+          progressionDiff={diffA}
+          baselineIdx={0}
+          setBaselineIdx={() => {}}
+          confirmClearProgression={false}
+          handleClearProgressionSnapshots={() => {}}
+          progressionDirection="ALL"
+          setProgressionDirection={() => {}}
+          showMinorProgressionShifts={false}
+          setShowMinorProgressionShifts={() => {}}
+          expandedMinorUids={{}}
+          setExpandedMinorUids={() => {}}
+          players={latestSquad}
+        />
+      </Profiler>,
+    );
+
+    // Initial mount keeps live region silent
+    const statusRegion = screen.getByRole('status');
+    assert.equal(statusRegion.textContent?.trim(), '');
+    assert.equal(commits.length, 1);
+
+    // Switch to Worldwide U18 in a single React commit and verify 36-card initial cap
+    commits.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: /Worldwide U18 \(500\)/i }));
+    assert.equal(
+      commits.length,
+      1,
+      'Switching to Worldwide U18 must execute in a single React commit without trailing useEffect re-render',
+    );
+    assert.equal(
+      statusRegion.textContent?.trim(),
+      'Showing 500 of 500 worldwide U18 intake prospects.',
+    );
+
+    const initialCards = document.querySelectorAll('[data-testid^="worldwide-u18-card-"]');
+    assert.equal(initialCards.length, 36);
+    assert.match(document.body.textContent || '', /Showing 36 of 500 prospects/);
+    assert.ok(screen.getByRole('button', { name: 'Show 36 More' }));
+    assert.ok(screen.getByRole('button', { name: 'Show All (500)' }));
+
+    // Click Show 36 More -> 72 cards with aligned rank labels
+    fireEvent.click(screen.getByRole('button', { name: 'Show 36 More' }));
+    const expandedCards = document.querySelectorAll('[data-testid^="worldwide-u18-card-"]');
+    assert.equal(expandedCards.length, 72);
+    assert.match(expandedCards[0].textContent || '', /^#1\b/);
+    assert.match(expandedCards[36].textContent || '', /^#37\b/);
+    assert.match(expandedCards[71].textContent || '', /^#72\b/);
+
+    // Position filter click executes in 1 commit, updates live region, and resets visible cap to 36
+    commits.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'GK' }));
+    assert.equal(
+      commits.length,
+      1,
+      'Clicking a position filter must execute in a single React commit',
+    );
+    assert.equal(
+      statusRegion.textContent?.trim(),
+      'Showing 125 of 500 worldwide U18 intake prospects for GK.',
+    );
+    assert.equal(document.querySelectorAll('[data-testid^="worldwide-u18-card-"]').length, 36);
+    assert.ok(screen.getByRole('button', { name: 'Show All (125)' }));
+
+    // Switching back to All starts at 36 (does not retain prior 72) and takes 1 commit
+    commits.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    assert.equal(commits.length, 1);
+    assert.equal(document.querySelectorAll('[data-testid^="worldwide-u18-card-"]').length, 36);
+
+    // Show All (500) expands all 500 cards
+    fireEvent.click(screen.getByRole('button', { name: 'Show All (500)' }));
+    assert.equal(document.querySelectorAll('[data-testid^="worldwide-u18-card-"]').length, 500);
+    assert.equal(screen.queryByRole('button', { name: /Show .* More/i }), null);
+
+    // Changing progressionDiff prop resets visible cap back to 36 immediately
+    view.rerender(
+      <Profiler id="squad-progression" onRender={onRender}>
+        <SquadProgressionView
+          progressionArchive={[baseSnap, latestSnap]}
+          progressionDiff={diffB}
+          baselineIdx={0}
+          setBaselineIdx={() => {}}
+          confirmClearProgression={false}
+          handleClearProgressionSnapshots={() => {}}
+          progressionDirection="ALL"
+          setProgressionDirection={() => {}}
+          showMinorProgressionShifts={false}
+          setShowMinorProgressionShifts={() => {}}
+          expandedMinorUids={{}}
+          setExpandedMinorUids={() => {}}
+          players={latestSquad}
+        />
+      </Profiler>,
+    );
+    assert.equal(document.querySelectorAll('[data-testid^="worldwide-u18-card-"]').length, 36);
+
+    // Switching back to Managed Club executes in 1 commit with exact wording
+    commits.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: /Managed Club \(1\)/i }));
+    assert.equal(commits.length, 1);
+    assert.equal(statusRegion.textContent?.trim(), 'Showing 1 of 1 managed club new arrivals.');
   });
 });

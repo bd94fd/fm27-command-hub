@@ -182,6 +182,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         bankBalance,
         runwayLabel,
         currencySymbol,
+        includeDetailedGrades: false,
       }),
     [
       clubName,

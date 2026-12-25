@@ -617,6 +617,19 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     [onPanelChange],
   );
 
+  const handleJourneyAskAnalyst = useCallback(
+    (prompt: string) => {
+      setMobileHubView('chat');
+      void runAnalystDispatchRef.current?.({
+        promptText: prompt,
+        imagesToSend: [],
+        fmFilesToSend: [],
+        promptSource: 'journey_handoff',
+      });
+    },
+    [setMobileHubView],
+  );
+
   useEffect(() => {
     if (panel && HUB_PANEL_TO_VIEW[panel] !== mobileHubView) {
       setMobileHubViewLocal(HUB_PANEL_TO_VIEW[panel]);
@@ -3169,15 +3182,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 }
                 tacticFormation={hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null}
                 isDemoMode={effectiveIsDemoMode}
-                onAskAnalyst={(prompt) => {
-                  setMobileHubView('chat');
-                  void runAnalystDispatch({
-                    promptText: prompt,
-                    imagesToSend: [],
-                    fmFilesToSend: [],
-                    promptSource: 'journey_handoff',
-                  });
-                }}
+                onAskAnalyst={handleJourneyAskAnalyst}
               />
               {hasLoadedSave && (
                 <SaveChroniclePanel
