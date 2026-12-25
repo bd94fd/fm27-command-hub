@@ -790,6 +790,7 @@ function AppMainContentInner(props: AppMainContentProps) {
               wageSpend={wageSpend}
               activeShape={activeShape}
               onOpenSection={onOpenMobileSection}
+              onNavigate={onSelectTab}
               onSelectPlayer={onSelectPlayer}
               onAskAnalystPrompt={onAskAnalystPrompt}
               onQuickSync={onQuickSync}

@@ -8,17 +8,23 @@
  */
 
 import type { DeepJourneyReport } from '../services/saveCache';
+import type { ObservedMentoringGroupSnapshot } from '../services/mentoringPlan';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { ActiveTab } from '../hooks/useAppNavigation';
-import type { HubPanel } from './navigationUrl';
+import type { HubPanel, NavigationDescriptor } from './navigationUrl';
 import type { HydratedSaveState } from './fmSaveHydrator';
+import type { LoanWatchSummary } from './loanWatch';
+import type { MentoringOptimizationPlan } from './mentoringOptimizer';
+import type { DismissedTargetRecheckReport } from './progressionDiff';
+import {
+  buildManagerActionRadar,
+  type ManagerActionRadarResult,
+  type ManagerActionRadarTier,
+} from './managerActionRadar';
 import { buildNextMatchBriefing, type NextMatchBriefing } from './nextMatchBriefing';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
-import { formatWeeklyAmount } from './moneyFormat';
 import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
-import { countExpiringPlayerContracts } from './contractExpiryHelper';
-import { parseFmDate } from './fmDate';
 import { CANONICAL_LABELS } from './sectionLabels';
 
 export interface HomeRecentFormItem {
@@ -32,11 +38,15 @@ export interface HomeRecentFormItem {
 
 export interface HomeAttentionAlert {
   id: string;
+  tier: ManagerActionRadarTier;
   title: string;
   detail: string;
   tone: 'rose' | 'amber' | 'sky' | 'emerald';
+  target: NavigationDescriptor;
   tab: ActiveTab;
   hubPanel?: HubPanel;
+  ctaLabel: string;
+  analystPrompt: string;
 }
 
 export interface HomeTopPerformer {
@@ -49,6 +59,7 @@ export interface MobileClubHomeSummary {
   nextMatch: NextMatchBriefing | null;
   recentForm: HomeRecentFormItem[];
   alerts: HomeAttentionAlert[];
+  radar: ManagerActionRadarResult;
   topPerformers: HomeTopPerformer[];
 }
 
@@ -58,7 +69,13 @@ export interface MobileClubHomeSummaryInput {
   matches: MatchLogEntry[];
   staff: StaffRecord[];
   saveDate: string;
+  latestJourneyReport?: DeepJourneyReport | null;
   currencySymbol?: CurrencySymbol;
+  loanWatch?: LoanWatchSummary | null;
+  mentoringPlan?: MentoringOptimizationPlan | null;
+  previousObservedMentoringGroups?: readonly ObservedMentoringGroupSnapshot[] | null;
+  dismissedTargetRecheck?: DismissedTargetRecheckReport | null;
+  dismissedAlertIds?: ReadonlySet<string> | null;
 }
 
 /** Builds live matchday, action-radar, and form intelligence for Mobile Club Home. */
@@ -68,7 +85,13 @@ export function buildMobileClubHomeSummary({
   matches,
   staff,
   saveDate,
+  latestJourneyReport = null,
   currencySymbol: explicitCurrencySymbol,
+  loanWatch = null,
+  mentoringPlan = null,
+  previousObservedMentoringGroups = null,
+  dismissedTargetRecheck = null,
+  dismissedAlertIds = null,
 }: MobileClubHomeSummaryInput): MobileClubHomeSummary {
   const currencySymbol =
     explicitCurrencySymbol ??
@@ -87,133 +110,33 @@ export function buildMobileClubHomeSummary({
     date: m.date,
   }));
 
-  const alerts: HomeAttentionAlert[] = [];
+  // Shared Manager Action Radar (R801) — single source of truth with Desktop Hub
+  const radar = buildManagerActionRadar({
+    hydrated,
+    players,
+    staff,
+    saveDate,
+    latestJourneyReport,
+    currencySymbol,
+    loanWatch,
+    mentoringPlan,
+    previousObservedMentoringGroups,
+    dismissedTargetRecheck,
+    dismissedAlertIds,
+  });
 
-  // 1. Injuries & active suspensions
-  const injuredCount = players.filter((p) => p.status === 'Injured').length;
-  const suspendedCount = hydrated?.activeSuspensions?.length ?? 0;
-  if (injuredCount > 0 || suspendedCount > 0) {
-    const parts: string[] = [];
-    if (injuredCount > 0) {
-      parts.push(`${injuredCount} injured`);
-    }
-    if (suspendedCount > 0) {
-      parts.push(`${suspendedCount} suspended`);
-    }
-    alerts.push({
-      id: 'availability',
-      title: 'Squad Availability',
-      detail: parts.join(' · '),
-      tone: 'rose',
-      tab: 'squad',
-    });
-  }
-
-  // 2. Wage cap / cash runway alert
-  const finances = hydrated?.decodedPayload?.finances;
-  const runway = hydrated?.financialRunway ?? null;
-  const payroll = finances?.wagePayrollWeekly ?? null;
-  const budget = finances?.wageBudgetWeekly ?? null;
-  if (typeof payroll === 'number' && typeof budget === 'number' && budget > 0 && payroll > budget) {
-    const overBy = payroll - budget;
-    alerts.push({
-      id: 'wage-cap',
-      title: 'Over Wage Budget',
-      detail: `${formatWeeklyAmount(overBy, currencySymbol)} above cap`,
-      tone: 'amber',
-      tab: 'sync',
-      hubPanel: 'finances',
-    });
-  } else if (runway && (runway.status === 'Critical' || runway.status === 'Warning')) {
-    alerts.push({
-      id: 'runway',
-      title: `Cash Runway · ${runway.status}`,
-      detail:
-        runway.runwayMonths < 999
-          ? `${runway.runwayMonths} months at current burn`
-          : 'Monitor monthly cash flow',
-      tone: runway.status === 'Critical' ? 'rose' : 'amber',
-      tab: 'sync',
-      hubPanel: 'finances',
-    });
-  }
-
-  // 3. Club player contracts expiring within 12 months (shared source of truth with Transfers)
-  const expiringCounts = countExpiringPlayerContracts(players, saveDate, 12);
-  if (expiringCounts.allClubCount > 0) {
-    const scopeParts: string[] = [];
-    if (expiringCounts.seniorCount > 0) {
-      scopeParts.push(`${expiringCounts.seniorCount} first-team`);
-    }
-    if (expiringCounts.youthCount > 0) {
-      scopeParts.push(`${expiringCounts.youthCount} U21/res`);
-    }
-    const scopeSuffix = scopeParts.length > 1 ? ` (${scopeParts.join(', ')})` : '';
-    const loanSuffix =
-      expiringCounts.onLoanCount > 0 ? ` · ${expiringCounts.onLoanCount} loaned in` : '';
-    alerts.push({
-      id: 'contracts',
-      title: 'Expiring Contracts',
-      detail: `${expiringCounts.allClubCount} player${expiringCounts.allClubCount === 1 ? '' : 's'} ≤ 12m${scopeSuffix}${loanSuffix}`,
-      tone: 'amber',
-      tab: 'recruitment',
-    });
-  }
-
-  // 3b. Active contract renewal offers & agent discussions (fmsave 0.17.0+)
-  const pendingRenewalsCount = hydrated?.governance?.pendingContractRenewals?.length ?? 0;
-  const agentTalksCount = hydrated?.governance?.agentContractDiscussions?.length ?? 0;
-  if (pendingRenewalsCount > 0 || agentTalksCount > 0) {
-    const parts: string[] = [];
-    if (pendingRenewalsCount > 0) {
-      parts.push(`${pendingRenewalsCount} renewal offer${pendingRenewalsCount === 1 ? '' : 's'}`);
-    }
-    if (agentTalksCount > 0) {
-      parts.push(`${agentTalksCount} agent talk${agentTalksCount === 1 ? '' : 's'}`);
-    }
-    alerts.push({
-      id: 'contract-talks',
-      title: 'Contract Negotiations',
-      detail: parts.join(' · '),
-      tone: 'sky',
-      tab: 'recruitment',
-    });
-  }
-
-  // 4. Club backroom staff alerts: expiring contracts (<= 190 days), missing non-board roles, and overloaded coaches.
-  // Never count global Job Centre listings (other clubs' vacancies) as this club's own vacancies.
-  if (staff.length > 0) {
-    const refDate = parseFmDate(saveDate, { allowBareYear: false });
-    let expiringStaffCount = 0;
-    if (refDate) {
-      const refMs = refDate.getTime();
-      for (const member of staff) {
-        const expDate = parseFmDate(member.expires);
-        if (!expDate) continue;
-        const days = Math.round((expDate.getTime() - refMs) / 86_400_000);
-        if (days >= -30 && days <= 190) {
-          expiringStaffCount += 1;
-        }
-      }
-    }
-    const missingRolesCount = countMissingNonBoardStaffRoles(staff);
-    if (expiringStaffCount > 0 || missingRolesCount > 0) {
-      const parts: string[] = [];
-      if (expiringStaffCount > 0) {
-        parts.push(`${expiringStaffCount} expiring ≤ 190d`);
-      }
-      if (missingRolesCount > 0) {
-        parts.push(`${missingRolesCount} missing role${missingRolesCount === 1 ? '' : 's'}`);
-      }
-      alerts.push({
-        id: 'staff-plan',
-        title: 'Backroom Staff',
-        detail: parts.join(' · '),
-        tone: 'sky',
-        tab: 'staff',
-      });
-    }
-  }
+  const alerts: HomeAttentionAlert[] = radar.alerts.map((alert) => ({
+    id: alert.id,
+    tier: alert.tier,
+    title: alert.title,
+    detail: alert.detail,
+    tone: alert.tone,
+    target: alert.target,
+    tab: alert.tab,
+    ...(alert.hubPanel ? { hubPanel: alert.hubPanel } : {}),
+    ctaLabel: alert.ctaLabel,
+    analystPrompt: alert.analystPrompt,
+  }));
 
   // Top 3 performers by real season average rating (with minutes played)
   const topPerformers: HomeTopPerformer[] = players
@@ -246,7 +169,8 @@ export function buildMobileClubHomeSummary({
   return {
     nextMatch,
     recentForm,
-    alerts: alerts.slice(0, 4),
+    alerts,
+    radar,
     topPerformers,
   };
 }

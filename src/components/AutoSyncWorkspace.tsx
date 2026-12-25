@@ -35,6 +35,8 @@ import {
   HUB_PANEL_TO_VIEW,
   VIEW_TO_HUB_PANEL,
   type HubPanel,
+  type NavigationDescriptor,
+  type SelectTabHandler,
 } from '../utils/navigationUrl';
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT } from '../utils/sectionLabels';
 import { resolveCurrencySymbol } from '../utils/formatting';
@@ -158,6 +160,11 @@ const NextMatchBriefingCard = createRetryableLazy(() =>
     default: m.NextMatchBriefingCard,
   })),
 );
+const ManagerActionRadarCard = createRetryableLazy(() =>
+  import('./analyst/ManagerActionRadarCard').then((m) => ({
+    default: m.ManagerActionRadarCard,
+  })),
+);
 type MobileHubView = 'chat' | 'league' | 'finances' | 'journey' | 'data';
 import { resolveSaveCompatibility } from '../utils/fm27SaveCompatibility';
 import { mergeAnalystCitations, stripInlineCitations } from '../utils/analystCitations';
@@ -269,8 +276,8 @@ interface AutoSyncWorkspaceProps {
   /** Panel the address bar asked for; the mobile Hub applies it on first paint. */
   panel?: HubPanel;
   onPanelChange?: (panel: HubPanel) => void;
-  /** Lets the first-run tasks send the user to the tab they describe. */
-  onNavigate?: (tab: 'sync' | 'squad' | 'tactics' | 'recruitment' | 'matches' | 'staff') => void;
+  /** Lets the first-run tasks and Manager Action Radar send the user to the tab/panel they describe. */
+  onNavigate?: SelectTabHandler;
   /** Opens the Relegated Club Raids destination inside the Transfers workspace. */
   onOpenRelegatedRaids?: () => void;
   /** Opens the Shortlist destination inside the Transfers workspace. */
@@ -2868,6 +2875,53 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     </IconButton>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* SINCE-LAST-SAVE MANAGER ACTION RADAR CARD (R801) — hidden on mobile during active chat */}
+            {hasLoadedSave && (
+              <div
+                className={
+                  turns.length === 0
+                    ? 'block pt-1 desktop-shell:pt-0'
+                    : 'hidden desktop-shell:block desktop-shell:pt-0'
+                }
+              >
+                <LazyBoundary
+                  scopeLabel="Manager Action Radar"
+                  fallback={
+                    <WorkspaceCardSkeleton
+                      label="Manager action radar"
+                      heightClass="min-h-[160px]"
+                      rows={3}
+                    />
+                  }
+                >
+                  <ManagerActionRadarCard
+                    clubName={clubName}
+                    hydrated={hydratedFmSave ?? null}
+                    players={players}
+                    staff={staff}
+                    saveDate={currentSaveDate}
+                    latestJourneyReport={latestJourneyReport}
+                    currencySymbol={resolveCurrencySymbol(
+                      balance,
+                      hydratedFmSave?.balanceLabel,
+                      hydratedFmSave?.wageComplianceLabel,
+                    )}
+                    onNavigate={
+                      onNavigate
+                        ? (target: NavigationDescriptor) => {
+                            if (target.tab === 'sync' && target.panel) {
+                              onPanelChange?.(target.panel);
+                            }
+                            onNavigate(target);
+                          }
+                        : undefined
+                    }
+                    onAskAnalyst={handleAskAnalystFromBriefing}
+                  />
+                </LazyBoundary>
               </div>
             )}
 
