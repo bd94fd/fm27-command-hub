@@ -101,6 +101,7 @@ describe('PlayerDetailModal interactive component tests', () => {
     assert.equal(rolesTab.getAttribute('aria-selected'), 'true');
     await waitFor(() => {
       assert.ok(screen.getByRole('tabpanel'));
+      assert.ok(screen.getByText('FM27 Positional Familiarity Map'));
     });
 
     fireEvent.click(contractTab);
