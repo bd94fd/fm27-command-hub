@@ -910,13 +910,15 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   }, [compareTray.targets, auditPlayers]);
 
   const needsShortlistAudit =
+    view === 'decisions' ||
     view === 'shortlist' ||
     view === 'audit' ||
-    (view === 'decisions' && (isGapsQueueOpen || isLoansQueueOpen)) ||
     hasSingleShortlistCompareTarget;
 
   const shortlistAudit = useMemo(() => {
-    if (!needsShortlistAudit) return EMPTY_SHORTLIST_AUDIT_SUMMARY;
+    if (!needsShortlistAudit || targetsWithQuotes.length === 0) {
+      return EMPTY_SHORTLIST_AUDIT_SUMMARY;
+    }
     return attachBidRealismToShortlistAudit(
       evaluateInGameShortlist({
         shortlistTargets: targetsWithQuotes,

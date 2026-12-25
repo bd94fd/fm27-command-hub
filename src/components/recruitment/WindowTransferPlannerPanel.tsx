@@ -9,7 +9,7 @@
  */
 
 import React, { useId, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowRight, CheckCircle2, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, ChevronUp, Zap } from 'lucide-react';
 import type { PostDealBudgetLedger } from '../../utils/postDealBudgetLedger';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import type { PositionBucketCode } from '../../utils/transferAudit';
@@ -41,6 +41,7 @@ export interface WindowTransferPlannerPanelProps {
   shortlistByBucketCode: Readonly<Record<string, readonly ShortlistTargetAdvice[]>>;
   moveOnItems: readonly PlayerAdviceItem[];
   postDealBudgetLedger?: PostDealBudgetLedger | null;
+  defaultExpanded?: boolean;
 }
 
 function getDealRouteTone(route: WindowPlanDealRoute): SemanticTone {
@@ -80,11 +81,13 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   shortlistByBucketCode,
   moveOnItems,
   postDealBudgetLedger = null,
+  defaultExpanded = false,
 }) => {
   const { currencySymbol } = useCurrency();
   const { clubKey, storage, isDemoMode } = useWorkspaceSession();
   const baseId = useId();
 
+  const [isPlannerExpanded, setIsPlannerExpanded] = useState(defaultExpanded);
   const [overrides, setOverrides] = useState<Partial<Record<PositionBucketCode, string | null>>>(
     {},
   );
@@ -130,6 +133,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     setOverrides({});
     setExpandedSlot(null);
     setExportStatus(null);
+    setIsPlannerExpanded(true);
   };
 
   const handlePickAlternative = (bucketCode: PositionBucketCode, candidateKey: string) => {
@@ -172,42 +176,319 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
 
   const exportableMoveCount = plan.filledSlotCount + plan.includedExitCount;
   const hasManualOverrides = Object.keys(overrides).length > 0;
+  const bodyId = `${baseId}-body`;
+  const filledSlotsSummary =
+    plan.slots.length === 0
+      ? '0 squad gaps flagged'
+      : `${plan.filledSlotCount}/${plan.slots.length} ${
+          plan.slots.length === 1 ? 'slot' : 'slots'
+        } filled`;
 
   return (
     <section
       aria-labelledby={`${baseId}-heading`}
       data-testid="window-transfer-planner"
-      className="px-4 py-4"
+      className="px-4 py-3 space-y-3"
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left column: Prioritized position slots */}
-        <div className="lg:col-span-8 space-y-3 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <SectionHeading
-                id={`${baseId}-heading`}
-                level={2}
-                scale="section"
-                className="text-slate-900 dark:text-white"
-              >
-                Window Transfer Plan
-              </SectionHeading>
-              <p className="type-meta text-slate-600 dark:text-slate-400">
-                Shared-budget allocation across flagged squad gaps using visible attributes, role
-                fit, and real fees.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleAutoBuild}
-              data-testid="window-plan-auto-build-btn"
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 transition cursor-pointer"
+      {/* Header row: inline Auto-build and Expand/Collapse controls on desktop */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <SectionHeading
+            id={`${baseId}-heading`}
+            level={2}
+            scale="section"
+            className="text-slate-900 dark:text-white"
+          >
+            Window Transfer Plan
+          </SectionHeading>
+          <p className="type-meta text-slate-600 dark:text-slate-400">
+            Shared-budget allocation across flagged squad gaps using visible attributes, role fit,
+            and real fees.
+          </p>
+        </div>
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleAutoBuild}
+            data-testid="window-plan-auto-build-btn"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap transition cursor-pointer"
+          >
+            <Zap
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400"
+            />
+            <span>{hasManualOverrides ? 'Reset to Auto-build' : 'Auto-build window plan'}</span>
+          </button>
+          <DisclosureButton
+            expanded={isPlannerExpanded}
+            controlsId={bodyId}
+            onClick={() => setIsPlannerExpanded((prev) => !prev)}
+            data-testid="window-plan-toggle-btn"
+            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+              isPlannerExpanded
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100'
+            }`}
+          >
+            <span>{isPlannerExpanded ? 'Collapse' : 'Expand plan'}</span>
+            {isPlannerExpanded ? (
+              <ChevronUp aria-hidden="true" className="h-4 w-4 shrink-0" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+            )}
+          </DisclosureButton>
+        </div>
+      </div>
+
+      {/* Collapsed summary bar */}
+      {!isPlannerExpanded && (
+        <div
+          data-testid="window-plan-summary-bar"
+          className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span
+              data-testid="window-plan-filled-summary"
+              className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums"
             >
-              <Zap aria-hidden="true" className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
-              <span>{hasManualOverrides ? 'Reset to Auto-build' : 'Auto-build window plan'}</span>
-            </button>
+              {filledSlotsSummary}
+            </span>
+            <StatusBadge
+              tone={getBudgetStatusTone(plan.budgetStatus)}
+              size="sm"
+              data-testid="window-plan-budget-status"
+            >
+              {plan.budgetStatusLabel}
+            </StatusBadge>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
+            <span
+              data-testid="window-plan-summary-cash"
+              className="text-slate-600 dark:text-slate-400"
+            >
+              Cash left:{' '}
+              <span
+                className={
+                  cashOver
+                    ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                    : 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                }
+              >
+                {cashRemaining !== null
+                  ? formatCompactCurrency(cashRemaining, currencySymbol)
+                  : MISSING_VALUE}
+              </span>
+            </span>
+            <span
+              data-testid="window-plan-summary-wage"
+              className="text-slate-600 dark:text-slate-400"
+            >
+              Wage room:{' '}
+              <span
+                className={
+                  wageOver
+                    ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                    : 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                }
+              >
+                {wageRemaining !== null
+                  ? formatCompactWeeklyWageOrZero(wageRemaining, currencySymbol)
+                  : MISSING_VALUE}
+              </span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Expanded full-width planner body */}
+      {isPlannerExpanded && (
+        <div id={bodyId} data-testid="window-plan-body" className="space-y-3 min-w-0">
+          {/* Horizontal Shared Window Budget strip */}
+          <div
+            role="region"
+            aria-labelledby={`${baseId}-budget-heading`}
+            data-testid="window-plan-budget-rail"
+            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3 min-w-0"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <SectionHeading
+                  id={`${baseId}-budget-heading`}
+                  level={3}
+                  scale="card"
+                  className="text-slate-900 dark:text-white"
+                >
+                  Shared Window Budget
+                </SectionHeading>
+                <StatusBadge
+                  tone={getBudgetStatusTone(plan.budgetStatus)}
+                  size="sm"
+                  data-testid="window-plan-budget-status"
+                >
+                  {plan.budgetStatusLabel}
+                </StatusBadge>
+              </div>
+              <div
+                data-testid="window-plan-route-breakdown"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums"
+              >
+                <span>{plan.routeCounts.free_agent} Free Agent</span>
+                <span>{plan.routeCounts.pre_contract} Pre-Contract</span>
+                <span>{plan.routeCounts.loan_option} Loan</span>
+                <span>{plan.routeCounts.cash_fee} Cash Fee</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Transfer Cash bar */}
+              <div className="space-y-2 min-w-0">
+                <div className="space-y-1 text-xs">
+                  <div className="text-slate-600 dark:text-slate-400">Transfer Cash</div>
+                  <div
+                    data-testid="window-plan-cash-summary"
+                    className="font-mono text-slate-900 dark:text-white tabular-nums"
+                  >
+                    {formatCompactCurrency(plan.totalTransferSpend, currencySymbol)} spent of{' '}
+                    {cashStarting !== null
+                      ? formatCompactCurrency(cashStarting, currencySymbol)
+                      : MISSING_VALUE}{' '}
+                    <span
+                      className={
+                        cashOver
+                          ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                          : 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                      }
+                    >
+                      (
+                      {cashRemaining !== null
+                        ? `${formatCompactCurrency(cashRemaining, currencySymbol)} left`
+                        : MISSING_VALUE}
+                      )
+                    </span>
+                  </div>
+                </div>
+                <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      cashOver ? 'bg-rose-500' : 'bg-amber-500'
+                    }`}
+                    style={{ width: `${cashUsedPct}%` }}
+                  />
+                  {!cashOver && (
+                    <div
+                      className="h-full bg-emerald-500/40 transition-all duration-300"
+                      style={{ width: `${Math.max(0, 100 - cashUsedPct)}%` }}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Weekly Wage Room bar */}
+              <div className="space-y-2 min-w-0">
+                <div className="space-y-1 text-xs">
+                  <div className="text-slate-600 dark:text-slate-400">Weekly Wage Room</div>
+                  <div
+                    data-testid="window-plan-wage-summary"
+                    className="font-mono text-slate-900 dark:text-white tabular-nums"
+                  >
+                    +{formatCompactWeeklyWageOrZero(plan.totalWeeklyWageAdded, currencySymbol)} of{' '}
+                    {wageStarting !== null
+                      ? formatCompactWeeklyWageOrZero(wageStarting, currencySymbol)
+                      : MISSING_VALUE}{' '}
+                    <span
+                      className={
+                        wageOver
+                          ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                          : 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                      }
+                    >
+                      (
+                      {wageRemaining !== null
+                        ? `${formatCompactWeeklyWageOrZero(wageRemaining, currencySymbol)} left`
+                        : MISSING_VALUE}
+                      )
+                    </span>
+                  </div>
+                </div>
+                <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      wageOver ? 'bg-rose-500' : 'bg-amber-500'
+                    }`}
+                    style={{ width: `${wageUsedPct}%` }}
+                  />
+                  {!wageOver && (
+                    <div
+                      className="h-full bg-emerald-500/40 transition-all duration-300"
+                      style={{ width: `${Math.max(0, 100 - wageUsedPct)}%` }}
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              {plan.suggestedExits.length > 0 && (
+                <label
+                  htmlFor={`${baseId}-sales-toggle`}
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] flex items-center justify-between gap-3 rounded-lg border px-3 py-2 cursor-pointer transition-colors ${
+                    includeSuggestedExits
+                      ? 'border-emerald-500/40 bg-emerald-500/15'
+                      : 'border-slate-200 dark:border-slate-800 surface-recessed hover:border-slate-400 dark:hover:border-slate-600'
+                  }`}
+                >
+                  <span className="text-xs text-slate-900 dark:text-slate-100 tabular-nums min-w-0 break-words">
+                    Include {plan.suggestedExits.length} suggested{' '}
+                    {plan.suggestedExits.length === 1 ? 'sale' : 'sales'} (+
+                    {formatCompactCurrency(totalSuggestedExitFees, currencySymbol)}, +
+                    {formatCompactWeeklyWageOrZero(totalSuggestedExitWage, currencySymbol)})
+                  </span>
+                  <input
+                    id={`${baseId}-sales-toggle`}
+                    data-testid="window-plan-sales-toggle"
+                    type="checkbox"
+                    checked={includeSuggestedExits}
+                    onChange={(e) => {
+                      setIncludeSuggestedExits(e.target.checked);
+                      setExportStatus(null);
+                    }}
+                    className="h-4 w-4 rounded-md border-slate-400 text-emerald-600 focus:ring-2 focus:ring-amber-400 shrink-0"
+                  />
+                </label>
+              )}
+
+              <PrimaryButton
+                variant="warning"
+                size="md"
+                disabled={exportableMoveCount === 0}
+                onClick={handleExportToSandbox}
+                data-testid="window-plan-export-btn"
+                className="w-full sm:w-auto sm:ml-auto shrink-0"
+              >
+                <span>Send plan to Finance Sandbox</span>
+                <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+              </PrimaryButton>
+            </div>
+
+            {/* Live export status */}
+            <div role="status" aria-live="polite" aria-atomic="true">
+              {exportStatus && (
+                <div
+                  data-testid="window-plan-export-status"
+                  className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+                    exportStatus.tone === 'positive'
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                      : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                  }`}
+                >
+                  <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span className="min-w-0 break-words">{exportStatus.message}</span>
+                </div>
+              )}
+            </div>
           </div>
 
+          {/* Full-width prioritized position slots */}
           {plan.slots.length === 0 ? (
             <div
               data-testid="window-plan-empty"
@@ -386,181 +667,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
             </div>
           )}
         </div>
-
-        {/* Right sticky rail: Shared Window Budget */}
-        <aside
-          aria-labelledby={`${baseId}-budget-heading`}
-          data-testid="window-plan-budget-rail"
-          className="lg:col-span-4 lg:sticky lg:top-20 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-4 min-w-0"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <SectionHeading
-              id={`${baseId}-budget-heading`}
-              level={3}
-              scale="card"
-              className="text-slate-900 dark:text-white"
-            >
-              Shared Window Budget
-            </SectionHeading>
-            <StatusBadge
-              tone={getBudgetStatusTone(plan.budgetStatus)}
-              size="sm"
-              data-testid="window-plan-budget-status"
-            >
-              {plan.budgetStatusLabel}
-            </StatusBadge>
-          </div>
-
-          {/* Transfer Cash bar */}
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-              <span className="text-slate-600 dark:text-slate-400">Transfer Cash</span>
-              <span
-                data-testid="window-plan-cash-summary"
-                className="font-mono text-slate-900 dark:text-white tabular-nums break-words"
-              >
-                {formatCompactCurrency(plan.totalTransferSpend, currencySymbol)} spent of{' '}
-                {cashStarting !== null
-                  ? formatCompactCurrency(cashStarting, currencySymbol)
-                  : MISSING_VALUE}{' '}
-                ·{' '}
-                <span
-                  className={
-                    cashOver
-                      ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                      : 'text-emerald-700 dark:text-emerald-400 font-semibold'
-                  }
-                >
-                  {cashRemaining !== null
-                    ? `${formatCompactCurrency(cashRemaining, currencySymbol)} left`
-                    : MISSING_VALUE}
-                </span>
-              </span>
-            </div>
-            <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  cashOver ? 'bg-rose-500' : 'bg-amber-500'
-                }`}
-                style={{ width: `${cashUsedPct}%` }}
-              />
-              {!cashOver && (
-                <div
-                  className="h-full bg-emerald-500/40 transition-all duration-300"
-                  style={{ width: `${Math.max(0, 100 - cashUsedPct)}%` }}
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Weekly Wage Room bar */}
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-              <span className="text-slate-600 dark:text-slate-400">Weekly Wage Room</span>
-              <span
-                data-testid="window-plan-wage-summary"
-                className="font-mono text-slate-900 dark:text-white tabular-nums break-words"
-              >
-                +{formatCompactWeeklyWageOrZero(plan.totalWeeklyWageAdded, currencySymbol)} of{' '}
-                {wageStarting !== null
-                  ? formatCompactWeeklyWageOrZero(wageStarting, currencySymbol)
-                  : MISSING_VALUE}{' '}
-                ·{' '}
-                <span
-                  className={
-                    wageOver
-                      ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                      : 'text-emerald-700 dark:text-emerald-400 font-semibold'
-                  }
-                >
-                  {wageRemaining !== null
-                    ? `${formatCompactWeeklyWageOrZero(wageRemaining, currencySymbol)} left`
-                    : MISSING_VALUE}
-                </span>
-              </span>
-            </div>
-            <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  wageOver ? 'bg-rose-500' : 'bg-amber-500'
-                }`}
-                style={{ width: `${wageUsedPct}%` }}
-              />
-              {!wageOver && (
-                <div
-                  className="h-full bg-emerald-500/40 transition-all duration-300"
-                  style={{ width: `${Math.max(0, 100 - wageUsedPct)}%` }}
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Compact deal-route breakdown */}
-          <div
-            data-testid="window-plan-route-breakdown"
-            className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums break-words"
-          >
-            {plan.routeCounts.free_agent} Free Agent · {plan.routeCounts.pre_contract} Pre-Contract
-            · {plan.routeCounts.loan_option} Loan · {plan.routeCounts.cash_fee} Cash Fee
-          </div>
-
-          {/* Toggle suggested exits */}
-          {plan.suggestedExits.length > 0 && (
-            <label
-              htmlFor={`${baseId}-sales-toggle`}
-              className="min-h-[44px] desktop-shell:min-h-[36px] flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 cursor-pointer hover:border-slate-400 dark:hover:border-slate-600 transition-colors"
-            >
-              <span className="text-xs text-slate-900 dark:text-slate-100 tabular-nums min-w-0 break-words">
-                Include {plan.suggestedExits.length} suggested{' '}
-                {plan.suggestedExits.length === 1 ? 'sale' : 'sales'} (+
-                {formatCompactCurrency(totalSuggestedExitFees, currencySymbol)}, +
-                {formatCompactWeeklyWageOrZero(totalSuggestedExitWage, currencySymbol)})
-              </span>
-              <input
-                id={`${baseId}-sales-toggle`}
-                data-testid="window-plan-sales-toggle"
-                type="checkbox"
-                checked={includeSuggestedExits}
-                onChange={(e) => {
-                  setIncludeSuggestedExits(e.target.checked);
-                  setExportStatus(null);
-                }}
-                className="h-4 w-4 rounded-md border-slate-400 text-emerald-600 focus:ring-2 focus:ring-amber-400 shrink-0"
-              />
-            </label>
-          )}
-
-          {/* Export CTA */}
-          <PrimaryButton
-            variant="warning"
-            size="md"
-            disabled={exportableMoveCount === 0}
-            onClick={handleExportToSandbox}
-            data-testid="window-plan-export-btn"
-            className="w-full"
-          >
-            <span>Send plan to Finance Sandbox</span>
-            <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
-          </PrimaryButton>
-
-          {/* Live export status */}
-          <div role="status" aria-live="polite" aria-atomic="true">
-            {exportStatus && (
-              <div
-                data-testid="window-plan-export-status"
-                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
-                  exportStatus.tone === 'positive'
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                    : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
-                }`}
-              >
-                <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5" />
-                <span className="min-w-0 break-words">{exportStatus.message}</span>
-              </div>
-            )}
-          </div>
-        </aside>
-      </div>
+      )}
     </section>
   );
 };
