@@ -22,9 +22,9 @@ export const PERFORMANCE_BUDGETS = {
     // R802: +~1.6 KiB gzip (+~8 KB dist) from multi-save Stalled U23 Prospect Detector in progressionDiff.ts and triage card + Stalled U23 filter in SquadProgressionView.tsx (initial/shell/precache unchanged).
     // R805: +~0.5 KiB gzip (+~3 KB dist) from overlay currency propagation, future-contract near-miss/filter sync, unified loan candidate predicate, drilldown fallback, and expandable Loan Strategy lists (initial/shell/precache unchanged).
     // R806: +~1.5 KiB gzip (+~6 KB dist) from Season Recap Fast Sync guard & PartialSaveNotice, unified Best XI export selection, currency unit wording, Youth Intake Radar Inspect/Track/Import Save wiring, and interactive Season Recap / Best XI dossier hooks (initial/shell/precache unchanged).
-    // R809: +~7 KB dist from shared live/offline Analyst recruitment helpers, realism tokens, and Window Transfer Plan summaries (total JS gzip, initial/shell, and precache <= 130 unchanged).
+    // R809: +~3 KB gzip (+~7 KB dist) from shared live/offline Analyst recruitment helpers, realism tokens, Window Transfer Plan summaries, and lazy SaveCompatibilityPanel deferral (initial/shell and precache <= 130 unchanged).
     totalDistBytes: 5_185_000,
-    totalJsGzipBytes: 1_174_000,
+    totalJsGzipBytes: 1_177_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,
