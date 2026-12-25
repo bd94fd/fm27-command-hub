@@ -1078,7 +1078,7 @@ export async function saveChronicleChaptersOrder(
 
   let committed = false;
   const ok = await runWithSaveCacheDb(async (db) => {
-    if (!hasChronicleStore(db)) return true;
+    if (!hasChronicleStore(db)) return false;
     const saved = await runIndexedDbWriteWithQuotaRetry(
       (finish) => {
         const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
@@ -1110,7 +1110,7 @@ export async function saveChronicleChaptersOrder(
     );
     if (saved) committed = true;
     return saved;
-  }, true);
+  }, false);
   if (ok && committed) publishCrossTabUpdate('chronicleChapters');
   return ok;
 }

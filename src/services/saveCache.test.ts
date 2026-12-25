@@ -3323,3 +3323,94 @@ test('R774: collectHistoricalClubPlayerUids filters by clubName, excludes triali
     }
   }
 });
+
+test('R792: saveChronicleChaptersOrder returns false without cross-tab broadcast when IndexedDB is unavailable or chronicle store is missing, and succeeds as a no-op when empty', async () => {
+  const { resetCrossTabSyncForTests } = await import('./crossTabSync');
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  const posted: Array<{ storeId: string }> = [];
+
+  class MockBroadcastChannel {
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    constructor(_name: string) {}
+    postMessage(data: { storeId: string }) {
+      posted.push(data);
+    }
+    close() {}
+  }
+
+  (globalThis as { window?: unknown }).window = {
+    BroadcastChannel: MockBroadcastChannel,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  resetCrossTabSyncForTests('tab-r792-chronicle-order');
+
+  try {
+    // 1. indexedDB is undefined -> returns false and emits no broadcast
+    delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    assert.equal(await saveChronicleChaptersOrder('KVV Zelzate', ['ch-2', 'ch-1']), false);
+    assert.equal(posted.length, 0);
+
+    // 2. DB exists but is missing the chronicle_chapters store -> returns false and emits no broadcast
+    (globalThis as { indexedDB?: unknown }).indexedDB = {
+      open: () => {
+        const dbObj = {
+          objectStoreNames: { contains: () => false },
+          close: () => {},
+        };
+        const req: Record<string, unknown> = { result: dbObj };
+        queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+        return req;
+      },
+    };
+    assert.equal(await saveChronicleChaptersOrder('KVV Zelzate', ['ch-2', 'ch-1']), false);
+    assert.equal(posted.length, 0);
+
+    // 3. DB has chronicle_chapters store with zero chapters for the club scope -> succeeds as no-op
+    (globalThis as { indexedDB?: unknown }).indexedDB = {
+      open: () => {
+        const dbObj = {
+          objectStoreNames: { contains: (name: string) => name === CHRONICLE_CHAPTERS_STORE },
+          close: () => {},
+          transaction: () => {
+            const tx: Record<string, unknown> = {
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              error: null,
+              objectStore: () => ({
+                indexNames: { contains: () => false },
+                getAll: () => {
+                  const req: Record<string, unknown> = { result: [] };
+                  queueMicrotask(() => {
+                    (req.onsuccess as (() => void) | null)?.();
+                    (tx.oncomplete as (() => void) | null)?.();
+                  });
+                  return req;
+                },
+              }),
+            };
+            return tx;
+          },
+        };
+        const req: Record<string, unknown> = { result: dbObj };
+        queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+        return req;
+      },
+    };
+    assert.equal(await saveChronicleChaptersOrder('KVV Zelzate', ['ch-2', 'ch-1']), true);
+  } finally {
+    resetCrossTabSyncForTests();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
+});

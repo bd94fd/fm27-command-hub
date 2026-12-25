@@ -413,15 +413,16 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     const [moved] = reordered.splice(idx, 1);
     reordered.splice(targetIdx, 0, moved);
     const withOrder = reordered.map((c, index) => ({ ...c, sortOrder: index }));
-    setChapters(withOrder);
     const ok = await chronicleStorage.saveChaptersOrder(
       clubName,
       withOrder.map((c) => c.id),
     );
     if (!ok) {
+      setChapters(baseChapters);
       reportChronicleStorageFailure('reorder_chapters', 'reorder');
       feedback.error('Could not save chapter order.');
     } else {
+      setChapters(withOrder);
       captureEvent('chronicle_chapter_reordered', {
         direction: direction < 0 ? 'up' : 'down',
         chapter_count: withOrder.length,
