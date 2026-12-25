@@ -33,7 +33,8 @@
     "recruitment_shortlist_deleted": "Destructive custom shortlist maintenance event.",
     "recruitment_targets_bulk_toggled": "Low-signal bulk toggle; recruitment_target_toggled tracks target tracking adoption.",
     "transfer_plan_move_removed": "Destructive Finance Sandbox move removal maintenance event; transfer_plan_move_added tracks sandbox adoption.",
-    "transfer_plan_cleared": "Destructive Finance Sandbox clear maintenance event."
+    "transfer_plan_cleared": "Destructive Finance Sandbox clear maintenance event.",
+    "squad_progression_snapshots_cleared": "Destructive bulk Squad Progression snapshot clear maintenance event."
   },
   "dashboards": [
     {
@@ -2007,6 +2008,58 @@
           }
         },
         {
+          "slug": "fm27-workflow-season-recap",
+          "name": "Core workflow: Season Recap tabs, Best XI Lab & Squad Grades",
+          "description": "Tracks season_recap_tab_changed, best_xi_lab_interacted, and season_recap_grades_filtered totals.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-workflow-season-recap"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "season_recap_tab_changed",
+                  "name": "Season Recap tab changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "best_xi_lab_interacted",
+                  "name": "Best XI Lab interacted",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "season_recap_grades_filtered",
+                  "name": "Season Recap grades filtered",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
           "slug": "fm27-workflow-league-report",
           "name": "Core workflow: League Report scope & Analyst handoffs",
           "description": "Tracks league_report_scope_changed and league_report_analyst_handoff totals.",
@@ -2302,8 +2355,8 @@
         },
         {
           "slug": "fm27-retention-feature-adoption",
-          "name": "Retention features: Rivals, Mentoring, Captaincy, Reopened Targets & Eligibility",
-          "description": "Tracks league_rival_drawer_opened, mentoring_map_interacted, mentoring_market_action, captaincy_audit_analyst_handoff, journey_reopened_targets_shown, and shortlist_eligibility_filter_changed (passport, foreign_u18, future_contract) totals.",
+          "name": "Retention features: Rivals, Mentoring, Captaincy, Reopened Targets, Eligibility & Youth Intake",
+          "description": "Tracks league_rival_drawer_opened, mentoring_map_interacted, mentoring_market_action, captaincy_audit_analyst_handoff, journey_reopened_targets_shown, shortlist_eligibility_filter_changed (passport, foreign_u18, future_contract), youth_intake_radar_scope_changed, and youth_intake_radar_filtered totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-retention-feature-adoption"
@@ -2361,10 +2414,169 @@
                   "event": "shortlist_eligibility_filter_changed",
                   "name": "Shortlist eligibility filter changed",
                   "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "youth_intake_radar_scope_changed",
+                  "name": "Youth Intake Radar scope changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "youth_intake_radar_filtered",
+                  "name": "Youth Intake Radar filtered",
+                  "math": "total"
                 }
               ],
               "trendsFilter": {
                 "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-youth-intake-radar-by-scope",
+          "name": "Retention features: Youth Intake Radar scope adoption",
+          "description": "Breaks down youth_intake_radar_scope_changed by scope (MANAGED_CLUB, WORLDWIDE_U18).",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-youth-intake-radar-by-scope"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "youth_intake_radar_scope_changed",
+                  "name": "Youth Intake Radar scope changed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "scope",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-youth-intake-radar-availability",
+          "name": "Retention features: Youth Intake Radar worldwide availability & legacy fallback",
+          "description": "Breaks down youth_intake_radar_scope_changed by worldwide_available (true vs false legacy snapshot fallback).",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-youth-intake-radar-availability"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "youth_intake_radar_scope_changed",
+                  "name": "Youth Intake Radar scope changed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "worldwide_available",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-squad-progression-controls",
+          "name": "Retention features: Squad Progression diff controls by control",
+          "description": "Breaks down squad_progression_controls_changed by control (baseline, direction, departed, minor_shifts).",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-squad-progression-controls"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_progression_controls_changed",
+                  "name": "Squad Progression controls changed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "control",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
                 "showLegend": true
               }
             }

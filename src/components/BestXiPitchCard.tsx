@@ -8,6 +8,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CHART_COLORS } from '../design/chartTokens';
 import type { BestXiFormationComparison, BestXiLineup } from '../utils/bestXiPitch';
+import { captureEvent } from '../utils/telemetry';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { ToggleButton } from './ToggleButton';
 import { SectionHeading } from './ui/SectionHeading';
@@ -279,13 +280,33 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
     return null;
   }
 
-  const handleSelectFormation = (formation: string) => {
-    setInternalFormation(formation);
-    onSelectFormation?.(formation);
-  };
-
   const displayLegend = showLegend ?? effectiveLineup.hasNewArrivals;
   const activeView: BestXiViewMode = viewOverride ?? (preferListView ? 'list' : 'pitch');
+
+  const handleSelectFormation = (formation: string) => {
+    if (formation === effectiveLineup.formation) return;
+    setInternalFormation(formation);
+    onSelectFormation?.(formation);
+    const nextRank = rankings.find((r) => r.formation === formation) ?? null;
+    captureEvent('best_xi_lab_interacted', {
+      action: 'formation_selected',
+      view_mode: activeView,
+      is_optimal: Boolean(nextRank?.isOptimal),
+      is_active_tactic: Boolean(nextRank?.isActiveTactic),
+    });
+  };
+
+  const handleViewModeChange = (nextView: BestXiViewMode) => {
+    if (nextView === activeView) return;
+    setViewOverride(nextView);
+    captureEvent('best_xi_lab_interacted', {
+      action: 'view_mode_changed',
+      view_mode: nextView,
+      is_optimal: Boolean(matchedRanking?.isOptimal),
+      is_active_tactic: Boolean(matchedRanking?.isActiveTactic),
+    });
+  };
+
   const groupedLines = groupBestXiSlotsByLine(effectiveLineup.slots);
   const hasFormationComparison = rankings.length > 0;
 
@@ -600,7 +621,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
               <ToggleButton
                 key={mode.id}
                 pressed={isActive}
-                onClick={() => setViewOverride(mode.id)}
+                onClick={() => handleViewModeChange(mode.id)}
                 className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                   isActive
                     ? 'bg-emerald-600/15 dark:bg-emerald-600/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/50'

@@ -13,6 +13,7 @@ import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionArchiveSchema';
 import { formatAge, formatNation } from '../../utils/squadViewHelpers';
+import { captureEvent, type YouthIntakeRadarTriggerValue } from '../../utils/telemetry';
 import { readValidTransferValue } from '../../utils/valuationGuards';
 import type { ProgressionDiffReport, ProgressionSnapshot } from '../../utils/progressionDiff';
 import type { InlineConfirmStatusRegionProps } from '../../hooks/useInlineConfirm';
@@ -182,51 +183,90 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   }, [progressionDiff, includeDeparted, progressionDirection, showMinorProgressionShifts]);
 
   const updateIntakeFilter = useCallback(
-    (nextScope: IntakeRadarScope, nextPosition: PositionGroupFilter) => {
+    (
+      nextScope: IntakeRadarScope,
+      nextPosition: PositionGroupFilter,
+      trigger: YouthIntakeRadarTriggerValue = 'scope_toggle',
+    ) => {
       if (nextScope === intakeScope && nextPosition === intakePositionFilter) {
         return;
       }
+      const scopeChanged = nextScope !== intakeScope;
       setIntakeScope(nextScope);
       setIntakePositionFilter(nextPosition);
       setWorldwideWindowState({
         diff: progressionDiff,
         limit: WORLDWIDE_U18_PAGE_SIZE,
       });
-      if (nextScope === 'WORLDWIDE_U18') {
-        if (!worldwideWave.available) {
-          setIntakeFilterAnnouncement(
-            'Worldwide U18 intake index unavailable for legacy snapshots.',
-          );
-          return;
-        }
-        const matchCount =
-          nextPosition === 'ALL'
-            ? worldwideRadar.length
-            : worldwideRadar.filter((entry) =>
-                matchesPositionGroup(entry.position, nextPosition, { multiPosition: true }),
-              ).length;
-        setIntakeFilterAnnouncement(
-          `Showing ${matchCount} of ${worldwideRadar.length} worldwide U18 intake prospects${
-            nextPosition === 'ALL' ? '' : ` for ${nextPosition}`
-          }.`,
-        );
-        return;
-      }
-      const managedRadar = progressionDiff?.newgenRadar ?? [];
-      const matchCount =
-        nextPosition === 'ALL'
-          ? managedRadar.length
-          : managedRadar.filter((entry) =>
+      const isWorldwide = nextScope === 'WORLDWIDE_U18';
+      const unavailableWorldwide = isWorldwide && !worldwideWave.available;
+      const sourceRadar = unavailableWorldwide
+        ? []
+        : isWorldwide
+          ? worldwideRadar
+          : (progressionDiff?.newgenRadar ?? []);
+      const matchCount = unavailableWorldwide
+        ? 0
+        : nextPosition === 'ALL'
+          ? sourceRadar.length
+          : sourceRadar.filter((entry) =>
               matchesPositionGroup(entry.position, nextPosition, { multiPosition: true }),
             ).length;
       setIntakeFilterAnnouncement(
-        `Showing ${matchCount} of ${managedRadar.length} managed club new arrivals${
-          nextPosition === 'ALL' ? '' : ` for ${nextPosition}`
-        }.`,
+        unavailableWorldwide
+          ? 'Worldwide U18 intake index unavailable for legacy snapshots.'
+          : `Showing ${matchCount} of ${sourceRadar.length} ${
+              isWorldwide ? 'worldwide U18 intake prospects' : 'managed club new arrivals'
+            }${nextPosition === 'ALL' ? '' : ` for ${nextPosition}`}.`,
       );
+      if (scopeChanged) {
+        captureEvent('youth_intake_radar_scope_changed', {
+          scope: nextScope,
+          trigger,
+          worldwide_available: worldwideWave.available,
+          prospect_count: sourceRadar.length,
+        });
+      } else {
+        captureEvent('youth_intake_radar_filtered', {
+          scope: nextScope,
+          position: nextPosition,
+          result_count: matchCount,
+        });
+      }
     },
     [intakePositionFilter, intakeScope, progressionDiff, worldwideRadar, worldwideWave.available],
   );
+  const effectiveBaselineIdx = Math.min(baselineIdx, Math.max(0, progressionArchive.length - 2));
+  const emitProgressionControl = (
+    control: 'baseline' | 'direction' | 'departed' | 'minor_shifts',
+    extra?: { direction?: 'ALL' | 'RISERS' | 'FALLERS'; enabled?: boolean },
+  ) => {
+    captureEvent('squad_progression_controls_changed', {
+      control,
+      ...extra,
+      snapshot_count: progressionArchive.length,
+    });
+  };
+  const handleBaselineChange = (nextIdx: number) => {
+    if (nextIdx === effectiveBaselineIdx) return;
+    setBaselineIdx(nextIdx);
+    emitProgressionControl('baseline');
+  };
+  const handleDirectionChange = (nextDirection: 'ALL' | 'RISERS' | 'FALLERS') => {
+    if (nextDirection === progressionDirection) return;
+    setProgressionDirection(nextDirection);
+    emitProgressionControl('direction', { direction: nextDirection });
+  };
+  const handleToggleDeparted = () => {
+    const nextEnabled = !includeDeparted;
+    setIncludeDeparted(nextEnabled);
+    emitProgressionControl('departed', { enabled: nextEnabled });
+  };
+  const handleSetMinorShifts = (nextEnabled: boolean) => {
+    if (nextEnabled === showMinorProgressionShifts) return;
+    setShowMinorProgressionShifts(nextEnabled);
+    emitProgressionControl('minor_shifts', { enabled: nextEnabled });
+  };
   const clearButtonClass = (idleSurface: string, padding: string) =>
     `target-min inline-flex items-center justify-center gap-1.5 rounded-lg border ${padding} text-xs font-semibold transition-colors cursor-pointer ${
       confirmClearProgression
@@ -293,8 +333,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 <span className="shrink-0">Baseline:</span>
                 <select
                   aria-label="Baseline snapshot"
-                  value={Math.min(baselineIdx, progressionArchive.length - 2)}
-                  onChange={(e) => setBaselineIdx(Number(e.target.value))}
+                  value={effectiveBaselineIdx}
+                  onChange={(e) => handleBaselineChange(Number(e.target.value))}
                   className="target-min w-full sm:w-auto max-w-full min-w-0 flex-1 sm:flex-none px-3 py-1 text-xs font-mono surface-recessed border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
                 >
                   {progressionArchive.slice(0, -1).map((snap, idx) => (
@@ -545,7 +585,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   <ToggleButton
                     key={opt.id}
                     pressed={progressionDirection === opt.id}
-                    onClick={() => setProgressionDirection(opt.id)}
+                    onClick={() => handleDirectionChange(opt.id)}
                     className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                       progressionDirection === opt.id
                         ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
@@ -561,7 +601,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 {departedSummaries.length > 0 && (
                   <ToggleButton
                     pressed={includeDeparted}
-                    onClick={() => setIncludeDeparted((prev) => !prev)}
+                    onClick={handleToggleDeparted}
                     className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                       includeDeparted
                         ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40'
@@ -573,7 +613,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 )}
                 <ToggleButton
                   pressed={showMinorProgressionShifts}
-                  onClick={() => setShowMinorProgressionShifts((prev) => !prev)}
+                  onClick={() => handleSetMinorShifts(!showMinorProgressionShifts)}
                   className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                     showMinorProgressionShifts
                       ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
@@ -598,7 +638,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 {!showMinorProgressionShifts && totalPlayersChanged > 0 && (
                   <button
                     type="button"
-                    onClick={() => setShowMinorProgressionShifts(true)}
+                    onClick={() => handleSetMinorShifts(true)}
                     className="target-min px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-slate-300 dark:border-slate-700 cursor-pointer"
                   >
                     Show All {totalPlayersChanged} Players (Including Minor ±1 Shifts)
@@ -838,7 +878,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     {intakeScope !== 'WORLDWIDE_U18' ? (
                       <button
                         type="button"
-                        onClick={() => updateIntakeFilter('WORLDWIDE_U18', 'ALL')}
+                        onClick={() => updateIntakeFilter('WORLDWIDE_U18', 'ALL', 'wave_alert_cta')}
                         className="target-min shrink-0 rounded-md border border-sky-400/60 bg-sky-100 dark:bg-sky-500/20 px-3 py-1 text-xs font-mono font-semibold text-sky-900 dark:text-sky-200 hover:bg-sky-200 dark:hover:bg-sky-500/30 transition-colors cursor-pointer"
                       >
                         Filter U18
@@ -899,7 +939,13 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       </p>
                       <button
                         type="button"
-                        onClick={() => updateIntakeFilter('MANAGED_CLUB', intakePositionFilter)}
+                        onClick={() =>
+                          updateIntakeFilter(
+                            'MANAGED_CLUB',
+                            intakePositionFilter,
+                            'legacy_fallback_back',
+                          )
+                        }
                         className="target-min inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       >
                         Back to Managed Club ({progressionDiff.newgenRadar.length})

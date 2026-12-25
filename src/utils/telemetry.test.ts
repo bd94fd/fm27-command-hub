@@ -4076,4 +4076,184 @@ describe('telemetry', () => {
     });
     assert.equal(captured.length, countBeforeOptOut);
   });
+
+  test('R798: Youth Intake Radar, Squad Progression, and Season Recap events validate enums/counts, strip PII, and respect opt-out', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_test_r798' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => captured.push({ event, properties }),
+        }),
+      },
+    );
+
+    const validCalls: Array<[AnalyticsEventName, Record<string, unknown>]> = [
+      [
+        'youth_intake_radar_scope_changed',
+        {
+          scope: 'WORLDWIDE_U18',
+          trigger: 'wave_alert_cta',
+          worldwide_available: true,
+          prospect_count: 14,
+          clubName: 'Secret FC',
+          playerName: 'Mateus Silva',
+        },
+      ],
+      [
+        'youth_intake_radar_scope_changed',
+        {
+          scope: 'MANAGED_CLUB',
+          trigger: 'legacy_fallback_back',
+          worldwide_available: false,
+          prospect_count: 2,
+          saveDate: '18 Mar 2028',
+        },
+      ],
+      [
+        'youth_intake_radar_filtered',
+        {
+          scope: 'WORLDWIDE_U18',
+          position: 'GK',
+          result_count: 3,
+          nationality: 'Brazil',
+        },
+      ],
+      [
+        'squad_progression_controls_changed',
+        {
+          control: 'baseline',
+          snapshot_count: 4,
+          saveDate: '01 Feb 2028',
+        },
+      ],
+      [
+        'squad_progression_controls_changed',
+        {
+          control: 'direction',
+          direction: 'RISERS',
+          snapshot_count: 4,
+          playerName: 'Leak Player',
+        },
+      ],
+      [
+        'squad_progression_controls_changed',
+        {
+          control: 'departed',
+          enabled: true,
+          snapshot_count: 4,
+        },
+      ],
+      [
+        'squad_progression_controls_changed',
+        {
+          control: 'minor_shifts',
+          enabled: false,
+          snapshot_count: 4,
+        },
+      ],
+      [
+        'squad_progression_snapshots_cleared',
+        {
+          cleared_count: 3,
+          clubKey: 'club:secret',
+        },
+      ],
+      [
+        'season_recap_tab_changed',
+        {
+          tab: 'best_xi',
+          source: 'side_card',
+          clubName: 'AFC Richmond',
+        },
+      ],
+      [
+        'best_xi_lab_interacted',
+        {
+          action: 'formation_selected',
+          view_mode: 'pitch',
+          is_optimal: true,
+          is_active_tactic: false,
+          formation: '4-3-3 DM Wide',
+        },
+      ],
+      [
+        'season_recap_grades_filtered',
+        {
+          control: 'grade',
+          grade_filter: 'D-F',
+          position_filter: 'MID',
+          sort_key: 'ga',
+          playerName: 'Jamie Tartt',
+        },
+      ],
+    ];
+
+    for (const [event, props] of validCalls) {
+      captureEvent(event, props as never);
+    }
+
+    assert.equal(captured.length, validCalls.length);
+    const serialized = JSON.stringify(captured);
+    assert.doesNotMatch(
+      serialized,
+      /Secret FC|Mateus Silva|18 Mar 2028|Brazil|01 Feb 2028|Leak Player|club:secret|AFC Richmond|4-3-3 DM Wide|Jamie Tartt/,
+    );
+    assert.equal(captured[0].properties?.scope, 'WORLDWIDE_U18');
+    assert.equal(captured[0].properties?.trigger, 'wave_alert_cta');
+    assert.equal(captured[0].properties?.worldwide_available, true);
+    assert.equal(captured[0].properties?.prospect_count, 14);
+    assert.equal(captured[9].properties?.formation, undefined);
+    assert.equal(captured[10].properties?.grade_filter, 'D-F');
+
+    // Invalid enum values and out-of-range integers are stripped
+    assert.equal(
+      sanitizeAnalyticsProperties('youth_intake_radar_scope_changed', {
+        scope: 'EVERYWHERE',
+        trigger: 'click',
+        worldwide_available: 'yes',
+        prospect_count: -1,
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('squad_progression_controls_changed', {
+        control: 'invalid',
+        direction: 'SIDEWAYS',
+        enabled: 1,
+        snapshot_count: 1.5,
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('season_recap_grades_filtered', {
+        control: 'unknown',
+        grade_filter: 'Z',
+        position_filter: 'WB',
+        sort_key: 'goals',
+      }),
+      undefined,
+    );
+
+    // Opt-out suppresses all R798 events
+    const countBeforeOptOut = captured.length;
+    setUsageSignalsEnabled(false);
+    captureEvent('youth_intake_radar_scope_changed', {
+      scope: 'WORLDWIDE_U18',
+      trigger: 'scope_toggle',
+      worldwide_available: true,
+      prospect_count: 5,
+    });
+    captureEvent('squad_progression_controls_changed', {
+      control: 'minor_shifts',
+      enabled: true,
+      snapshot_count: 2,
+    });
+    captureEvent('season_recap_tab_changed', {
+      tab: 'squad_grades',
+      source: 'tablist',
+    });
+    assert.equal(captured.length, countBeforeOptOut);
+  });
 });
