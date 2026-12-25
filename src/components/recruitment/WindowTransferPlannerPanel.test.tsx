@@ -341,14 +341,17 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
       </WorkspaceSessionProvider>,
     );
 
-    // Planner renders at top of TransferDecisionsView
+    // Planner renders collapsed at top of TransferDecisionsView with summary bar
     assert.ok(view.getByTestId('window-transfer-planner'));
-    assert.ok(view.getByText(/Picked: Lukas Meier/));
-    assert.ok(view.getByText(/Picked: Tomas Silva/));
-    assert.match(
-      view.getByTestId('window-plan-cash-summary').textContent ?? '',
-      /£6\.80M spent of £14\.50M/,
-    );
+    const toggleBtn = view.getByTestId('window-plan-toggle-btn');
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(toggleBtn.getAttribute('aria-controls'), null);
+    assert.ok(view.getByTestId('window-plan-summary-bar'));
+    assert.equal(view.getByTestId('window-plan-filled-summary').textContent, '2/2 slots filled');
+    assert.equal(view.getByTestId('window-plan-budget-status').textContent, 'On Track');
+    assert.match(view.getByTestId('window-plan-summary-cash').textContent ?? '', /£7\.70M/);
+    assert.match(view.getByTestId('window-plan-summary-wage').textContent ?? '', /£12\.0K\/wk/);
+    assert.equal(view.queryByTestId('window-plan-body'), null);
 
     // All 5 existing collapsible queues remain intact
     assert.ok(view.getByText('Contracts Expiring (≤12m)'));
@@ -356,6 +359,24 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
     assert.ok(view.getByText('Move On & Wage Relief'));
     assert.ok(view.getByText('Loan Decisions'));
     assert.ok(view.getByText('Position Gaps & Succession'));
+
+    // Expand planner via DisclosureButton -> reveals horizontal budget strip and full-width slots
+    fireEvent.click(toggleBtn);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(toggleBtn.getAttribute('aria-controls'));
+    assert.equal(view.queryByTestId('window-plan-summary-bar'), null);
+    assert.ok(view.getByTestId('window-plan-body'));
+    assert.ok(view.getByTestId('window-plan-budget-rail'));
+    assert.ok(view.getByText(/Picked: Lukas Meier/));
+    assert.ok(view.getByText(/Picked: Tomas Silva/));
+    assert.match(
+      view.getByTestId('window-plan-cash-summary').textContent ?? '',
+      /£6\.80M spent of £14\.50M/,
+    );
+    assert.match(
+      view.getByTestId('window-plan-route-breakdown').textContent ?? '',
+      /1 Free Agent.*0 Pre-Contract.*0 Loan.*1 Cash Fee/,
+    );
 
     // Expand CB alternatives drawer using DisclosureButton
     const swapBtn = view.getByTestId('window-plan-swap-btn-CB');
@@ -409,6 +430,12 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
     assert.equal(impact.feeOut, 6_800_000);
     assert.equal(impact.feeIn, 4_200_000);
     assert.equal(impact.wageDeltaWeekly, 12_000); // +14k + 16k - 18k
+
+    // Collapse planner back to summary bar
+    fireEvent.click(toggleBtn);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(view.queryByTestId('window-plan-body'), null);
+    assert.ok(view.getByTestId('window-plan-summary-bar'));
   });
 
   test('renders clean empty state when no positional needs are flagged', () => {
@@ -480,6 +507,11 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
       </WorkspaceSessionProvider>,
     );
 
+    assert.equal(
+      view.getByTestId('window-plan-filled-summary').textContent,
+      '0 squad gaps flagged',
+    );
+    fireEvent.click(view.getByTestId('window-plan-toggle-btn'));
     assert.ok(view.getByTestId('window-plan-empty'));
     const exportBtn = view.getByTestId('window-plan-export-btn') as HTMLButtonElement;
     assert.equal(exportBtn.disabled, true);
@@ -626,6 +658,13 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
         </CurrencyProvider>
       </WorkspaceSessionProvider>,
     );
+
+    // Collapsed summary reflects Tight status before expanding
+    assert.equal(view.getByTestId('window-plan-filled-summary').textContent, '1/2 slots filled');
+    assert.equal(view.getByTestId('window-plan-budget-status').textContent, 'Tight');
+
+    // Expand planner to inspect slot warnings, manual override, and storage error feedback
+    fireEvent.click(view.getByTestId('window-plan-toggle-btn'));
 
     // ST picks loan option while warning about cash targets; DM is unfilled with warning
     assert.ok(view.getByTestId('window-plan-warning-ST'));
