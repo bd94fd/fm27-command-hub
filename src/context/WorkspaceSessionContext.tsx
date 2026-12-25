@@ -25,6 +25,7 @@ import {
   type StorageLike,
 } from '../utils/browserStorage';
 import { resolveClubKey } from '../utils/clubKey';
+import { releaseFeedbackSessionScope, syncFeedbackSessionScope } from '../utils/feedbackBus';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -81,6 +82,15 @@ export const WorkspaceSessionProvider: React.FC<WorkspaceSessionProviderProps> =
   } else {
     deactivateDemoSessionStorage(scopeToken);
   }
+  syncFeedbackSessionScope(
+    scopeToken,
+    {
+      isDemoMode,
+      clubKey: normalizedClubKey,
+      sessionResetNonce,
+    },
+    { notifyListeners: false },
+  );
 
   // Re-activate after StrictMode simulated unmount/remount before passive child effects run.
   useIsomorphicLayoutEffect(() => {
@@ -89,12 +99,18 @@ export const WorkspaceSessionProvider: React.FC<WorkspaceSessionProviderProps> =
     } else {
       deactivateDemoSessionStorage(scopeToken);
     }
-  }, [scopeToken, isDemoMode, fallbackStorage]);
+    syncFeedbackSessionScope(scopeToken, {
+      isDemoMode,
+      clubKey: normalizedClubKey,
+      sessionResetNonce,
+    });
+  }, [scopeToken, isDemoMode, fallbackStorage, normalizedClubKey, sessionResetNonce]);
 
   // Deterministically clean up on unmount without deactivating between nonce updates.
   useEffect(() => {
     return () => {
       deactivateDemoSessionStorage(scopeToken);
+      releaseFeedbackSessionScope(scopeToken);
     };
   }, [scopeToken]);
 

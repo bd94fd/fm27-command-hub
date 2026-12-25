@@ -614,6 +614,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     resetToAutoConfirm.complete('Mentoring plan reset to auto recommendations.');
 
     feedback.undo('Mentoring plan reset to auto recommendations', () => {
+      if (activeClubKeyRef.current !== targetClubKey) return;
       let restoredToStorage = false;
       if (previousSavedPlan && previousSavedPlan.groups.length > 0) {
         const restoreResult = writeClubMentoringPlan(
@@ -631,7 +632,6 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           restoredToStorage = true;
         }
       }
-      if (activeClubKeyRef.current !== targetClubKey) return;
       draftVersionRef.current += 1;
       setDraftGroups(previousDraftGroups);
       if (previousSavedPlan && previousSavedPlan.groups.length > 0) {

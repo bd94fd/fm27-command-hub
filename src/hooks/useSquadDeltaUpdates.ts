@@ -48,6 +48,9 @@ export function useSquadDeltaUpdates({
       }
       depsRef.current.players = result.updatedSquad;
       update(result.updatedSquad);
+      if (replacingDemo) {
+        return result;
+      }
       return {
         ...result,
         previousSquad,

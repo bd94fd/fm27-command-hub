@@ -2782,4 +2782,63 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  test('R793: incrementing snapshotResetNonce remounts SeasonRecapAwardsCard and resets its local tab and filters', async () => {
+    const squad = makeComponentSquad();
+    const hydratedSave = makeComponentHydratedSave();
+
+    const { rerender, unmount } = render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={squad}
+        clubName="Club Alpha"
+        currentSaveDate="11/08/2027"
+        hydratedFmSave={hydratedSave}
+        panel="journey"
+        snapshotResetNonce={1}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    // Wait for lazy SeasonRecapAwardsCard to mount on the default Overview / Best XI tab
+    const squadGradesTab = await screen.findByRole(
+      'tab',
+      { name: /Squad Grades/i },
+      { timeout: 5000 },
+    );
+    assert.equal(squadGradesTab.getAttribute('aria-selected'), 'false');
+
+    // Switch to Squad Grades tab
+    fireEvent.click(squadGradesTab);
+    assert.equal(squadGradesTab.getAttribute('aria-selected'), 'true');
+
+    // Simulate switching saves -> snapshotResetNonce increments
+    rerender(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={squad}
+        clubName="Club Beta"
+        currentSaveDate="12/08/2027"
+        hydratedFmSave={hydratedSave}
+        panel="journey"
+        snapshotResetNonce={2}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    // SeasonRecapAwardsCard remounts back to its default tab
+    await waitFor(
+      () => {
+        const refreshedTab = screen.getByRole('tab', { name: /Squad Grades/i });
+        assert.equal(
+          refreshedTab.getAttribute('aria-selected'),
+          'false',
+          'SeasonRecapAwardsCard must reset activeTab when snapshotResetNonce increments',
+        );
+      },
+      { timeout: 5000 },
+    );
+
+    unmount();
+  });
 });

@@ -4717,3 +4717,43 @@ test('R774: forwards historicalPlayerUids, bypasses in Demo Mode, tolerates coll
     'superseded ingest must abort before calling decodeFmSaveFile',
   );
 });
+
+test('R793: useFmFileIngest emits non-undo success confirmation when replace merge omits undo handler', async () => {
+  __resetFeedbackBusForTests();
+  const emitted: Array<{ text: string; tone: string; hasAction: boolean }> = [];
+  const off = subscribeFeedback((msg) => {
+    emitted.push({ text: msg.text, tone: msg.tone, hasAction: Boolean(msg.action) });
+  });
+  try {
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        isDemoMode: true,
+        onBulkMergePlayers: async () => ({
+          matchedCount: 0,
+          addedCount: 2,
+          replacedCount: 14,
+          mode: 'replace' as const,
+          changedPlayers: [],
+          updatedSquad: [],
+        }),
+      }),
+    );
+    const squadCsv = new File(
+      [
+        'Name,Position,Age,Pas,Pac,Acc,Sta\nReal Striker,ST,23,14,15,15,14\nReal Mid,M (C),24,15,13,13,15',
+      ],
+      'real_squad.csv',
+      { type: 'text/csv' },
+    );
+    await ingest([squadCsv]);
+
+    const importMsg = emitted.find((m) => m.text.includes('real_squad.csv'));
+    assert.ok(importMsg, 'Expected confirmation toast for real_squad.csv');
+    assert.equal(importMsg.tone, 'success');
+    assert.equal(importMsg.hasAction, false, 'Must not emit an undo toast when undo is omitted');
+  } finally {
+    off();
+    __resetFeedbackBusForTests();
+  }
+});

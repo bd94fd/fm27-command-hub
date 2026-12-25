@@ -172,3 +172,58 @@ test('isAnyOverlayOpen returns true iff at least one overlay flag is set', () =>
   assert.equal(isAnyOverlayOpen({ ...base, hasSelectedStaff: true }), true);
   assert.equal(isAnyOverlayOpen({ ...base, showShareModal: true }), true);
 });
+
+test('R793: resetSaveBoundOverlays clears all save-bound entity overlays while keeping Save Library and shell sheets open', async (t) => {
+  const env = createDomTestEnv();
+  t.after(env.cleanup);
+  const { result, unmount, act } = renderHook(() => useOverlayState(), { env });
+
+  const player = { id: 'p1', name: 'Demo Striker' } as unknown as PlayerRecord;
+  const staff = { id: 's1', name: 'Demo Coach' } as unknown as StaffRecord;
+  const target = { uid: 77, name: 'Demo Target' } as unknown as NonNullable<
+    typeof result.current.selectedShortlistTarget
+  >;
+
+  act(() => {
+    result.current.setShowSaveLibrary(true);
+    result.current.setShowMoreSheet(true);
+    result.current.openKnowledgeBase('pressing');
+    result.current.setShowCommandPalette(true);
+    result.current.openShareModal('tactics');
+    result.current.openCalibrationLab('instructions');
+    result.current.setSelectedPlayer(player);
+    result.current.setSelectedStaff(staff);
+    result.current.setFindSimilarPlayer(player);
+    result.current.setSelectedShortlistTarget(target);
+    result.current.setCompareReplacement({ target, departingPlayer: player });
+  });
+
+  act(() => {
+    result.current.resetSaveBoundOverlays();
+  });
+
+  // All 7 save-bound overlays are cleared
+  assert.equal(result.current.selectedPlayer, null);
+  assert.equal(result.current.selectedStaff, null);
+  assert.equal(result.current.findSimilarPlayer, null);
+  assert.equal(result.current.selectedShortlistTarget, null);
+  assert.equal(result.current.compareReplacement, null);
+  assert.equal(result.current.showShareModal, false);
+  assert.equal(result.current.calibrationLabOpen, false);
+
+  // Shell sheets (especially Save Library for active-save deletion) stay open
+  assert.equal(result.current.showSaveLibrary, true);
+  assert.equal(result.current.showMoreSheet, true);
+  assert.equal(result.current.showKnowledgeBase, true);
+  assert.equal(result.current.showCommandPalette, true);
+  assert.equal(result.current.anyOverlayOpen, true);
+
+  // Back-button history sync still closes Save Library cleanly afterward
+  act(() => {
+    env.window.dispatchEvent(new env.window.PopStateEvent('popstate', { state: {} }));
+  });
+  assert.equal(result.current.showSaveLibrary, false);
+
+  unmount();
+  await env.flushMicrotasks(4);
+});

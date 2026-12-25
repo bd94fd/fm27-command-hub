@@ -3155,6 +3155,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
           <div {...getTabPanelProps('hub', 'journey')} className="p-4 sm:p-5 space-y-4">
             <LazyBoundary scopeLabel="Journey" fallback={<JourneyPanelSkeleton />}>
               <SeasonRecapAwardsCard
+                key={snapshotResetNonce}
                 clubName={decodedSavePayload?.meta?.clubName || clubName || 'Your Club'}
                 saveDate={hydratedFmSave?.saveDateLabel || '--'}
                 players={players}
