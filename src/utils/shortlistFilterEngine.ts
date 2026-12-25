@@ -43,6 +43,7 @@ import {
   type RoleMatchMode,
 } from './playerFilterPredicates';
 import { classifyExactPositionSlot } from './recruitmentHelpers';
+import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { readValidMarketValue, readValidTransferValue } from './valuationGuards';
 import {
   mapExactSlotToBucketCode,
@@ -204,13 +205,7 @@ export function readShortlistWagePw(item: ShortlistTargetAdvice): number | null 
   if (isFiniteFilterNumber(item.budget.expectedWagePw) && item.budget.expectedWagePw > 0) {
     return item.budget.expectedWagePw;
   }
-  if (isFiniteFilterNumber(item.target.demandedWageEur) && item.target.demandedWageEur > 0) {
-    return item.target.demandedWageEur;
-  }
-  if (isFiniteFilterNumber(item.target.currentWagePw) && item.target.currentWagePw > 0) {
-    return item.target.currentWagePw;
-  }
-  return null;
+  return resolveTargetExpectedWagePw(item.target);
 }
 
 export function readShortlistEstimatedFee(item: ShortlistTargetAdvice): number | null {

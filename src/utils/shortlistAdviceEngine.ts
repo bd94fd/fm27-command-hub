@@ -32,6 +32,7 @@ import {
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
 import type { RoleWeightOverridesMap } from './roleAttributeFit';
 import { readValidMarketValue, readValidTransferValue } from './valuationGuards';
+import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import {
   buildScoutTargetPlayerRecord,
   buildTargetVsStarterComparison,
@@ -457,18 +458,23 @@ function evaluateBudgetGate(
   }
 
   const currentClubWage =
-    typeof target.currentWagePw === 'number' && target.currentWagePw > 0
+    typeof target.currentWagePw === 'number' &&
+    Number.isFinite(target.currentWagePw) &&
+    target.currentWagePw > 0
       ? Math.round(target.currentWagePw)
       : 0;
   const knownDemandedWage =
-    typeof target.demandedWageEur === 'number' && target.demandedWageEur > 0
+    typeof target.demandedWageEur === 'number' &&
+    Number.isFinite(target.demandedWageEur) &&
+    target.demandedWageEur > 0
       ? Math.round(target.demandedWageEur)
       : 0;
-  const currentWage = currentClubWage || knownDemandedWage;
+  const preferredTargetWage = resolveTargetExpectedWagePw(target) ?? 0;
+  const loanReferenceWage = currentClubWage || knownDemandedWage;
 
-  // Determine deal route & expected weekly wage (R141: never treat current club wage as a verified wage demand)
+  // Determine deal route & expected weekly wage (R781: prefer finite demandedWageEur > 0 over currentWagePw for permanent/pre-contract/free deals; keep loanReferenceWage separate for loan share & parent-club guardrails)
   let dealRoute: ShortlistBudgetEvaluation['dealRoute'] = 'cash_fee';
-  let expectedWagePw = currentWage;
+  let expectedWagePw = preferredTargetWage;
   let feeLabel = 'Fee Required';
 
   const zeroFeeLabel = formatExactMoney(0, currencySymbol);
@@ -484,8 +490,8 @@ function evaluateBudgetGate(
     expectedWagePw = Math.max(
       0,
       Math.round(
-        knownDemandedWage > 0
-          ? knownDemandedWage
+        preferredTargetWage > 0
+          ? preferredTargetWage
           : Math.min(
               tierBenchmarks.medianPaidWeeklyWage || 250,
               Math.max(120, Math.round((tierBenchmarks.medianPaidWeeklyWage || 250) * 0.85)),
@@ -495,7 +501,7 @@ function evaluateBudgetGate(
     feeLabel = `${zeroFeeLabel} Free Transfer`;
   } else if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= preContractWindowMonths) {
     dealRoute = 'pre_contract';
-    expectedWagePw = knownDemandedWage > 0 ? knownDemandedWage : currentClubWage;
+    expectedWagePw = preferredTargetWage;
     feeLabel = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left)`;
   } else if (target.transferValueState === 'capped') {
     // R141: Never turn a Not For Sale player into a speculative £0 Loan Path
@@ -511,12 +517,14 @@ function evaluateBudgetGate(
   ) {
     dealRoute = 'loan_option';
     expectedWagePw = Math.min(
-      loanAdvice.incomingLoanPriorities[0]?.maxWeeklyWageSharePw ?? Math.round(currentWage * 0.35),
-      Math.round(currentWage * 0.35),
+      loanAdvice.incomingLoanPriorities[0]?.maxWeeklyWageSharePw ??
+        Math.round(loanReferenceWage * 0.35),
+      Math.round(loanReferenceWage * 0.35),
     );
     feeLabel = `Loan Enquiry · 1-Yr Cover (${estimatedFee ? `Val ${formatClubMoney(estimatedFee, currencySymbol)}` : 'Club'} · terms unverified)`;
   } else {
     dealRoute = 'cash_fee';
+    expectedWagePw = preferredTargetWage;
     if (minReleaseClause && estimatedFee === minReleaseClause) {
       feeLabel = `Clause ${formatClubMoney(minReleaseClause, currencySymbol)}`;
     } else if (estimatedFee !== null && estimatedFee > 0) {
@@ -581,13 +589,13 @@ function evaluateBudgetGate(
   // Lower-league debt guardrail: even loan candidates whose parent wage is huge (> 3.5x squad p75) won't realistically come on 0-30% share
   if (
     dealRoute === 'loan_option' &&
-    currentWage > Math.max(1500, (tierBenchmarks.p75PaidWeeklyWage || 400) * 4.5) &&
+    loanReferenceWage > Math.max(1500, (tierBenchmarks.p75PaidWeeklyWage || 400) * 4.5) &&
     (isInDebt ||
       leagueLevelCalibration.divisionMedianWeeklyWage === null ||
       leagueLevelCalibration.divisionMedianWeeklyWage < 600)
   ) {
     wagePasses = false;
-    wageBlockReason = `Parent club wage (${formatExactWeeklyWage(currentWage, currencySymbol)}) is far above ${leagueLevelCalibration.competitionName} scale`;
+    wageBlockReason = `Parent club wage (${formatExactWeeklyWage(loanReferenceWage, currencySymbol)}) is far above ${leagueLevelCalibration.competitionName} scale`;
   }
 
   const passesBudgetGate = feePasses && wagePasses;
@@ -620,20 +628,20 @@ function evaluateBudgetGate(
           : `${zeroFeeLabel} Free Transfer · offer 2-week trial & Ask Agent in FM27 (wage demand & interest unverified)`;
     } else if (dealRoute === 'pre_contract') {
       const wagePart =
-        typeof currentWage === 'number' && Number.isFinite(currentWage) && currentWage > 0
-          ? `current club wage ${formatExactWeeklyWage(currentWage, currencySymbol)}`
+        loanReferenceWage > 0
+          ? `current club wage ${formatExactWeeklyWage(loanReferenceWage, currencySymbol)}`
           : 'current club wage unlisted';
       budgetSummary = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left) · ${wagePart} (check domestic rules, interest & wage demand)`;
     } else if (dealRoute === 'loan_option') {
       const wagePart =
-        typeof currentWage === 'number' && Number.isFinite(currentWage) && currentWage > 0
-          ? `parent club wage ${formatExactWeeklyWage(currentWage, currencySymbol)}`
+        loanReferenceWage > 0
+          ? `parent club wage ${formatExactWeeklyWage(loanReferenceWage, currencySymbol)}`
           : 'parent club wage unlisted';
       budgetSummary = `1-season loan enquiry only · ${wagePart} (loan listing, wage %, monthly fees & interest unverified)`;
     } else {
       const wagePart =
-        typeof currentWage === 'number' && Number.isFinite(currentWage) && currentWage > 0
-          ? `current club wage ${formatExactWeeklyWage(currentWage, currencySymbol)}`
+        loanReferenceWage > 0
+          ? `current club wage ${formatExactWeeklyWage(loanReferenceWage, currencySymbol)}`
           : 'current club wage unlisted';
       budgetSummary = `${feeLabel} · ${wagePart} (wage demand & interest unverified)`;
     }

@@ -871,3 +871,154 @@ test('R764: handles loan variants, add-on-only fees, outgoing wage shares, payro
   assert.equal(wageOnlyNoCommitments.available, true);
   assert.equal(formatPostDealBudgetLedgerForAnalyst(wageOnlyNoCommitments), null);
 });
+
+test('R781: buildPostDealBudgetLedger deduplicates competing incoming and outgoing transfer bids per player while keeping all offers visible with statusNote annotations', () => {
+  const striker = makePlayer({
+    id: '501',
+    uid: 501,
+    name: 'Star Striker',
+    wagePw: 10_000,
+  });
+  const trialist = makePlayer({
+    id: '502',
+    uid: 502,
+    name: 'Trialist Prospect',
+    wagePw: 0,
+    onTrial: true,
+  });
+
+  const shortlistTargets: RecruitmentTarget[] = [
+    {
+      uid: 801,
+      name: 'Target Midfielder',
+      age: 22,
+      nationality: 'ESP',
+      primaryPosition: 'MC',
+      currentClub: 'Valencia',
+      currentWagePw: 5_000,
+      demandedWageEur: 14_000,
+      transferValue: 3_000_000,
+      isFreeAgent: false,
+      contractExpiryMonths: 24,
+      attributes: {},
+    },
+  ];
+
+  const ledger = buildPostDealBudgetLedger({
+    clubName: 'Arsenal',
+    saveDate: '15/08/2027',
+    currencySymbol: '£',
+    transferBudgetRemaining: 10_000_000,
+    wagePayrollWeekly: 100_000,
+    wageBudgetWeekly: 150_000,
+    players: [striker, trialist],
+    shortlistTargets,
+    agreedDeals: [
+      // Trialist in squad must NOT suppress his agreed incoming deal
+      {
+        playerUid: 502,
+        playerName: 'Trialist Prospect',
+        dealType: 'transfer',
+        weeklyWage: 3_000,
+        transferFee: 200_000,
+        transferDate: '2028-01-01',
+      },
+    ],
+    activeTransferOffers: [
+      // Three competing outgoing bids (£4M, £5M, £6M) for one £10k/wk striker
+      {
+        id: 11,
+        direction: 'outgoing',
+        playerUid: 501,
+        playerName: 'Star Striker',
+        otherClubName: 'Club A',
+        fee: 4_000_000,
+        status: 'Pending',
+      },
+      {
+        id: 12,
+        direction: 'outgoing',
+        playerUid: 501,
+        playerName: 'Star Striker',
+        otherClubName: 'Club B',
+        fee: 6_000_000,
+        status: 'Pending',
+      },
+      {
+        id: 13,
+        direction: 'outgoing',
+        playerUid: 501,
+        playerName: 'Star Striker',
+        otherClubName: 'Club C',
+        fee: 5_000_000,
+        status: 'Pending',
+      },
+      // Two competing incoming bids (£2M and £3M) for one target (matched by UID)
+      {
+        id: 21,
+        direction: 'incoming',
+        playerUid: 801,
+        playerName: 'Target Midfielder',
+        otherClubName: 'Valencia',
+        fee: 2_000_000,
+        status: 'Pending',
+      },
+      {
+        id: 22,
+        direction: 'incoming',
+        playerUid: 801,
+        playerName: 'Target Midfielder',
+        otherClubName: 'Valencia',
+        fee: 3_000_000,
+        status: 'Pending',
+      },
+      // Two competing incoming bids without UID (grouped by normalized name)
+      {
+        id: 23,
+        direction: 'incoming',
+        playerUid: null,
+        playerName: '  Young  Winger ',
+        otherClubName: 'Ajax',
+        fee: 1_000_000,
+        status: 'Pending',
+      },
+      {
+        id: 24,
+        direction: 'incoming',
+        playerUid: null,
+        playerName: 'young winger',
+        otherClubName: 'Ajax',
+        fee: 1_500_000,
+        status: '',
+      },
+    ],
+  });
+
+  // Trialist's agreed deal is preserved
+  assert.equal(ledger.agreedIncomingCount, 1);
+  assert.equal(ledger.committedTransferFeesOut, 200_000);
+
+  // Outgoing striker: 3 offers visible, highest single bid (£6M) and single wage relief (£10k/wk) counted
+  assert.equal(ledger.pendingOutgoingOfferCount, 3);
+  assert.equal(ledger.pendingOutgoingFeesIn, 6_000_000);
+  assert.equal(ledger.pendingOutgoingWeeklyWageRelief, 10_000);
+
+  const outgoingRows = ledger.commitments.filter((c) => c.stage === 'outgoing_offer');
+  assert.equal(outgoingRows.length, 3);
+  assert.match(outgoingRows[0].statusNote ?? '', /Competing bid \(highest bid counted\)/);
+  assert.doesNotMatch(outgoingRows[1].statusNote ?? '', /Competing bid/);
+  assert.match(outgoingRows[2].statusNote ?? '', /Competing bid \(highest bid counted\)/);
+
+  // Incoming bids: £3M (Target Midfielder) + £1.5M (Young Winger) = £4.5M (not £7.5M);
+  // Target Midfielder wage counted once using demandedWageEur (14_000), not 28_000
+  assert.equal(ledger.pendingIncomingBidCount, 4);
+  assert.equal(ledger.pendingIncomingFeesOut, 4_500_000);
+  assert.equal(ledger.pendingIncomingWeeklyWageDelta, 14_000);
+
+  const incomingRows = ledger.commitments.filter((c) => c.stage === 'pending_bid');
+  assert.equal(incomingRows.length, 4);
+  assert.match(incomingRows[0].statusNote ?? '', /Competing bid \(highest cost counted\)/);
+  assert.doesNotMatch(incomingRows[1].statusNote ?? '', /Competing bid/);
+  assert.match(incomingRows[2].statusNote ?? '', /Competing bid \(highest cost counted\)/);
+  assert.equal(incomingRows[3].statusNote, null);
+});

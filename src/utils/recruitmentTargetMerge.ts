@@ -28,7 +28,8 @@ export function mergeRecruitmentTargets(
     if (!Array.isArray(list) || list.length === 0) continue;
     for (const target of list) {
       if (!target) continue;
-      const hasUid = typeof target.uid === 'number' && Number.isFinite(target.uid);
+      const hasUid =
+        typeof target.uid === 'number' && Number.isFinite(target.uid) && target.uid > 0;
       const normalizedName = normalizeRecruitmentTargetName(target.name);
       if (hasUid && seenUids.has(target.uid)) continue;
       if (normalizedName && seenNames.has(normalizedName)) continue;

@@ -15,6 +15,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { AgreedIncomingDeal } from '../types/fmSave';
+import { filterPendingAgreedIncomingDeals } from './agreedDealsFilter';
 import { formatClubMoney, formatWeeklyAmount } from './clubFinances';
 import {
   EXPIRING_CONTRACT_WINDOW_MONTHS,
@@ -32,6 +33,7 @@ export interface ProjectedWageRoomInput {
     Pick<
       PlayerRecord,
       | 'id'
+      | 'uid'
       | 'name'
       | 'wagePw'
       | 'expires'
@@ -135,9 +137,7 @@ export function buildProjectedWageRoomSummary(
 
   earners.sort((a, b) => b.wagePw - a.wagePw || a.monthsLeft - b.monthsLeft);
 
-  const agreedIncomingDeals = Array.isArray(input.agreedDeals)
-    ? input.agreedDeals.filter((d): d is AgreedIncomingDeal => Boolean(d && d.playerName))
-    : [];
+  const agreedIncomingDeals = filterPendingAgreedIncomingDeals(input.agreedDeals, input.players);
   const agreedIncomingCount = agreedIncomingDeals.length;
   const agreedIncomingWeekly = agreedIncomingDeals.reduce(
     (sum, d) =>

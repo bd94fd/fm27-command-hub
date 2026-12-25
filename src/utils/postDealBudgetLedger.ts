@@ -24,6 +24,7 @@ import type {
   RecruitmentTarget,
 } from '../types/fmSave';
 import type { CompactPlayerSnapshot, SaveHistoryPoint } from '../services/saveCache';
+import { filterPendingAgreedIncomingDeals } from './agreedDealsFilter';
 import { parseFmDate } from './fmDate';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -34,6 +35,7 @@ import {
 } from './formatting';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 import { formatClubMoney, formatSignedClubMoney } from './moneyFormat';
+import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 
 export type BudgetCommitmentStage =
   'post_cutoff' | 'agreed_incoming' | 'pending_bid' | 'outgoing_offer';
@@ -259,7 +261,7 @@ function buildPlayerLookupMaps(
   const byUid = new Map<number, (typeof players)[number]>();
   const byName = new Map<string, (typeof players)[number]>();
   for (const p of players) {
-    if (typeof p.uid === 'number' && Number.isFinite(p.uid)) {
+    if (typeof p.uid === 'number' && Number.isFinite(p.uid) && p.uid > 0) {
       byUid.set(p.uid, p);
     }
     const key = normalizeNameKey(p.name);
@@ -299,22 +301,7 @@ function resolveTargetEstimatedWage(
   const match =
     (typeof offer.playerUid === 'number' ? shortlistByUid.get(offer.playerUid) : undefined) ??
     shortlistByName.get(normalizeNameKey(offer.playerName));
-  if (!match) return null;
-  if (
-    typeof match.demandedWageEur === 'number' &&
-    Number.isFinite(match.demandedWageEur) &&
-    match.demandedWageEur > 0
-  ) {
-    return Math.round(match.demandedWageEur);
-  }
-  if (
-    typeof match.currentWagePw === 'number' &&
-    Number.isFinite(match.currentWagePw) &&
-    match.currentWagePw > 0
-  ) {
-    return Math.round(match.currentWagePw);
-  }
-  return null;
+  return resolveTargetExpectedWagePw(match);
 }
 
 /**
@@ -506,7 +493,7 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
     }
   }
 
-  const { cutoffMs, cutoffLabel } = resolveLatestMonthlyCutoffMs(input.monthlyFinances);
+  const { cutoffLabel } = resolveLatestMonthlyCutoffMs(input.monthlyFinances);
   const priorSnapshot = selectPriorCutoffSnapshot({
     priorSnapshots: input.priorSnapshots,
     clubName: input.clubName,
@@ -636,65 +623,55 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
   let agreedFeesOut = 0;
   let agreedWeeklyWageDelta = 0;
 
-  if (Array.isArray(input.agreedDeals)) {
-    for (let idx = 0; idx < input.agreedDeals.length; idx += 1) {
-      const deal = input.agreedDeals[idx];
-      if (!deal || !deal.playerName?.trim()) continue;
-      const nameKey = normalizeNameKey(deal.playerName);
-      const alreadyInSquad =
-        (typeof deal.playerUid === 'number' &&
-          Number.isFinite(deal.playerUid) &&
-          squadByUid.has(deal.playerUid)) ||
-        squadByName.has(nameKey);
-      if (alreadyInSquad) continue;
-
-      // Also skip deals whose transferDate is on or before the latest monthly cutoff AND already settled
-      if (cutoffMs !== null && deal.transferDate) {
-        const dealMs = parseFmDate(deal.transferDate, { allowBareYear: false })?.getTime() ?? null;
-        if (dealMs !== null && dealMs <= cutoffMs && alreadyInSquad) continue;
-      }
-
-      if (typeof deal.playerUid === 'number' && Number.isFinite(deal.playerUid)) {
-        agreedDealUids.add(deal.playerUid);
-      }
-      if (nameKey) agreedDealNames.add(nameKey);
-
-      agreedIncomingCount += 1;
-      const fee = toFiniteNonNeg(deal.transferFee);
-      const wage = toFiniteNonNeg(deal.weeklyWage);
-      agreedFeesOut += fee;
-      agreedWeeklyWageDelta += wage;
-
-      commitments.push({
-        id: `agreed:${deal.playerUid ?? `${nameKey}:${idx}`}`,
-        playerUid:
-          typeof deal.playerUid === 'number' && Number.isFinite(deal.playerUid)
-            ? deal.playerUid
-            : null,
-        playerName: deal.playerName.trim(),
-        otherClubName: deal.fromClub?.trim() || null,
-        stage: 'agreed_incoming',
-        stageLabel: 'Agreed Incoming',
-        direction: 'incoming',
-        isLoan: deal.dealType === 'loan',
-        transferFeeDelta: fee > 0 ? -fee : 0,
-        upfrontFee: fee,
-        installmentsTotal: 0,
-        appearanceFeesTotal: 0,
-        loanMonthlyFee: null,
-        loanWageSharePercent: null,
-        transferFeeLabel:
-          fee > 0 ? `-${formatClubMoney(fee, currencySymbol)}` : `${currencySymbol}0`,
-        weeklyWageDelta: wage > 0 ? wage : null,
-        weeklyWageIsEstimate: false,
-        weeklyWageLabel:
-          wage > 0 ? formatSignedWeeklyWageDelta(wage, currencySymbol, 'compact') : MISSING_VALUE,
-        statusNote: deal.transferDate ? `Joins ${deal.transferDate}` : null,
-      });
+  const pendingAgreedDeals = filterPendingAgreedIncomingDeals(input.agreedDeals, input.players);
+  for (let idx = 0; idx < pendingAgreedDeals.length; idx += 1) {
+    const deal = pendingAgreedDeals[idx];
+    const nameKey = normalizeNameKey(deal.playerName);
+    if (
+      typeof deal.playerUid === 'number' &&
+      Number.isFinite(deal.playerUid) &&
+      deal.playerUid > 0
+    ) {
+      agreedDealUids.add(deal.playerUid);
     }
+    if (nameKey) agreedDealNames.add(nameKey);
+
+    agreedIncomingCount += 1;
+    const fee = toFiniteNonNeg(deal.transferFee);
+    const wage = toFiniteNonNeg(deal.weeklyWage);
+    agreedFeesOut += fee;
+    agreedWeeklyWageDelta += wage;
+
+    commitments.push({
+      id: `agreed:${deal.playerUid ?? `${nameKey}:${idx}`}`,
+      playerUid:
+        typeof deal.playerUid === 'number' && Number.isFinite(deal.playerUid)
+          ? deal.playerUid
+          : null,
+      playerName: deal.playerName.trim(),
+      otherClubName: deal.fromClub?.trim() || null,
+      stage: 'agreed_incoming',
+      stageLabel: 'Agreed Incoming',
+      direction: 'incoming',
+      isLoan: deal.dealType === 'loan',
+      transferFeeDelta: fee > 0 ? -fee : 0,
+      upfrontFee: fee,
+      installmentsTotal: 0,
+      appearanceFeesTotal: 0,
+      loanMonthlyFee: null,
+      loanWageSharePercent: null,
+      transferFeeLabel: fee > 0 ? `-${formatClubMoney(fee, currencySymbol)}` : `${currencySymbol}0`,
+      weeklyWageDelta: wage > 0 ? wage : null,
+      weeklyWageIsEstimate: false,
+      weeklyWageLabel:
+        wage > 0 ? formatSignedWeeklyWageDelta(wage, currencySymbol, 'compact') : MISSING_VALUE,
+      statusNote: deal.transferDate ? `Joins ${deal.transferDate}` : null,
+    });
   }
 
   // Stage 3: Active Transfer Offers (incoming pending bids & outgoing offers)
+  // Group competing offers by (direction, playerKey) so each player contributes at most
+  // one fee and one weekly wage delta while keeping every individual offer visible.
   let pendingIncomingBidCount = 0;
   let pendingOutgoingOfferCount = 0;
   let pendingIncomingFeesOut = 0;
@@ -703,14 +680,20 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
   let pendingOutgoingWeeklyWageRelief = 0;
 
   if (Array.isArray(input.activeTransferOffers)) {
+    const offerGroups = new Map<string, PostDealBudgetCommitment[]>();
     for (const offer of input.activeTransferOffers) {
       if (!offer || !offer.playerName?.trim()) continue;
       const nameKey = normalizeNameKey(offer.playerName);
       // Avoid double-counting an incoming offer for a player already in agreedDeals or active squad
       if (offer.direction === 'incoming') {
+        const hasPositiveUid =
+          typeof offer.playerUid === 'number' &&
+          Number.isFinite(offer.playerUid) &&
+          offer.playerUid > 0;
         const alreadyAgreedOrSigned =
-          (typeof offer.playerUid === 'number' &&
-            (agreedDealUids.has(offer.playerUid) || squadByUid.has(offer.playerUid))) ||
+          (hasPositiveUid &&
+            (agreedDealUids.has(offer.playerUid as number) ||
+              squadByUid.has(offer.playerUid as number))) ||
           agreedDealNames.has(nameKey) ||
           squadByName.has(nameKey);
         if (alreadyAgreedOrSigned) continue;
@@ -729,19 +712,94 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
       commitments.push(parsed);
       if (parsed.direction === 'incoming') {
         pendingIncomingBidCount += 1;
-        if (parsed.transferFeeDelta !== null && parsed.transferFeeDelta < 0) {
-          pendingIncomingFeesOut += Math.abs(parsed.transferFeeDelta);
-        }
-        if (parsed.weeklyWageDelta !== null && parsed.weeklyWageDelta > 0) {
-          pendingIncomingWeeklyWageDelta += parsed.weeklyWageDelta;
-        }
       } else {
         pendingOutgoingOfferCount += 1;
-        if (parsed.transferFeeDelta !== null && parsed.transferFeeDelta > 0) {
-          pendingOutgoingFeesIn += parsed.transferFeeDelta;
+      }
+
+      const playerKey =
+        typeof parsed.playerUid === 'number' &&
+        Number.isFinite(parsed.playerUid) &&
+        parsed.playerUid > 0
+          ? `uid:${parsed.playerUid}`
+          : `name:${normalizeNameKey(parsed.playerName)}`;
+      const groupKey = `${parsed.direction}:${playerKey}`;
+      const existingGroup = offerGroups.get(groupKey);
+      if (existingGroup) {
+        existingGroup.push(parsed);
+      } else {
+        offerGroups.set(groupKey, [parsed]);
+      }
+    }
+
+    for (const group of offerGroups.values()) {
+      const direction = group[0].direction;
+      if (direction === 'incoming') {
+        let maxFeeOut = 0;
+        let maxWageDelta = 0;
+        let primaryIndex = 0;
+        let primaryFee = -1;
+        let primaryWage = -1;
+
+        for (let i = 0; i < group.length; i += 1) {
+          const item = group[i];
+          const feeOut =
+            item.transferFeeDelta !== null && item.transferFeeDelta < 0
+              ? Math.abs(item.transferFeeDelta)
+              : 0;
+          const wageDelta =
+            item.weeklyWageDelta !== null && item.weeklyWageDelta > 0 ? item.weeklyWageDelta : 0;
+          if (feeOut > maxFeeOut) maxFeeOut = feeOut;
+          if (wageDelta > maxWageDelta) maxWageDelta = wageDelta;
+          if (feeOut > primaryFee || (feeOut === primaryFee && wageDelta > primaryWage)) {
+            primaryFee = feeOut;
+            primaryWage = wageDelta;
+            primaryIndex = i;
+          }
         }
-        if (parsed.weeklyWageDelta !== null && parsed.weeklyWageDelta < 0) {
-          pendingOutgoingWeeklyWageRelief += Math.abs(parsed.weeklyWageDelta);
+
+        pendingIncomingFeesOut += maxFeeOut;
+        pendingIncomingWeeklyWageDelta += maxWageDelta;
+
+        if (group.length > 1) {
+          for (let i = 0; i < group.length; i += 1) {
+            if (i === primaryIndex) continue;
+            const note = 'Competing bid (highest cost counted)';
+            group[i].statusNote = group[i].statusNote ? `${group[i].statusNote} · ${note}` : note;
+          }
+        }
+      } else {
+        let maxFeeIn = 0;
+        let maxWageRelief = 0;
+        let primaryIndex = 0;
+        let primaryFee = -1;
+        let primaryWage = -1;
+
+        for (let i = 0; i < group.length; i += 1) {
+          const item = group[i];
+          const feeIn =
+            item.transferFeeDelta !== null && item.transferFeeDelta > 0 ? item.transferFeeDelta : 0;
+          const wageRelief =
+            item.weeklyWageDelta !== null && item.weeklyWageDelta < 0
+              ? Math.abs(item.weeklyWageDelta)
+              : 0;
+          if (feeIn > maxFeeIn) maxFeeIn = feeIn;
+          if (wageRelief > maxWageRelief) maxWageRelief = wageRelief;
+          if (feeIn > primaryFee || (feeIn === primaryFee && wageRelief > primaryWage)) {
+            primaryFee = feeIn;
+            primaryWage = wageRelief;
+            primaryIndex = i;
+          }
+        }
+
+        pendingOutgoingFeesIn += maxFeeIn;
+        pendingOutgoingWeeklyWageRelief += maxWageRelief;
+
+        if (group.length > 1) {
+          for (let i = 0; i < group.length; i += 1) {
+            if (i === primaryIndex) continue;
+            const note = 'Competing bid (highest bid counted)';
+            group[i].statusNote = group[i].statusNote ? `${group[i].statusNote} · ${note}` : note;
+          }
         }
       }
     }

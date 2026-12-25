@@ -32,6 +32,7 @@ import {
 } from './formatting';
 import { resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
+import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { readValidMarketValue } from './valuationGuards';
 
 export const WINDOW_PLAN_BUCKET_ORDER: readonly PositionBucketCode[] = [
@@ -209,17 +210,16 @@ function toFiniteNullable(value: number | null | undefined): number | null {
 
 function resolveCandidateFeeCost(advice: ShortlistTargetAdvice): number {
   const route = advice.budget.dealRoute;
-  if (route === 'free_agent' || route === 'pre_contract') {
+  if (route === 'free_agent' || route === 'pre_contract' || route === 'loan_option') {
     return 0;
-  }
-  if (route === 'loan_option') {
-    return toFiniteMoney(advice.budget.estimatedFee);
   }
   return toFiniteMoney(advice.budget.estimatedFee ?? advice.bidEstimate?.openingBid ?? 0);
 }
 
 function resolveCandidateWageCost(advice: ShortlistTargetAdvice): number {
-  return toFiniteMoney(advice.budget.expectedWagePw);
+  const expected = toFiniteMoney(advice.budget.expectedWagePw);
+  if (expected > 0) return expected;
+  return resolveTargetExpectedWagePw(advice.target) ?? 0;
 }
 
 function resolveSlotIssues(
@@ -253,10 +253,13 @@ function resolveSlotIssues(
 
   const hasExpiringSenior = need.seniorPrimaryPlayers.some((p) => {
     const advice = playerAdviceById.get(p.id);
-    if (advice && advice.monthsLeft !== null && advice.monthsLeft <= 12) return true;
+    if (advice && advice.monthsLeft !== null) {
+      return advice.monthsLeft <= 12;
+    }
     return (
       typeof p.contractExpiryMonths === 'number' &&
       Number.isFinite(p.contractExpiryMonths) &&
+      p.contractExpiryMonths > 0 &&
       p.contractExpiryMonths <= 12
     );
   });
