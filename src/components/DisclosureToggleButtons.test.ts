@@ -32,6 +32,9 @@ import { MatchXgMomentumChart } from './charts/MatchXgMomentumChart.tsx';
 import { KnowledgeBasePanel } from './KnowledgeBasePanel.tsx';
 import { AttributesTab } from './player-detail/AttributesTab.tsx';
 import { Fm27BinaryCalibrationLab } from './Fm27BinaryCalibrationLab.tsx';
+import { HubFinancesPanel } from './analyst/HubFinancesPanel.tsx';
+import { buildFinancesPanelFromSave } from '../utils/clubFinances.ts';
+import { buildPostDealBudgetLedger } from '../utils/postDealBudgetLedger.ts';
 import { EMPTY_SHORTLIST_NUMERIC_RANGES } from '../utils/shortlistFilterEngine.ts';
 import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine.ts';
 import { buildSquadTransferAudit } from '../utils/transferAudit.ts';
@@ -1248,7 +1251,7 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
   };
 
   const activeClassTernaryRe =
-    /\$\{\s*[^}]*(?:===|!==|\b(?:isActive|active|isSelected|selected|checked|done|inCompareTray|isPinned|includeYouth|phaseView|posGroup|activeTab|activePreset|activeScope|activeSeason|displayMode|squadUnitFilter|timelineMetric|mobileAttrGroup|selectedPiPhase|phaseFilter|posGroupFilter)\b)[^}]*\?/;
+    /\$\{\s*[^}]*(?:===|!==|\b(?:isActive|active|isSelected|selected|checked|done|inCompareTray|isPinned|isTracked|includeYouth|phaseView|posGroup|activeTab|activePreset|activeScope|activeSeason|displayMode|squadUnitFilter|timelineMetric|mobileAttrGroup|selectedPiPhase|phaseFilter|posGroupFilter)\b)[^}]*\?/;
   const ariaStateRe =
     /\b(?:aria-pressed|aria-checked|aria-expanded|aria-current|aria-selected)\s*=|\brole\s*=\s*["'](?:tab|switch|radio|checkbox|menuitemcheckbox|menuitemradio)["']|\bgetTabProps\s*\(/;
   const nonToggleActionRe =
@@ -1462,4 +1465,199 @@ test('R711: FilterResultsStatus renders quiet persistent polite live region and 
     'utf8',
   );
   assert.match(knowledgeBaseSrc, /<FilterResultsStatus\b/);
+});
+
+test('R813: HubFinancesPanel uses DisclosureButton for commitments and monthly ledger without dangling aria-controls', () => {
+  const financesSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/analyst/HubFinancesPanel.tsx'),
+    'utf8',
+  );
+  assert.match(
+    financesSrc,
+    /import\s*\{[^}]*\bDisclosureButton\b[^}]*\}\s*from\s*['"]\.\.\/DisclosureButton['"]/,
+    'HubFinancesPanel.tsx must import DisclosureButton',
+  );
+  assert.match(
+    financesSrc,
+    /<DisclosureButton[\s\S]*?expanded=\{showCommitments\}[\s\S]*?controlsId=\{commitmentsPanelId\}/,
+    'HubFinancesPanel.tsx must render DisclosureButton for transfer commitments',
+  );
+  assert.match(
+    financesSrc,
+    /<DisclosureButton[\s\S]*?expanded=\{showFullLedger\}[\s\S]*?controlsId=\{ledgerPanelId\}/,
+    'HubFinancesPanel.tsx must render DisclosureButton for monthly ledger',
+  );
+
+  const baseData = buildFinancesPanelFromSave({
+    hydratedSave: {
+      fastSync: false,
+      decodedPayload: {
+        fastSync: false,
+        meta: {
+          clubName: 'KVV Zelzate',
+          gameDateDmy: '15/08/2027',
+          fastSync: false,
+        },
+        finances: {
+          balance: 2_500_000,
+          wagePayrollWeekly: 18_000,
+          wageBudgetWeekly: 25_000,
+          transferBudgetRemaining: 650_000,
+          scoutingBudget: 50_000,
+        },
+        monthlyFinances: [
+          {
+            month: '2027-06',
+            balance: 2_350_000,
+            wageSpend: 72_000,
+            netCashflow: -40_000,
+            totalIncome: 110_000,
+            totalExpenditure: 150_000,
+          },
+          {
+            month: '2027-07',
+            balance: 2_500_000,
+            wageSpend: 74_000,
+            netCashflow: 150_000,
+            totalIncome: 310_000,
+            totalExpenditure: 160_000,
+          },
+        ],
+        sponsorships: [],
+      },
+      balanceLabel: '£2.50M',
+      wageComplianceLabel: '£18,000 / £25,000/wk',
+    } as unknown as Parameters<typeof buildFinancesPanelFromSave>[0]['hydratedSave'],
+    players: [],
+    staff: [],
+    balanceLabel: '£2.50M',
+    wageSpendLabel: '£18,000/wk',
+    currencySymbol: '£',
+  });
+
+  const postDealBudgetLedger = buildPostDealBudgetLedger({
+    transferBudgetRemaining: 650_000,
+    wagePayrollWeekly: 18_000,
+    wageBudgetWeekly: 25_000,
+    players: [],
+    saveDate: '15/08/2027',
+    agreedDeals: [
+      {
+        playerUid: 9101,
+        playerName: 'Agreed Wingback',
+        position: 'DR',
+        age: 22,
+        fromClub: 'KRC Genk',
+        dealType: 'transfer',
+        transferDate: '2028-01-01',
+        weeklyWage: 2_500,
+        transferFee: 180_000,
+      },
+    ],
+    activeTransferOffers: [],
+    priorSnapshots: [],
+    currencySymbol: '£',
+  });
+
+  const panelData = {
+    ...baseData,
+    postDealBudgetLedger,
+  };
+
+  const env = createDomTestEnv();
+  const container = env.document.createElement('div');
+  env.document.body.appendChild(container);
+  let root: Root | null = null;
+
+  const findButton = (re: RegExp): HTMLButtonElement => {
+    const btn = [...container.querySelectorAll('button')].find((el) =>
+      re.test((el.textContent ?? '').replace(/\s+/g, ' ').trim()),
+    );
+    assert.ok(btn, `Expected button matching ${re}`);
+    return btn;
+  };
+
+  try {
+    act(() => {
+      root = createRoot(container);
+      root.render(
+        React.createElement(CurrencyProvider, {
+          currencySymbol: '£',
+          children: React.createElement(HubFinancesPanel, {
+            data: panelData,
+            players: [],
+            saveDate: '15/08/2027',
+            priorSnapshots: [],
+          }),
+        }),
+      );
+    });
+
+    // Initial state: commitments expanded, monthly ledger collapsed
+    assertNoDanglingAriaControls(container.innerHTML, 'HubFinancesPanel initial');
+    const commitmentsBtnInitial = findButton(/Hide commitments/i);
+    assert.equal(commitmentsBtnInitial.getAttribute('aria-expanded'), 'true');
+    const commitmentsControlsId = commitmentsBtnInitial.getAttribute('aria-controls');
+    assert.ok(commitmentsControlsId, 'Expanded commitments toggle must expose aria-controls');
+    assert.ok(
+      container.querySelector(`[id="${commitmentsControlsId}"]`),
+      'Commitments aria-controls must match a mounted panel',
+    );
+
+    const ledgerBtnInitial = findButton(/Show 2-month ledger/i);
+    assert.equal(ledgerBtnInitial.getAttribute('aria-expanded'), 'false');
+    assert.equal(
+      ledgerBtnInitial.getAttribute('aria-controls'),
+      null,
+      'Collapsed monthly ledger toggle must omit aria-controls',
+    );
+
+    // Collapse commitments -> aria-controls must disappear immediately
+    act(() => {
+      commitmentsBtnInitial.click();
+    });
+    assertNoDanglingAriaControls(container.innerHTML, 'HubFinancesPanel commitments collapsed');
+    const commitmentsBtnCollapsed = findButton(/Show commitments/i);
+    assert.equal(commitmentsBtnCollapsed.getAttribute('aria-expanded'), 'false');
+    assert.equal(
+      commitmentsBtnCollapsed.getAttribute('aria-controls'),
+      null,
+      'Collapsed commitments toggle must omit aria-controls',
+    );
+    assert.equal(
+      container.querySelector(`[id="${commitmentsControlsId}"]`),
+      null,
+      'Commitments panel must unmount when collapsed',
+    );
+
+    // Expand monthly ledger -> aria-controls must appear and resolve to mounted wrapper id
+    act(() => {
+      findButton(/Show 2-month ledger/i).click();
+    });
+    assertNoDanglingAriaControls(container.innerHTML, 'HubFinancesPanel ledger expanded');
+    const ledgerBtnExpanded = findButton(/Hide 2-month ledger/i);
+    assert.equal(ledgerBtnExpanded.getAttribute('aria-expanded'), 'true');
+    const ledgerControlsId = ledgerBtnExpanded.getAttribute('aria-controls');
+    assert.ok(ledgerControlsId, 'Expanded monthly ledger toggle must expose aria-controls');
+    const ledgerPanel = container.querySelector(`[id="${ledgerControlsId}"]`);
+    assert.ok(ledgerPanel, 'Monthly ledger aria-controls must match a mounted wrapper div');
+    assert.ok(ledgerPanel.querySelector('table'), 'Monthly ledger wrapper must contain DataTable');
+
+    // Collapse monthly ledger again -> aria-controls omitted and panel unmounted
+    act(() => {
+      ledgerBtnExpanded.click();
+    });
+    assertNoDanglingAriaControls(container.innerHTML, 'HubFinancesPanel ledger re-collapsed');
+    const ledgerBtnReCollapsed = findButton(/Show 2-month ledger/i);
+    assert.equal(ledgerBtnReCollapsed.getAttribute('aria-expanded'), 'false');
+    assert.equal(ledgerBtnReCollapsed.getAttribute('aria-controls'), null);
+    assert.equal(container.querySelector(`[id="${ledgerControlsId}"]`), null);
+  } finally {
+    if (root) {
+      act(() => {
+        root?.unmount();
+      });
+    }
+    env.cleanup();
+  }
 });
