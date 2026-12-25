@@ -436,6 +436,7 @@ function evaluateBudgetGate(
   const { clubProfile, leagueLevelCalibration, loanAdvice, tierBenchmarks } = audit;
   const currencySymbol =
     precomputedCurrencySymbol ??
+    clubProfile.currencySymbol ??
     resolveCurrencySymbol(clubProfile.balanceLabel, clubProfile.wageComplianceLabel) ??
     DEFAULT_CURRENCY_SYMBOL;
   const isInDebt = clubProfile.isInDebt;
@@ -975,10 +976,9 @@ function getOrCreateShortlistContextCache(
       customRoleWeightsKey,
       squadPlayers,
     ),
-    currencySymbol: resolveCurrencySymbol(
-      audit.clubProfile.balanceLabel,
-      audit.clubProfile.wageComplianceLabel,
-    ),
+    currencySymbol:
+      audit.clubProfile.currencySymbol ??
+      resolveCurrencySymbol(audit.clubProfile.balanceLabel, audit.clubProfile.wageComplianceLabel),
     targetAdviceCache: new WeakMap(),
   });
 }

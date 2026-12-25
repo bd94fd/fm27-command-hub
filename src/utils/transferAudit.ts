@@ -164,6 +164,7 @@ export interface ClubLoanStrategySummary {
 
 export interface ClubFinancialProfile {
   clubTierLabel: string;
+  currencySymbol?: CurrencySymbol;
   balanceNum: number | null;
   balanceLabel: string;
   isInDebt: boolean;
@@ -1898,6 +1899,7 @@ function computeSquadTransferAudit(
 
   const clubProfile: ClubFinancialProfile = {
     clubTierLabel,
+    currencySymbol: resolvedCurrency,
     balanceNum,
     balanceLabel,
     isInDebt,

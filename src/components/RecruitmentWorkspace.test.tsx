@@ -73,6 +73,8 @@ interface WrapperOptions {
   trackedTargets?: RecruitmentTarget[];
   cases?: RecruitmentCase[];
   shortlists?: ShortlistRecord[];
+  finances?: React.ComponentProps<typeof RecruitmentWorkspace>['finances'];
+  fastSync?: boolean;
   storage?: StorageLike;
   isDemoMode?: boolean;
   externalViewRequest?: {
@@ -109,6 +111,7 @@ function renderWorkspace(opts: WrapperOptions = {}) {
             clubName="KVV Zelzate"
             scoutedTargets={opts.scoutedTargets ?? []}
             trackedTargets={opts.trackedTargets}
+            fastSync={opts.fastSync}
             externalViewRequest={opts.externalViewRequest ?? null}
             externalShortlistDrilldown={
               opts.externalShortlistDrilldown as
@@ -128,12 +131,14 @@ function renderWorkspace(opts: WrapperOptions = {}) {
             onOpenShortlistTarget={opts.onOpenShortlistTarget}
             onViewSaveDiff={opts.onViewSaveDiff}
             onAskAnalyst={opts.onAskAnalyst}
-            finances={{
-              balanceNum: 2_400_000,
-              wagePayrollWeekly: 14_000,
-              wageBudgetWeekly: 20_000,
-              transferBudgetRemaining: 1_200_000,
-            }}
+            finances={
+              opts.finances ?? {
+                balanceNum: 2_400_000,
+                wagePayrollWeekly: 14_000,
+                wageBudgetWeekly: 20_000,
+                transferBudgetRemaining: 1_200_000,
+              }
+            }
             leagueContext={{
               competitionName: 'Challenger Pro League',
               leaguePosition: 2,
@@ -920,5 +925,87 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       budgetGateReads > initialReads,
       'Changing activeTransferOffers must invalidate shortlistAudit memo via pendingBidsTransferBudgetRemaining',
     );
+  });
+
+  test('R805: Loan Strategy drilldown matches healthy-budget loan candidates and falls back to ALL on Fast Sync or zero realistic matches', async () => {
+    const players = makeComponentSquad();
+    const storage = createMemoryStorage();
+    const healthyLoanCandidate = makeScoutedTarget({
+      uid: 9910,
+      name: 'Healthy Budget Loan Target',
+      age: 20,
+      primaryPosition: 'ST (C)',
+      isFreeAgent: false,
+      isLoanCandidate: true,
+      squadStatus: 'Fringe Player',
+      transferValue: 500_000,
+    });
+    const stretchLoanCandidate = makeScoutedTarget({
+      uid: 9911,
+      name: 'Unverified Stretch Loanee',
+      age: 20,
+      primaryPosition: 'ST (C)',
+      isFreeAgent: false,
+      isLoanCandidate: true,
+      squadStatus: undefined,
+      transferValue: 500_000,
+    });
+
+    // 1. Healthy budget save with a realistic loan candidate -> drilldown opens Shortlist with candidate visible (not zero rows)
+    const healthyView = renderWorkspace({
+      players,
+      scoutedTargets: [healthyLoanCandidate],
+      storage,
+      finances: {
+        balanceNum: 25_000_000,
+        wagePayrollWeekly: 12_000,
+        wageBudgetWeekly: 50_000,
+        transferBudgetRemaining: 10_000_000,
+      },
+      externalViewRequest: { view: 'decisions', requestId: 10 },
+    });
+
+    // Open Loans queue accordion if collapsed, then click Shortlisted Loan Options CTA
+    const loansToggle = screen.getByRole('button', { name: /Loan Decisions/i });
+    if (loansToggle.getAttribute('aria-expanded') === 'false') {
+      fireEvent.click(loansToggle);
+    }
+    const headerCta = await screen.findByRole('button', { name: /Shortlisted Loan Options/i });
+    assert.match(headerCta.textContent ?? '', /1 realistic \/ 1/i);
+    fireEvent.click(headerCta);
+
+    assert.ok(
+      await screen.findByText('Healthy Budget Loan Target'),
+      'Expected healthy-budget loan candidate to appear after Loan Strategy drilldown',
+    );
+    healthyView.unmount();
+
+    // 2. Zero realistic matches (Stretch only) -> drilldown relaxes loanRealism to ALL so candidate is visible
+    const stretchView = renderWorkspace({
+      players,
+      scoutedTargets: [stretchLoanCandidate],
+      storage,
+      finances: {
+        balanceNum: 25_000_000,
+        wagePayrollWeekly: 12_000,
+        wageBudgetWeekly: 50_000,
+        transferBudgetRemaining: 10_000_000,
+      },
+      externalViewRequest: { view: 'decisions', requestId: 11 },
+    });
+
+    const loansToggle2 = screen.getByRole('button', { name: /Loan Decisions/i });
+    if (loansToggle2.getAttribute('aria-expanded') === 'false') {
+      fireEvent.click(loansToggle2);
+    }
+    const stretchCta = await screen.findByRole('button', { name: /Shortlisted Loan Options/i });
+    assert.match(stretchCta.textContent ?? '', /0 realistic \/ 1/i);
+    fireEvent.click(stretchCta);
+
+    assert.ok(
+      await screen.findByText('Unverified Stretch Loanee'),
+      'Expected drilldown with 0 realistic matches to fall back to loanRealism ALL instead of zero rows',
+    );
+    stretchView.unmount();
   });
 });

@@ -2867,8 +2867,17 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         setPassportFilter={withPresetReset(setPassportFilter)}
         hideForeignU18={hideForeignU18}
         setHideForeignU18={withPresetReset(setHideForeignU18)}
-        hideAgreedFutureTransfers={hideAgreedFutureTransfers}
-        setHideAgreedFutureTransfers={withPresetReset(setHideAgreedFutureTransfers)}
+        hideAgreedFutureTransfers={advancedFilters.hideAgreedFutureTransfers}
+        setHideAgreedFutureTransfers={(next) => {
+          setActivePresetId(null);
+          setHideAgreedFutureTransfers((prev) => {
+            const resolved = typeof next === 'function' ? next(prev) : next;
+            if (resolved) {
+              setShowUnavailableTargets(false);
+            }
+            return resolved;
+          });
+        }}
         managedClubCountry={managedClubCountry}
         hasReleaseClauseOnly={hasReleaseClauseOnly}
         setHasReleaseClauseOnly={withPresetReset(setHasReleaseClauseOnly)}
@@ -3397,7 +3406,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     !showUnavailableTargets && hiddenCustomCount > 0
                       ? {
                           label: `Reveal ${hiddenCustomCount} Hidden ${hiddenCustomCount === 1 ? 'Target' : 'Targets'}`,
-                          onClick: () => setShowUnavailableTargets(true),
+                          onClick: () => {
+                            setShowUnavailableTargets(true);
+                            setHideAgreedFutureTransfers(false);
+                          },
                         }
                       : undefined
                   }
@@ -3740,7 +3752,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   !showUnavailableTargets && hiddenInGameCount > 0
                     ? {
                         label: `Reveal ${hiddenInGameCount} Hidden ${hiddenInGameCount === 1 ? 'Target' : 'Targets'}`,
-                        onClick: () => setShowUnavailableTargets(true),
+                        onClick: () => {
+                          setShowUnavailableTargets(true);
+                          setHideAgreedFutureTransfers(false);
+                        },
                       }
                     : undefined
                 }

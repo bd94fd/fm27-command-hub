@@ -10,8 +10,10 @@ import { isScoutTargetTracked } from '../services/fmStorage';
 import {
   buildShortlistSearchHaystack,
   buildTrackedTargetKeySet,
+  countActiveShortlistAdvancedFilters,
   countHiddenSearchMatches,
   countShortlistQuickFilters,
+  EMPTY_SHORTLIST_ADVANCED_FILTERS,
   findShortlistNearMisses,
   isScoutTargetTrackedInSet,
   isShortlistBosman6m,
@@ -639,4 +641,59 @@ test('R753: countHiddenSearchMatches returns early when both hide flags are fals
     unavailableOrDismissedMatches: expectedUnavailable,
   });
   assert.ok(expectedTotal > 0);
+});
+
+test('R805: countActiveShortlistAdvancedFilters and findShortlistNearMisses include hideAgreedFutureTransfers', () => {
+  const onlyHideAgreed = {
+    ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+    hideAgreedFutureTransfers: true,
+  };
+  assert.equal(countActiveShortlistAdvancedFilters(EMPTY_SHORTLIST_ADVANCED_FILTERS), 0);
+  assert.equal(countActiveShortlistAdvancedFilters(onlyHideAgreed), 1);
+
+  const agreedTarget = makeAdvice({
+    targetOverrides: {
+      uid: 8051,
+      name: 'Future Deal Midfielder',
+      hasAgreedFutureTransfer: true,
+      agreedTransferClub: 'Anderlecht',
+      agreedTransferDate: '01/07/2027',
+    },
+  });
+  const agreedNoClub = makeAdvice({
+    targetOverrides: {
+      uid: 8052,
+      name: 'Future Deal Unknown Club',
+      hasAgreedFutureTransfer: true,
+      agreedTransferClub: null,
+      agreedTransferDate: null,
+    },
+  });
+
+  const nearMisses = findShortlistNearMisses({
+    allItems: [agreedTarget, agreedNoClub],
+    matchedItems: [],
+    tierFilter: 'ALL',
+    posFilter: 'ALL',
+    search: '',
+    trackedTargets: [],
+    advancedFilters: onlyHideAgreed,
+  });
+
+  assert.equal(nearMisses.length, 2);
+  const first = nearMisses.find((nm) => nm.item.target.uid === 8051);
+  assert.ok(first);
+  assert.deepEqual(first.relaxAction, {
+    kind: 'clear_hide_agreed_transfers',
+    label: 'Show Future Contract Entries',
+  });
+  assert.ok(first.missedReasons.some((r) => r.includes('Anderlecht (01/07/2027)')));
+
+  const second = nearMisses.find((nm) => nm.item.target.uid === 8052);
+  assert.ok(second);
+  assert.deepEqual(second.relaxAction, {
+    kind: 'clear_hide_agreed_transfers',
+    label: 'Show Future Contract Entries',
+  });
+  assert.ok(second.missedReasons.some((r) => /future contract entry/i.test(r)));
 });

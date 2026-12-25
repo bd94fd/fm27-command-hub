@@ -1867,7 +1867,8 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       });
       fireEvent.click(hideAgreedToggle);
 
-      assert.equal(screen.queryByText('Wout Agreed'), null);
+      assert.ok(screen.queryByText(/Future Contract Entry · Club Brugge/) === null);
+      assert.ok(screen.getByRole('button', { name: 'Show Future Contract Entries' }));
       assert.ok(screen.getByText('Niels Open'));
 
       // 4. Searching hidden target name shows shortlist-hidden-search-recovery and zero-result removable badge (clear_hide_agreed_transfers)
@@ -1886,7 +1887,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
 
       // 6. Re-enable Hide Future Contract Entries -> recovery bar returns -> click Show them -> reveals Wout Agreed
       fireEvent.click(screen.getByRole('switch', { name: /Hide Future Contract Entries/i }));
-      assert.equal(screen.queryByText('Wout Agreed'), null);
+      assert.ok(screen.queryByText(/Future Contract Entry · Club Brugge/) === null);
       assert.ok(screen.getByTestId('shortlist-hidden-search-recovery'));
       fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
       assert.ok(screen.getByText('Wout Agreed'));
@@ -2116,5 +2117,108 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R805: syncs Hide Future Contract Entries filter count, Show Hidden toggle, empty-state reveal, and hides loan badges on free agents', () => {
+    const agreedTarget = makeTarget({
+      uid: 8051,
+      name: 'Bram Future',
+      primaryPosition: 'ST (C)',
+      age: 23,
+      hasAgreedFutureTransfer: true,
+      agreedTransferClub: 'Genk',
+      agreedTransferDate: '01/07/2027',
+    });
+    const freeAgentTarget = makeTarget({
+      uid: 8052,
+      name: 'Kofi Free',
+      primaryPosition: 'ST (C)',
+      age: 26,
+      currentClub: '',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      askingPriceLabel: 'Free',
+    });
+    const audit = makeAudit([
+      makeAdvice(agreedTarget, {
+        bucketCode: 'ST',
+        targetRoleName: 'Advanced Forward',
+        isLoanCandidate: false,
+      }),
+      makeAdvice(freeAgentTarget, {
+        bucketCode: 'ST',
+        targetRoleName: 'Advanced Forward',
+        isLoanCandidate: false,
+        dealRoute: 'free_agent',
+      }),
+    ]);
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={audit}
+          trackedTargets={[]}
+          clubName="Arsenal"
+          shortlists={[]}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    // Free agent must not show a Loan availability badge
+    assert.ok(screen.getByText('Kofi Free'));
+    assert.ok(screen.queryByText(/Loan:\s*(Likely|Stretch|Unlikely|Not for Loan)/i) === null);
+
+    // Open Filters drawer and toggle Hide Future Contract Entries -> toolbar count reflects 1 active filter
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
+    const hideAgreedSwitch = screen.getByRole('switch', {
+      name: /Hide Future Contract Entries/i,
+    });
+    assert.equal(hideAgreedSwitch.getAttribute('aria-checked'), 'false');
+    fireEvent.click(hideAgreedSwitch);
+    assert.equal(hideAgreedSwitch.getAttribute('aria-checked'), 'true');
+    assert.ok(screen.getByRole('button', { name: /Filters\s*\(?1\)?/i }));
+
+    // Show Hidden overrides effective hideAgreedFutureTransfers to false in drawer switch
+    const showHiddenBtn = screen.getByRole('button', { name: /Show Hidden/i });
+    fireEvent.click(showHiddenBtn);
+    assert.equal(showHiddenBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(
+      screen
+        .getByRole('switch', { name: /Hide Future Contract Entries/i })
+        .getAttribute('aria-checked'),
+      'false',
+    );
+
+    // Toggling Hide Future Contract Entries back on clears Show Hidden
+    fireEvent.click(screen.getByRole('switch', { name: /Hide Future Contract Entries/i }));
+    assert.equal(
+      screen
+        .getByRole('switch', { name: /Hide Future Contract Entries/i })
+        .getAttribute('aria-checked'),
+      'true',
+    );
+    assert.equal(
+      screen.getByRole('button', { name: /Show Hidden/i }).getAttribute('aria-pressed'),
+      'false',
+    );
+
+    // Searching for hidden target triggers empty state whose secondary reveal clears hideAgreedFutureTransfers
+    const searchInput = screen.getByLabelText('Search shortlist targets') as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: 'Bram Future' } });
+    const revealBtn = screen.getByRole('button', { name: /Show hidden \(1\)/i });
+    fireEvent.click(revealBtn);
+    assert.ok(screen.getByText(/Future Contract Entry · Genk/));
+    assert.equal(
+      screen
+        .getByRole('switch', { name: /Hide Future Contract Entries/i })
+        .getAttribute('aria-checked'),
+      'false',
+    );
   });
 });

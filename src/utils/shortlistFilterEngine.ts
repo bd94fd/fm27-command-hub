@@ -43,6 +43,7 @@ import {
   type RoleMatchMode,
 } from './playerFilterPredicates';
 import { classifyExactPositionSlot } from './recruitmentHelpers';
+import { isShortlistLoanCandidate } from './shortlistBidRealism';
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { readValidMarketValue, readValidTransferValue } from './valuationGuards';
 import {
@@ -324,6 +325,7 @@ function matchesLoanRealismFilter(
   const normalized = normalizeLoanRealismFilter(filter);
   if (normalized === 'ALL') return true;
   const verdict = item.loanRealism?.verdict ?? null;
+  if (verdict === null) return false;
   if (normalized === 'REALISTIC') return verdict === 'Realistic';
   if (normalized === 'REALISTIC_OR_STRETCH') {
     return verdict === 'Realistic' || verdict === 'Stretch';
@@ -403,6 +405,7 @@ export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedF
   if (normalizeNationalityFilter(filters.nationality).length > 0) count += 1;
   if (normalizePassportFilter(filters.passportFilter) !== 'ALL') count += 1;
   if (filters.hideForeignU18 === true) count += 1;
+  if (filters.hideAgreedFutureTransfers === true) count += 1;
   if (filters.hasReleaseClause === true) count += 1;
   if (normalizeSigningRealismFilter(filters.signingRealism) !== 'ALL') count += 1;
   if (normalizeLoanRealismFilter(filters.loanRealism) !== 'ALL') count += 1;
@@ -923,7 +926,7 @@ export function matchesShortlistTierFilter(
   if (tierFilter === 'FREE_AGENT') return isShortlistFreeAgent(item);
   if (tierFilter === 'BOSMAN_6M') return isShortlistBosman6m(item);
   if (tierFilter === 'EXPIRING_12M') return isShortlistExpiring12m(item);
-  if (tierFilter === 'LOAN') return item.budget.dealRoute === 'loan_option';
+  if (tierFilter === 'LOAN') return isShortlistLoanCandidate(item);
   if (tierFilter === 'PINNED') {
     return trackedTargetKeys
       ? isScoutTargetTrackedInSet(trackedTargetKeys, item.target)
@@ -1164,6 +1167,7 @@ export function findShortlistNearMisses(
   const activeNationality = trimmedNationality.toLowerCase();
   const activePassportFilter = normalizePassportFilter(advancedFilters?.passportFilter);
   const hideForeignU18 = advancedFilters?.hideForeignU18 === true;
+  const hideAgreedFutureTransfers = advancedFilters?.hideAgreedFutureTransfers === true;
   const requireReleaseClause = advancedFilters?.hasReleaseClause === true;
   const activeSigningRealism = normalizeSigningRealismFilter(advancedFilters?.signingRealism);
   const activeLoanRealism = normalizeLoanRealismFilter(advancedFilters?.loanRealism);
@@ -1419,6 +1423,21 @@ export function findShortlistNearMisses(
         );
         relaxAction = { kind: 'clear_hide_foreign_u18', label: 'Show Foreign U18' };
       }
+    }
+
+    if (hideAgreedFutureTransfers && item.target.hasAgreedFutureTransfer === true) {
+      const agreedClub = item.target.agreedTransferClub?.trim();
+      const agreedDate = item.target.agreedTransferDate?.trim();
+      const agreedDetail = agreedClub
+        ? agreedDate
+          ? `${agreedClub} (${agreedDate})`
+          : agreedClub
+        : agreedDate || 'future contract entry recorded';
+      missedReasons.push(`Future Contract Entry: ${agreedDetail}`);
+      relaxAction = {
+        kind: 'clear_hide_agreed_transfers',
+        label: 'Show Future Contract Entries',
+      };
     }
 
     if (requireReleaseClause) {

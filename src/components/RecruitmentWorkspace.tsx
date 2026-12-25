@@ -32,7 +32,10 @@ import {
   type ShortlistAuditSummary,
   type ShortlistTargetAdvice,
 } from '../utils/shortlistAdviceEngine';
-import { attachBidRealismToShortlistAudit } from '../utils/shortlistBidRealism';
+import {
+  attachBidRealismToShortlistAudit,
+  isShortlistLoanCandidate,
+} from '../utils/shortlistBidRealism';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
 import { computeTargetBestRoleFit } from '../utils/recruitmentHelpers';
 import { loadTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/fmStorage';
@@ -973,10 +976,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     if (!needsShortlistAudit) return null;
     let count = 0;
     for (const item of shortlistAudit.items) {
-      if (
-        (item.target.isLoanCandidate || item.budget.dealRoute === 'loan_option') &&
-        item.loanRealism?.verdict === 'Realistic'
-      ) {
+      if (isShortlistLoanCandidate(item) && item.loanRealism?.verdict === 'Realistic') {
         count += 1;
       }
     }
@@ -1124,10 +1124,18 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   onJumpToLoanTargets={(bucketCode?: string) => {
                     const normalizedPos =
                       bucketCode && bucketCode.trim() ? bucketCode.trim() : 'ALL';
+                    const hasRealisticMatch =
+                      !fastSync &&
+                      shortlistAudit.items.some(
+                        (item) =>
+                          isShortlistLoanCandidate(item) &&
+                          item.loanRealism?.verdict === 'Realistic' &&
+                          (normalizedPos === 'ALL' || item.bucketCode === normalizedPos),
+                      );
                     setShortlistDrilldown((prev) => ({
                       tier: 'LOAN',
                       position: normalizedPos,
-                      loanRealism: 'REALISTIC',
+                      loanRealism: hasRealisticMatch ? 'REALISTIC' : 'ALL',
                       requestId: prev.requestId + 1,
                     }));
                     handleSelectView('shortlist');

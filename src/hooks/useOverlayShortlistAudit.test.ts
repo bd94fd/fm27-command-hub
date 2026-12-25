@@ -522,4 +522,97 @@ describe('useOverlayShortlistAudit', () => {
       process.off('unhandledRejection', onUnhandled);
     }
   });
+
+  test('R805: propagates EUR and USD currencySymbol across fees, budgets, and bids including empty-finance saves', async () => {
+    const players = makeComponentSquad();
+    const candidateTargets = [
+      makeCandidateTarget({
+        uid: 8081,
+        name: 'Currency Parity Target',
+        transferValue: 500_000,
+        demandedWageEur: 2_000,
+        contractExpiryMonths: 18,
+      }),
+    ];
+    const baseSave = makeComponentHydratedSave({ updatedSquad: players });
+    const emptyFinanceEurSave = {
+      ...baseSave,
+      balanceLabel: '--',
+      wageComplianceLabel: '--',
+      canonicalBalanceNum: null,
+      decodedPayload: baseSave.decodedPayload
+        ? {
+            ...baseSave.decodedPayload,
+            finances: null,
+          }
+        : undefined,
+    };
+
+    const { result, rerender, act } = renderHook(
+      (props: UseOverlayShortlistAuditOptions) => useOverlayShortlistAudit(props),
+      {
+        env,
+        initialProps: {
+          enabled: true,
+          players,
+          candidateTargets,
+          hydratedFmSave: emptyFinanceEurSave,
+          liveLastMatchTactic: null,
+          saveDate: '14/03/2027',
+          currencySymbol: '€',
+        },
+      },
+    );
+
+    await act(async () => {
+      await env.flushMicrotasks(12);
+    });
+
+    assert.ok(result.current);
+    const eurItem = result.current!.items[0];
+    assert.ok(
+      eurItem.budget.feeLabel.includes('€'),
+      `Expected € in feeLabel: ${eurItem.budget.feeLabel}`,
+    );
+    assert.equal(eurItem.budget.feeLabel.includes('£'), false);
+    assert.ok(
+      eurItem.budget.budgetSummary.includes('€') || eurItem.budget.feeLabel.includes('€'),
+      `Expected € in budgetSummary: ${eurItem.budget.budgetSummary}`,
+    );
+    assert.equal(eurItem.budget.budgetSummary.includes('£'), false);
+    assert.ok(
+      eurItem.bidEstimate?.askingRangeLabel?.includes('€'),
+      `Expected € in askingRangeLabel: ${eurItem.bidEstimate?.askingRangeLabel}`,
+    );
+    assert.equal(eurItem.bidEstimate?.askingRangeLabel?.includes('£'), false);
+
+    // Switching to USD with null hydratedFmSave must re-evaluate and format in $
+    await act(async () => {
+      rerender({
+        enabled: true,
+        players,
+        candidateTargets,
+        hydratedFmSave: null,
+        liveLastMatchTactic: null,
+        saveDate: '14/03/2027',
+        currencySymbol: '$',
+        storage: null,
+      });
+      await env.flushMicrotasks(12);
+    });
+
+    assert.ok(result.current);
+    const usdItem = result.current!.items[0];
+    assert.ok(
+      usdItem.budget.feeLabel.includes('$'),
+      `Expected $ in feeLabel: ${usdItem.budget.feeLabel}`,
+    );
+    assert.equal(usdItem.budget.feeLabel.includes('£'), false);
+    assert.equal(usdItem.budget.feeLabel.includes('€'), false);
+    assert.ok(
+      usdItem.bidEstimate?.askingRangeLabel?.includes('$'),
+      `Expected $ in askingRangeLabel: ${usdItem.bidEstimate?.askingRangeLabel}`,
+    );
+    assert.equal(usdItem.bidEstimate?.askingRangeLabel?.includes('£'), false);
+  });
 });

@@ -1,12 +1,22 @@
-import React from 'react';
-import { ArrowDownLeft, ArrowUpRight, Compass, ShieldAlert, Sparkles } from 'lucide-react';
+import React, { useId, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
+  Compass,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
 import type { LoanWatchSummary } from '../../utils/loanWatch';
+import { isShortlistLoanCandidate } from '../../utils/shortlistBidRealism';
 import { useCurrency } from '../../context/CurrencyContext';
 import { formatExactMoney, formatWeeklyWage } from '../../utils/formatting';
 import { formatAge } from '../../utils/squadViewHelpers';
+import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { InlineMetricStrip } from '../shell/InlineMetricStrip';
@@ -27,6 +37,8 @@ interface LoanStrategyViewProps {
   onSelectPlayerById?: (id: string) => void;
 }
 
+const LOAN_LIST_PREVIEW_LIMIT = 6;
+
 export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
   audit,
   scoutedTargets,
@@ -40,7 +52,25 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const { loanAdvice, leagueLevelCalibration, tierBenchmarks } = audit;
-  const loanCandidatesCount = scoutedTargets.filter((t) => t.isLoanCandidate).length;
+  const loanCandidatesCount = scoutedTargets.filter((t) => isShortlistLoanCandidate(t)).length;
+  const [showAllWageRelief, setShowAllWageRelief] = useState(false);
+  const [showAllGuardrails, setShowAllGuardrails] = useState(false);
+  const wageReliefListId = useId();
+  const guardrailsListId = useId();
+  const visibleWageReliefFallbacks = showAllWageRelief
+    ? loanAdvice.wageReliefLoanFallbacks
+    : loanAdvice.wageReliefLoanFallbacks.slice(0, LOAN_LIST_PREVIEW_LIMIT);
+  const hiddenWageReliefCount = Math.max(
+    0,
+    loanAdvice.wageReliefLoanFallbacks.length - LOAN_LIST_PREVIEW_LIMIT,
+  );
+  const visibleGuardrails = showAllGuardrails
+    ? loanAdvice.doNotLoanGuardrails
+    : loanAdvice.doNotLoanGuardrails.slice(0, LOAN_LIST_PREVIEW_LIMIT);
+  const hiddenGuardrailsCount = Math.max(
+    0,
+    loanAdvice.doNotLoanGuardrails.length - LOAN_LIST_PREVIEW_LIMIT,
+  );
 
   return (
     <div className="space-y-4">
@@ -272,8 +302,8 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                 <strong>TransferRoom for Loan (50%–100% wage share)</strong> to cut weekly payroll
                 burn immediately:
               </p>
-              <div className="divide-y divide-slate-800/70">
-                {loanAdvice.wageReliefLoanFallbacks.slice(0, 6).map((item) => (
+              <div id={wageReliefListId} className="divide-y divide-slate-800/70">
+                {visibleWageReliefFallbacks.map((item) => (
                   <div
                     key={item.player.id}
                     className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 text-xs"
@@ -294,6 +324,28 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                   </div>
                 ))}
               </div>
+              {hiddenWageReliefCount > 0 && (
+                <div className="pt-1 flex justify-start">
+                  <DisclosureButton
+                    expanded={showAllWageRelief}
+                    controlsId={wageReliefListId}
+                    alwaysMounted
+                    onClick={() => setShowAllWageRelief((prev) => !prev)}
+                    className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 text-xs font-semibold text-amber-300 hover:text-amber-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+                  >
+                    <span>
+                      {showAllWageRelief
+                        ? 'Show fewer'
+                        : `Show ${hiddenWageReliefCount} more ${hiddenWageReliefCount === 1 ? 'player' : 'players'}`}
+                    </span>
+                    {showAllWageRelief ? (
+                      <ChevronUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                  </DisclosureButton>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -313,8 +365,8 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                 Keep these U21 players in your first-team squad — they already start or cover senior
                 departures:
               </p>
-              <div className="divide-y divide-slate-800/70">
-                {loanAdvice.doNotLoanGuardrails.slice(0, 6).map((item) => (
+              <div id={guardrailsListId} className="divide-y divide-slate-800/70">
+                {visibleGuardrails.map((item) => (
                   <div
                     key={item.player.id}
                     className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 text-xs"
@@ -335,6 +387,28 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                   </div>
                 ))}
               </div>
+              {hiddenGuardrailsCount > 0 && (
+                <div className="pt-1 flex justify-start">
+                  <DisclosureButton
+                    expanded={showAllGuardrails}
+                    controlsId={guardrailsListId}
+                    alwaysMounted
+                    onClick={() => setShowAllGuardrails((prev) => !prev)}
+                    className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+                  >
+                    <span>
+                      {showAllGuardrails
+                        ? 'Show fewer'
+                        : `Show ${hiddenGuardrailsCount} more ${hiddenGuardrailsCount === 1 ? 'player' : 'players'}`}
+                    </span>
+                    {showAllGuardrails ? (
+                      <ChevronUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                  </DisclosureButton>
+                </div>
+              )}
             </div>
           )}
 

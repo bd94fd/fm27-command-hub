@@ -491,6 +491,18 @@ function offeredRoleRank(role: OfferedSquadRole): number {
   return 1;
 }
 
+export function isShortlistLoanCandidate(
+  input:
+    | Pick<ShortlistTargetAdvice, 'target' | 'budget'>
+    | Pick<RecruitmentTarget, 'isFreeAgent' | 'isLoanCandidate' | 'transferValueState'>,
+): boolean {
+  const target = 'target' in input ? input.target : input;
+  const dealRoute = 'budget' in input ? input.budget.dealRoute : undefined;
+  if (target.isFreeAgent || dealRoute === 'free_agent') return false;
+  if (dealRoute === 'not_for_sale' || target.transferValueState === 'capped') return false;
+  return Boolean(target.isLoanCandidate) || dealRoute === 'loan_option';
+}
+
 export function evaluateLoanTermsRealism(
   item: Pick<
     ShortlistTargetAdvice,
@@ -500,12 +512,18 @@ export function evaluateLoanTermsRealism(
     | 'oopRoleFitPct'
     | 'footballDelta'
     | 'targetIncumbent'
-  >,
+  > & {
+    budget?: Pick<ShortlistTargetAdvice['budget'], 'dealRoute'>;
+  },
   tierBenchmarks: Pick<
     SquadTransferAuditSummary['tierBenchmarks'],
     'firstTeamStarterFloor' | 'firstTeamRotationFloor'
   >,
-): ShortlistLoanRealismEvaluation {
+): ShortlistLoanRealismEvaluation | null {
+  if (item.target.isFreeAgent || item.budget?.dealRoute === 'free_agent') {
+    return null;
+  }
+
   const starterFloor = Number.isFinite(tierBenchmarks.firstTeamStarterFloor)
     ? tierBenchmarks.firstTeamStarterFloor
     : 3.0;
@@ -759,11 +777,18 @@ function attachLazyLoanRealism(
     readonly firstTeamRotationFloor: number;
   },
 ): ShortlistTargetAdvice {
+  let computed = false;
   let cached: ShortlistLoanRealismEvaluation | undefined;
   Object.defineProperty(targetAdvice, 'loanRealism', {
     configurable: true,
     enumerable: true,
-    get: () => (cached ??= evaluateLoanTermsRealism(sourceItem, loanBenchmarks)),
+    get: () => {
+      if (!computed) {
+        computed = true;
+        cached = evaluateLoanTermsRealism(sourceItem, loanBenchmarks) ?? undefined;
+      }
+      return cached;
+    },
   });
   return targetAdvice;
 }
@@ -790,6 +815,7 @@ export function attachBidRealismToShortlistAudit(
     gameDateIso = null,
   } = options;
   const currencySymbol =
+    audit.clubProfile.currencySymbol ??
     resolveCurrencySymbol(audit.clubProfile.balanceLabel, audit.clubProfile.wageComplianceLabel) ??
     DEFAULT_CURRENCY_SYMBOL;
   const availableTransferCash =
@@ -847,10 +873,12 @@ export function attachBidRealismToShortlistAudit(
         willingnessRepKey,
         managedClubReputation,
       );
+      const isFreeAgentTarget = item.target.isFreeAgent || item.budget.dealRoute === 'free_agent';
       const needsEagerLoanRealism =
-        Boolean(item.target.isLoanCandidate) || item.budget.dealRoute === 'loan_option';
+        !isFreeAgentTarget &&
+        (Boolean(item.target.isLoanCandidate) || item.budget.dealRoute === 'loan_option');
       const eagerLoanRealism = needsEagerLoanRealism
-        ? evaluateLoanTermsRealism(item, loanBenchmarks)
+        ? (evaluateLoanTermsRealism(item, loanBenchmarks) ?? undefined)
         : undefined;
 
       let feeLabel = item.budget.feeLabel;
@@ -899,7 +927,9 @@ export function attachBidRealismToShortlistAudit(
         dealStructureAdvice,
         ...(eagerLoanRealism ? { loanRealism: eagerLoanRealism } : {}),
       };
-      if (!eagerLoanRealism) attachLazyLoanRealism(enriched, item, loanBenchmarks);
+      if (!isFreeAgentTarget && !eagerLoanRealism) {
+        attachLazyLoanRealism(enriched, item, loanBenchmarks);
+      }
       setCachedBidRealismEntry(BID_REALISM_ITEM_CACHE, item, contextKey, enriched);
     }
 
