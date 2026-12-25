@@ -568,4 +568,91 @@ describe('R450: Find Similar replacements workflow', () => {
     );
     assert.equal(screen.getByTestId('find-similar-virtual-list').scrollTop, 0);
   });
+
+  test('R790: bounds results to top 50, reuses prepared pool when shortlistAdviceByUid resolves without re-scanning attributes, and preserves chip filters & fallback messaging', () => {
+    const departing = makePlayer({
+      id: 'p-r790',
+      name: 'Departing CB',
+      position: 'D (C)',
+      age: 30,
+    });
+    let attributeReadCount = 0;
+
+    const pool: RecruitmentTarget[] = Array.from({ length: 120 }, (_, idx) => {
+      const base = makeTarget({
+        uid: 9500 + idx,
+        name: `Candidate ${String(idx).padStart(3, '0')}`,
+        age: idx < 10 ? 22 : 29,
+        primaryPosition: 'D (C)',
+        currentClub: `Club ${idx}`,
+      });
+      const rawAttrs = { ...base.attributes };
+      const rawPace = rawAttrs.pace;
+      Object.defineProperty(rawAttrs, 'pace', {
+        enumerable: true,
+        configurable: true,
+        get() {
+          attributeReadCount += 1;
+          return rawPace;
+        },
+      });
+      return { ...base, attributes: rawAttrs };
+    });
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <FindSimilarReplacementsDrawer
+          isOpen
+          departingPlayer={departing}
+          candidates={pool}
+          onClose={() => {}}
+          onOpenShortlistTarget={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    const drawer = screen.getByTestId('find-similar-drawer');
+    const readsAfterInitialOpen = attributeReadCount;
+    assert.ok(readsAfterInitialOpen > 0, 'Expected initial open to scan candidate attributes');
+    assert.ok(
+      readsAfterInitialOpen <= pool.length + 50,
+      `Expected initial open to scan scalar attributes once plus top-50 finalization (<= ${pool.length + 50}), got ${readsAfterInitialOpen}`,
+    );
+
+    // When shortlistAdviceByUid arrives, stage-1 pool must be reused instead of re-scanning all 120 candidates.
+    const adviceByUid = new Map<number, ShortlistTargetAdvice>(
+      pool.slice(0, 60).map((t) => [t.uid, makeAdvice(t, false)]),
+    );
+    const readsBeforeAdviceRerender = attributeReadCount;
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <FindSimilarReplacementsDrawer
+          isOpen
+          departingPlayer={departing}
+          candidates={pool}
+          shortlistAdviceByUid={adviceByUid}
+          onClose={() => {}}
+          onOpenShortlistTarget={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    const readsAfterAdvice = attributeReadCount - readsBeforeAdviceRerender;
+    assert.ok(
+      readsAfterAdvice <= 50,
+      `Expected shortlistAdviceByUid resolution not to re-scan full pool (delta <= 50), got +${readsAfterAdvice}`,
+    );
+
+    // Budget-Ready chip shows fallback empty message with bounded 50 compatible candidates
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Budget-Ready' }));
+    assert.match(drawer.textContent ?? '', /No candidates match this filter/i);
+    assert.match(
+      drawer.textContent ?? '',
+      /50 compatible candidates available under All Candidates/i,
+    );
+
+    // U26 Succession chip still shows the young candidates
+    fireEvent.click(within(drawer).getByRole('button', { name: 'U26 Succession' }));
+    assert.ok(drawer.querySelectorAll('article').length > 0);
+  });
 });

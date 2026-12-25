@@ -164,9 +164,35 @@ export const WORK_PERMIT_FREE_NATIONS: ReadonlySet<string> = new Set([
   'ireland',
 ]);
 
+export interface PreparedFifaEligibilityContext {
+  readonly managedClubCountry: string | null;
+  readonly normClubCountry: string;
+  readonly clubIsEuEea: boolean;
+  readonly clubIsUkHomeNation: boolean;
+  readonly gameDateIso: string | null;
+  readonly parsedGameDate: Date | null;
+}
+
 export interface FifaEligibilityContext {
   managedClubCountry?: string | null;
   gameDateIso?: string | null;
+  prepared?: PreparedFifaEligibilityContext;
+}
+
+export function prepareFifaEligibilityContext(
+  context: Pick<FifaEligibilityContext, 'managedClubCountry' | 'gameDateIso'> = {},
+): PreparedFifaEligibilityContext {
+  const managedClubCountry = context.managedClubCountry ?? null;
+  const gameDateIso = context.gameDateIso ?? null;
+  const normClubCountry = normalizeNationName(managedClubCountry);
+  return {
+    managedClubCountry,
+    normClubCountry,
+    clubIsEuEea: normClubCountry.length > 0 && EU_EEA_NATIONS.has(normClubCountry),
+    clubIsUkHomeNation: normClubCountry.length > 0 && UK_HOME_NATIONS.has(normClubCountry),
+    gameDateIso,
+    parsedGameDate: parseFmDate(gameDateIso, { allowBareYear: false }),
+  };
 }
 
 export interface TargetEligibilityResult {
@@ -210,21 +236,13 @@ export function isWorkPermitFreeForClub(
   nation?: string | null,
   managedClubCountry?: string | null,
 ): boolean {
-  const normNation = normalizeNationName(nation);
-  if (!normNation) return false;
-
   const normClub = normalizeNationName(managedClubCountry);
-  if (!normClub) {
-    return WORK_PERMIT_FREE_NATIONS.has(normNation);
-  }
-  if (normNation === normClub) return true;
-  if (UK_HOME_NATIONS.has(normClub)) {
-    return WORK_PERMIT_FREE_NATIONS.has(normNation);
-  }
-  if (EU_EEA_NATIONS.has(normClub)) {
-    return EU_EEA_NATIONS.has(normNation);
-  }
-  return false;
+  return isWorkPermitFreeNormalized(
+    normalizeNationName(nation),
+    normClub,
+    normClub.length > 0 && UK_HOME_NATIONS.has(normClub),
+    normClub.length > 0 && EU_EEA_NATIONS.has(normClub),
+  );
 }
 
 export function getTargetNationalities(
@@ -271,16 +289,10 @@ export function computeExactAgeOnDate(
   birthDateIso?: string | null,
   referenceDateIso?: string | null,
 ): number | null {
-  const dob = parseFmDate(birthDateIso, { allowBareYear: false });
-  const ref = parseFmDate(referenceDateIso, { allowBareYear: false });
-  if (!dob || !ref) return null;
-
-  let years = ref.getUTCFullYear() - dob.getUTCFullYear();
-  const monthDelta = ref.getUTCMonth() - dob.getUTCMonth();
-  if (monthDelta < 0 || (monthDelta === 0 && ref.getUTCDate() < dob.getUTCDate())) {
-    years -= 1;
-  }
-  return years >= 0 ? years : null;
+  return computeExactAgeFromParsedRef(
+    birthDateIso,
+    parseFmDate(referenceDateIso, { allowBareYear: false }),
+  );
 }
 
 function isLeapYear(year: number): boolean {
@@ -309,52 +321,110 @@ export function formatJoinDateLabel(isoDate?: string | null): string | null {
   return `${day} ${month} ${year}`;
 }
 
+function isWorkPermitFreeNormalized(
+  normNation: string,
+  normClub: string,
+  clubIsUkHomeNation: boolean,
+  clubIsEuEea: boolean,
+): boolean {
+  if (!normNation) return false;
+  if (!normClub) return WORK_PERMIT_FREE_NATIONS.has(normNation);
+  if (normNation === normClub) return true;
+  if (clubIsUkHomeNation) return WORK_PERMIT_FREE_NATIONS.has(normNation);
+  if (clubIsEuEea) return EU_EEA_NATIONS.has(normNation);
+  return false;
+}
+
+function computeExactAgeFromParsedRef(
+  birthDateIso: string | null | undefined,
+  ref: Date | null,
+): number | null {
+  if (!birthDateIso || !ref) return null;
+  const dob = parseFmDate(birthDateIso, { allowBareYear: false });
+  if (!dob) return null;
+
+  let years = ref.getUTCFullYear() - dob.getUTCFullYear();
+  const monthDelta = ref.getUTCMonth() - dob.getUTCMonth();
+  if (monthDelta < 0 || (monthDelta === 0 && ref.getUTCDate() < dob.getUTCDate())) {
+    years -= 1;
+  }
+  return years >= 0 ? years : null;
+}
+
 export function evaluateTargetEligibility(
   target: Pick<
     RecruitmentTarget,
     'age' | 'birthDate' | 'nationality' | 'secondNationality' | 'clubCountry'
   >,
-  context: FifaEligibilityContext = {},
+  context: FifaEligibilityContext | PreparedFifaEligibilityContext = {},
 ): TargetEligibilityResult {
-  const { managedClubCountry = null, gameDateIso = null } = context;
-  const nationalities = getTargetNationalities(target);
-  const hasDualNationality = nationalities.length > 1;
-  // Passport-based domestic status (preserved for DOMESTIC/EU_EEA/NON_EU/NO_WORK_PERMIT filters)
-  const isDomestic = isDomesticTarget(target, managedClubCountry);
-  const euPassport = hasEuEeaPassport(target);
-  const isNonEu = nationalities.length > 0 && !euPassport;
-  const noWorkPermit = needsNoWorkPermit(target, managedClubCountry);
+  const prepared: PreparedFifaEligibilityContext =
+    'normClubCountry' in context
+      ? context
+      : (context.prepared ?? prepareFifaEligibilityContext(context));
+  const { normClubCountry, clubIsEuEea, clubIsUkHomeNation, parsedGameDate } = prepared;
 
-  const exactAge = computeExactAgeOnDate(target.birthDate, gameDateIso);
+  // Single-pass nationality extraction & normalization (avoids 4x getTargetNationalities calls)
+  const nationalities: string[] = [];
+  const firstTrimmed = typeof target.nationality === 'string' ? target.nationality.trim() : '';
+  const normPrimaryNat = firstTrimmed ? normalizeNationName(firstTrimmed) : '';
+  if (normPrimaryNat) nationalities.push(firstTrimmed);
+
+  const secondTrimmed =
+    typeof target.secondNationality === 'string' ? target.secondNationality.trim() : '';
+  const normSecondNat = secondTrimmed ? normalizeNationName(secondTrimmed) : '';
+  if (normSecondNat && normSecondNat !== normPrimaryNat) nationalities.push(secondTrimmed);
+
+  const hasDualNationality = nationalities.length > 1;
+  const primaryIsEu = normPrimaryNat.length > 0 && EU_EEA_NATIONS.has(normPrimaryNat);
+  const secondIsEu = normSecondNat.length > 0 && EU_EEA_NATIONS.has(normSecondNat);
+
+  const isDomestic =
+    normClubCountry.length > 0 &&
+    ((normPrimaryNat.length > 0 && normPrimaryNat === normClubCountry) ||
+      (normSecondNat.length > 0 && normSecondNat === normClubCountry));
+  const euPassport = primaryIsEu || secondIsEu;
+  const isNonEu = nationalities.length > 0 && !euPassport;
+  const primaryWorkPermitFree = isWorkPermitFreeNormalized(
+    normPrimaryNat,
+    normClubCountry,
+    clubIsUkHomeNation,
+    clubIsEuEea,
+  );
+  const secondWorkPermitFree =
+    normSecondNat.length > 0
+      ? isWorkPermitFreeNormalized(normSecondNat, normClubCountry, clubIsUkHomeNation, clubIsEuEea)
+      : false;
+  const noWorkPermit = primaryWorkPermitFree || secondWorkPermitFree;
+
+  const exactAge = computeExactAgeFromParsedRef(target.birthDate, parsedGameDate);
   const fallbackAge =
     typeof target.age === 'number' && Number.isFinite(target.age) && target.age > 0
       ? Math.floor(target.age)
       : null;
   const effectiveAge = exactAge ?? fallbackAge;
 
-  const normOriginClub = normalizeNationName(target.clubCountry);
-  const hasOriginClubCountry = normOriginClub.length > 0;
-  const isDomesticTransfer = hasOriginClubCountry
-    ? isSameNation(target.clubCountry, managedClubCountry)
-    : isDomestic;
-
   const isMinor = effectiveAge !== null && effectiveAge < ADULT_AGE;
-  const isForeignMinor =
-    isMinor &&
-    (hasOriginClubCountry ? !isDomesticTransfer : nationalities.length > 0 && !isDomestic);
-  const mayMoveAsEuMinor =
-    isForeignMinor &&
-    effectiveAge !== null &&
-    effectiveAge >= EU_MINOR_AGE &&
-    euPassport &&
-    isEuEeaNation(target.clubCountry) &&
-    isEuEeaNation(managedClubCountry);
-  const mayMoveWithinUk =
-    isForeignMinor &&
-    effectiveAge !== null &&
-    effectiveAge >= EU_MINOR_AGE &&
-    UK_HOME_NATIONS.has(normOriginClub) &&
-    UK_HOME_NATIONS.has(normalizeNationName(managedClubCountry));
+  let isForeignMinor = false;
+  let mayMoveAsEuMinor = false;
+  let mayMoveWithinUk = false;
+
+  if (isMinor) {
+    const normOriginClub = normalizeNationName(target.clubCountry);
+    const hasOriginClubCountry = normOriginClub.length > 0;
+    const isDomesticTransfer = hasOriginClubCountry
+      ? normClubCountry.length > 0 && normOriginClub === normClubCountry
+      : isDomestic;
+
+    isForeignMinor = hasOriginClubCountry
+      ? !isDomesticTransfer
+      : nationalities.length > 0 && !isDomestic;
+    if (isForeignMinor && effectiveAge >= EU_MINOR_AGE) {
+      mayMoveAsEuMinor = euPassport && clubIsEuEea && EU_EEA_NATIONS.has(normOriginClub);
+      mayMoveWithinUk = clubIsUkHomeNation && UK_HOME_NATIONS.has(normOriginClub);
+    }
+  }
+
   const isBlockedForeignU18 = isForeignMinor && !mayMoveAsEuMinor && !mayMoveWithinUk;
 
   const eligibleFromIso =
@@ -373,34 +443,17 @@ export function evaluateTargetEligibility(
       : 'FIFA Art. 19: Foreign U18 player cannot transfer abroad until turning 18.'
     : null;
 
-  const secondNat =
-    typeof target.secondNationality === 'string' && target.secondNationality.trim().length > 0
-      ? target.secondNationality.trim()
-      : null;
+  const secondNat = secondTrimmed.length > 0 ? secondTrimmed : null;
 
   let dualPassportNote: string | null = null;
-  if (
-    mayMoveAsEuMinor &&
-    hasDualNationality &&
-    secondNat &&
-    !isEuEeaNation(target.nationality) &&
-    isEuEeaNation(secondNat)
-  ) {
-    dualPassportNote = `Eligible via ${secondNat} dual passport (16+ EU rule)`;
-  } else if (
-    hasDualNationality &&
-    secondNat &&
-    !isWorkPermitFreeForClub(target.nationality, managedClubCountry) &&
-    isWorkPermitFreeForClub(secondNat, managedClubCountry)
-  ) {
-    dualPassportNote = `Work-permit free via ${secondNat} dual passport`;
-  } else if (
-    hasDualNationality &&
-    secondNat &&
-    !isEuEeaNation(target.nationality) &&
-    isEuEeaNation(secondNat)
-  ) {
-    dualPassportNote = `EU/EEA dual passport (${secondNat})`;
+  if (hasDualNationality && secondNat && firstTrimmed !== secondNat) {
+    if (mayMoveAsEuMinor && !primaryIsEu && secondIsEu) {
+      dualPassportNote = `Eligible via ${secondNat} dual passport (16+ EU rule)`;
+    } else if (!primaryWorkPermitFree && secondWorkPermitFree) {
+      dualPassportNote = `Work-permit free via ${secondNat} dual passport`;
+    } else if (!primaryIsEu && secondIsEu) {
+      dualPassportNote = `EU/EEA dual passport (${secondNat})`;
+    }
   }
 
   return {

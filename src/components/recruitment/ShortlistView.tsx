@@ -568,10 +568,10 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                 Rep: {item.willingness.verdict}
               </StatusBadge>
             )}
-            {item.loanRealism &&
-              (showLoanRealismBadge ||
-                item.budget.dealRoute === 'loan_option' ||
-                item.target.isLoanCandidate) && (
+            {(showLoanRealismBadge ||
+              item.budget.dealRoute === 'loan_option' ||
+              item.target.isLoanCandidate) &&
+              item.loanRealism && (
                 <StatusBadge
                   tone={
                     item.loanRealism.verdict === 'Realistic'

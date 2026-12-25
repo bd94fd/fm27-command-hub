@@ -15,8 +15,9 @@ import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import {
+  finalizeSimilarReplacementRanking,
   isGoalkeeperPosition,
-  rankSimilarReplacements,
+  prepareSimilarReplacementPool,
   type RankedReplacementCandidate,
 } from '../../utils/playerSimilarityEngine';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -37,6 +38,8 @@ export interface FindSimilarReplacementsDrawerProps {
   onOpenShortlistTarget: (target: RecruitmentTarget) => void;
   onCompareCandidate?: (target: RecruitmentTarget, departingPlayer: PlayerRecord) => void;
 }
+
+const SIMILAR_REPLACEMENTS_LIMIT = 50;
 
 const FILTER_OPTIONS: ReadonlyArray<{ id: SimilarReplacementFilter; label: string }> = [
   { id: 'all', label: 'All Candidates' },
@@ -91,14 +94,21 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
 
   const effectiveOpen = isOpen && Boolean(departingPlayer);
 
-  const rankedCandidates = useMemo<RankedReplacementCandidate[]>(() => {
-    if (!isOpen || !departingPlayer || candidates.length === 0) return [];
-    return rankSimilarReplacements({
+  const preparedPool = useMemo(() => {
+    if (!isOpen || !departingPlayer || candidates.length === 0) return null;
+    return prepareSimilarReplacementPool({
       departingPlayer,
       candidates,
-      shortlistAdviceByUid,
     });
-  }, [isOpen, departingPlayer, candidates, shortlistAdviceByUid]);
+  }, [isOpen, departingPlayer, candidates]);
+
+  const rankedCandidates = useMemo<RankedReplacementCandidate[]>(() => {
+    if (!preparedPool) return [];
+    return finalizeSimilarReplacementRanking(preparedPool, {
+      shortlistAdviceByUid,
+      limit: SIMILAR_REPLACEMENTS_LIMIT,
+    });
+  }, [preparedPool, shortlistAdviceByUid]);
 
   const filteredCandidates = useMemo(() => {
     if (activeFilter === 'budget_ready') {

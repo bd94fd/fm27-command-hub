@@ -841,14 +841,65 @@ export interface TargetVsStarterComparison {
 export interface TargetVsStarterComparisonPrecomputed {
   syntheticTarget?: PlayerRecord;
   targetArchetype?: PlaybookArchetypeMatch;
+  starterArchetype?: PlaybookArchetypeMatch;
+  exactSlot?: ExactPositionSlot;
 }
+
+const RADAR_AXES_GK: ReadonlyArray<readonly [string, string]> = [
+  ['Ref', 'reflexes'],
+  ['Agi', 'agility'],
+  ['Han', 'handling'],
+  ['Aer', 'aerialReach'],
+  ['Pos', 'positioning'],
+  ['1v1', 'oneOnOnes'],
+];
+const RADAR_AXES_DC: ReadonlyArray<readonly [string, string]> = [
+  ['Pos', 'positioning'],
+  ['Ant', 'anticipation'],
+  ['Con', 'concentration'],
+  ['Jum', 'jumpingReach'],
+  ['Tck', 'tackling'],
+  ['Ldr', 'leadership'],
+];
+const RADAR_AXES_FB: ReadonlyArray<readonly [string, string]> = [
+  ['Tck', 'tackling'],
+  ['Pos', 'positioning'],
+  ['Sta', 'stamina'],
+  ['Pac', 'pace'],
+  ['Acc', 'acceleration'],
+  ['Pas', 'passing'],
+];
+const RADAR_AXES_W: ReadonlyArray<readonly [string, string]> = [
+  ['Pac', 'pace'],
+  ['Acc', 'acceleration'],
+  ['Off', 'offTheBall'],
+  ['Sta', 'stamina'],
+  ['Cro', 'crossing'],
+  ['Drb', 'dribbling'],
+];
+const RADAR_AXES_ST: ReadonlyArray<readonly [string, string]> = [
+  ['Fin', 'finishing'],
+  ['Com', 'composure'],
+  ['Off', 'offTheBall'],
+  ['Pac', 'pace'],
+  ['Jum', 'jumpingReach'],
+  ['Fir', 'firstTouch'],
+];
+const RADAR_AXES_MID: ReadonlyArray<readonly [string, string]> = [
+  ['Sta', 'stamina'],
+  ['Wor', 'workRate'],
+  ['Dec', 'decisions'],
+  ['Pos', 'positioning'],
+  ['Fir', 'firstTouch'],
+  ['Pas', 'passing'],
+];
 
 export function buildTargetVsStarterComparison(
   target: RecruitmentTarget,
   starter: PlayerRecord,
   precomputed?: TargetVsStarterComparisonPrecomputed,
 ): TargetVsStarterComparison {
-  const slot = classifyExactPositionSlot(target.primaryPosition);
+  const slot = precomputed?.exactSlot ?? classifyExactPositionSlot(target.primaryPosition);
   const tAttrs = (precomputed?.syntheticTarget ?? buildScoutTargetPlayerRecord(target))
     .attributes as Record<string, number | undefined>;
   const sAttrs = starter.attributes as Record<string, number | undefined>;
@@ -857,74 +908,32 @@ export function buildTargetVsStarterComparison(
     return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 10;
   };
 
-  let axisDefs: Array<{ label: string; key: string }>;
-  if (slot === 'GK') {
-    axisDefs = [
-      { label: 'Ref', key: 'reflexes' },
-      { label: 'Agi', key: 'agility' },
-      { label: 'Han', key: 'handling' },
-      { label: 'Aer', key: 'aerialReach' },
-      { label: 'Pos', key: 'positioning' },
-      { label: '1v1', key: 'oneOnOnes' },
-    ];
-  } else if (slot === 'DC') {
-    axisDefs = [
-      { label: 'Pos', key: 'positioning' },
-      { label: 'Ant', key: 'anticipation' },
-      { label: 'Con', key: 'concentration' },
-      { label: 'Jum', key: 'jumpingReach' },
-      { label: 'Tck', key: 'tackling' },
-      { label: 'Ldr', key: 'leadership' },
-    ];
-  } else if (slot === 'DL' || slot === 'DR') {
-    axisDefs = [
-      { label: 'Tck', key: 'tackling' },
-      { label: 'Pos', key: 'positioning' },
-      { label: 'Sta', key: 'stamina' },
-      { label: 'Pac', key: 'pace' },
-      { label: 'Acc', key: 'acceleration' },
-      { label: 'Pas', key: 'passing' },
-    ];
-  } else if (slot === 'AML' || slot === 'AMR') {
-    axisDefs = [
-      { label: 'Pac', key: 'pace' },
-      { label: 'Acc', key: 'acceleration' },
-      { label: 'Off', key: 'offTheBall' },
-      { label: 'Sta', key: 'stamina' },
-      { label: 'Cro', key: 'crossing' },
-      { label: 'Drb', key: 'dribbling' },
-    ];
-  } else if (slot === 'STC') {
-    axisDefs = [
-      { label: 'Fin', key: 'finishing' },
-      { label: 'Com', key: 'composure' },
-      { label: 'Off', key: 'offTheBall' },
-      { label: 'Pac', key: 'pace' },
-      { label: 'Jum', key: 'jumpingReach' },
-      { label: 'Fir', key: 'firstTouch' },
-    ];
-  } else {
-    axisDefs = [
-      { label: 'Sta', key: 'stamina' },
-      { label: 'Wor', key: 'workRate' },
-      { label: 'Dec', key: 'decisions' },
-      { label: 'Pos', key: 'positioning' },
-      { label: 'Fir', key: 'firstTouch' },
-      { label: 'Pas', key: 'passing' },
-    ];
-  }
+  const axisDefs =
+    slot === 'GK'
+      ? RADAR_AXES_GK
+      : slot === 'DC'
+        ? RADAR_AXES_DC
+        : slot === 'DL' || slot === 'DR'
+          ? RADAR_AXES_FB
+          : slot === 'AML' || slot === 'AMR'
+            ? RADAR_AXES_W
+            : slot === 'STC'
+              ? RADAR_AXES_ST
+              : RADAR_AXES_MID;
 
-  const radarAxes: CompareAttributeDelta[] = axisDefs.map(({ label, key }) => {
+  const radarAxes: CompareAttributeDelta[] = new Array(axisDefs.length);
+  for (let i = 0; i < axisDefs.length; i++) {
+    const [label, key] = axisDefs[i];
     const targetVal = getVal(tAttrs, key);
     const starterVal = getVal(sAttrs, key);
-    return {
+    radarAxes[i] = {
       label,
       key,
       targetVal,
       starterVal,
       delta: targetVal - starterVal,
     };
-  });
+  }
 
   const validTargetAge = readValidAge(target.age);
   const validStarterAge = readValidAge(starter.age);
@@ -936,7 +945,9 @@ export function buildTargetVsStarterComparison(
     archetype:
       precomputed?.targetArchetype ??
       evaluatePlaybookArchetype(target.primaryPosition, target.attributes),
-    starterArchetype: evaluatePlaybookArchetype(target.primaryPosition, starter.attributes),
+    starterArchetype:
+      precomputed?.starterArchetype ??
+      evaluatePlaybookArchetype(target.primaryPosition, starter.attributes),
     radarAxes,
     ageDelta:
       validTargetAge !== null && validStarterAge !== null ? validTargetAge - validStarterAge : null,

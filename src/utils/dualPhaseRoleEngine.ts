@@ -84,12 +84,14 @@ export const FM27_TOUCHLINE_ROLES: TouchlineRoleDefinition[] = (
 interface PrecomputedTouchlineRole {
   role: TouchlineRoleDefinition;
   codes: readonly string[];
+  spec: RoleAttributeSpec;
 }
 
 const PRECOMPUTED_TOUCHLINE_ROLES: readonly PrecomputedTouchlineRole[] = FM27_TOUCHLINE_ROLES.map(
   (role) => ({
     role,
     codes: resolveRolePositionCodes(role.position_groups),
+    spec: ROLE_ATTRIBUTE_SPECS.get(role)!,
   }),
 );
 
@@ -132,19 +134,6 @@ export function computeTouchlineAttributeFit(
 
 function inferPositionRatings(player: PlayerRecord): Record<string, number> {
   return resolvePlayerPositionRatingsWithLegacyStrikerFallback(player);
-}
-
-function hasEligiblePosition(
-  posRatings: Record<string, number>,
-  codes: readonly string[],
-): boolean {
-  for (let i = 0; i < codes.length; i++) {
-    const rating = posRatings[codes[i]];
-    if (rating !== undefined && rating >= MIN_POSITION_RATING) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function buildDualPhaseRoleScore(
@@ -208,19 +197,82 @@ export function evaluateDualPhaseRoles(
   customRoleWeights?: RoleWeightOverridesMap | null,
 ): DualPhasePlayerProfile {
   const posRatings = inferPositionRatings(player);
+  const singleTop = topN === 1;
+  let bestIn: DualPhaseRoleScore | null = null;
+  let bestOut: DualPhaseRoleScore | null = null;
   const inRoles: DualPhaseRoleScore[] = [];
   const outRoles: DualPhaseRoleScore[] = [];
 
   for (let i = 0; i < PRECOMPUTED_TOUCHLINE_ROLES.length; i++) {
-    const { role, codes } = PRECOMPUTED_TOUCHLINE_ROLES[i];
-    if (!hasEligiblePosition(posRatings, codes)) continue;
+    const { role, codes, spec } = PRECOMPUTED_TOUCHLINE_ROLES[i];
+    let firstPos: string | null = null;
+    let firstPosRating = 0;
+    let bestPos: string | null = null;
+    let bestPosRating = 0;
+    for (let j = 0; j < codes.length; j++) {
+      const code = codes[j];
+      const rating = posRatings[code];
+      if (rating !== undefined && rating >= MIN_POSITION_RATING) {
+        if (firstPos === null) {
+          firstPos = code;
+          firstPosRating = rating;
+        }
+        if (rating > bestPosRating) {
+          bestPosRating = rating;
+          bestPos = code;
+        }
+      }
+    }
+    if (bestPos === null) continue;
 
-    const fit = computeTouchlineAttributeFit(role, player.attributes, customRoleWeights);
+    const customWeights = customRoleWeights
+      ? resolveRoleWeightOverride(customRoleWeights, role.phase, role.name)
+      : null;
+    const fit = computeWeightedAttributeFit(
+      spec,
+      player.attributes,
+      customWeights ? { customWeights } : undefined,
+    );
     if (fit == null) continue;
 
-    const scored = buildDualPhaseRoleScore(role, fit, posRatings, codes);
-    if (role.phase === 'in') inRoles.push(scored);
-    else outRoles.push(scored);
+    const pos = fit === 0 ? firstPos : bestPos;
+    const posRating = fit === 0 ? firstPosRating : bestPosRating;
+    const overall = roundToOneDecimal(fit * (0.6 + (0.4 * posRating) / 20));
+    if (singleTop) {
+      const cur = role.phase === 'in' ? bestIn : bestOut;
+      if (
+        cur !== null &&
+        (overall < (cur.overall ?? -1) || (overall === cur.overall && fit <= cur.fit))
+      ) {
+        continue;
+      }
+    }
+    const scored: DualPhaseRoleScore = {
+      name: role.name,
+      phase: role.phase,
+      fit,
+      overall,
+      position: pos,
+      positionRating: posRating,
+      eligible: true,
+    };
+    if (singleTop) {
+      if (role.phase === 'in') bestIn = scored;
+      else bestOut = scored;
+    } else if (role.phase === 'in') {
+      inRoles.push(scored);
+    } else {
+      outRoles.push(scored);
+    }
+  }
+
+  if (singleTop) {
+    return {
+      bestInPossession: bestIn,
+      bestOutOfPossession: bestOut,
+      topInPossession: bestIn ? [bestIn] : [],
+      topOutOfPossession: bestOut ? [bestOut] : [],
+    };
   }
 
   const sortByOverall = (a: DualPhaseRoleScore, b: DualPhaseRoleScore) =>
