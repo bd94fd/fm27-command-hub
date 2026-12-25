@@ -33,6 +33,11 @@ import {
   type SeasonRecapLeagueSnapshot,
 } from '../utils/seasonRecapAwards';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
+import {
+  captureEvent,
+  reportWorkflowFailure,
+  type SeasonRecapTabSourceValue,
+} from '../utils/telemetry';
 import { InlineLazyFallback } from './LazyBoundary';
 
 const BestXiPitchCard = createRetryableLazy(() =>
@@ -173,10 +178,16 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
     ],
   );
 
+  const handleTabChange = (nextTab: RecapTabId, source: SeasonRecapTabSourceValue) => {
+    if (nextTab === activeTab) return;
+    setActiveTab(nextTab);
+    captureEvent('season_recap_tab_changed', { tab: nextTab, source });
+  };
+
   const tablist = useRovingTablist<RecapTabId>({
     items: RECAP_TAB_IDS,
     activeId: activeTab,
-    onChange: setActiveTab,
+    onChange: (nextTab) => handleTabChange(nextTab, 'tablist'),
     ariaLabel: 'Season recap sections',
     idPrefix: 'season-recap',
   });
@@ -224,6 +235,48 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   const topFormationRank = formationComparison?.rankings[0] ?? null;
   const topLoanedOutPlayer: GradedLoanedOutPlayer | null = loanedOutGrades[0] ?? null;
 
+  const emitGradesFilter = (
+    control: 'grade' | 'position' | 'sort' | 'reset',
+    next: {
+      grade_filter?: GradeFilterValue;
+      position_filter?: PositionFilterValue;
+      sort_key?: SquadSortKey;
+    } = {},
+  ) => {
+    captureEvent('season_recap_grades_filtered', {
+      control,
+      grade_filter: next.grade_filter ?? gradeFilter,
+      position_filter: next.position_filter ?? positionFilter,
+      sort_key: next.sort_key ?? sortBy,
+    });
+  };
+
+  const handleGradeFilterChange = (nextGrade: GradeFilterValue) => {
+    if (nextGrade === gradeFilter) return;
+    setGradeFilter(nextGrade);
+    emitGradesFilter('grade', { grade_filter: nextGrade });
+  };
+
+  const handlePositionFilterChange = (nextPosition: PositionFilterValue) => {
+    if (nextPosition === positionFilter) return;
+    setPositionFilter(nextPosition);
+    emitGradesFilter('position', { position_filter: nextPosition });
+  };
+
+  const handleSortSelectChange = (nextSort: SquadSortKey) => {
+    if (nextSort === sortBy) return;
+    setSortBy(nextSort);
+    setSortDir('desc');
+    emitGradesFilter('sort', { sort_key: nextSort });
+  };
+
+  const handleResetGradeFilters = () => {
+    if (gradeFilter === 'ALL' && positionFilter === 'ALL') return;
+    setGradeFilter('ALL');
+    setPositionFilter('ALL');
+    emitGradesFilter('reset', { grade_filter: 'ALL', position_filter: 'ALL' });
+  };
+
   const handleColumnSort = (column: SquadSortKey) => {
     if (sortBy === column) {
       setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
@@ -231,6 +284,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       setSortBy(column);
       setSortDir('desc');
     }
+    emitGradesFilter('sort', { sort_key: column });
   };
 
   const runExport = async (format: 'html' | 'markdown') => {
@@ -239,6 +293,20 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
     setExportingFormat(format);
     const isHtml = format === 'html';
     const label = isHtml ? 'HTML' : 'Markdown';
+    const reportExportFailure = (stage: 'download' | 'load_export_module', error?: unknown) => {
+      reportWorkflowFailure({
+        scope: 'season_recap.export',
+        stage,
+        message: `Season Recap ${format} export failed`,
+        error,
+        context: { operation: 'season_recap', fileType: format },
+        event: {
+          name: 'report_export_failed',
+          properties: { report_kind: 'season_recap', format, stage: 'download' },
+        },
+      });
+      feedback.error(`Could not export the Season Recap ${label} in this browser.`);
+    };
     try {
       const [
         { buildChronicleExportFilename, buildSeasonRecapHtml, buildSeasonRecapMarkdown },
@@ -257,14 +325,14 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         isHtml ? 'html' : 'md',
         isDemoMode,
       );
-      const ok = downloadTextFile(filename, content, isHtml ? 'text/html' : 'text/markdown');
-      if (ok) {
+      if (downloadTextFile(filename, content, isHtml ? 'text/html' : 'text/markdown')) {
+        captureEvent('report_exported', { report_kind: 'season_recap', format });
         feedback.success(`Season recap ${label} exported.`);
       } else {
-        feedback.error(`Could not export the Season Recap ${label} in this browser.`);
+        reportExportFailure('download');
       }
-    } catch {
-      feedback.error(`Could not export the Season Recap ${label} in this browser.`);
+    } catch (error) {
+      reportExportFailure('load_export_module', error);
     } finally {
       exportInFlightRef.current = false;
       setExportingFormat(null);
@@ -314,7 +382,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => setActiveTab('best_xi')}
+            onClick={() => handleTabChange('best_xi', 'side_card')}
             className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 whitespace-nowrap cursor-pointer"
           >
             Compare all {formationCount} formations →
@@ -352,7 +420,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         {topLoanedOutPlayer && (
           <button
             type="button"
-            onClick={() => setActiveTab('loaned_out')}
+            onClick={() => handleTabChange('loaned_out', 'side_card')}
             className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 whitespace-nowrap cursor-pointer"
           >
             View in Loaned Out ({loanedOutGrades.length}) →
@@ -530,7 +598,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('best_xi')}
+                    onClick={() => handleTabChange('best_xi', 'side_card')}
                     className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 font-mono type-meta font-semibold text-sky-700 dark:text-sky-300 cursor-pointer"
                   >
                     Open Best XI Lab →
@@ -553,7 +621,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('loaned_out')}
+                    onClick={() => handleTabChange('loaned_out', 'side_card')}
                     className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 font-mono type-meta font-semibold text-amber-700 dark:text-amber-300 cursor-pointer"
                   >
                     View Loaned Out ({loanedOutGrades.length}) →
@@ -602,7 +670,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                   <ToggleButton
                     key={opt.id}
                     pressed={isActive}
-                    onClick={() => setGradeFilter(opt.id)}
+                    onClick={() => handleGradeFilterChange(opt.id)}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
                       isActive
                         ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300 font-semibold'
@@ -627,7 +695,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     <ToggleButton
                       key={opt.id}
                       pressed={isActive}
-                      onClick={() => setPositionFilter(opt.id)}
+                      onClick={() => handlePositionFilterChange(opt.id)}
                       className={`min-h-[44px] desktop-shell:min-h-[30px] px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                         isActive
                           ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
@@ -646,10 +714,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               <select
                 id="season-recap-grade-sort"
                 value={sortBy}
-                onChange={(e) => {
-                  setSortBy(e.target.value as SquadSortKey);
-                  setSortDir('desc');
-                }}
+                onChange={(e) => handleSortSelectChange(e.target.value as SquadSortKey)}
                 className="min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 font-mono type-meta text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <option value="score">Sort: Score</option>
@@ -674,10 +739,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  setGradeFilter('ALL');
-                  setPositionFilter('ALL');
-                }}
+                onClick={handleResetGradeFilters}
                 className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
               >
                 Reset filters

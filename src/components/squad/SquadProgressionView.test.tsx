@@ -16,6 +16,8 @@ import {
 import type { PlayerRecord } from '../../types/fm27';
 import type { FormerPlayerRecord, RecruitmentTarget } from '../../types/fmSave';
 import { buildProgressionSnapshot, computeProgressionDiff } from '../../utils/progressionDiff';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 import { SquadProgressionView } from './SquadProgressionView';
 
 let harness: ComponentTestHarness;
@@ -763,5 +765,312 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
     fireEvent.click(screen.getByRole('button', { name: /Managed Club \(1\)/i }));
     assert.equal(commits.length, 1);
     assert.equal(statusRegion.textContent?.trim(), 'Showing 1 of 1 managed club new arrivals.');
+  });
+});
+
+describe('R798: SquadProgressionView Youth Intake Radar & progression control telemetry', () => {
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  });
+
+  afterEach(() => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    harness.cleanup();
+  });
+
+  test('emits sanitized Youth Intake Radar scope, Filter U18 CTA, legacy fallback, position filter, and diff control events without duplicate no-ops', async () => {
+    const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r798_progression' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            events.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const basePlayer = makePlayer({
+      uid: 1001,
+      name: 'Core Mid',
+      age: 24,
+      attributes: {
+        pace: 13,
+        acceleration: 13,
+        stamina: 13,
+        jumpingReach: 11,
+        determination: 14,
+        passing: 13,
+        finishing: 11,
+        tackling: 12,
+        firstTouch: 13,
+        decisions: 13,
+        workRate: 13,
+        offTheBall: 12,
+      },
+    });
+    const grownPlayer = makePlayer({
+      uid: 1001,
+      name: 'Core Mid',
+      age: 24,
+      attributes: {
+        pace: 15,
+        acceleration: 13,
+        stamina: 13,
+        jumpingReach: 11,
+        determination: 14,
+        passing: 13,
+        finishing: 11,
+        tackling: 12,
+        firstTouch: 13,
+        decisions: 13,
+        workRate: 13,
+        offTheBall: 12,
+      },
+    });
+    const departedPlayer = makePlayer({ uid: 1009, name: 'Sold Striker', age: 27, position: 'ST' });
+    const academyNewgen = makePlayer({
+      uid: 1002,
+      name: 'Bram De Vries',
+      age: 16,
+      position: 'DC',
+    });
+
+    const snap1 = buildProgressionSnapshot(
+      '01 Jan 2028',
+      'KVV Zelzate',
+      [basePlayer, departedPlayer],
+      '2028-01-01T10:00:00Z',
+      [makeTarget({ uid: 7000, name: 'Already Known U18', currentClub: 'Genk' })],
+    );
+    const snap2 = buildProgressionSnapshot(
+      '15 Feb 2028',
+      'KVV Zelzate',
+      [basePlayer, departedPlayer],
+      '2028-02-15T10:00:00Z',
+      [makeTarget({ uid: 7000, name: 'Already Known U18', currentClub: 'Genk' })],
+    );
+    const formerPlayers: FormerPlayerRecord[] = [
+      {
+        uid: 1009,
+        name: 'Sold Striker',
+        position: 'ST',
+        age: 27,
+        status: 'at_new_club',
+        currentClub: 'Anderlecht',
+        attributes: departedPlayer.attributes,
+      },
+    ];
+    const snap3 = buildProgressionSnapshot(
+      '18 Mar 2028',
+      'KVV Zelzate',
+      [grownPlayer, academyNewgen],
+      '2028-03-18T10:00:00Z',
+      [
+        makeTarget({ uid: 7000, name: 'Already Known U18', currentClub: 'Genk' }),
+        makeTarget({ uid: 7001, name: 'Mateus Silva', primaryPosition: 'ST (C)' }),
+        makeTarget({ uid: 7002, name: 'Liam OConnor', primaryPosition: 'GK' }),
+      ],
+      undefined,
+      null,
+      formerPlayers,
+    );
+
+    const archive = [snap1, snap2, snap3];
+
+    const ControlledView = () => {
+      const [baselineIdx, setBaselineIdx] = useState(0);
+      const [direction, setDirection] = useState<'ALL' | 'RISERS' | 'FALLERS'>('ALL');
+      const [showMinor, setShowMinor] = useState(false);
+      const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+      const diff = computeProgressionDiff(archive[baselineIdx], snap3);
+      return (
+        <SquadProgressionView
+          progressionArchive={archive}
+          progressionDiff={diff}
+          baselineIdx={baselineIdx}
+          setBaselineIdx={setBaselineIdx}
+          confirmClearProgression={false}
+          handleClearProgressionSnapshots={() => {}}
+          progressionDirection={direction}
+          setProgressionDirection={setDirection}
+          showMinorProgressionShifts={showMinor}
+          setShowMinorProgressionShifts={setShowMinor}
+          expandedMinorUids={expanded}
+          setExpandedMinorUids={setExpanded}
+          players={[grownPlayer, academyNewgen]}
+        />
+      );
+    };
+
+    const view = render(<ControlledView />);
+
+    // Initial render emits nothing
+    assert.equal(events.length, 0);
+
+    // No-op clicks on already active scope, position, direction, and baseline emit nothing
+    fireEvent.click(screen.getByRole('button', { name: /Managed Club \(1\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All Players' }));
+    const baselineSelect = screen.getByLabelText('Baseline snapshot') as HTMLSelectElement;
+    fireEvent.change(baselineSelect, { target: { value: '0' } });
+    assert.equal(events.length, 0);
+
+    // Wave alert CTA ("Filter U18") -> youth_intake_radar_scope_changed
+    fireEvent.click(screen.getByRole('button', { name: 'Filter U18' }));
+    assert.deepEqual(events[events.length - 1], {
+      event: 'youth_intake_radar_scope_changed',
+      properties: {
+        app_version: '1.0.0',
+        scope: 'WORLDWIDE_U18',
+        trigger: 'wave_alert_cta',
+        worldwide_available: true,
+        prospect_count: 2,
+      },
+    });
+
+    // Position filter -> youth_intake_radar_filtered (and repeat click is no-op)
+    const countBeforePos = events.length;
+    fireEvent.click(screen.getByRole('button', { name: 'GK' }));
+    fireEvent.click(screen.getByRole('button', { name: 'GK' }));
+    assert.equal(events.length, countBeforePos + 1);
+    assert.deepEqual(events[events.length - 1], {
+      event: 'youth_intake_radar_filtered',
+      properties: {
+        app_version: '1.0.0',
+        scope: 'WORLDWIDE_U18',
+        position: 'GK',
+        result_count: 1,
+      },
+    });
+
+    // Scope toggle back to Managed Club -> scope_toggle
+    fireEvent.click(screen.getByRole('button', { name: /Managed Club \(1\)/i }));
+    assert.deepEqual(events[events.length - 1], {
+      event: 'youth_intake_radar_scope_changed',
+      properties: {
+        app_version: '1.0.0',
+        scope: 'MANAGED_CLUB',
+        trigger: 'scope_toggle',
+        worldwide_available: true,
+        prospect_count: 1,
+      },
+    });
+
+    // Progression diff controls: baseline, direction, departed, minor_shifts
+    fireEvent.change(baselineSelect, { target: { value: '1' } });
+    assert.deepEqual(events[events.length - 1], {
+      event: 'squad_progression_controls_changed',
+      properties: {
+        app_version: '1.0.0',
+        control: 'baseline',
+        snapshot_count: 3,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Net Risers' }));
+    assert.deepEqual(events[events.length - 1], {
+      event: 'squad_progression_controls_changed',
+      properties: {
+        app_version: '1.0.0',
+        control: 'direction',
+        direction: 'RISERS',
+        snapshot_count: 3,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Include Departed/i }));
+    assert.deepEqual(events[events.length - 1], {
+      event: 'squad_progression_controls_changed',
+      properties: {
+        app_version: '1.0.0',
+        control: 'departed',
+        enabled: true,
+        snapshot_count: 3,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Meaningful Shifts First/i }));
+    assert.deepEqual(events[events.length - 1], {
+      event: 'squad_progression_controls_changed',
+      properties: {
+        app_version: '1.0.0',
+        control: 'minor_shifts',
+        enabled: true,
+        snapshot_count: 3,
+      },
+    });
+
+    view.unmount();
+
+    // Legacy fallback flow emits worldwide_available: false and legacy_fallback_back
+    const legacyBase = buildProgressionSnapshot(
+      '01 Jan 2028',
+      'KVV Zelzate',
+      [basePlayer],
+      '2028-01-01T10:00:00Z',
+    );
+    const legacyLatest = buildProgressionSnapshot(
+      '01 Feb 2028',
+      'KVV Zelzate',
+      [grownPlayer, academyNewgen],
+      '2028-02-01T10:00:00Z',
+    );
+    const legacyDiff = computeProgressionDiff(legacyBase, legacyLatest);
+    const legacyCountStart = events.length;
+
+    render(
+      <SquadProgressionView
+        progressionArchive={[legacyBase, legacyLatest]}
+        progressionDiff={legacyDiff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={[grownPlayer, academyNewgen]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Worldwide U18 \(Legacy\)/i }));
+    assert.deepEqual(events[legacyCountStart], {
+      event: 'youth_intake_radar_scope_changed',
+      properties: {
+        app_version: '1.0.0',
+        scope: 'WORLDWIDE_U18',
+        trigger: 'scope_toggle',
+        worldwide_available: false,
+        prospect_count: 0,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Back to Managed Club/i }));
+    assert.deepEqual(events[legacyCountStart + 1], {
+      event: 'youth_intake_radar_scope_changed',
+      properties: {
+        app_version: '1.0.0',
+        scope: 'MANAGED_CLUB',
+        trigger: 'legacy_fallback_back',
+        worldwide_available: false,
+        prospect_count: 1,
+      },
+    });
+
+    // Strictly zero PII in captured events
+    const serialized = JSON.stringify(events);
+    assert.doesNotMatch(
+      serialized,
+      /KVV Zelzate|Core Mid|Bram De Vries|Mateus Silva|Liam OConnor|Sold Striker|Anderlecht|2028/,
+    );
   });
 });

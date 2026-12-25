@@ -262,6 +262,20 @@ export type RoleWeightPhaseValue = 'in' | 'out';
 export type RoleWeightImportSourceValue = 'paste' | 'file';
 export type RoleWeightImportFailureReasonValue = 'parse_error' | 'file_read_error';
 export type RoleWeightResetScopeValue = 'role' | 'all_roles';
+export type YouthIntakeRadarScopeValue = 'MANAGED_CLUB' | 'WORLDWIDE_U18';
+export type YouthIntakeRadarTriggerValue =
+  'scope_toggle' | 'wave_alert_cta' | 'legacy_fallback_back';
+export type YouthIntakeRadarPositionValue = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
+export type SquadProgressionControlValue = 'baseline' | 'direction' | 'departed' | 'minor_shifts';
+export type SquadProgressionDirectionValue = 'ALL' | 'RISERS' | 'FALLERS';
+export type SeasonRecapTabValue = 'overview' | 'best_xi' | 'squad_grades' | 'loaned_out';
+export type SeasonRecapTabSourceValue = 'tablist' | 'side_card';
+export type BestXiLabActionValue = 'formation_selected' | 'view_mode_changed';
+export type BestXiViewModeTelemetryValue = 'pitch' | 'list';
+export type SeasonRecapGradesControlValue = 'grade' | 'position' | 'sort' | 'reset';
+export type SeasonRecapGradeFilterValue = 'ALL' | 'S' | 'A' | 'B' | 'C' | 'D-F';
+export type SeasonRecapPositionFilterValue = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
+export type SeasonRecapSortKeyValue = 'score' | 'rating' | 'minutes' | 'ga';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -357,7 +371,19 @@ SPY:short|mixed|long
 RWS:inspect_strip|slot_editor
 RWP:in|out
 RWI:paste|file
-RWR:role|all_roles`;
+RWR:role|all_roles
+YIS:MANAGED_CLUB|WORLDWIDE_U18
+YIT:scope_toggle|wave_alert_cta|legacy_fallback_back
+YIP:ALL|GK|DEF|MID|FWD
+PGC:baseline|direction|departed|minor_shifts
+PGD:ALL|RISERS|FALLERS
+SRT:overview|best_xi|squad_grades|loaned_out
+SRS:tablist|side_card
+BXA:formation_selected|view_mode_changed
+BXV:pitch|list
+SRC:grade|position|sort|reset
+SRG:ALL|S|A|B|C|D-F
+SRK:score|rating|minutes|ga`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -505,7 +531,14 @@ compare_tray_cleared:cleared_count=i
 pwa_install_prompt_available:
 pwa_install_prompt_outcome:outcome=PO
 pwa_app_installed:
-pwa_install_banner_dismissed:`;
+pwa_install_banner_dismissed:
+youth_intake_radar_scope_changed:scope=YIS,trigger=YIT,worldwide_available=b,prospect_count=i
+youth_intake_radar_filtered:scope=YIS,position=YIP,result_count=i
+squad_progression_controls_changed:control=PGC,direction=PGD,enabled=b,snapshot_count=i
+squad_progression_snapshots_cleared:cleared_count=i
+season_recap_tab_changed:tab=SRT,source=SRS
+best_xi_lab_interacted:action=BXA,view_mode=BXV,is_optimal=b,is_active_tactic=b
+season_recap_grades_filtered:control=SRC,grade_filter=SRG,position_filter=YIP,sort_key=SRK`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -868,6 +901,42 @@ export type AnalyticsEventProperties = {
   pwa_install_prompt_outcome: { outcome: PwaInstallPromptOutcomeValue };
   pwa_app_installed: Record<string, never>;
   pwa_install_banner_dismissed: Record<string, never>;
+  youth_intake_radar_scope_changed: {
+    scope: YouthIntakeRadarScopeValue;
+    trigger: YouthIntakeRadarTriggerValue;
+    worldwide_available: boolean;
+    prospect_count: number;
+  };
+  youth_intake_radar_filtered: {
+    scope: YouthIntakeRadarScopeValue;
+    position: YouthIntakeRadarPositionValue;
+    result_count: number;
+  };
+  squad_progression_controls_changed: {
+    control: SquadProgressionControlValue;
+    direction?: SquadProgressionDirectionValue;
+    enabled?: boolean;
+    snapshot_count: number;
+  };
+  squad_progression_snapshots_cleared: {
+    cleared_count: number;
+  };
+  season_recap_tab_changed: {
+    tab: SeasonRecapTabValue;
+    source: SeasonRecapTabSourceValue;
+  };
+  best_xi_lab_interacted: {
+    action: BestXiLabActionValue;
+    view_mode: BestXiViewModeTelemetryValue;
+    is_optimal: boolean;
+    is_active_tactic: boolean;
+  };
+  season_recap_grades_filtered: {
+    control: SeasonRecapGradesControlValue;
+    grade_filter: SeasonRecapGradeFilterValue;
+    position_filter: SeasonRecapPositionFilterValue;
+    sort_key: SeasonRecapSortKeyValue;
+  };
 };
 
 export type AnalyticsEventName = keyof AnalyticsEventProperties;

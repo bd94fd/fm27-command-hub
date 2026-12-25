@@ -6,15 +6,23 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { DecodedLoanedOutPlayer } from '../types/fmSave';
+import {
+  initTelemetry,
+  resetTelemetryStateForTests,
+  type SentryCaptureContext,
+} from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
 
 function makePlayer(uid: number, overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -370,5 +378,241 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       Boolean(table.compareDocumentPosition(highlightsAside) & Node.DOCUMENT_POSITION_FOLLOWING),
       'Expected highlights strip to render below the Squad Grades table',
     );
+  });
+
+  test('R798: emits export parity telemetry, Sentry failure reports, and Season Recap / Best XI / Squad Grades interaction events with no-op suppression', async () => {
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const sentryCalls: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    await initTelemetry(
+      {
+        posthogKey: 'phc_r798_season_recap',
+        sentryDsn: 'https://public@example.ingest.sentry.io/1',
+      },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            sentryCalls.push({ exception, context });
+          },
+        }),
+      },
+    );
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:season-recap-test';
+    URL.revokeObjectURL = () => {};
+
+    try {
+      render(
+        <SeasonRecapAwardsCard
+          clubName="AFC Richmond"
+          saveDate="2027-05-24"
+          players={makeFullSquad()}
+          matches={makeMatches()}
+          loansOut={makeLoansOut()}
+          tacticFormation="4-3-3 DM Wide"
+          onAskAnalyst={() => {}}
+        />,
+      );
+
+      // Initial render emits zero events
+      assert.equal(posthogEvents.length, 0);
+
+      // 1. Direct HTML & Markdown export success emits report_exported
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(posthogEvents.length, 1);
+      });
+      assert.deepEqual(posthogEvents[0], {
+        event: 'report_exported',
+        properties: { app_version: '1.0.0', report_kind: 'season_recap', format: 'html' },
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(posthogEvents.length, 2);
+      });
+      assert.deepEqual(posthogEvents[1], {
+        event: 'report_exported',
+        properties: { app_version: '1.0.0', report_kind: 'season_recap', format: 'markdown' },
+      });
+
+      // 2. Simulated download failure reports to Sentry and emits report_export_failed
+      URL.createObjectURL = () => {
+        throw new Error('Blob URL blocked');
+      };
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(posthogEvents.length, 3);
+      });
+      assert.deepEqual(posthogEvents[2], {
+        event: 'report_export_failed',
+        properties: {
+          app_version: '1.0.0',
+          report_kind: 'season_recap',
+          format: 'html',
+          stage: 'download',
+        },
+      });
+      assert.equal(sentryCalls.length, 1);
+      assert.equal(sentryCalls[0].context?.tags?.scope, 'season_recap.export');
+      assert.equal(sentryCalls[0].context?.tags?.stage, 'download');
+
+      // 3. AI Season Story button does NOT emit duplicate handoff events
+      const beforeStoryCount = posthogEvents.length;
+      fireEvent.click(screen.getByRole('button', { name: /AI Season Story/i }));
+      assert.equal(posthogEvents.length, beforeStoryCount);
+
+      // 4. Tablist switch & no-op guard
+      const tablist = screen.getByRole('tablist', { name: 'Season recap sections' });
+      const tabs = within(tablist).getAllByRole('tab');
+      fireEvent.click(tabs[0]); // already active Overview -> no-op
+      assert.equal(posthogEvents.length, beforeStoryCount);
+
+      fireEvent.click(tabs[1]); // Best XI Lab via tablist
+      assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
+        event: 'season_recap_tab_changed',
+        properties: { app_version: '1.0.0', tab: 'best_xi', source: 'tablist' },
+      });
+
+      // 5. Best XI Lab interactions (view mode toggle + formation selection + no-op guards)
+      const formationStrip = await screen.findByTestId(
+        'season-recap-best-xi-pitch-formation-strip',
+      );
+      const formationButtons = within(formationStrip).getAllByRole('button');
+      const pitchBtn = screen.getByRole('button', { name: 'Pitch' });
+      const listBtn = screen.getByRole('button', { name: 'List' });
+      const targetViewBtn = pitchBtn.getAttribute('aria-pressed') === 'true' ? listBtn : pitchBtn;
+      const expectedViewMode = targetViewBtn === listBtn ? 'list' : 'pitch';
+
+      const beforeViewCount = posthogEvents.length;
+      fireEvent.click(targetViewBtn);
+      fireEvent.click(targetViewBtn); // repeat click -> no-op
+      assert.equal(posthogEvents.length, beforeViewCount + 1);
+      assert.equal(posthogEvents[posthogEvents.length - 1].event, 'best_xi_lab_interacted');
+      assert.equal(posthogEvents[posthogEvents.length - 1].properties?.action, 'view_mode_changed');
+      assert.equal(posthogEvents[posthogEvents.length - 1].properties?.view_mode, expectedViewMode);
+
+      const inactiveFormationBtn = formationButtons.find(
+        (b) => b.getAttribute('aria-pressed') !== 'true',
+      );
+      assert.ok(inactiveFormationBtn);
+      const beforeFormationCount = posthogEvents.length;
+      fireEvent.click(inactiveFormationBtn);
+      fireEvent.click(inactiveFormationBtn); // repeat click -> no-op
+      assert.equal(posthogEvents.length, beforeFormationCount + 1);
+      assert.equal(posthogEvents[posthogEvents.length - 1].event, 'best_xi_lab_interacted');
+      assert.equal(
+        posthogEvents[posthogEvents.length - 1].properties?.action,
+        'formation_selected',
+      );
+      assert.equal(posthogEvents[posthogEvents.length - 1].properties?.view_mode, expectedViewMode);
+      assert.equal(
+        typeof posthogEvents[posthogEvents.length - 1].properties?.is_optimal,
+        'boolean',
+      );
+      assert.equal(
+        typeof posthogEvents[posthogEvents.length - 1].properties?.is_active_tactic,
+        'boolean',
+      );
+
+      // 6. Squad Grades toolbar filters, sort, reset, and no-op suppression
+      fireEvent.click(tabs[2]); // Squad Grades
+      const gradeGroup = screen.getByRole('group', { name: 'Filter by grade tier' });
+      const posGroup = screen.getByRole('group', { name: 'Filter by position group' });
+      const sortSelect = screen.getByLabelText('Sort squad grades by') as HTMLSelectElement;
+
+      const beforeNoOpGrades = posthogEvents.length;
+      fireEvent.click(within(gradeGroup).getByRole('button', { name: 'All' }));
+      fireEvent.click(within(posGroup).getByRole('button', { name: 'All Positions' }));
+      fireEvent.change(sortSelect, { target: { value: 'score' } });
+      assert.equal(posthogEvents.length, beforeNoOpGrades);
+
+      fireEvent.click(within(gradeGroup).getByRole('button', { name: /^D-F/ }));
+      assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
+        event: 'season_recap_grades_filtered',
+        properties: {
+          app_version: '1.0.0',
+          control: 'grade',
+          grade_filter: 'D-F',
+          position_filter: 'ALL',
+          sort_key: 'score',
+        },
+      });
+
+      fireEvent.click(within(posGroup).getByRole('button', { name: 'GK' }));
+      assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
+        event: 'season_recap_grades_filtered',
+        properties: {
+          app_version: '1.0.0',
+          control: 'position',
+          grade_filter: 'D-F',
+          position_filter: 'GK',
+          sort_key: 'score',
+        },
+      });
+
+      fireEvent.change(sortSelect, { target: { value: 'minutes' } });
+      assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
+        event: 'season_recap_grades_filtered',
+        properties: {
+          app_version: '1.0.0',
+          control: 'sort',
+          grade_filter: 'D-F',
+          position_filter: 'GK',
+          sort_key: 'minutes',
+        },
+      });
+
+      // Empty filter state renders "Reset filters" button
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+      assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
+        event: 'season_recap_grades_filtered',
+        properties: {
+          app_version: '1.0.0',
+          control: 'reset',
+          grade_filter: 'ALL',
+          position_filter: 'ALL',
+          sort_key: 'minutes',
+        },
+      });
+
+      // 7. Side-card deep link emits season_recap_tab_changed with source: 'side_card'
+      fireEvent.click(screen.getByRole('button', { name: /View in Loaned Out \(1\)/ }));
+      assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
+        event: 'season_recap_tab_changed',
+        properties: { app_version: '1.0.0', tab: 'loaned_out', source: 'side_card' },
+      });
+
+      // Strictly zero PII or formation strings in captured telemetry
+      const serialized = JSON.stringify(posthogEvents);
+      assert.doesNotMatch(
+        serialized,
+        /AFC Richmond|Jamie Tartt|Thierry Zoreaux|Moe Bumbercatch|4-3-3|3-5-2|2027-05-24/,
+      );
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

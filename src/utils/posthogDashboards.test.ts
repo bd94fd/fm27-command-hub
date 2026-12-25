@@ -662,6 +662,35 @@ describe('PostHog dashboard specification (R494)', () => {
       (t) => t.slug === 'fm27-retention-feature-adoption',
     );
     assert.match(retentionFeatureTile?.description ?? '', /future_contract/);
+    assert.match(retentionFeatureTile?.description ?? '', /youth_intake_radar_scope_changed/);
+    assert.match(retentionFeatureTile?.description ?? '', /youth_intake_radar_filtered/);
+
+    // R798: Youth Intake Radar, Squad Progression controls, and Season Recap workflow tiles
+    assertR714TrendsTile(
+      'fm27-youth-intake-radar-by-scope',
+      ['youth_intake_radar_scope_changed'],
+      ['scope'],
+    );
+    assertR714TrendsTile(
+      'fm27-youth-intake-radar-availability',
+      ['youth_intake_radar_scope_changed'],
+      ['worldwide_available'],
+    );
+    assertR714TrendsTile(
+      'fm27-squad-progression-controls',
+      ['squad_progression_controls_changed'],
+      ['control'],
+    );
+    assertR714TrendsTile('fm27-workflow-season-recap', [
+      'season_recap_tab_changed',
+      'best_xi_lab_interacted',
+      'season_recap_grades_filtered',
+    ]);
+    assert.ok(
+      typeof spec.unplottedEvents?.squad_progression_snapshots_cleared === 'string' &&
+        spec.unplottedEvents.squad_progression_snapshots_cleared.length > 0,
+      'Expected squad_progression_snapshots_cleared to be registered in unplottedEvents',
+    );
 
     // R796: Release-cohort app_version breakdown tiles, server $ai_generation tile, and distinct_id server exclusion
     assertR714TrendsTile('fm27-sessions-by-app-version', ['session_started'], ['app_version']);
@@ -989,6 +1018,7 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'fm27-workflow-tactics',
       'fm27-workflow-recruitment',
       'fm27-workflow-chronicle',
+      'fm27-workflow-season-recap',
       'fm27-workflow-league-report',
       'fm27-workflow-staff-contracts',
       'fm27-full-sync-cta-by-source',
@@ -996,6 +1026,9 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'fm27-navigation-subtabs-by-subtab',
       'fm27-retention-league-views-by-mode',
       'fm27-retention-feature-adoption',
+      'fm27-youth-intake-radar-by-scope',
+      'fm27-youth-intake-radar-availability',
+      'fm27-squad-progression-controls',
       'fm27-window-transfer-planner-adoption',
       'fm27-shortlist-realism-and-loan-drilldowns',
       'fm27-save-library-lifecycle',

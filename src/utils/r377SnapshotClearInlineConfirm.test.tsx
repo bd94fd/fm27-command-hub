@@ -27,6 +27,8 @@ import {
   loadProgressionArchive,
   saveProgressionArchive,
 } from './progressionDiff';
+import { initTelemetry, resetTelemetryStateForTests } from './telemetry';
+import { resetUsageSignalStateForTests } from './usageSignals';
 import { SaveSnapshotDiffPanel } from '../components/SaveSnapshotDiffPanel';
 import { SquadAnalyticsTable } from '../components/SquadAnalyticsTable';
 import { CompareTrayProvider } from '../context/CompareTrayContext';
@@ -425,10 +427,43 @@ describe('R377: snapshot clear controls migrated to untimed useInlineConfirm', (
     const triggerAfterEscape = screen.getByRole('button', { name: 'Clear Snapshots' });
     assert.equal(harness.document.activeElement, triggerAfterEscape);
 
-    // Confirm clear
-    fireEvent.click(triggerAfterEscape);
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Clear?' }));
-    assert.equal(loadProgressionArchive().length, 0);
-    assert.match(screen.getByRole('status').textContent ?? '', /Progression archive cleared/i);
+    // Confirm clear (R798: emit squad_progression_snapshots_cleared only on confirmation, not arming)
+    const clearEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r798_clear_confirm' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            clearEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+    try {
+      fireEvent.click(triggerAfterEscape);
+      assert.equal(
+        clearEvents.filter((e) => e.event === 'squad_progression_snapshots_cleared').length,
+        0,
+        'Arming Clear Snapshots must not emit squad_progression_snapshots_cleared',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Clear?' }));
+      assert.equal(loadProgressionArchive().length, 0);
+      assert.match(screen.getByRole('status').textContent ?? '', /Progression archive cleared/i);
+      const clearedEvents = clearEvents.filter(
+        (e) => e.event === 'squad_progression_snapshots_cleared',
+      );
+      assert.deepEqual(clearedEvents, [
+        {
+          event: 'squad_progression_snapshots_cleared',
+          properties: { app_version: '1.0.0', cleared_count: 2 },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

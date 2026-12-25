@@ -30,6 +30,7 @@ import {
   type TransferActionVerdict,
 } from '../utils/transferAudit';
 import { clearProgressionArchive, computeProgressionDiff } from '../utils/progressionDiff';
+import { captureEvent } from '../utils/telemetry';
 import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionArchive';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
@@ -562,12 +563,14 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
       progressionClearConfirm.arm();
       return;
     }
+    const clearedCount = progressionArchive.length;
     const ok = clearProgressionArchive(sessionStorage);
     if (!ok) {
       progressionClearConfirm.cancel({ restoreFocus: false, silent: true });
       feedback.error('Could not clear progression archive — storage is unavailable.');
       return;
     }
+    captureEvent('squad_progression_snapshots_cleared', { cleared_count: clearedCount });
     progressionClearConfirm.complete('Progression archive cleared.');
     setBaselineIdx(0);
     setProgressionRefreshNonce((n) => n + 1);
