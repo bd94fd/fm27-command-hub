@@ -466,17 +466,23 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                   {target.name}
                 </button>
               </SectionHeading>
-              <p className="type-body text-slate-400 truncate">
-                {formatAge(target.age)}y · {formatNation(target.nationality)}
-                {target.secondNationality
-                  ? ` / ${formatNation(target.secondNationality)} (Dual)`
-                  : ''}{' '}
-                ·{' '}
-                <span className="font-mono font-semibold text-emerald-300">
-                  {target.primaryPosition}
-                </span>{' '}
-                · {target.currentClub || 'Free Agent'}
-              </p>
+              {(() => {
+                const cardMeta = formatShortlistCardMetadata({
+                  position: target.primaryPosition,
+                  age: target.age,
+                  club: target.currentClub || 'Free Agent',
+                  nationality: target.nationality,
+                  secondNationality: target.secondNationality,
+                });
+                return (
+                  <p className="type-body text-slate-400 truncate" title={cardMeta.fullText}>
+                    <span className="font-mono font-semibold text-emerald-300">
+                      {cardMeta.position}
+                    </span>{' '}
+                    · {cardMeta.ageLabel} · {cardMeta.clubLabel} · {cardMeta.nationalityLabel}
+                  </p>
+                );
+              })()}
             </div>
             {(hasSaveAgentQuote || hasClearAgentQuote) && (
               <div className="relative z-10 shrink-0 ml-auto">
@@ -945,17 +951,23 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                     {target.name}
                   </button>
                 </SectionHeading>
-                <p className="type-body text-slate-400 truncate">
-                  {formatAge(target.age)}y · {formatNation(target.nationality)}
-                  {target.secondNationality
-                    ? ` / ${formatNation(target.secondNationality)} (Dual)`
-                    : ''}{' '}
-                  ·{' '}
-                  <span className="font-mono font-semibold text-emerald-300">
-                    {target.primaryPosition}
-                  </span>{' '}
-                  · {target.currentClub || 'Free Agent'}
-                </p>
+                {(() => {
+                  const cardMeta = formatShortlistCardMetadata({
+                    position: target.primaryPosition,
+                    age: target.age,
+                    club: target.currentClub || 'Free Agent',
+                    nationality: target.nationality,
+                    secondNationality: target.secondNationality,
+                  });
+                  return (
+                    <p className="type-body text-slate-400 truncate" title={cardMeta.fullText}>
+                      <span className="font-mono font-semibold text-emerald-300">
+                        {cardMeta.position}
+                      </span>{' '}
+                      · {cardMeta.ageLabel} · {cardMeta.clubLabel} · {cardMeta.nationalityLabel}
+                    </p>
+                  );
+                })()}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1105,13 +1117,22 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                     {player.name}
                   </button>
                 </SectionHeading>
-                <p className="type-body text-slate-400 truncate">
-                  {formatAge(player.age)}y · {formatNation(player.nation)} ·{' '}
-                  <span className="font-mono font-semibold text-emerald-300">
-                    {player.position}
-                  </span>{' '}
-                  · {clubName || 'Managed Squad'}
-                </p>
+                {(() => {
+                  const cardMeta = formatShortlistCardMetadata({
+                    position: player.position,
+                    age: player.age,
+                    club: clubName || 'Managed Squad',
+                    nationality: player.nation,
+                  });
+                  return (
+                    <p className="type-body text-slate-400 truncate" title={cardMeta.fullText}>
+                      <span className="font-mono font-semibold text-emerald-300">
+                        {cardMeta.position}
+                      </span>{' '}
+                      · {cardMeta.ageLabel} · {cardMeta.clubLabel} · {cardMeta.nationalityLabel}
+                    </p>
+                  );
+                })()}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1349,6 +1370,29 @@ function squadPlayerToCsvRow(player: PlayerRecord, clubName?: string): Shortlist
 }
 
 const EMPTY_AGENT_QUOTES: ShortlistAgentQuoteMap = {};
+
+export function formatShortlistCardMetadata(input: {
+  position: string;
+  age: number | null | undefined;
+  club: string;
+  nationality: string | null | undefined;
+  secondNationality?: string | null | undefined;
+}): {
+  position: string;
+  ageLabel: string;
+  clubLabel: string;
+  nationalityLabel: string;
+  fullText: string;
+} {
+  const position = input.position;
+  const ageLabel = `${formatAge(input.age)}y`;
+  const clubLabel = input.club;
+  const nationalityLabel = input.secondNationality
+    ? `${formatNation(input.nationality)} / ${formatNation(input.secondNationality)} (Dual)`
+    : formatNation(input.nationality);
+  const fullText = `${position} · ${ageLabel} · ${clubLabel} · ${nationalityLabel}`;
+  return { position, ageLabel, clubLabel, nationalityLabel, fullText };
+}
 
 export function splitFeeLabel(feeLabel: string): {
   primary: string;
@@ -2928,30 +2972,32 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           <div className="min-w-0 flex-1">
             {activeCustomShortlist ? (
               <>
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <SectionHeading
-                    level={2}
-                    scale="section"
-                    className="text-white flex items-center gap-1.5 min-w-0"
-                  >
-                    <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {activeCustomShortlist.name} ({activeCustomShortlist.playerIds.length})
-                    </span>
-                  </SectionHeading>
-                  {!isMobileViewport && (
-                    <span className="hidden desktop-shell:inline-flex shrink-0">
-                      <MetricInfoPopover
-                        icon="info"
-                        title={activeCustomShortlist.name}
-                        description={
-                          activeCustomShortlist.description ||
-                          'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Market Scan cohorts, Squad table, or Player Detail modal.'
-                        }
-                        ariaLabel={`About ${activeCustomShortlist.name}`}
-                      />
-                    </span>
-                  )}
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <div className="inline-flex items-center gap-1 min-w-0 max-w-full">
+                    <SectionHeading
+                      level={2}
+                      scale="section"
+                      className="text-white flex items-center gap-1.5 min-w-0"
+                    >
+                      <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {activeCustomShortlist.name} ({activeCustomShortlist.playerIds.length})
+                      </span>
+                    </SectionHeading>
+                    {!isMobileViewport && (
+                      <span className="hidden desktop-shell:inline-flex shrink-0">
+                        <MetricInfoPopover
+                          icon="info"
+                          title={activeCustomShortlist.name}
+                          description={
+                            activeCustomShortlist.description ||
+                            'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Market Scan cohorts, Squad table, or Player Detail modal.'
+                          }
+                          ariaLabel={`About ${activeCustomShortlist.name}`}
+                        />
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {isMobileViewport && (
                   <p className="desktop-shell:hidden type-meta text-slate-400 truncate mt-0.5">
@@ -2963,30 +3009,32 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             ) : isMarketScanView ? (
               <>
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <SectionHeading
-                    level={2}
-                    scale="section"
-                    className="text-white flex flex-wrap items-center gap-2"
-                  >
-                    <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                    <span>
-                      {activeMarketCohortLabel} ({activeSourceItems.length})
-                    </span>
-                    {activeTierCounts.actionable > 0 && (
-                      <StatusBadge tone="positive" className="font-mono">
-                        {activeTierCounts.actionable} Budget-Ready Moves
-                      </StatusBadge>
+                  <div className="inline-flex items-center gap-1 min-w-0 max-w-full">
+                    <SectionHeading
+                      level={2}
+                      scale="section"
+                      className="text-white flex items-center gap-1.5 min-w-0"
+                    >
+                      <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {activeMarketCohortLabel} ({activeSourceItems.length})
+                      </span>
+                    </SectionHeading>
+                    {!isMobileViewport && (
+                      <span className="hidden desktop-shell:inline-flex shrink-0">
+                        <MetricInfoPopover
+                          icon="info"
+                          title={activeMarketCohortLabel}
+                          description="Scanned from your .fm save · Relative stars & visible attributes only"
+                          ariaLabel={`About ${activeMarketCohortLabel}`}
+                        />
+                      </span>
                     )}
-                  </SectionHeading>
-                  {!isMobileViewport && (
-                    <span className="hidden desktop-shell:inline-flex shrink-0">
-                      <MetricInfoPopover
-                        icon="info"
-                        title={activeMarketCohortLabel}
-                        description="Scanned from your .fm save · Relative stars & visible attributes only"
-                        ariaLabel={`About ${activeMarketCohortLabel}`}
-                      />
-                    </span>
+                  </div>
+                  {activeTierCounts.actionable > 0 && (
+                    <StatusBadge tone="positive" className="font-mono shrink-0">
+                      {activeTierCounts.actionable} Budget-Ready Moves
+                    </StatusBadge>
                   )}
                 </div>
                 {isMobileViewport && (
@@ -2998,28 +3046,32 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <SectionHeading
-                    level={2}
-                    scale="section"
-                    className="text-white flex flex-wrap items-center gap-1.5"
-                  >
-                    <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                    <span>Your In-Game FM27 Shortlist ({inGameItems.length})</span>
-                    {activeTierCounts.actionable > 0 && (
-                      <StatusBadge tone="positive" className="font-mono">
-                        {activeTierCounts.actionable} Budget-Ready Moves
-                      </StatusBadge>
+                  <div className="inline-flex items-center gap-1 min-w-0 max-w-full">
+                    <SectionHeading
+                      level={2}
+                      scale="section"
+                      className="text-white flex items-center gap-1.5 min-w-0"
+                    >
+                      <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        Your In-Game FM27 Shortlist ({inGameItems.length})
+                      </span>
+                    </SectionHeading>
+                    {!isMobileViewport && (
+                      <span className="hidden desktop-shell:inline-flex shrink-0">
+                        <MetricInfoPopover
+                          icon="info"
+                          title="Your In-Game FM27 Shortlist"
+                          description="Pulled strictly from your .fm save shortlist · Ranked by Direct First-Team Upgrades, Immediate Gaps, Cheaper Backups & Future U23 Succession under your Strict Club Budget Gate."
+                          ariaLabel="About Your In-Game FM27 Shortlist"
+                        />
+                      </span>
                     )}
-                  </SectionHeading>
-                  {!isMobileViewport && (
-                    <span className="hidden desktop-shell:inline-flex shrink-0">
-                      <MetricInfoPopover
-                        icon="info"
-                        title="Your In-Game FM27 Shortlist"
-                        description="Pulled strictly from your .fm save shortlist · Ranked by Direct First-Team Upgrades, Immediate Gaps, Cheaper Backups & Future U23 Succession under your Strict Club Budget Gate."
-                        ariaLabel="About Your In-Game FM27 Shortlist"
-                      />
-                    </span>
+                  </div>
+                  {activeTierCounts.actionable > 0 && (
+                    <StatusBadge tone="positive" className="font-mono shrink-0">
+                      {activeTierCounts.actionable} Budget-Ready Moves
+                    </StatusBadge>
                   )}
                 </div>
                 {isMobileViewport && (
@@ -3030,7 +3082,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               </>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full w-full desktop-shell:w-auto desktop-shell:shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full w-full desktop-shell:w-auto desktop-shell:shrink-0">
             {onImportScoutingTargets && (
               <>
                 <input
@@ -3048,10 +3100,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   disabled={isImportingScouting}
                   aria-busy={isImportingScouting}
                   onClick={() => scoutingImportInputRef.current?.click()}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-sky-200 whitespace-nowrap transition cursor-pointer"
                   title="Import FM27 scouting view exports (.html, .csv, .rtf) directly into Shortlists without touching your managed squad"
                 >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{isImportingScouting ? 'Importing…' : 'Import Scouting View'}</span>
                 </button>
               </>
@@ -3064,9 +3116,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   : filteredItems.length === 0
               }
               onClick={handleExportActiveCsv}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-slate-200 whitespace-nowrap transition cursor-pointer"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Export CSV
             </button>
             {activeCustomShortlist ? (
@@ -3074,9 +3126,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleDeleteShortlistClick(activeCustomShortlist.id)}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-rose-200 whitespace-nowrap transition cursor-pointer"
                 >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Delete List
                 </button>
               )
@@ -3085,9 +3137,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 type="button"
                 disabled={activeSourceItems.length === 0 || !onAskAnalyst}
                 onClick={handleAskAnalystCompareShortlist}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-emerald-200 whitespace-nowrap transition cursor-pointer"
               >
-                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Ask Analyst to Rank Shortlist
               </button>
             )}
@@ -3471,7 +3523,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 activeChip={tierFilter}
                 onChipChange={setTierFilter}
                 chipsAriaLabel="Filter shortlist by recommendation tier"
-                chipLayout="scroll"
+                chipLayout="single-row"
                 extraControl={renderToolbarFilterControls({
                   positionAriaLabel: 'Filter shortlist by position',
                   hiddenCount: hiddenInGameCount,
