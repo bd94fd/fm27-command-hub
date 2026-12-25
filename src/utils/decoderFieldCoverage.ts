@@ -247,7 +247,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Individual training intensity',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.18.0+ Player.individual_training_intensity on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.24.0) and formatted via formatPlayerTrainingPlanBadge (R150).',
+    'Decoded from fmsave 0.18.0+ Player.individual_training_intensity on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.25.0) and formatted via formatPlayerTrainingPlanBadge (R150).',
   ),
   row(
     'Squad profile',
@@ -1116,7 +1116,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Active transfer & loan bids',
     false,
     'decoder-optional',
-    'Decoded by fmsave 0.15.0+/0.18.0+ and formatted via formatActiveTransferOffersSummary; loan offer wage share percentages (playingWagePercent / unusedWagePercent) decode on verified 27.1.1 and 27.2.0 builds (schema 36 only) and are disabled on 27.2.1 in fmsave 0.24.0.',
+    'Decoded by fmsave 0.15.0+/0.18.0+ and formatted via formatActiveTransferOffersSummary; loan offer wage share percentages (playingWagePercent / unusedWagePercent) decode on verified 27.1.1 and 27.2.0 builds (schema 36 only) and are disabled on 27.2.1 in fmsave 0.25.0.',
   ),
   row('Recruitment', 'recruitmentTargets[].uid', 'Target UID', true, 'decoder'),
   row('Recruitment', 'recruitmentTargets[].name', 'Target name', true, 'decoder'),
@@ -1309,7 +1309,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Target future contract entry flag',
     false,
     'decoder-optional',
-    'True when an external future contract.chain entry exists for the target; per fmsave 0.24.0 (#207), unaccepted offers can carry terms so this does not prove an agreed move (opt-in filter in ShortlistView).',
+    'True when an external future contract.chain entry exists for the target; per fmsave 0.25.0 (#207), unaccepted offers can carry terms so this does not prove an agreed move (opt-in filter in ShortlistView).',
   ),
   row(
     'Recruitment',
@@ -1317,7 +1317,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Target future contract club',
     false,
     'decoder-optional',
-    'Destination club resolved from an external future contract.chain entry (unconfirmed per fmsave 0.24.0 #207).',
+    'Destination club resolved from an external future contract.chain entry (unconfirmed per fmsave 0.25.0 #207).',
   ),
   row(
     'Recruitment',
@@ -1325,7 +1325,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Target future contract start date',
     false,
     'decoder-optional',
-    'Future start date from an external contract.chain entry (unconfirmed per fmsave 0.24.0 #207; future date alone does not prove an agreed move).',
+    'Future start date from an external contract.chain entry (unconfirmed per fmsave 0.25.0 #207; future date alone does not prove an agreed move).',
   ),
   row(
     'Recruitment',
@@ -1333,7 +1333,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Target future contract type',
     false,
     'decoder-optional',
-    'Deal type (permanent or loan) from an external future contract.chain entry (unconfirmed per fmsave 0.24.0 #207).',
+    'Deal type (permanent or loan) from an external future contract.chain entry (unconfirmed per fmsave 0.25.0 #207).',
   ),
   row(
     'Recruitment',
@@ -1341,7 +1341,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Future incoming contract records (unconfirmed)',
     false,
     'decoder-optional',
-    'Decoded incoming future contract.chain records for the managed club when present; per fmsave 0.24.0 (#207), unaccepted offers can carry terms so a future start date alone does not prove an agreed move.',
+    'Decoded incoming future contract.chain records for the managed club when present; per fmsave 0.25.0 (#207), unaccepted offers can carry terms so a future start date alone does not prove an agreed move.',
   ),
   row(
     'Recruitment',
@@ -1458,7 +1458,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Club promises',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.15.0+/0.17.0+ player_promises(); preferred-position and role labels decode on verified 27.1.1 only and return empty on 27.2.0 and 27.2.1 in fmsave 0.24.0.',
+    'Decoded from fmsave 0.15.0+/0.17.0+ player_promises(); preferred-position and role labels decode on verified 27.1.1 only and return empty on 27.2.0 and 27.2.1 in fmsave 0.25.0.',
   ),
   row(
     'Governance',
@@ -1466,7 +1466,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Board requests',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.15.0+ board_requests() and formatted via formatBoardRequestsSummary; board rejection news decodes on verified 27.1.1 only and returns empty on 27.2.0 and 27.2.1 in fmsave 0.24.0.',
+    'Decoded from fmsave 0.15.0+ board_requests() and formatted via formatBoardRequestsSummary; board rejection news decodes on verified 27.1.1 only and returns empty on 27.2.0 and 27.2.1 in fmsave 0.25.0.',
   ),
   row(
     'Governance',
@@ -1544,7 +1544,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Training facilities',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.24.0; null -> Unknown when absent or 0).',
+    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.25.0; null -> Unknown when absent or 0).',
   ),
   row(
     'Governance',
@@ -1552,7 +1552,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Youth facilities',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.24.0; null -> Unknown when absent or 0).',
+    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.25.0; null -> Unknown when absent or 0).',
   ),
   row(
     'Governance',

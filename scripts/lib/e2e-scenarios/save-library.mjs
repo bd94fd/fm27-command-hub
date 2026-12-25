@@ -36,7 +36,7 @@ function makeDecodedCareerPayload({
       clubReputation: 8400,
       managerName: 'E2E Manager',
       balance: 68500000,
-      fmsaveVersion: '0.24.0',
+      fmsaveVersion: '0.25.0',
       fileName: saveName,
       fileSizeMb: 42.5,
       decodedAtIso: '2026-11-18T10:00:00.000Z',
