@@ -11,7 +11,13 @@ import { buildDynamicSetPieceRoutines, computeCompetitiveSummary } from './fmSyn
 import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
 import { HydratedSaveState } from './fmSaveHydrator';
 import { buildSquadTransferAudit, buildTransferAuditLeagueContext } from './transferAudit';
-import { evaluateInGameShortlist, hasWarmShortlistEvaluationCache } from './shortlistAdviceEngine';
+import { hasWarmShortlistEvaluationCache } from './shortlistAdviceEngine';
+import {
+  buildAnalystWindowTransferPlan,
+  evaluateAndEnrichAnalystShortlist,
+  resolveAnalystBudgetLedger,
+  resolveAnalystShortlistPool,
+} from './analystRecruitmentHelpers';
 import {
   buildCompactShortlistSummaryBlock,
   buildShortlistAnalystBlock,
@@ -93,20 +99,14 @@ import { scrubRawCaPaTokens } from './caPaPrivacy';
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import {
   applyAgentQuotesToTargets,
-  buildResolvedAgentQuoteMap,
   formatAgentQuotesForAnalyst,
   readShortlistAgentQuotes,
 } from './shortlistAgentQuotes';
-import { mergeRecruitmentTargets } from './recruitmentTargetMerge';
 import {
   buildCashflowLedgerSummary,
   buildSponsorshipPanelRows,
   filterUsableSponsorshipDeals,
 } from './clubFinances';
-import {
-  buildPostDealBudgetLedger,
-  formatPostDealBudgetLedgerForAnalyst,
-} from './postDealBudgetLedger';
 import {
   buildUnifiedStaffMatrix,
   classifyStaffDepartment,
@@ -714,29 +714,20 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     currencySymbol,
   );
   const agreedDeals = decoded?.agreedDeals ?? hydratedFmSave?.agreedDeals ?? null;
-  const postDealBudgetLedger = buildPostDealBudgetLedger({
-    transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
-    wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
-    wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
-    monthlyFinances: decoded?.monthlyFinances ?? null,
+  const {
+    postDealBudgetLedger,
+    postDealLedgerLine,
+    reconciledTransferBudgetRemaining,
+    pendingBidsTransferBudgetRemaining,
+  } = resolveAnalystBudgetLedger({
+    decoded,
+    hydratedFmSave,
     players,
-    agreedDeals,
-    activeTransferOffers: decoded?.activeTransferOffers ?? null,
-    shortlistTargets: decoded?.recruitmentTargets ?? null,
     priorSnapshots: state.priorSnapshots ?? null,
-    clubName: clubName !== '--' ? clubName : decoded?.meta?.clubName || null,
+    clubName,
     saveDate,
     currencySymbol,
   });
-  const postDealLedgerLine = formatPostDealBudgetLedgerForAnalyst(postDealBudgetLedger);
-  const reconciledTransferBudgetRemaining =
-    postDealBudgetLedger.afterSettledAndAgreed.transferBudget ??
-    decoded?.finances?.transferBudgetRemaining ??
-    null;
-  const pendingBidsTransferBudgetRemaining =
-    postDealBudgetLedger.pendingIncomingFeesOut > 0
-      ? postDealBudgetLedger.ifPendingBidsComplete.transferBudget
-      : null;
   const projectedWageRoomLine = formatProjectedWageRoomForAnalyst(
     buildProjectedWageRoomSummary({
       players,
@@ -1747,24 +1738,14 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     });
   }
 
-  const inGameShortlist: RecruitmentTarget[] = decoded?.recruitmentTargets || [];
-  const importedScoutingTargets: RecruitmentTarget[] = state.importedScoutingTargets || [];
-  const allShortlistSourceTargets: RecruitmentTarget[] = [
-    ...inGameShortlist,
-    ...trackedTargets,
-    ...importedScoutingTargets,
-  ];
-  const effectiveShortlistTargets: RecruitmentTarget[] = mergeRecruitmentTargets(
-    inGameShortlist,
-    trackedTargets,
-    importedScoutingTargets,
-  );
   const storedAgentQuotes = readShortlistAgentQuotes(state.storage);
-  const resolvedAgentQuotes = buildResolvedAgentQuoteMap(
-    effectiveShortlistTargets,
-    storedAgentQuotes,
-    allShortlistSourceTargets,
-  );
+  const { effectiveShortlistTargets, allShortlistSourceTargets, resolvedAgentQuotes } =
+    resolveAnalystShortlistPool({
+      inGameShortlist: decoded?.recruitmentTargets || [],
+      trackedTargets,
+      importedScoutingTargets: state.importedScoutingTargets || [],
+      storedAgentQuotes,
+    });
   const activeOffersLine = formatActiveTransferOffersSummary(
     decoded?.activeTransferOffers,
     currencySymbol,
@@ -1814,7 +1795,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
               allShortlistSourceTargets,
             )
           : effectiveShortlistTargets;
-      const shortlistAudit = evaluateInGameShortlist({
+      const shortlistAudit = evaluateAndEnrichAnalystShortlist({
         shortlistTargets: quotedShortlistTargets,
         squadPlayers: players,
         audit: transferAudit,
@@ -1823,8 +1804,16 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
         clubDnaWeights,
         transferBudgetRemaining,
         pendingBidsTransferBudgetRemaining,
+        managedClubReputation: normalizedClubReputation,
         managedClubCountry,
         gameDateIso,
+      });
+      const windowTransferPlan = buildAnalystWindowTransferPlan({
+        audit: transferAudit,
+        shortlistAudit,
+        postDealBudgetLedger,
+        agentQuotes: resolvedAgentQuotes,
+        currencySymbol,
       });
       shortlistBlock = buildShortlistAnalystBlock({
         shortlistAudit,
@@ -1835,6 +1824,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
         agentQuotes: resolvedAgentQuotes,
         managedClubCountry,
         gameDateIso,
+        windowTransferPlan,
       });
     }
     const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';

@@ -16,11 +16,18 @@ import {
   getShortlistUnavailableReason,
   type ShortlistAgentQuoteMap,
 } from './shortlistAgentQuotes';
-import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatCompactCurrency,
+  formatCompactWeeklyWageOrZero,
+  type CurrencySymbol,
+} from './formatting';
 import { formatAge } from './displayValue';
 import { readStrictTargetAttribute } from './attributeValidity';
 import { evaluateTargetEligibility, type FifaEligibilityContext } from './fifaEligibility';
 import { formatOptionalShortlistWage } from './analystContextGuards';
+import { isShortlistLoanCandidate } from './shortlistBidRealism';
+import type { WindowTransferPlan } from './windowTransferPlanner';
 
 export type ShortlistAttributeKey = keyof PlayerRecord['attributes'];
 
@@ -177,7 +184,7 @@ const ATTRIBUTE_PATTERNS: Array<{
 ];
 
 const SHORTLIST_INTENT_PATTERN =
-  /\b(shortlist(?:ed|s)?|transfer\s*targets?|recruitment|scouted|free\s*agents?|loan\s*targets?|signings?|who\s+(?:should|can|could)\s+(?:i|we)\s+sign|bring\s+in|targets?\s+(?:on|in|for))\b/i;
+  /\b(shortlist(?:ed|s)?|transfer\s*targets?|recruitment|scouted|free\s*agents?|loan\s*(?:targets?|realism|strategy|options?)|realistic\s*loans?|window\s*(?:transfer\s*)?plan|transfer\s*plan|bid\s*realism|opening\s*bid|walk-?away(?:\s*cap)?|signing\s*willingness|willingness|signings?|who\s+(?:should|can|could)\s+(?:i|we)\s+(?:sign|loan)|bring\s+in|targets?\s+(?:on|in|for))\b/i;
 
 /**
  * Detects whether the current turn or recent conversation is about the shortlist / recruitment
@@ -289,6 +296,106 @@ function formatEligibilityAnalystSuffix(
   return parts.length > 0 ? `${separator}${parts.join(',')}` : '';
 }
 
+function formatShortlistRealismTokens(
+  item: ShortlistTargetAdvice,
+  separator: '|' | ',' = '|',
+): string {
+  const parts: string[] = [];
+  if (
+    (isShortlistLoanCandidate(item) || item.budget.dealRoute === 'loan_option') &&
+    item.loanRealism
+  ) {
+    parts.push(`Loan:${item.loanRealism.verdict}`);
+  }
+  if (item.willingness && item.willingness.verdict !== 'Unknown') {
+    parts.push(`Will:${item.willingness.verdict}`);
+  }
+  if (
+    item.budget.dealRoute === 'cash_fee' &&
+    item.bidEstimate?.openingBidLabel &&
+    item.bidEstimate?.walkAwayLabel
+  ) {
+    parts.push(`Bid:${item.bidEstimate.openingBidLabel}-${item.bidEstimate.walkAwayLabel}`);
+  } else if (item.bidEstimate?.u24TribunalWarning) {
+    parts.push('U24Tribunal');
+  }
+  return parts.length > 0 ? `${separator}${parts.join(separator)}` : '';
+}
+
+function countRealisticLoanCandidates(items: readonly ShortlistTargetAdvice[]): {
+  loanCandidateCount: number;
+  realisticLoanCount: number;
+  hasLoanRealism: boolean;
+} {
+  let loanCandidateCount = 0;
+  let realisticLoanCount = 0;
+  let hasLoanRealism = false;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (isShortlistLoanCandidate(item)) {
+      loanCandidateCount += 1;
+      if (item.loanRealism) {
+        hasLoanRealism = true;
+        if (item.loanRealism.verdict === 'Realistic') {
+          realisticLoanCount += 1;
+        }
+      }
+    }
+  }
+  return { loanCandidateCount, realisticLoanCount, hasLoanRealism };
+}
+
+function formatWindowTransferPlanLines(plan: WindowTransferPlan, focused: boolean): string[] {
+  if (plan.slots.length === 0) return [];
+  const cs = plan.currencySymbol;
+  const remCash =
+    plan.remainingRoom.transferCash !== null
+      ? formatCompactCurrency(plan.remainingRoom.transferCash, cs)
+      : '--';
+  const remWage =
+    plan.remainingRoom.weeklyWageRoom !== null
+      ? formatCompactWeeklyWageOrZero(plan.remainingRoom.weeklyWageRoom, cs)
+      : '--';
+
+  if (!focused) {
+    const picks = plan.slots
+      .slice(0, 4)
+      .map((slot) => `${slot.bucketCode}:${slot.picked ? slot.picked.playerName : 'Unfilled'}`)
+      .join(' | ');
+    const more = plan.slots.length > 4 ? ` (+${plan.slots.length - 4})` : '';
+    return [
+      `Window Plan (${plan.budgetStatusLabel} · ${plan.filledSlotCount}/${plan.slots.length} slots · Rem ${remCash}/${remWage}): ${picks}${more}`,
+    ];
+  }
+
+  const slotSummaries = plan.slots.map((slot) => {
+    if (!slot.picked) {
+      return `${slot.bucketCode}:Unfilled(${slot.primaryIssueLabel})`;
+    }
+    const feeStr =
+      slot.picked.estimatedFee > 0 ? formatCompactCurrency(slot.picked.estimatedFee, cs) : 'NoFee';
+    const wageStr =
+      slot.picked.expectedWagePw > 0
+        ? formatCompactWeeklyWageOrZero(slot.picked.expectedWagePw, cs)
+        : 'Wage--';
+    return `${slot.bucketCode}:${slot.picked.playerName}(${slot.picked.dealRouteLabel},${feeStr},${wageStr})`;
+  });
+
+  const lines: string[] = [
+    `Window Transfer Plan (${plan.budgetStatusLabel} · ${plan.filledSlotCount}/${plan.slots.length} slots · Rem Cash ${remCash} · Rem Wage ${remWage}): ${slotSummaries.join(' | ')}`,
+  ];
+
+  const warnings = plan.slots
+    .filter((slot): slot is typeof slot & { warning: string } => Boolean(slot.warning))
+    .slice(0, 3)
+    .map((slot) => `${slot.bucketCode}: ${slot.warning}`);
+  if (warnings.length > 0) {
+    lines.push(`Window Plan Warnings: ${warnings.join(' | ')}`);
+  }
+
+  return lines;
+}
+
 function formatShortlistItemCompactLine(
   item: ShortlistTargetAdvice,
   extraAttrs: ShortlistAttributeSpec[],
@@ -302,14 +409,15 @@ function formatShortlistItemCompactLine(
     item.tier === 'direct_xi_upgrade' && item.targetIncumbent
       ? `|upgrades ${item.targetIncumbent.name} +${(item.footballDelta ?? 0).toFixed(1)}`
       : '';
+  const realismNote = formatShortlistRealismTokens(item, '|');
   const budgetNote = !item.budget.passesBudgetGate ? `|Blocked:${item.budget.budgetSummary}` : '';
   const eligibilityNote = formatEligibilityAnalystSuffix(item.target, eligibilityContext, '|');
-  return `${item.target.name}|${item.target.primaryPosition}|${formatAge(item.target.age)}y|${club}|${item.tierLabel}|${item.budget.feeLabel}|${wage}|${item.bestIpRole}/${item.bestOopRole} ${item.ipRoleFitPct}%|${item.character.personalityLabel}|${attrStr}${upgradeNote}${budgetNote}${eligibilityNote}`;
+  return `${item.target.name}|${item.target.primaryPosition}|${formatAge(item.target.age)}y|${club}|${item.tierLabel}|${item.budget.feeLabel}|${wage}|${item.bestIpRole}/${item.bestOopRole} ${item.ipRoleFitPct}%|${item.character.personalityLabel}|${attrStr}${realismNote}${upgradeNote}${budgetNote}${eligibilityNote}`;
 }
 
 export const SHORTLIST_FAST_PATH_TARGET_LIMIT = 40;
 
-function isRawTargetExcludedByAgentQuote(
+export function isRawTargetExcludedByAgentQuote(
   target: RecruitmentTarget,
   agentQuotes?: ShortlistAgentQuoteMap,
 ): boolean {
@@ -377,6 +485,7 @@ export function buildShortlistAnalystBlock(input: {
   agentQuotes?: ShortlistAgentQuoteMap;
   managedClubCountry?: string | null;
   gameDateIso?: string | null;
+  windowTransferPlan?: WindowTransferPlan | null;
 }): ShortlistAnalystBlockResult {
   const {
     shortlistAudit,
@@ -388,6 +497,7 @@ export function buildShortlistAnalystBlock(input: {
     agentQuotes,
     managedClubCountry = null,
     gameDateIso = null,
+    windowTransferPlan = null,
   } = input;
   const eligibilityContext: FifaEligibilityContext = {
     managedClubCountry,
@@ -405,6 +515,12 @@ export function buildShortlistAnalystBlock(input: {
     (item) => !isTargetExcludedByAgentQuote(item, agentQuotes),
   );
   const excludedCount = shortlistAudit.items.length - activeItems.length;
+  const { loanCandidateCount, realisticLoanCount, hasLoanRealism } =
+    countRealisticLoanCandidates(activeItems);
+  const realisticLoanHeaderSuffix =
+    loanCandidateCount > 0 && hasLoanRealism
+      ? ` · ${realisticLoanCount} REALISTIC LOAN${realisticLoanCount === 1 ? '' : 'S'}`
+      : '';
 
   const queryCtx = detectShortlistQueryContext(userQuery, recentHistory);
   const extraAttrs = queryCtx.requestedAttributes.filter((a) => !CORE_ATTR_KEYS.has(a.key));
@@ -426,7 +542,7 @@ export function buildShortlistAnalystBlock(input: {
     });
 
     const headerLines: string[] = [
-      `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistAudit.items.length} PLAYERS · ${effectiveActionableCount} BUDGET-READY) ===`,
+      `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistAudit.items.length} PLAYERS · ${effectiveActionableCount} BUDGET-READY${realisticLoanHeaderSuffix}) ===`,
       attrLegend,
     ];
 
@@ -458,6 +574,26 @@ export function buildShortlistAnalystBlock(input: {
       }
     }
 
+    const planLines = windowTransferPlan
+      ? formatWindowTransferPlanLines(windowTransferPlan, true)
+      : [];
+    const trailingFooterLines: string[] = [];
+    if (excludedCount > 0) {
+      trailingFooterLines.push(
+        `(${excludedCount} shortlisted target${excludedCount === 1 ? '' : 's'} excluded as Not Interested/Dismissed; see logged agent quotes)`,
+      );
+    }
+    if (recruitmentCases.length > 0) {
+      trailingFooterLines.push(
+        `Active Recruitment Briefs: ${recruitmentCases
+          .slice(0, 4)
+          .map((c) => `${c.position}[${c.stage}]: ${c.playerName} (${c.targetIpRole})`)
+          .join(' | ')}`,
+      );
+    }
+    const planFooterBlock = [...planLines, ...trailingFooterLines];
+    const planFooterChars = planFooterBlock.length > 0 ? 1 + planFooterBlock.join('\n').length : 0;
+
     const lines: string[] = [...headerLines];
     let usedChars = lines.join('\n').length;
     let includedCount = 0;
@@ -469,7 +605,7 @@ export function buildShortlistAnalystBlock(input: {
         currencySymbol,
         eligibilityContext,
       );
-      const reserveForFooter = 96;
+      const reserveForFooter = 72 + planFooterChars;
       if (usedChars + 1 + line.length + reserveForFooter > maxFocusedChars && includedCount > 0) {
         break;
       }
@@ -482,19 +618,16 @@ export function buildShortlistAnalystBlock(input: {
     if (omitted > 0) {
       lines.push(`(+${omitted} additional shortlist players omitted for context budget)`);
     }
-    if (excludedCount > 0) {
-      lines.push(
-        `(${excludedCount} shortlisted target${excludedCount === 1 ? '' : 's'} excluded as Not Interested/Dismissed; see logged agent quotes)`,
-      );
-    }
-
-    if (recruitmentCases.length > 0) {
-      lines.push(
-        `Active Recruitment Briefs: ${recruitmentCases
-          .slice(0, 4)
-          .map((c) => `${c.position}[${c.stage}]: ${c.playerName} (${c.targetIpRole})`)
-          .join(' | ')}`,
-      );
+    for (const extraLine of planFooterBlock) {
+      const candidateLen = lines.join('\n').length + 1 + extraLine.length;
+      if (candidateLen <= maxFocusedChars) {
+        lines.push(extraLine);
+      } else if (lines.join('\n').length < maxFocusedChars - 40) {
+        const remainingBudget = maxFocusedChars - lines.join('\n').length - 4;
+        if (remainingBudget > 20) {
+          lines.push(`${extraLine.slice(0, remainingBudget).trimEnd()}...`);
+        }
+      }
     }
 
     return {
@@ -505,7 +638,7 @@ export function buildShortlistAnalystBlock(input: {
 
   // Standard (non-shortlist-focused) turn: keep concise bucketed overview WITH attributes.
   const recLines: string[] = [
-    `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistAudit.items.length} PLAYERS · ${effectiveActionableCount} BUDGET-READY) ===`,
+    `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistAudit.items.length} PLAYERS · ${effectiveActionableCount} BUDGET-READY${realisticLoanHeaderSuffix}) ===`,
     attrLegend,
   ];
   let listedCount = 0;
@@ -520,7 +653,7 @@ export function buildShortlistAnalystBlock(input: {
       `Direct First-Team Upgrades (Budget-Approved): ${slice
         .map(
           (u) =>
-            `${u.target.name}(${u.target.primaryPosition},${formatAge(u.target.age)}y,${u.target.currentClub || 'Free'},${u.budget.feeLabel},${formatOptionalShortlistWage(u.budget.expectedWagePw, currencySymbol)},${u.character.personalityLabel},upgrades ${u.targetIncumbent?.name || u.bucketCode} +${(u.footballDelta ?? 0).toFixed(1)},${u.bestIpRole}/${u.bestOopRole},${formatShortlistTargetAttributes(u.target)}${formatEligibilityAnalystSuffix(u.target, eligibilityContext, ',')})`,
+            `${u.target.name}(${u.target.primaryPosition},${formatAge(u.target.age)}y,${u.target.currentClub || 'Free'},${u.budget.feeLabel},${formatOptionalShortlistWage(u.budget.expectedWagePw, currencySymbol)},${u.character.personalityLabel},upgrades ${u.targetIncumbent?.name || u.bucketCode} +${(u.footballDelta ?? 0).toFixed(1)},${u.bestIpRole}/${u.bestOopRole},${formatShortlistTargetAttributes(u.target)}${formatShortlistRealismTokens(u, ',')}${formatEligibilityAnalystSuffix(u.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );
@@ -535,7 +668,7 @@ export function buildShortlistAnalystBlock(input: {
       `Immediate Gap Fillers (Budget-Approved): ${slice
         .map(
           (g) =>
-            `${g.target.name}(${g.target.primaryPosition},${formatAge(g.target.age)}y,${g.budget.feeLabel},${formatOptionalShortlistWage(g.budget.expectedWagePw, currencySymbol)},${g.character.personalityLabel},${g.bestIpRole} ${g.ipRoleFitPct}%,${formatShortlistTargetAttributes(g.target)}${formatEligibilityAnalystSuffix(g.target, eligibilityContext, ',')})`,
+            `${g.target.name}(${g.target.primaryPosition},${formatAge(g.target.age)}y,${g.budget.feeLabel},${formatOptionalShortlistWage(g.budget.expectedWagePw, currencySymbol)},${g.character.personalityLabel},${g.bestIpRole} ${g.ipRoleFitPct}%,${formatShortlistTargetAttributes(g.target)}${formatShortlistRealismTokens(g, ',')}${formatEligibilityAnalystSuffix(g.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );
@@ -551,7 +684,7 @@ export function buildShortlistAnalystBlock(input: {
       `Cheaper Backups & Future U23 Successors: ${secondary
         .map(
           (s) =>
-            `${s.target.name}(${s.target.primaryPosition},${formatAge(s.target.age)}y,${s.tierLabel},${s.budget.feeLabel},${formatOptionalShortlistWage(s.budget.expectedWagePw, currencySymbol)},${s.character.personalityLabel},${formatShortlistTargetAttributes(s.target)}${formatEligibilityAnalystSuffix(s.target, eligibilityContext, ',')})`,
+            `${s.target.name}(${s.target.primaryPosition},${formatAge(s.target.age)}y,${s.tierLabel},${s.budget.feeLabel},${formatOptionalShortlistWage(s.budget.expectedWagePw, currencySymbol)},${s.character.personalityLabel},${formatShortlistTargetAttributes(s.target)}${formatShortlistRealismTokens(s, ',')}${formatEligibilityAnalystSuffix(s.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );
@@ -566,10 +699,14 @@ export function buildShortlistAnalystBlock(input: {
       `Shortlist Watch (Fee/Wage Blocked Today): ${slice
         .map(
           (b) =>
-            `${b.target.name}(${b.target.primaryPosition},${formatAge(b.target.age)}y,${b.budget.budgetSummary},${formatShortlistTargetAttributes(b.target)}${formatEligibilityAnalystSuffix(b.target, eligibilityContext, ',')})`,
+            `${b.target.name}(${b.target.primaryPosition},${formatAge(b.target.age)}y,${b.budget.budgetSummary},${formatShortlistTargetAttributes(b.target)}${formatShortlistRealismTokens(b, ',')}${formatEligibilityAnalystSuffix(b.target, eligibilityContext, ',')})`,
         )
         .join(' | ')}`,
     );
+  }
+
+  if (windowTransferPlan) {
+    recLines.push(...formatWindowTransferPlanLines(windowTransferPlan, false));
   }
 
   const remaining = activeItems.length - listedCount;

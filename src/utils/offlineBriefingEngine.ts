@@ -1,5 +1,6 @@
 import { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
 import type { CustomTacticPreset } from '../services/fmStorage';
+import type { SaveHistoryPoint } from '../services/saveCache';
 import type {
   ClubGovernanceState,
   LastMatchTacticBlueprint,
@@ -49,6 +50,7 @@ import {
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { checkFm27ResponseWarnings } from './fm27AccuracyCheck';
 import {
+  formatCompactCurrency,
   formatCompactMoney,
   formatCompactWeeklyWage,
   formatCompactWeeklyWageOrZero,
@@ -61,17 +63,22 @@ import {
 import { resolveSaveCompatibility } from './fm27SaveCompatibility';
 import { filterKnowledgeEntriesForGrounding } from './knowledgeGrounding';
 import { VERIFICATION_TIER_META } from './metricExplainers';
-import {
-  evaluateInGameShortlist,
-  hasWarmShortlistEvaluationCache,
-  mapExactSlotToBucketCode,
-} from './shortlistAdviceEngine';
+import { hasWarmShortlistEvaluationCache, mapExactSlotToBucketCode } from './shortlistAdviceEngine';
 import { classifyExactPositionSlot } from './recruitmentHelpers';
 import {
   detectShortlistQueryContext,
   formatShortlistTargetAttributes,
+  isRawTargetExcludedByAgentQuote,
   readShortlistTargetAttribute,
 } from './shortlistAnalystContext';
+import {
+  buildAnalystWindowTransferPlan,
+  evaluateAndEnrichAnalystShortlist,
+  resolveAnalystBudgetLedger,
+  resolveAnalystShortlistPool,
+} from './analystRecruitmentHelpers';
+import { isShortlistLoanCandidate } from './shortlistBidRealism';
+import { normalizePositiveClubReputation } from './jobVacancies';
 import { buildStaffActionPlan } from './staffActionPlan';
 import { formatStars } from './staffRatings';
 import type { ChatTurnPayload } from '../services/chatStorage';
@@ -84,7 +91,6 @@ import {
   applyAgentQuotesToTargets,
   formatAgentQuoteBadge,
   getAgentQuoteForTarget,
-  getShortlistUnavailableReason,
   readShortlistAgentQuotes,
   type ShortlistAgentQuoteMap,
 } from './shortlistAgentQuotes';
@@ -129,6 +135,8 @@ export interface OfflineBriefingInput {
   staff?: StaffRecord[];
   recruitmentCases?: RecruitmentCase[];
   trackedTargets?: RecruitmentTarget[];
+  importedScoutingTargets?: RecruitmentTarget[];
+  priorSnapshots?: readonly SaveHistoryPoint[] | null;
   liveGovernance?: ClubGovernanceState | null;
   liveLastMatchTactic?: LastMatchTacticBlueprint | null;
   userQuery?: string;
@@ -303,7 +311,7 @@ const EMPTY_SAVE_PLAYBOOK_MECHANICS_PATTERN =
   /\b(?:how\s+(?:does|do)|explain|what\s+(?:is|are)|guide|rules?|mechanics?|fm27|show\s+corner\s+routine\s+roles|routine\s+roles?|playbook|mentoring|scr|squad\s+cost\s+ratio|tactical\s+effectiveness|dual[- ]?phase|ip\/oop)\b/i;
 
 const EXPLICIT_SHORTLIST_AFFORDABILITY_PATTERN =
-  /\b(shortlist(?:ed|s)?|transfer\s*targets?|recruitment|scouted|free\s*agents?|loan\s*targets?|who\s+(?:should|can|could)\s+(?:i|we)\s+sign|bring\s+in|targets?\s+(?:on|in|for))\b/i;
+  /\b(shortlist(?:ed|s)?|transfer\s*targets?|recruitment|scouted|free\s*agents?|loan\s*(?:targets?|realism|strategy|options?)|realistic\s*loans?|window\s*(?:transfer\s*)?plan|transfer\s*plan|bid\s*realism|opening\s*bid|walk-?away(?:\s*cap)?|willingness|who\s+(?:should|can|could)\s+(?:i|we)\s+(?:sign|loan)|bring\s+in|targets?\s+(?:on|in|for))\b/i;
 
 const PRE_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingIntent]> = [
   [OPPONENT_ABSENCE_PATTERN, 'fixture_run_in_and_opponent'],
@@ -749,11 +757,18 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
 
   const resolvedStaff =
     input.staff && input.staff.length > 0 ? input.staff : (hydrated?.updatedStaff ?? []);
-  const resolvedShortlistTargets =
-    input.trackedTargets && input.trackedTargets.length > 0
-      ? input.trackedTargets
-      : (hydrated?.recruitmentTargets ?? []);
   const resolvedRecruitmentCases = input.recruitmentCases ?? [];
+  const getBudgetLedger = createLazy(() =>
+    resolveAnalystBudgetLedger({
+      decoded,
+      hydratedFmSave: hydrated,
+      players: input.players,
+      priorSnapshots: input.priorSnapshots ?? null,
+      clubName: club,
+      saveDate,
+      currencySymbol,
+    }),
+  );
 
   const screenshotWarningLine =
     attachedImageCount > 0
@@ -820,6 +835,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
 
   const getAuditBundle = createLazy(() => {
     const f = decoded?.finances;
+    const { reconciledTransferBudgetRemaining } = getBudgetLedger();
     const bench = hydrated?.divisionBenchmarks ?? null;
     const balanceLabel = hydrated?.balanceLabel || input.balance || undefined;
     const wageSpendLabel = hydrated?.wageComplianceLabel || input.wageSpend || undefined;
@@ -829,7 +845,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
             balanceNum: hydrated?.canonicalBalanceNum ?? f?.balance ?? null,
             wagePayrollWeekly: f?.wagePayrollWeekly ?? null,
             wageBudgetWeekly: f?.wageBudgetWeekly ?? null,
-            transferBudgetRemaining: f?.transferBudgetRemaining ?? null,
+            transferBudgetRemaining: reconciledTransferBudgetRemaining,
             balanceLabel,
             wageSpendLabel,
             currencySymbol,
@@ -1129,19 +1145,33 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   const getExpandedFinanceLines = (): string[] => {
     const lines: string[] = [];
     const finances = decoded?.finances;
-    if (finances) {
+    const {
+      reconciledTransferBudgetRemaining,
+      pendingBidsTransferBudgetRemaining,
+      postDealLedgerLine,
+    } = getBudgetLedger();
+    if (finances || isFiniteNum(reconciledTransferBudgetRemaining)) {
       const budgetParts: string[] = [];
-      if (isFiniteNum(finances.transferBudgetRemaining)) {
+      if (isFiniteNum(reconciledTransferBudgetRemaining)) {
         budgetParts.push(
-          `Transfer Budget Remaining ${formatCompactMoney(finances.transferBudgetRemaining, currencySymbol)}`,
+          `Transfer Budget Remaining ${formatCompactMoney(reconciledTransferBudgetRemaining, currencySymbol)}`,
         );
       }
-      if (isFiniteNum(finances.wageBudgetWeekly) && finances.wageBudgetWeekly >= 0) {
+      if (isFiniteNum(pendingBidsTransferBudgetRemaining)) {
+        budgetParts.push(
+          `After Pending Bids ${formatCompactMoney(pendingBidsTransferBudgetRemaining, currencySymbol)}`,
+        );
+      }
+      if (finances && isFiniteNum(finances.wageBudgetWeekly) && finances.wageBudgetWeekly >= 0) {
         budgetParts.push(
           `Weekly Wage Budget ${formatCompactWeeklyWageOrZero(finances.wageBudgetWeekly, currencySymbol)}`,
         );
       }
-      if (isFiniteNum(finances.wageBudgetWeekly) && isFiniteNum(finances.wagePayrollWeekly)) {
+      if (
+        finances &&
+        isFiniteNum(finances.wageBudgetWeekly) &&
+        isFiniteNum(finances.wagePayrollWeekly)
+      ) {
         const headroom = finances.wageBudgetWeekly - finances.wagePayrollWeekly;
         budgetParts.push(
           `Weekly Wage Headroom ${formatSignedWeeklyWageDelta(headroom, currencySymbol, 'compact')}`,
@@ -1150,6 +1180,9 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       if (budgetParts.length > 0) {
         lines.push(`- **Budgets & Wage Headroom:** ${budgetParts.join(' | ')}`);
       }
+    }
+    if (postDealLedgerLine) {
+      lines.push(`- **Post-Deal Budget Reconciliation:** ${postDealLedgerLine}`);
     }
 
     const runway = hydrated?.financialRunway;
@@ -1305,25 +1338,35 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         ? (POSITION_BUCKET_PATTERNS.find(([re]) => re.test(qLower))?.[1] ?? null)
         : null;
       const primaryRequestedAttr = queryCtx.requestedAttributes[0] ?? null;
-      const agentQuotes = tryRead<ShortlistAgentQuoteMap>(
+      const storedAgentQuotes = tryRead<ShortlistAgentQuoteMap>(
         () => readShortlistAgentQuotes(input.storage),
         {},
       );
+      const {
+        effectiveShortlistTargets: resolvedShortlistTargets,
+        allShortlistSourceTargets,
+        resolvedAgentQuotes: agentQuotes,
+      } = resolveAnalystShortlistPool({
+        inGameShortlist: decoded?.recruitmentTargets ?? hydrated?.recruitmentTargets ?? [],
+        trackedTargets: input.trackedTargets ?? [],
+        importedScoutingTargets: input.importedScoutingTargets ?? [],
+        storedAgentQuotes,
+      });
       const clubDnaWeights =
         resolvedShortlistTargets.length > 0
           ? tryRead(() => loadPersistedClubDnaWeights(input.storage), undefined)
           : undefined;
-      const isRawExcludedTarget = (target: RecruitmentTarget): boolean => {
-        const reason = getShortlistUnavailableReason(
-          target,
-          getAgentQuoteForTarget(agentQuotes, target.uid),
-        );
-        return reason === 'not_interested' || reason === 'dismissed';
-      };
+      const isRawExcludedTarget = (target: RecruitmentTarget): boolean =>
+        isRawTargetExcludedByAgentQuote(target, agentQuotes);
+      const budgetLedger = getBudgetLedger();
       const audit = getAuditBundle()[0];
       const lastMatchTactic = getLastTactic();
       const divisionBenchmarks = hydrated?.divisionBenchmarks ?? null;
-      const transferBudgetRemaining = decoded?.finances?.transferBudgetRemaining ?? null;
+      const transferBudgetRemaining = budgetLedger.reconciledTransferBudgetRemaining;
+      const pendingBidsTransferBudgetRemaining = budgetLedger.pendingBidsTransferBudgetRemaining;
+      const managedClubReputation = normalizePositiveClubReputation(
+        decoded?.meta?.clubReputation ?? hydrated?.clubReputation,
+      );
       const managedClubCountry = hydrated?.clubCountry ?? decoded?.meta?.clubCountry ?? null;
       const gameDateIso = decoded?.meta?.gameDateIso ?? null;
 
@@ -1338,6 +1381,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           lastMatchTactic,
           clubDnaWeights,
           transferBudgetRemaining,
+          pendingBidsTransferBudgetRemaining,
           managedClubCountry,
           gameDateIso,
         });
@@ -1354,17 +1398,24 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         }
       }
 
-      const { items, budgetBlocked } = evaluateInGameShortlist({
-        shortlistTargets: applyAgentQuotesToTargets(targetsToEvaluate, agentQuotes),
+      const shortlistAudit = evaluateAndEnrichAnalystShortlist({
+        shortlistTargets: applyAgentQuotesToTargets(
+          targetsToEvaluate,
+          storedAgentQuotes,
+          allShortlistSourceTargets,
+        ),
         squadPlayers: input.players,
         audit,
         divisionBenchmarks,
         lastMatchTactic,
         clubDnaWeights,
         transferBudgetRemaining,
+        pendingBidsTransferBudgetRemaining,
+        managedClubReputation,
         managedClubCountry,
         gameDateIso,
       });
+      const { items, budgetBlocked } = shortlistAudit;
       const isExcludedTarget = (item: (typeof items)[number]): boolean =>
         isRawExcludedTarget(item.target);
       const activeItems = items.filter((item) => !isExcludedTarget(item));
@@ -1373,6 +1424,16 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       const totalActiveCount = usedBucketPreFilter
         ? resolvedShortlistTargets.filter((target) => !isRawExcludedTarget(target)).length
         : activeItems.length;
+      const loanCandidateCount = activeItems.filter((item) =>
+        isShortlistLoanCandidate(item),
+      ).length;
+      const realisticLoanCount = activeItems.filter(
+        (item) => isShortlistLoanCandidate(item) && item.loanRealism?.verdict === 'Realistic',
+      ).length;
+      const realisticLoanOverviewSuffix =
+        loanCandidateCount > 0
+          ? `, ${realisticLoanCount} realistic loan${realisticLoanCount === 1 ? '' : 's'}`
+          : '';
 
       const lines = startLines(`### ${club} — Shortlist & Recruitment Briefing`);
 
@@ -1386,7 +1447,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         }
       } else if (activeItems.length === 0) {
         lines.push(
-          '- **In-Game Shortlist:** All shortlisted targets are currently marked Not Interested or Dismissed.',
+          '- **In-Game Shortlist:** All shortlisted targets are currently marked Not Interested, Not For Sale, or Dismissed.',
         );
       } else {
         const bucketMatches = requestedBucket
@@ -1404,8 +1465,8 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
 
         lines.push(
           usedBucketPreFilter && requestedBucket
-            ? `- **Shortlist Overview:** ${totalActiveCount} tracked targets · Filtered for **${requestedBucket}** (${bucketMatches.length} matches: ${activeActionableCount} budget-ready, ${activeBudgetBlocked.length} budget-blocked)`
-            : `- **Shortlist Overview:** ${activeItems.length} tracked targets (${activeActionableCount} budget-ready, ${activeBudgetBlocked.length} budget-blocked)${
+            ? `- **Shortlist Overview:** ${totalActiveCount} tracked targets · Filtered for **${requestedBucket}** (${bucketMatches.length} matches: ${activeActionableCount} budget-ready, ${activeBudgetBlocked.length} budget-blocked${realisticLoanOverviewSuffix})`
+            : `- **Shortlist Overview:** ${activeItems.length} tracked targets (${activeActionableCount} budget-ready, ${activeBudgetBlocked.length} budget-blocked${realisticLoanOverviewSuffix})${
                 requestedBucket
                   ? bucketMatches.length > 0
                     ? ` · Filtered for **${requestedBucket}** (${bucketMatches.length} matches)`
@@ -1425,12 +1486,34 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           const requestedAttrVal = primaryRequestedAttr
             ? readShortlistTargetAttribute(target, primaryRequestedAttr.key)
             : null;
+          const realismParts: string[] = [];
+          if (
+            (isShortlistLoanCandidate(item) || budget.dealRoute === 'loan_option') &&
+            item.loanRealism
+          ) {
+            realismParts.push(`Loan: **${item.loanRealism.verdict}**`);
+          }
+          if (item.willingness && item.willingness.verdict !== 'Unknown') {
+            realismParts.push(`Willingness: ${item.willingness.verdict}`);
+          }
+          if (
+            budget.dealRoute === 'cash_fee' &&
+            item.bidEstimate?.openingBidLabel &&
+            item.bidEstimate?.walkAwayLabel
+          ) {
+            realismParts.push(
+              `Est. Bid ${item.bidEstimate.openingBidLabel} (walk-away ${item.bidEstimate.walkAwayLabel})`,
+            );
+          } else if (item.bidEstimate?.u24TribunalWarning) {
+            realismParts.push(`U24 Tribunal Warning`);
+          }
+          const realismSuffix = realismParts.length > 0 ? ` · ${realismParts.join(' · ')}` : '';
           lines.push(
             `- **${target.name}** (${target.primaryPosition}, ${target.currentClub || (target.isFreeAgent ? 'Free Agent' : 'Unknown Club')}) — ${item.tierLabel} · ${item.bestIpRole} / ${item.bestOopRole} (${item.ipRoleFitPct}% fit) · ${budget.feeLabel}, ${
               budget.expectedWagePw > 0
                 ? `${agentQuote?.quotedWagePw && agentQuote.quotedWagePw > 0 ? 'agent-quoted wage' : 'current club wage'} ${formatCompactWeeklyWage(budget.expectedWagePw, currencySymbol)}`
                 : 'current club wage unlisted'
-            }${agentQuote ? ` · **${formatAgentQuoteBadge(agentQuote, currencySymbol).label}**` : ''}${
+            }${agentQuote ? ` · **${formatAgentQuoteBadge(agentQuote, currencySymbol).label}**` : ''}${realismSuffix}${
               primaryRequestedAttr && requestedAttrVal !== null
                 ? ` · **${primaryRequestedAttr.displayName}: ${requestedAttrVal}/20**`
                 : ''
@@ -1438,6 +1521,45 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
               item.targetIncumbent ? ` · Compares vs ${item.targetIncumbent.name}` : ''
             }${!budget.passesBudgetGate ? ` · **Budget-Blocked Caveat:** ${budget.budgetSummary}` : ''}`,
           );
+        }
+
+        const windowTransferPlan = buildAnalystWindowTransferPlan({
+          audit,
+          shortlistAudit,
+          postDealBudgetLedger: budgetLedger.postDealBudgetLedger,
+          agentQuotes,
+          currencySymbol,
+        });
+        if (windowTransferPlan && windowTransferPlan.slots.length > 0) {
+          const planCs = windowTransferPlan.currencySymbol;
+          const remCash =
+            windowTransferPlan.remainingRoom.transferCash !== null
+              ? formatCompactCurrency(windowTransferPlan.remainingRoom.transferCash, planCs)
+              : MISSING_VALUE;
+          const remWage =
+            windowTransferPlan.remainingRoom.weeklyWageRoom !== null
+              ? formatCompactWeeklyWageOrZero(
+                  windowTransferPlan.remainingRoom.weeklyWageRoom,
+                  planCs,
+                )
+              : MISSING_VALUE;
+          const slotPicks = windowTransferPlan.slots
+            .map((slot) =>
+              slot.picked
+                ? `${slot.bucketCode}: ${slot.picked.playerName} (${slot.picked.dealRouteLabel})`
+                : `${slot.bucketCode}: Unfilled (${slot.primaryIssueLabel})`,
+            )
+            .join(' | ');
+          lines.push(
+            `- **Window Transfer Plan (${windowTransferPlan.budgetStatusLabel} · ${windowTransferPlan.filledSlotCount}/${windowTransferPlan.slots.length} slots · Rem Cash ${remCash} · Rem Wage ${remWage}):** ${slotPicks}`,
+          );
+          const planWarnings = windowTransferPlan.slots
+            .filter((slot): slot is typeof slot & { warning: string } => Boolean(slot.warning))
+            .slice(0, 3)
+            .map((slot) => `${slot.bucketCode}: ${slot.warning}`);
+          if (planWarnings.length > 0) {
+            lines.push(`- **Window Plan Warnings:** ${planWarnings.join(' | ')}`);
+          }
         }
 
         lines.push(
