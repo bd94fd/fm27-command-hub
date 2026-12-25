@@ -7,7 +7,8 @@
  * budgets; key parity with all 10 source modules is locked in companionStores.test.ts.
  */
 
-import { resolveBrowserStorage, type StorageLike } from '../utils/browserStorage';
+import { isMemoryStorage, resolveBrowserStorage, type StorageLike } from '../utils/browserStorage';
+import { notifyGovernanceStoreUpdated } from '../utils/governanceStoreSync';
 import { publishCrossTabUpdate } from './crossTabSync';
 import { normalizeChatHistoryStore, type StoredClubChatRecord } from './chatStorage';
 import {
@@ -368,11 +369,17 @@ export function clearAllCompanionStores(
   storage: StorageLike | null = resolveBrowserStorage(),
 ): boolean {
   if (!storage) return false;
+  const shouldBroadcast = !isMemoryStorage(storage);
   let allCleared = true;
   for (const entry of COMPANION_STORE_REGISTRY) {
     try {
       storage.removeItem(entry.storageKey);
-      publishCrossTabUpdate(entry.id);
+      if (entry.id === 'tacticRoleOverrides' || entry.id === 'binaryDictionary') {
+        notifyGovernanceStoreUpdated(entry.id, storage);
+      }
+      if (shouldBroadcast) {
+        publishCrossTabUpdate(entry.id, { action: 'clear', revision: 0 });
+      }
     } catch (err) {
       allCleared = false;
       console.warn(`Failed to clear companion store "${entry.id}":`, err);
@@ -413,7 +420,9 @@ export function replaceCompanionStores(
       }
     }
     failedStorageKey = null;
-    if (!options?.silentCrossTab) {
+    notifyGovernanceStoreUpdated('tacticRoleOverrides', storage);
+    notifyGovernanceStoreUpdated('binaryDictionary', storage);
+    if (!options?.silentCrossTab && !isMemoryStorage(storage)) {
       for (const entry of COMPANION_STORE_REGISTRY) {
         publishCrossTabUpdate(entry.id);
       }

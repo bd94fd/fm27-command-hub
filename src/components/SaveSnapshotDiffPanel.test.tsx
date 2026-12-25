@@ -1289,4 +1289,131 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       await harness.flushMicrotasks(10);
     });
   });
+
+  test('R794: onSnapshotHistoryMutated fires after successful delete, undo restore, and clear-all, but never on failed writes', async () => {
+    const { subscribeFeedback } = await import('../utils/feedbackBus');
+    const feedbackMessages: Array<{ text: string; action?: { run: () => void | Promise<void> } }> =
+      [];
+    const unsubFeedback = subscribeFeedback((m) =>
+      feedbackMessages.push({ text: m.text, action: m.action }),
+    );
+
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    let failDelete = false;
+    let failPut = false;
+    let failClear = false;
+    restoreIdb = installInMemoryIndexedDb([newer, older], {
+      failDelete: () => failDelete,
+      failPut: () => failPut,
+      failClear: () => failClear,
+    });
+
+    let mutationCount = 0;
+
+    try {
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <SaveSnapshotDiffPanel
+            refreshToken="r794-mutations"
+            onSnapshotHistoryMutated={() => {
+              mutationCount += 1;
+            }}
+          />
+        </CurrencyProvider>,
+      );
+
+      await screen.findByLabelText('Baseline snapshot');
+
+      const findDeleteBtn = () =>
+        screen
+          .getAllByRole('button', { name: /Delete/i })
+          .find((btn: HTMLElement) =>
+            /Delete baseline snapshot|Delete latest snapshot/i.test(
+              btn.getAttribute('aria-label') ?? btn.textContent ?? '',
+            ),
+          );
+
+      // 1. Failed delete must NOT fire onSnapshotHistoryMutated
+      failDelete = true;
+      const deleteBtn1 = findDeleteBtn();
+      assert.ok(deleteBtn1);
+      await act(async () => {
+        fireEvent.click(deleteBtn1);
+        await harness.flushMicrotasks(12);
+      });
+      assert.equal(mutationCount, 0, 'Failed delete must not invoke onSnapshotHistoryMutated');
+
+      // 2. Successful delete fires once
+      failDelete = false;
+      await act(async () => {
+        fireEvent.click(deleteBtn1);
+        await harness.flushMicrotasks(12);
+      });
+      assert.equal(mutationCount, 1, 'Successful delete must invoke onSnapshotHistoryMutated');
+
+      // 3. Failed undo restore must NOT fire onSnapshotHistoryMutated
+      const undoMsg1 = [...feedbackMessages].reverse().find((m) => m.action);
+      assert.ok(undoMsg1?.action);
+      failPut = true;
+      await act(async () => {
+        await undoMsg1.action!.run();
+        await harness.flushMicrotasks(12);
+      });
+      assert.equal(
+        mutationCount,
+        1,
+        'Failed undo restore must not invoke onSnapshotHistoryMutated',
+      );
+
+      // 4. Delete the remaining snapshot, then successful undo restore fires once
+      const removeBtn = screen.getByRole('button', { name: /Remove Snapshot/i });
+      failPut = false;
+      await act(async () => {
+        fireEvent.click(removeBtn);
+        await harness.flushMicrotasks(12);
+      });
+      assert.equal(
+        mutationCount,
+        2,
+        'Second successful delete must invoke onSnapshotHistoryMutated',
+      );
+      const undoMsg2 = [...feedbackMessages].reverse().find((m) => m.action && m !== undoMsg1);
+      assert.ok(undoMsg2?.action);
+      await act(async () => {
+        await undoMsg2.action!.run();
+        await harness.flushMicrotasks(12);
+      });
+      assert.equal(
+        mutationCount,
+        3,
+        'Successful undo restore must invoke onSnapshotHistoryMutated',
+      );
+
+      // 5. Failed clear-all must NOT fire onSnapshotHistoryMutated
+      failClear = true;
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Clear Snapshots/i }));
+        await harness.flushMicrotasks(4);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Tap Again to Clear All/i }));
+        await harness.flushMicrotasks(12);
+      });
+      assert.equal(mutationCount, 3, 'Failed clear-all must not invoke onSnapshotHistoryMutated');
+
+      // 6. Successful clear-all fires once
+      failClear = false;
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Clear Snapshots/i }));
+        await harness.flushMicrotasks(4);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Tap Again to Clear All/i }));
+        await harness.flushMicrotasks(12);
+      });
+      assert.equal(mutationCount, 4, 'Successful clear-all must invoke onSnapshotHistoryMutated');
+    } finally {
+      unsubFeedback();
+    }
+  });
 });

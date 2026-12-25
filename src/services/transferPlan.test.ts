@@ -9,7 +9,9 @@ import {
   normalizePlanMove,
   normalizePlanMoves,
   savePlanMoves,
+  subscribeTransferPlanUpdates,
 } from './transferPlan';
+import { createMemoryStorage, type StorageLike } from '../utils/browserStorage';
 import { FM27_STORAGE_KEY } from './fmStorage';
 import { PlanMove } from '../utils/transferPlan';
 
@@ -200,4 +202,88 @@ test('existing version 1 flat transfer plan migrates seamlessly into active club
   assert.equal(parsed.version, 2);
   assert.deepEqual(parsed.clubs['club:bristol-city'], [legacyMove]);
   assert.deepEqual(loadPlanMoves('club:other-club'), []);
+});
+
+test('R794: subscribeTransferPlanUpdates notifies same-storage listeners on save/clear, isolates distinct storages, and cleans up on unsubscribe', () => {
+  const storageA = createMemoryStorage();
+  const storageB = createMemoryStorage();
+  let callsA = 0;
+  let callsB = 0;
+
+  const unsubA = subscribeTransferPlanUpdates(() => {
+    callsA += 1;
+  }, storageA);
+  const unsubB = subscribeTransferPlanUpdates(() => {
+    callsB += 1;
+  }, storageB);
+
+  // Save on storageA notifies only storageA
+  assert.equal(
+    savePlanMoves([move({ id: 'm-a1', playerName: 'Alpha' })], 'club:a', storageA),
+    true,
+  );
+  assert.equal(callsA, 1);
+  assert.equal(callsB, 0);
+
+  // Save on storageB notifies only storageB
+  assert.equal(savePlanMoves([move({ id: 'm-b1', playerName: 'Beta' })], 'club:b', storageB), true);
+  assert.equal(callsA, 1);
+  assert.equal(callsB, 1);
+
+  // Clear on storageA notifies only storageA
+  clearPlanMoves('club:a', storageA);
+  assert.equal(callsA, 2);
+  assert.equal(callsB, 1);
+
+  // Unsubscribe removes listener cleanly
+  unsubA();
+  assert.equal(savePlanMoves([move({ id: 'm-a2' })], 'club:a', storageA), true);
+  assert.equal(callsA, 2);
+
+  unsubB();
+  clearPlanMoves(undefined, storageB);
+  assert.equal(callsB, 1);
+
+  // Null storage returns a safe no-op unsubscribe
+  const unsubNull = subscribeTransferPlanUpdates(() => {
+    callsA += 100;
+  }, null);
+  unsubNull();
+  assert.equal(callsA, 2);
+});
+
+test('R794: failed savePlanMoves or clearPlanMoves writes do not notify same-tab transferPlan listeners', () => {
+  const map = new Map<string, string>();
+  let failSetItem = false;
+  const flakyStorage: StorageLike = {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      if (failSetItem) {
+        throw new Error('QuotaExceededError');
+      }
+      map.set(key, value);
+    },
+    removeItem: (key) => {
+      map.delete(key);
+    },
+  };
+
+  let calls = 0;
+  const unsub = subscribeTransferPlanUpdates(() => {
+    calls += 1;
+  }, flakyStorage);
+
+  // Seed two clubs so clearing one invokes writeJsonStorage
+  assert.equal(savePlanMoves([move({ id: 'c1' })], 'club:one', flakyStorage), true);
+  assert.equal(savePlanMoves([move({ id: 'c2' })], 'club:two', flakyStorage), true);
+  assert.equal(calls, 2);
+
+  failSetItem = true;
+  assert.equal(savePlanMoves([move({ id: 'c3' })], 'club:one', flakyStorage), false);
+  assert.equal(calls, 2);
+
+  clearPlanMoves('club:one', flakyStorage);
+  assert.equal(calls, 2);
+
+  unsub();
 });

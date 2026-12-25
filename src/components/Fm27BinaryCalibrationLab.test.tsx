@@ -668,4 +668,211 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
       await harness.flushMicrotasks(10);
     });
   });
+
+  test('R794: Fm27BinaryCalibrationLab syncs binaryDictionary and snapshotHistory on peer-tab updates in live mode, ignores them in Demo Mode, and cancels stale snapshot reads', async () => {
+    const { WorkspaceSessionProvider } = await import('../context/WorkspaceSessionContext');
+    const { createMemoryStorage } = await import('../utils/browserStorage');
+    const { CROSS_TAB_IDB_BEACON_KEYS, resetCrossTabSyncForTests } =
+      await import('../services/crossTabSync');
+    resetCrossTabSyncForTests('tab-calib-lab');
+
+    const makeHistoryPoint = (cacheKey: string, clubName: string, inGameDate: string) => ({
+      cacheKey,
+      saveName: `${clubName}.fm`,
+      clubName,
+      inGameDate,
+      capturedAt: '2027-08-01T12:00:00.000Z',
+      playerCount: 20,
+      avgAbility: 3.0,
+      avgPotential: 3.5,
+      totalWagePw: 50_000,
+      totalValue: 10_000_000,
+      transferBudget: 1_000_000,
+      bankBalance: 3_000_000,
+      leaguePosition: 5,
+      points: 10,
+      goalsFor: 8,
+      goalsAgainst: 6,
+      xgDiff: 1.5,
+      players: [],
+      binaryDiffSnapshot: {
+        schemaVersion: 1,
+        clubName,
+        inGameDate,
+        tactics: [],
+        governanceProbes: [],
+      },
+    });
+
+    const idbStore = new Map<string, ReturnType<typeof makeHistoryPoint>>();
+    let deferNextRead = false;
+    let resolveDeferredRead: (() => void) | null = null;
+    const originalIndexedDb = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+    const fakeDb = {
+      objectStoreNames: { contains: (name: string) => name === 'snapshot_history' },
+      transaction: () => ({
+        objectStore: () => ({
+          getAll: () => {
+            const req: { result: unknown[]; onsuccess: (() => void) | null } = {
+              result: [...idbStore.values()],
+              onsuccess: null,
+            };
+            if (deferNextRead) {
+              deferNextRead = false;
+              const snapshotAtCall = [...idbStore.values()];
+              resolveDeferredRead = () => {
+                req.result = snapshotAtCall;
+                req.onsuccess?.();
+              };
+            } else {
+              queueMicrotask(() => req.onsuccess?.());
+            }
+            return req;
+          },
+        }),
+      }),
+      close: () => {},
+    };
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {
+        open: () => {
+          const req: { result: unknown; onsuccess: (() => void) | null } = {
+            result: fakeDb,
+            onsuccess: null,
+          };
+          queueMicrotask(() => req.onsuccess?.());
+          return req;
+        },
+      },
+    });
+
+    try {
+      idbStore.set('snap-live-1', makeHistoryPoint('snap-live-1', 'Live FC', '01/08/2027'));
+
+      // 1. Live mode: peer-tab binaryDictionary and snapshotHistory events refresh UI
+      const view = render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:live-fc" sessionResetNonce={0}>
+          <Fm27BinaryCalibrationLab
+            isOpen={true}
+            initialTab="diff"
+            decodedPayload={makeDecodedPayload()}
+            onClose={() => {}}
+            onDictionaryChanged={() => {}}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      assert.ok((await screen.findAllByText(/01\/08\/2027 · Live FC\.fm/)).length > 0);
+
+      // Peer tab adds a second snapshot + writes a binaryDictionary update
+      idbStore.set('snap-live-2', makeHistoryPoint('snap-live-2', 'Peer Tab FC', '15/08/2027'));
+      const peerDictPayload = JSON.stringify({
+        schemaVersion: 1,
+        fmBuild: '27.2.1',
+        updatedAtIso: '2027-08-15T10:00:00.000Z',
+        roleMappings: {
+          'ST::ip::core:peer-role': {
+            key: 'ST::ip::core:peer-role',
+            positionBucket: 'ST',
+            phase: 'ip',
+            roleName: 'Poacher',
+            provenance: 'user_confirmed',
+            updatedAtIso: '2027-08-15T10:00:00.000Z',
+          },
+        },
+        teamInstructionMappings: {},
+        styleCodeMappings: {},
+        playerInstructionMappings: {},
+        governanceOffsetRules: {},
+      });
+      window.localStorage.setItem(FM27_DICTIONARY_STORAGE_KEY, peerDictPayload);
+
+      const StorageEventCtor = harness.window.StorageEvent;
+      await act(async () => {
+        harness.window.dispatchEvent(
+          new StorageEventCtor('storage', {
+            key: CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
+            newValue: JSON.stringify({
+              storeId: 'snapshotHistory',
+              revision: 1,
+              sourceTabId: 'peer-tab-calib-1',
+              syncedAt: new Date(Date.now() + 1000).toISOString(),
+            }),
+          }),
+        );
+        harness.window.dispatchEvent(
+          new StorageEventCtor('storage', {
+            key: FM27_DICTIONARY_STORAGE_KEY,
+            newValue: peerDictPayload,
+          }),
+        );
+      });
+
+      assert.ok(
+        (await screen.findAllByText(/15\/08\/2027 · Peer Tab FC\.fm/)).length > 0,
+        'Peer-tab snapshotHistory event must reload Diff Lab history snapshots',
+      );
+
+      // 2. Stale in-flight snapshot read is canceled when switching into Demo Mode
+      deferNextRead = true;
+      await act(async () => {
+        harness.window.dispatchEvent(
+          new StorageEventCtor('storage', {
+            key: CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
+            newValue: JSON.stringify({
+              storeId: 'snapshotHistory',
+              revision: 2,
+              sourceTabId: 'peer-tab-calib-2',
+              syncedAt: new Date(Date.now() + 2000).toISOString(),
+            }),
+          }),
+        );
+      });
+      await waitFor(() => {
+        assert.ok(resolveDeferredRead, 'Expected deferred IndexedDB read to be in flight');
+      });
+
+      const demoStorage = createMemoryStorage();
+      view.rerender(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:fc-northbridge"
+          sessionResetNonce={1}
+          storage={demoStorage}
+        >
+          <Fm27BinaryCalibrationLab
+            isOpen={true}
+            initialTab="diff"
+            decodedPayload={makeDecodedPayload()}
+            onClose={() => {}}
+            onDictionaryChanged={() => {}}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await act(async () => {
+        await harness.flushMicrotasks(16);
+      });
+
+      // Now resolve the stale live-mode IndexedDB read after switching to Demo Mode
+      await act(async () => {
+        resolveDeferredRead?.();
+        await harness.flushMicrotasks(16);
+      });
+
+      assert.equal(
+        screen.queryAllByText(/15\/08\/2027 · Peer Tab FC\.fm/).length,
+        0,
+        'Late live-mode IndexedDB read must not overwrite Demo Mode historySnapshots',
+      );
+    } finally {
+      resetCrossTabSyncForTests();
+      if (originalIndexedDb) {
+        Object.defineProperty(globalThis, 'indexedDB', originalIndexedDb);
+      } else {
+        Reflect.deleteProperty(globalThis, 'indexedDB');
+      }
+    }
+  });
 });

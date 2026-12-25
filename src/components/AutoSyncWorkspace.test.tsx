@@ -2841,4 +2841,102 @@ describe('AutoSyncWorkspace interactive component tests', () => {
 
     unmount();
   });
+
+  test('R794: same-tab Demo Mode playbook switches refresh activePlaybookName while cross-tab playbook events remain ignored', async () => {
+    const { WorkspaceSessionProvider } = await import('../context/WorkspaceSessionContext');
+    const { createMemoryStorage } = await import('../utils/browserStorage');
+    const { writePersonalPlaybookStore } = await import('../utils/personalPlaybook');
+    const { PERSONAL_PLAYBOOK_STORAGE_KEY } = await import('../utils/personalPlaybookMeta');
+    const { resetCrossTabSyncForTests } = await import('../services/crossTabSync');
+    resetCrossTabSyncForTests('tab-autosync-demo');
+
+    const demoStorage = createMemoryStorage();
+    const sentBodies: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/fm27/tactical-chat')) {
+        sentBodies.push(typeof init?.body === 'string' ? init.body : '');
+        return new Response(JSON.stringify({ reply: 'Noted.' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      const { unmount } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:fc-northbridge"
+          sessionResetNonce={1}
+          storage={demoStorage}
+        >
+          <AutoSyncWorkspace
+            matches={[]}
+            players={[]}
+            clubName="FC Northbridge"
+            currentSaveDate="11/08/2027"
+            isDemoMode={true}
+            panel="analyst"
+            onAddMatch={() => {}}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      // 1. Same-tab playbook switch inside Demo Mode updates activePlaybookName immediately
+      await act(async () => {
+        writePersonalPlaybookStore(
+          { activePlaybookId: 'high-press-youth', customPlaybooks: [] },
+          demoStorage,
+        );
+        await harness.flushMicrotasks(8);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Dual-Phase 4-3-3/i }));
+      await waitFor(() => {
+        assert.equal(sentBodies.length, 1);
+      });
+
+      assert.match(
+        sentBodies[0] ?? '',
+        /High-Press Youth Developer/i,
+        'Same-tab Demo Mode playbook switch must refresh activePlaybookName',
+      );
+
+      // 2. Cross-tab personalPlaybook event must be ignored while Demo Mode is active
+      const peerPlaybookPayload = JSON.stringify({
+        activePlaybookId: 'pragmatic-counter',
+        customPlaybooks: [],
+      });
+      demoStorage.setItem(PERSONAL_PLAYBOOK_STORAGE_KEY, peerPlaybookPayload);
+      await act(async () => {
+        const StorageEventCtor = harness.window.StorageEvent;
+        harness.window.dispatchEvent(
+          new StorageEventCtor('storage', {
+            key: PERSONAL_PLAYBOOK_STORAGE_KEY,
+            newValue: peerPlaybookPayload,
+          }),
+        );
+        await harness.flushMicrotasks(8);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Dual-Phase 4-3-3/i }));
+      await waitFor(() => {
+        assert.equal(sentBodies.length, 2);
+      });
+
+      assert.match(
+        sentBodies[1] ?? '',
+        /High-Press Youth Developer/i,
+        'Cross-tab personalPlaybook event must not overwrite activePlaybookName during Demo Mode',
+      );
+
+      unmount();
+    } finally {
+      globalThis.fetch = originalFetch;
+      resetCrossTabSyncForTests();
+    }
+  });
 });

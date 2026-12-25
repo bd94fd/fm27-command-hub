@@ -265,6 +265,7 @@ interface AutoSyncWorkspaceProps {
   getLatestJourneyReportAsync?: () => Promise<DeepJourneyReport | null>;
   snapshotResetNonce?: number;
   snapshotHistoryRevision?: number;
+  onSnapshotHistoryMutated?: () => void;
   /** Panel the address bar asked for; the mobile Hub applies it on first paint. */
   panel?: HubPanel;
   onPanelChange?: (panel: HubPanel) => void;
@@ -430,6 +431,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   getLatestJourneyReportAsync,
   snapshotResetNonce = 0,
   snapshotHistoryRevision = 0,
+  onSnapshotHistoryMutated,
   panel,
   onPanelChange,
   onNavigate,
@@ -516,8 +518,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   useEffect(
     () =>
-      subscribePersonalPlaybookUpdates(() => {
-        if (isDemoModeRef.current) return;
+      subscribePersonalPlaybookUpdates((source) => {
+        if (isDemoModeRef.current && source === 'cross-tab') return;
         setActivePlaybookName(
           getActivePlaybook(readPersonalPlaybookStore(sessionStorageRef.current)).name,
         );
@@ -3197,6 +3199,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   null
                 }
                 onJourneyReportChange={onJourneyReportChange}
+                onSnapshotHistoryMutated={onSnapshotHistoryMutated}
                 onAskAnalyst={(prompt) => handleJourneyAskAnalyst(prompt, true)}
                 onOpenShortlist={
                   onOpenShortlist ?? (onNavigate ? () => onNavigate('recruitment') : undefined)

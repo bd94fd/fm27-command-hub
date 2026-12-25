@@ -27,6 +27,7 @@ import {
   type StorageWriteResult,
 } from './browserStorage';
 import { emitStorageQuotaWarning } from './feedbackBus';
+import { notifyGovernanceStoreUpdated } from './governanceStoreSync';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 
 export type TacticRoleResolutionSource =
@@ -98,6 +99,7 @@ function warnOverrideWriteFailure(quotaExceeded: boolean): void {
 function persistOverrides(next: StoredTacticRoleOverrides, storage: StorageLike | null): void {
   const res = writeJsonStorage(STORAGE_KEY, next, storage);
   if (res.ok) {
+    notifyGovernanceStoreUpdated('tacticRoleOverrides', storage);
     if (!isMemoryStorage(storage)) publishCrossTabUpdate('tacticRoleOverrides');
   } else {
     warnOverrideWriteFailure(res.quotaExceeded);
@@ -164,6 +166,7 @@ export function clearTacticRoleOverrides(
     } else {
       try {
         storage.removeItem(STORAGE_KEY);
+        notifyGovernanceStoreUpdated('tacticRoleOverrides', storage);
         if (!isMemoryStorage(storage)) {
           publishCrossTabUpdate('tacticRoleOverrides', { revision: 0, action: 'clear' });
         }
@@ -228,8 +231,11 @@ export function restoreTacticRoleOverrides(
   }
 
   const writeResult = writeJsonStorage(STORAGE_KEY, next, storage);
-  if (writeResult.ok && !isMemoryStorage(storage)) {
-    publishCrossTabUpdate('tacticRoleOverrides');
+  if (writeResult.ok) {
+    notifyGovernanceStoreUpdated('tacticRoleOverrides', storage);
+    if (!isMemoryStorage(storage)) {
+      publishCrossTabUpdate('tacticRoleOverrides');
+    }
   }
   return writeResult;
 }

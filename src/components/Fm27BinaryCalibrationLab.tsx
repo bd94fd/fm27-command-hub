@@ -56,6 +56,7 @@ import {
   decodeFm27TeamInstructionsFromBytes,
 } from '../utils/fm27NativeBinaryDecoder';
 import { SaveHistoryPoint } from '../services/saveCache';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { decodeFmSaveFile } from '../services/fmSaveReader';
@@ -302,6 +303,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
   // Diff Lab state
   const [historySnapshots, setHistorySnapshots] = useState<SaveHistoryPoint[]>([]);
+  const historyLoadRequestIdRef = useRef(0);
   const [diffSourceAKey, setDiffSourceAKey] = useState<string>('current');
   const [diffSourceBKey, setDiffSourceBKey] = useState<string>('uploaded_b');
   const [uploadedDiffSnap, setUploadedDiffSnap] = useState<CompactBinaryDiffSnapshot | null>(null);
@@ -321,15 +323,53 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   const jsonFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setActiveTab(initialTab);
+    if (!isOpen) return;
+    let cancelled = false;
+    const requestId = ++historyLoadRequestIdRef.current;
+    setActiveTab(initialTab);
+    setDict(loadFm27BinaryDictionary(sessionStorage));
+    snapshotStorage
+      .listSaveHistoryPoints()
+      .then((pts) => {
+        if (cancelled || requestId !== historyLoadRequestIdRef.current) return;
+        setHistorySnapshots(pts.filter((p) => Boolean(p.binaryDiffSnapshot)));
+      })
+      .catch(() => {
+        if (cancelled || requestId !== historyLoadRequestIdRef.current) return;
+        setHistorySnapshots([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, initialTab, sessionStorage, snapshotStorage]);
+
+  useEffect(() => {
+    if (!isOpen || isDemoMode) return;
+    let cancelled = false;
+    const unsubDict = subscribeCrossTabStore('binaryDictionary', () => {
+      if (cancelled) return;
       setDict(loadFm27BinaryDictionary(sessionStorage));
+    });
+    const unsubSnapshots = subscribeCrossTabStore('snapshotHistory', () => {
+      if (cancelled) return;
+      const requestId = ++historyLoadRequestIdRef.current;
       snapshotStorage
         .listSaveHistoryPoints()
-        .then((pts) => setHistorySnapshots(pts.filter((p) => Boolean(p.binaryDiffSnapshot))))
-        .catch(() => setHistorySnapshots([]));
-    }
-  }, [isOpen, initialTab, sessionStorage, snapshotStorage]);
+        .then((pts) => {
+          if (cancelled || requestId !== historyLoadRequestIdRef.current) return;
+          setHistorySnapshots(pts.filter((p) => Boolean(p.binaryDiffSnapshot)));
+        })
+        .catch(() => {
+          if (cancelled || requestId !== historyLoadRequestIdRef.current) return;
+          setHistorySnapshots([]);
+        });
+    });
+    return () => {
+      cancelled = true;
+      unsubDict();
+      unsubSnapshots();
+    };
+  }, [isOpen, isDemoMode, sessionStorage, snapshotStorage]);
 
   useEffect(() => {
     if (!statusNotice) return;

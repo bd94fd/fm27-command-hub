@@ -4,6 +4,22 @@ import { renderHook } from '../testUtils/hookTestHarness.ts';
 import type { PlayerRecord } from '../types/fm27.ts';
 import type { ClubGovernanceState, LastMatchTacticBlueprint } from '../types/fmSave.ts';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator.ts';
+import { createMemoryStorage, type StorageLike } from '../utils/browserStorage.ts';
+import {
+  notifyGovernanceStoreUpdated,
+  subscribeGovernanceStoreUpdates,
+} from '../utils/governanceStoreSync.ts';
+import {
+  buildTacticOverrideKey,
+  clearTacticRoleOverrides,
+  restoreTacticRoleOverrides,
+  saveTacticRoleOverride,
+} from '../utils/fm27TacticRoleInference.ts';
+import {
+  createSeedFm27BinaryDictionary,
+  saveFm27BinaryDictionary,
+} from '../utils/fm27BinaryDictionary.ts';
+import { clearAllCompanionStores, replaceCompanionStores } from '../services/companionStores.ts';
 import { useLiveGovernance } from './useLiveGovernance.ts';
 
 function makePersistedGovernance(clubName = 'Derby County'): ClubGovernanceState {
@@ -255,4 +271,448 @@ test('R386: useLiveGovernance derives selected saved tactic slot 2 and slot 3, a
 
   assert.equal(readLiveTactic()?.tacticName, 'Only Shape');
   assert.equal(readLiveTactic()?.inPossessionFormation, '4-4-2');
+});
+
+test('R794: governanceStoreSync isolates storages, handles null/empty storeIds, and cleans up empty sets on unsubscribe', () => {
+  const storageA = createMemoryStorage();
+  const storageB = createMemoryStorage();
+  let callsA = 0;
+  let callsB = 0;
+
+  const unsubEmpty = subscribeGovernanceStoreUpdates(
+    [],
+    () => {
+      callsA += 10;
+    },
+    storageA,
+  );
+  unsubEmpty();
+
+  const unsubNull = subscribeGovernanceStoreUpdates(
+    ['tacticRoleOverrides'],
+    () => {
+      callsA += 10;
+    },
+    null,
+  );
+  unsubNull();
+  notifyGovernanceStoreUpdated('tacticRoleOverrides', null);
+
+  const unsubA = subscribeGovernanceStoreUpdates(
+    ['tacticRoleOverrides', 'binaryDictionary', 'tacticRoleOverrides'],
+    () => {
+      callsA += 1;
+    },
+    storageA,
+  );
+  const unsubB = subscribeGovernanceStoreUpdates(
+    ['tacticRoleOverrides'],
+    () => {
+      callsB += 1;
+    },
+    storageB,
+  );
+
+  notifyGovernanceStoreUpdated('tacticRoleOverrides', storageA);
+  assert.equal(callsA, 1);
+  assert.equal(callsB, 0);
+
+  notifyGovernanceStoreUpdated('binaryDictionary', storageA);
+  assert.equal(callsA, 2);
+  assert.equal(callsB, 0);
+
+  notifyGovernanceStoreUpdated('binaryDictionary', storageB);
+  assert.equal(callsB, 0);
+
+  unsubA();
+  unsubA();
+  notifyGovernanceStoreUpdated('tacticRoleOverrides', storageA);
+  assert.equal(callsA, 2);
+
+  unsubB();
+  notifyGovernanceStoreUpdated('tacticRoleOverrides', storageB);
+  assert.equal(callsB, 0);
+});
+
+test('R794: switching hydratedFmSave never returns Save A derivedGovernance while Save B imports are pending', async (t) => {
+  const govA = makePersistedGovernance('Club A Persisted');
+  const govB = makePersistedGovernance('Club B Persisted');
+  const saveA = {
+    governance: govA,
+    lastMatchTactic: makePersistedTactic('4-3-3'),
+    decodedPayload: {
+      meta: { clubName: 'Club A Derived', managerName: 'Boss A', gameDate: '2026-08-01' },
+      players: [],
+      matches: [],
+      tactics: [],
+      boardObjectives: [{ title: 'Win League', status: 'On Track' }],
+      promises: [],
+    },
+  } as unknown as HydratedSaveState;
+
+  const saveB = {
+    governance: govB,
+    lastMatchTactic: makePersistedTactic('4-4-2'),
+    decodedPayload: {
+      meta: { clubName: 'Club B Derived', managerName: 'Boss B', gameDate: '2026-09-01' },
+      players: [],
+      matches: [],
+      tactics: [],
+      boardObjectives: [{ title: 'Avoid Relegation', status: 'On Track' }],
+      promises: [],
+    },
+  } as unknown as HydratedSaveState;
+
+  await Promise.all([
+    import('../utils/clubGovernanceAndTactics.ts'),
+    import('../utils/fm27BinaryDictionary.ts'),
+    import('../utils/fm27TacticRoleInference.ts'),
+    import('../utils/pitchTacticHelpers.ts'),
+  ]);
+
+  const storage = createMemoryStorage();
+  const { result, rerender, unmount, act, env } = renderHook(
+    (props: {
+      hydratedFmSave: HydratedSaveState | null;
+      players: PlayerRecord[];
+      dictionaryVersion: number;
+      storage?: StorageLike | null;
+    }) => useLiveGovernance(props),
+    {
+      initialProps: {
+        hydratedFmSave: saveA,
+        players: [],
+        dictionaryVersion: 0,
+        storage,
+      },
+    },
+  );
+  t.after(unmount);
+
+  await act(async () => {
+    await env.flushMicrotasks(16);
+  });
+
+  const derivedA = result.current.liveGovernance;
+  assert.ok(derivedA);
+  assert.notEqual(derivedA, govA, 'Save A should resolve to derived governance');
+
+  // Synchronously switch to Save B (before its async Promise.all resolves)
+  rerender({
+    hydratedFmSave: saveB,
+    players: [],
+    dictionaryVersion: 0,
+    storage,
+  });
+
+  assert.equal(
+    result.current.liveGovernance,
+    govB,
+    'Save B must immediately fall back to Save B persisted governance instead of leaking Save A derivedGovernance',
+  );
+  assert.notEqual(result.current.liveGovernance, derivedA);
+
+  await act(async () => {
+    await env.flushMicrotasks(16);
+  });
+
+  assert.notEqual(result.current.liveGovernance, derivedA);
+  assert.notEqual(result.current.liveGovernance, govB);
+});
+
+test('R794: same-tab tacticRoleOverrides, binaryDictionary, and companionStores mutations refresh useLiveGovernance while isolating other storages', async (t) => {
+  const tacticKey = buildTacticOverrideKey('Home Press', 0);
+  const makeSave = (): HydratedSaveState =>
+    ({
+      governance: makePersistedGovernance('Sync FC'),
+      lastMatchTactic: makePersistedTactic('4-3-3'),
+      decodedPayload: {
+        meta: { clubName: 'Sync FC', managerName: 'Boss', gameDate: '2026-08-01' },
+        players: [],
+        matches: [],
+        tactics: [
+          {
+            index: 0,
+            name: 'Home Press',
+            inPossessionFormation: '4-3-3 DM Wide',
+            outOfPossessionFormation: '4-4-2',
+            mentality: 'Positive',
+            styleName: 'Gegenpress',
+            teamInstructions: { inPossession: [], inTransition: [], outOfPossession: [] },
+            slots: [
+              {
+                slotIndex: 0,
+                position: 'ST',
+                playerName: 'Lead Striker',
+                inPossessionRole: 'Channel Forward',
+                outOfPossessionRole: 'Central Outlet Centre Forward',
+              },
+            ],
+          },
+        ],
+        boardObjectives: [],
+        promises: [],
+      },
+    }) as unknown as HydratedSaveState;
+
+  await Promise.all([
+    import('../utils/clubGovernanceAndTactics.ts'),
+    import('../utils/fm27BinaryDictionary.ts'),
+    import('../utils/fm27TacticRoleInference.ts'),
+    import('../utils/pitchTacticHelpers.ts'),
+  ]);
+
+  const activeStorage = createMemoryStorage();
+  const otherStorage = createMemoryStorage();
+  const save = makeSave();
+
+  const { result, unmount, act, env } = renderHook(
+    (props: {
+      hydratedFmSave: HydratedSaveState | null;
+      players: PlayerRecord[];
+      dictionaryVersion: number;
+      storage?: StorageLike | null;
+    }) => useLiveGovernance(props),
+    {
+      initialProps: {
+        hydratedFmSave: save,
+        players: [],
+        dictionaryVersion: 0,
+        storage: activeStorage,
+      },
+    },
+  );
+  t.after(unmount);
+
+  await act(async () => {
+    await env.flushMicrotasks(16);
+  });
+  const initialRole = result.current.liveLastMatchTactic?.starters[0]?.inPossessionRole;
+  assert.equal(initialRole, 'Channel Forward');
+
+  // 1. Mutation on an unrelated storage must NOT alter activeStorage state
+  await act(async () => {
+    saveTacticRoleOverride(
+      {
+        tacticKey,
+        slotIndex: 0,
+        phase: 'ip',
+        roleName: 'Deep-Lying Forward',
+        positionCode: 'ST',
+      },
+      otherStorage,
+    );
+    await env.flushMicrotasks(12);
+  });
+  assert.equal(
+    result.current.liveLastMatchTactic?.starters[0]?.inPossessionRole,
+    'Channel Forward',
+  );
+
+  // 2. saveTacticRoleOverride on activeStorage updates liveLastMatchTactic in the same tab
+  await act(async () => {
+    saveTacticRoleOverride(
+      {
+        tacticKey,
+        slotIndex: 0,
+        phase: 'ip',
+        roleName: 'Poacher',
+        positionCode: 'ST',
+      },
+      activeStorage,
+    );
+    await env.flushMicrotasks(16);
+  });
+  assert.equal(result.current.liveLastMatchTactic?.starters[0]?.inPossessionRole, 'Poacher');
+
+  // 3. clearTacticRoleOverrides resets liveLastMatchTactic back to Channel Forward
+  await act(async () => {
+    clearTacticRoleOverrides(undefined, activeStorage);
+    await env.flushMicrotasks(16);
+  });
+  assert.equal(
+    result.current.liveLastMatchTactic?.starters[0]?.inPossessionRole,
+    'Channel Forward',
+  );
+
+  // 4. restoreTacticRoleOverrides restores the confirmed role
+  await act(async () => {
+    restoreTacticRoleOverrides(
+      { bySlot: { [`${tacticKey}::0`]: { ipRole: 'Target Forward' } }, byFingerprint: {} },
+      undefined,
+      activeStorage,
+    );
+    await env.flushMicrotasks(16);
+  });
+  assert.equal(result.current.liveLastMatchTactic?.starters[0]?.inPossessionRole, 'Target Forward');
+
+  // 5. replaceCompanionStores updates overrides in the same tab
+  await act(async () => {
+    replaceCompanionStores(
+      {
+        tacticRoleOverrides: {
+          bySlot: { [`${tacticKey}::0`]: { ipRole: 'False Nine' } },
+          byFingerprint: {},
+        },
+      },
+      activeStorage,
+      { silentCrossTab: true },
+    );
+    await env.flushMicrotasks(16);
+  });
+  assert.equal(result.current.liveLastMatchTactic?.starters[0]?.inPossessionRole, 'False Nine');
+
+  // 6. clearAllCompanionStores clears overrides and triggers recomputation
+  await act(async () => {
+    clearAllCompanionStores(activeStorage);
+    await env.flushMicrotasks(16);
+  });
+  assert.equal(
+    result.current.liveLastMatchTactic?.starters[0]?.inPossessionRole,
+    'Channel Forward',
+  );
+
+  // 7. saveFm27BinaryDictionary triggers recomputation on activeStorage
+  const beforeGov = result.current.liveGovernance;
+  await act(async () => {
+    saveFm27BinaryDictionary(createSeedFm27BinaryDictionary('27.2.1'), activeStorage);
+    await env.flushMicrotasks(16);
+  });
+  assert.ok(result.current.liveGovernance);
+  assert.notEqual(result.current.liveGovernance, beforeGov);
+});
+
+test('R794: cross-tab tacticRoleOverrides invalidations refresh persistent storage and are ignored for Demo Mode memory storage', async (t) => {
+  const tacticKey = buildTacticOverrideKey('CrossTab Press', 0);
+  const makeSave = (): HydratedSaveState =>
+    ({
+      governance: makePersistedGovernance('CrossTab FC'),
+      lastMatchTactic: makePersistedTactic('4-3-3'),
+      decodedPayload: {
+        meta: { clubName: 'CrossTab FC', managerName: 'Boss', gameDate: '2026-08-01' },
+        players: [],
+        matches: [],
+        tactics: [
+          {
+            index: 0,
+            name: 'CrossTab Press',
+            inPossessionFormation: '4-3-3 DM Wide',
+            outOfPossessionFormation: '4-4-2',
+            mentality: 'Positive',
+            styleName: 'Gegenpress',
+            teamInstructions: { inPossession: [], inTransition: [], outOfPossession: [] },
+            slots: [
+              {
+                slotIndex: 0,
+                position: 'ST',
+                playerName: 'Lead Striker',
+                inPossessionRole: 'Channel Forward',
+                outOfPossessionRole: 'Central Outlet Centre Forward',
+              },
+            ],
+          },
+        ],
+        boardObjectives: [],
+        promises: [],
+      },
+    }) as unknown as HydratedSaveState;
+
+  await Promise.all([
+    import('../utils/clubGovernanceAndTactics.ts'),
+    import('../utils/fm27BinaryDictionary.ts'),
+    import('../utils/fm27TacticRoleInference.ts'),
+    import('../utils/pitchTacticHelpers.ts'),
+    import('../services/crossTabSync.ts'),
+  ]);
+
+  const { resetCrossTabSyncForTests } = await import('../services/crossTabSync.ts');
+  resetCrossTabSyncForTests('tab-live-gov-a');
+  t.after(() => resetCrossTabSyncForTests());
+
+  // Persistent (non-memory) custom StorageLike
+  const persistentMap = new Map<string, string>();
+  const persistentStorage: StorageLike = {
+    getItem: (k) => persistentMap.get(k) ?? null,
+    setItem: (k, v) => void persistentMap.set(k, v),
+    removeItem: (k) => void persistentMap.delete(k),
+  };
+  const demoStorage = createMemoryStorage();
+  const save = makeSave();
+
+  const persistentHook = renderHook(
+    (props: {
+      hydratedFmSave: HydratedSaveState | null;
+      players: PlayerRecord[];
+      dictionaryVersion: number;
+      storage?: StorageLike | null;
+    }) => useLiveGovernance(props),
+    {
+      initialProps: {
+        hydratedFmSave: save,
+        players: [],
+        dictionaryVersion: 0,
+        storage: persistentStorage,
+      },
+    },
+  );
+  t.after(persistentHook.unmount);
+
+  const demoHook = renderHook(
+    (props: {
+      hydratedFmSave: HydratedSaveState | null;
+      players: PlayerRecord[];
+      dictionaryVersion: number;
+      storage?: StorageLike | null;
+    }) => useLiveGovernance(props),
+    {
+      initialProps: {
+        hydratedFmSave: save,
+        players: [],
+        dictionaryVersion: 0,
+        storage: demoStorage,
+      },
+    },
+  );
+  t.after(demoHook.unmount);
+
+  await persistentHook.act(async () => {
+    await persistentHook.env.flushMicrotasks(20);
+  });
+  await demoHook.act(async () => {
+    await demoHook.env.flushMicrotasks(20);
+  });
+
+  // Simulate another tab writing tacticRoleOverrides directly to persistentStorage + demoStorage
+  const rawOverride = JSON.stringify({
+    bySlot: { [`${tacticKey}::0`]: { ipRole: 'Poacher' } },
+    byFingerprint: {},
+  });
+  persistentMap.set('fm27_tactic_role_overrides_v1', rawOverride);
+  demoStorage.setItem('fm27_tactic_role_overrides_v1', rawOverride);
+
+  // Dispatch cross-tab storage event from a peer tab on globalThis.window (where crossTabSync listens)
+  await persistentHook.act(async () => {
+    const StorageEventCtor = globalThis.window.StorageEvent;
+    globalThis.window.dispatchEvent(
+      new StorageEventCtor('storage', {
+        key: 'fm27_tactic_role_overrides_v1',
+        newValue: rawOverride,
+      }),
+    );
+    await persistentHook.env.flushMicrotasks(20);
+  });
+  await demoHook.act(async () => {
+    await demoHook.env.flushMicrotasks(20);
+  });
+
+  assert.equal(
+    persistentHook.result.current.liveLastMatchTactic?.starters[0]?.inPossessionRole,
+    'Poacher',
+    'Persistent storage must recompute on cross-tab tacticRoleOverrides invalidation',
+  );
+  assert.equal(
+    demoHook.result.current.liveLastMatchTactic?.starters[0]?.inPossessionRole,
+    'Channel Forward',
+    'Demo Mode memory storage must ignore cross-tab tacticRoleOverrides invalidations',
+  );
 });

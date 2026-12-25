@@ -51,12 +51,16 @@ export function readPersonalPlaybookStore(
   }
 }
 
-export function subscribePersonalPlaybookUpdates(listener: () => void): () => void {
-  const unsubCrossTab = subscribeCrossTabStore('personalPlaybook', () => listener());
+export type PersonalPlaybookUpdateSource = 'local' | 'cross-tab';
+
+export function subscribePersonalPlaybookUpdates(
+  listener: (source?: PersonalPlaybookUpdateSource) => void,
+): () => void {
+  const unsubCrossTab = subscribeCrossTabStore('personalPlaybook', () => listener('cross-tab'));
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
     return unsubCrossTab;
   }
-  const onUpdate = () => listener();
+  const onUpdate = () => listener('local');
   window.addEventListener(PERSONAL_PLAYBOOK_UPDATED_EVENT, onUpdate);
   return () => {
     window.removeEventListener(PERSONAL_PLAYBOOK_UPDATED_EVENT, onUpdate);

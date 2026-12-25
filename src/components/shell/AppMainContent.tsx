@@ -147,6 +147,7 @@ export interface AppMainContentProps {
   hasUnreadJourneyDiff?: boolean;
   snapshotResetNonce: number;
   snapshotHistoryRevision?: number;
+  onSnapshotHistoryMutated?: () => void;
   fullSyncRecoveryNonce?: number;
   pendingAnalystPrompt: string | null;
   pendingAnalystPromptSource?: AnalystPromptSourceValue | null;
@@ -275,6 +276,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     hasUnreadJourneyDiff = false,
     snapshotResetNonce,
     snapshotHistoryRevision = 0,
+    onSnapshotHistoryMutated,
     fullSyncRecoveryNonce = 0,
     pendingAnalystPrompt,
     pendingAnalystPromptSource = null,
@@ -858,6 +860,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   getLatestJourneyReportAsync={getLatestJourneyReportAsync}
                   snapshotResetNonce={snapshotResetNonce}
                   snapshotHistoryRevision={snapshotHistoryRevision}
+                  onSnapshotHistoryMutated={onSnapshotHistoryMutated}
                   currentSaveDate={saveDate}
                   clubName={clubName}
                   managerName={managerName}

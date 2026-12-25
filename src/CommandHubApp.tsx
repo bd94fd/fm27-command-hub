@@ -383,6 +383,9 @@ export function CommandHubApp({
 
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const [snapshotHistoryRevision, setSnapshotHistoryRevision] = useState<number>(0);
+  const handleSnapshotHistoryMutated = useCallback(() => {
+    setSnapshotHistoryRevision((prev) => prev + 1);
+  }, []);
   const sessionStorage = useMemo<StorageLike | null>(
     () => (isDemoMode ? createMemoryStorage() : resolvePersistentBrowserStorage()),
     [isDemoMode, snapshotResetNonce],
@@ -1736,6 +1739,7 @@ export function CommandHubApp({
                 hasUnreadJourneyDiff={hasUnreadJourneyDiff}
                 snapshotResetNonce={snapshotResetNonce}
                 snapshotHistoryRevision={snapshotHistoryRevision}
+                onSnapshotHistoryMutated={handleSnapshotHistoryMutated}
                 fullSyncRecoveryNonce={fullSyncRecoveryNonce}
                 pendingAnalystPrompt={pendingAnalystPrompt}
                 pendingAnalystPromptSource={pendingAnalystPromptSource}

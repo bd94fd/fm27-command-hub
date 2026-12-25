@@ -25,6 +25,7 @@ import {
   loadPlanMoves,
   makePlanMoveId,
   savePlanMoves,
+  subscribeTransferPlanUpdates,
 } from '../services/transferPlan';
 
 interface TransferPlanSandboxProps {
@@ -108,6 +109,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
   clubKeyRef.current = clubKey;
   const lastReloadKeyRef = useRef<string>(`${clubKey}::${sessionResetNonce}`);
   const lastStorageRef = useRef(sessionStorage);
+  const isCommittingRef = useRef(false);
 
   useEffect(() => {
     const nextReloadKey = `${clubKey}::${sessionResetNonce}`;
@@ -120,6 +122,14 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
   }, [clubKey, sessionResetNonce, sessionStorage]);
 
   useEffect(() => {
+    return subscribeTransferPlanUpdates(() => {
+      if (isCommittingRef.current) return;
+      setMoves(loadPlanMoves(clubKey, sessionStorage));
+      setSavedNote(null);
+    }, sessionStorage);
+  }, [clubKey, sessionStorage]);
+
+  useEffect(() => {
     if (isDemoMode) return;
     return subscribeCrossTabStore('transferPlan', () => {
       setMoves(loadPlanMoves(clubKey, sessionStorage));
@@ -130,13 +140,18 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
 
   const persistMoves = useCallback(
     (next: PlanMove[]) => {
-      if (next.length === 0) {
-        clearPlanMoves(clubKey, sessionStorage);
-        setSavedNote(null);
-        return;
+      isCommittingRef.current = true;
+      try {
+        if (next.length === 0) {
+          clearPlanMoves(clubKey, sessionStorage);
+          setSavedNote(null);
+          return;
+        }
+        const ok = savePlanMoves(next, clubKey, sessionStorage);
+        setSavedNote(ok ? null : formatStorageWriteWarning('Transfer plan'));
+      } finally {
+        isCommittingRef.current = false;
       }
-      const ok = savePlanMoves(next, clubKey, sessionStorage);
-      setSavedNote(ok ? null : formatStorageWriteWarning('Transfer plan'));
     },
     [clubKey, sessionStorage],
   );

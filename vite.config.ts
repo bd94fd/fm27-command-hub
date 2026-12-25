@@ -422,7 +422,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema)|services[\\/]crossTabSync)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|governanceStoreSync)|services[\\/]crossTabSync)\.ts$/.test(
                       moduleId,
                     )
                   ) {
