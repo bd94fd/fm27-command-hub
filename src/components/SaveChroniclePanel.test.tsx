@@ -29,9 +29,12 @@ import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { SaveChroniclePanel } from './SaveChroniclePanel';
 import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
 import {
+  BEST_XI_MIN_PILL_GAP_PX,
   BestXiPitchCard,
   computeBestXiPitchNodePosition,
+  computeBestXiPitchPillLayouts,
   groupBestXiSlotsByLine,
+  truncateBestXiPillName,
 } from './BestXiPitchCard';
 import { FORMATION_SLOT_COORDS } from '../utils/formationCoords';
 import { selectBestXiLineup } from '../utils/bestXiPitch';
@@ -2102,6 +2105,86 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
 
     fireEvent.click(pitchBtn);
     assert.ok(screen.getByRole('img', { name: 'Season Best XI (4-3-3 DM Wide)' }));
+  });
+
+  test('R787: BestXiPitchCard preserves single-column layout without formationComparison and prevents pill overlap across all 7 formations', () => {
+    // 1. Verify zero bounding-box pill overlap across all 7 formation presets with long names
+    const longName = 'V. Vennegoor-Hesselink';
+    const widthsToVerify: Array<[number, number]> = [
+      [360, 480],
+      [440, 587],
+      [560, 460],
+    ];
+
+    for (const [pitchWidth, pitchHeight] of widthsToVerify) {
+      for (const [formation, coords] of Object.entries(FORMATION_SLOT_COORDS)) {
+        const slots = coords.map((c) => ({ x: c.x, y: c.y, shortName: longName }));
+        const layouts = computeBestXiPitchPillLayouts(slots, pitchWidth, pitchHeight);
+        assert.equal(layouts.length, 11);
+
+        for (let i = 0; i < layouts.length; i += 1) {
+          const a = layouts[i];
+          assert.ok(
+            a.pillX >= 4,
+            `${formation} @ ${pitchWidth}: pill ${i} left edge out of bounds`,
+          );
+          assert.ok(
+            a.pillX + a.pillWidth <= pitchWidth - 4,
+            `${formation} @ ${pitchWidth}: pill ${i} right edge out of bounds`,
+          );
+
+          for (let j = i + 1; j < layouts.length; j += 1) {
+            const b = layouts[j];
+            const verticalOverlap =
+              a.pillY < b.pillY + b.pillHeight && b.pillY < a.pillY + a.pillHeight;
+            const horizontalOverlap =
+              a.pillX < b.pillX + b.pillWidth && b.pillX < a.pillX + a.pillWidth;
+            assert.equal(
+              verticalOverlap && horizontalOverlap,
+              false,
+              `${formation} @ ${pitchWidth}: pills ${coords[i].label} and ${coords[j].label} overlapped`,
+            );
+
+            if (verticalOverlap) {
+              const horizontalGap = Math.max(
+                a.pillX - (b.pillX + b.pillWidth),
+                b.pillX - (a.pillX + a.pillWidth),
+              );
+              assert.ok(
+                horizontalGap >= BEST_XI_MIN_PILL_GAP_PX - 1,
+                `${formation} @ ${pitchWidth}: expected >= ${BEST_XI_MIN_PILL_GAP_PX}px gap between ${coords[i].label} and ${coords[j].label}, got ${horizontalGap}px`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Verify clean ellipsis truncation when pillWidth is narrow
+    assert.equal(truncateBestXiPillName('B. Saka', 100), 'B. Saka');
+    const truncated = truncateBestXiPillName('V. Vennegoor-Hesselink', 64);
+    assert.ok(truncated.endsWith('…'));
+    assert.ok(truncated.length < 'V. Vennegoor-Hesselink'.length);
+
+    // 3. Verify SaveChroniclePanel-style usage (no formationComparison) keeps single-column centered layout
+    const squad = Array.from({ length: 11 }, (_, idx) => ({
+      uid: 300 + idx,
+      name: idx === 0 ? 'David Raya' : `Defender Player ${idx}`,
+      position: idx === 0 ? 'GK' : idx <= 3 ? 'D (C)' : idx <= 7 ? 'M (C)' : 'ST (C)',
+      rating: 7.2,
+      minutes: 2200,
+      goals: 2,
+      assists: 2,
+      ability: 3.5,
+    }));
+    const lineup = selectBestXiLineup(squad, { tacticFormation: '3-4-3' });
+    assert.ok(lineup);
+
+    render(<BestXiPitchCard lineup={lineup} title="Chapter Best XI" testId="chronicle-best-xi" />);
+    assert.equal(screen.queryByTestId('chronicle-best-xi-layout'), null);
+    assert.equal(screen.queryByTestId('chronicle-best-xi-formation-strip'), null);
+    const svg = screen.getByRole('img', { name: 'Chapter Best XI (3-4-3)' });
+    assert.equal(svg.getAttribute('width'), '440');
   });
 
   test('R747: BestXiPitchCard automatically defaults to List view on compact mobile viewports', () => {

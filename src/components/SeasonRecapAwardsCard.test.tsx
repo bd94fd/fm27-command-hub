@@ -311,4 +311,64 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(screen.getByTestId('season-recap-loans-empty'));
     assert.ok(screen.getByText(/No loaned-out players recorded in this save/));
   });
+
+  test('R787: Best XI Lab uses a 12-column desktop split and Squad Grades renders full-width with uppercase single-line headers and 2-column bottom highlights', () => {
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+      />,
+    );
+
+    // 1. Best XI Lab uses 12-column desktop split (lg:col-span-5 formation list + lg:col-span-7 pitch)
+    fireEvent.click(screen.getByRole('tab', { name: 'Best XI Lab (7)' }));
+    const splitLayout = screen.getByTestId('season-recap-best-xi-pitch-layout');
+    assert.ok(splitLayout.className.split(/\s+/).includes('lg:grid-cols-12'));
+
+    const formationStrip = screen.getByTestId('season-recap-best-xi-pitch-formation-strip');
+    const stripClasses = formationStrip.className.split(/\s+/);
+    assert.ok(stripClasses.includes('lg:col-span-5'));
+    assert.ok(!stripClasses.includes('lg:grid-cols-4'));
+    assert.equal(within(formationStrip).getAllByRole('button').length, 7);
+
+    const pitchCol = splitLayout.children[1] as HTMLElement;
+    assert.ok(pitchCol.className.split(/\s+/).includes('lg:col-span-7'));
+
+    // 2. Squad Grades is full-width (no lg:grid-cols-12 9/3 sidebar split)
+    fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
+    const squadPanel = screen.getByRole('tabpanel');
+    assert.ok(!squadPanel.className.split(/\s+/).includes('lg:grid-cols-12'));
+
+    // 3. All 4 sortable header buttons have uppercase, whitespace-nowrap, and touch-target classes
+    for (const label of ['Score', 'Avg Rating', 'Mins', 'G / A']) {
+      const sortBtn = screen.getByRole('button', { name: label });
+      const btnClasses = sortBtn.className.split(/\s+/);
+      assert.ok(btnClasses.includes('uppercase'), `Expected uppercase on ${label} sort button`);
+      assert.ok(
+        btnClasses.includes('whitespace-nowrap'),
+        `Expected whitespace-nowrap on ${label} sort button`,
+      );
+      assert.ok(
+        btnClasses.includes('min-h-[44px]'),
+        `Expected 44px mobile touch target on ${label}`,
+      );
+    }
+
+    // 4. Highlight cards render in a 2-column horizontal strip below the table
+    const highlightsAside = screen.getByRole('complementary', { name: 'Season recap highlights' });
+    const asideClasses = highlightsAside.className.split(/\s+/);
+    assert.ok(asideClasses.includes('grid'));
+    assert.ok(asideClasses.includes('grid-cols-1'));
+    assert.ok(asideClasses.includes('sm:grid-cols-2'));
+
+    const table = screen.getByRole('table');
+    assert.ok(
+      Boolean(table.compareDocumentPosition(highlightsAside) & Node.DOCUMENT_POSITION_FOLLOWING),
+      'Expected highlights strip to render below the Squad Grades table',
+    );
+  });
 });

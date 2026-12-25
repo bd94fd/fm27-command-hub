@@ -283,64 +283,72 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
   ];
 
   const renderSideSummaryCards = () => (
-    <aside aria-label="Season recap highlights" className="flex flex-col gap-3">
+    <aside aria-label="Season recap highlights" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {topFormationRank && formationComparison && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 sm:p-4 space-y-2">
-          <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-            Best XI Formation Leader
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-2 min-w-0">
+            <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+              Best XI Formation Leader
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 font-mono type-meta font-semibold text-sky-700 dark:text-sky-300">
+                {topFormationRank.formation}
+              </div>
+              <div className="font-mono text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                {topFormationRank.totalScore} pts
+              </div>
+            </div>
+            <p className="font-mono type-meta text-emerald-700 dark:text-emerald-300">
+              {topFormationRank.isActiveTactic
+                ? `Matches active ${formationComparison.activeFormation}`
+                : `${topFormationRank.deltaVsActive >= 0 ? '+' : ''}${topFormationRank.deltaVsActive} vs active ${formationComparison.activeFormation}`}
+            </p>
           </div>
-          <div className="inline-flex rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 font-mono type-meta font-semibold text-sky-700 dark:text-sky-300">
-            {topFormationRank.formation}
-          </div>
-          <div className="font-mono text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-            {topFormationRank.totalScore} pts
-          </div>
-          <p className="font-mono type-meta text-emerald-700 dark:text-emerald-300">
-            {topFormationRank.isActiveTactic
-              ? `Matches active ${formationComparison.activeFormation}`
-              : `${topFormationRank.deltaVsActive >= 0 ? '+' : ''}${topFormationRank.deltaVsActive} vs active ${formationComparison.activeFormation}`}
-          </p>
           <button
             type="button"
             onClick={() => setActiveTab('best_xi')}
-            className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 whitespace-nowrap cursor-pointer"
           >
             Compare all {formationCount} formations →
           </button>
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 sm:p-4 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="type-label uppercase text-slate-500 dark:text-slate-400">
-            Loaned-Out Top Performer
-          </span>
-          <PlaneTakeoff className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
-        </div>
-        {topLoanedOutPlayer ? (
-          <>
-            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {topLoanedOutPlayer.name}
-            </div>
-            <p className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
-              {topLoanedOutPlayer.position} ·{' '}
-              {topLoanedOutPlayer.rating !== null
-                ? `${topLoanedOutPlayer.rating.toFixed(2)} Avg Rating`
-                : 'Unrated'}{' '}
-              · {topLoanedOutPlayer.score} Score
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-2 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="type-label uppercase text-slate-500 dark:text-slate-400">
+              Loaned-Out Top Performer
+            </span>
+            <PlaneTakeoff className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
+          </div>
+          {topLoanedOutPlayer ? (
+            <>
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {topLoanedOutPlayer.name}
+              </div>
+              <p className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
+                {topLoanedOutPlayer.position} ·{' '}
+                {topLoanedOutPlayer.rating !== null
+                  ? `${topLoanedOutPlayer.rating.toFixed(2)} Avg Rating`
+                  : 'Unrated'}{' '}
+                · {topLoanedOutPlayer.score} Score
+              </p>
+            </>
+          ) : (
+            <p className="type-body text-slate-500 dark:text-slate-400">
+              No club-owned players currently away on loan.
             </p>
-            <button
-              type="button"
-              onClick={() => setActiveTab('loaned_out')}
-              className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
-            >
-              View in Loaned Out ({loanedOutGrades.length}) →
-            </button>
-          </>
-        ) : (
-          <p className="type-body text-slate-500 dark:text-slate-400">
-            No club-owned players currently away on loan.
-          </p>
+          )}
+        </div>
+        {topLoanedOutPlayer && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('loaned_out')}
+            className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 whitespace-nowrap cursor-pointer"
+          >
+            View in Loaned Out ({loanedOutGrades.length}) →
+          </button>
         )}
       </div>
     </aside>
@@ -570,25 +578,46 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
 
       {/* Tab 3: Squad Grades */}
       {activeTab === 'squad_grades' && (
-        <div
-          {...tablist.getPanelProps('squad_grades')}
-          className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
-        >
-          <div className="lg:col-span-9 space-y-3 min-w-0">
-            {/* Toolbar: Grade chips + Position group + Sort */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
-              <div role="group" aria-label="Filter by grade tier" className="flex flex-wrap gap-1">
-                {gradeFilterOptions.map((opt) => {
-                  const isActive = gradeFilter === opt.id;
+        <div {...tablist.getPanelProps('squad_grades')} className="space-y-3">
+          {/* Toolbar: Grade chips + Position group + Sort */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
+            <div role="group" aria-label="Filter by grade tier" className="flex flex-wrap gap-1">
+              {gradeFilterOptions.map((opt) => {
+                const isActive = gradeFilter === opt.id;
+                return (
+                  <ToggleButton
+                    key={opt.id}
+                    pressed={isActive}
+                    onClick={() => setGradeFilter(opt.id)}
+                    className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
+                      isActive
+                        ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300 font-semibold'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </ToggleButton>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Filter by position group"
+                className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1"
+              >
+                {POSITION_FILTER_OPTIONS.map((opt) => {
+                  const isActive = positionFilter === opt.id;
                   return (
                     <ToggleButton
                       key={opt.id}
                       pressed={isActive}
-                      onClick={() => setGradeFilter(opt.id)}
-                      className={`min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
+                      onClick={() => setPositionFilter(opt.id)}
+                      className={`min-h-[44px] desktop-shell:min-h-[30px] px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                         isActive
-                          ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300 font-semibold'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                          ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
                       {opt.label}
@@ -597,251 +626,225 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  role="group"
-                  aria-label="Filter by position group"
-                  className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1"
-                >
-                  {POSITION_FILTER_OPTIONS.map((opt) => {
-                    const isActive = positionFilter === opt.id;
-                    return (
-                      <ToggleButton
-                        key={opt.id}
-                        pressed={isActive}
-                        onClick={() => setPositionFilter(opt.id)}
-                        className={`min-h-[44px] desktop-shell:min-h-[30px] px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
-                          isActive
-                            ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                        }`}
-                      >
-                        {opt.label}
-                      </ToggleButton>
-                    );
-                  })}
-                </div>
-
-                <label className="sr-only" htmlFor="season-recap-grade-sort">
-                  Sort squad grades by
-                </label>
-                <select
-                  id="season-recap-grade-sort"
-                  value={sortBy}
-                  onChange={(e) => {
-                    setSortBy(e.target.value as SquadSortKey);
-                    setSortDir('desc');
-                  }}
-                  className="min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 font-mono type-meta text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <option value="score">Sort: Score</option>
-                  <option value="rating">Sort: Avg Rating</option>
-                  <option value="minutes">Sort: Mins</option>
-                  <option value="ga">Sort: G / A</option>
-                </select>
-              </div>
+              <label className="sr-only" htmlFor="season-recap-grade-sort">
+                Sort squad grades by
+              </label>
+              <select
+                id="season-recap-grade-sort"
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value as SquadSortKey);
+                  setSortDir('desc');
+                }}
+                className="min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 font-mono type-meta text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <option value="score">Sort: Score</option>
+                <option value="rating">Sort: Avg Rating</option>
+                <option value="minutes">Sort: Mins</option>
+                <option value="ga">Sort: G / A</option>
+              </select>
             </div>
-
-            <div
-              aria-live="polite"
-              className="type-meta font-mono text-slate-500 dark:text-slate-400"
-            >
-              Showing {filteredSquadGrades.length} of {squadGrades.length} active squad players
-            </div>
-
-            {filteredSquadGrades.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-2">
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  No squad players match the selected grade and position filters.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGradeFilter('ALL');
-                    setPositionFilter('ALL');
-                  }}
-                  className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
-                >
-                  Reset filters
-                </button>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
-                <ScrollableTableRegion label="Active squad season grades">
-                  <table className="w-full text-left border-collapse">
-                    <caption className="sr-only">
-                      Active squad season grades and performance rationale
-                    </caption>
-                    <thead>
-                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
-                        <th
-                          scope="col"
-                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
-                        >
-                          Player &amp; Position
-                        </th>
-                        <th
-                          scope="col"
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-center"
-                        >
-                          Grade
-                        </th>
-                        <th
-                          scope="col"
-                          aria-sort={
-                            sortBy === 'score'
-                              ? sortDir === 'desc'
-                                ? 'descending'
-                                : 'ascending'
-                              : 'none'
-                          }
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleColumnSort('score')}
-                            className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          >
-                            <span>Score</span>
-                            <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
-                          </button>
-                        </th>
-                        <th
-                          scope="col"
-                          aria-sort={
-                            sortBy === 'rating'
-                              ? sortDir === 'desc'
-                                ? 'descending'
-                                : 'ascending'
-                              : 'none'
-                          }
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleColumnSort('rating')}
-                            className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          >
-                            <span>Avg Rating</span>
-                            <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
-                          </button>
-                        </th>
-                        <th
-                          scope="col"
-                          aria-sort={
-                            sortBy === 'minutes'
-                              ? sortDir === 'desc'
-                                ? 'descending'
-                                : 'ascending'
-                              : 'none'
-                          }
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleColumnSort('minutes')}
-                            className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          >
-                            <span>Mins</span>
-                            <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
-                          </button>
-                        </th>
-                        <th
-                          scope="col"
-                          aria-sort={
-                            sortBy === 'ga'
-                              ? sortDir === 'desc'
-                                ? 'descending'
-                                : 'ascending'
-                              : 'none'
-                          }
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleColumnSort('ga')}
-                            className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          >
-                            <span>G / A</span>
-                            <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
-                          </button>
-                        </th>
-                        <th
-                          scope="col"
-                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
-                        >
-                          Rationale
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
-                      {filteredSquadGrades.map((player) => (
-                        <tr
-                          key={player.id}
-                          className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
-                        >
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                                {player.name}
-                              </span>
-                              <StatusBadge tone="info" size="xs">
-                                {player.position}
-                              </StatusBadge>
-                              {player.onLoan && (
-                                <StatusBadge tone="info" size="xs">
-                                  Loan In
-                                </StatusBadge>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-3 px-2 text-center">
-                            <span
-                              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(player.grade)}`}
-                            >
-                              {player.grade}
-                            </span>
-                          </td>
-                          <td className="py-3 px-2 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
-                                {player.score}
-                              </span>
-                              <div
-                                className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
-                                aria-hidden="true"
-                              >
-                                <div
-                                  className={`h-full rounded-full ${getScoreBarColor(player.grade)}`}
-                                  style={{ width: `${player.score}%` }}
-                                />
-                              </div>
-                            </div>
-                          </td>
-                          <td
-                            className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(player.rating)}`}
-                          >
-                            {player.rating !== null ? player.rating.toFixed(2) : '--'}
-                          </td>
-                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                            {player.minutes.toLocaleString()}
-                          </td>
-                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
-                            {player.goals} / {player.assists}
-                          </td>
-                          <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400 max-w-xs">
-                            {player.rationale}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </ScrollableTableRegion>
-              </div>
-            )}
           </div>
 
-          <div className="lg:col-span-3">{renderSideSummaryCards()}</div>
+          <div
+            aria-live="polite"
+            className="type-meta font-mono text-slate-500 dark:text-slate-400"
+          >
+            Showing {filteredSquadGrades.length} of {squadGrades.length} active squad players
+          </div>
+
+          {filteredSquadGrades.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-2">
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                No squad players match the selected grade and position filters.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setGradeFilter('ALL');
+                  setPositionFilter('ALL');
+                }}
+                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
+              >
+                Reset filters
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+              <ScrollableTableRegion label="Active squad season grades">
+                <table className="w-full text-left border-collapse">
+                  <caption className="sr-only">
+                    Active squad season grades and performance rationale
+                  </caption>
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
+                      <th
+                        scope="col"
+                        className="py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
+                      >
+                        Player &amp; Position
+                      </th>
+                      <th
+                        scope="col"
+                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-center"
+                      >
+                        Grade
+                      </th>
+                      <th
+                        scope="col"
+                        aria-sort={
+                          sortBy === 'score'
+                            ? sortDir === 'desc'
+                              ? 'descending'
+                              : 'ascending'
+                            : 'none'
+                        }
+                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleColumnSort('score')}
+                          className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        >
+                          <span>Score</span>
+                          <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        </button>
+                      </th>
+                      <th
+                        scope="col"
+                        aria-sort={
+                          sortBy === 'rating'
+                            ? sortDir === 'desc'
+                              ? 'descending'
+                              : 'ascending'
+                            : 'none'
+                        }
+                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleColumnSort('rating')}
+                          className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        >
+                          <span>Avg Rating</span>
+                          <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        </button>
+                      </th>
+                      <th
+                        scope="col"
+                        aria-sort={
+                          sortBy === 'minutes'
+                            ? sortDir === 'desc'
+                              ? 'descending'
+                              : 'ascending'
+                            : 'none'
+                        }
+                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleColumnSort('minutes')}
+                          className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        >
+                          <span>Mins</span>
+                          <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        </button>
+                      </th>
+                      <th
+                        scope="col"
+                        aria-sort={
+                          sortBy === 'ga'
+                            ? sortDir === 'desc'
+                              ? 'descending'
+                              : 'ascending'
+                            : 'none'
+                        }
+                        className="py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleColumnSort('ga')}
+                          className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        >
+                          <span>G / A</span>
+                          <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        </button>
+                      </th>
+                      <th
+                        scope="col"
+                        className="py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
+                      >
+                        Rationale
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
+                    {filteredSquadGrades.map((player) => (
+                      <tr
+                        key={player.id}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
+                      >
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {player.name}
+                            </span>
+                            <StatusBadge tone="info" size="xs">
+                              {player.position}
+                            </StatusBadge>
+                            {player.onLoan && (
+                              <StatusBadge tone="info" size="xs">
+                                Loan In
+                              </StatusBadge>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-2 text-center">
+                          <span
+                            className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(player.grade)}`}
+                          >
+                            {player.grade}
+                          </span>
+                        </td>
+                        <td className="py-3 px-2 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
+                              {player.score}
+                            </span>
+                            <div
+                              className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                              aria-hidden="true"
+                            >
+                              <div
+                                className={`h-full rounded-full ${getScoreBarColor(player.grade)}`}
+                                style={{ width: `${player.score}%` }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td
+                          className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(player.rating)}`}
+                        >
+                          {player.rating !== null ? player.rating.toFixed(2) : '--'}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                          {player.minutes.toLocaleString()}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                          {player.goals} / {player.assists}
+                        </td>
+                        <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400">
+                          {player.rationale}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollableTableRegion>
+            </div>
+          )}
+
+          {renderSideSummaryCards()}
         </div>
       )}
 
