@@ -22,6 +22,7 @@ import {
 } from '../../utils/windowTransferPlanner';
 import { makePlanMoveId, PLAN_MAX_MOVES, savePlanMoves } from '../../services/transferPlan';
 import { emitFeedback, formatStorageWriteWarning } from '../../utils/feedbackBus';
+import { captureEvent } from '../../utils/telemetry';
 import {
   formatCompactCurrency,
   formatCompactWeeklyWageOrZero,
@@ -130,16 +131,48 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   );
 
   const handleAutoBuild = () => {
+    const hadOverrides = Object.keys(overrides).length > 0;
+    const nextPlan = hadOverrides
+      ? buildWindowTransferPlan({
+          audit,
+          shortlistByBucketCode,
+          moveOnItems,
+          postDealBudgetLedger,
+          overrides: {},
+          includeAllSuggestedExits: includeSuggestedExits,
+          currencySymbol,
+        })
+      : plan;
     setOverrides({});
     setExpandedSlot(null);
     setExportStatus(null);
     setIsPlannerExpanded(true);
+    captureEvent('window_transfer_plan_auto_built', {
+      filled_slot_count: nextPlan.filledSlotCount,
+      total_slot_count: nextPlan.slots.length,
+      budget_status: nextPlan.budgetStatus,
+      had_overrides: hadOverrides,
+    });
   };
 
   const handlePickAlternative = (bucketCode: PositionBucketCode, candidateKey: string) => {
-    setOverrides((prev) => ({ ...prev, [bucketCode]: candidateKey }));
+    const nextOverrides = { ...overrides, [bucketCode]: candidateKey };
+    const nextPlan = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode,
+      moveOnItems,
+      postDealBudgetLedger,
+      overrides: nextOverrides,
+      includeAllSuggestedExits: includeSuggestedExits,
+      currencySymbol,
+    });
+    setOverrides(nextOverrides);
     setExpandedSlot(null);
     setExportStatus(null);
+    captureEvent('window_transfer_plan_alternative_picked', {
+      position_bucket: bucketCode,
+      budget_status: nextPlan.budgetStatus,
+    });
   };
 
   const handleExportToSandbox = () => {
@@ -156,6 +189,14 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
       emitFeedback({ text: warning, tone: 'error' });
       return;
     }
+
+    captureEvent('window_transfer_plan_exported', {
+      move_count: moves.length,
+      filled_slot_count: plan.filledSlotCount,
+      included_exit_count: plan.includedExitCount,
+      budget_status: plan.budgetStatus,
+      is_demo_mode: isDemoMode,
+    });
 
     const moveWord = moves.length === 1 ? 'move' : 'moves';
     const suffix = isDemoMode ? ' (Demo session)' : '';
@@ -449,8 +490,23 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                     type="checkbox"
                     checked={includeSuggestedExits}
                     onChange={(e) => {
-                      setIncludeSuggestedExits(e.target.checked);
+                      const enabled = e.target.checked;
+                      const nextPlan = buildWindowTransferPlan({
+                        audit,
+                        shortlistByBucketCode,
+                        moveOnItems,
+                        postDealBudgetLedger,
+                        overrides,
+                        includeAllSuggestedExits: enabled,
+                        currencySymbol,
+                      });
+                      setIncludeSuggestedExits(enabled);
                       setExportStatus(null);
+                      captureEvent('window_transfer_plan_exits_toggled', {
+                        enabled,
+                        suggested_exit_count: nextPlan.suggestedExits.length,
+                        budget_status: nextPlan.budgetStatus,
+                      });
                     }}
                     className="h-4 w-4 rounded-md border-slate-400 text-emerald-600 focus:ring-2 focus:ring-amber-400 shrink-0"
                   />

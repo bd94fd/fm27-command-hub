@@ -644,6 +644,24 @@ describe('PostHog dashboard specification (R494)', () => {
       (t) => t.slug === 'fm27-storage-write-failures-by-store',
     );
     assert.match(storageTile?.description ?? '', /role_weight_profiles/);
+    assert.match(storageTile?.description ?? '', /transfer_plan/);
+
+    // R797: Window Transfer Planner, Finance Sandbox, Shortlist Realism, Future Contracts, and Loan Strategy drill-downs
+    assertR714TrendsTile('fm27-window-transfer-planner-adoption', [
+      'window_transfer_plan_auto_built',
+      'window_transfer_plan_alternative_picked',
+      'window_transfer_plan_exits_toggled',
+      'window_transfer_plan_exported',
+      'transfer_plan_move_added',
+    ]);
+    assertR714TrendsTile('fm27-shortlist-realism-and-loan-drilldowns', [
+      'shortlist_realism_filter_changed',
+      'loan_strategy_drilldown_clicked',
+    ]);
+    const retentionFeatureTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-retention-feature-adoption',
+    );
+    assert.match(retentionFeatureTile?.description ?? '', /future_contract/);
 
     // R796: Release-cohort app_version breakdown tiles, server $ai_generation tile, and distinct_id server exclusion
     assertR714TrendsTile('fm27-sessions-by-app-version', ['session_started'], ['app_version']);
@@ -978,6 +996,8 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'fm27-navigation-subtabs-by-subtab',
       'fm27-retention-league-views-by-mode',
       'fm27-retention-feature-adoption',
+      'fm27-window-transfer-planner-adoption',
+      'fm27-shortlist-realism-and-loan-drilldowns',
       'fm27-save-library-lifecycle',
       'fm27-partial-recovery-lifecycle',
       'fm27-partial-recovery-outcomes',

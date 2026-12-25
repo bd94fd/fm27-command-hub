@@ -18,6 +18,8 @@ import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import { buildSquadTransferAudit, type SquadTransferAuditSummary } from '../../utils/transferAudit';
 import { buildLoanWatchSummary } from '../../utils/loanWatch';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../../utils/usageSignals';
 import { LoanStrategyView } from './LoanStrategyView';
 
 function makeBaseAudit(): SquadTransferAuditSummary {
@@ -239,5 +241,79 @@ describe('R591 LoanStrategyView behavioral DOM suite', () => {
 
     // LoanWatchSection rendered
     assert.ok(screen.getByText(/Cedric Loanee/i));
+  });
+
+  test('R797: emits loan_strategy_drilldown_clicked for header CTA and position card buttons and respects opt-out', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r797_loan_strategy_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const base = makeBaseAudit();
+      const populatedAudit: SquadTransferAuditSummary = {
+        ...base,
+        loanAdvice: {
+          ...base.loanAdvice,
+          incomingLoanPriorities: [
+            {
+              bucketCode: 'ST',
+              bucketLabel: 'Centre Forward',
+              reason: 'Need Signing',
+              rationale: 'Need a pacey backup striker.',
+              recommendedWageSplitLabel: '0–30% wage share',
+              maxWeeklyWageSharePw: 600,
+              targetRoles: 'Poacher',
+            },
+          ],
+        },
+      };
+
+      const jumpedBuckets: Array<string | undefined> = [];
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <LoanStrategyView
+            audit={populatedAudit}
+            scoutedTargets={[makeLoanCandidateTarget()]}
+            onJumpToLoanTargets={(bucket) => jumpedBuckets.push(bucket)}
+            onSelectPlayer={() => {}}
+          />
+        </CurrencyProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Shortlisted Loan Options \(1\)/i }));
+      fireEvent.click(
+        screen.getByRole('button', { name: /Filter Scouted Loan Candidates for ST/i }),
+      );
+
+      assert.deepEqual(jumpedBuckets, [undefined, 'ST']);
+      assert.equal(captured.length, 2);
+      assert.equal(captured[0].event, 'loan_strategy_drilldown_clicked');
+      assert.equal(captured[0].properties?.source, 'header_cta');
+      assert.equal(captured[0].properties?.has_position_filter, false);
+
+      assert.equal(captured[1].event, 'loan_strategy_drilldown_clicked');
+      assert.equal(captured[1].properties?.source, 'position_card');
+      assert.equal(captured[1].properties?.has_position_filter, true);
+
+      // Opt-out suppresses subsequent clicks
+      setUsageSignalsEnabled(false);
+      fireEvent.click(screen.getByRole('button', { name: /Shortlisted Loan Options \(1\)/i }));
+      assert.equal(captured.length, 2);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

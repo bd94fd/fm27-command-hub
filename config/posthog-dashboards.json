@@ -31,7 +31,9 @@
     "recruitment_case_updated": "Low-signal deal stage/notes edit; recruitment_case_created tracks pipeline adoption.",
     "recruitment_case_deleted": "Destructive recruitment case maintenance event.",
     "recruitment_shortlist_deleted": "Destructive custom shortlist maintenance event.",
-    "recruitment_targets_bulk_toggled": "Low-signal bulk toggle; recruitment_target_toggled tracks target tracking adoption."
+    "recruitment_targets_bulk_toggled": "Low-signal bulk toggle; recruitment_target_toggled tracks target tracking adoption.",
+    "transfer_plan_move_removed": "Destructive Finance Sandbox move removal maintenance event; transfer_plan_move_added tracks sandbox adoption.",
+    "transfer_plan_cleared": "Destructive Finance Sandbox clear maintenance event."
   },
   "dashboards": [
     {
@@ -2301,7 +2303,7 @@
         {
           "slug": "fm27-retention-feature-adoption",
           "name": "Retention features: Rivals, Mentoring, Captaincy, Reopened Targets & Eligibility",
-          "description": "Tracks league_rival_drawer_opened, mentoring_map_interacted, mentoring_market_action, captaincy_audit_analyst_handoff, journey_reopened_targets_shown, and shortlist_eligibility_filter_changed totals.",
+          "description": "Tracks league_rival_drawer_opened, mentoring_map_interacted, mentoring_market_action, captaincy_audit_analyst_handoff, journey_reopened_targets_shown, and shortlist_eligibility_filter_changed (passport, foreign_u18, future_contract) totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-retention-feature-adoption"
@@ -2358,6 +2360,116 @@
                   "kind": "EventsNode",
                   "event": "shortlist_eligibility_filter_changed",
                   "name": "Shortlist eligibility filter changed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-window-transfer-planner-adoption",
+          "name": "Recruitment workflow: Window Transfer Planner & Finance Sandbox adoption",
+          "description": "Tracks window_transfer_plan_auto_built, window_transfer_plan_alternative_picked, window_transfer_plan_exits_toggled, window_transfer_plan_exported, and transfer_plan_move_added totals.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-window-transfer-planner-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "window_transfer_plan_auto_built",
+                  "name": "Window plan auto-built",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "window_transfer_plan_alternative_picked",
+                  "name": "Window plan alternative picked",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "window_transfer_plan_exits_toggled",
+                  "name": "Window plan exits toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "window_transfer_plan_exported",
+                  "name": "Window plan exported to sandbox",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "transfer_plan_move_added",
+                  "name": "Finance Sandbox move added",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-shortlist-realism-and-loan-drilldowns",
+          "name": "Recruitment workflow: Shortlist realism filters & Loan Strategy drill-downs",
+          "description": "Tracks shortlist_realism_filter_changed (signing/loan across drawer and toolbar) and loan_strategy_drilldown_clicked totals.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-shortlist-realism-and-loan-drilldowns"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "shortlist_realism_filter_changed",
+                  "name": "Shortlist realism filter changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "loan_strategy_drilldown_clicked",
+                  "name": "Loan Strategy drill-down clicked",
                   "math": "total"
                 }
               ],
@@ -2628,7 +2740,7 @@
         {
           "slug": "fm27-storage-write-failures-by-store",
           "name": "Storage reliability: Write failures by store",
-          "description": "Breaks down storage_write_failed by store (save_history, save_chronicle, save_library, role_weight_profiles).",
+          "description": "Breaks down storage_write_failed by store (save_history, save_chronicle, save_library, role_weight_profiles, transfer_plan).",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-storage-write-failures-by-store"

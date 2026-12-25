@@ -2038,4 +2038,83 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       'Expected custom shortlist target card metadata <p> with full title tooltip',
     );
   });
+
+  test('R797: Quick Loan Realism toolbar select emits shortlist_realism_filter_changed with surface toolbar and guards against no-op and drilldown sync', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r797_shortlist_toolbar_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const loanTarget = makeTarget({
+        uid: 7971,
+        name: 'Loan Winger',
+        primaryPosition: 'AM (R)',
+        isLoanCandidate: true,
+        loanRealism: 'realistic',
+      });
+      const loanAdvice = makeAdvice(loanTarget, {
+        bucketCode: 'W',
+        exactSlot: 'AMR',
+        tier: 'fills_gap_now',
+        tierLabel: 'Fills Gap Now',
+        isActionable: true,
+      });
+
+      render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={makeAudit([loanAdvice])}
+            trackedTargets={[]}
+            clubName="Arsenal"
+            shortlists={[]}
+            drilldown={{ nonce: 1, tier: 'LOAN', loanRealism: 'REALISTIC' }}
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      // Programmatic initialDrilldown must not emit shortlist_realism_filter_changed
+      assert.equal(
+        captured.filter((e) => e.event === 'shortlist_realism_filter_changed').length,
+        0,
+      );
+
+      const quickLoanSelect = screen.getByLabelText('Quick Loan Realism filter');
+
+      // Re-selecting current value does not emit
+      fireEvent.change(quickLoanSelect, { target: { value: 'REALISTIC' } });
+      assert.equal(
+        captured.filter((e) => e.event === 'shortlist_realism_filter_changed').length,
+        0,
+      );
+
+      // Selecting a new value emits with surface: toolbar
+      fireEvent.change(quickLoanSelect, { target: { value: 'HIDE_UNAVAILABLE' } });
+      const realismEvents = captured.filter((e) => e.event === 'shortlist_realism_filter_changed');
+      assert.equal(realismEvents.length, 1);
+      assert.equal(realismEvents[0].properties?.filter_kind, 'loan');
+      assert.equal(realismEvents[0].properties?.filter_value, 'HIDE_UNAVAILABLE');
+      assert.equal(realismEvents[0].properties?.surface, 'toolbar');
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

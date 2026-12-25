@@ -14,6 +14,12 @@ import {
 import { createMemoryStorage, type StorageLike } from '../utils/browserStorage';
 import { FM27_STORAGE_KEY } from './fmStorage';
 import { PlanMove } from '../utils/transferPlan';
+import {
+  initTelemetry,
+  resetTelemetryStateForTests,
+  type SentryCaptureContext,
+} from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
 const storage = new Map<string, string>();
 const originalWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -286,4 +292,97 @@ test('R794: failed savePlanMoves or clearPlanMoves writes do not notify same-tab
   assert.equal(calls, 2);
 
   unsub();
+});
+
+test('R797: savePlanMoves and clearPlanMoves report storage failures via reportWorkflowFailure under transfer_plan store', async () => {
+  installStorage();
+  const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  const capturedExceptions: Array<{ error: unknown; context?: SentryCaptureContext }> = [];
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+
+  try {
+    await initTelemetry(
+      {
+        sentryDsn: 'https://public@example.ingest.sentry.io/42',
+        posthogKey: 'phc_r797_transfer_plan_storage',
+      },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (error, context) => {
+            capturedExceptions.push({ error, context });
+          },
+        }),
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const map = new Map<string, string>();
+    let failSetItem = false;
+    let failRemoveItem = false;
+    const flakyStorage: StorageLike = {
+      getItem: (key) => map.get(key) ?? null,
+      setItem: (key, value) => {
+        if (failSetItem) throw new Error('QuotaExceededError');
+        map.set(key, value);
+      },
+      removeItem: (key) => {
+        if (failRemoveItem) throw new Error('RemoveBlockedError');
+        map.delete(key);
+      },
+    };
+
+    // Seed two clubs so per-club clear hits writeJsonStorage
+    assert.equal(savePlanMoves([move({ id: 'c1' })], 'club:one', flakyStorage), true);
+    assert.equal(savePlanMoves([move({ id: 'c2' })], 'club:two', flakyStorage), true);
+    assert.equal(capturedEvents.length, 0);
+    assert.equal(capturedExceptions.length, 0);
+
+    // 1. savePlanMoves write failure
+    failSetItem = true;
+    assert.equal(savePlanMoves([move({ id: 'c3' })], 'club:one', flakyStorage), false);
+    assert.equal(capturedEvents.length, 1);
+    assert.equal(capturedEvents[0].event, 'storage_write_failed');
+    assert.equal(capturedEvents[0].properties?.store, 'transfer_plan');
+    assert.equal(capturedEvents[0].properties?.operation, 'put');
+    assert.equal(capturedExceptions.length, 1);
+    assert.equal(
+      (capturedExceptions[0].context?.tags as Record<string, unknown> | undefined)?.scope,
+      'transfer_plan.storage',
+    );
+    assert.equal(
+      (capturedExceptions[0].context?.tags as Record<string, unknown> | undefined)?.stage,
+      'save_plan_moves',
+    );
+
+    // 2. clearPlanMoves write failure (multi-club rewrite path)
+    clearPlanMoves('club:one', flakyStorage);
+    assert.equal(capturedEvents.length, 2);
+    assert.equal(capturedEvents[1].event, 'storage_write_failed');
+    assert.equal(capturedEvents[1].properties?.store, 'transfer_plan');
+    assert.equal(capturedEvents[1].properties?.operation, 'clear');
+    assert.equal(capturedExceptions.length, 2);
+    assert.equal(
+      (capturedExceptions[1].context?.tags as Record<string, unknown> | undefined)?.stage,
+      'clear_plan_moves',
+    );
+
+    // 3. clearPlanMoves thrown removeItem error path
+    failRemoveItem = true;
+    assert.doesNotThrow(() => clearPlanMoves(undefined, flakyStorage));
+    assert.equal(capturedEvents.length, 3);
+    assert.equal(capturedEvents[2].event, 'storage_write_failed');
+    assert.equal(capturedEvents[2].properties?.store, 'transfer_plan');
+    assert.equal(capturedEvents[2].properties?.operation, 'clear');
+    assert.equal(capturedExceptions.length, 3);
+  } finally {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  }
 });

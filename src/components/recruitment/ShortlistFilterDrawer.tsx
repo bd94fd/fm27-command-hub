@@ -547,9 +547,16 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
               <select
                 aria-label="Signing Realism"
                 value={signingRealism}
-                onChange={(e) =>
-                  setSigningRealism?.(e.target.value as ShortlistSigningRealismFilter)
-                }
+                onChange={(e) => {
+                  const next = e.target.value as ShortlistSigningRealismFilter;
+                  if (next === signingRealism || !setSigningRealism) return;
+                  setSigningRealism(next);
+                  captureEvent('shortlist_realism_filter_changed', {
+                    filter_kind: 'signing',
+                    filter_value: next,
+                    surface: 'drawer',
+                  });
+                }}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-3 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                   signingRealism !== 'ALL'
                     ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300 font-semibold'
@@ -570,7 +577,16 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
               <select
                 aria-label="Loan Realism"
                 value={loanRealism}
-                onChange={(e) => setLoanRealism?.(e.target.value as ShortlistLoanRealismFilter)}
+                onChange={(e) => {
+                  const next = e.target.value as ShortlistLoanRealismFilter;
+                  if (next === loanRealism || !setLoanRealism) return;
+                  setLoanRealism(next);
+                  captureEvent('shortlist_realism_filter_changed', {
+                    filter_kind: 'loan',
+                    filter_value: next,
+                    surface: 'drawer',
+                  });
+                }}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-3 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                   loanRealism !== 'ALL'
                     ? 'border-sky-500/60 text-sky-800 dark:text-sky-300 font-semibold'
@@ -690,7 +706,16 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                   role="switch"
                   aria-checked={hideAgreedFutureTransfers}
                   title="Optional filter: FM27 save contract chains can include unaccepted contract offers, so a future contract entry does not prove an agreed transfer."
-                  onClick={() => setHideAgreedFutureTransfers((prev) => !prev)}
+                  onClick={() => {
+                    const nextHideFuture = !hideAgreedFutureTransfers;
+                    setHideAgreedFutureTransfers(nextHideFuture);
+                    captureEvent('shortlist_eligibility_filter_changed', {
+                      filter_kind: 'future_contract',
+                      passport_filter: passportFilter,
+                      hide_foreign_u18: hideForeignU18,
+                      hide_future_contract: nextHideFuture,
+                    });
+                  }}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                     hideAgreedFutureTransfers
                       ? 'bg-amber-500/15 border-amber-500/60 text-amber-800 dark:text-amber-200'
