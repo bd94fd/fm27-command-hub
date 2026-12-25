@@ -235,9 +235,6 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
 
   const warnings = useMemo(() => {
     if (collapsed) return EMPTY_STRING_LIST;
-    if (turn.accuracyWarnings && turn.accuracyWarnings.length > 0) {
-      return turn.accuracyWarnings;
-    }
     const fallbackText = [
       turn.analysisMarkdown,
       ...(turn.immediateClicks ?? []),
@@ -245,9 +242,24 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
     ]
       .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
       .join('\n');
-    return fallbackText
+    const fallbackWarnings = fallbackText
       ? checkFm27ResponseWarnings(fallbackText, { expectedCurrencySymbol }).warnings
       : EMPTY_STRING_LIST;
+    const existingWarnings = turn.accuracyWarnings ?? EMPTY_STRING_LIST;
+    if (existingWarnings.length === 0 && fallbackWarnings.length === 0) {
+      return EMPTY_STRING_LIST;
+    }
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const warning of [...existingWarnings, ...fallbackWarnings]) {
+      if (typeof warning !== 'string') continue;
+      const trimmed = warning.trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        merged.push(trimmed);
+      }
+    }
+    return merged.length > 0 ? merged : EMPTY_STRING_LIST;
   }, [
     collapsed,
     expectedCurrencySymbol,

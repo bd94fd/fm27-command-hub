@@ -728,3 +728,90 @@ test('R742: parseAnalystChatResponse and sanitizeAnalystPlayerUpdate scrub raw C
     'Strong press (PA 85%, Pa=14, ca=12) despite [redacted].',
   );
 });
+
+test('R810: parseMatchDebriefResponse scrubs raw CA/PA tokens across every text and array field while preserving star ratings and percentages', () => {
+  const parsed = parseMatchDebriefResponse({
+    headlineVerdict:
+      '  Clinical display (CA ~145, Current Ability: 4/5 stars) despite PA 85% completion.  ',
+    xgAndExecutionAudit:
+      '2.10 xG vs 0.72 xGA — Potential Ability around 175 winger dominated at 4.0★.',
+    primaryTacticalFlaws: [
+      'Transition gap exposed by CA/PA of 138/165 full-back.',
+      'Late fatigue after 70m (PA ≈ 160).',
+    ],
+    subOptimalRoleCombinations: ['Midfield pairing with CA 142 / PA 170 left space in behind.'],
+    inGameAdjustmentRecommendations: [
+      'Rotate striker (PA is ~175) while keeping 3.5★ anchor (Pa=14).',
+    ],
+    sourceCitations: ['Matches · Match Log'],
+    accuracyWarnings: ['Detected raw numeric CA/PA reference'],
+  });
+
+  assert.deepEqual(parsed, {
+    headlineVerdict:
+      'Clinical display ([redacted], Current Ability: 4/5 stars) despite PA 85% completion.',
+    xgAndExecutionAudit: '2.10 xG vs 0.72 xGA — [redacted] winger dominated at 4.0★.',
+    primaryTacticalFlaws: [
+      'Transition gap exposed by [redacted] full-back.',
+      'Late fatigue after 70m ([redacted]).',
+    ],
+    subOptimalRoleCombinations: ['Midfield pairing with [redacted] left space in behind.'],
+    inGameAdjustmentRecommendations: [
+      'Rotate striker ([redacted]) while keeping 3.5★ anchor (Pa=14).',
+    ],
+    sourceCitations: ['Matches · Match Log'],
+    accuracyWarnings: ['Detected raw numeric CA/PA reference'],
+  });
+});
+
+test('R810: parseJourneyBriefingResponse scrubs raw CA/PA tokens across nested API responses and cached IndexedDB records', () => {
+  const nested = parseJourneyBriefingResponse({
+    briefing: {
+      headline: '  Autumn surge led by CA 145 winger (4.0★)  ',
+      journeyArc: 'Climbed 5 places while PA -8.5 prospect emerged (PA 82% pass accuracy).',
+      whatImproved: ['Front-three output jumped behind CA/PA ~140/170 creator.'],
+      whatWorsened: ['Depth drop when Current Ability ~135 defender rested.'],
+      thingsToNote: ['Renew striker (Potential Ability 168) rated 4/5 stars.'],
+      tacticalEvolution: 'Switched to 4-2-3-1 to maximise PA ≈ 172 playmaker.',
+      governanceAndPromisesAudit: 'Board pleased with CA: 142 core and Pa=15 captain.',
+      priorityNextActions: ['Extend CA/PA of 145/175 winger before January.'],
+      generatedAtIso: '2026-12-25T12:00:00.000Z',
+    },
+    sourceCitations: ['Hub · Journey'],
+  });
+
+  assert.deepEqual(nested, {
+    headline: 'Autumn surge led by [redacted] winger (4.0★)',
+    journeyArc: 'Climbed 5 places while [redacted] prospect emerged (PA 82% pass accuracy).',
+    whatImproved: ['Front-three output jumped behind [redacted] creator.'],
+    whatWorsened: ['Depth drop when [redacted] defender rested.'],
+    thingsToNote: ['Renew striker ([redacted]) rated 4/5 stars.'],
+    tacticalEvolution: 'Switched to 4-2-3-1 to maximise [redacted] playmaker.',
+    governanceAndPromisesAudit: 'Board pleased with [redacted] core and Pa=15 captain.',
+    priorityNextActions: ['Extend [redacted] winger before January.'],
+    sourceCitations: ['Hub · Journey'],
+    generatedAtIso: '2026-12-25T12:00:00.000Z',
+  });
+
+  const cachedIndexedDb = parseJourneyBriefingResponse({
+    headline: 'Cached winter briefing (CA 150 / PA 178)',
+    journeyArc: 'Strong defensive run with Current Ability 144 keeper.',
+    whatImproved: ['Conceded less with CA ~140 centre-back.'],
+    whatWorsened: ['Wage drift on PA 165 backup.'],
+    thingsToNote: ['Keep 4.5★ youngster (PA is ~180).'],
+    tacticalEvolution: 'Compact block around CA: 138 DM.',
+    governanceAndPromisesAudit: 'Promises steady despite PA/CA chatter (PA -9).',
+    priorityNextActions: ['Scout replacement for CA/PA 132/140 veteran.'],
+  });
+
+  assert.deepEqual(cachedIndexedDb, {
+    headline: 'Cached winter briefing ([redacted])',
+    journeyArc: 'Strong defensive run with [redacted] keeper.',
+    whatImproved: ['Conceded less with [redacted] centre-back.'],
+    whatWorsened: ['Wage drift on [redacted] backup.'],
+    thingsToNote: ['Keep 4.5★ youngster ([redacted]).'],
+    tacticalEvolution: 'Compact block around [redacted] DM.',
+    governanceAndPromisesAudit: 'Promises steady despite PA/CA chatter ([redacted]).',
+    priorityNextActions: ['Scout replacement for [redacted] veteran.'],
+  });
+});

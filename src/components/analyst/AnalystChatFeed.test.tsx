@@ -354,4 +354,46 @@ describe('AnalystChatFeed accessibility and semantic list rendering (R320)', () 
       'Set Janssens to Tracking Winger against overlapping full-backs',
     );
   });
+
+  test('R810: merges client fallback prose/click/follow-up warnings when turn.accuracyWarnings already has a role-repair notice and deduplicates identical warnings', () => {
+    const roleRepairNotice =
+      'Dropped retired FM24 ipRole "Mezzala (Attack)" for Nathan Kaninda before applying squad updates.';
+    const duplicateRetiredRoleWarning =
+      'Mentioned retired FM24 role "Mezzala" — FM27 replaced legacy roles with separate In-Possession (IP) and Out-of-Possession (OOP) roles.';
+    const turnsWithExistingWarnings: ChatTurnPayload[] = [
+      {
+        id: 'turn-r810',
+        role: 'assistant',
+        analysisMarkdown: 'Use a Mezzala in midfield and budget €500K for a winter signing.',
+        immediateClicks: ['Check striker with CA 155 before extending his deal.'],
+        followUpQuestions: ['Should we switch to a Trequartista next match?'],
+        accuracyWarnings: [roleRepairNotice, duplicateRetiredRoleWarning],
+      },
+    ];
+
+    render(
+      <AnalystChatFeed
+        turns={turnsWithExistingWarnings}
+        isSending={false}
+        copiedId={null}
+        displayManagerLabel="Manager"
+        expectedCurrencySymbol="£"
+        feedEndRef={createRef<HTMLDivElement>()}
+        onCopyTurn={() => {}}
+        onAsk={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const notice = screen.getByText(/Notice:/);
+    const noticeText = notice.textContent ?? '';
+    assert.match(noticeText, /Dropped retired FM24 ipRole "Mezzala \(Attack\)"/);
+    assert.match(noticeText, /Trequartista/);
+    assert.match(noticeText, /raw numeric CA\/PA/);
+    assert.match(noticeText, /foreign currency symbol "€"/);
+
+    // Identical warning string from server/existing list and client check must appear only once
+    const occurrences = noticeText.split(duplicateRetiredRoleWarning).length - 1;
+    assert.equal(occurrences, 1, 'Expected duplicate accuracy warning to be deduplicated');
+  });
 });
