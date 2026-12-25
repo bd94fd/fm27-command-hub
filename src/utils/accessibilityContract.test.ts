@@ -1189,32 +1189,43 @@ test('R379: WCAG 2.2 SC 2.5.3 Label in Name contract across ChartPointInspector,
   assert.match(filterDrawer, /<SectionHeading id=\{titleId\} level=\{2\} scale="section">/);
 });
 
-test('R525: FindSimilarReplacementsDrawer and SetPieceImportAuditDrawer wire useModalDialog, tabIndex={-1}, and 3-arg trapTabKey, and all production trapTabKey calls pass activeElement', () => {
-  const findSimilar = read('src/components/recruitment/FindSimilarReplacementsDrawer.tsx');
-  assert.match(findSimilar, /useModalDialog\(\{/);
-  assert.match(findSimilar, /role="dialog"/);
-  assert.match(findSimilar, /aria-modal="true"/);
-  assert.match(findSimilar, /tabIndex=\{-1\}/);
-  assert.match(findSimilar, /trapTabKey\(event,\s*drawerRef\.current,\s*document\.activeElement\)/);
-
-  const auditDrawer = read('src/components/SetPieceImportAuditDrawer.tsx');
-  assert.match(auditDrawer, /import \{ useModalDialog \} from '\.\.\/hooks\/useModalDialog';/);
-  assert.match(auditDrawer, /import \{ trapTabKey \} from '\.\.\/utils\/focusTrap';/);
+test('R525/R778: FindSimilarReplacementsDrawer, SetPieceImportAuditDrawer, RivalSquadDrawer, and SaveLibraryDrawer use SlideOverDrawerShell with useModalDialog, tabIndex={-1}, and 3-arg trapTabKey, and all production trapTabKey calls pass activeElement', () => {
+  const drawerShell = read('src/components/ui/SlideOverDrawerShell.tsx');
   assert.match(
-    auditDrawer,
-    /useModalDialog\(\{[\s\S]{0,120}isOpen:\s*open[\s\S]{0,120}onClose[\s\S]{0,120}surfaceRef[\s\S]{0,120}rootRef[\s\S]{0,40}\}\)/,
+    drawerShell,
+    /import \{ useModalDialog \} from '\.\.\/\.\.\/hooks\/useModalDialog';/,
   );
-  assert.match(auditDrawer, /ref=\{rootRef\}/);
-  assert.match(auditDrawer, /ref=\{surfaceRef\}/);
-  assert.match(auditDrawer, /role="dialog"/);
-  assert.match(auditDrawer, /aria-modal="true"/);
-  assert.match(auditDrawer, /tabIndex=\{-1\}/);
-  assert.match(auditDrawer, /outline-none/);
+  assert.match(drawerShell, /import \{ trapTabKey \} from '\.\.\/\.\.\/utils\/focusTrap';/);
   assert.match(
-    auditDrawer,
+    drawerShell,
+    /useModalDialog\(\{[\s\S]{0,120}isOpen[\s\S]{0,120}onClose[\s\S]{0,120}surfaceRef[\s\S]{0,120}rootRef[\s\S]{0,40}\}\)/,
+  );
+  assert.match(drawerShell, /ref=\{rootRef\}/);
+  assert.match(drawerShell, /ref=\{surfaceRef\}/);
+  assert.match(drawerShell, /role="dialog"/);
+  assert.match(drawerShell, /aria-modal="true"/);
+  assert.match(drawerShell, /tabIndex=\{-1\}/);
+  assert.match(drawerShell, /outline-none/);
+  assert.match(
+    drawerShell,
     /trapTabKey\(event,\s*surfaceRef\.current,\s*document\.activeElement\)/,
   );
-  assert.doesNotMatch(auditDrawer, /window\.addEventListener\('keydown'/);
+  assert.doesNotMatch(drawerShell, /window\.addEventListener\('keydown'/);
+
+  for (const drawerPath of [
+    'src/components/recruitment/FindSimilarReplacementsDrawer.tsx',
+    'src/components/SetPieceImportAuditDrawer.tsx',
+    'src/components/RivalSquadDrawer.tsx',
+    'src/components/shell/SaveLibraryDrawer.tsx',
+  ]) {
+    const src = read(drawerPath);
+    assert.match(
+      src,
+      /<SlideOverDrawerShell\b/,
+      `Expected ${drawerPath} to render SlideOverDrawerShell`,
+    );
+    assert.doesNotMatch(src, /window\.addEventListener\('keydown'/);
+  }
 
   // Reject any production trapTabKey( call in src/ that omits the third activeElement argument
   const twoArgCallers: string[] = [];

@@ -24,11 +24,14 @@ import { aggregateCompetitiveMatchRecord, classifyMatchEntryBucket } from './mat
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
+  formatOrdinal,
   formatSignedClubMoney,
   formatStarRating,
   type CurrencySymbol,
 } from './formatting';
 import { readValidMarketValue } from './valuationGuards';
+
+export { formatOrdinal };
 
 export type ChronicleMilestoneTone = 'emerald' | 'sky' | 'amber' | 'rose' | 'slate';
 
@@ -104,12 +107,6 @@ export interface EnrichChronicleInput {
   recapReport?: SeasonRecapReport | null;
   currencySymbol?: CurrencySymbol;
   indexed?: IndexedChronicleData;
-}
-
-export function formatOrdinal(n: number): string {
-  const mod100 = n % 100;
-  const suffix = mod100 >= 11 && mod100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
-  return `${n}${suffix}`;
 }
 
 interface TimedChronicleEntry<T> {

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App, { preloadCommandHubApp } from './App.tsx';
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
 import { GatedSpeedInsights } from './components/GatedSpeedInsights.tsx';
-import { parseShareToken } from './hooks/useShareSummary.ts';
+import { isShareLinkSession } from './hooks/useShareSummary.ts';
 import { isBenignResizeObserverError } from './utils/resizeObserverNoise.ts';
 import './index.css';
 
@@ -70,9 +70,7 @@ export function installDeferredGlobalErrorReporting(
   };
 }
 
-const initialShareActive = Boolean(
-  typeof window !== 'undefined' && parseShareToken(window.location.search),
-);
+const initialShareActive = isShareLinkSession();
 
 if (!initialShareActive) {
   void preloadCommandHubApp().catch(() => {});

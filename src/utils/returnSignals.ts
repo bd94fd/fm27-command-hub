@@ -8,6 +8,7 @@
  * Raw dates and counts never leave the browser.
  */
 
+import { resolveSquadViewFileFormat, type SquadViewFormat } from './activationFunnel';
 import type { StorageLike } from './browserStorage';
 import {
   bucketDaysSince,
@@ -30,24 +31,16 @@ export {
   bucketSaveSyncCount,
   clearReturnSignals,
   resetReturnSignalsStateForTests,
+  resolveSquadViewFileFormat,
   RETURN_SIGNAL_STORAGE_KEY,
   SESSION_STARTED_STORAGE_KEY,
   trackSessionStarted,
   type DaysSinceVisitBucket,
   type SaveSyncCountBucket,
+  type SquadViewFormat,
 };
 
-export type SquadViewFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
 export type SquadViewDestination = 'managed_squad' | 'recruitment_shortlist';
-
-export function resolveSquadViewFileFormat(fileName: string): SquadViewFormat {
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith('.csv')) return 'csv';
-  if (lower.endsWith('.html')) return 'html';
-  if (lower.endsWith('.htm')) return 'htm';
-  if (lower.endsWith('.rtf')) return 'rtf';
-  return 'txt';
-}
 
 export function trackFmSaveImported(options: {
   transport: 'phone' | 'server';

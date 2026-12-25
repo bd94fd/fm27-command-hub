@@ -7,6 +7,7 @@ import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { ClubFinancesPanelData } from './clubFinances';
 import type { SeasonRecapReport } from './seasonRecapAwards';
 import type { EnrichedChronicleChapter } from './saveChronicle';
+import { escapeHtml } from './formatting';
 import { getRealShirtNumber } from './playerShirtNumber';
 import { topPlayersByRating } from './shareSummary';
 
@@ -823,15 +824,6 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
   };
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
 /** Truncates on word boundaries so long club names cannot run off the card. */
 function fit(value: string, max: number): string {
   if (value.length <= max) return value;
@@ -849,7 +841,7 @@ export function buildReportCardSvg(model: ReportCardModel): string {
   const pad = 72;
   const parts: string[] = [];
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(
       `${model.clubName} ${model.title.toLowerCase()}`,
     )}">`,
   );
@@ -862,17 +854,17 @@ export function buildReportCardSvg(model: ReportCardModel): string {
     ? `${model.saveDate} · Demo Mode (sample club)`
     : model.saveDate;
   parts.push(
-    `<text x="${pad}" y="${pad + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" letter-spacing="4" fill="#94a3b8">${escapeXml(
+    `<text x="${pad}" y="${pad + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" letter-spacing="4" fill="#94a3b8">${escapeHtml(
       headerKicker,
     )}</text>`,
   );
   parts.push(
-    `<text x="${pad}" y="${pad + 116}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="64" font-weight="700" fill="#f8fafc">${escapeXml(
+    `<text x="${pad}" y="${pad + 116}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="64" font-weight="700" fill="#f8fafc">${escapeHtml(
       fit(model.clubName, 24),
     )}</text>`,
   );
   parts.push(
-    `<text x="${pad}" y="${pad + 164}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="30" fill="#94a3b8">${escapeXml(
+    `<text x="${pad}" y="${pad + 164}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="30" fill="#94a3b8">${escapeHtml(
       fit(subtitleText, 48),
     )}</text>`,
   );
@@ -891,12 +883,12 @@ export function buildReportCardSvg(model: ReportCardModel): string {
       `<rect x="${x}" y="${y}" width="${colWidth}" height="${statHeight}" rx="18" fill="#1e293b"/>`,
     );
     parts.push(
-      `<text x="${x + 26}" y="${y + (isTacticsCard ? 34 : 44)}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="${isTacticsCard ? 19 : 22}" letter-spacing="2" fill="#94a3b8">${escapeXml(
+      `<text x="${x + 26}" y="${y + (isTacticsCard ? 34 : 44)}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="${isTacticsCard ? 19 : 22}" letter-spacing="2" fill="#94a3b8">${escapeHtml(
         stat.label.toUpperCase(),
       )}</text>`,
     );
     parts.push(
-      `<text x="${x + 26}" y="${y + (isTacticsCard ? 74 : 96)}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="${isTacticsCard ? 32 : 42}" font-weight="700" fill="#f8fafc">${escapeXml(
+      `<text x="${x + 26}" y="${y + (isTacticsCard ? 74 : 96)}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="${isTacticsCard ? 32 : 42}" font-weight="700" fill="#f8fafc">${escapeHtml(
         fit(stat.value, 18),
       )}</text>`,
     );
@@ -913,22 +905,22 @@ export function buildReportCardSvg(model: ReportCardModel): string {
       const y = listTop + 38 + index * rowStep;
       const rolePair = `${slot.ipRole} / ${slot.oopRole}`;
       parts.push(
-        `<text x="${pad}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#34d399">${escapeXml(
+        `<text x="${pad}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#34d399">${escapeHtml(
           fit(slot.slot, 6),
         )}</text>`,
       );
       parts.push(
-        `<text x="${pad + 86}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#f8fafc">${escapeXml(
+        `<text x="${pad + 86}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#f8fafc">${escapeHtml(
           fit(slot.player, 18),
         )}</text>`,
       );
       parts.push(
-        `<text x="${pad + 340}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="20" fill="#94a3b8">${escapeXml(
+        `<text x="${pad + 340}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="20" fill="#94a3b8">${escapeHtml(
           fit(rolePair, 38),
         )}</text>`,
       );
       parts.push(
-        `<text x="${width - pad}" y="${y}" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#38bdf8">${escapeXml(
+        `<text x="${width - pad}" y="${y}" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#38bdf8">${escapeHtml(
           slot.fit,
         )}</text>`,
       );
@@ -940,19 +932,19 @@ export function buildReportCardSvg(model: ReportCardModel): string {
     model.topPlayers.forEach((player, index) => {
       const y = listTop + 56 + index * 52;
       parts.push(
-        `<text x="${pad}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" fill="#e2e8f0">${escapeXml(
+        `<text x="${pad}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" fill="#e2e8f0">${escapeHtml(
           fit(player.name, 26),
         )}</text>`,
       );
       parts.push(
-        `<text x="${width - pad}" y="${y}" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#34d399">${escapeXml(
+        `<text x="${width - pad}" y="${y}" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#34d399">${escapeHtml(
           `${player.rating} · ${player.position}`,
         )}</text>`,
       );
     });
   }
   parts.push(
-    `<text x="${pad}" y="${height - 56}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" fill="#94a3b8">${escapeXml(
+    `<text x="${pad}" y="${height - 56}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" fill="#94a3b8">${escapeHtml(
       fit(`${model.generatedLabel}. ${model.footer}`, 92),
     )}</text>`,
   );
@@ -963,10 +955,6 @@ export function buildReportCardSvg(model: ReportCardModel): string {
 export interface PrintableReport {
   title: string;
   html: string;
-}
-
-function escapeHtml(value: string): string {
-  return escapeXml(value);
 }
 
 export function buildPrintableReportHtml(

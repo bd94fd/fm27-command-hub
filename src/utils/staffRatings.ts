@@ -1,6 +1,11 @@
 import { StaffAttributes, StaffJobRatings, StaffRecord } from '../types/fm27';
 import { readStaffAttribute, readValidAttribute } from './attributeValidity';
-import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatStarRating,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 import {
   isBoardExecutiveRole,
   isStaffContractExpiringSoon,
@@ -12,6 +17,7 @@ import {
 } from './staffContractHelpers';
 
 export {
+  formatStarRating as formatStars,
   isBoardExecutiveRole,
   isStaffContractExpiringSoon,
   STAFF_CONTRACT_EXPIRY_WINDOW_DAYS,
@@ -308,10 +314,6 @@ export function getStaffHeadlineDisplay(staff: StaffRecord): StaffHeadlineDispla
     return { label: 'Unrated', stars: null };
   }
   return { label: headline.label, stars: headline.stars };
-}
-
-export function formatStars(stars: number): string {
-  return `${stars.toFixed(1)}★`;
 }
 
 export interface BackroomDepartmentSummary {

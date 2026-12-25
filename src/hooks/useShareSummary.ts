@@ -12,6 +12,16 @@ export function parseShareToken(search: string): string | null {
   return token && token.trim() ? token.trim() : null;
 }
 
+/** Reads the active `?share=` token from `window.location.search`, or `null` outside a share session. */
+export function readCurrentShareToken(): string | null {
+  return typeof window === 'undefined' ? null : parseShareToken(window.location?.search ?? '');
+}
+
+/** Returns true when the current browser location is an active read-only `?share=` session. */
+export function isShareLinkSession(): boolean {
+  return Boolean(readCurrentShareToken());
+}
+
 /** The same page without `?share=`, so the owner can leave the read-only view. */
 export function stripShareParam(href: string): string {
   const url = new URL(href);
@@ -40,9 +50,7 @@ function isShareConversionMode(value: unknown): value is ShareConversionMode {
 }
 
 export function useShareSummary(): ShareSummaryState {
-  const [shareToken, setShareToken] = useState<string | null>(() =>
-    typeof window === 'undefined' ? null : parseShareToken(window.location.search),
-  );
+  const [shareToken, setShareToken] = useState<string | null>(() => readCurrentShareToken());
   const [shareEntryIntent, setShareEntryIntent] = useState<ShareEntryIntent | null>(null);
 
   const leaveShareView = useCallback((action: ShareEntryAction, mode?: ShareConversionMode) => {

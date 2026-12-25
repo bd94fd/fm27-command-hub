@@ -24,6 +24,7 @@ const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const WORKSPACE_OVERLAY_ALLOWLIST = new Set([
   'src/components/MobileSheetFrame.tsx',
   'src/components/DestructiveConfirmModalShell.tsx',
+  'src/components/ui/SlideOverDrawerShell.tsx',
   'src/components/AppErrorBoundary.tsx',
   'src/components/AppErrorBoundaryFallback.tsx',
   'src/components/DetailEntitySwitcherBar.tsx',

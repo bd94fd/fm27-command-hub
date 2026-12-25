@@ -248,3 +248,44 @@ export function formatStarRating(
   }
   return `${normalized.toFixed(1)}★`;
 }
+
+/**
+ * Canonical English ordinal formatter (`1st`, `2nd`, `3rd`, `11th`, `21st`).
+ * Normalizes negative and fractional numbers via `Math.abs(Math.trunc(n))`.
+ */
+export function formatOrdinal(n: number): string {
+  const abs = Math.abs(Math.trunc(n));
+  const mod100 = abs % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${abs}th`;
+  const mod10 = abs % 10;
+  if (mod10 === 1) return `${abs}st`;
+  if (mod10 === 2) return `${abs}nd`;
+  if (mod10 === 3) return `${abs}rd`;
+  return `${abs}th`;
+}
+
+/**
+ * Canonical HTML/XML text escaper (`&`, `<`, `>`, `"`, `'`) with nullish coercion.
+ * Emits `&#39;` for single quotes, valid in both HTML and SVG/XML.
+ */
+export function escapeHtml(value: string): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Computes the median of a list of finite numbers, returning `null` when empty.
+ */
+export function computeMedian(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) {
+    return sorted[mid];
+  }
+  return (sorted[mid - 1] + sorted[mid]) / 2;
+}

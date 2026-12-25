@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
+  escapeHtml,
   formatAnnualMoney,
   formatCappedMarketValueLabel,
   formatClubMoney,
@@ -16,6 +17,7 @@ import {
   formatExactWeeklyWage,
   formatMarketValue,
   formatMonthlyMoney,
+  formatOrdinal,
   formatSignedClubMoney,
   formatSignedMoneyDelta,
   formatSignedWeeklyWageDelta,
@@ -292,4 +294,30 @@ test('R703: primary desktop views do not mix exact weekly wage formatters outsid
       `Expected zero unapproved formatExactWeeklyWage/formatWeeklyAmount calls in ${rel}, found: ${JSON.stringify(hits)}`,
     );
   }
+});
+
+test('R778: formatOrdinal normalizes negative and fractional inputs and handles English teen suffixes', () => {
+  assert.equal(formatOrdinal(1), '1st');
+  assert.equal(formatOrdinal(2), '2nd');
+  assert.equal(formatOrdinal(3), '3rd');
+  assert.equal(formatOrdinal(4), '4th');
+  assert.equal(formatOrdinal(11), '11th');
+  assert.equal(formatOrdinal(12), '12th');
+  assert.equal(formatOrdinal(13), '13th');
+  assert.equal(formatOrdinal(21), '21st');
+  assert.equal(formatOrdinal(22), '22nd');
+  assert.equal(formatOrdinal(23), '23rd');
+  assert.equal(formatOrdinal(111), '111th');
+  assert.equal(formatOrdinal(-3), '3rd');
+  assert.equal(formatOrdinal(2.9), '2nd');
+  assert.equal(formatOrdinal(-12.7), '12th');
+});
+
+test('R778: escapeHtml escapes HTML/XML entities with &#39; and coerces nullish values', () => {
+  assert.equal(
+    escapeHtml('<script>alert("x" & \'y\')</script>'),
+    '&lt;script&gt;alert(&quot;x&quot; &amp; &#39;y&#39;)&lt;/script&gt;',
+  );
+  assert.equal(escapeHtml(null as unknown as string), '');
+  assert.equal(escapeHtml(undefined as unknown as string), '');
 });

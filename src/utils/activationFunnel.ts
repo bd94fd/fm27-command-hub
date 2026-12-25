@@ -32,8 +32,14 @@ export type ImportEntryPoint =
 export type SupportedImportFileKind = 'fm_save' | 'squad_view';
 export type RejectedImportFileKind = 'fmf_archive' | 'backup_json' | 'image' | 'unsupported';
 export type ImportFileKind = SupportedImportFileKind | RejectedImportFileKind;
+export type SquadViewFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
 
-const SQUAD_VIEW_EXT_RE = /\.(csv|html|htm|rtf|txt)$/;
+export const SQUAD_VIEW_EXT_RE = /\.(csv|html|htm|rtf|txt)$/;
+
+export function resolveSquadViewFileFormat(fileName: string): SquadViewFormat {
+  const lower = fileName.toLowerCase();
+  return (SQUAD_VIEW_EXT_RE.exec(lower)?.[1] as SquadViewFormat | undefined) ?? 'txt';
+}
 
 export function classifyImportFileKind(file: Pick<File, 'name' | 'type'>): ImportFileKind {
   const lower = file.name.toLowerCase();

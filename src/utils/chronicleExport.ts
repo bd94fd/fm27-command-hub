@@ -15,15 +15,9 @@ import type {
 } from './seasonRecapAwards';
 import type { EnrichedChronicleChapter } from './saveChronicle';
 import { formatBestXiMarkdownTable, renderBestXiPitchSvgString } from './bestXiPitch';
+import { escapeHtml } from './formatting';
 
-export function escapeHtml(value: string): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+export { escapeHtml };
 
 function slugPart(raw: string, fallback: string): string {
   const cleaned = raw

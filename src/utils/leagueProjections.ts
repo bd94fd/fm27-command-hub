@@ -17,6 +17,9 @@ import type {
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import type { StandingsZone } from './divisionComparison';
+import { formatOrdinal } from './formatting';
+
+export { formatOrdinal };
 
 const MAX_POISSON_GOALS = 8;
 const DEFAULT_ITERATIONS = 4000;
@@ -137,17 +140,6 @@ function clamp(value: number, min: number, max: number): number {
 
 function normalizeName(name: string | null | undefined): string {
   return (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-export function formatOrdinal(n: number): string {
-  const abs = Math.abs(Math.trunc(n));
-  const mod100 = abs % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${abs}th`;
-  const mod10 = abs % 10;
-  if (mod10 === 1) return `${abs}st`;
-  if (mod10 === 2) return `${abs}nd`;
-  if (mod10 === 3) return `${abs}rd`;
-  return `${abs}th`;
 }
 
 function resolveRowUid(row: LeagueTableRow, index: number): number {

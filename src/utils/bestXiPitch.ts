@@ -9,6 +9,9 @@
  */
 
 import { FORMATION_SLOT_COORDS, type FormationSlotCoord } from './formationCoords';
+import { escapeHtml as escapeBestXiHtml } from './formatting';
+
+export { escapeBestXiHtml };
 
 export const DEFAULT_BEST_XI_FORMATION = '4-3-3 DM Wide';
 
@@ -74,15 +77,6 @@ export interface SelectBestXiOptions {
 export interface RenderBestXiSvgOptions {
   title?: string;
   showLegend?: boolean;
-}
-
-export function escapeBestXiHtml(value: string): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 export function resolveBestXiFormation(tacticFormation?: string | null): string {

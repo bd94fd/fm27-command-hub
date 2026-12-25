@@ -10,7 +10,7 @@ import React, { useMemo, useState } from 'react';
 import { BarChart3, ShieldCheck } from 'lucide-react';
 import type { ShareTacticSlot, ShareV2TacticsPayload } from '../../utils/shareSummary';
 import { resolveShareSlotCoords } from '../../utils/formationCoords';
-import { MISSING_VALUE } from '../../utils/formatting';
+import { formatStarRating, MISSING_VALUE } from '../../utils/formatting';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { SectionHeading } from '../ui/SectionHeading';
 import { SharedModeChrome, SharedPrivacyFooter } from './SharedModeChrome';
@@ -47,11 +47,6 @@ function shortPlayerName(name: string): string {
   const last = parts[parts.length - 1];
   if (last.length >= 12) return last.slice(0, 14);
   return `${parts[0][0]}. ${last}`.slice(0, 16);
-}
-
-function formatStars(stars: number | null): string {
-  if (stars === null) return MISSING_VALUE;
-  return `${stars.toFixed(1)}★`;
 }
 
 export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
@@ -296,7 +291,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
                     {selectedSlot.f !== null ? `${selectedSlot.f}%` : MISSING_VALUE}
                   </div>
                   <div className="text-xs font-semibold text-emerald-300 tabular-nums">
-                    {formatStars(selectedSlot.s)}
+                    {formatStarRating(selectedSlot.s)}
                   </div>
                 </div>
               </div>
@@ -324,7 +319,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
                   <span className="text-xs text-slate-400">Combined Fit</span>
                   <span className="text-xs sm:text-sm font-semibold text-sky-300 tabular-nums">
                     {selectedSlot.f !== null ? `${selectedSlot.f}%` : MISSING_VALUE} ·{' '}
-                    {formatStars(selectedSlot.s)}
+                    {formatStarRating(selectedSlot.s)}
                   </span>
                 </div>
               </div>

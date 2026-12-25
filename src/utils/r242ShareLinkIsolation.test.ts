@@ -10,7 +10,7 @@ test('R242 / R383: main.tsx defers usage signals, global error reporting, client
   const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
 
   assert.doesNotMatch(mainSource, /from\s+['"]@vercel\/speed-insights\/react['"]/);
-  assert.match(mainSource, /parseShareToken\(window\.location\.search\)/);
+  assert.match(mainSource, /const initialShareActive = isShareLinkSession\(\);/);
   assert.match(mainSource, /if\s*\(!initialShareActive\)\s*\{\s*activateHubRuntime\(\);\s*\}/);
   assert.match(mainSource, /\{hubEntered && <GatedSpeedInsights \/>\}/);
   assert.match(mainSource, /function activateHubRuntime\(\): void/);
