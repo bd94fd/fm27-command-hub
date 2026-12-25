@@ -1722,7 +1722,7 @@ class TestExtractClubLeagueTableAndRulesFast(unittest.TestCase):
                 promotion_places=2,
                 playoff_places=4,
                 relegation_places=3,
-                prize_money=5000000,
+                prize_money=(5000000, 4000000, 3000000),
             ),
         )
 
