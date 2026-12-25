@@ -1,6 +1,11 @@
 import { feedback } from '../utils/feedbackBus';
 import { hubAuthFetch } from '../utils/hubAuth';
-import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse';
+import {
+  ApiResponseError,
+  formatAiErrorMessage,
+  isDeviceOffline,
+  parseJsonApiResponse,
+} from '../utils/apiResponse';
 import { captureEvent, classifyAiFailure, reportWorkflowFailure } from '../utils/telemetry';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { SectionHeading } from './ui/SectionHeading';
@@ -231,13 +236,17 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     if (isDemoMode) return;
     let active = true;
     let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
-      if (!active) return;
-      unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
+    void import('../services/crossTabSync')
+      .then(({ subscribeCrossTabStore }) => {
         if (!active) return;
-        void loadSnapshots();
+        unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
+          if (!active) return;
+          void loadSnapshots();
+        });
+      })
+      .catch(() => {
+        // Non-fatal if cross-tab coordinator chunk fails to load
       });
-    });
     return () => {
       active = false;
       unsubscribe?.();
@@ -424,7 +433,19 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     async (forceRefresh = false, silentOnFailure = false) => {
       if (!journey || !fromSnapshot || !toSnapshot) return;
       if (!forceRefresh && aiBriefingRef.current) return;
-      const { signal, isCurrent } = beginBriefingRequest();
+      if (isDeviceOffline()) {
+        if (!silentOnFailure) {
+          const offlineError = new ApiResponseError('Device is offline', {
+            status: 0,
+            kind: 'network',
+            retryable: true,
+            reason: 'Device is offline',
+          });
+          setAiError(formatAiErrorMessage(offlineError, { surface: 'journey' }));
+        }
+        return;
+      }
+      const { signal, isCurrent, didTimeout, finish } = beginBriefingRequest();
       const trigger: 'auto' | 'manual' = silentOnFailure ? 'auto' : 'manual';
       setAiLoading(true);
       setAiError(null);
@@ -499,17 +520,28 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           await putCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey, withTime);
         }
       } catch (err) {
-        if (signal.aborted || isAbortError(err) || !isCurrent()) return;
-        const classified = classifyAiFailure(err);
+        if (!isCurrent()) return;
+        const timedOut = didTimeout();
+        if (!timedOut && (signal.aborted || isAbortError(err))) return;
+        const effectiveError = timedOut
+          ? new ApiResponseError('The AI request timed out before finishing.', {
+              status: 408,
+              kind: 'http',
+              retryable: true,
+              reason: 'Client request timeout',
+            })
+          : err;
+        const classified = classifyAiFailure(effectiveError);
         captureEvent('ai_journey_briefing_failed', {
           trigger,
           reason: classified.reason,
           http_status: classified.httpStatus,
         });
         if (!silentOnFailure) {
-          setAiError(formatAiErrorMessage(err, { surface: 'journey' }));
+          setAiError(formatAiErrorMessage(effectiveError, { surface: 'journey' }));
         }
       } finally {
+        finish();
         if (isCurrent()) {
           setAiLoading(false);
         }
@@ -547,22 +579,28 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     const cachedPromise = isDemoMode
       ? Promise.resolve<AiJourneyBriefingResult | null>(null)
       : getCachedJourneyBriefing(fromCacheKey, toCacheKey);
-    void cachedPromise.then(async (cached) => {
-      if (!active) return;
-      const validCached = cached
-        ? (await import('../utils/analystResponse')).parseJourneyBriefingResponse(cached)
-        : null;
-      if (!active) return;
-      if (validCached) {
-        setAiBriefing(validCached);
-        return;
-      }
-      setAiBriefing(null);
-      if (!autoTriggeredPairsRef.current.has(pairKey)) {
-        autoTriggeredPairsRef.current.add(pairKey);
-        void handleGenerateAiBriefingRef.current(true, true);
-      }
-    });
+    void cachedPromise
+      .then(async (cached) => {
+        if (!active) return;
+        const validCached = cached
+          ? (await import('../utils/analystResponse')).parseJourneyBriefingResponse(cached)
+          : null;
+        if (!active) return;
+        if (validCached) {
+          setAiBriefing(validCached);
+          return;
+        }
+        setAiBriefing(null);
+        if (!autoTriggeredPairsRef.current.has(pairKey) && !isDeviceOffline()) {
+          autoTriggeredPairsRef.current.add(pairKey);
+          void handleGenerateAiBriefingRef.current(true, true);
+        }
+      })
+      .catch(() => {
+        if (!active || !isMountedRef.current) return;
+        setAiBriefing(null);
+        setAiError('Could not load the cached Journey Briefing right now. Try again in a moment.');
+      });
     return () => {
       active = false;
       cancelBriefingRequest();

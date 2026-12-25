@@ -3705,3 +3705,128 @@ test('R756: mid-request disconnect skips same-mode 900ms retry, 600ms Fast retry
     resetUsageSignalStateForTests();
   }
 });
+
+test('R795: postTacticalChat enforces 70s deep and 55s fast per-attempt timeouts and keeps user cancellation separate', async () => {
+  const originalFetch = globalThis.fetch;
+  const timers = installFakeTimers();
+
+  try {
+    const seenModes: string[] = [];
+    const seenSignals: AbortSignal[] = [];
+
+    globalThis.fetch = (async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { reasoningMode?: string };
+      seenModes.push(body.reasoningMode ?? 'unknown');
+      const signal = init?.signal as AbortSignal;
+      seenSignals.push(signal);
+
+      if (seenModes.length === 1) {
+        // Hang the deep_high attempt until client timeout aborts it
+        return await new Promise<Response>((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            const abortErr = new Error('The operation was aborted.');
+            abortErr.name = 'AbortError';
+            reject(abortErr);
+          });
+        });
+      }
+      // Fast fallback succeeds cleanly
+      return new Response(
+        JSON.stringify({
+          analysisMarkdown: 'Fast fallback response after deep client timeout.',
+          actionableTweaks: ['Drop defensive line one notch'],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof globalThis.fetch;
+
+    const captured: ChatTurnPayload[] = [];
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        reasoningMode: 'deep_high',
+      }),
+    );
+
+    const outcomePromise = dispatch({
+      promptText: 'Deep tactical audit on stalled socket',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    // Wait for async dynamic imports & first fetch to register its 70_000 ms timer
+    for (let i = 0; i < 25 && seenModes.length === 0; i += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    assert.equal(seenModes[0], 'deep_high');
+    assert.equal(
+      timers.timers.some((t) => !t.cleared && t.delayMs === 70_000),
+      true,
+      'Expected 70_000 ms client timeout timer for deep_high attempt',
+    );
+
+    // Fire the 70s timer -> triggers 408 ApiResponseError -> schedules 600ms deep-to-fast backoff
+    timers.fireByDelay(70_000);
+    for (
+      let i = 0;
+      i < 25 && !timers.timers.some((t) => !t.cleared && !t.fired && t.delayMs === 600);
+      i += 1
+    ) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    timers.fireByDelay(600);
+    const outcome = await outcomePromise;
+
+    assert.equal(outcome.status, 'completed');
+    assert.deepEqual(seenModes, ['deep_high', 'fast_lite']);
+    assert.equal(seenSignals[0]?.aborted, true);
+    assert.equal(
+      timers.timers.some((t) => t.delayMs === 55_000 && t.cleared),
+      true,
+      'Expected 55_000 ms client timeout timer for fast_lite attempt to be cleared on settlement',
+    );
+    assert.equal(
+      timers.activeCount(),
+      0,
+      'All attempt timeout timers must be cleared after completion',
+    );
+
+    // User cancellation via analystAbortRef must abort immediately without triggering timeout fallback
+    const analystAbortRef: { current: AbortController | null } = { current: null };
+    let cancelFetchCount = 0;
+    globalThis.fetch = (async (_input, init) => {
+      cancelFetchCount += 1;
+      const signal = init?.signal as AbortSignal;
+      return await new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          const abortErr = new Error('The operation was aborted.');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+        });
+      });
+    }) as typeof globalThis.fetch;
+
+    const cancelDispatch = useAnalystDispatch(
+      makeOptions([], {
+        reasoningMode: 'fast_lite',
+        analystAbortRef,
+      }),
+    );
+
+    const cancelPromise = cancelDispatch({
+      promptText: 'Cancel me manually',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    for (let i = 0; i < 25 && cancelFetchCount === 0; i += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    analystAbortRef.current?.abort();
+    const cancelOutcome = await cancelPromise;
+    assert.equal(cancelOutcome.status, 'aborted');
+    assert.equal(cancelFetchCount, 1);
+    assert.equal(timers.activeCount(), 0);
+  } finally {
+    timers.restore();
+    globalThis.fetch = originalFetch;
+  }
+});

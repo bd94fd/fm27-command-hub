@@ -164,6 +164,54 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     'SharedReportView in App.tsx must be wrapped in <LazyBoundary onClose={openOwnHub}>',
   );
 
+  // R795: Zero bare <Suspense> tags across the 6 feature components with lazy sub-views
+  const guardedSubViewFiles = [
+    'src/components/AutoSyncWorkspace.tsx',
+    'src/components/LeagueReportPanel.tsx',
+    'src/components/SquadAnalyticsTable.tsx',
+    'src/components/StaffDirectory.tsx',
+    'src/components/squad/SquadTrainingView.tsx',
+    'src/components/Fm27BinaryCalibrationLab.tsx',
+  ];
+  for (const relPath of guardedSubViewFiles) {
+    const fileSrc = readSrc(relPath);
+    assert.doesNotMatch(
+      fileSrc,
+      /<Suspense\b/,
+      `${relPath} must use LazyBoundary or OverlayBoundary instead of bare <Suspense>`,
+    );
+  }
+
+  const leagueSrc = readSrc('src/components/LeagueReportPanel.tsx');
+  assert.match(
+    leagueSrc,
+    /<OverlayBoundary\b[^>]*onClose=[^>]*>[\s\S]*?<RivalSquadDrawer\b[\s\S]*?<\/OverlayBoundary>/,
+    'RivalSquadDrawer in LeagueReportPanel.tsx must be wrapped in <OverlayBoundary onClose={...}>',
+  );
+
+  const lazySubViewAssertions: Array<{ file: string; component: string }> = [
+    { file: 'src/components/AutoSyncWorkspace.tsx', component: 'FmUploadProgressCard' },
+    { file: 'src/components/SquadAnalyticsTable.tsx', component: 'SquadAnalyticsView' },
+    { file: 'src/components/SquadAnalyticsTable.tsx', component: 'SquadCompareView' },
+    { file: 'src/components/SquadAnalyticsTable.tsx', component: 'SquadTrainingView' },
+    { file: 'src/components/SquadAnalyticsTable.tsx', component: 'SquadProgressionView' },
+    { file: 'src/components/StaffDirectory.tsx', component: 'JobMarketPanel' },
+    { file: 'src/components/StaffDirectory.tsx', component: 'HireTargetsPanel' },
+    {
+      file: 'src/components/squad/SquadTrainingView.tsx',
+      component: 'IndividualTrainingAuditPanel',
+    },
+    { file: 'src/components/Fm27BinaryCalibrationLab.tsx', component: 'CalibrationGovernanceTab' },
+  ];
+  for (const { file, component } of lazySubViewAssertions) {
+    const fileSrc = readSrc(file);
+    assert.match(
+      fileSrc,
+      new RegExp(`<LazyBoundary\\b[^>]*>[\\s\\S]*?<${component}\\b[\\s\\S]*?<\\/LazyBoundary>`),
+      `${component} in ${file} must be wrapped in <LazyBoundary>`,
+    );
+  }
+
   const diffPanelSrc = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
   assert.match(
     diffPanelSrc,

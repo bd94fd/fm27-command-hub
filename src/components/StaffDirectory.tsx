@@ -1,5 +1,6 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { LazyBoundary } from './LazyBoundary';
 import type { StaffPanel } from '../utils/navigationUrl';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
@@ -642,7 +643,11 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
             onSelectStaff={onSelectStaff}
           />
         ) : activeView === 'jobs' ? (
-          <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Career Job Market" />}>
+          <LazyBoundary
+            key="jobs"
+            scopeLabel="Career Job Market"
+            fallback={<TabWorkspaceSkeleton variant="staff" label="Career Job Market" />}
+          >
             <JobMarketPanel
               jobVacancies={jobVacancies}
               players={players}
@@ -659,9 +664,13 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                 leaguePosition: clubContext?.leaguePosition ?? null,
               }}
             />
-          </Suspense>
+          </LazyBoundary>
         ) : activeView === 'targets' ? (
-          <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Hire Targets" />}>
+          <LazyBoundary
+            key="targets"
+            scopeLabel="Hire Targets"
+            fallback={<TabWorkspaceSkeleton variant="staff" label="Hire Targets" />}
+          >
             <HireTargetsPanel
               candidates={staffMarket}
               isFastSync={isFastSync}
@@ -671,7 +680,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
               onRequestImport={onRequestImport}
               onRequestFullSync={onRequestFullSync}
             />
-          </Suspense>
+          </LazyBoundary>
         ) : activeView === 'directory' ? (
           <div className="space-y-2 sm:space-y-3">
             <CompactListToolbar

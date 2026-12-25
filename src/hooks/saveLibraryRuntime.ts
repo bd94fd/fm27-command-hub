@@ -41,13 +41,18 @@ export interface RefreshSaveLibraryParams {
   showGlobalToast: (msg: string, tone?: FeedbackTone) => void;
   emitOpened?: boolean;
   isStale?: () => boolean;
+  onLoadError?: (message: string) => void;
 }
+
+export const SAVE_LIBRARY_STORAGE_LOAD_ERROR =
+  'Could not load your Save Library from local browser storage.';
 
 export async function refreshSaveLibraryRuntime({
   loadDeps,
   showGlobalToast,
   emitOpened,
   isStale,
+  onLoadError,
 }: RefreshSaveLibraryParams): Promise<SaveLibraryEntry[]> {
   try {
     const deps = await loadDeps();
@@ -65,7 +70,8 @@ export async function refreshSaveLibraryRuntime({
       stage: 'list_entries',
       error: err,
     });
-    showGlobalToast('Could not load your Save Library from local browser storage.', 'error');
+    onLoadError?.(SAVE_LIBRARY_STORAGE_LOAD_ERROR);
+    showGlobalToast(SAVE_LIBRARY_STORAGE_LOAD_ERROR, 'error');
     if (emitOpened) {
       captureEvent('save_library_opened', { entry_count: 0 });
     }

@@ -7,8 +7,9 @@
  * Strictly read-only with zero raw CA/PA values.
  */
 
-import React, { Suspense, useDeferredValue, useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { OverlayBoundary } from './LazyBoundary';
 import { ArrowDown, ArrowUp, BarChart3, FileSignature, Globe, Search, Trophy } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
@@ -2178,7 +2179,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       </div>
 
       {selectedRival && (
-        <Suspense
+        <OverlayBoundary
+          scopeLabel="Rival Squad"
+          size="drawer"
+          zIndexClass="z-[60]"
+          onClose={() => setSelectedRivalKey(null)}
           fallback={
             <div
               role="status"
@@ -2227,7 +2232,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             onToggleTrackTarget={onToggleTrackTarget}
             onOpenShortlistTarget={onOpenShortlistTarget}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
     </>
   );

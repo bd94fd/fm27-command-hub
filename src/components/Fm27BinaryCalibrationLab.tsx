@@ -1,5 +1,6 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { LazyBoundary } from './LazyBoundary';
 import {
   Check,
   ChevronDown,
@@ -1639,7 +1640,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
             {/* TAB 4: GOVERNANCE PROBES, .FM SECTION INVENTORY & SHAREABLE JSON DICTIONARY */}
             {activeTab === 'governance' && (
               <div {...calibrationTablist.getPanelProps('governance')}>
-                <Suspense
+                <LazyBoundary
+                  scopeLabel="Calibration Governance & Dictionary"
                   fallback={
                     <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
                       Loading Governance &amp; Dictionary tools…
@@ -1669,7 +1671,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     onNotifySaved={notifySaved}
                     onSetStatusNotice={setStatusNotice}
                   />
-                </Suspense>
+                </LazyBoundary>
               </div>
             )}
             {/* Collapsed Technical Details Disclosure Footer */}

@@ -1531,3 +1531,101 @@ test('R755: loadEntries guards against clearEntries, deleteEntry, overlapping lo
     harness.cleanup();
   }
 });
+
+test('R795: useSaveLibrary handles rejected runtime import, retries cleanly, and clears busyKey on open/delete failure', async () => {
+  const harness = createComponentTestHarness();
+  try {
+    const toasts: Array<{ msg: string; tone?: string }> = [];
+    let runtimeAttempts = 0;
+    let shouldFailRuntime = true;
+    let shouldFailList = false;
+
+    const deps: SaveLibraryRuntimeDeps = {
+      listSaveLibraryEntries: async () => {
+        if (shouldFailList) {
+          throw new Error('IndexedDB unavailable');
+        }
+        return [ARSENAL_ENTRY, WREXHAM_ENTRY];
+      },
+      loadCachedSaveByKey: async () => null,
+      deleteSaveLibraryEntry: async () => true,
+      assertValidDecodedFmSavePayload: (raw) => raw as DecodedFmSavePayload,
+      clearPersistedFmState: async () => {},
+    };
+
+    const loadRuntime = async () => {
+      runtimeAttempts += 1;
+      if (shouldFailRuntime) {
+        throw new Error('ChunkLoadError: saveLibraryRuntime failed');
+      }
+      return import('./saveLibraryRuntime');
+    };
+
+    const baseOpts: UseSaveLibraryOptions = {
+      clubName: 'Arsenal FC',
+      saveDate: '14 Mar 2027',
+      isDemoMode: false,
+      setShowSaveLibrary: () => {},
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {},
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg, tone) => {
+        toasts.push({ msg, tone });
+      },
+      loadDeps: async () => deps,
+      loadRuntime,
+    };
+
+    const hook = mountUseSaveLibrary(baseOpts);
+
+    // 1. Initial load fails when runtime chunk rejects -> sets loadError, stops loading, no unhandled rejection
+    await act(async () => {
+      await hook.current.refreshLibrary();
+    });
+    assert.equal(runtimeAttempts, 1);
+    assert.equal(hook.current.loading, false);
+    assert.equal(hook.current.entries.length, 0);
+    assert.ok(hook.current.loadError, 'Expected loadError when saveLibraryRuntime import rejects');
+    assert.equal(toasts[toasts.length - 1]?.tone, 'error');
+
+    // 2. openEntry and deleteEntry fail cleanly when runtime chunk rejects -> busyKey cleared, error toast shown
+    await act(async () => {
+      await hook.current.openEntry(WREXHAM_ENTRY);
+    });
+    assert.equal(hook.current.busyKey, null);
+    assert.match(toasts[toasts.length - 1]?.msg ?? '', /Could not open Wrexham AFC/i);
+
+    await act(async () => {
+      await hook.current.deleteEntry(WREXHAM_ENTRY);
+    });
+    assert.equal(hook.current.busyKey, null);
+    assert.match(toasts[toasts.length - 1]?.msg ?? '', /Could not remove Wrexham AFC/i);
+
+    // 3. Retry succeeds once runtime chunk recovers (createLazyModuleLoader evicted rejected promise)
+    shouldFailRuntime = false;
+    await act(async () => {
+      await hook.current.refreshLibrary();
+    });
+    assert.equal(hook.current.loadError, null);
+    assert.equal(hook.current.entries.length, 2);
+
+    // 4. Subsequent IndexedDB failure during refresh preserves already-loaded entries and sets loadError
+    shouldFailList = true;
+    await act(async () => {
+      await hook.current.refreshLibrary();
+    });
+    assert.equal(
+      hook.current.entries.length,
+      2,
+      'Existing entries must remain visible on refresh failure',
+    );
+    assert.ok(hook.current.loadError, 'Expected loadError on IndexedDB read failure');
+    assert.equal(toasts[toasts.length - 1]?.tone, 'error');
+  } finally {
+    harness.cleanup();
+  }
+});

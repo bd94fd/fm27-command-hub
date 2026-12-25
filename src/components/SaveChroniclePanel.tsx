@@ -153,17 +153,21 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     let active = true;
     let unsubChronicle: (() => void) | null = null;
     let unsubSnapshots: (() => void) | null = null;
-    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
-      if (!active) return;
-      unsubChronicle = subscribeCrossTabStore('chronicleChapters', () => {
-        if (!active || dirtyRef.current) return;
-        void loadData();
-      });
-      unsubSnapshots = subscribeCrossTabStore('snapshotHistory', () => {
+    void import('../services/crossTabSync')
+      .then(({ subscribeCrossTabStore }) => {
         if (!active) return;
-        void loadData(dirtyRef.current);
+        unsubChronicle = subscribeCrossTabStore('chronicleChapters', () => {
+          if (!active || dirtyRef.current) return;
+          void loadData();
+        });
+        unsubSnapshots = subscribeCrossTabStore('snapshotHistory', () => {
+          if (!active) return;
+          void loadData(dirtyRef.current);
+        });
+      })
+      .catch(() => {
+        // Non-fatal if cross-tab coordinator chunk fails to load
       });
-    });
     return () => {
       active = false;
       unsubChronicle?.();

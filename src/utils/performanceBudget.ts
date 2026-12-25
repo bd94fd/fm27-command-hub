@@ -16,8 +16,9 @@ export const PERFORMANCE_BUDGETS = {
     // R767/R768: +~25 KB dist from unified 4-tab Season Recap (R767) and compact worldwide U18 intake index & radar UI (R768).
     // R789: +~2.6 KiB aggregate gzip dictionary overhead from splitting KB, Transfers, and Journey lazy chunks (route closures drop 14–110 KiB; precache <= 130 unchanged).
     // R794: +~1.0 KiB gzip from storage-scoped transferPlan/governance sync buses, usePriorSnapshots cross-tab sync, and Demo Mode isolation guards.
-    totalDistBytes: 5_030_000,
-    totalJsGzipBytes: 1_138_000,
+    // R795: +~0.3 KiB gzip (+~3.1 KB dist) from Save Library retry UI, 10 LazyBoundary/OverlayBoundary wrappers, and AI client timeout/offline guards.
+    totalDistBytes: 5_040_000,
+    totalJsGzipBytes: 1_142_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,

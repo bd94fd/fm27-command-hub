@@ -439,3 +439,60 @@ test('R681: SaveLibraryDrawer shows clear status badges and inline removal-impac
     /Removes this cached career from this browser only\. Your active career stays untouched\./,
   );
 });
+
+test('R795: SaveLibraryDrawer renders accessible error alert with Retry instead of empty state on loadError, and preserves entries on refresh error', () => {
+  const harness = createComponentTestHarness();
+  try {
+    let retryClicks = 0;
+    const { rerender } = render(
+      React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries: [],
+        activeSaveKey: null,
+        loading: false,
+        loadError:
+          'Could not load your Save Library right now. Check your connection and try again.',
+        onClose: () => {},
+        onRetry: () => {
+          retryClicks += 1;
+        },
+        onOpenSave: () => {},
+        onDeleteSave: () => {},
+        onImportNewSave: () => {},
+      }),
+    );
+
+    const alert = screen.getByRole('alert');
+    assert.ok(alert);
+    assert.ok(screen.getByText(/Could not load Save Library/i));
+    assert.equal(screen.queryByText(/No cached careers yet/i), null);
+
+    const retryBtn = screen.getByRole('button', { name: /Retry/i });
+    fireEvent.click(retryBtn);
+    assert.equal(retryClicks, 1);
+
+    // If entries are already loaded and a background refresh fails, keep entries visible
+    rerender(
+      React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries: SAMPLE_ENTRIES,
+        activeSaveKey: 'key-arsenal',
+        loading: false,
+        loadError: 'Could not load your Save Library from local browser storage.',
+        onClose: () => {},
+        onRetry: () => {
+          retryClicks += 1;
+        },
+        onOpenSave: () => {},
+        onDeleteSave: () => {},
+        onImportNewSave: () => {},
+      }),
+    );
+
+    assert.equal(screen.queryByTestId('save-library-load-error'), null);
+    assert.ok(screen.getByText('Arsenal FC'));
+    assert.ok(screen.getByText('Wrexham AFC'));
+  } finally {
+    harness.cleanup();
+  }
+});
