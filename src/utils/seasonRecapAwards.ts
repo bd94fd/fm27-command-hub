@@ -9,7 +9,12 @@
  */
 
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
-import type { DecodedLoanedOutPlayer } from '../types/fmSave';
+import type {
+  ClubGovernanceState,
+  DecodedLoanedOutPlayer,
+  DivisionBenchmarks,
+  LeagueTableRow,
+} from '../types/fmSave';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
@@ -31,13 +36,24 @@ import {
   type BestXiFormationComparison,
   type BestXiLineup,
 } from './bestXiPitch';
+import {
+  buildManagerReportCard,
+  mapScoreToSeasonGrade,
+  type ManagerFinancesSnapshot,
+  type ManagerReportCard,
+} from './managerReportCard';
+import { buildSeasonDataGraphics, type SeasonDataGraphics } from './seasonDataGraphics';
+
+export { mapScoreToSeasonGrade };
 
 export interface SeasonRecapLeagueSnapshot {
   competitionName: string;
   position: number;
+  totalTeams?: number;
   played: number;
   points: number;
   goalDiff: number;
+  rows?: ReadonlyArray<LeagueTableRow>;
 }
 
 export type SeasonGradeLetter = 'S' | 'A' | 'B' | 'C' | 'D' | 'F';
@@ -50,6 +66,9 @@ export interface SeasonRecapInput {
   matches: MatchLogEntry[];
   loansOut?: ReadonlyArray<DecodedLoanedOutPlayer> | null;
   leagueStanding?: SeasonRecapLeagueSnapshot | null;
+  finances?: ManagerFinancesSnapshot | null;
+  governance?: Partial<ClubGovernanceState> | null;
+  divisionBenchmarks?: DivisionBenchmarks | null;
   bankBalance?: number | null;
   runwayLabel?: string | null;
   tacticFormation?: string | null;
@@ -133,16 +152,8 @@ export interface SeasonRecapReport {
   formationComparison?: BestXiFormationComparison | null;
   squadGrades?: GradedSquadPlayer[];
   loanedOutGrades?: GradedLoanedOutPlayer[];
-}
-
-export function mapScoreToSeasonGrade(score: number): SeasonGradeLetter {
-  const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  if (clamped >= 88) return 'S';
-  if (clamped >= 78) return 'A';
-  if (clamped >= 68) return 'B';
-  if (clamped >= 56) return 'C';
-  if (clamped >= 44) return 'D';
-  return 'F';
+  managerReportCard?: ManagerReportCard | null;
+  dataGraphics?: SeasonDataGraphics | null;
 }
 
 export function classifySeasonPositionGroup(rawPosition: string): SeasonPositionGroup {
@@ -319,6 +330,9 @@ interface SeasonRecapCacheEntry {
   saveDate: string;
   loansOut: ReadonlyArray<DecodedLoanedOutPlayer> | null;
   leagueStanding: SeasonRecapLeagueSnapshot | null;
+  finances: ManagerFinancesSnapshot | null;
+  governance: Partial<ClubGovernanceState> | null;
+  divisionBenchmarks: DivisionBenchmarks | null;
   bankBalance: number | null;
   runwayLabel: string | null;
   tacticFormation: string | null;
@@ -343,9 +357,11 @@ function leagueStandingEquals(
   return (
     a.competitionName === b.competitionName &&
     a.position === b.position &&
+    a.totalTeams === b.totalTeams &&
     a.played === b.played &&
     a.points === b.points &&
-    a.goalDiff === b.goalDiff
+    a.goalDiff === b.goalDiff &&
+    a.rows === b.rows
   );
 }
 
@@ -353,6 +369,9 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
   const includeDetailedGrades = input.includeDetailedGrades ?? true;
   const normalizedLoansOut = input.loansOut ?? null;
   const normalizedLeagueStanding = input.leagueStanding ?? null;
+  const normalizedFinances = input.finances ?? null;
+  const normalizedGovernance = input.governance ?? null;
+  const normalizedDivisionBenchmarks = input.divisionBenchmarks ?? null;
   const normalizedBankBalance = input.bankBalance ?? null;
   const normalizedRunwayLabel = input.runwayLabel ?? null;
   const normalizedTacticFormation = input.tacticFormation ?? null;
@@ -367,6 +386,9 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
         entry.saveDate === input.saveDate &&
         entry.loansOut === normalizedLoansOut &&
         leagueStandingEquals(entry.leagueStanding, normalizedLeagueStanding) &&
+        entry.finances === normalizedFinances &&
+        entry.governance === normalizedGovernance &&
+        entry.divisionBenchmarks === normalizedDivisionBenchmarks &&
         Object.is(entry.bankBalance, normalizedBankBalance) &&
         entry.runwayLabel === normalizedRunwayLabel &&
         entry.tacticFormation === normalizedTacticFormation &&
@@ -676,6 +698,33 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       ? `${clubName} sit ${leagueLine} with a ${wins}W-${draws}D-${losses}L competitive record (${ppg?.toFixed(2) ?? '--'} PPG).`
       : `${clubName} hold a ${wins}W-${draws}D-${losses}L competitive record across ${played} matches (${ppg?.toFixed(2) ?? '--'} PPG).`;
 
+  const managerReportCard =
+    includeDetailedGrades && hasData
+      ? buildManagerReportCard({
+          clubName,
+          players: input.players,
+          record: { played, wins, draws, losses, ppg },
+          leagueStanding: normalizedLeagueStanding,
+          finances: normalizedFinances,
+          bankBalance: normalizedBankBalance,
+          runwayLabel: normalizedRunwayLabel,
+          governance: normalizedGovernance,
+          divisionBenchmarks: normalizedDivisionBenchmarks,
+          loanedOutGrades,
+          currencySymbol: normalizedCurrency,
+        })
+      : null;
+
+  const dataGraphics =
+    includeDetailedGrades && hasData
+      ? buildSeasonDataGraphics({
+          clubName,
+          saveDate,
+          matches: input.matches,
+          leagueRows: normalizedLeagueStanding?.rows ?? null,
+        })
+      : null;
+
   const report: SeasonRecapReport = {
     clubName,
     saveDate,
@@ -698,6 +747,8 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     formationComparison,
     squadGrades,
     loanedOutGrades,
+    managerReportCard,
+    dataGraphics,
   };
 
   if (!byMatches) {
@@ -716,6 +767,9 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     saveDate: input.saveDate,
     loansOut: normalizedLoansOut,
     leagueStanding: normalizedLeagueStanding,
+    finances: normalizedFinances,
+    governance: normalizedGovernance,
+    divisionBenchmarks: normalizedDivisionBenchmarks,
     bankBalance: normalizedBankBalance,
     runwayLabel: normalizedRunwayLabel,
     tacticFormation: normalizedTacticFormation,
@@ -778,6 +832,17 @@ export function formatSeasonRecapForAnalyst(report: SeasonRecapReport): string {
     sections.push(`LOANED-OUT PERFORMERS (${loanedOutGrades.length}): ${topLoanees}.`);
   }
 
+  const mgr = report.managerReportCard;
+  if (mgr && mgr.overallScore !== null && mgr.overallGrade !== null) {
+    const subjectParts = mgr.subjects
+      .filter((s) => s.available && s.score !== null && s.grade !== null)
+      .map((s) => `${s.label} ${s.grade} (${s.score})`)
+      .join(', ');
+    sections.push(
+      `MANAGER REPORT CARD: Overall ${mgr.overallGrade} (${mgr.overallScore}/100) · Archetype: ${mgr.fingerprint.archetype}${subjectParts ? ` — ${subjectParts}` : ''}.`,
+    );
+  }
+
   return sections.join('\n');
 }
 
@@ -815,6 +880,12 @@ export function buildSeasonRecapPrompt(report: SeasonRecapReport): string {
     const topLoanee = loanedOutGrades[0];
     parts.push(
       `Loaned-Out Standout (${loanedOutGrades.length} away): ${topLoanee.name} at ${topLoanee.loanClub ?? 'Loan Club'} [${topLoanee.grade} ${topLoanee.score}].`,
+    );
+  }
+  const mgr = report.managerReportCard;
+  if (mgr && mgr.overallScore !== null && mgr.overallGrade !== null) {
+    parts.push(
+      `Manager Report Card: ${mgr.overallGrade} (${mgr.overallScore}/100), Style Archetype: ${mgr.fingerprint.archetype}${mgr.strongest ? `, Strongest: ${mgr.strongest.label} (${mgr.strongest.score})` : ''}${mgr.weakest ? `, Weakest: ${mgr.weakest.label} (${mgr.weakest.score})` : ''}.`,
     );
   }
   parts.push(

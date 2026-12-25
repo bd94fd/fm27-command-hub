@@ -13,9 +13,18 @@ import type {
   SeasonGradeLetter,
   SeasonRecapReport,
 } from './seasonRecapAwards';
+import type { ManagerReportCard } from './managerReportCard';
+import type { SeasonDataGraphics } from './seasonDataGraphics';
 import type { EnrichedChronicleChapter } from './saveChronicle';
 import { formatBestXiMarkdownTable, renderBestXiPitchSvgString } from './bestXiPitch';
-import { escapeHtml } from './formatting';
+import {
+  renderAttackDefenceScatterSvgString,
+  renderGoalMarginStripSvgString,
+  renderManagerFingerprintRadarSvgString,
+  renderMonthlyPointsSvgString,
+  renderRollingPpgWaveSvgString,
+} from './seasonDataGraphicsSvg';
+import { MISSING_VALUE, escapeHtml } from './formatting';
 
 export { escapeHtml };
 
@@ -49,7 +58,7 @@ const DEMO_NOTICE_MARKDOWN =
 const DEMO_FOOTER_MARKDOWN = '_Demo Mode sample club data (not from a personal FM27 save file)._';
 
 const OFFLINE_MAGAZINE_CSS =
-  '*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;background:#0b1326;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}.wrap{max-width:920px;margin:0 auto}.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:20px 22px;margin-bottom:18px}.eyebrow,.kpi-value,.award-stat,.badge,.stars,.num{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc}.demo-notice{display:inline-block;margin:10px 0 4px;padding:5px 10px;border-radius:6px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.14);color:#fcd34d;font-size:12px;font-weight:600}h1{margin:6px 0;font-size:26px;color:#f8fafc}h2{margin:0 0 10px;font-size:19px;color:#f8fafc}h3{margin:0 0 6px;font-size:16px;color:#f8fafc}.meta{font-size:13px;color:#94a3b8}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}.kpi,.award,.panel{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px 12px}.award{padding:12px 14px}.kpi-label,.award-title,.panel-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8}.kpi-value{margin-top:4px;font-size:16px;font-weight:700;color:#f8fafc}.awards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}.cols{margin-top:12px}.award-title{color:#fbbf24;font-weight:700}.award-winner{margin-top:4px;font-size:15px;font-weight:700;color:#f8fafc}.award-stat{margin-top:2px;font-size:12px;color:#34d399}.award-note{margin:6px 0 0;font-size:13px;color:#cbd5e1}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #38bdf8;background:#0f172a;color:#cbd5e1;font-style:italic}.badges{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;background:#1e293b;border:1px solid #334155;color:#e2e8f0}.badge-emerald{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}.badge-sky{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.35);color:#7dd3fc}.badge-amber{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#fcd34d}.badge-rose{background:rgba(244,63,94,.14);border-color:rgba(244,63,94,.35);color:#fda4af}.panel-title{margin-bottom:6px}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;border-bottom:1px solid #1e293b}.row:last-child{border-bottom:0}.stars{color:#fbbf24}.narrative p{margin:8px 0;color:#e2e8f0;font-size:14px}.pitch-card{margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px}.pitch-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.pitch-title-wrap{display:flex;align-items:center;gap:8px}.pitch-title{font-size:14px;font-weight:700;color:#f8fafc}.pitch-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#cbd5e1}.pitch-legend-item{display:inline-flex;align-items:center;gap:5px}.pitch-dot{display:inline-block;width:9px;height:9px;border-radius:999px;background:#131b2e}.pitch-dot-ret{border:2px solid #4edea3}.pitch-dot-new{border:2px solid #f59e0b}.pitch-svg{display:block;max-width:440px;margin:0 auto;height:auto}.tbl-wrap{overflow-x:auto;margin-top:10px}table.data-tbl{width:100%;border-collapse:collapse;font-size:12.5px}table.data-tbl th{text-align:left;padding:8px 10px;border-bottom:1px solid #334155;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;white-space:nowrap}table.data-tbl td{padding:8px 10px;border-bottom:1px solid #1e293b;vertical-align:top;color:#e2e8f0}table.data-tbl tr:last-child td{border-bottom:0}.num{text-align:right;white-space:nowrap}footer{margin-top:24px;text-align:center;font-size:12px;color:#64748b}';
+  '*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;background:#0b1326;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}.wrap{max-width:920px;margin:0 auto}.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:20px 22px;margin-bottom:18px}.eyebrow,.kpi-value,.award-stat,.badge,.stars,.num{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc}.demo-notice{display:inline-block;margin:10px 0 4px;padding:5px 10px;border-radius:6px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.14);color:#fcd34d;font-size:12px;font-weight:600}h1{margin:6px 0;font-size:26px;color:#f8fafc}h2{margin:0 0 10px;font-size:19px;color:#f8fafc}h3{margin:0 0 6px;font-size:16px;color:#f8fafc}.meta{font-size:13px;color:#94a3b8}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}.kpi,.award,.panel{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px 12px}.award{padding:12px 14px}.kpi-label,.award-title,.panel-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8}.kpi-value{margin-top:4px;font-size:16px;font-weight:700;color:#f8fafc}.awards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}.cols{margin-top:12px}.award-title{color:#fbbf24;font-weight:700}.award-winner{margin-top:4px;font-size:15px;font-weight:700;color:#f8fafc}.award-stat{margin-top:2px;font-size:12px;color:#34d399}.award-note{margin:6px 0 0;font-size:13px;color:#cbd5e1}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #38bdf8;background:#0f172a;color:#cbd5e1;font-style:italic}.badges{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;background:#1e293b;border:1px solid #334155;color:#e2e8f0}.badge-emerald{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}.badge-sky{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.35);color:#7dd3fc}.badge-amber{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#fcd34d}.badge-rose{background:rgba(244,63,94,.14);border-color:rgba(244,63,94,.35);color:#fda4af}.panel-title{margin-bottom:6px}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;border-bottom:1px solid #1e293b}.row:last-child{border-bottom:0}.stars{color:#fbbf24}.narrative p{margin:8px 0;color:#e2e8f0;font-size:14px}.pitch-card{margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px}.pitch-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.pitch-title-wrap{display:flex;align-items:center;gap:8px}.pitch-title{font-size:14px;font-weight:700;color:#f8fafc}.pitch-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#cbd5e1}.pitch-legend-item{display:inline-flex;align-items:center;gap:5px}.pitch-dot{display:inline-block;width:9px;height:9px;border-radius:999px;background:#131b2e}.pitch-dot-ret{border:2px solid #4edea3}.pitch-dot-new{border:2px solid #f59e0b}.pitch-svg{display:block;max-width:440px;margin:0 auto;height:auto}.charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;margin-top:12px}.chart-card{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:12px}.chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}.chart-title{font-size:13px;font-weight:700;color:#f8fafc}.chart-sub{font-size:11px;color:#94a3b8;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}.chart-svg,.radar-svg{display:block;width:100%;height:auto}.radar-svg{max-width:260px;margin:0 auto}.mgr-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:12px}.tbl-wrap{overflow-x:auto;margin-top:10px}table.data-tbl{width:100%;border-collapse:collapse;font-size:12.5px}table.data-tbl th{text-align:left;padding:8px 10px;border-bottom:1px solid #334155;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;white-space:nowrap}table.data-tbl td{padding:8px 10px;border-bottom:1px solid #1e293b;vertical-align:top;color:#e2e8f0}table.data-tbl tr:last-child td{border-bottom:0}.num{text-align:right;white-space:nowrap}footer{margin-top:24px;text-align:center;font-size:12px;color:#64748b}';
 
 function renderHtmlDoc(title: string, body: string, footerNote: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${OFFLINE_MAGAZINE_CSS}</style></head><body><main class="wrap">${body}<footer>Generated offline by FM27 Command Hub · ${footerNote}</footer></main></body></html>`;
@@ -156,6 +165,51 @@ function renderLoanedOutHtml(loanees: ReadonlyArray<GradedLoanedOutPlayer>): str
   return `<section class="card"><h2>Loaned-Out Players (${loanees.length})</h2><div class="tbl-wrap"><table class="data-tbl"><thead><tr><th>Player</th><th>Loan Club</th><th>Grade</th><th class="num">Score</th><th class="num">Avg Rating</th><th class="num">Apps / Mins</th><th class="num">G / A</th><th>Rationale</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
+function renderManagerReportCardHtml(card?: ManagerReportCard | null): string {
+  if (!card) return '';
+  const overallLabel =
+    card.overallScore !== null && card.overallGrade !== null
+      ? `<span class="${gradeBadgeClass(card.overallGrade)}">${card.overallGrade} · ${card.overallScore}/100</span>`
+      : `<span class="badge">${MISSING_VALUE}</span>`;
+  const callouts: string[] = [];
+  if (card.strongest && card.strongest.score !== null && card.strongest.grade !== null) {
+    callouts.push(
+      `<span class="badge badge-emerald">Strongest: ${escapeHtml(card.strongest.label)} (${card.strongest.score} · ${card.strongest.grade})</span>`,
+    );
+  }
+  if (card.weakest && card.weakest.score !== null && card.weakest.grade !== null) {
+    callouts.push(
+      `<span class="badge badge-sky">Weakest: ${escapeHtml(card.weakest.label)} (${card.weakest.score} · ${card.weakest.grade})</span>`,
+    );
+  }
+
+  const subjectRows = card.subjects
+    .map(
+      (s) =>
+        `<tr><td><strong>${escapeHtml(s.label)}</strong></td><td>${s.available && s.grade ? `<span class="${gradeBadgeClass(s.grade)}">${s.grade}</span>` : `<span class="badge">${MISSING_VALUE}</span>`}</td><td class="num">${s.available && s.score !== null ? `${s.score}/100` : MISSING_VALUE}</td><td>${escapeHtml(s.rationale)}</td></tr>`,
+    )
+    .join('');
+
+  const axisRows = card.fingerprint.axes
+    .map(
+      (axis) =>
+        `<div class="row"><span>${escapeHtml(axis.label)}</span><span class="num">${axis.value}%</span></div>`,
+    )
+    .join('');
+
+  return `<section class="card"><h2>Manager Report Card &amp; Style Fingerprint</h2><div class="badges">${overallLabel}<span class="badge badge-emerald">${escapeHtml(card.fingerprint.archetype)}</span>${callouts.join('')}</div><p class="meta">${escapeHtml(card.fingerprint.summary)}</p><div class="mgr-split"><div class="tbl-wrap"><table class="data-tbl"><thead><tr><th>Subject</th><th>Grade</th><th class="num">Score</th><th>Rationale</th></tr></thead><tbody>${subjectRows}</tbody></table></div><div class="panel"><div class="panel-title">Manager Style Fingerprint</div>${renderManagerFingerprintRadarSvgString(card.fingerprint)}${axisRows}</div></div></section>`;
+}
+
+function renderSeasonDataGraphicsHtml(graphics?: SeasonDataGraphics | null): string {
+  if (
+    !graphics ||
+    (graphics.competitiveCount === 0 && graphics.attackDefenceScatter.length === 0)
+  ) {
+    return '';
+  }
+  return `<section class="card"><h2>Season Data Graphics</h2><div class="charts-grid">${renderGoalMarginStripSvgString(graphics)}${renderMonthlyPointsSvgString(graphics)}${renderRollingPpgWaveSvgString(graphics)}${renderAttackDefenceScatterSvgString(graphics)}</div></section>`;
+}
+
 export interface SeasonRecapExportOptions {
   isDemoMode?: boolean;
 }
@@ -179,6 +233,8 @@ export function buildSeasonRecapHtml(
   const bestXiHtml = featuredBestXi
     ? `<section class="card">${renderBestXiPitchSvgString(featuredBestXi, { title: 'Season Best XI' })}</section>`
     : '';
+  const managerCardHtml = renderManagerReportCardHtml(report.managerReportCard);
+  const dataGraphicsHtml = renderSeasonDataGraphicsHtml(report.dataGraphics);
   const formationComparisonHtml = renderFormationComparisonHtml(report.formationComparison);
   const squadGradesHtml = renderSquadGradesHtml(report.squadGrades ?? []);
   const loanedOutHtml = renderLoanedOutHtml(report.loanedOutGrades ?? []);
@@ -193,7 +249,7 @@ export function buildSeasonRecapHtml(
 
   return renderHtmlDoc(
     `${report.clubName} — Season Recap & Awards`,
-    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${bestXiHtml}${formationComparisonHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>${squadGradesHtml}${loanedOutHtml}`,
+    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${managerCardHtml}${dataGraphicsHtml}${bestXiHtml}${formationComparisonHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>${squadGradesHtml}${loanedOutHtml}`,
     footerNote,
   );
 }
@@ -226,6 +282,62 @@ export function buildSeasonRecapMarkdown(
       `| ${r.played} | ${r.wins}-${r.draws}-${r.losses} | ${r.ppg !== null ? r.ppg.toFixed(2) : '--'} | ${r.goalsFor}:${r.goalsAgainst} | ${r.cleanSheets} |`,
       '',
     );
+  }
+
+  if (report.managerReportCard) {
+    const mgr = report.managerReportCard;
+    const overallText =
+      mgr.overallScore !== null && mgr.overallGrade !== null
+        ? `${mgr.overallGrade} (${mgr.overallScore}/100)`
+        : MISSING_VALUE;
+    lines.push(
+      '## Manager Report Card',
+      '',
+      `- **Overall Grade:** ${overallText}`,
+      `- **Style Archetype:** ${mgr.fingerprint.archetype} — ${mgr.fingerprint.summary}`,
+    );
+    if (mgr.strongest && mgr.strongest.score !== null && mgr.strongest.grade !== null) {
+      lines.push(
+        `- **Strongest Subject:** ${mgr.strongest.label} (${mgr.strongest.score} · ${mgr.strongest.grade})`,
+      );
+    }
+    if (mgr.weakest && mgr.weakest.score !== null && mgr.weakest.grade !== null) {
+      lines.push(
+        `- **Weakest Subject:** ${mgr.weakest.label} (${mgr.weakest.score} · ${mgr.weakest.grade})`,
+      );
+    }
+    lines.push('', '| Subject | Grade | Score | Rationale |', '| --- | --- | --- | --- |');
+    for (const s of mgr.subjects) {
+      lines.push(
+        `| ${s.label} | ${s.available && s.grade ? s.grade : MISSING_VALUE} | ${s.available && s.score !== null ? `${s.score}/100` : MISSING_VALUE} | ${s.rationale} |`,
+      );
+    }
+    lines.push('', '### Manager Style Fingerprint', '', '| Axis | Score |', '| --- | --- |');
+    for (const axis of mgr.fingerprint.axes) {
+      lines.push(`| ${axis.label} | ${axis.value}% |`);
+    }
+    lines.push('');
+  }
+
+  if (report.dataGraphics && report.dataGraphics.monthlyPoints.length > 0) {
+    const dg = report.dataGraphics;
+    lines.push('## Season Data Graphics Summary', '');
+    if (dg.rollingPeakPpg !== null && dg.rollingLowPpg !== null) {
+      lines.push(
+        `- **6-Match Rolling PPG Range:** Peak ${dg.rollingPeakPpg.toFixed(2)} PPG · Low ${dg.rollingLowPpg.toFixed(2)} PPG${dg.leagueAvgPpg !== null ? ` (League Avg: ${dg.leagueAvgPpg.toFixed(2)} PPG` : ''}${dg.leagueLeaderPpg !== null ? `, Leader: ${dg.leagueLeaderPpg.toFixed(2)} PPG)` : dg.leagueAvgPpg !== null ? ')' : ''}`,
+        '',
+      );
+    }
+    lines.push(
+      '| Month | Played | W-D-L | Points | PPG | Goals |',
+      '| --- | --- | --- | --- | --- | --- |',
+    );
+    for (const m of dg.monthlyPoints) {
+      lines.push(
+        `| ${m.label} | ${m.played} | ${m.wins}-${m.draws}-${m.losses} | ${m.points} | ${m.ppg.toFixed(2)} | ${m.goalsFor}:${m.goalsAgainst} |`,
+      );
+    }
+    lines.push('');
   }
 
   const featuredBestXi = report.bestXi ?? report.formationComparison?.optimalLineup ?? null;

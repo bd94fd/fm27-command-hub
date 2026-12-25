@@ -1,0 +1,418 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Manager Report Card & 6-axis Manager Style Fingerprint panel (R799).
+ * Renders an asymmetric 2-column desktop layout (overall grade banner + 6-subject
+ * 2x3 grid on the left; 6-axis hexagonal SVG fingerprint radar + axis bars on the right).
+ */
+
+import React, { useMemo, useState } from 'react';
+import { Award, Compass, TrendingDown, TrendingUp } from 'lucide-react';
+import { CHART_COLORS } from '../design/chartTokens';
+import type { SemanticTone } from '../design/statusTokens';
+import { MISSING_VALUE } from '../utils/formatting';
+import type {
+  ManagerGradeLetter,
+  ManagerReportCard,
+  ManagerSubjectGrade,
+} from '../utils/managerReportCard';
+import { ChartPointInspector, type ChartPointInspectorItem } from './charts/ChartPointInspector';
+import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
+import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
+
+export interface ManagerReportCardPanelProps {
+  reportCard: ManagerReportCard;
+  clubName: string;
+}
+
+function gradeToTone(grade: ManagerGradeLetter | null): SemanticTone {
+  if (grade === 'S' || grade === 'A') return 'positive';
+  if (grade === 'B') return 'info';
+  if (grade === 'C') return 'warning';
+  if (grade === 'D' || grade === 'F') return 'critical';
+  return 'neutral';
+}
+
+function gradeTileClasses(grade: ManagerGradeLetter | null): string {
+  if (grade === 'S' || grade === 'A') {
+    return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+  }
+  if (grade === 'B') {
+    return 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300';
+  }
+  if (grade === 'C') {
+    return 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300';
+  }
+  if (grade === 'D' || grade === 'F') {
+    return 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300';
+  }
+  return 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+}
+
+function progressBarColor(grade: ManagerGradeLetter | null): string {
+  if (grade === 'S' || grade === 'A') return 'bg-emerald-500';
+  if (grade === 'B') return 'bg-sky-500';
+  if (grade === 'C') return 'bg-amber-500';
+  if (grade === 'D' || grade === 'F') return 'bg-rose-500';
+  return 'bg-slate-400 dark:bg-slate-600';
+}
+
+function formatWeightPercent(weight: number): string {
+  return `${Math.round(weight * 100)}% wt`;
+}
+
+function renderSubjectCard(subject: ManagerSubjectGrade): React.ReactNode {
+  const tone = gradeToTone(subject.grade);
+  const pct =
+    subject.available && subject.score !== null ? Math.max(0, Math.min(100, subject.score)) : 0;
+
+  return (
+    <article
+      key={subject.id}
+      aria-label={`${subject.label} subject grade`}
+      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 flex flex-col justify-between gap-3"
+    >
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+              {subject.label}
+            </div>
+            <div className="font-mono type-meta text-slate-500 dark:text-slate-400">
+              {formatWeightPercent(subject.weight)}
+            </div>
+          </div>
+          {subject.available && subject.grade !== null && subject.score !== null ? (
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                {subject.score}
+              </span>
+              <StatusBadge tone={tone} size="sm">
+                {subject.grade}
+              </StatusBadge>
+            </div>
+          ) : (
+            <StatusBadge tone="neutral" size="sm">
+              N/A
+            </StatusBadge>
+          )}
+        </div>
+
+        <div
+          className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+          aria-hidden="true"
+        >
+          <div
+            className={`h-full rounded-full transition-all ${progressBarColor(subject.grade)}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </div>
+
+      <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
+        {subject.rationale}
+      </p>
+    </article>
+  );
+}
+
+export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
+  reportCard,
+  clubName,
+}) => {
+  const [hoveredAxisId, setHoveredAxisId] = useState<string | null>(null);
+  const [pinnedAxisId, setPinnedAxisId] = useState<string | null>(null);
+
+  const activeAxisId = pinnedAxisId ?? hoveredAxisId;
+  const axes = reportCard.fingerprint.axes;
+
+  const inspectorItems = useMemo<ChartPointInspectorItem[]>(
+    () =>
+      axes.map((axis) => ({
+        id: axis.id,
+        label: axis.shortLabel,
+        valueLabel: `${axis.value}`,
+        ariaDescription: `${axis.label}: ${axis.value} out of 100`,
+        indicatorClassName: 'bg-emerald-500',
+      })),
+    [axes],
+  );
+
+  const activeAxis = useMemo(
+    () => axes.find((axis) => axis.id === activeAxisId) ?? null,
+    [axes, activeAxisId],
+  );
+
+  const radarSummaryLabel = useMemo(() => {
+    const parts = axes.map((axis) => `${axis.label} ${axis.value}`).join(', ');
+    return `${clubName} Manager Style Fingerprint (${reportCard.fingerprint.archetype}): ${parts}.`;
+  }, [axes, clubName, reportCard.fingerprint.archetype]);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      {/* Left 8-col area: Overall Grade Banner + 6 Subject Cards */}
+      <div className="lg:col-span-8 space-y-4">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div
+              className={`w-16 h-16 rounded-xl border-2 flex items-center justify-center font-mono text-2xl font-bold shrink-0 ${gradeTileClasses(
+                reportCard.overallGrade,
+              )}`}
+              aria-hidden="true"
+            >
+              {reportCard.overallGrade ?? MISSING_VALUE}
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2">
+                <Award
+                  className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                  aria-hidden="true"
+                />
+                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+                  {reportCard.overallScore !== null
+                    ? `${reportCard.overallScore} / 100 Overall Manager Grade`
+                    : 'Manager Report Card'}
+                </SectionHeading>
+              </div>
+              <p className="type-body text-slate-600 dark:text-slate-300">
+                Scored across {reportCard.availableSubjectCount} of {reportCard.totalSubjectCount}{' '}
+                management subjects for {clubName}.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {reportCard.strongest && reportCard.strongest.score !== null && (
+              <StatusBadge
+                tone="positive"
+                size="sm"
+                wrap
+                icon={<TrendingUp className="w-3.5 h-3.5" />}
+              >
+                Strongest: {reportCard.strongest.label} ({reportCard.strongest.score})
+              </StatusBadge>
+            )}
+            {reportCard.weakest &&
+              reportCard.weakest.score !== null &&
+              reportCard.weakest.id !== reportCard.strongest?.id && (
+                <StatusBadge
+                  tone={gradeToTone(reportCard.weakest.grade)}
+                  size="sm"
+                  wrap
+                  icon={<TrendingDown className="w-3.5 h-3.5" />}
+                >
+                  Focus: {reportCard.weakest.label} ({reportCard.weakest.score})
+                </StatusBadge>
+              )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {reportCard.subjects.map((subject) => renderSubjectCard(subject))}
+        </div>
+      </div>
+
+      {/* Right 4-col area: Manager Style Fingerprint Radar + Axis Breakdown */}
+      <aside
+        aria-label="Manager Style Fingerprint"
+        className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-4"
+      >
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Compass
+                className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                aria-hidden="true"
+              />
+              <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+                Style Fingerprint
+              </SectionHeading>
+            </div>
+            <StatusBadge tone="positive" size="sm">
+              {reportCard.fingerprint.archetype}
+            </StatusBadge>
+          </div>
+          <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
+            {reportCard.fingerprint.summary}
+          </p>
+        </div>
+
+        <ResponsiveChartFrame
+          height={(w) => Math.max(230, Math.min(270, Math.round(w * 0.78)))}
+          fallbackWidth={320}
+          minWidth={240}
+        >
+          {({ width, height }) => {
+            const cx = width / 2;
+            const cy = height / 2;
+            const radius = Math.max(54, Math.min(width * 0.3, height * 0.34));
+            const count = axes.length;
+            const pointAt = (index: number, fraction: number) => {
+              const angle = -Math.PI / 2 + (index * Math.PI * 2) / count;
+              return {
+                x: cx + Math.cos(angle) * radius * fraction,
+                y: cy + Math.sin(angle) * radius * fraction,
+              };
+            };
+
+            const dataPoints = axes.map((axis, index) => ({
+              axis,
+              ...pointAt(index, Math.max(0, Math.min(100, axis.value)) / 100),
+            }));
+            const polygonPoints = dataPoints
+              .map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
+              .join(' ');
+
+            return (
+              <svg
+                width={width}
+                height={height}
+                viewBox={`0 0 ${width} ${height}`}
+                role="img"
+                aria-label={radarSummaryLabel}
+                className="block w-full h-auto overflow-visible"
+              >
+                {[0.25, 0.5, 0.75, 1].map((ring) => {
+                  const ringPts = axes
+                    .map((_, idx) => {
+                      const pt = pointAt(idx, ring);
+                      return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+                    })
+                    .join(' ');
+                  return (
+                    <polygon
+                      key={ring}
+                      points={ringPts}
+                      fill="none"
+                      stroke={CHART_COLORS.slate[700]}
+                      strokeOpacity={ring === 1 ? 0.6 : 0.35}
+                      strokeWidth={1}
+                    />
+                  );
+                })}
+
+                {axes.map((axis, idx) => {
+                  const end = pointAt(idx, 1);
+                  const labelPos = pointAt(idx, 1.24);
+                  const cos = Math.cos(-Math.PI / 2 + (idx * Math.PI * 2) / count);
+                  const anchor: 'start' | 'middle' | 'end' =
+                    Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end';
+                  const isHighlighted = activeAxisId === axis.id;
+                  return (
+                    <g key={axis.id}>
+                      <line
+                        x1={cx}
+                        y1={cy}
+                        x2={end.x}
+                        y2={end.y}
+                        stroke={isHighlighted ? CHART_COLORS.emerald[400] : CHART_COLORS.slate[600]}
+                        strokeOpacity={isHighlighted ? 0.9 : 0.4}
+                        strokeWidth={isHighlighted ? 1.5 : 1}
+                      />
+                      <text
+                        x={labelPos.x}
+                        y={labelPos.y + 4}
+                        textAnchor={anchor}
+                        fontSize={12}
+                        fontWeight={isHighlighted ? 700 : 600}
+                        fill={isHighlighted ? CHART_COLORS.emerald[400] : CHART_COLORS.slate[400]}
+                      >
+                        {axis.shortLabel}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                <polygon
+                  points={polygonPoints}
+                  fill={CHART_COLORS.emerald[500]}
+                  fillOpacity={0.22}
+                  stroke={CHART_COLORS.emerald[400]}
+                  strokeWidth={2}
+                />
+
+                {dataPoints.map(({ axis, x, y }) => {
+                  const isHighlighted = activeAxisId === axis.id;
+                  return (
+                    <circle
+                      key={axis.id}
+                      cx={x}
+                      cy={y}
+                      r={isHighlighted ? 5.5 : 3.5}
+                      fill={isHighlighted ? CHART_COLORS.emerald[300] : CHART_COLORS.emerald[400]}
+                      stroke={CHART_COLORS.slate[900]}
+                      strokeWidth={1.5}
+                      onMouseEnter={() => setHoveredAxisId(axis.id)}
+                      onMouseLeave={() => setHoveredAxisId(null)}
+                      onClick={() => setPinnedAxisId((prev) => (prev === axis.id ? null : axis.id))}
+                      className="cursor-pointer"
+                    />
+                  );
+                })}
+              </svg>
+            );
+          }}
+        </ResponsiveChartFrame>
+
+        {activeAxis && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 flex items-center justify-between gap-2"
+          >
+            <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+              {activeAxis.label}
+            </span>
+            <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+              {activeAxis.value} / 100
+            </span>
+          </div>
+        )}
+
+        <ChartPointInspector
+          mode="discrete"
+          items={inspectorItems}
+          pinnedId={pinnedAxisId}
+          activeId={activeAxisId}
+          onPinChange={setPinnedAxisId}
+          onHoverChange={setHoveredAxisId}
+          groupLabel="Inspect manager style fingerprint axes"
+        />
+
+        <div className="space-y-2 pt-1 border-t border-slate-200 dark:border-slate-800">
+          {axes.map((axis) => {
+            const isHighlighted = activeAxisId === axis.id;
+            return (
+              <div
+                key={axis.id}
+                className={`space-y-1 rounded-md px-2 py-1 transition-colors ${
+                  isHighlighted ? 'bg-emerald-500/10' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="type-meta font-medium text-slate-700 dark:text-slate-300">
+                    {axis.label}
+                  </span>
+                  <span className="font-mono type-meta font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                    {axis.value}
+                  </span>
+                </div>
+                <div
+                  className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                  aria-hidden="true"
+                >
+                  <div
+                    className="h-full rounded-full bg-emerald-500"
+                    style={{ width: `${Math.max(0, Math.min(100, axis.value))}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </aside>
+    </div>
+  );
+};

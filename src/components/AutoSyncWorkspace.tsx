@@ -3168,6 +3168,13 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 loansOut={hydratedFmSave?.loansOut ?? null}
                 leagueStanding={decodedSavePayload?.leagueStanding ?? null}
                 bankBalance={decodedSavePayload?.finances?.balance ?? null}
+                finances={decodedSavePayload?.finances ?? null}
+                governance={liveGovernance ?? decodedSavePayload?.governance ?? null}
+                divisionBenchmarks={
+                  hydratedFmSave?.divisionBenchmarks ??
+                  decodedSavePayload?.divisionBenchmarks ??
+                  null
+                }
                 runwayLabel={
                   hydratedFmSave?.financialRunway?.status
                     ? `Runway: ${hydratedFmSave.financialRunway.status}`

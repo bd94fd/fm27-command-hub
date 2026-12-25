@@ -241,16 +241,20 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     const tablist = screen.getByRole('tablist', { name: 'Season recap sections' });
     const tabs = within(tablist).getAllByRole('tab');
-    assert.equal(tabs.length, 4);
+    assert.equal(tabs.length, 6);
     assert.equal(tabs[0].textContent, 'Overview & Awards');
-    assert.equal(tabs[1].textContent, 'Best XI Lab (7)');
-    assert.equal(tabs[2].textContent, 'Squad Grades (11)');
-    assert.equal(tabs[3].textContent, 'Loaned Out (1)');
+    assert.match(tabs[1].textContent ?? '', /^Manager Card/);
+    assert.equal(tabs[2].textContent, 'Data Graphics');
+    assert.equal(tabs[3].textContent, 'Best XI Lab (7)');
+    assert.equal(tabs[4].textContent, 'Squad Grades (11)');
+    assert.equal(tabs[5].textContent, 'Loaned Out (1)');
     assert.equal(tabs[0].getAttribute('aria-selected'), 'true');
 
-    // Keyboard navigation via ArrowRight -> Best XI Lab
+    // Keyboard navigation via ArrowRight -> Manager Card, then click Best XI Lab
     fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
     assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
+    fireEvent.click(tabs[3]);
+    assert.equal(tabs[3].getAttribute('aria-selected'), 'true');
 
     const formationStrip = await screen.findByTestId('season-recap-best-xi-pitch-formation-strip');
     const formationButtons = within(formationStrip).getAllByRole('button');
@@ -267,8 +271,8 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(svg);
 
     // Switch to Squad Grades tab
-    fireEvent.click(tabs[2]);
-    assert.equal(tabs[2].getAttribute('aria-selected'), 'true');
+    fireEvent.click(tabs[4]);
+    assert.equal(tabs[4].getAttribute('aria-selected'), 'true');
     assert.ok(screen.getByText('Jamie Tartt'));
     assert.ok(screen.getByText('Best XI Formation Leader'));
     assert.ok(screen.getByText('Loaned-Out Top Performer'));
@@ -291,7 +295,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     // Jump to Loaned Out tab via side card button
     fireEvent.click(screen.getByRole('button', { name: /View in Loaned Out \(1\)/ }));
-    assert.equal(tabs[3].getAttribute('aria-selected'), 'true');
+    assert.equal(tabs[5].getAttribute('aria-selected'), 'true');
     assert.ok(screen.getByText('Moe Bumbercatch'));
     assert.ok(screen.getByText('Watford'));
     assert.ok(screen.getByText('Ends 30/06/2027'));
@@ -487,7 +491,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       fireEvent.click(tabs[0]); // already active Overview -> no-op
       assert.equal(posthogEvents.length, beforeStoryCount);
 
-      fireEvent.click(tabs[1]); // Best XI Lab via tablist
+      fireEvent.click(tabs[3]); // Best XI Lab via tablist
       assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
         event: 'season_recap_tab_changed',
         properties: { app_version: '1.0.0', tab: 'best_xi', source: 'tablist' },
@@ -535,7 +539,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       );
 
       // 6. Squad Grades toolbar filters, sort, reset, and no-op suppression
-      fireEvent.click(tabs[2]); // Squad Grades
+      fireEvent.click(tabs[4]); // Squad Grades
       const gradeGroup = screen.getByRole('group', { name: 'Filter by grade tier' });
       const posGroup = screen.getByRole('group', { name: 'Filter by position group' });
       const sortSelect = screen.getByLabelText('Sort squad grades by') as HTMLSelectElement;
@@ -614,5 +618,223 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('renders 6-tab roving tablist, Manager Card tab with 6 subjects and Style Fingerprint, and Data Graphics tab with 4 charts and fallbacks (R799)', async () => {
+    const baseMatch = makeMatches()[0];
+    const eightMatches: MatchLogEntry[] = [
+      {
+        ...baseMatch,
+        id: 'm-1',
+        eventNumber: 1,
+        date: '15/08/2026',
+        opponent: 'Luton',
+        venue: 'H',
+        score: '3-0',
+        result: 'W',
+      },
+      {
+        ...baseMatch,
+        id: 'm-2',
+        eventNumber: 2,
+        date: '22/08/2026',
+        opponent: 'West Ham',
+        venue: 'A',
+        score: '1-1',
+        result: 'D',
+      },
+      {
+        ...baseMatch,
+        id: 'm-3',
+        eventNumber: 3,
+        date: '12/09/2026',
+        opponent: 'Arsenal',
+        venue: 'H',
+        score: '0-2',
+        result: 'L',
+      },
+      {
+        ...baseMatch,
+        id: 'm-4',
+        eventNumber: 4,
+        date: '19/09/2026',
+        opponent: 'Everton',
+        venue: 'A',
+        score: '2-1',
+        result: 'W',
+      },
+      {
+        ...baseMatch,
+        id: 'm-5',
+        eventNumber: 5,
+        date: '26/09/2026',
+        opponent: 'Fulham',
+        venue: 'H',
+        score: '4-1',
+        result: 'W',
+      },
+      {
+        ...baseMatch,
+        id: 'm-6',
+        eventNumber: 6,
+        date: '03/10/2026',
+        opponent: 'Brentford',
+        venue: 'A',
+        score: '2-0',
+        result: 'W',
+      },
+      {
+        ...baseMatch,
+        id: 'm-7',
+        eventNumber: 7,
+        date: '17/10/2026',
+        opponent: 'Wolves',
+        venue: 'H',
+        score: '1-0',
+        result: 'W',
+      },
+      {
+        ...baseMatch,
+        id: 'm-8',
+        eventNumber: 8,
+        date: '24/10/2026',
+        opponent: 'Chelsea',
+        venue: 'A',
+        score: '2-2',
+        result: 'D',
+      },
+    ];
+
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="30/10/2026"
+        players={makeFullSquad()}
+        matches={eightMatches}
+        leagueStanding={{
+          competitionName: 'Premier League',
+          position: 1,
+          totalTeams: 20,
+          played: 8,
+          points: 17,
+          goalDiff: 8,
+          rows: [
+            {
+              position: 1,
+              clubUid: 1,
+              clubName: 'AFC Richmond',
+              played: 8,
+              won: 5,
+              drawn: 2,
+              lost: 1,
+              goalsFor: 15,
+              goalsAgainst: 7,
+              goalDifference: 8,
+              points: 17,
+              form: ['W', 'W', 'W', 'W', 'D'],
+            },
+            {
+              position: 2,
+              clubUid: 2,
+              clubName: 'Arsenal',
+              played: 8,
+              won: 5,
+              drawn: 1,
+              lost: 2,
+              goalsFor: 14,
+              goalsAgainst: 8,
+              goalDifference: 6,
+              points: 16,
+              form: ['W', 'L', 'W', 'W', 'D'],
+            },
+            {
+              position: 3,
+              clubUid: 3,
+              clubName: 'Chelsea',
+              played: 8,
+              won: 4,
+              drawn: 2,
+              lost: 2,
+              goalsFor: 12,
+              goalsAgainst: 10,
+              goalDifference: 2,
+              points: 14,
+              form: ['D', 'W', 'L', 'W', 'D'],
+            },
+          ],
+        }}
+        finances={{ balance: 35_000_000, wagePayrollWeekly: 120_000, wageBudgetWeekly: 180_000 }}
+        governance={{ boardConfidence: { available: true, grade: 'A', summary: 'Delighted' } }}
+      />,
+    );
+
+    const tabs = screen.getAllByRole('tab');
+    assert.equal(tabs.length, 6);
+
+    // Switch to Manager Card tab
+    fireEvent.click(screen.getByRole('tab', { name: /Manager Card/ }));
+    assert.ok(screen.getByText(/Overall Manager Grade/));
+    assert.ok(screen.getByText('Results vs Expectation'));
+    assert.ok(screen.getByText('Youth Pathway'));
+    assert.ok(screen.getByText('Loanees'));
+    assert.ok(screen.getByText('Squad Rotation'));
+    assert.ok(screen.getByText('Finances & Wages'));
+    assert.ok(screen.getByText('Recruitment Efficiency'));
+    assert.ok(screen.getByText('Style Fingerprint'));
+    // Loanees subject has no loanees => N/A badge
+    assert.ok(screen.getByText('N/A'));
+
+    // Inspect a fingerprint axis via ChartPointInspector
+    const axisGroup = screen.getByRole('group', { name: 'Inspect manager style fingerprint axes' });
+    const axisButtons = within(axisGroup).getAllByRole('button');
+    assert.equal(axisButtons.length, 6);
+    fireEvent.click(axisButtons[0]);
+    assert.equal(axisButtons[0].getAttribute('aria-pressed'), 'true');
+
+    // Switch to Data Graphics tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Data Graphics' }));
+    assert.ok(screen.getByText('Match-by-Match Goal Margin'));
+    assert.ok(screen.getByText('Monthly Points Breakdown'));
+    assert.ok(screen.getByText('6-Match Rolling PPG Wave'));
+    assert.ok(screen.getByText('League Attack vs Defence (GF vs GA)'));
+
+    // Step through goal margin inspector
+    const prevMatchBtn = screen.getByRole('button', { name: 'Previous match' });
+    fireEvent.click(prevMatchBtn);
+    assert.ok(screen.getByText(/Match 7 of 8/));
+
+    // Inspect monthly bar via discrete inspector
+    const monthGroup = screen.getByRole('group', { name: 'Inspect monthly points totals' });
+    const monthButtons = within(monthGroup).getAllByRole('button');
+    fireEvent.click(monthButtons[0]);
+    assert.equal(monthButtons[0].getAttribute('aria-pressed'), 'true');
+  });
+
+  test('renders clean Data Graphics fallbacks when fewer than 6 matches and no league rows exist', () => {
+    const baseMatch = makeMatches()[0];
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="30/08/2026"
+        players={makeFullSquad()}
+        matches={[
+          {
+            ...baseMatch,
+            id: 'm-1',
+            eventNumber: 1,
+            date: '15/08/2026',
+            opponent: 'Luton',
+            venue: 'H',
+            score: '2-0',
+            result: 'W',
+          },
+        ]}
+        leagueStanding={null}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Data Graphics' }));
+    assert.ok(screen.getByText(/Play at least 6 competitive matches/));
+    assert.ok(screen.getByText(/Load a save with full league table rows/));
   });
 });
