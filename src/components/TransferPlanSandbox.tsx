@@ -19,6 +19,7 @@ import {
   buildPlanImpact,
 } from '../utils/transferPlan';
 import { emitFeedback, feedback, formatStorageWriteWarning } from '../utils/feedbackBus';
+import { captureEvent } from '../utils/telemetry';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import {
   clearPlanMoves,
@@ -173,51 +174,46 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
   }, []);
 
   const addMove = useCallback(() => {
+    let newMove: PlanMove;
     if (kind === 'sign') {
       const trimmed = name.trim();
       const offered = parseAmount(wage);
       if (!trimmed || offered === null) return;
-      setMoves((current) => {
-        const next: PlanMove[] = [
-          ...current,
-          {
-            id: makePlanMoveId(),
-            kind,
-            playerId: null,
-            playerName: trimmed,
-            position: group,
-            age: null,
-            wagePw: offered,
-            fee: parseAmount(fee) ?? 0,
-            note: null,
-          },
-        ];
-        persistMoves(next);
-        return next;
-      });
+      newMove = {
+        id: makePlanMoveId(),
+        kind,
+        playerId: null,
+        playerName: trimmed,
+        position: group,
+        age: null,
+        wagePw: offered,
+        fee: parseAmount(fee) ?? 0,
+        note: null,
+      };
     } else {
       if (!selectedPlayer) return;
       const newWage = kind === 'wage' ? parseAmount(wage) : null;
       if (kind === 'wage' && newWage === null) return;
-      setMoves((current) => {
-        const next: PlanMove[] = [
-          ...current,
-          {
-            id: makePlanMoveId(),
-            kind,
-            playerId: selectedPlayer.id,
-            playerName: selectedPlayer.name,
-            position: classifyPositionGroup(selectedPlayer.position),
-            age: selectedPlayer.age,
-            wagePw: kind === 'wage' ? newWage : (selectedPlayer.wagePw ?? null),
-            fee: kind === 'sell' ? (parseAmount(fee) ?? 0) : 0,
-            note: null,
-          },
-        ];
-        persistMoves(next);
-        return next;
-      });
+      newMove = {
+        id: makePlanMoveId(),
+        kind,
+        playerId: selectedPlayer.id,
+        playerName: selectedPlayer.name,
+        position: classifyPositionGroup(selectedPlayer.position),
+        age: selectedPlayer.age,
+        wagePw: kind === 'wage' ? newWage : (selectedPlayer.wagePw ?? null),
+        fee: kind === 'sell' ? (parseAmount(fee) ?? 0) : 0,
+        note: null,
+      };
     }
+    const next: PlanMove[] = [...movesRef.current, newMove];
+    setMoves(next);
+    persistMoves(next);
+    captureEvent('transfer_plan_move_added', {
+      kind: newMove.kind,
+      position_group: newMove.position,
+      total_move_count: next.length,
+    });
     resetForm();
   }, [fee, group, kind, name, persistMoves, resetForm, selectedPlayer, wage]);
 
@@ -236,6 +232,10 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
     const targetStorage = sessionStorage;
     setMoves(next);
     persistMoves(next);
+    captureEvent('transfer_plan_move_removed', {
+      kind: removed.kind,
+      remaining_move_count: next.length,
+    });
     let undone = false;
     feedback.undo(`Removed ${removed.playerName} from transfer plan`, () => {
       if (undone) return;
@@ -269,6 +269,9 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
     const targetStorage = sessionStorage;
     setMoves([]);
     persistMoves([]);
+    captureEvent('transfer_plan_cleared', {
+      cleared_count: prior.length,
+    });
     let undone = false;
     feedback.undo(
       `Cleared ${prior.length} planned ${prior.length === 1 ? 'move' : 'moves'}`,

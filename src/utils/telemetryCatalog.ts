@@ -79,7 +79,7 @@ type BackupExportFailureReasonValue = 'download_failed' | 'export_error' | 'runt
 type ReportExportFailureStageValue = 'prepare' | 'download' | 'render' | 'print';
 type ShareLinkFailureReasonValue = 'payload_too_large' | 'copy_failed' | 'share_failed';
 type StorageWriteStoreValue =
-  'save_history' | 'save_chronicle' | 'save_library' | 'role_weight_profiles';
+  'save_history' | 'save_chronicle' | 'save_library' | 'role_weight_profiles' | 'transfer_plan';
 type StorageWriteOperationValue = 'put' | 'delete' | 'restore' | 'reorder' | 'clear';
 type TrainingScheduleFailureReasonValue = 'parse_error' | 'file_read_error';
 type PwaInstallPromptOutcomeValue = 'accepted' | 'dismissed' | 'unavailable';
@@ -209,8 +209,24 @@ type MentoringMapActionValue = 'view_mode_changed' | 'group_filter_changed';
 type MentoringMapViewModeValue = 'chart' | 'list';
 type MentoringMapGroupScopeValue = 'all' | 'group';
 type MentoringMarketActionValue = 'track_toggled' | 'analyst_handoff';
-type ShortlistEligibilityFilterKindValue = 'passport' | 'foreign_u18';
+type ShortlistEligibilityFilterKindValue = 'passport' | 'foreign_u18' | 'future_contract';
 type ShortlistPassportFilterValue = 'ALL' | 'DOMESTIC' | 'EU_EEA' | 'NON_EU' | 'NO_WORK_PERMIT';
+export type ShortlistRealismFilterKindValue = 'signing' | 'loan';
+export type ShortlistRealismFilterValue =
+  | 'ALL'
+  | 'LIKELY'
+  | 'LIKELY_OR_POSSIBLE'
+  | 'UNLIKELY'
+  | 'REALISTIC'
+  | 'REALISTIC_OR_STRETCH'
+  | 'HIDE_UNAVAILABLE';
+export type ShortlistRealismSurfaceValue = 'drawer' | 'toolbar';
+export type LoanStrategyDrilldownSourceValue = 'header_cta' | 'position_card';
+export type WindowPlanBudgetStatusValue = 'on_track' | 'tight' | 'over_budget';
+export type WindowPlanPositionBucketValue =
+  'GK' | 'RB' | 'CB' | 'LB' | 'DM' | 'CM' | 'AM' | 'W' | 'ST';
+export type TransferPlanMoveKindValue = 'sign' | 'sell' | 'release' | 'wage';
+export type TransferPlanPositionGroupValue = 'GK' | 'DEF' | 'MID' | 'FWD';
 export type SetPieceCategoryTelemetryValue =
   | 'attacking_corners'
   | 'defending_corners'
@@ -279,7 +295,7 @@ BF:file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|r
 BE:download_failed|export_error|runtime_load_failed
 RE:prepare|download|render|print
 SL:payload_too_large|copy_failed|share_failed
-ST:save_history|save_chronicle|save_library|role_weight_profiles
+ST:save_history|save_chronicle|save_library|role_weight_profiles|transfer_plan
 SO:put|delete|restore|reorder|clear
 TS:parse_error|file_read_error
 D2:managed_squad|recruitment_shortlist
@@ -320,8 +336,16 @@ MA:view_mode_changed|group_filter_changed
 MV:chart|list
 MG:all|group
 MM:track_toggled|analyst_handoff
-EF:passport|foreign_u18
+EF:passport|foreign_u18|future_contract
 PF:ALL|DOMESTIC|EU_EEA|NON_EU|NO_WORK_PERMIT
+RFK:signing|loan
+RFV:ALL|LIKELY|LIKELY_OR_POSSIBLE|UNLIKELY|REALISTIC|REALISTIC_OR_STRETCH|HIDE_UNAVAILABLE
+RFS:drawer|toolbar
+LDS:header_cta|position_card
+WPB:on_track|tight|over_budget
+WPP:GK|RB|CB|LB|DM|CM|AM|W|ST
+TPK:sign|sell|release|wage
+TPG:GK|DEF|MID|FWD
 SPC:attacking_corners|defending_corners|attacking_fk_direct|attacking_fk_wide|attacking_fk_indirect|defending_fk_direct|defending_fk_wide|defending_fk_indirect|attacking_throw_ins|defending_throw_ins
 SPS:routine|pack
 SPE:load_module|serialize_routine|serialize_pack
@@ -464,7 +488,16 @@ recruitment_shortlist_created:initial_player_count=i
 recruitment_shortlist_deleted:player_count=i
 recruitment_target_toggled:tracked=b,total_tracked_count=i
 recruitment_targets_bulk_toggled:tracked=b,changed_count=i,total_tracked_count=i
-shortlist_eligibility_filter_changed:filter_kind=EF,passport_filter=PF,hide_foreign_u18=b
+shortlist_eligibility_filter_changed:filter_kind=EF,passport_filter=PF,hide_foreign_u18=b,hide_future_contract=b
+shortlist_realism_filter_changed:filter_kind=RFK,filter_value=RFV,surface=RFS
+loan_strategy_drilldown_clicked:source=LDS,has_position_filter=b
+window_transfer_plan_auto_built:filled_slot_count=i,total_slot_count=i,budget_status=WPB,had_overrides=b
+window_transfer_plan_alternative_picked:position_bucket=WPP,budget_status=WPB
+window_transfer_plan_exits_toggled:enabled=b,suggested_exit_count=i,budget_status=WPB
+window_transfer_plan_exported:move_count=i,filled_slot_count=i,included_exit_count=i,budget_status=WPB,is_demo_mode=b
+transfer_plan_move_added:kind=TPK,position_group=TPG,total_move_count=i
+transfer_plan_move_removed:kind=TPK,remaining_move_count=i
+transfer_plan_cleared:cleared_count=i
 compare_tray_player_added:tray_count=i
 compare_tray_player_removed:tray_count=i
 compare_tray_full_rejected:tray_count=i
@@ -782,6 +815,50 @@ export type AnalyticsEventProperties = {
     filter_kind: ShortlistEligibilityFilterKindValue;
     passport_filter: ShortlistPassportFilterValue;
     hide_foreign_u18: boolean;
+    hide_future_contract?: boolean;
+  };
+  shortlist_realism_filter_changed: {
+    filter_kind: ShortlistRealismFilterKindValue;
+    filter_value: ShortlistRealismFilterValue;
+    surface: ShortlistRealismSurfaceValue;
+  };
+  loan_strategy_drilldown_clicked: {
+    source: LoanStrategyDrilldownSourceValue;
+    has_position_filter: boolean;
+  };
+  window_transfer_plan_auto_built: {
+    filled_slot_count: number;
+    total_slot_count: number;
+    budget_status: WindowPlanBudgetStatusValue;
+    had_overrides: boolean;
+  };
+  window_transfer_plan_alternative_picked: {
+    position_bucket: WindowPlanPositionBucketValue;
+    budget_status: WindowPlanBudgetStatusValue;
+  };
+  window_transfer_plan_exits_toggled: {
+    enabled: boolean;
+    suggested_exit_count: number;
+    budget_status: WindowPlanBudgetStatusValue;
+  };
+  window_transfer_plan_exported: {
+    move_count: number;
+    filled_slot_count: number;
+    included_exit_count: number;
+    budget_status: WindowPlanBudgetStatusValue;
+    is_demo_mode: boolean;
+  };
+  transfer_plan_move_added: {
+    kind: TransferPlanMoveKindValue;
+    position_group: TransferPlanPositionGroupValue;
+    total_move_count: number;
+  };
+  transfer_plan_move_removed: {
+    kind: TransferPlanMoveKindValue;
+    remaining_move_count: number;
+  };
+  transfer_plan_cleared: {
+    cleared_count: number;
   };
   compare_tray_player_added: { tray_count: number };
   compare_tray_player_removed: { tray_count: number };

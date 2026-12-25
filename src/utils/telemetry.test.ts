@@ -3932,4 +3932,148 @@ describe('telemetry', () => {
     assert.equal(captured[beforeInvalid + 2].properties?.source, undefined);
     assert.equal(captured[beforeInvalid + 2].properties?.has_custom_weights, undefined);
   });
+
+  test('R797: allow-lists transfer planner, sandbox, shortlist realism, future_contract, and loan drilldown events while stripping PII and respecting opt-out', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r797_catalog_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const validCalls: Array<[AnalyticsEventName, Record<string, unknown>]> = [
+      ['storage_write_failed', { store: 'transfer_plan', operation: 'put', clubName: 'Secret FC' }],
+      [
+        'storage_write_failed',
+        { store: 'transfer_plan', operation: 'clear', clubKey: 'club:secret' },
+      ],
+      [
+        'window_transfer_plan_auto_built',
+        {
+          filled_slot_count: 2,
+          total_slot_count: 3,
+          budget_status: 'on_track',
+          had_overrides: false,
+          playerName: 'Leak Player',
+        },
+      ],
+      [
+        'window_transfer_plan_alternative_picked',
+        { position_bucket: 'ST', budget_status: 'tight', playerId: '99999' },
+      ],
+      [
+        'window_transfer_plan_exits_toggled',
+        { enabled: true, suggested_exit_count: 2, budget_status: 'over_budget', fee: 500_000 },
+      ],
+      [
+        'window_transfer_plan_exported',
+        {
+          move_count: 4,
+          filled_slot_count: 2,
+          included_exit_count: 2,
+          budget_status: 'on_track',
+          is_demo_mode: false,
+          clubName: 'FC Hidden',
+        },
+      ],
+      [
+        'transfer_plan_move_added',
+        { kind: 'sign', position_group: 'FWD', total_move_count: 1, playerName: 'Secret Striker' },
+      ],
+      [
+        'transfer_plan_move_removed',
+        { kind: 'sell', remaining_move_count: 0, note: 'Private note' },
+      ],
+      ['transfer_plan_cleared', { cleared_count: 3, clubKey: 'club:hidden' }],
+      [
+        'shortlist_eligibility_filter_changed',
+        {
+          filter_kind: 'future_contract',
+          passport_filter: 'DOMESTIC',
+          hide_foreign_u18: false,
+          hide_future_contract: true,
+          clubName: 'Hidden Nation',
+        },
+      ],
+      [
+        'shortlist_realism_filter_changed',
+        {
+          filter_kind: 'signing',
+          filter_value: 'LIKELY_OR_POSSIBLE',
+          surface: 'drawer',
+          playerName: 'Leak Target',
+        },
+      ],
+      [
+        'shortlist_realism_filter_changed',
+        { filter_kind: 'loan', filter_value: 'REALISTIC', surface: 'toolbar' },
+      ],
+      [
+        'loan_strategy_drilldown_clicked',
+        { source: 'header_cta', has_position_filter: false, bucketCode: 'ST' },
+      ],
+      [
+        'loan_strategy_drilldown_clicked',
+        { source: 'position_card', has_position_filter: true, clubName: 'Leak Club' },
+      ],
+    ];
+
+    for (const [event, props] of validCalls) {
+      captureEvent(event, props as never);
+    }
+
+    assert.equal(captured.length, validCalls.length);
+    const serialized = JSON.stringify(captured);
+    assert.doesNotMatch(
+      serialized,
+      /Secret FC|club:secret|Leak Player|99999|FC Hidden|Secret Striker|Private note|club:hidden|Hidden Nation|Leak Target|Leak Club/,
+    );
+    assert.equal(captured[0].properties?.store, 'transfer_plan');
+    assert.equal(captured[0].properties?.operation, 'put');
+    assert.equal(captured[9].properties?.filter_kind, 'future_contract');
+    assert.equal(captured[9].properties?.hide_future_contract, true);
+    assert.equal(captured[12].properties?.bucketCode, undefined);
+
+    // Invalid enum values and negative integers are stripped
+    const badSanitized = sanitizeAnalyticsProperties('window_transfer_plan_auto_built', {
+      filled_slot_count: -1,
+      total_slot_count: 2.5,
+      budget_status: 'unknown_status',
+      had_overrides: 'yes',
+    });
+    assert.equal(badSanitized, undefined);
+
+    const badRealism = sanitizeAnalyticsProperties('shortlist_realism_filter_changed', {
+      filter_kind: 'other',
+      filter_value: 'MAYBE',
+      surface: 'modal',
+    });
+    assert.equal(badRealism, undefined);
+
+    // Opt-out suppresses all R797 events
+    const countBeforeOptOut = captured.length;
+    setUsageSignalsEnabled(false);
+    captureEvent('window_transfer_plan_auto_built', {
+      filled_slot_count: 1,
+      total_slot_count: 1,
+      budget_status: 'on_track',
+      had_overrides: false,
+    });
+    captureEvent('shortlist_realism_filter_changed', {
+      filter_kind: 'loan',
+      filter_value: 'REALISTIC',
+      surface: 'toolbar',
+    });
+    captureEvent('loan_strategy_drilldown_clicked', {
+      source: 'header_cta',
+      has_position_filter: false,
+    });
+    assert.equal(captured.length, countBeforeOptOut);
+  });
 });

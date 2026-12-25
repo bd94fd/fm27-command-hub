@@ -28,9 +28,12 @@ import { buildContractExpiryCentre } from '../../utils/contractExpiryCentre';
 import { createMemoryStorage } from '../../utils/browserStorage';
 import { loadPlanMoves } from '../../services/transferPlan';
 import { buildPlanImpact } from '../../utils/transferPlan';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 import { CurrencyProvider } from '../../context/CurrencyContext';
 import { WorkspaceSessionProvider } from '../../context/WorkspaceSessionContext';
 import { TransferDecisionsView } from './TransferDecisionsView';
+import { WindowTransferPlannerPanel } from './WindowTransferPlannerPanel';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -174,6 +177,205 @@ function makeTargetAdvice(
     dealStructureAdvice: '',
   };
 }
+
+describe('R797 WindowTransferPlannerPanel telemetry', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+  });
+
+  afterEach(() => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    harness.cleanup();
+  });
+
+  test('R797: emits all 4 Window Transfer Planner events and reports storage_write_failed once on export failure', async () => {
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r797_planner_panel_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const memoryStorage = createMemoryStorage();
+    const audit = {
+      clubProfile: {
+        balanceNum: 6_000_000,
+        balanceLabel: '£6M',
+        isInDebt: false,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 140_000,
+        wageHeadroomWeekly: 40_000,
+        wageComplianceSeverity: 'healthy',
+        wageComplianceLabel: '£100k/wk / £140k/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 4_000_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      playerAdvice: [
+        {
+          player: makePlayer({
+            id: 'exit-1',
+            name: 'Surplus Mid',
+            age: 30,
+            position: 'MC',
+            wagePw: 12_000,
+            marketValue: 1_500_000,
+            marketValueState: 'ok',
+          }),
+          verdict: 'Sell / Transfer List' as const,
+          priority: 'High' as const,
+          monthsLeft: 18,
+          headline: '',
+          rationale: 'Surplus',
+          recommendedMove: '',
+          tags: [],
+        } as unknown as PlayerTransferAdvice,
+      ],
+      tierBenchmarks: {
+        p75PaidWeeklyWage: 25_000,
+        medianPaidWeeklyWage: 15_000,
+        p75AbilityStars: 3.5,
+        top11AvgAbility: 3.5,
+        firstTeamStarterFloor: 3.5,
+        firstTeamRotationFloor: 3.0,
+        squadBestAbility: 4.0,
+        divisionCompared: false,
+        divisionDeficits: [],
+      },
+    } as unknown as SquadAudit;
+
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      ST: [
+        makeTargetAdvice('Affordable Striker', 'ST', {
+          uid: 901,
+          age: 22,
+          dealRoute: 'cash_fee',
+          estimatedFee: 1_500_000,
+          expectedWagePw: 10_000,
+          ipRoleFitPct: 84,
+          dnaFitPct: 80,
+          priorityScore: 88,
+        }),
+        makeTargetAdvice('Backup Striker', 'ST', {
+          uid: 902,
+          age: 24,
+          dealRoute: 'loan_option',
+          estimatedFee: 0,
+          expectedWagePw: 6_000,
+          ipRoleFitPct: 80,
+          dnaFitPct: 78,
+          priorityScore: 82,
+        }),
+      ],
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:telemetry"
+        sessionResetNonce={1}
+        storage={memoryStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={audit.playerAdvice}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // 1. Auto-build
+    fireEvent.click(view.getByTestId('window-plan-auto-build-btn'));
+    // 2. Pick alternative
+    fireEvent.click(view.getByTestId('window-plan-swap-btn-ST'));
+    fireEvent.click(view.getByTestId('window-plan-pick-ST-1'));
+    // 3. Toggle suggested exits
+    fireEvent.click(view.getByTestId('window-plan-sales-toggle'));
+    // 4. Export to sandbox (succeeds)
+    fireEvent.click(view.getByTestId('window-plan-export-btn'));
+
+    assert.deepEqual(
+      capturedEvents.map((e) => e.event),
+      [
+        'window_transfer_plan_auto_built',
+        'window_transfer_plan_alternative_picked',
+        'window_transfer_plan_exits_toggled',
+        'window_transfer_plan_exported',
+      ],
+    );
+    assert.equal(capturedEvents[0].properties?.filled_slot_count, 1);
+    assert.equal(capturedEvents[0].properties?.total_slot_count, 1);
+    assert.equal(capturedEvents[0].properties?.had_overrides, false);
+
+    assert.equal(capturedEvents[1].properties?.position_bucket, 'ST');
+    assert.equal(capturedEvents[1].properties?.budget_status, 'on_track');
+
+    assert.equal(capturedEvents[2].properties?.enabled, true);
+    assert.equal(capturedEvents[2].properties?.suggested_exit_count, 1);
+
+    assert.equal(capturedEvents[3].properties?.move_count, 2);
+    assert.equal(capturedEvents[3].properties?.filled_slot_count, 1);
+    assert.equal(capturedEvents[3].properties?.included_exit_count, 1);
+    assert.equal(capturedEvents[3].properties?.is_demo_mode, false);
+
+    // 5. Storage failure reports storage_write_failed once (from transferPlan.ts) and does not emit exported
+    capturedEvents.length = 0;
+    const throwingStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => undefined,
+    };
+    view.rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:telemetry"
+        sessionResetNonce={2}
+        storage={throwingStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={audit.playerAdvice}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    fireEvent.click(view.getByTestId('window-plan-export-btn'));
+    assert.equal(capturedEvents.length, 1);
+    assert.equal(capturedEvents[0].event, 'storage_write_failed');
+    assert.equal(capturedEvents[0].properties?.store, 'transfer_plan');
+    assert.equal(capturedEvents[0].properties?.operation, 'put');
+  });
+});
 
 describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () => {
   let harness: ComponentTestHarness;

@@ -2788,8 +2788,15 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         <select
           value={loanRealismFilter}
           onChange={(e) => {
-            setLoanRealismFilter(e.target.value as ShortlistLoanRealismFilter);
+            const next = e.target.value as ShortlistLoanRealismFilter;
+            if (next === loanRealismFilter) return;
+            setLoanRealismFilter(next);
             setActivePresetId(null);
+            captureEvent('shortlist_realism_filter_changed', {
+              filter_kind: 'loan',
+              filter_value: next,
+              surface: 'toolbar',
+            });
           }}
           className={`min-w-[140px] flex-1 sm:flex-none min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border px-3 py-1 text-base desktop-shell:text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
             loanRealismFilter !== 'ALL'

@@ -11,6 +11,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { InlineMetricStrip } from '../shell/InlineMetricStrip';
 import { getLoanContextTone } from '../../design/statusTokens';
+import { captureEvent } from '../../utils/telemetry';
 import { LoanWatchSection } from './LoanWatchSection';
 
 interface LoanStrategyViewProps {
@@ -62,7 +63,13 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             {loanCandidatesCount > 0 && (
               <button
                 type="button"
-                onClick={() => onJumpToLoanTargets()}
+                onClick={() => {
+                  captureEvent('loan_strategy_drilldown_clicked', {
+                    source: 'header_cta',
+                    has_position_filter: false,
+                  });
+                  onJumpToLoanTargets();
+                }}
                 className="min-h-[44px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
               >
                 <ArrowDownLeft className="h-3.5 w-3.5" />
@@ -180,7 +187,13 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                   <div className="pt-1">
                     <button
                       type="button"
-                      onClick={() => onJumpToLoanTargets(item.bucketCode)}
+                      onClick={() => {
+                        captureEvent('loan_strategy_drilldown_clicked', {
+                          source: 'position_card',
+                          has_position_filter: true,
+                        });
+                        onJumpToLoanTargets(item.bucketCode);
+                      }}
                       className="target-min inline-flex items-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-0 type-meta font-semibold text-sky-300 hover:text-sky-200 underline cursor-pointer"
                     >
                       Filter Scouted Loan Candidates for {item.bucketCode} →

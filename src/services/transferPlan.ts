@@ -5,6 +5,7 @@ import {
   type StorageLike,
 } from '../utils/browserStorage';
 import type { PlanMove, PlanMoveKind, PlanPositionGroup } from '../utils/transferPlan';
+import { reportWorkflowFailure } from '../utils/telemetry';
 import { publishCrossTabUpdate } from './crossTabSync';
 
 /**
@@ -297,6 +298,16 @@ export function savePlanMoves(
     if (!isMemoryStorage(storage)) {
       publishCrossTabUpdate('transferPlan');
     }
+  } else {
+    reportWorkflowFailure({
+      scope: 'transfer_plan.storage',
+      stage: 'save_plan_moves',
+      message: 'Transfer plan save_plan_moves failed in browser storage',
+      event: {
+        name: 'storage_write_failed',
+        properties: { store: 'transfer_plan', operation: 'put' },
+      },
+    });
   }
   return result.ok;
 }
@@ -326,12 +337,32 @@ export function clearPlanMoves(
     } else {
       storage.removeItem(PLAN_STORAGE_KEY);
     }
-    if (!cleared) return;
+    if (!cleared) {
+      reportWorkflowFailure({
+        scope: 'transfer_plan.storage',
+        stage: 'clear_plan_moves',
+        message: 'Transfer plan clear_plan_moves failed in browser storage',
+        event: {
+          name: 'storage_write_failed',
+          properties: { store: 'transfer_plan', operation: 'clear' },
+        },
+      });
+      return;
+    }
     notifySameTabTransferPlanListeners(storage);
     if (!isMemoryStorage(storage)) {
       publishCrossTabUpdate('transferPlan');
     }
-  } catch {
-    // Ignore storage failures; a plan that cannot be cleared is not worth crashing over.
+  } catch (error) {
+    reportWorkflowFailure({
+      scope: 'transfer_plan.storage',
+      stage: 'clear_plan_moves',
+      error,
+      message: 'Transfer plan clear_plan_moves failed in browser storage',
+      event: {
+        name: 'storage_write_failed',
+        properties: { store: 'transfer_plan', operation: 'clear' },
+      },
+    });
   }
 }

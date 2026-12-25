@@ -11,10 +11,14 @@ import { COMPACT_SHELL_MEDIA_QUERY } from '../../utils/viewportBreakpoints';
 import { ShortlistFilterDrawer } from './ShortlistFilterDrawer';
 import type { ShortlistFilterPreset } from '../../utils/shortlistFilterPresets';
 import type {
+  ShortlistLoanRealismFilter,
   ShortlistNumericRangeFilters,
   ShortlistPreferredFootFilter,
+  ShortlistSigningRealismFilter,
 } from '../../utils/shortlistFilterEngine';
 import type { AttributeFilterRule, RoleMatchMode } from '../../utils/playerFilterPredicates';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../../utils/usageSignals';
 
 function makePreset(id: string, name: string): ShortlistFilterPreset {
   return {
@@ -755,6 +759,124 @@ test('R744: ShortlistFilterDrawer caps numeric range and lower control grids at 
     assert.match(lowerControlGrid.className, /\bsm:grid-cols-2\b/);
     assert.doesNotMatch(lowerControlGrid.className, /\blg:grid-cols-4\b/);
   } finally {
+    harness.cleanup();
+  }
+});
+
+test('R797: ShortlistFilterDrawer emits telemetry for Signing Realism, Loan Realism, and Hide Future Contract Entries with no-op guards and opt-out', async () => {
+  const harness = createComponentTestHarness({ width: 1280, height: 900 });
+  const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+
+  try {
+    await initTelemetry(
+      { posthogKey: 'phc_r797_shortlist_drawer_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const Wrapper = () => {
+      const [signingRealism, setSigningRealism] = useState<ShortlistSigningRealismFilter>('ALL');
+      const [loanRealism, setLoanRealism] = useState<ShortlistLoanRealismFilter>('ALL');
+      const [hideAgreedFutureTransfers, setHideAgreedFutureTransfers] = useState(false);
+      return (
+        <ShortlistFilterDrawer
+          filtersOpen={true}
+          numericRanges={{}}
+          setNumericRanges={() => {}}
+          preferredFoot="ALL"
+          setPreferredFoot={() => {}}
+          nationalityFilter=""
+          setNationalityFilter={() => {}}
+          passportFilter="EU_EEA"
+          setPassportFilter={() => {}}
+          hideForeignU18={true}
+          setHideForeignU18={() => {}}
+          hideAgreedFutureTransfers={hideAgreedFutureTransfers}
+          setHideAgreedFutureTransfers={setHideAgreedFutureTransfers}
+          signingRealism={signingRealism}
+          setSigningRealism={setSigningRealism}
+          loanRealism={loanRealism}
+          setLoanRealism={setLoanRealism}
+          hasReleaseClauseOnly={false}
+          setHasReleaseClauseOnly={() => {}}
+          ipRoleFilter="ALL"
+          setIpRoleFilter={() => {}}
+          oopRoleFilter="ALL"
+          setOopRoleFilter={() => {}}
+          roleMatchMode="fit"
+          setRoleMatchMode={() => {}}
+          roleFitMinPct={0}
+          setRoleFitMinPct={() => {}}
+          attributeRules={[]}
+          setAttributeRules={() => {}}
+          presets={[]}
+          activePresetId={null}
+          onApplyPreset={() => {}}
+          onSavePreset={() => {}}
+          onRenamePreset={() => {}}
+          onDeletePreset={() => {}}
+          hasAnyActiveFilter={false}
+          onResetFilters={() => {}}
+        />
+      );
+    };
+
+    render(<Wrapper />);
+
+    const signingSelect = screen.getByLabelText('Signing Realism');
+    const loanSelect = screen.getByLabelText('Loan Realism');
+    const futureSwitch = screen.getByRole('switch', { name: /Hide Future Contract Entries/i });
+
+    // No-op re-select does not emit
+    fireEvent.change(signingSelect, { target: { value: 'ALL' } });
+    fireEvent.change(loanSelect, { target: { value: 'ALL' } });
+    assert.equal(captured.length, 0);
+
+    // Changing Signing Realism emits with surface: drawer
+    fireEvent.change(signingSelect, { target: { value: 'LIKELY' } });
+    // Re-selecting same value does not emit again
+    fireEvent.change(signingSelect, { target: { value: 'LIKELY' } });
+
+    // Changing Loan Realism emits with surface: drawer
+    fireEvent.change(loanSelect, { target: { value: 'REALISTIC_OR_STRETCH' } });
+    fireEvent.change(loanSelect, { target: { value: 'REALISTIC_OR_STRETCH' } });
+
+    // Toggling Hide Future Contract Entries emits shortlist_eligibility_filter_changed
+    fireEvent.click(futureSwitch);
+
+    assert.equal(captured.length, 3);
+    assert.equal(captured[0].event, 'shortlist_realism_filter_changed');
+    assert.equal(captured[0].properties?.filter_kind, 'signing');
+    assert.equal(captured[0].properties?.filter_value, 'LIKELY');
+    assert.equal(captured[0].properties?.surface, 'drawer');
+
+    assert.equal(captured[1].event, 'shortlist_realism_filter_changed');
+    assert.equal(captured[1].properties?.filter_kind, 'loan');
+    assert.equal(captured[1].properties?.filter_value, 'REALISTIC_OR_STRETCH');
+    assert.equal(captured[1].properties?.surface, 'drawer');
+
+    assert.equal(captured[2].event, 'shortlist_eligibility_filter_changed');
+    assert.equal(captured[2].properties?.filter_kind, 'future_contract');
+    assert.equal(captured[2].properties?.passport_filter, 'EU_EEA');
+    assert.equal(captured[2].properties?.hide_foreign_u18, true);
+    assert.equal(captured[2].properties?.hide_future_contract, true);
+
+    // Opt-out suppresses subsequent events
+    setUsageSignalsEnabled(false);
+    fireEvent.change(signingSelect, { target: { value: 'UNLIKELY' } });
+    fireEvent.click(futureSwitch);
+    assert.equal(captured.length, 3);
+  } finally {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
     harness.cleanup();
   }
 });
