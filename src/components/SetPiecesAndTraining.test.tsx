@@ -1310,4 +1310,47 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       assert.equal(screen.queryByRole('alert'), null);
     });
   });
+
+  test('SetPieceImportAuditDrawer resets selected routine index synchronously when audit prop changes', () => {
+    const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+    const pack = serializeSetPiecePackFmf(summary.routines, 'AFC Ajax');
+    const parsedA = parseFmfV8Archive(pack.bytes);
+    const auditA = auditImportedFmfRoutine(parsedA, SAMPLE_SQUAD, 'pack-a.fmf');
+    const parsedB = parseFmfV8Archive(pack.bytes);
+    const auditB = auditImportedFmfRoutine(parsedB, SAMPLE_SQUAD, 'pack-b.fmf');
+
+    const { rerender } = render(
+      <SetPieceImportAuditDrawer
+        open
+        audit={auditA}
+        error={null}
+        clubName="AFC Ajax"
+        onClose={() => {}}
+        onImportAnother={() => {}}
+      />,
+    );
+
+    const switcher = screen.getByRole('group', { name: /Imported pack routines/i });
+    const buttonsA = Array.from(switcher.querySelectorAll('button')) as HTMLButtonElement[];
+    assert.equal(buttonsA[0].getAttribute('aria-pressed'), 'true');
+    fireEvent.click(buttonsA[2]);
+    assert.equal(buttonsA[2].getAttribute('aria-pressed'), 'true');
+
+    // Re-rendering with a new audit object resets active selection to index 0 synchronously
+    rerender(
+      <SetPieceImportAuditDrawer
+        open
+        audit={auditB}
+        error={null}
+        clubName="AFC Ajax"
+        onClose={() => {}}
+        onImportAnother={() => {}}
+      />,
+    );
+    const buttonsB = Array.from(
+      screen.getByRole('group', { name: /Imported pack routines/i }).querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    assert.equal(buttonsB[0].getAttribute('aria-pressed'), 'true');
+    assert.equal(buttonsB[2].getAttribute('aria-pressed'), 'false');
+  });
 });

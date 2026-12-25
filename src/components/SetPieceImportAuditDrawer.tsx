@@ -49,7 +49,14 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
   onLoadIntoEditor,
   overwriteTargetByCategory,
 }) => {
-  const [selectedRoutineIndex, setSelectedRoutineIndex] = useState(0);
+  const [routineSelection, setRoutineSelection] = useState<{
+    audit: ImportedRoutineAuditResult | null;
+    index: number;
+  }>({ audit, index: 0 });
+  const selectedRoutineIndex = routineSelection.audit === audit ? routineSelection.index : 0;
+  const setSelectedRoutineIndex = (index: number) => {
+    setRoutineSelection({ audit, index });
+  };
 
   const overwriteConfirm = useInlineConfirm<number>({
     armedMessage:
@@ -63,13 +70,8 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
   const cancelOverwriteConfirm = overwriteConfirm.cancel;
 
   useEffect(() => {
-    setSelectedRoutineIndex(0);
     cancelOverwriteConfirm({ restoreFocus: false, silent: true });
-  }, [audit, cancelOverwriteConfirm]);
-
-  useEffect(() => {
-    cancelOverwriteConfirm({ restoreFocus: false, silent: true });
-  }, [selectedRoutineIndex, open, cancelOverwriteConfirm]);
+  }, [audit, selectedRoutineIndex, open, cancelOverwriteConfirm]);
 
   const displayFilename = audit?.filename ?? error?.filename ?? 'routine.fmf';
   const routines: ImportedRoutineEntryAudit[] = audit
