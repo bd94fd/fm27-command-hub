@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useId, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { Radar, Sparkles, Trash2, TrendingUp } from 'lucide-react';
 import { DisclosureButton } from '../DisclosureButton';
@@ -9,6 +9,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatClubMoney } from '../../utils/formatting';
+import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionArchiveSchema';
 import { formatAge, formatNation } from '../../utils/squadViewHelpers';
@@ -17,6 +18,8 @@ import type { ProgressionDiffReport, ProgressionSnapshot } from '../../utils/pro
 import type { InlineConfirmStatusRegionProps } from '../../hooks/useInlineConfirm';
 
 type IntakeRadarScope = 'MANAGED_CLUB' | 'WORLDWIDE_U18';
+
+const WORLDWIDE_U18_PAGE_SIZE = 36;
 
 const INTAKE_POSITION_FILTERS: ReadonlyArray<{ id: PositionGroupFilter; label: string }> = [
   { id: 'ALL', label: 'All' },
@@ -79,55 +82,151 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   const [intakeScope, setIntakeScope] = useState<IntakeRadarScope>('MANAGED_CLUB');
   const [intakePositionFilter, setIntakePositionFilter] = useState<PositionGroupFilter>('ALL');
   const [intakeFilterAnnouncement, setIntakeFilterAnnouncement] = useState('');
-  const prevIntakeKeyRef = useRef<string | null>(null);
+  const [worldwideWindowState, setWorldwideWindowState] = useState<{
+    diff: ProgressionDiffReport | null;
+    limit: number;
+  }>(() => ({
+    diff: progressionDiff,
+    limit: WORLDWIDE_U18_PAGE_SIZE,
+  }));
 
-  const worldwideRadar = progressionDiff?.worldwideNewgenRadar ?? [];
-  const worldwideWave = progressionDiff?.worldwideIntakeWave ?? {
-    available: false,
-    totalNewArrivals: 0,
-    clubCount: 0,
-    topProspect: null,
-  };
-  const filteredManagedRadar = progressionDiff
-    ? progressionDiff.newgenRadar.filter((entry) =>
-        matchesPositionGroup(entry.position, intakePositionFilter, { multiPosition: true }),
-      )
-    : [];
-  const filteredWorldwideRadar = worldwideRadar.filter((entry) =>
-    matchesPositionGroup(entry.position, intakePositionFilter, { multiPosition: true }),
+  const visibleWorldwideLimit =
+    worldwideWindowState.diff === progressionDiff
+      ? worldwideWindowState.limit
+      : WORLDWIDE_U18_PAGE_SIZE;
+
+  const worldwideRadar = useMemo(
+    () => progressionDiff?.worldwideNewgenRadar ?? [],
+    [progressionDiff],
   );
-  const intakeActiveCount =
-    intakeScope === 'WORLDWIDE_U18' ? filteredWorldwideRadar.length : filteredManagedRadar.length;
-  const intakeFilterKey = `${intakeScope}:${intakePositionFilter}:${intakeActiveCount}:${worldwideWave.available}`;
-
-  useEffect(() => {
-    if (prevIntakeKeyRef.current === null) {
-      prevIntakeKeyRef.current = intakeFilterKey;
-      return;
+  const worldwideWave = useMemo(
+    () =>
+      progressionDiff?.worldwideIntakeWave ?? {
+        available: false,
+        totalNewArrivals: 0,
+        clubCount: 0,
+        topProspect: null,
+      },
+    [progressionDiff],
+  );
+  const filteredManagedRadar = useMemo(
+    () =>
+      progressionDiff
+        ? progressionDiff.newgenRadar.filter((entry) =>
+            matchesPositionGroup(entry.position, intakePositionFilter, { multiPosition: true }),
+          )
+        : [],
+    [progressionDiff, intakePositionFilter],
+  );
+  const filteredWorldwideRadar = useMemo(
+    () =>
+      worldwideRadar.filter((entry) =>
+        matchesPositionGroup(entry.position, intakePositionFilter, { multiPosition: true }),
+      ),
+    [worldwideRadar, intakePositionFilter],
+  );
+  const visibleWorldwideRadar = useMemo(
+    () => takeLeadingWindow(filteredWorldwideRadar, visibleWorldwideLimit),
+    [filteredWorldwideRadar, visibleWorldwideLimit],
+  );
+  const playerByUid = useMemo(() => {
+    const map = new Map<number, PlayerRecord>();
+    for (const player of players) {
+      if (typeof player.uid === 'number') {
+        map.set(player.uid, player);
+      }
     }
-    if (prevIntakeKeyRef.current === intakeFilterKey) return;
-    prevIntakeKeyRef.current = intakeFilterKey;
-    const message =
-      intakeScope === 'WORLDWIDE_U18'
-        ? worldwideWave.available
-          ? `Showing ${filteredWorldwideRadar.length} of ${worldwideRadar.length} worldwide U18 intake prospects${
-              intakePositionFilter === 'ALL' ? '' : ` for ${intakePositionFilter}`
-            }.`
-          : 'Worldwide U18 intake index unavailable for legacy snapshots.'
-        : `Showing ${filteredManagedRadar.length} of ${progressionDiff?.newgenRadar.length ?? 0} managed club new arrivals${
-            intakePositionFilter === 'ALL' ? '' : ` for ${intakePositionFilter}`
-          }.`;
-    setIntakeFilterAnnouncement(message);
-  }, [
-    filteredManagedRadar.length,
-    filteredWorldwideRadar.length,
-    intakeFilterKey,
-    intakePositionFilter,
-    intakeScope,
-    progressionDiff?.newgenRadar.length,
-    worldwideRadar.length,
-    worldwideWave.available,
-  ]);
+    return map;
+  }, [players]);
+
+  const {
+    departedSummaries,
+    totalPlayersChanged,
+    netPositivePlayers,
+    filteredSummaries,
+    hiddenMinorOnlyPlayers,
+  } = useMemo(() => {
+    if (!progressionDiff) {
+      return {
+        departedSummaries: [],
+        totalPlayersChanged: 0,
+        netPositivePlayers: 0,
+        filteredSummaries: [],
+        hiddenMinorOnlyPlayers: 0,
+      };
+    }
+    const departed = progressionDiff.departedPlayerSummaries ?? [];
+    const activeSummaries = includeDeparted
+      ? [...progressionDiff.playerSummaries, ...departed]
+      : progressionDiff.playerSummaries;
+    const total = activeSummaries.length;
+    const netPositive = activeSummaries.filter((s) => s.netDelta > 0).length;
+    const filtered = activeSummaries.filter((s) => {
+      if (progressionDirection === 'RISERS' && s.netDelta <= 0) return false;
+      if (progressionDirection === 'FALLERS' && s.netDelta >= 0) return false;
+      if (!showMinorProgressionShifts && s.meaningfulDeltas.length === 0 && !s.isDeparted) {
+        return false;
+      }
+      return true;
+    });
+    const hiddenMinor = !showMinorProgressionShifts
+      ? activeSummaries.filter((s) => s.meaningfulDeltas.length === 0 && !s.isDeparted).length
+      : 0;
+    return {
+      departedSummaries: departed,
+      totalPlayersChanged: total,
+      netPositivePlayers: netPositive,
+      filteredSummaries: filtered,
+      hiddenMinorOnlyPlayers: hiddenMinor,
+    };
+  }, [progressionDiff, includeDeparted, progressionDirection, showMinorProgressionShifts]);
+
+  const updateIntakeFilter = useCallback(
+    (nextScope: IntakeRadarScope, nextPosition: PositionGroupFilter) => {
+      if (nextScope === intakeScope && nextPosition === intakePositionFilter) {
+        return;
+      }
+      setIntakeScope(nextScope);
+      setIntakePositionFilter(nextPosition);
+      setWorldwideWindowState({
+        diff: progressionDiff,
+        limit: WORLDWIDE_U18_PAGE_SIZE,
+      });
+      if (nextScope === 'WORLDWIDE_U18') {
+        if (!worldwideWave.available) {
+          setIntakeFilterAnnouncement(
+            'Worldwide U18 intake index unavailable for legacy snapshots.',
+          );
+          return;
+        }
+        const matchCount =
+          nextPosition === 'ALL'
+            ? worldwideRadar.length
+            : worldwideRadar.filter((entry) =>
+                matchesPositionGroup(entry.position, nextPosition, { multiPosition: true }),
+              ).length;
+        setIntakeFilterAnnouncement(
+          `Showing ${matchCount} of ${worldwideRadar.length} worldwide U18 intake prospects${
+            nextPosition === 'ALL' ? '' : ` for ${nextPosition}`
+          }.`,
+        );
+        return;
+      }
+      const managedRadar = progressionDiff?.newgenRadar ?? [];
+      const matchCount =
+        nextPosition === 'ALL'
+          ? managedRadar.length
+          : managedRadar.filter((entry) =>
+              matchesPositionGroup(entry.position, nextPosition, { multiPosition: true }),
+            ).length;
+      setIntakeFilterAnnouncement(
+        `Showing ${matchCount} of ${managedRadar.length} managed club new arrivals${
+          nextPosition === 'ALL' ? '' : ` for ${nextPosition}`
+        }.`,
+      );
+    },
+    [intakePositionFilter, intakeScope, progressionDiff, worldwideRadar, worldwideWave.available],
+  );
   const clearButtonClass = (idleSurface: string, padding: string) =>
     `target-min inline-flex items-center justify-center gap-1.5 rounded-lg border ${padding} text-xs font-semibold transition-colors cursor-pointer ${
       confirmClearProgression
@@ -227,437 +326,413 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
           </div>
 
           {/* Progression Signal Summary & Filter Controls */}
-          {(() => {
-            const departedSummaries = progressionDiff.departedPlayerSummaries ?? [];
-            const activeSummaries = includeDeparted
-              ? [...progressionDiff.playerSummaries, ...departedSummaries]
-              : progressionDiff.playerSummaries;
-            const totalPlayersChanged = activeSummaries.length;
-            const netPositivePlayers = activeSummaries.filter((s) => s.netDelta > 0).length;
-            const filteredSummaries = activeSummaries.filter((s) => {
-              if (progressionDirection === 'RISERS' && s.netDelta <= 0) return false;
-              if (progressionDirection === 'FALLERS' && s.netDelta >= 0) return false;
-              if (!showMinorProgressionShifts && s.meaningfulDeltas.length === 0 && !s.isDeparted) {
-                return false;
-              }
-              return true;
-            });
-            const hiddenMinorOnlyPlayers = !showMinorProgressionShifts
-              ? activeSummaries.filter((s) => s.meaningfulDeltas.length === 0 && !s.isDeparted)
-                  .length
-              : 0;
+          <div className="space-y-4">
+            {/* Compact Progression KPI Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+                <div className="type-meta text-slate-500 dark:text-slate-400">
+                  Players Developing
+                </div>
+                <div className="text-base font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-500 mt-0.5">
+                  {netPositivePlayers} / {totalPlayersChanged}
+                </div>
+                <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
+                  Net positive attribute shift
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+                <div className="type-meta text-slate-500 dark:text-slate-400">
+                  Major Shifts (|&Delta;| &ge; 2)
+                </div>
+                <div className="text-base font-bold font-mono tabular-nums text-sky-700 dark:text-sky-400 mt-0.5">
+                  {progressionDiff.majorShiftsCount}
+                </div>
+                <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
+                  High-impact growth/decline
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+                <div className="type-meta text-slate-500 dark:text-slate-400">
+                  Mentoring Det Jumps
+                </div>
+                <div className="text-base font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400 mt-0.5">
+                  {progressionDiff.mentoringDeterminationJumps.length}
+                </div>
+                <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
+                  Determination +2 or higher
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+                <div className="type-meta text-slate-500 dark:text-slate-400">
+                  Noise Filtered Out
+                </div>
+                <div className="text-base font-bold font-mono tabular-nums text-slate-700 dark:text-slate-300 mt-0.5">
+                  {progressionDiff.filteredIrrelevantCount}
+                </div>
+                <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
+                  Irrelevant GK/outfield stats
+                </div>
+              </div>
+            </div>
 
-            return (
-              <div className="space-y-4">
-                {/* Compact Progression KPI Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
-                    <div className="type-meta text-slate-500 dark:text-slate-400">
-                      Players Developing
-                    </div>
-                    <div className="text-base font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-500 mt-0.5">
-                      {netPositivePlayers} / {totalPlayersChanged}
-                    </div>
-                    <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
-                      Net positive attribute shift
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
-                    <div className="type-meta text-slate-500 dark:text-slate-400">
-                      Major Shifts (|&Delta;| &ge; 2)
-                    </div>
-                    <div className="text-base font-bold font-mono tabular-nums text-sky-700 dark:text-sky-400 mt-0.5">
-                      {progressionDiff.majorShiftsCount}
-                    </div>
-                    <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
-                      High-impact growth/decline
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
-                    <div className="type-meta text-slate-500 dark:text-slate-400">
-                      Mentoring Det Jumps
-                    </div>
-                    <div className="text-base font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400 mt-0.5">
-                      {progressionDiff.mentoringDeterminationJumps.length}
-                    </div>
-                    <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
-                      Determination +2 or higher
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
-                    <div className="type-meta text-slate-500 dark:text-slate-400">
-                      Noise Filtered Out
-                    </div>
-                    <div className="text-base font-bold font-mono tabular-nums text-slate-700 dark:text-slate-300 mt-0.5">
-                      {progressionDiff.filteredIrrelevantCount}
-                    </div>
-                    <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
-                      Irrelevant GK/outfield stats
-                    </div>
-                  </div>
+            {/* Mentoring Determination Jumps */}
+            {progressionDiff.mentoringDeterminationJumps.length > 0 && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <SectionHeading
+                    level={2}
+                    scale="section"
+                    className="text-amber-700 dark:text-amber-400 flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    Mentoring Determination Jumps (+2 or more)
+                  </SectionHeading>
+                  <span className="text-xs font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                    {progressionDiff.mentoringDeterminationJumps.length}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {progressionDiff.mentoringDeterminationJumps.map((j) => (
+                    <span
+                      key={`${j.uid}-${j.attributeName}`}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border ${STATUS_TONE_CLASSES.warning.badge}`}
+                    >
+                      <span>{j.playerName}</span>
+                      <span className="font-mono tabular-nums font-bold">
+                        {j.fromValue}&rarr;{j.toValue} (+{j.delta})
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Mentoring Impact & Visible Personality Transitions */}
+            {progressionDiff.mentoringProgress?.hasMentoringData && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SectionHeading
+                    level={2}
+                    scale="section"
+                    className="text-slate-900 dark:text-slate-100"
+                  >
+                    Mentoring Progress &amp; Personality Shifts
+                  </SectionHeading>
+                  <span className="type-meta text-slate-600 dark:text-slate-400">
+                    U22 Determination &amp; visible personality labels only
+                  </span>
                 </div>
 
-                {/* Mentoring Determination Jumps */}
-                {progressionDiff.mentoringDeterminationJumps.length > 0 && (
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <SectionHeading
-                        level={2}
-                        scale="section"
-                        className="text-amber-700 dark:text-amber-400 flex items-center gap-1.5"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[
+                    {
+                      label: 'Mentored Youngsters (U22)',
+                      metrics: progressionDiff.mentoringProgress.mentored,
+                      accent: 'border-emerald-500/35 bg-emerald-500/10',
+                      valueTone: 'text-emerald-800 dark:text-emerald-300',
+                    },
+                    {
+                      label: 'Unmentored Youngsters (U22)',
+                      metrics: progressionDiff.mentoringProgress.unmentored,
+                      accent: 'border-slate-200 dark:border-slate-800 surface-recessed',
+                      valueTone: 'text-slate-800 dark:text-slate-200',
+                    },
+                  ].map((cohort) => {
+                    const avg = cohort.metrics.avgDeterminationDelta;
+                    const avgText =
+                      avg === null
+                        ? 'No Det delta'
+                        : `${avg > 0 ? '+' : ''}${avg.toFixed(2)} avg Det`;
+                    return (
+                      <div
+                        key={cohort.label}
+                        className={`rounded-lg border p-3 space-y-1 ${cohort.accent}`}
                       >
-                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                        Mentoring Determination Jumps (+2 or more)
-                      </SectionHeading>
-                      <span className="text-xs font-mono tabular-nums text-amber-700 dark:text-amber-400">
-                        {progressionDiff.mentoringDeterminationJumps.length}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {cohort.label}
+                          </span>
+                          <span className="type-meta font-mono text-slate-600 dark:text-slate-400">
+                            {cohort.metrics.youngsterCount} tracked
+                          </span>
+                        </div>
+                        <div
+                          className={`text-sm font-bold font-mono tabular-nums ${cohort.valueTone}`}
+                        >
+                          {avgText}
+                        </div>
+                        <div className="type-meta text-slate-600 dark:text-slate-400">
+                          {cohort.metrics.improvedCount} rose · {cohort.metrics.declinedCount}{' '}
+                          slipped · {cohort.metrics.personalityShiftCount} personality shift
+                          {cohort.metrics.personalityShiftCount === 1 ? '' : 's'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {progressionDiff.mentoringProgress.byGroup.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {progressionDiff.mentoringProgress.byGroup.map((grp) => (
+                      <span
+                        key={grp.groupLabel}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 surface-recessed px-2 py-1 type-meta text-slate-700 dark:text-slate-300"
+                      >
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                          {grp.groupLabel}
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          ({grp.youngsterCount} U22 ·{' '}
+                          {grp.avgDeterminationDelta === null
+                            ? '0.00'
+                            : `${grp.avgDeterminationDelta > 0 ? '+' : ''}${grp.avgDeterminationDelta.toFixed(2)}`}{' '}
+                          Det)
+                        </span>
                       </span>
+                    ))}
+                  </div>
+                )}
+
+                {progressionDiff.mentoringProgress.personalityTransitions.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="type-label font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                      Visible Personality Transitions (
+                      {progressionDiff.mentoringProgress.personalityTransitions.length})
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {progressionDiff.mentoringDeterminationJumps.map((j) => (
-                        <span
-                          key={`${j.uid}-${j.attributeName}`}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border ${STATUS_TONE_CLASSES.warning.badge}`}
+                      {progressionDiff.mentoringProgress.personalityTransitions.map((t) => (
+                        <StatusBadge
+                          key={`personality-${t.uid}`}
+                          tone="info"
+                          size="sm"
+                          wrap
+                          className="flex-wrap gap-1.5 px-3 py-1"
                         >
-                          <span>{j.playerName}</span>
-                          <span className="font-mono tabular-nums font-bold">
-                            {j.fromValue}&rarr;{j.toValue} (+{j.delta})
+                          <span className="font-semibold">{t.playerName}</span>
+                          <span>
+                            {t.fromPersonality} &rarr;{' '}
+                            <span className="font-semibold">{t.toPersonality}</span>
                           </span>
-                        </span>
+                          {t.mentoringGroupLabel && (
+                            <StatusBadge tone="positive">{t.mentoringGroupLabel}</StatusBadge>
+                          )}
+                          {t.determinationDelta !== null && t.determinationDelta !== 0 && (
+                            <span className="font-mono tabular-nums font-bold">
+                              Det{' '}
+                              {t.determinationDelta > 0
+                                ? `+${t.determinationDelta}`
+                                : t.determinationDelta}
+                            </span>
+                          )}
+                        </StatusBadge>
                       ))}
                     </div>
                   </div>
                 )}
+              </div>
+            )}
 
-                {/* Mentoring Impact & Visible Personality Transitions */}
-                {progressionDiff.mentoringProgress?.hasMentoringData && (
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <SectionHeading
-                        level={2}
-                        scale="section"
-                        className="text-slate-900 dark:text-slate-100"
-                      >
-                        Mentoring Progress &amp; Personality Shifts
-                      </SectionHeading>
-                      <span className="type-meta text-slate-600 dark:text-slate-400">
-                        U22 Determination &amp; visible personality labels only
-                      </span>
-                    </div>
+            {/* Player-Grouped Progression Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'ALL', label: 'All Players' },
+                    { id: 'RISERS', label: 'Net Risers' },
+                    { id: 'FALLERS', label: 'Net Decliners' },
+                  ] as const
+                ).map((opt) => (
+                  <ToggleButton
+                    key={opt.id}
+                    pressed={progressionDirection === opt.id}
+                    onClick={() => setProgressionDirection(opt.id)}
+                    className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                      progressionDirection === opt.id
+                        ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                        : 'bg-white dark:bg-slate-900/70 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </ToggleButton>
+                ))}
+              </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {[
-                        {
-                          label: 'Mentored Youngsters (U22)',
-                          metrics: progressionDiff.mentoringProgress.mentored,
-                          accent: 'border-emerald-500/35 bg-emerald-500/10',
-                          valueTone: 'text-emerald-800 dark:text-emerald-300',
-                        },
-                        {
-                          label: 'Unmentored Youngsters (U22)',
-                          metrics: progressionDiff.mentoringProgress.unmentored,
-                          accent: 'border-slate-200 dark:border-slate-800 surface-recessed',
-                          valueTone: 'text-slate-800 dark:text-slate-200',
-                        },
-                      ].map((cohort) => {
-                        const avg = cohort.metrics.avgDeterminationDelta;
-                        const avgText =
-                          avg === null
-                            ? 'No Det delta'
-                            : `${avg > 0 ? '+' : ''}${avg.toFixed(2)} avg Det`;
-                        return (
-                          <div
-                            key={cohort.label}
-                            className={`rounded-lg border p-3 space-y-1 ${cohort.accent}`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                                {cohort.label}
-                              </span>
-                              <span className="type-meta font-mono text-slate-600 dark:text-slate-400">
-                                {cohort.metrics.youngsterCount} tracked
-                              </span>
-                            </div>
-                            <div
-                              className={`text-sm font-bold font-mono tabular-nums ${cohort.valueTone}`}
-                            >
-                              {avgText}
-                            </div>
-                            <div className="type-meta text-slate-600 dark:text-slate-400">
-                              {cohort.metrics.improvedCount} rose · {cohort.metrics.declinedCount}{' '}
-                              slipped · {cohort.metrics.personalityShiftCount} personality shift
-                              {cohort.metrics.personalityShiftCount === 1 ? '' : 's'}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {progressionDiff.mentoringProgress.byGroup.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {progressionDiff.mentoringProgress.byGroup.map((grp) => (
-                          <span
-                            key={grp.groupLabel}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 surface-recessed px-2 py-1 type-meta text-slate-700 dark:text-slate-300"
-                          >
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
-                              {grp.groupLabel}
-                            </span>
-                            <span className="font-mono tabular-nums">
-                              ({grp.youngsterCount} U22 ·{' '}
-                              {grp.avgDeterminationDelta === null
-                                ? '0.00'
-                                : `${grp.avgDeterminationDelta > 0 ? '+' : ''}${grp.avgDeterminationDelta.toFixed(2)}`}{' '}
-                              Det)
-                            </span>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {progressionDiff.mentoringProgress.personalityTransitions.length > 0 && (
-                      <div className="space-y-1.5">
-                        <div className="type-label font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                          Visible Personality Transitions (
-                          {progressionDiff.mentoringProgress.personalityTransitions.length})
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {progressionDiff.mentoringProgress.personalityTransitions.map((t) => (
-                            <StatusBadge
-                              key={`personality-${t.uid}`}
-                              tone="info"
-                              size="sm"
-                              wrap
-                              className="flex-wrap gap-1.5 px-3 py-1"
-                            >
-                              <span className="font-semibold">{t.playerName}</span>
-                              <span>
-                                {t.fromPersonality} &rarr;{' '}
-                                <span className="font-semibold">{t.toPersonality}</span>
-                              </span>
-                              {t.mentoringGroupLabel && (
-                                <StatusBadge tone="positive">{t.mentoringGroupLabel}</StatusBadge>
-                              )}
-                              {t.determinationDelta !== null && t.determinationDelta !== 0 && (
-                                <span className="font-mono tabular-nums font-bold">
-                                  Det{' '}
-                                  {t.determinationDelta > 0
-                                    ? `+${t.determinationDelta}`
-                                    : t.determinationDelta}
-                                </span>
-                              )}
-                            </StatusBadge>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {departedSummaries.length > 0 && (
+                  <ToggleButton
+                    pressed={includeDeparted}
+                    onClick={() => setIncludeDeparted((prev) => !prev)}
+                    className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                      includeDeparted
+                        ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40'
+                        : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    Include Departed ({departedSummaries.length})
+                  </ToggleButton>
                 )}
+                <ToggleButton
+                  pressed={showMinorProgressionShifts}
+                  onClick={() => setShowMinorProgressionShifts((prev) => !prev)}
+                  className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                    showMinorProgressionShifts
+                      ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
+                      : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
+                  }`}
+                >
+                  {showMinorProgressionShifts
+                    ? 'Showing All Relevant Shifts (incl. minor ±1)'
+                    : `Meaningful Shifts First${hiddenMinorOnlyPlayers > 0 ? ` (+${hiddenMinorOnlyPlayers} minor-only hidden)` : ''}`}
+                </ToggleButton>
+              </div>
+            </div>
 
-                {/* Player-Grouped Progression Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        { id: 'ALL', label: 'All Players' },
-                        { id: 'RISERS', label: 'Net Risers' },
-                        { id: 'FALLERS', label: 'Net Decliners' },
-                      ] as const
-                    ).map((opt) => (
-                      <ToggleButton
-                        key={opt.id}
-                        pressed={progressionDirection === opt.id}
-                        onClick={() => setProgressionDirection(opt.id)}
-                        className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
-                          progressionDirection === opt.id
-                            ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                            : 'bg-white dark:bg-slate-900/70 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {opt.label}
-                      </ToggleButton>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {departedSummaries.length > 0 && (
-                      <ToggleButton
-                        pressed={includeDeparted}
-                        onClick={() => setIncludeDeparted((prev) => !prev)}
-                        className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
-                          includeDeparted
-                            ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40'
-                            : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
-                        }`}
-                      >
-                        Include Departed ({departedSummaries.length})
-                      </ToggleButton>
-                    )}
-                    <ToggleButton
-                      pressed={showMinorProgressionShifts}
-                      onClick={() => setShowMinorProgressionShifts((prev) => !prev)}
-                      className={`target-min rounded-lg px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
-                        showMinorProgressionShifts
-                          ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
-                          : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
-                      }`}
-                    >
-                      {showMinorProgressionShifts
-                        ? 'Showing All Relevant Shifts (incl. minor ±1)'
-                        : `Meaningful Shifts First${hiddenMinorOnlyPlayers > 0 ? ` (+${hiddenMinorOnlyPlayers} minor-only hidden)` : ''}`}
-                    </ToggleButton>
-                  </div>
-                </div>
-
-                {/* Player-Grouped Impact Cards */}
-                {filteredSummaries.length === 0 ? (
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2">
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                      {totalPlayersChanged === 0
-                        ? 'No relevant attribute changes recorded between these two saves.'
-                        : 'No players match this filter with meaningful shifts (|Δ| ≥ 2 or key role attributes).'}
-                    </p>
-                    {!showMinorProgressionShifts && totalPlayersChanged > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowMinorProgressionShifts(true)}
-                        className="target-min px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-slate-300 dark:border-slate-700 cursor-pointer"
-                      >
-                        Show All {totalPlayersChanged} Players (Including Minor ±1 Shifts)
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {filteredSummaries.map((summary) => {
-                      const matchedPlayer = players.find((p) => p.uid === summary.uid);
-                      const isExpanded = Boolean(expandedMinorUids[summary.uid]);
-                      const visibleDeltas =
-                        showMinorProgressionShifts || isExpanded
-                          ? summary.deltas
-                          : summary.meaningfulDeltas;
-                      const deltasPanelId = `${minorShiftsPanelPrefix}-deltas-${summary.uid}`;
-
-                      return (
-                        <div
-                          key={summary.uid}
-                          className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-4 space-y-3"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
-                              className={`text-left min-w-0 flex-1 ${
-                                matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
-                              }`}
-                            >
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
-                                  {summary.playerName}
-                                </span>
-                                {summary.isDeparted && (
-                                  <StatusBadge tone="warning" size="sm">
-                                    Left
-                                  </StatusBadge>
-                                )}
-                              </div>
-                              <div className="type-meta font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                                {summary.position} · Age {formatAge(summary.age)}
-                                {summary.isDeparted
-                                  ? ` · ${
-                                      summary.formerStatus === 'on_loan'
-                                        ? `On Loan at ${summary.currentClub || 'Loan Club'}`
-                                        : summary.formerStatus === 'free_agent'
-                                          ? 'Free Agent'
-                                          : summary.formerStatus === 'retired_or_removed'
-                                            ? 'Retired / Removed'
-                                            : `Now at ${summary.currentClub || 'New Club'}`
-                                    }`
-                                  : ''}
-                                {summary.majorCount > 0
-                                  ? ` · ${summary.majorCount} major shift${summary.majorCount === 1 ? '' : 's'}`
-                                  : ''}
-                              </div>
-                            </button>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span
-                                className={`rounded-md border px-2 py-0.5 text-xs font-mono tabular-nums font-bold ${
-                                  summary.netDelta > 0
-                                    ? STATUS_TONE_CLASSES.positive.badge
-                                    : summary.netDelta < 0
-                                      ? STATUS_TONE_CLASSES.critical.badge
-                                      : STATUS_TONE_CLASSES.neutral.badge
-                                }`}
-                              >
-                                Net{' '}
-                                {summary.netDelta > 0 ? `+${summary.netDelta}` : summary.netDelta}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Humanized Attribute Delta Chips */}
-                          <div id={deltasPanelId} className="flex flex-wrap gap-1.5">
-                            {visibleDeltas.length === 0 && summary.isDeparted ? (
-                              <span className="type-meta text-slate-600 dark:text-slate-400">
-                                No visible attribute changes recorded since departure.
-                              </span>
-                            ) : (
-                              visibleDeltas.map((d) => {
-                                const isMajor = d.impactTier === 'major';
-                                const isRise = d.delta > 0;
-                                return (
-                                  <StatusBadge
-                                    key={`${summary.uid}-${d.attributeName}`}
-                                    tone={isRise ? 'positive' : 'critical'}
-                                    className={`gap-1.5 ${isMajor ? 'font-semibold' : ''}`}
-                                  >
-                                    <span>{d.attributeLabel}</span>
-                                    <span className="font-mono tabular-nums font-bold">
-                                      {d.fromValue}&rarr;{d.toValue} (
-                                      {d.delta > 0 ? `+${d.delta}` : d.delta})
-                                    </span>
-                                  </StatusBadge>
-                                );
-                              })
-                            )}
-                          </div>
-
-                          {!showMinorProgressionShifts && summary.minorDeltas.length > 0 && (
-                            <DisclosureButton
-                              expanded={isExpanded}
-                              controlsId={deltasPanelId}
-                              alwaysMounted
-                              onClick={() =>
-                                setExpandedMinorUids((prev) => ({
-                                  ...prev,
-                                  [summary.uid]: !isExpanded,
-                                }))
-                              }
-                              className={`target-min inline-flex items-center type-meta font-medium text-slate-600 dark:text-slate-400 ${
-                                isExpanded
-                                  ? 'hover:text-slate-900 dark:hover:text-slate-200'
-                                  : 'hover:text-emerald-700 dark:hover:text-emerald-300'
-                              } cursor-pointer`}
-                            >
-                              {isExpanded ? (
-                                <>Hide minor &plusmn;1 shifts</>
-                              ) : (
-                                <>
-                                  + Show {summary.minorDeltas.length} minor &plusmn;1 shift
-                                  {summary.minorDeltas.length === 1 ? '' : 's'}
-                                </>
-                              )}
-                            </DisclosureButton>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+            {/* Player-Grouped Impact Cards */}
+            {filteredSummaries.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {totalPlayersChanged === 0
+                    ? 'No relevant attribute changes recorded between these two saves.'
+                    : 'No players match this filter with meaningful shifts (|Δ| ≥ 2 or key role attributes).'}
+                </p>
+                {!showMinorProgressionShifts && totalPlayersChanged > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMinorProgressionShifts(true)}
+                    className="target-min px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-slate-300 dark:border-slate-700 cursor-pointer"
+                  >
+                    Show All {totalPlayersChanged} Players (Including Minor ±1 Shifts)
+                  </button>
                 )}
               </div>
-            );
-          })()}
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {filteredSummaries.map((summary) => {
+                  const matchedPlayer = playerByUid.get(summary.uid);
+                  const isExpanded = Boolean(expandedMinorUids[summary.uid]);
+                  const visibleDeltas =
+                    showMinorProgressionShifts || isExpanded
+                      ? summary.deltas
+                      : summary.meaningfulDeltas;
+                  const deltasPanelId = `${minorShiftsPanelPrefix}-deltas-${summary.uid}`;
+
+                  return (
+                    <div
+                      key={summary.uid}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
+                          className={`text-left min-w-0 flex-1 ${
+                            matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
+                              {summary.playerName}
+                            </span>
+                            {summary.isDeparted && (
+                              <StatusBadge tone="warning" size="sm">
+                                Left
+                              </StatusBadge>
+                            )}
+                          </div>
+                          <div className="type-meta font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                            {summary.position} · Age {formatAge(summary.age)}
+                            {summary.isDeparted
+                              ? ` · ${
+                                  summary.formerStatus === 'on_loan'
+                                    ? `On Loan at ${summary.currentClub || 'Loan Club'}`
+                                    : summary.formerStatus === 'free_agent'
+                                      ? 'Free Agent'
+                                      : summary.formerStatus === 'retired_or_removed'
+                                        ? 'Retired / Removed'
+                                        : `Now at ${summary.currentClub || 'New Club'}`
+                                }`
+                              : ''}
+                            {summary.majorCount > 0
+                              ? ` · ${summary.majorCount} major shift${summary.majorCount === 1 ? '' : 's'}`
+                              : ''}
+                          </div>
+                        </button>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`rounded-md border px-2 py-0.5 text-xs font-mono tabular-nums font-bold ${
+                              summary.netDelta > 0
+                                ? STATUS_TONE_CLASSES.positive.badge
+                                : summary.netDelta < 0
+                                  ? STATUS_TONE_CLASSES.critical.badge
+                                  : STATUS_TONE_CLASSES.neutral.badge
+                            }`}
+                          >
+                            Net {summary.netDelta > 0 ? `+${summary.netDelta}` : summary.netDelta}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Humanized Attribute Delta Chips */}
+                      <div id={deltasPanelId} className="flex flex-wrap gap-1.5">
+                        {visibleDeltas.length === 0 && summary.isDeparted ? (
+                          <span className="type-meta text-slate-600 dark:text-slate-400">
+                            No visible attribute changes recorded since departure.
+                          </span>
+                        ) : (
+                          visibleDeltas.map((d) => {
+                            const isMajor = d.impactTier === 'major';
+                            const isRise = d.delta > 0;
+                            return (
+                              <StatusBadge
+                                key={`${summary.uid}-${d.attributeName}`}
+                                tone={isRise ? 'positive' : 'critical'}
+                                className={`gap-1.5 ${isMajor ? 'font-semibold' : ''}`}
+                              >
+                                <span>{d.attributeLabel}</span>
+                                <span className="font-mono tabular-nums font-bold">
+                                  {d.fromValue}&rarr;{d.toValue} (
+                                  {d.delta > 0 ? `+${d.delta}` : d.delta})
+                                </span>
+                              </StatusBadge>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      {!showMinorProgressionShifts && summary.minorDeltas.length > 0 && (
+                        <DisclosureButton
+                          expanded={isExpanded}
+                          controlsId={deltasPanelId}
+                          alwaysMounted
+                          onClick={() =>
+                            setExpandedMinorUids((prev) => ({
+                              ...prev,
+                              [summary.uid]: !isExpanded,
+                            }))
+                          }
+                          className={`target-min inline-flex items-center type-meta font-medium text-slate-600 dark:text-slate-400 ${
+                            isExpanded
+                              ? 'hover:text-slate-900 dark:hover:text-slate-200'
+                              : 'hover:text-emerald-700 dark:hover:text-emerald-300'
+                          } cursor-pointer`}
+                        >
+                          {isExpanded ? (
+                            <>Hide minor &plusmn;1 shifts</>
+                          ) : (
+                            <>
+                              + Show {summary.minorDeltas.length} minor &plusmn;1 shift
+                              {summary.minorDeltas.length === 1 ? '' : 's'}
+                            </>
+                          )}
+                        </DisclosureButton>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Youth Intake / Newgen Radar (R768: Managed Club + Worldwide U18 scopes) */}
           {(() => {
@@ -690,7 +765,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   >
                     <ToggleButton
                       pressed={intakeScope === 'MANAGED_CLUB'}
-                      onClick={() => setIntakeScope('MANAGED_CLUB')}
+                      onClick={() => updateIntakeFilter('MANAGED_CLUB', intakePositionFilter)}
                       className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
                         intakeScope === 'MANAGED_CLUB'
                           ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
@@ -701,7 +776,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     </ToggleButton>
                     <ToggleButton
                       pressed={intakeScope === 'WORLDWIDE_U18'}
-                      onClick={() => setIntakeScope('WORLDWIDE_U18')}
+                      onClick={() => updateIntakeFilter('WORLDWIDE_U18', intakePositionFilter)}
                       className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
                         intakeScope === 'WORLDWIDE_U18'
                           ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
@@ -763,10 +838,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     {intakeScope !== 'WORLDWIDE_U18' ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setIntakeScope('WORLDWIDE_U18');
-                          setIntakePositionFilter('ALL');
-                        }}
+                        onClick={() => updateIntakeFilter('WORLDWIDE_U18', 'ALL')}
                         className="target-min shrink-0 rounded-md border border-sky-400/60 bg-sky-100 dark:bg-sky-500/20 px-3 py-1 text-xs font-mono font-semibold text-sky-900 dark:text-sky-200 hover:bg-sky-200 dark:hover:bg-sky-500/30 transition-colors cursor-pointer"
                       >
                         Filter U18
@@ -792,7 +864,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         <ToggleButton
                           key={posOption.id}
                           pressed={isActive}
-                          onClick={() => setIntakePositionFilter(posOption.id)}
+                          onClick={() => updateIntakeFilter(intakeScope, posOption.id)}
                           className={`target-min px-3 py-1 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
                             isActive
                               ? 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300'
@@ -827,7 +899,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       </p>
                       <button
                         type="button"
-                        onClick={() => setIntakeScope('MANAGED_CLUB')}
+                        onClick={() => updateIntakeFilter('MANAGED_CLUB', intakePositionFilter)}
                         className="target-min inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       >
                         Back to Managed Club ({progressionDiff.newgenRadar.length})
@@ -843,7 +915,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       {intakePositionFilter !== 'ALL' && (
                         <button
                           type="button"
-                          onClick={() => setIntakePositionFilter('ALL')}
+                          onClick={() => updateIntakeFilter(intakeScope, 'ALL')}
                           className="target-min rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
                           Show All Positions
@@ -851,67 +923,117 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       )}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {filteredWorldwideRadar.map((prospect, idx) => {
-                        const validTransferValue = readValidTransferValue(prospect, {
-                          requirePositive: true,
-                        });
-                        const formattedValue =
-                          validTransferValue !== null
-                            ? formatClubMoney(validTransferValue, currencySymbol)
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {visibleWorldwideRadar.map((prospect, idx) => {
+                          const validTransferValue = readValidTransferValue(prospect, {
+                            requirePositive: true,
+                          });
+                          const formattedValue =
+                            validTransferValue !== null
+                              ? formatClubMoney(validTransferValue, currencySymbol)
+                              : null;
+                          const nationLabel = prospect.nationality
+                            ? formatNation(prospect.nationality)
                             : null;
-                        const nationLabel = prospect.nationality
-                          ? formatNation(prospect.nationality)
-                          : null;
-                        const metaParts = [
-                          prospect.currentClub,
-                          nationLabel && nationLabel !== '--' ? nationLabel : null,
-                          prospect.position,
-                          `Age ${formatAge(prospect.age)}`,
-                          formattedValue,
-                        ].filter((part): part is string => Boolean(part));
+                          const metaParts = [
+                            prospect.currentClub,
+                            nationLabel && nationLabel !== '--' ? nationLabel : null,
+                            prospect.position,
+                            `Age ${formatAge(prospect.age)}`,
+                            formattedValue,
+                          ].filter((part): part is string => Boolean(part));
 
-                        return (
-                          <article
-                            key={prospect.uid}
-                            data-testid={`worldwide-u18-card-${prospect.uid}`}
-                            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 flex flex-col justify-between gap-3"
-                          >
-                            <div className="space-y-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-sm font-bold text-slate-900 dark:text-white truncate tabular-nums">
-                                  #{idx + 1} {prospect.playerName}
-                                </span>
-                                <StatusBadge tone="info" className="font-mono shrink-0">
-                                  U18 INTAKE
-                                </StatusBadge>
+                          return (
+                            <article
+                              key={prospect.uid}
+                              data-testid={`worldwide-u18-card-${prospect.uid}`}
+                              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 flex flex-col justify-between gap-3"
+                            >
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-sm font-bold text-slate-900 dark:text-white truncate tabular-nums">
+                                    #{idx + 1} {prospect.playerName}
+                                  </span>
+                                  <StatusBadge tone="info" className="font-mono shrink-0">
+                                    U18 INTAKE
+                                  </StatusBadge>
+                                </div>
+                                <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300 break-words">
+                                  {metaParts.join(' · ')}
+                                </p>
                               </div>
-                              <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300 break-words">
-                                {metaParts.join(' · ')}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 type-meta font-mono tabular-nums">
-                              <StatusBadge tone="neutral" className="font-mono">
-                                Meta{' '}
-                                {prospect.metaScore !== null ? prospect.metaScore.toFixed(1) : '--'}
-                              </StatusBadge>
-                              <StatusBadge tone="positive" className="font-mono">
-                                DNA Fit{' '}
-                                {prospect.clubDnaFitPct !== null
-                                  ? `${prospect.clubDnaFitPct}%`
-                                  : '--'}{' '}
-                                ({prospect.bestArchetypeShortLabel})
-                              </StatusBadge>
-                              <StatusBadge tone="info" className="font-mono">
-                                Phys {prospect.physicalEngineScore}/100
-                              </StatusBadge>
-                              <span className="text-slate-600 dark:text-slate-400">
-                                Det {prospect.determination} · Pac {prospect.pace}
-                              </span>
-                            </div>
-                          </article>
-                        );
-                      })}
+                              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 type-meta font-mono tabular-nums">
+                                <StatusBadge tone="neutral" className="font-mono">
+                                  Meta{' '}
+                                  {prospect.metaScore !== null
+                                    ? prospect.metaScore.toFixed(1)
+                                    : '--'}
+                                </StatusBadge>
+                                <StatusBadge tone="positive" className="font-mono">
+                                  DNA Fit{' '}
+                                  {prospect.clubDnaFitPct !== null
+                                    ? `${prospect.clubDnaFitPct}%`
+                                    : '--'}{' '}
+                                  ({prospect.bestArchetypeShortLabel})
+                                </StatusBadge>
+                                <StatusBadge tone="info" className="font-mono">
+                                  Phys {prospect.physicalEngineScore}/100
+                                </StatusBadge>
+                                <span className="text-slate-600 dark:text-slate-400">
+                                  Det {prospect.determination} · Pac {prospect.pace}
+                                </span>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                      {filteredWorldwideRadar.length > visibleWorldwideRadar.length && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                          <span className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                            Showing {visibleWorldwideRadar.length} of{' '}
+                            {filteredWorldwideRadar.length} prospects
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setWorldwideWindowState({
+                                  diff: progressionDiff,
+                                  limit: nextWindowLimit(
+                                    visibleWorldwideLimit,
+                                    WORLDWIDE_U18_PAGE_SIZE,
+                                    filteredWorldwideRadar.length,
+                                  ),
+                                })
+                              }
+                              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
+                            >
+                              Show{' '}
+                              {Math.min(
+                                WORLDWIDE_U18_PAGE_SIZE,
+                                filteredWorldwideRadar.length - visibleWorldwideRadar.length,
+                              )}{' '}
+                              More
+                            </button>
+                            {filteredWorldwideRadar.length - visibleWorldwideRadar.length >
+                              WORLDWIDE_U18_PAGE_SIZE && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setWorldwideWindowState({
+                                    diff: progressionDiff,
+                                    limit: filteredWorldwideRadar.length,
+                                  })
+                                }
+                                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 cursor-pointer transition"
+                              >
+                                Show All ({filteredWorldwideRadar.length})
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )
                 ) : filteredManagedRadar.length === 0 ? (
@@ -924,7 +1046,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     {intakePositionFilter !== 'ALL' && (
                       <button
                         type="button"
-                        onClick={() => setIntakePositionFilter('ALL')}
+                        onClick={() => updateIntakeFilter(intakeScope, 'ALL')}
                         className="target-min rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       >
                         Show All Positions
@@ -934,7 +1056,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {filteredManagedRadar.map((n, idx) => {
-                      const matchedPlayer = players.find((p) => p.uid === n.uid);
+                      const matchedPlayer = playerByUid.get(n.uid);
                       return (
                         <button
                           key={n.uid}

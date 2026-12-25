@@ -396,26 +396,18 @@ export function resolveClubChatHydration(params: {
   nextState: ClubChatHydrationState | null;
   didResetSnapshot: boolean;
 } {
+  const didResetSnapshot = params.snapshotResetNonce !== params.lastSnapshotResetNonce;
+  if (!didResetSnapshot && params.currentClubKey === params.chatClubKey) {
+    return { nextState: null, didResetSnapshot: false };
+  }
   const loadHistory = params.loadHistory ?? loadClubChatHistory;
-  if (params.snapshotResetNonce !== params.lastSnapshotResetNonce) {
-    return {
-      nextState: {
-        clubKey: params.chatClubKey,
-        turns: loadHistory(params.chatClubKey),
-      },
-      didResetSnapshot: true,
-    };
-  }
-  if (params.currentClubKey !== params.chatClubKey) {
-    return {
-      nextState: {
-        clubKey: params.chatClubKey,
-        turns: loadHistory(params.chatClubKey),
-      },
-      didResetSnapshot: false,
-    };
-  }
-  return { nextState: null, didResetSnapshot: false };
+  return {
+    nextState: {
+      clubKey: params.chatClubKey,
+      turns: loadHistory(params.chatClubKey),
+    },
+    didResetSnapshot,
+  };
 }
 
 const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
@@ -1616,10 +1608,27 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     analystAbortRef.current?.abort();
   }, []);
 
-  const handleAskAnalystFromBriefing = useCallback((prompt: string) => {
-    setMobileHubView('chat');
-    void handleSendToAnalystRef.current(undefined, prompt, 'other');
-  }, []);
+  const handleAskAnalystFromBriefing = useCallback(
+    (prompt: string) => {
+      setMobileHubView('chat');
+      void handleSendToAnalystRef.current(undefined, prompt, 'other');
+    },
+    [setMobileHubView],
+  );
+
+  const handleJourneyAskAnalyst = useCallback(
+    (promptText: string, isJourneyComparison?: boolean) => {
+      setMobileHubView('chat');
+      void runAnalystDispatchRef.current?.({
+        promptText,
+        imagesToSend: [],
+        fmFilesToSend: [],
+        isJourneyComparison,
+        promptSource: 'journey_handoff',
+      });
+    },
+    [setMobileHubView],
+  );
 
   const handleComposerSubmit = useCallback((event?: React.SubmitEvent<HTMLFormElement>) => {
     void handleSendToAnalystRef.current(event);
@@ -2858,7 +2867,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             )}
 
             {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
-            {Boolean(hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.opponent?.trim()) && (
+            {Boolean(decodedSavePayload?.upcomingFixtures?.[0]?.opponent?.trim()) && (
               <div
                 className={
                   turns.length === 0
@@ -2877,7 +2886,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   }
                 >
                   <NextMatchBriefingCard
-                    decodedPayload={hydratedFmSave?.decodedPayload ?? null}
+                    decodedPayload={decodedSavePayload}
                     onAskAnalyst={handleAskAnalystFromBriefing}
                   />
                 </LazyBoundary>
@@ -2919,30 +2928,24 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             >
               <LeagueReportPanel
                 key={snapshotResetNonce}
-                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
-                clubUid={hydratedFmSave?.decodedPayload?.clubUid ?? null}
+                clubName={decodedSavePayload?.meta?.clubName || clubName || 'Your Club'}
+                clubUid={decodedSavePayload?.clubUid ?? null}
                 players={players}
-                leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
+                leagueStanding={decodedSavePayload?.leagueStanding ?? null}
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
                 crossLeagueValueIndex={
                   hydratedFmSave?.crossLeagueValueIndex ??
-                  hydratedFmSave?.decodedPayload?.crossLeagueValueIndex ??
+                  decodedSavePayload?.crossLeagueValueIndex ??
                   null
                 }
-                upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? null}
+                upcomingFixtures={decodedSavePayload?.upcomingFixtures ?? null}
                 competitionRules={hydratedFmSave?.competitionRules ?? null}
                 startingXiIds={customSlots
                   .map((slot) => slot.playerId)
                   .filter((id): id is string => Boolean(id))}
-                agreedDeals={
-                  hydratedFmSave?.agreedDeals ?? hydratedFmSave?.decodedPayload?.agreedDeals ?? null
-                }
-                wagePayrollWeekly={
-                  hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null
-                }
-                wageBudgetWeekly={
-                  hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null
-                }
+                agreedDeals={hydratedFmSave?.agreedDeals ?? decodedSavePayload?.agreedDeals ?? null}
+                wagePayrollWeekly={decodedSavePayload?.finances?.wagePayrollWeekly ?? null}
+                wageBudgetWeekly={decodedSavePayload?.finances?.wageBudgetWeekly ?? null}
                 saveDate={hydratedFmSave?.saveDateLabel ?? null}
                 relegatedClubsCount={leagueRelegatedClubsCount}
                 onOpenRelegatedRaids={
@@ -2983,11 +2986,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   governance={liveGovernance}
                   players={players}
                   saveDate={currentSaveDate}
-                  extractionManifest={hydratedFmSave?.decodedPayload?.extractionManifest ?? null}
-                  onAskAnalyst={(prompt) => {
-                    setMobileHubView('chat');
-                    void handleSendToAnalyst(undefined, prompt, 'other');
-                  }}
+                  extractionManifest={decodedSavePayload?.extractionManifest ?? null}
+                  onAskAnalyst={handleAskAnalystFromBriefing}
                   onRequestFullSync={onRequestFullSync}
                   onSelectPlayer={
                     onSelectPlayer
@@ -3155,13 +3155,13 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
           <div {...getTabPanelProps('hub', 'journey')} className="p-4 sm:p-5 space-y-4">
             <LazyBoundary scopeLabel="Journey" fallback={<JourneyPanelSkeleton />}>
               <SeasonRecapAwardsCard
-                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
+                clubName={decodedSavePayload?.meta?.clubName || clubName || 'Your Club'}
                 saveDate={hydratedFmSave?.saveDateLabel || '--'}
                 players={players}
                 matches={matches}
                 loansOut={hydratedFmSave?.loansOut ?? null}
-                leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
-                bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
+                leagueStanding={decodedSavePayload?.leagueStanding ?? null}
+                bankBalance={decodedSavePayload?.finances?.balance ?? null}
                 runwayLabel={
                   hydratedFmSave?.financialRunway?.status
                     ? `Runway: ${hydratedFmSave.financialRunway.status}`
@@ -3169,26 +3169,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 }
                 tacticFormation={hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null}
                 isDemoMode={effectiveIsDemoMode}
-                onAskAnalyst={(prompt) => {
-                  setMobileHubView('chat');
-                  void runAnalystDispatch({
-                    promptText: prompt,
-                    imagesToSend: [],
-                    fmFilesToSend: [],
-                    promptSource: 'journey_handoff',
-                  });
-                }}
+                onAskAnalyst={handleJourneyAskAnalyst}
               />
               {hasLoadedSave && (
                 <SaveChroniclePanel
-                  clubName={
-                    hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'
-                  }
+                  clubName={decodedSavePayload?.meta?.clubName || clubName || 'Your Club'}
                   saveDate={hydratedFmSave?.saveDateLabel || '--'}
                   players={players}
                   matches={matches}
-                  leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
-                  bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
+                  leagueStanding={decodedSavePayload?.leagueStanding ?? null}
+                  bankBalance={decodedSavePayload?.finances?.balance ?? null}
                   runwayLabel={
                     hydratedFmSave?.financialRunway?.status
                       ? `Runway: ${hydratedFmSave.financialRunway.status}`
@@ -3201,21 +3191,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}-${snapshotHistoryRevision}`}
                 liveMatches={matches}
                 activeBuild={
-                  hydratedFmSave?.decodedPayload?.meta?.patchCompatibility?.detectedBuild ??
-                  hydratedFmSave?.decodedPayload?.meta?.build ??
+                  decodedSavePayload?.meta?.patchCompatibility?.detectedBuild ??
+                  decodedSavePayload?.meta?.build ??
                   null
                 }
                 onJourneyReportChange={onJourneyReportChange}
-                onAskAnalyst={(prompt) => {
-                  setMobileHubView('chat');
-                  void runAnalystDispatch({
-                    promptText: prompt,
-                    imagesToSend: [],
-                    fmFilesToSend: [],
-                    isJourneyComparison: true,
-                    promptSource: 'journey_handoff',
-                  });
-                }}
+                onAskAnalyst={(prompt) => handleJourneyAskAnalyst(prompt, true)}
                 onOpenShortlist={
                   onOpenShortlist ?? (onNavigate ? () => onNavigate('recruitment') : undefined)
                 }
@@ -3238,12 +3219,13 @@ export function areAutoSyncWorkspacePropsEqual(
   // When AutoSyncWorkspace stays mounted in a hidden tab, skip reconciliation
   // for unrelated shell/other-tab updates unless a handoff or session-reset prop changed.
   if (prev.isActive === false && next.isActive === false) {
-    if (prev.pendingPrompt !== next.pendingPrompt) return false;
-    if (prev.externalFmFile !== next.externalFmFile) return false;
-    if (prev.externalFmFileOptions !== next.externalFmFileOptions) return false;
-    if (prev.snapshotResetNonce !== next.snapshotResetNonce) return false;
-    if (prev.isDemoMode !== next.isDemoMode) return false;
-    return true;
+    return (
+      prev.pendingPrompt === next.pendingPrompt &&
+      prev.externalFmFile === next.externalFmFile &&
+      prev.externalFmFileOptions === next.externalFmFileOptions &&
+      prev.snapshotResetNonce === next.snapshotResetNonce &&
+      prev.isDemoMode === next.isDemoMode
+    );
   }
   const prevKeys = Object.keys(prev) as Array<keyof AutoSyncWorkspaceProps>;
   const nextKeys = Object.keys(next) as Array<keyof AutoSyncWorkspaceProps>;

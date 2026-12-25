@@ -54,6 +54,7 @@ export interface SeasonRecapInput {
   runwayLabel?: string | null;
   tacticFormation?: string | null;
   currencySymbol?: CurrencySymbol;
+  includeDetailedGrades?: boolean;
 }
 
 export interface GradedSquadPlayer {
@@ -313,7 +314,70 @@ function buildVisibleGradeRationale(ctx: {
   return `${parts.join('; ')}.`;
 }
 
+interface SeasonRecapCacheEntry {
+  clubName: string;
+  saveDate: string;
+  loansOut: ReadonlyArray<DecodedLoanedOutPlayer> | null;
+  leagueStanding: SeasonRecapLeagueSnapshot | null;
+  bankBalance: number | null;
+  runwayLabel: string | null;
+  tacticFormation: string | null;
+  currencySymbol: CurrencySymbol;
+  includeDetailedGrades: boolean;
+  report: SeasonRecapReport;
+}
+
+const MAX_RECAP_CACHE_VARIANTS = 8;
+
+const seasonRecapReportCache = new WeakMap<
+  PlayerRecord[],
+  WeakMap<MatchLogEntry[], SeasonRecapCacheEntry[]>
+>();
+
+function leagueStandingEquals(
+  a: SeasonRecapLeagueSnapshot | null,
+  b: SeasonRecapLeagueSnapshot | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.competitionName === b.competitionName &&
+    a.position === b.position &&
+    a.played === b.played &&
+    a.points === b.points &&
+    a.goalDiff === b.goalDiff
+  );
+}
+
 export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapReport {
+  const includeDetailedGrades = input.includeDetailedGrades ?? true;
+  const normalizedLoansOut = input.loansOut ?? null;
+  const normalizedLeagueStanding = input.leagueStanding ?? null;
+  const normalizedBankBalance = input.bankBalance ?? null;
+  const normalizedRunwayLabel = input.runwayLabel ?? null;
+  const normalizedTacticFormation = input.tacticFormation ?? null;
+  const normalizedCurrency = input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
+
+  let byMatches = seasonRecapReportCache.get(input.players);
+  let variants = byMatches?.get(input.matches);
+  if (variants) {
+    const cached = variants.find(
+      (entry) =>
+        entry.clubName === input.clubName &&
+        entry.saveDate === input.saveDate &&
+        entry.loansOut === normalizedLoansOut &&
+        leagueStandingEquals(entry.leagueStanding, normalizedLeagueStanding) &&
+        Object.is(entry.bankBalance, normalizedBankBalance) &&
+        entry.runwayLabel === normalizedRunwayLabel &&
+        entry.tacticFormation === normalizedTacticFormation &&
+        entry.currencySymbol === normalizedCurrency &&
+        entry.includeDetailedGrades === includeDetailedGrades,
+    );
+    if (cached) {
+      return cached.report;
+    }
+  }
+
   const clubName = input.clubName || 'Your Club';
   const saveDate = input.saveDate || '--';
   const activeSeasonMatches = filterMatchesForActiveSeason(input.matches, input.saveDate);
@@ -467,149 +531,152 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
   }
   const financeLine = financeParts.length > 0 ? financeParts.join(' · ') : null;
 
-  const bestXiCandidates = activePlayers.map((p, idx) => ({
-    uid: typeof p.uid === 'number' && Number.isFinite(p.uid) && p.uid > 0 ? p.uid : idx + 1,
-    name: p.name,
-    position: p.position,
-    rating: p.rating,
-    minutes: p.minutes,
-    goals: p.goals,
-    assists: p.assists,
-    ability: p.ability,
-    onLoan: p.onLoan,
-    onTrial: p.onTrial,
-  }));
-
-  const formationComparison = compareBestXiFormations(bestXiCandidates, {
-    tacticFormation: input.tacticFormation,
-  });
-  const bestXi =
-    formationComparison?.activeLineup ??
-    selectBestXiLineup(bestXiCandidates, { tacticFormation: input.tacticFormation });
-
-  const maxSquadMinutes = activePlayers.reduce(
-    (max, p) =>
-      Math.max(max, typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? p.minutes : 0),
-    0,
-  );
-  const referenceMinutes = Math.max(played * 90, maxSquadMinutes, 900);
-
-  const squadGrades: GradedSquadPlayer[] = activePlayers
-    .map((p) => {
-      const positionGroup = classifySeasonPositionGroup(p.position);
-      const graded = computeVisibleSeasonGrade({
-        positionGroup,
-        rating: p.rating,
-        minutes: p.minutes,
-        referenceMinutes,
-        goals: p.goals,
-        assists: p.assists,
-        xG: p.xG,
-        abilityStars: p.ability,
-      });
-      return {
-        id: p.id,
-        uid: p.uid,
-        name: p.name,
-        position: p.position,
-        positionGroup,
-        age: readValidAge(p.age),
-        score: graded.score,
-        grade: graded.grade,
-        rating:
-          typeof p.rating === 'number' && Number.isFinite(p.rating) && p.rating > 0
-            ? p.rating
-            : null,
-        minutes: clampFinite(p.minutes, 0, 10_000),
-        appearances: p.apps || '0',
-        goals: clampFinite(p.goals, 0, 200),
-        assists: clampFinite(p.assists, 0, 200),
-        xG: clampFinite(p.xG, 0, 200),
-        abilityStars: clampFinite(p.ability, 0, 5),
-        potentialStars: clampFinite(p.potential, 0, 5),
-        onLoan: p.onLoan === true,
-        rationale: graded.rationale,
-      };
-    })
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        (b.rating ?? 0) - (a.rating ?? 0) ||
-        b.minutes - a.minutes ||
-        a.name.localeCompare(b.name),
-    );
-
   const rawLoansOut = Array.isArray(input.loansOut) ? input.loansOut : [];
-  const maxLoanMinutes = rawLoansOut.reduce(
-    (max, l) =>
-      Math.max(max, typeof l.minutes === 'number' && Number.isFinite(l.minutes) ? l.minutes : 0),
-    0,
-  );
-  const loanReferenceMinutes = Math.max(referenceMinutes, maxLoanMinutes, 900);
+  let formationComparison: BestXiFormationComparison | null = null;
+  let bestXi: BestXiLineup | null = null;
+  let squadGrades: GradedSquadPlayer[] = [];
+  let loanedOutGrades: GradedLoanedOutPlayer[] = [];
 
-  const loanedOutGrades: GradedLoanedOutPlayer[] = rawLoansOut
-    .map((loanee) => {
-      const position = loanee.primaryPosition || loanee.position || '--';
-      const positionGroup = classifySeasonPositionGroup(position);
-      const graded = computeVisibleSeasonGrade({
-        positionGroup,
-        rating: loanee.rating,
-        minutes: loanee.minutes,
-        referenceMinutes: loanReferenceMinutes,
-        goals: loanee.goals,
-        assists: loanee.assists,
-        xG: null,
-        abilityStars: loanee.abilityStars,
-        loanClub: loanee.loanClub,
-      });
-      return {
-        uid: loanee.uid,
-        name: loanee.name,
-        position,
-        positionGroup,
-        age: readValidAge(loanee.age),
-        loanClub: loanee.loanClub ?? null,
-        loanEnd: loanee.loanEnd ?? null,
-        loanMonthsLeft:
-          typeof loanee.loanMonthsLeft === 'number' && Number.isFinite(loanee.loanMonthsLeft)
-            ? loanee.loanMonthsLeft
-            : null,
-        score: graded.score,
-        grade: graded.grade,
-        rating:
-          typeof loanee.rating === 'number' && Number.isFinite(loanee.rating) && loanee.rating > 0
-            ? loanee.rating
-            : null,
-        appearances: loanee.apps || '0',
-        minutes: clampFinite(loanee.minutes, 0, 10_000),
-        goals: clampFinite(loanee.goals, 0, 200),
-        assists: clampFinite(loanee.assists, 0, 200),
-        abilityStars: clampFinite(loanee.abilityStars, 0, 5),
-        potentialStars: clampFinite(loanee.potentialStars, 0, 5),
-        rationale: graded.rationale,
-      };
-    })
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        (b.rating ?? 0) - (a.rating ?? 0) ||
-        b.minutes - a.minutes ||
-        a.name.localeCompare(b.name),
+  if (includeDetailedGrades) {
+    const bestXiCandidates = activePlayers.map((p, idx) => ({
+      uid: typeof p.uid === 'number' && Number.isFinite(p.uid) && p.uid > 0 ? p.uid : idx + 1,
+      name: p.name,
+      position: p.position,
+      rating: p.rating,
+      minutes: p.minutes,
+      goals: p.goals,
+      assists: p.assists,
+      ability: p.ability,
+      onLoan: p.onLoan,
+      onTrial: p.onTrial,
+    }));
+
+    formationComparison = compareBestXiFormations(bestXiCandidates, {
+      tacticFormation: input.tacticFormation,
+    });
+    bestXi =
+      formationComparison?.activeLineup ??
+      selectBestXiLineup(bestXiCandidates, { tacticFormation: input.tacticFormation });
+
+    const maxSquadMinutes = activePlayers.reduce(
+      (max, p) =>
+        Math.max(max, typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? p.minutes : 0),
+      0,
     );
+    const referenceMinutes = Math.max(played * 90, maxSquadMinutes, 900);
+
+    squadGrades = activePlayers
+      .map((p) => {
+        const positionGroup = classifySeasonPositionGroup(p.position);
+        const graded = computeVisibleSeasonGrade({
+          positionGroup,
+          rating: p.rating,
+          minutes: p.minutes,
+          referenceMinutes,
+          goals: p.goals,
+          assists: p.assists,
+          xG: p.xG,
+          abilityStars: p.ability,
+        });
+        return {
+          id: p.id,
+          uid: p.uid,
+          name: p.name,
+          position: p.position,
+          positionGroup,
+          age: readValidAge(p.age),
+          score: graded.score,
+          grade: graded.grade,
+          rating:
+            typeof p.rating === 'number' && Number.isFinite(p.rating) && p.rating > 0
+              ? p.rating
+              : null,
+          minutes: clampFinite(p.minutes, 0, 10_000),
+          appearances: p.apps || '0',
+          goals: clampFinite(p.goals, 0, 200),
+          assists: clampFinite(p.assists, 0, 200),
+          xG: clampFinite(p.xG, 0, 200),
+          abilityStars: clampFinite(p.ability, 0, 5),
+          potentialStars: clampFinite(p.potential, 0, 5),
+          onLoan: p.onLoan === true,
+          rationale: graded.rationale,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          (b.rating ?? 0) - (a.rating ?? 0) ||
+          b.minutes - a.minutes ||
+          a.name.localeCompare(b.name),
+      );
+
+    const maxLoanMinutes = rawLoansOut.reduce(
+      (max, l) =>
+        Math.max(max, typeof l.minutes === 'number' && Number.isFinite(l.minutes) ? l.minutes : 0),
+      0,
+    );
+    const loanReferenceMinutes = Math.max(referenceMinutes, maxLoanMinutes, 900);
+
+    loanedOutGrades = rawLoansOut
+      .map((loanee) => {
+        const position = loanee.primaryPosition || loanee.position || '--';
+        const positionGroup = classifySeasonPositionGroup(position);
+        const graded = computeVisibleSeasonGrade({
+          positionGroup,
+          rating: loanee.rating,
+          minutes: loanee.minutes,
+          referenceMinutes: loanReferenceMinutes,
+          goals: loanee.goals,
+          assists: loanee.assists,
+          xG: null,
+          abilityStars: loanee.abilityStars,
+          loanClub: loanee.loanClub,
+        });
+        return {
+          uid: loanee.uid,
+          name: loanee.name,
+          position,
+          positionGroup,
+          age: readValidAge(loanee.age),
+          loanClub: loanee.loanClub ?? null,
+          loanEnd: loanee.loanEnd ?? null,
+          loanMonthsLeft:
+            typeof loanee.loanMonthsLeft === 'number' && Number.isFinite(loanee.loanMonthsLeft)
+              ? loanee.loanMonthsLeft
+              : null,
+          score: graded.score,
+          grade: graded.grade,
+          rating:
+            typeof loanee.rating === 'number' && Number.isFinite(loanee.rating) && loanee.rating > 0
+              ? loanee.rating
+              : null,
+          appearances: loanee.apps || '0',
+          minutes: clampFinite(loanee.minutes, 0, 10_000),
+          goals: clampFinite(loanee.goals, 0, 200),
+          assists: clampFinite(loanee.assists, 0, 200),
+          abilityStars: clampFinite(loanee.abilityStars, 0, 5),
+          potentialStars: clampFinite(loanee.potentialStars, 0, 5),
+          rationale: graded.rationale,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          (b.rating ?? 0) - (a.rating ?? 0) ||
+          b.minutes - a.minutes ||
+          a.name.localeCompare(b.name),
+      );
+  }
 
   const hasData =
-    played > 0 ||
-    awards.length > 0 ||
-    bestXi !== null ||
-    squadGrades.length > 0 ||
-    loanedOutGrades.length > 0;
+    played > 0 || awards.length > 0 || activePlayers.length > 0 || rawLoansOut.length > 0;
   const headline = !hasData
     ? 'Import a .fm save with competitive matches played to generate your Season Recap & Awards.'
     : leagueLine
       ? `${clubName} sit ${leagueLine} with a ${wins}W-${draws}D-${losses}L competitive record (${ppg?.toFixed(2) ?? '--'} PPG).`
       : `${clubName} hold a ${wins}W-${draws}D-${losses}L competitive record across ${played} matches (${ppg?.toFixed(2) ?? '--'} PPG).`;
 
-  return {
+  const report: SeasonRecapReport = {
     clubName,
     saveDate,
     hasData,
@@ -632,6 +699,32 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     squadGrades,
     loanedOutGrades,
   };
+
+  if (!byMatches) {
+    byMatches = new WeakMap<MatchLogEntry[], SeasonRecapCacheEntry[]>();
+    seasonRecapReportCache.set(input.players, byMatches);
+  }
+  if (!variants) {
+    variants = [];
+    byMatches.set(input.matches, variants);
+  }
+  if (variants.length >= MAX_RECAP_CACHE_VARIANTS) {
+    variants.shift();
+  }
+  variants.push({
+    clubName: input.clubName,
+    saveDate: input.saveDate,
+    loansOut: normalizedLoansOut,
+    leagueStanding: normalizedLeagueStanding,
+    bankBalance: normalizedBankBalance,
+    runwayLabel: normalizedRunwayLabel,
+    tacticFormation: normalizedTacticFormation,
+    currencySymbol: normalizedCurrency,
+    includeDetailedGrades,
+    report,
+  });
+
+  return report;
 }
 
 export function formatSeasonRecapForAnalyst(report: SeasonRecapReport): string {

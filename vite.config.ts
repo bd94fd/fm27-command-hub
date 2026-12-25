@@ -779,7 +779,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|IconButton|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState|PartialSaveNotice)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useCancellableAiRequest|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useRowSelection|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|onboardingCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|StatusPillOverflow|IconButton|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState|PartialSaveNotice)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useCancellableAiRequest|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|onboardingCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -793,7 +793,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|utils[\\/](?:comparisonPlayerNormalizer|playerComparisonEngine|headToHeadViewHelpers|headToHeadComparison)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:BulkSelectionBar|mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|hooks[\\/]useRowSelection\.ts|utils[\\/](?:comparisonPlayerNormalizer|playerComparisonEngine|headToHeadViewHelpers|headToHeadComparison)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
