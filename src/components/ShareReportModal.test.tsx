@@ -1223,4 +1223,49 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
     );
     assert.equal(decodedShortlist.demo, true);
   });
+
+  test('R811: report-kind selector uses wrapping flex layout without grid-cols-3 and keeps all 9 buttons 44px+ and wrappable', () => {
+    render(
+      <ShareReportModal
+        isOpen={true}
+        onClose={() => {}}
+        clubName="Arsenal"
+        saveDate="15/08/2026"
+        players={makeComponentSquad()}
+        staff={[]}
+        matches={[makeMatch()]}
+        finances={null}
+      />,
+    );
+
+    const group = screen.getByRole('group', { name: 'Report to export' });
+    const groupTokens = group.className.split(/\s+/);
+    assert.ok(groupTokens.includes('flex'));
+    assert.ok(groupTokens.includes('flex-wrap'));
+    assert.equal(groupTokens.includes('grid-cols-3'), false);
+
+    const buttons = Array.from(group.querySelectorAll('button')) as HTMLButtonElement[];
+    assert.equal(buttons.length, 9);
+    const pressedButtons = buttons.filter((btn) => btn.getAttribute('aria-pressed') === 'true');
+    assert.equal(pressedButtons.length, 1);
+
+    for (const btn of buttons) {
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(
+        tokens.includes('min-h-[44px]'),
+        `Button "${btn.textContent}" missing min-h-[44px]`,
+      );
+      assert.ok(tokens.includes('max-w-full'), `Button "${btn.textContent}" missing max-w-full`);
+      assert.ok(tokens.includes('min-w-0'), `Button "${btn.textContent}" missing min-w-0`);
+      assert.ok(tokens.includes('py-2'), `Button "${btn.textContent}" missing py-2`);
+      assert.ok(
+        tokens.includes('whitespace-normal'),
+        `Button "${btn.textContent}" missing whitespace-normal`,
+      );
+      assert.ok(tokens.includes('break-words'), `Button "${btn.textContent}" missing break-words`);
+      assert.ok(
+        btn.getAttribute('aria-pressed') === 'true' || btn.getAttribute('aria-pressed') === 'false',
+      );
+    }
+  });
 });

@@ -82,8 +82,24 @@ describe('R723 RecruitmentHeader interactions', () => {
 
     // 1. Header layout mode
     const view = render(<RecruitmentHeader {...baseProps} layoutMode="header" />);
-    fireEvent.click(screen.getByRole('button', { name: /All Squad/i }));
-    fireEvent.click(screen.getByRole('button', { name: /First Team/i }));
+    const scopeGroup = screen.getByRole('group', { name: 'Squad audit scope' });
+    const scopeGroupTokens = scopeGroup.className.split(/\s+/);
+    assert.ok(scopeGroupTokens.includes('flex-wrap'));
+    assert.ok(scopeGroupTokens.includes('min-w-0'));
+    assert.ok(scopeGroupTokens.includes('max-w-full'));
+    assert.equal(scopeGroupTokens.includes('shrink-0'), false);
+
+    const allSquadBtn = screen.getByRole('button', { name: /All Squad/i });
+    const firstTeamBtn = screen.getByRole('button', { name: /First Team/i });
+    for (const btn of [firstTeamBtn, allSquadBtn]) {
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'));
+      assert.ok(tokens.includes('whitespace-normal'));
+      assert.ok(tokens.includes('max-w-full'));
+    }
+
+    fireEvent.click(allSquadBtn);
+    fireEvent.click(firstTeamBtn);
     assert.deepEqual(scopeChanges, [true, false]);
 
     fireEvent.click(screen.getByRole('button', { name: /FM27 Why/i }));

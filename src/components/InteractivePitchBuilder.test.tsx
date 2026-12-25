@@ -553,19 +553,63 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
   test('R471: clamps Opposition popover, wraps Game Phase & Rest-Defence badge, scales pitch height in rem, and enforces 44px mobile touch targets', async () => {
     render(<StatefulPitchBuilder onSnapshot={() => {}} />);
 
-    // 1. Opposition popover uses viewport-clamped mobile positioning and 44px min-width Off toggle
-    const trigger = screen.getByRole('button', { name: /Opposition/i });
+    // 1. Opposition popover uses viewport-clamped fixed positioning (R811) and 44px min-width toggle
+    const trigger = screen.getByRole('button', { name: /Opposition/i }) as HTMLButtonElement;
+    Object.defineProperty(harness.window, 'innerWidth', { value: 390, configurable: true });
+    Object.defineProperty(harness.window, 'innerHeight', { value: 844, configurable: true });
+    trigger.getBoundingClientRect = () =>
+      ({
+        top: 80,
+        bottom: 124,
+        left: 203,
+        right: 325,
+        width: 122,
+        height: 44,
+        x: 203,
+        y: 80,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
     fireEvent.click(trigger);
     const panel = await waitFor(() =>
       screen.getByRole('region', { name: 'Opposition overlay controls' }),
     );
-    assert.ok(panel.className.includes('left-0'));
-    assert.ok(panel.className.includes('right-auto'));
-    assert.ok(panel.className.includes('md:left-auto'));
-    assert.ok(panel.className.includes('md:right-0'));
-    assert.ok(panel.className.includes('w-[min(16rem,calc(100vw-2rem))]'));
-    assert.ok(panel.className.includes('max-h-[calc(100dvh-8rem)]'));
-    assert.ok(panel.className.includes('overflow-y-auto'));
+    const panelTokens = panel.className.split(/\s+/);
+    assert.ok(panelTokens.includes('fixed'));
+    assert.ok(panelTokens.includes('overflow-y-auto'));
+    assert.equal(panelTokens.includes('absolute'), false);
+    assert.equal(panelTokens.includes('left-0'), false);
+
+    const left390 = parseFloat(panel.style.left);
+    const width390 = parseFloat(panel.style.width);
+    assert.ok(left390 >= 16, `Expected left >= 16 on 390px viewport, got ${panel.style.left}`);
+    assert.ok(
+      left390 + width390 <= 390 - 16,
+      `Expected right edge <= 374 on 390px viewport, got ${left390 + width390}`,
+    );
+
+    // Narrow 320x568 left-side trigger stays clamped within 16px margins
+    Object.defineProperty(harness.window, 'innerWidth', { value: 320, configurable: true });
+    Object.defineProperty(harness.window, 'innerHeight', { value: 568, configurable: true });
+    trigger.getBoundingClientRect = () =>
+      ({
+        top: 80,
+        bottom: 124,
+        left: 16,
+        right: 138,
+        width: 122,
+        height: 44,
+        x: 16,
+        y: 80,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    fireEvent(harness.window, new harness.window.Event('resize'));
+    await waitFor(() => {
+      const left320 = parseFloat(panel.style.left);
+      const width320 = parseFloat(panel.style.width);
+      assert.ok(left320 >= 16);
+      assert.ok(left320 + width320 <= 320 - 16);
+    });
 
     const overlayToggle = screen.getByRole('button', { name: 'Show Overlay' });
     assert.ok(overlayToggle.className.includes('min-h-[44px]'));

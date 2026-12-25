@@ -168,4 +168,59 @@ describe('R723 ContractHorizonView interactions', () => {
     assert.equal(statusRegion.textContent, '0 players in the selected contract horizon tier.');
     assert.ok(screen.getByText('No players in the selected contract horizon tier.'));
   });
+
+  test('R811: stacks player row header on mobile with full-width 44px button, nowrap metadata chips, and right-aligned sm+ badges', () => {
+    const item = makeHorizonItem('p-r811', 'Ben White', 15, {
+      position: 'D (RC)',
+      age: 29,
+      ability: 4.0,
+      potential: 4.0,
+    });
+    const summary: ContractHorizonSummary = {
+      urgent6m: [],
+      expiring12m: [],
+      watch18m: [item],
+      secure18mPlus: [],
+    } as unknown as ContractHorizonSummary;
+
+    render(
+      <ContractHorizonView
+        contractHorizonSummary={summary}
+        contractHorizonTier="ALL"
+        setContractHorizonTier={() => {}}
+        onSelectPlayer={() => {}}
+      />,
+    );
+
+    const playerButton = screen.getByRole('button', { name: /Ben White/i });
+    const btnTokens = playerButton.className.split(/\s+/);
+    assert.ok(btnTokens.includes('min-h-[44px]'));
+    assert.ok(btnTokens.includes('w-full'));
+    assert.ok(btnTokens.includes('sm:w-auto'));
+    assert.ok(btnTokens.includes('sm:flex-1'));
+    assert.ok(btnTokens.includes('min-w-0'));
+
+    const headerRow = playerButton.parentElement;
+    assert.ok(headerRow);
+    const rowTokens = headerRow.className.split(/\s+/);
+    assert.ok(rowTokens.includes('flex-col'));
+    assert.ok(rowTokens.includes('sm:flex-row'));
+    assert.ok(rowTokens.includes('sm:items-start'));
+    assert.ok(rowTokens.includes('sm:justify-between'));
+
+    const posChip = screen.getByText('D (RC)');
+    assert.ok(posChip.className.split(/\s+/).includes('whitespace-nowrap'));
+    const ageChip = screen.getByText('29y');
+    assert.ok(ageChip.className.split(/\s+/).includes('whitespace-nowrap'));
+    const starsChip = screen.getByText('4.0★/4.0★');
+    assert.ok(starsChip.className.split(/\s+/).includes('whitespace-nowrap'));
+
+    const horizonBadge = screen.getByText('15m Horizon');
+    const badgeGroup = horizonBadge.parentElement;
+    assert.ok(badgeGroup);
+    const badgeGroupTokens = badgeGroup.className.split(/\s+/);
+    assert.ok(badgeGroupTokens.includes('justify-start'));
+    assert.ok(badgeGroupTokens.includes('sm:justify-end'));
+    assert.ok(badgeGroupTokens.includes('sm:shrink-0'));
+  });
 });

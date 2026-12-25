@@ -716,7 +716,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                             style={{ left: `${medianPct}%` }}
                           />
                         </div>
-                        <div className="flex items-center justify-between type-meta font-mono tabular-nums text-slate-400">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 type-meta font-mono tabular-nums text-slate-400">
                           <span>6.00</span>
                           <span className="text-sky-300">
                             {target.seasonStats.leaguePeerMedianRating.toFixed(2)} Median

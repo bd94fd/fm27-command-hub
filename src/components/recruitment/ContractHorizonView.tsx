@@ -120,28 +120,28 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
                 item.monthsLeft !== null && item.monthsLeft <= 18 ? 'info' : 'positive';
               return (
                 <div key={p.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => onSelectPlayer(p)}
-                      className="text-left min-h-[44px] flex-1 min-w-0 cursor-pointer"
+                      className="text-left min-h-[44px] w-full sm:w-auto sm:flex-1 min-w-0 cursor-pointer"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-bold text-white hover:text-emerald-300">
                           {p.name}
                         </span>
-                        <span className="rounded-md bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-300">
+                        <span className="whitespace-nowrap rounded-md bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-300">
                           {p.position}
                         </span>
-                        <span className="type-meta font-mono text-slate-400">
+                        <span className="whitespace-nowrap type-meta font-mono text-slate-400">
                           {formatAge(p.age)}y
                         </span>
-                        <span className="type-meta font-mono font-bold text-amber-300 tabular-nums">
+                        <span className="whitespace-nowrap type-meta font-mono font-bold text-amber-300 tabular-nums">
                           {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                         </span>
                       </div>
                     </button>
-                    <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
+                    <div className="flex flex-wrap items-center justify-start sm:justify-end gap-1.5 min-w-0 max-w-full sm:shrink-0">
                       <StatusBadge tone={horizonTone} className="font-mono">
                         {item.monthsLeft !== null ? `${item.monthsLeft}m Horizon` : '18m+'}
                       </StatusBadge>

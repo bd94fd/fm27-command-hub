@@ -1297,11 +1297,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           <SectionHeading level={3} scale="card" className="text-slate-200">
             1. Choose report
           </SectionHeading>
-          <div
-            role="group"
-            aria-label="Report to export"
-            className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap"
-          >
+          <div role="group" aria-label="Report to export" className="flex flex-wrap gap-1.5">
             {REPORT_KINDS.map((option) => {
               const selected = option === kind;
               return (
@@ -1310,7 +1306,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => handleSelectKind(option)}
-                  className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[44px] max-w-full min-w-0 px-3 py-2 rounded-xl border text-xs font-semibold text-center whitespace-normal break-words transition-colors cursor-pointer ${
                     selected
                       ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
                       : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-800'
