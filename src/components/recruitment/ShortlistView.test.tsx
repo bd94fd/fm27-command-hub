@@ -34,7 +34,7 @@ import {
   subscribeFeedback,
   type FeedbackMessage,
 } from '../../utils/feedbackBus';
-import { ShortlistView, splitFeeLabel } from './ShortlistView';
+import { ShortlistView, formatShortlistCardMetadata, splitFeeLabel } from './ShortlistView';
 
 function makeTarget(
   overrides: Partial<RecruitmentTarget> & { uid: number; name: string; primaryPosition: string },
@@ -704,14 +704,14 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       </CompareTrayProvider>,
     );
 
-    // R688: tier chip group scrolls horizontally on mobile and wraps cleanly on sm+
+    // R786: tier chip group stays on one horizontally scrollable rail (no sm:flex-wrap)
     const tierGroup = screen.getByRole('group', {
       name: 'Filter shortlist by recommendation tier',
     });
     assert.ok(tierGroup.className.includes('flex-nowrap'));
     assert.ok(tierGroup.className.includes('overflow-x-auto'));
     assert.ok(tierGroup.className.includes('mobile-strip-fade'));
-    assert.equal(tierGroup.className.includes('sm:flex-wrap'), true);
+    assert.equal(tierGroup.className.includes('sm:flex-wrap'), false);
 
     // Split Deal / Fee cell with primary value, muted qualifier, and full title attribute
     const feeCell = container.querySelector('[title="Val £49.00M (asking price unverified)"]');
@@ -1898,5 +1898,144 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     } finally {
       harness.window.localStorage.removeItem('fm27_role_weight_profiles_v1');
     }
+  });
+
+  test('R786: keeps MetricInfoPopover inline with heading across views, uses single-row tier rail with chevrons, and leads card metadata with position, age, and club plus title tooltip', async () => {
+    const dualTarget = makeTarget({
+      uid: 7861,
+      name: 'Jonathan David',
+      primaryPosition: 'ST (C)',
+      age: 26,
+      nationality: 'Canada',
+      secondNationality: 'Bosnia & Herzegovina',
+      currentClub: 'LOSC Lille',
+      contractExpiryMonths: 6,
+    });
+    const dualAdvice = makeAdvice(dualTarget, {
+      bucketCode: 'ST',
+      exactSlot: 'STC',
+      tier: 'direct_xi_upgrade',
+      tierLabel: 'Direct XI Upgrade',
+      isActionable: true,
+    });
+    const expiringTarget = makeTarget({
+      uid: 7862,
+      name: 'Mathys Tel',
+      primaryPosition: 'ST (C), AM (L)',
+      age: 21,
+      nationality: 'France',
+      secondNationality: 'Guadeloupe',
+      currentClub: 'FC Bayern Munich',
+      contractExpiryMonths: 8,
+      shortlistOrigin: 'save_market_scan',
+      marketCohort: 'expiring',
+    });
+    const expiringAdvice = makeAdvice(expiringTarget, {
+      bucketCode: 'ST',
+      exactSlot: 'STC',
+      tier: 'fills_gap_now',
+      tierLabel: 'Fills Gap Now',
+      isActionable: true,
+    });
+
+    const formattedDual = formatShortlistCardMetadata({
+      position: dualTarget.primaryPosition,
+      age: dualTarget.age,
+      club: dualTarget.currentClub || 'Free Agent',
+      nationality: dualTarget.nationality,
+      secondNationality: dualTarget.secondNationality,
+    });
+    assert.equal(
+      formattedDual.fullText,
+      'ST (C) · 26y · LOSC Lille · Canada / Bosnia & Herzegovina (Dual)',
+    );
+
+    const customShortlist: ShortlistRecord = {
+      id: 'sl-r786',
+      name: 'R786 Priority Strikers',
+      description: 'Dual-nationality forwards',
+      playerIds: [String(dualTarget.uid)],
+      createdAt: '2026-12-24T00:00:00.000Z',
+    };
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={makeAudit([dualAdvice, expiringAdvice])}
+          trackedTargets={[]}
+          clubName="Arsenal"
+          shortlists={[customShortlist]}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    // 1. In-Game Shortlist header keeps MetricInfoPopover inline with h2 in a non-wrapping group, with Budget-Ready Moves outside h2
+    const inGameTrigger = screen.getByLabelText('About Your In-Game FM27 Shortlist');
+    const inGameInlineGroup = inGameTrigger.closest('div');
+    assert.ok(inGameInlineGroup?.className.includes('inline-flex'));
+    assert.equal(inGameInlineGroup?.className.includes('flex-wrap'), false);
+    const inGameHeading = inGameInlineGroup?.querySelector('h2');
+    assert.ok(inGameHeading);
+    assert.match(inGameHeading.textContent ?? '', /Your In-Game FM27 Shortlist \(1\)/);
+    assert.equal(inGameHeading.textContent?.includes('Budget-Ready Moves'), false);
+    assert.ok(screen.getByText('1 Budget-Ready Moves'));
+
+    // 2. Single-row tier rail omits sm:flex-wrap and shows right chevron when overflowing
+    const tierGroup = screen.getByRole('group', {
+      name: 'Filter shortlist by recommendation tier',
+    }) as HTMLDivElement;
+    assert.ok(tierGroup.className.includes('flex-nowrap'));
+    assert.equal(tierGroup.className.includes('sm:flex-wrap'), false);
+    Object.defineProperty(tierGroup, 'clientWidth', { configurable: true, get: () => 720 });
+    Object.defineProperty(tierGroup, 'scrollWidth', { configurable: true, get: () => 1180 });
+    Object.defineProperty(tierGroup, 'scrollLeft', { configurable: true, get: () => 0 });
+    act(() => {
+      harness.window.dispatchEvent(new harness.window.Event('resize'));
+    });
+    assert.ok(screen.getByRole('button', { name: 'Scroll filter chips right' }));
+
+    // 3. ShortlistTargetCard leads with position, age, and club before dual nationality and exposes full title tooltip
+    const davidCard = screen.getByRole('button', { name: 'Jonathan David' }).closest('article');
+    assert.ok(davidCard, 'Expected Jonathan David card');
+    const metaParagraph = davidCard.querySelector(
+      'p[title="ST (C) · 26y · LOSC Lille · Canada / Bosnia & Herzegovina (Dual)"]',
+    );
+    assert.ok(metaParagraph, 'Expected truncated metadata <p> with full plain-text title tooltip');
+    const metaText = metaParagraph.textContent ?? '';
+    assert.ok(metaText.indexOf('ST (C)') < metaText.indexOf('26y'));
+    assert.ok(metaText.indexOf('26y') < metaText.indexOf('LOSC Lille'));
+    assert.ok(metaText.indexOf('LOSC Lille') < metaText.indexOf('Canada'));
+
+    // 4. Market Scan header also keeps MetricInfoPopover inline with h2 and Budget-Ready Moves outside h2
+    fireEvent.click(screen.getByRole('button', { name: /^Expiring \(1\)$/ }));
+    const marketTrigger = await waitFor(() => screen.getByLabelText(/About Expiring/i));
+    const marketInlineGroup = marketTrigger.closest('div');
+    assert.ok(marketInlineGroup?.className.includes('inline-flex'));
+    assert.equal(marketInlineGroup?.className.includes('flex-wrap'), false);
+    const marketHeading = marketInlineGroup?.querySelector('h2');
+    assert.ok(marketHeading);
+    assert.equal(marketHeading.textContent?.includes('Budget-Ready Moves'), false);
+
+    // 5. Custom shortlist header keeps MetricInfoPopover inline with h2 and card metadata leads with position/age/club + title
+    fireEvent.click(screen.getByRole('button', { name: /R786 Priority Strikers/i }));
+    const customTrigger = await waitFor(() =>
+      screen.getByLabelText('About R786 Priority Strikers'),
+    );
+    const customInlineGroup = customTrigger.closest('div');
+    assert.ok(customInlineGroup?.className.includes('inline-flex'));
+    assert.equal(customInlineGroup?.className.includes('flex-wrap'), false);
+    const customCard = screen.getByRole('button', { name: 'Jonathan David' }).closest('article');
+    assert.ok(
+      customCard?.querySelector(
+        'p[title="ST (C) · 26y · LOSC Lille · Canada / Bosnia & Herzegovina (Dual)"]',
+      ),
+      'Expected custom shortlist target card metadata <p> with full title tooltip',
+    );
   });
 });
