@@ -736,3 +736,106 @@ test('R767: Season Recap HTML and Markdown export formation comparison, full squ
   assert.ok(md.includes('Moe Bumbercatch'));
   assert.ok(!/\bCA\s*[:=]|\bPA\s*[:=]/i.test(md), 'Markdown export must contain zero raw CA/PA');
 });
+
+test('R806: buildSeasonRecapHtml and buildSeasonRecapMarkdown share identical Best XI resolution for default and explicit selectedFormation', () => {
+  const bestXiActive = {
+    formation: '4-3-3 DM Wide',
+    slots: [
+      {
+        slotId: 'ST',
+        label: 'ST',
+        x: 50,
+        y: 18,
+        playerId: 'p-1',
+        uid: 1,
+        name: 'Active Striker',
+        shortName: 'Striker',
+        position: 'ST (C)',
+        rating: 7.3,
+        minutes: 2100,
+        goals: 16,
+        assists: 4,
+        ability: 4.0,
+        isNewArrival: false,
+      },
+    ],
+    hasNewArrivals: false,
+    newArrivalCount: 0,
+    totalScore: 810,
+  };
+  const altLineup = {
+    formation: '3-5-2',
+    slots: [
+      {
+        slotId: 'ST',
+        label: 'ST',
+        x: 50,
+        y: 18,
+        playerId: 'p-2',
+        uid: 2,
+        name: 'Wingback Formation Striker',
+        shortName: 'Wingback',
+        position: 'ST (C)',
+        rating: 7.55,
+        minutes: 2400,
+        goals: 21,
+        assists: 6,
+        ability: 4.5,
+        isNewArrival: false,
+      },
+    ],
+    hasNewArrivals: false,
+    newArrivalCount: 0,
+    totalScore: 845,
+  };
+
+  const report = makeRecapReport({
+    bestXi: bestXiActive,
+    formationComparison: {
+      activeFormation: '4-3-3 DM Wide',
+      activeLineup: bestXiActive,
+      optimalFormation: '3-5-2',
+      optimalLineup: altLineup,
+      rankings: [
+        {
+          formation: '3-5-2',
+          lineup: altLineup,
+          totalScore: 845,
+          deltaVsActive: 35,
+          isOptimal: true,
+          isActiveTactic: false,
+        },
+        {
+          formation: '4-3-3 DM Wide',
+          lineup: bestXiActive,
+          totalScore: 810,
+          deltaVsActive: 0,
+          isOptimal: false,
+          isActiveTactic: true,
+        },
+      ],
+    },
+  });
+
+  // 1. Default (no selectedFormation): both HTML and Markdown use report.bestXi (4-3-3 DM Wide)
+  const defaultHtml = buildSeasonRecapHtml(report);
+  const defaultMd = buildSeasonRecapMarkdown(report);
+  assert.ok(defaultHtml.includes('Season Best XI (4-3-3 DM Wide)'));
+  assert.ok(defaultHtml.includes('Striker'));
+  assert.ok(defaultMd.includes('## Season Best XI (4-3-3 DM Wide)'));
+  assert.ok(defaultMd.includes('Active Striker'));
+
+  // 2. Explicit selectedFormation: both HTML and Markdown switch to 3-5-2
+  const selectedHtml = buildSeasonRecapHtml(report, { selectedFormation: '3-5-2' });
+  const selectedMd = buildSeasonRecapMarkdown(report, { selectedFormation: '3-5-2' });
+  assert.ok(selectedHtml.includes('Season Best XI (3-5-2)'));
+  assert.ok(selectedHtml.includes('Wingback'));
+  assert.ok(selectedMd.includes('## Season Best XI (3-5-2)'));
+  assert.ok(selectedMd.includes('Wingback Formation Striker'));
+
+  // 3. Unknown selectedFormation falls back to report.bestXi cleanly in both formats
+  const fallbackHtml = buildSeasonRecapHtml(report, { selectedFormation: '9-0-1 Unknown' });
+  const fallbackMd = buildSeasonRecapMarkdown(report, { selectedFormation: '9-0-1 Unknown' });
+  assert.ok(fallbackHtml.includes('Season Best XI (4-3-3 DM Wide)'));
+  assert.ok(fallbackMd.includes('## Season Best XI (4-3-3 DM Wide)'));
+});

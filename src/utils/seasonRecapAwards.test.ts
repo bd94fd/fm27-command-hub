@@ -801,3 +801,127 @@ test('R791: buildSeasonRecapReport caches by players/matches references, invalid
   });
   assert.equal(emptyLight.hasData, false);
 });
+
+test('R806: buildSeasonRecapReport guards Fast Sync zero-stat squads/loanees, sets statsPending, updates headline/analyst/prompt, and invalidates cache', () => {
+  const zeroSquad = [
+    mkPlayer({
+      id: 'z1',
+      uid: 101,
+      name: 'Zero Starter',
+      minutes: 0,
+      rating: null,
+      goals: 0,
+      assists: 0,
+    }),
+    mkPlayer({ id: 'z2', uid: 102, name: 'Zero Sub', minutes: 0, rating: 0, goals: 0, assists: 0 }),
+  ];
+  const zeroLoans: DecodedLoanedOutPlayer[] = [
+    {
+      uid: 901,
+      name: 'Zero Loanee',
+      position: 'MC',
+      primaryPosition: 'CM',
+      age: 19,
+      abilityStars: 2.5,
+      potentialStars: 4.0,
+      loanClub: 'Lierse',
+      loanClubUid: 55,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 6,
+      parentContractEnd: '30/06/2029',
+      parentContractMonthsLeft: 30,
+      parentWagePw: 500,
+      borrowerWagePw: 500,
+      wageSharePct: 100,
+      apps: '0',
+      minutes: 0,
+      rating: null,
+      goals: 0,
+      assists: 0,
+    },
+  ];
+
+  const fastReport = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players: zeroSquad,
+    matches: [],
+    loansOut: zeroLoans,
+    isFastSync: true,
+  });
+
+  assert.equal(fastReport.statsPending, true);
+  assert.equal(fastReport.squadGrades?.length, 0);
+  assert.equal(fastReport.loanedOutGrades?.length, 0);
+  assert.equal(fastReport.awards.length, 0);
+  assert.match(fastReport.headline, /Fast Sync loaded/i);
+  assert.doesNotMatch(fastReport.headline, /0W-0D-0L across 0 matches/);
+
+  const analystCtx = formatSeasonRecapForAnalyst(fastReport);
+  assert.match(analystCtx, /SEASON STATS PENDING \(Fast Sync\)/i);
+  const prompt = buildSeasonRecapPrompt(fastReport);
+  assert.match(prompt, /Fast Sync/i);
+
+  // Cache must separate isFastSync: true vs false for identical player/match refs
+  const fullPreseason = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players: zeroSquad,
+    matches: [],
+    loansOut: zeroLoans,
+    isFastSync: false,
+  });
+  assert.notStrictEqual(fastReport, fullPreseason);
+  assert.equal(fullPreseason.statsPending, false);
+  assert.equal(fullPreseason.squadGrades?.length, 2);
+  assert.equal(fullPreseason.loanedOutGrades?.length, 1);
+  assert.match(fullPreseason.headline, /0W-0D-0L competitive record across 0 matches/);
+});
+
+test('R806: buildSeasonRecapReport maps currencySymbol to pound, euro, dollar, or neutral wording in best_value rationale', () => {
+  const players = [
+    mkPlayer({ id: 'val-1', name: 'Bargain Mid', minutes: 900, rating: 7.4, wagePw: 1000 }),
+  ];
+  const matches = [mkMatch({ result: 'W', score: '2-0' })];
+
+  const gbp = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players,
+    matches,
+    currencySymbol: '£',
+  });
+  assert.match(gbp.awards.find((a) => a.id === 'best_value')?.rationale ?? '', /per pound/);
+
+  const eur = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players,
+    matches,
+    currencySymbol: '€',
+  });
+  assert.match(eur.awards.find((a) => a.id === 'best_value')?.rationale ?? '', /per euro/);
+  assert.doesNotMatch(eur.awards.find((a) => a.id === 'best_value')?.rationale ?? '', /per pound/);
+
+  const usd = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players,
+    matches,
+    currencySymbol: '$',
+  });
+  assert.match(usd.awards.find((a) => a.id === 'best_value')?.rationale ?? '', /per dollar/);
+
+  const unknown = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-10',
+    players,
+    matches,
+    currencySymbol: '¥' as unknown as '£',
+  });
+  assert.match(
+    unknown.awards.find((a) => a.id === 'best_value')?.rationale ?? '',
+    /high return on payroll/,
+  );
+});

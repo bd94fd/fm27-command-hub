@@ -1004,6 +1004,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 recruitmentTargets={shortlistOverlayTargets}
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
+                onOpenShortlistTarget={onOpenShortlistTarget}
                 externalViewRequest={squadPanelRequest}
                 onViewChange={onSquadViewChange}
                 snapshotResetNonce={snapshotResetNonce}

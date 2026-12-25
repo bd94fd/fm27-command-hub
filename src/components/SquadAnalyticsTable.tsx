@@ -144,6 +144,7 @@ interface SquadAnalyticsTableProps {
   recruitmentTargets?: RecruitmentTarget[];
   trackedTargets?: RecruitmentTarget[];
   onToggleTrackTarget?: (target: RecruitmentTarget) => void;
+  onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   externalViewRequest?: { view: SquadViewMode; requestId: number } | null;
   onViewChange?: (view: SquadViewMode) => void;
   snapshotResetNonce?: number;
@@ -163,6 +164,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   recruitmentTargets = EMPTY_RECRUITMENT_TARGETS,
   trackedTargets = EMPTY_RECRUITMENT_TARGETS,
   onToggleTrackTarget,
+  onOpenShortlistTarget,
   externalViewRequest = null,
   onViewChange,
   snapshotResetNonce = 0,
@@ -873,6 +875,11 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 setExpandedMinorUids={setExpandedMinorUids}
                 players={players}
                 onSelectPlayer={onSelectPlayer}
+                onOpenShortlistTarget={onOpenShortlistTarget}
+                recruitmentTargets={recruitmentTargets}
+                trackedTargets={trackedTargets}
+                onToggleTrackTarget={onToggleTrackTarget}
+                onRequestImport={onRequestImport}
               />
             </LazyBoundary>
           ) : (

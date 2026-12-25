@@ -3236,6 +3236,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 }
                 tacticFormation={hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null}
                 isDemoMode={effectiveIsDemoMode}
+                isFastSync={Boolean(hydratedFmSave?.fastSync)}
+                onRequestFullSync={onRequestFullSync}
+                onSelectPlayer={onSelectPlayer}
                 onAskAnalyst={handleJourneyAskAnalyst}
               />
               {hasLoadedSave && (

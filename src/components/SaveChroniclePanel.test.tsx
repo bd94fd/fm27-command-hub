@@ -2665,4 +2665,54 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       unsubFeedback();
     }
   });
+
+  test('R806: BestXiPitchCard supports interactive mouse/keyboard selection for matched players while preserving read-only role=img', () => {
+    const positions = ['GK', 'DL', 'DC', 'DC', 'DR', 'DM', 'MC', 'MC', 'AML', 'AMR', 'STC'];
+    const squad = positions.map((pos, idx) => ({
+      id: `p-${1001 + idx}`,
+      uid: 1001 + idx,
+      name: idx === 0 ? 'Remko Pasveer' : idx === 10 ? 'Brian Brobbey' : `Ajax Starter ${idx}`,
+      position: pos,
+      rating: 7.1 + idx * 0.03,
+      minutes: 2000 + idx * 50,
+      goals: idx === 10 ? 24 : 2,
+      assists: 4,
+      ability: 4.0,
+    }));
+    const lineup = selectBestXiLineup(squad, { tacticFormation: '4-3-3 DM Wide' });
+    assert.ok(lineup);
+
+    // 1. Read-only mode (no onSelectPlayer) preserves role="img" on pitch SVG
+    const { rerender } = render(<BestXiPitchCard lineup={lineup} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pitch' }));
+    assert.ok(screen.getByRole('img', { name: /Best XI \(4-3-3 DM Wide\)/i }));
+
+    // 2. Interactive mode with selectablePlayerUids only enables matched UID (Brian Brobbey = 1011)
+    const selectedUids: number[] = [];
+    rerender(
+      <BestXiPitchCard
+        lineup={lineup}
+        onSelectPlayer={(uid) => selectedUids.push(uid)}
+        selectablePlayerUids={new Set([1011])}
+      />,
+    );
+
+    // Pitch SVG switches to role="group" when interactive buttons are present
+    assert.ok(screen.getByRole('group', { name: /Best XI \(4-3-3 DM Wide\)/i }));
+    const brobbeyNode = screen.getByRole('button', { name: /Inspect Brian Brobbey/i });
+    fireEvent.click(brobbeyNode);
+    fireEvent.keyDown(brobbeyNode, { key: 'Enter' });
+    fireEvent.keyDown(brobbeyNode, { key: ' ' });
+    assert.deepEqual(selectedUids, [1011, 1011, 1011]);
+
+    // Unmatched UID (1001 = Remko Pasveer) stays static (no button role)
+    assert.ok(screen.queryByRole('button', { name: /Inspect Remko Pasveer/i }) === null);
+
+    // List view renders native button for matched UID and static row for unmatched UID
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    const brobbeyRowBtn = screen.getByRole('button', { name: /Inspect Brian Brobbey/i });
+    fireEvent.click(brobbeyRowBtn);
+    assert.deepEqual(selectedUids, [1011, 1011, 1011, 1011]);
+    assert.ok(screen.queryByRole('button', { name: /Inspect Remko Pasveer/i }) === null);
+  });
 });

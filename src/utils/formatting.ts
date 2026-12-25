@@ -53,6 +53,16 @@ export function getCurrencyCode(
   return 'GBP';
 }
 
+/** Singular English currency unit word matching a CurrencySymbol, or null for unknown symbols. */
+export function getCurrencyUnitName(
+  symbol: CurrencySymbol | string,
+): 'pound' | 'euro' | 'dollar' | null {
+  if (symbol === '£') return 'pound';
+  if (symbol === '€') return 'euro';
+  if (symbol === '$') return 'dollar';
+  return null;
+}
+
 /** Compact currency pill label, e.g. `EUR €`, `GBP £`, `USD $`. */
 export function formatCurrencyBadge(symbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL): string {
   return `${getCurrencyCode(symbol)} ${symbol}`;

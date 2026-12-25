@@ -21,6 +21,7 @@ import {
   formatExactWeeklyWage,
   formatStarRating,
   formatWeeklyWage,
+  getCurrencyUnitName,
   type CurrencySymbol,
 } from './formatting';
 import {
@@ -74,6 +75,7 @@ export interface SeasonRecapInput {
   tacticFormation?: string | null;
   currencySymbol?: CurrencySymbol;
   includeDetailedGrades?: boolean;
+  isFastSync?: boolean;
 }
 
 export interface GradedSquadPlayer {
@@ -143,6 +145,7 @@ export interface SeasonRecapReport {
   clubName: string;
   saveDate: string;
   hasData: boolean;
+  statsPending?: boolean;
   record: SeasonRecapRecord;
   leagueLine: string | null;
   financeLine: string | null;
@@ -186,6 +189,17 @@ interface VisibleGradeMetrics {
 function clampFinite(value: number | null | undefined, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return min;
   return Math.max(min, Math.min(max, value));
+}
+
+function hasPositiveRating(rating: number | null | undefined): rating is number {
+  return typeof rating === 'number' && Number.isFinite(rating) && rating > 0;
+}
+
+function isZeroStatPlayer(
+  minutes: number | null | undefined,
+  rating: number | null | undefined,
+): boolean {
+  return clampFinite(minutes, 0, 10_000) === 0 && !hasPositiveRating(rating);
 }
 
 function computeVisibleSeasonGrade(metrics: VisibleGradeMetrics): {
@@ -338,6 +352,7 @@ interface SeasonRecapCacheEntry {
   tacticFormation: string | null;
   currencySymbol: CurrencySymbol;
   includeDetailedGrades: boolean;
+  isFastSync: boolean;
   report: SeasonRecapReport;
 }
 
@@ -367,6 +382,7 @@ function leagueStandingEquals(
 
 export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapReport {
   const includeDetailedGrades = input.includeDetailedGrades ?? true;
+  const isFastSync = Boolean(input.isFastSync);
   const normalizedLoansOut = input.loansOut ?? null;
   const normalizedLeagueStanding = input.leagueStanding ?? null;
   const normalizedFinances = input.finances ?? null;
@@ -393,7 +409,8 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
         entry.runwayLabel === normalizedRunwayLabel &&
         entry.tacticFormation === normalizedTacticFormation &&
         entry.currencySymbol === normalizedCurrency &&
-        entry.includeDetailedGrades === includeDetailedGrades,
+        entry.includeDetailedGrades === includeDetailedGrades &&
+        entry.isFastSync === isFastSync,
     );
     if (cached) {
       return cached.report;
@@ -506,13 +523,17 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     const currency = input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
     const formattedClubWage =
       clubWage === 0 ? formatExactWeeklyWage(0, currency) : formatWeeklyWage(clubWage, currency);
+    const currencyUnitWord = getCurrencyUnitName(currency);
+    const payrollValuePhrase = currencyUnitWord
+      ? `high return per ${currencyUnitWord} on payroll`
+      : 'high return on payroll';
     awards.push({
       id: 'best_value',
       title: 'Best Wage Value',
       winnerName: bestValue.name,
       position: bestValue.position,
       statHighlight: `${bestValueRating.toFixed(2)} avg on ${formattedClubWage}`,
-      rationale: `Delivering strong output at ${formattedClubWage} — high return per pound on payroll.`,
+      rationale: `Delivering strong output at ${formattedClubWage} — ${payrollValuePhrase}.`,
       playerId: bestValue.id,
     });
   }
@@ -587,7 +608,11 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     );
     const referenceMinutes = Math.max(played * 90, maxSquadMinutes, 900);
 
-    squadGrades = activePlayers
+    const gradeableSquadPlayers = isFastSync
+      ? activePlayers.filter((p) => !isZeroStatPlayer(p.minutes, p.rating))
+      : activePlayers;
+
+    squadGrades = gradeableSquadPlayers
       .map((p) => {
         const positionGroup = classifySeasonPositionGroup(p.position);
         const graded = computeVisibleSeasonGrade({
@@ -639,7 +664,11 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     );
     const loanReferenceMinutes = Math.max(referenceMinutes, maxLoanMinutes, 900);
 
-    loanedOutGrades = rawLoansOut
+    const gradeableLoanees = isFastSync
+      ? rawLoansOut.filter((l) => !isZeroStatPlayer(l.minutes, l.rating))
+      : rawLoansOut;
+
+    loanedOutGrades = gradeableLoanees
       .map((loanee) => {
         const position = loanee.primaryPosition || loanee.position || '--';
         const positionGroup = classifySeasonPositionGroup(position);
@@ -690,13 +719,18 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       );
   }
 
+  const statsPending = isFastSync;
   const hasData =
     played > 0 || awards.length > 0 || activePlayers.length > 0 || rawLoansOut.length > 0;
   const headline = !hasData
     ? 'Import a .fm save with competitive matches played to generate your Season Recap & Awards.'
-    : leagueLine
-      ? `${clubName} sit ${leagueLine} with a ${wins}W-${draws}D-${losses}L competitive record (${ppg?.toFixed(2) ?? '--'} PPG).`
-      : `${clubName} hold a ${wins}W-${draws}D-${losses}L competitive record across ${played} matches (${ppg?.toFixed(2) ?? '--'} PPG).`;
+    : statsPending && played === 0
+      ? leagueLine
+        ? `${clubName} sit ${leagueLine} — match records and player season stats await a Full Sync.`
+        : `Fast Sync loaded ${clubName}'s squad — run a Full Sync to unlock match records, club awards, and player season grades.`
+      : leagueLine
+        ? `${clubName} sit ${leagueLine} with a ${wins}W-${draws}D-${losses}L competitive record (${ppg?.toFixed(2) ?? '--'} PPG).`
+        : `${clubName} hold a ${wins}W-${draws}D-${losses}L competitive record across ${played} matches (${ppg?.toFixed(2) ?? '--'} PPG).`;
 
   const managerReportCard =
     includeDetailedGrades && hasData
@@ -729,6 +763,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     clubName,
     saveDate,
     hasData,
+    statsPending,
     record: {
       played,
       wins,
@@ -775,6 +810,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     tacticFormation: normalizedTacticFormation,
     currencySymbol: normalizedCurrency,
     includeDetailedGrades,
+    isFastSync,
     report,
   });
 
@@ -786,6 +822,11 @@ export function formatSeasonRecapForAnalyst(report: SeasonRecapReport): string {
     return 'SEASON RECAP & AWARDS: No competitive matches logged yet.';
   }
   const sections: string[] = [`SEASON RECAP & AWARDS (${report.headline}):`];
+  if (report.statsPending) {
+    sections.push(
+      'SEASON STATS PENDING (Fast Sync): Season match records, appearances, minutes, and player grades await a Full Sync.',
+    );
+  }
   if (report.awards.length > 0) {
     sections.push(
       ...report.awards.map(
@@ -857,6 +898,11 @@ export function buildSeasonRecapPrompt(report: SeasonRecapReport): string {
     `Write a sharp, magazine-style FM27 Season Review for ${report.clubName} as of ${report.saveDate}.`,
     `Headline: ${report.headline}`,
   ];
+  if (report.statsPending) {
+    parts.push(
+      'Note: This save was loaded with Fast Sync, so competitive match records and player season grades await a Full Sync.',
+    );
+  }
   if (awardsText) {
     parts.push(`Awards: ${awardsText}.`);
   }

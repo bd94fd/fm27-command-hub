@@ -129,7 +129,8 @@ export type FullSyncCtaSourceValue =
   | 'club_governance'
   | 'league_report'
   | 'loan_watch'
-  | 'match_log_archive';
+  | 'match_log_archive'
+  | 'season_recap';
 export type AnalystPromptSourceValue =
   | 'manual'
   | 'follow_up_chip'
@@ -327,7 +328,7 @@ I:Scouted|Shortlisted|Agent Enquiry|Bid Submitted|Contract Talks|Agreed|Rejected
 U2:Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest
 HP:analyst|league|finances|journey|quality
 JD:toast|hub_tab|mobile_home_tile
-FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab|club_governance|league_report|loan_watch|match_log_archive
+FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab|club_governance|league_report|loan_watch|match_log_archive|season_recap
 PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|other
 JS:from|to
 JM:avgAbility|totalWagePw|xgDiff|leaguePosition
