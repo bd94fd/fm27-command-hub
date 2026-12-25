@@ -154,7 +154,7 @@ test('R156: normalizePlayerName stays out of fmFileImporter boundary, dead modul
         (m) => m[1],
       );
       assert.equal(
-        staticImports.some((imp) => /lucide-lazy-icons|shared-lazy-ui/.test(imp)),
+        staticImports.some((imp) => /lucide-(?:boot|lazy)-icons|shared-lazy-ui/.test(imp)),
         false,
         `index-*.js must not statically import lazy icon/UI chunks: ${staticImports.join(', ')}`,
       );
@@ -199,7 +199,9 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
       (m) => m[1],
     );
     assert.equal(
-      staticImports.some((imp) => /lucide-lazy-icons|fm27-roles-data|shared-lazy-/.test(imp)),
+      staticImports.some((imp) =>
+        /lucide-(?:boot|lazy)-icons|fm27-roles-data|shared-lazy-/.test(imp),
+      ),
       false,
       `index-*.js must not statically import lazy chunks: ${staticImports.join(', ')}`,
     );
@@ -477,7 +479,10 @@ const FORBIDDEN_SHARED_LAZY_UI_CLOSURE_PATTERNS = [
   /^shared-lazy-sheets-/,
   /^shared-lazy-tactics-data-/,
   /^shared-lazy-save-utils-/,
-  /^shared-lazy-finances-staff-/,
+  /^shared-lazy-staff-/,
+  /^shared-lazy-finances-/,
+  /^shared-lazy-wage-projections-/,
+  /^postDealBudgetLedger-/,
   /^offlineBriefingEngine-/,
   /^squadViewHelpers-/,
   /^transferAudit-/,
@@ -555,7 +560,10 @@ test('R228: shared-lazy-ui stays domain-free and AppMainContent defers AutoSyncW
     /^shared-lazy-compare-/,
     /^shared-lazy-sheets-/,
     /^shared-lazy-tactics-data-/,
-    /^shared-lazy-finances-staff-/,
+    /^shared-lazy-staff-/,
+    /^shared-lazy-finances-/,
+    /^shared-lazy-wage-projections-/,
+    /^postDealBudgetLedger-/,
     /^offlineBriefingEngine-/,
     /^squadViewHelpers-/,
     /^transferAudit-/,
@@ -653,7 +661,10 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
     /^shared-lazy-player-analytics-/,
     /^shared-lazy-core-utils-/,
     /^shared-lazy-tactics-data-/,
-    /^shared-lazy-finances-staff-/,
+    /^shared-lazy-staff-/,
+    /^shared-lazy-finances-/,
+    /^shared-lazy-wage-projections-/,
+    /^postDealBudgetLedger-/,
     /^squadViewHelpers-/,
     /^transferAudit-/,
     /^fm27-roles-data-/,
@@ -819,6 +830,7 @@ test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome
     /^hub-shared-core-/,
     /^hub-shared-storage-/,
     /^hub-boot-schemas-/,
+    /^lucide-boot-icons-/,
     /^lucide-lazy-icons-/,
     /^MobileClubHome-/,
     /^lazy-error-recovery-/,
@@ -853,6 +865,7 @@ test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome
   const hubForbidden = [
     /^MobileClubHome-/,
     /^SharedReportView-/,
+    /^lucide-lazy-icons-/,
     /^lazy-error-recovery-/,
     /^lazy-backup-transfer-/,
     /^fmSaveImportRuntime-/,
@@ -932,7 +945,10 @@ test('R360: AutoSyncWorkspace cold-start closure excludes save runtime, core-uti
   const forbidden = [
     /^shared-lazy-save-runtime-/,
     /^shared-lazy-core-utils-/,
-    /^shared-lazy-finances-staff-/,
+    /^shared-lazy-staff-/,
+    /^shared-lazy-finances-/,
+    /^shared-lazy-wage-projections-/,
+    /^postDealBudgetLedger-/,
     /^fmSaveHydrator-/,
     /^squadViewHelpers-/,
     /^shared-lazy-tactics-data-/,
@@ -1310,5 +1326,103 @@ test('R750: InteractivePitchBuilder lazy-loads tactics drawers, pitchLensHelpers
     ),
     false,
     `${tacticsChunk} must not statically import recruitmentHelpers, shared-lazy-squad-controls, or lazy-tactics-drawers: ${tacticsDeps.join(', ')}`,
+  );
+});
+
+test('R788: analystMarkdown, lucide-boot-icons, and split staff/finance/wage-projection chunks stay decoupled', () => {
+  const projectedWageRoomSource = readFileSync(
+    new URL('./projectedWageRoom.ts', import.meta.url),
+    'utf8',
+  );
+  const financeScenariosSource = readFileSync(
+    new URL('./financeScenarios.ts', import.meta.url),
+    'utf8',
+  );
+  const saveJourneySource = readFileSync(
+    new URL('./saveJourneyReport.ts', import.meta.url),
+    'utf8',
+  );
+  const clubFinancesSource = readFileSync(new URL('./clubFinances.ts', import.meta.url), 'utf8');
+
+  assert.match(projectedWageRoomSource, /from '\.\/moneyFormat'/);
+  assert.doesNotMatch(projectedWageRoomSource, /from '\.\/clubFinances'/);
+  assert.match(financeScenariosSource, /from '\.\/moneyFormat'/);
+  assert.doesNotMatch(financeScenariosSource, /from '\.\/clubFinances'/);
+  assert.match(saveJourneySource, /from '\.\/squadWageSubtotal'/);
+  assert.doesNotMatch(saveJourneySource, /from '\.\/clubFinances'/);
+  assert.match(clubFinancesSource, /from '\.\/staffContractHelpers'/);
+  assert.doesNotMatch(clubFinancesSource, /from '\.\/staffRatings'/);
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const assetJsNames = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  assert.equal(
+    assetJsNames.some((name) => name.startsWith('shared-lazy-finances-staff-')),
+    false,
+    'Retired shared-lazy-finances-staff chunk must not be emitted',
+  );
+
+  for (const prefix of [
+    'lucide-boot-icons-',
+    'lucide-lazy-icons-',
+    'shared-lazy-staff-',
+    'shared-lazy-finances-',
+    'shared-lazy-wage-projections-',
+  ]) {
+    assert.ok(
+      assetJsNames.some((name) => name.startsWith(prefix)),
+      `Expected standalone chunk ${prefix}*.js in dist/assets`,
+    );
+  }
+
+  const analystPanelsChunk = assetJsNames.find((name) => name.startsWith('lazy-analyst-panels-'))!;
+  const analystPanelsClosure = [...computeStaticImportClosure(distAssetsDir, analystPanelsChunk)];
+  assert.equal(
+    analystPanelsClosure.some((name) => name.startsWith('shared-lazy-analyst-context-')),
+    false,
+    `lazy-analyst-panels must not import shared-lazy-analyst-context: ${analystPanelsClosure.join(', ')}`,
+  );
+
+  const staffDirChunk = assetJsNames.find((name) => name.startsWith('StaffDirectory-'))!;
+  const staffDirClosure = [...computeStaticImportClosure(distAssetsDir, staffDirChunk)];
+  assert.equal(
+    staffDirClosure.some((name) =>
+      /^(?:shared-lazy-core-utils-|fm27-roles-data-|shared-lazy-finances-|shared-lazy-wage-projections-|postDealBudgetLedger-)/.test(
+        name,
+      ),
+    ),
+    false,
+    `StaffDirectory must stay decoupled from core-utils, roles, and finances: ${staffDirClosure.join(', ')}`,
+  );
+
+  for (const prefix of ['shared-lazy-save-cache-', 'shared-lazy-chronicle-export-']) {
+    const chunk = assetJsNames.find((name) => name.startsWith(prefix))!;
+    const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
+    assert.equal(
+      closure.some((name) =>
+        /^(?:shared-lazy-staff-|shared-lazy-finances-|shared-lazy-wage-projections-|postDealBudgetLedger-|shared-lazy-store-schemas-)/.test(
+          name,
+        ),
+      ),
+      false,
+      `${prefix} must stay decoupled from staff, finances, ledger, and store schemas: ${closure.join(', ')}`,
+    );
+  }
+
+  const leagueReportChunk = assetJsNames.find((name) => name.startsWith('LeagueReportPanel-'))!;
+  const leagueReportClosure = [...computeStaticImportClosure(distAssetsDir, leagueReportChunk)];
+  assert.equal(
+    leagueReportClosure.some((name) =>
+      /^(?:shared-lazy-finances-|shared-lazy-staff-|postDealBudgetLedger-)/.test(name),
+    ),
+    false,
+    `LeagueReportPanel must stay decoupled from clubFinances, postDealBudgetLedger, and staffRatings: ${leagueReportClosure.join(', ')}`,
   );
 });

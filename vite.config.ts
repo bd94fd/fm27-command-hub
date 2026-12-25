@@ -347,6 +347,21 @@ for arg in sys.argv[1:]:
             minSize: 8192,
             groups: [
               {
+                debugName: 'lucide-boot-icons',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]node_modules[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:shared[\\/]|(?:context|Icon|createLucideIcon)\.mjs$|icons[\\/](?:arrow-left|book-open|chevron-down|circle-check|download|folder-open|info|loader-circle|menu|message-square|refresh-cw|search|share-2|trash|triangle-exclamation-point|upload|x)\.mjs$)/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lucide-boot-icons';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'fm27-roles-and-lucide-lazy',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
@@ -513,7 +528,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|playerFilterPredicates)\.ts|data[\\/]fm27GuidanceRegistry\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|playerFilterPredicates)\.ts|data[\\/]fm27GuidanceRegistry\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -538,15 +553,42 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'shared-lazy-finances-staff',
+                debugName: 'shared-lazy-staff',
                 includeDependenciesRecursively: false,
+                minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|hydrateStaff|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers|rivalTargetResolver)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|hydrateStaff|listSortHelpers|jobVacancies)\.ts$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'shared-lazy-finances-staff';
+                    return 'shared-lazy-staff';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-finances',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]utils[\\/]clubFinances\.ts$/.test(moduleId)) {
+                    return 'shared-lazy-finances';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-wage-projections',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:financeScenarios|projectedWageRoom)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-wage-projections';
                   }
                   return null;
                 },
@@ -697,7 +739,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|squadWageSubtotal|agreedDealsFilter|rivalTargetResolver|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -930,7 +972,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:analystMarkdown|analystPayload|analystResponse|tacticalAnalystContext|fmfShortlistExporter)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:analystPayload|analystResponse|tacticalAnalystContext|fmfShortlistExporter)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -944,7 +986,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|NextMatchBriefingCard)\.tsx$/.test(
+                    /[\\/]src[\\/](?:components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|NextMatchBriefingCard)\.tsx|utils[\\/]analystMarkdown\.ts)$/.test(
                       moduleId,
                     )
                   ) {

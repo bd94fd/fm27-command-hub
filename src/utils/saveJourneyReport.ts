@@ -6,7 +6,7 @@
  * Moved out of src/services/saveCache.ts, which re-exports both so existing imports keep working.
  */
 import { readValidAge } from './ageValidity';
-import { computeSquadWageSubtotal } from './clubFinances';
+import { computeSquadWageSubtotal } from './squadWageSubtotal';
 import { readValidMarketValue } from './valuationGuards';
 import {
   DEFAULT_CURRENCY_SYMBOL,
