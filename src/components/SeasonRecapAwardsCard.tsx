@@ -19,10 +19,15 @@ import { StatusBadge } from './ui/StatusBadge';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { ToggleButton } from './ToggleButton';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
-import type { DecodedLoanedOutPlayer } from '../types/fmSave';
+import type {
+  ClubGovernanceState,
+  DecodedLoanedOutPlayer,
+  DivisionBenchmarks,
+} from '../types/fmSave';
 import { useCurrency } from '../context/CurrencyContext';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { feedback } from '../utils/feedbackBus';
+import type { ManagerFinancesSnapshot } from '../utils/managerReportCard';
 import {
   buildSeasonRecapPrompt,
   buildSeasonRecapReport,
@@ -39,6 +44,8 @@ import {
   type SeasonRecapTabSourceValue,
 } from '../utils/telemetry';
 import { InlineLazyFallback } from './LazyBoundary';
+import { ManagerReportCardPanel } from './ManagerReportCardPanel';
+import { SeasonDataGraphicsPanel } from './SeasonDataGraphicsPanel';
 
 const BestXiPitchCard = createRetryableLazy(() =>
   import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
@@ -52,18 +59,29 @@ export interface SeasonRecapAwardsCardProps {
   loansOut?: ReadonlyArray<DecodedLoanedOutPlayer> | null;
   leagueStanding?: SeasonRecapLeagueSnapshot | null;
   bankBalance?: number | null;
+  finances?: ManagerFinancesSnapshot | null;
+  governance?: Partial<ClubGovernanceState> | null;
+  divisionBenchmarks?: DivisionBenchmarks | null;
   runwayLabel?: string | null;
   tacticFormation?: string | null;
   isDemoMode?: boolean;
   onAskAnalyst?: (prompt: string) => void;
 }
 
-type RecapTabId = 'overview' | 'best_xi' | 'squad_grades' | 'loaned_out';
+type RecapTabId =
+  'overview' | 'manager_card' | 'data_graphics' | 'best_xi' | 'squad_grades' | 'loaned_out';
 type GradeFilterValue = 'ALL' | 'S' | 'A' | 'B' | 'C' | 'D-F';
 type PositionFilterValue = 'ALL' | SeasonPositionGroup;
 type SquadSortKey = 'score' | 'rating' | 'minutes' | 'ga';
 
-const RECAP_TAB_IDS: readonly RecapTabId[] = ['overview', 'best_xi', 'squad_grades', 'loaned_out'];
+const RECAP_TAB_IDS: readonly RecapTabId[] = [
+  'overview',
+  'manager_card',
+  'data_graphics',
+  'best_xi',
+  'squad_grades',
+  'loaned_out',
+];
 const POSITION_FILTER_OPTIONS: ReadonlyArray<{ id: PositionFilterValue; label: string }> = [
   { id: 'ALL', label: 'All Positions' },
   { id: 'GK', label: 'GK' },
@@ -135,6 +153,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   loansOut,
   leagueStanding,
   bankBalance,
+  finances,
+  governance,
+  divisionBenchmarks,
   runwayLabel,
   tacticFormation,
   isDemoMode = false,
@@ -160,6 +181,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         loansOut,
         leagueStanding,
         bankBalance,
+        finances,
+        governance,
+        divisionBenchmarks,
         runwayLabel,
         tacticFormation,
         currencySymbol,
@@ -172,6 +196,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       loansOut,
       leagueStanding,
       bankBalance,
+      finances,
+      governance,
+      divisionBenchmarks,
       runwayLabel,
       tacticFormation,
       currencySymbol,
@@ -344,6 +371,10 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
 
   const tabLabels: Record<RecapTabId, string> = {
     overview: 'Overview & Awards',
+    manager_card: report.managerReportCard?.overallGrade
+      ? `Manager Card (${report.managerReportCard.overallGrade})`
+      : 'Manager Card',
+    data_graphics: 'Data Graphics',
     best_xi: formationCount > 0 ? `Best XI Lab (${formationCount})` : 'Best XI Lab',
     squad_grades: `Squad Grades (${squadGrades.length})`,
     loaned_out: `Loaned Out (${loanedOutGrades.length})`,
@@ -521,7 +552,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         </div>
       )}
 
-      {/* 4-Tab Horizontal Navigation Bar */}
+      {/* 6-Tab Horizontal Navigation Bar */}
       <div
         {...tablist.getTablistProps()}
         className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar"
@@ -633,7 +664,26 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         </div>
       )}
 
-      {/* Tab 2: Best XI Lab */}
+      {/* Tab 2: Manager Card & Style Fingerprint */}
+      {activeTab === 'manager_card' && (
+        <div {...tablist.getPanelProps('manager_card')} className="space-y-3">
+          {report.managerReportCard ? (
+            <ManagerReportCardPanel
+              reportCard={report.managerReportCard}
+              clubName={report.clubName}
+            />
+          ) : null}
+        </div>
+      )}
+
+      {/* Tab 3: Season Data Graphics */}
+      {activeTab === 'data_graphics' && (
+        <div {...tablist.getPanelProps('data_graphics')} className="space-y-3">
+          {report.dataGraphics ? <SeasonDataGraphicsPanel graphics={report.dataGraphics} /> : null}
+        </div>
+      )}
+
+      {/* Tab 4: Best XI Lab */}
       {activeTab === 'best_xi' && (
         <div {...tablist.getPanelProps('best_xi')} className="space-y-3">
           {activeBestXiLineup ? (

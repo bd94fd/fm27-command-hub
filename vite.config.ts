@@ -697,7 +697,11 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
-                  if (/[\\/]src[\\/]utils[\\/]chronicleExport\.ts$/.test(moduleId)) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:chronicleExport|seasonDataGraphicsSvg)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
                     return 'shared-lazy-chronicle-export';
                   }
                   return null;
@@ -737,7 +741,9 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:seasonRecapAwards|bestXiPitch)\.ts$/.test(moduleId)
+                    /[\\/]src[\\/]utils[\\/](?:seasonRecapAwards|bestXiPitch|managerReportCard|seasonDataGraphics)\.ts$/.test(
+                      moduleId,
+                    )
                   ) {
                     return 'shared-lazy-season-recap';
                   }
@@ -1126,7 +1132,11 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
-                  if (/[\\/]src[\\/]components[\\/]SeasonRecapAwardsCard\.tsx$/.test(moduleId)) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:SeasonRecapAwardsCard|ManagerReportCardPanel|SeasonDataGraphicsPanel)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
                     return 'SeasonRecapAwardsCard';
                   }
                   return null;

@@ -990,7 +990,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'panel: SeasonRecapAwardsCard',
       prefix: 'SeasonRecapAwardsCard-',
       // R789: Split from monolithic lazy-hub-journey; dynamic-imports report/chronicle exports and lazy-loads BestXiPitchCard.
-      maxIncrementalGzipBytes: 78 * 1024,
+      // R799: Adds ManagerReportCardPanel + SeasonDataGraphicsPanel + pure selectors grouped into existing chunks (+~8.4 KiB inc; zero precache increase).
+      maxIncrementalGzipBytes: 82 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
@@ -1045,7 +1046,8 @@ if (fs.existsSync(assetsDir)) {
       prefix: 'shared-lazy-chronicle-export-',
       // R788: Decoupled from finance, ledger, staff, and store-schema chunks via squadWageSubtotal leaf helper.
       // R789: Narrowed to click-only chronicleExport.ts (-24.2 KiB inc).
-      maxIncrementalGzipBytes: 30 * 1024,
+      // R799: Embeds 5 pure inline SVG renderers (seasonDataGraphicsSvg.ts) + Manager Report Card/Data Graphics export tables (+~8 KiB inc; decoupled from shared-lazy-ui).
+      maxIncrementalGzipBytes: 34 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         ...SPLIT_FINANCES_STAFF_PATTERNS,
