@@ -53,6 +53,8 @@ import {
 } from '../utils/matchScopeHelpers';
 import { MatchLogCard } from './MatchLogCard';
 import { MatchSplitsBreakdown } from './MatchSplitsBreakdown';
+import { OpponentConquestDexPanel } from './OpponentConquestDexPanel';
+import { buildOpponentConquestSummary, matchesOpponentFilter } from '../utils/opponentConquest';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { MISSING_VALUE } from '../utils/formatting';
 import { mergeAnalystCitations } from '../utils/analystCitations';
@@ -268,6 +270,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const [compFilter, setCompFilter] = useState<MatchCompetitionFilter | null>(null);
   const [venueFilter, setVenueFilter] = useState<MatchVenueFilter>('all');
   const [formationFilter, setFormationFilter] = useState<MatchFormationFilter>('all');
+  const [opponentFilter, setOpponentFilter] = useState<string | null>(null);
   const [openDebriefMatchId, setOpenDebriefMatchId] = useState<string | null>(null);
   const [aiDebriefByMatchId, setAiDebriefByMatchId] = useState<
     Record<string, PostMatchDebriefData>
@@ -515,6 +518,18 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     [seasonAndCompMatches],
   );
 
+  const opponentConquestSummary = useMemo(
+    () => buildOpponentConquestSummary(seasonAndCompMatches),
+    [seasonAndCompMatches],
+  );
+
+  const activeOpponentRow = useMemo(() => {
+    if (!opponentFilter) return null;
+    return opponentConquestSummary.rows.find((row) => row.normalizedKey === opponentFilter) ?? null;
+  }, [opponentConquestSummary.rows, opponentFilter]);
+
+  const effectiveOpponentFilter = activeOpponentRow ? activeOpponentRow.normalizedKey : null;
+
   const { formations: availableFormations, hasUntagged: hasUntaggedMatches } = useMemo(
     () => extractMatchFormations(seasonAndCompMatches),
     [seasonAndCompMatches],
@@ -539,9 +554,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const filteredMatches = useMemo(() => {
     return seasonAndCompMatches.filter(
       (m) =>
-        matchesVenueFilter(m, venueFilter) && matchesFormationFilter(m, effectiveFormationFilter),
+        matchesVenueFilter(m, venueFilter) &&
+        matchesFormationFilter(m, effectiveFormationFilter) &&
+        matchesOpponentFilter(m, effectiveOpponentFilter),
     );
-  }, [seasonAndCompMatches, venueFilter, effectiveFormationFilter]);
+  }, [seasonAndCompMatches, venueFilter, effectiveFormationFilter, effectiveOpponentFilter]);
 
   const handleToggleVenueFilter = (venue: 'H' | 'A') => {
     setVenueFilter((curr) => (curr === venue ? 'all' : venue));
@@ -549,6 +566,14 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
 
   const handleToggleFormationFilter = (formation: string) => {
     setFormationFilter((curr) => (curr === formation ? 'all' : formation));
+  };
+
+  const handleToggleOpponentFilter = (normalizedKey: string) => {
+    setOpponentFilter((curr) => (curr === normalizedKey ? null : normalizedKey));
+  };
+
+  const handleClearOpponentFilter = () => {
+    setOpponentFilter(null);
   };
 
   // A long career holds hundreds of matches. Rendering every card at once puts
@@ -590,7 +615,13 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const [visibleMatchLimit, setVisibleMatchLimit] = useState(MATCH_ROW_PAGE_SIZE);
   useEffect(() => {
     setVisibleMatchLimit(MATCH_ROW_PAGE_SIZE);
-  }, [activeSeason, activeCompFilter, venueFilter, effectiveFormationFilter]);
+  }, [
+    activeSeason,
+    activeCompFilter,
+    venueFilter,
+    effectiveFormationFilter,
+    effectiveOpponentFilter,
+  ]);
   const visibleMatches = useMemo(
     () => takeLeadingWindow(filteredMatches, visibleMatchLimit),
     [filteredMatches, visibleMatchLimit],
@@ -685,6 +716,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     if (venueFilter === 'H') extras.push('Home');
     else if (venueFilter === 'A') extras.push('Away');
     if (effectiveFormationFilter !== 'all') extras.push(effectiveFormationFilter);
+    if (activeOpponentRow) extras.push(`vs ${activeOpponentRow.opponent}`);
     const suffix = extras.length > 0 ? ` · ${extras.join(' · ')}` : '';
     return `${seasonPart} · ${compLabel}${suffix} (${filteredMatches.length} GP)`;
   }, [
@@ -692,6 +724,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     activeCompFilter,
     venueFilter,
     effectiveFormationFilter,
+    activeOpponentRow,
     filteredMatches.length,
   ]);
 
@@ -1390,6 +1423,17 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             </div>
           )}
 
+          {/* Opponent Conquest Dex & Nemesis Panel */}
+          {matches.length > 0 && (
+            <OpponentConquestDexPanel
+              summary={opponentConquestSummary}
+              activeOpponentKey={effectiveOpponentFilter}
+              activeOpponentName={activeOpponentRow?.opponent ?? null}
+              onToggleOpponentFilter={handleToggleOpponentFilter}
+              onClearOpponentFilter={handleClearOpponentFilter}
+            />
+          )}
+
           {matches.length === 0 ? (
             <div className="py-6">
               {isFastSync ? (
@@ -1459,6 +1503,13 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       onRemove: () => setFormationFilter('all'),
                     });
                   }
+                  if (activeOpponentRow) {
+                    badges.push({
+                      label: `Opponent: ${activeOpponentRow.opponent}`,
+                      tone: 'emerald',
+                      onRemove: handleClearOpponentFilter,
+                    });
+                  }
                   return badges;
                 })()}
                 onReset={() => {
@@ -1466,11 +1517,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   setCompFilter('all');
                   setVenueFilter('all');
                   setFormationFilter('all');
+                  setOpponentFilter(null);
                 }}
               />
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3" data-purpose="match-log-cards">
               {visibleMatches.map((m) => {
                 const seasonLabel = getFootballSeasonLabel(m.date);
                 const compBucket = classifyMatchEntryBucket(m, seasonScopedMatches);
