@@ -35,6 +35,10 @@ const knowledgeBaseSource = readFileSync(
   new URL('../components/KnowledgeBasePanel.tsx', import.meta.url),
   'utf8',
 );
+const knowledgeBaseRolesSource = readFileSync(
+  new URL('../components/knowledge-base/KnowledgeBaseRolesTab.tsx', import.meta.url),
+  'utf8',
+);
 const a11yAuditSource = readFileSync(
   new URL('../../scripts/a11y-audit.mjs', import.meta.url),
   'utf8',
@@ -94,7 +98,7 @@ test('all six affected components adopt IconButton or target-min with accessible
   // KnowledgeBasePanel category, tier, role phase, and position filter pills and row gap
   assert.match(knowledgeBaseSource, /className="flex flex-wrap gap-1\.5"/);
   assert.match(
-    knowledgeBaseSource,
+    knowledgeBaseRolesSource,
     /target-min inline-flex items-center justify-center rounded-md/,
   );
   const kbMechanicsRoundedMd =
@@ -107,12 +111,13 @@ test('all six affected components adopt IconButton or target-min with accessible
     'Expected 44px mobile / 24px desktop-shell targets on unified rounded-md KnowledgeBasePanel category, verification tier, and status chips',
   );
   const kbRoleTargetMins =
-    knowledgeBaseSource.match(/target-min inline-flex items-center justify-center rounded-lg/g) ??
-    [];
+    knowledgeBaseRolesSource.match(
+      /target-min inline-flex items-center justify-center rounded-lg/g,
+    ) ?? [];
   assert.equal(
     kbRoleTargetMins.length,
     1,
-    'Expected target-min on KnowledgeBasePanel role phase pills',
+    'Expected target-min on KnowledgeBaseRolesTab role phase pills',
   );
 });
 

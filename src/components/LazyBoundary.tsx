@@ -55,6 +55,23 @@ function CompactOverlayFallback({
   );
 }
 
+export function InlineLazyFallback({ label, tall = false }: { label: string; tall?: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={`Loading ${label}`}
+      className="space-y-3 py-2"
+    >
+      <span className="sr-only">Loading {label}...</span>
+      <div className={`h-4 w-40 rounded-md bg-slate-800 ${PULSE}`} />
+      <div
+        className={`${tall ? 'h-56' : 'h-24'} w-full rounded-xl border border-slate-800 surface-recessed ${PULSE}`}
+      />
+    </div>
+  );
+}
+
 export interface LazyBoundaryProps {
   children: React.ReactNode;
   fallback: React.ReactNode;

@@ -14,8 +14,9 @@ export type BundleMeasurement = BundleBudget;
 export const PERFORMANCE_BUDGETS = {
   bundle: {
     // R767/R768: +~25 KB dist from unified 4-tab Season Recap (R767) and compact worldwide U18 intake index & radar UI (R768).
+    // R789: +~2.6 KiB aggregate gzip dictionary overhead from splitting KB, Transfers, and Journey lazy chunks (route closures drop 14–110 KiB; precache <= 130 unchanged).
     totalDistBytes: 5_030_000,
-    totalJsGzipBytes: 1_130_000,
+    totalJsGzipBytes: 1_136_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,

@@ -305,11 +305,15 @@ test('R247: portrait touch floors and KnowledgeBasePanel safe-area insets are en
     3,
     `Expected 44px mobile / 24px desktop-shell targets on KnowledgeBasePanel category, tier, and status chips, found ${kbMechanicsChips.length}`,
   );
+  const knowledgeBaseRolesSource = readFileSync(
+    new URL('../components/knowledge-base/KnowledgeBaseRolesTab.tsx', import.meta.url),
+    'utf8',
+  );
   const kbRolePillTargets =
-    knowledgeBaseSource.match(/target-min inline-flex items-center justify-center/g) ?? [];
+    knowledgeBaseRolesSource.match(/target-min inline-flex items-center justify-center/g) ?? [];
   assert.ok(
     kbRolePillTargets.length >= 2,
-    `Expected target-min on KnowledgeBasePanel role phase and position pills, found ${kbRolePillTargets.length}`,
+    `Expected target-min on KnowledgeBaseRolesTab role phase and position pills, found ${kbRolePillTargets.length}`,
   );
 });
 
@@ -696,8 +700,12 @@ test('R709: secondary drawers, squad tables, and diagnostics enforce 44x44px mob
     knowledgeBaseSource,
     /onClick=\{handleResetFilters\}[\s\S]*?min-h-\[44px\] desktop-shell:min-h-\[30px\][\s\S]*?Reset filters/,
   );
+  const knowledgeBaseRolesTab = readFileSync(
+    new URL('../components/knowledge-base/KnowledgeBaseRolesTab.tsx', import.meta.url),
+    'utf8',
+  );
   assert.match(
-    knowledgeBaseSource,
+    knowledgeBaseRolesTab,
     /value=\{roleSearch\}[\s\S]*?min-h-\[44px\] desktop-shell:min-h-\[38px\]/,
   );
   assert.doesNotMatch(playbookManager, /(?<![:\w-])min-h-\[40px\]/);

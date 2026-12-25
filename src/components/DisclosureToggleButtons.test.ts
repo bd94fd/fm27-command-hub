@@ -923,7 +923,7 @@ test('R530: MatchdayCompanionView checklist exposes role="checkbox", aria-checke
   }
 });
 
-test('R530: Tactical, Chart, KnowledgeBase, AttributesTab, and CalibrationLab toggle groups expose aria-pressed', () => {
+test('R530: Tactical, Chart, KnowledgeBase, AttributesTab, and CalibrationLab toggle groups expose aria-pressed', async () => {
   const player = makeR530Player();
 
   // 5. AttributesTab: mobile attribute group filter buttons
@@ -1122,9 +1122,19 @@ test('R530: Tactical, Chart, KnowledgeBase, AttributesTab, and CalibrationLab to
       btn.textContent?.includes('Roles'),
     ) as HTMLButtonElement | undefined;
     assert.ok(rolesTabBtn, 'Expected Role Catalog tab button in KnowledgeBasePanel');
-    act(() => {
+    await act(async () => {
       rolesTabBtn.click();
+      await Promise.resolve();
     });
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const hasPhaseBtn = Array.from(kbContainer.querySelectorAll('button')).some((b) =>
+        /^All \(\d+\)$/.test((b.textContent ?? '').trim()),
+      );
+      if (hasPhaseBtn) break;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
     const kbButtons = Array.from(kbContainer.querySelectorAll('button'));
     const kbAllPhase = kbButtons.find((b) => /^All \(\d+\)$/.test((b.textContent ?? '').trim()));
     const kbIpPhase = kbButtons.find((b) =>
@@ -1195,7 +1205,7 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
     'src/components/recruitment/ContractHorizonView.tsx',
     'src/components/recruitment/RecruitmentHeader.tsx',
     'src/components/recruitment/ShortlistView.tsx',
-    'src/components/KnowledgeBasePanel.tsx',
+    'src/components/knowledge-base/KnowledgeBaseRolesTab.tsx',
     'src/components/SaveSnapshotDiffPanel.tsx',
     'src/components/player-detail/AttributesTab.tsx',
     'src/components/Fm27BinaryCalibrationLab.tsx',

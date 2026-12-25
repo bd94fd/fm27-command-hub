@@ -39,15 +39,26 @@ import type { PostDealBudgetLedger } from '../../utils/postDealBudgetLedger';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { formatCompactCurrency, formatStarRating } from '../../utils/formatting';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
-import { ContractExpiryCentre } from './ContractExpiryCentre';
-import { ContractHorizonView } from './ContractHorizonView';
-import { LoanStrategyView } from './LoanStrategyView';
-import { PositionalDepthView } from './PositionalDepthView';
 import { WindowTransferPlannerPanel } from './WindowTransferPlannerPanel';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { SemanticTone } from '../../design/statusTokens';
 import { useCurrency } from '../../context/CurrencyContext';
+import { InlineLazyFallback, LazyBoundary } from '../LazyBoundary';
+import { createRetryableLazy } from '../../utils/lazyModuleCache';
+
+const ContractExpiryCentre = createRetryableLazy(() =>
+  import('./ContractExpiryCentre').then((m) => ({ default: m.ContractExpiryCentre })),
+);
+const ContractHorizonView = createRetryableLazy(() =>
+  import('./ContractHorizonView').then((m) => ({ default: m.ContractHorizonView })),
+);
+const LoanStrategyView = createRetryableLazy(() =>
+  import('./LoanStrategyView').then((m) => ({ default: m.LoanStrategyView })),
+);
+const PositionalDepthView = createRetryableLazy(() =>
+  import('./PositionalDepthView').then((m) => ({ default: m.PositionalDepthView })),
+);
 
 export interface TransferDecisionsViewProps {
   decisions: TransferDecisionsSummary;
@@ -188,31 +199,39 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
       tone: decisions.expiringCount > 0 ? 'critical' : 'neutral',
       icon: <CalendarClock aria-hidden="true" className="h-4 w-4 text-rose-400 shrink-0" />,
       renderBody: () => (
-        <div className="space-y-3">
-          <ContractExpiryCentre
-            summary={contractCentre}
-            onSetDecision={onSetContractDecision}
-            onSelectPlayer={onSelectPlayerById}
-            onFindSimilar={
-              onFindSimilarById ??
-              (onFindSimilar
-                ? (playerId: string) => {
-                    const match = audit.playerAdvice.find((entry) => entry.player.id === playerId);
-                    if (match) onFindSimilar(match.player);
-                  }
-                : undefined)
-            }
-            onClearAll={onClearContractPlan}
-            embedded
-          />
-          <ContractHorizonView
-            contractHorizonSummary={contractHorizonSummary}
-            contractHorizonTier={contractHorizonTier}
-            setContractHorizonTier={setContractHorizonTier}
-            onSelectPlayer={onSelectPlayer}
-            fastSync={fastSync}
-          />
-        </div>
+        <LazyBoundary
+          scopeLabel="Contracts Expiring"
+          mode="inline"
+          fallback={<InlineLazyFallback label="Contracts Expiring" />}
+        >
+          <div className="space-y-3">
+            <ContractExpiryCentre
+              summary={contractCentre}
+              onSetDecision={onSetContractDecision}
+              onSelectPlayer={onSelectPlayerById}
+              onFindSimilar={
+                onFindSimilarById ??
+                (onFindSimilar
+                  ? (playerId: string) => {
+                      const match = audit.playerAdvice.find(
+                        (entry) => entry.player.id === playerId,
+                      );
+                      if (match) onFindSimilar(match.player);
+                    }
+                  : undefined)
+              }
+              onClearAll={onClearContractPlan}
+              embedded
+            />
+            <ContractHorizonView
+              contractHorizonSummary={contractHorizonSummary}
+              contractHorizonTier={contractHorizonTier}
+              setContractHorizonTier={setContractHorizonTier}
+              onSelectPlayer={onSelectPlayer}
+              fastSync={fastSync}
+            />
+          </div>
+        </LazyBoundary>
       ),
     },
     {
@@ -435,17 +454,23 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
       tone: decisions.loansCount > 0 ? 'info' : 'neutral',
       icon: <Layers aria-hidden="true" className="h-4 w-4 text-sky-400 shrink-0" />,
       renderBody: () => (
-        <LoanStrategyView
-          audit={audit}
-          scoutedTargets={scoutedTargets}
-          realisticLoanCount={realisticLoanCount}
-          onSelectPlayer={onSelectPlayer}
-          onAskAnalyst={onAskAnalyst}
-          onRequestFullSync={onRequestFullSync}
-          onJumpToLoanTargets={onJumpToLoanTargets}
-          loanWatch={loanWatch}
-          onSelectPlayerById={onSelectPlayerById}
-        />
+        <LazyBoundary
+          scopeLabel="Loan Decisions"
+          mode="inline"
+          fallback={<InlineLazyFallback label="Loan Decisions" />}
+        >
+          <LoanStrategyView
+            audit={audit}
+            scoutedTargets={scoutedTargets}
+            realisticLoanCount={realisticLoanCount}
+            onSelectPlayer={onSelectPlayer}
+            onAskAnalyst={onAskAnalyst}
+            onRequestFullSync={onRequestFullSync}
+            onJumpToLoanTargets={onJumpToLoanTargets}
+            loanWatch={loanWatch}
+            onSelectPlayerById={onSelectPlayerById}
+          />
+        </LazyBoundary>
       ),
     },
     {
@@ -459,16 +484,22 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
       tone: decisions.gapsCount > 0 ? 'positive' : 'neutral',
       icon: <Target aria-hidden="true" className="h-4 w-4 text-emerald-400 shrink-0" />,
       renderBody: () => (
-        <PositionalDepthView
-          audit={audit}
-          thinPositions={thinPositions}
-          promoteInternalPositions={promoteInternalPositions}
-          successionGapPositions={successionGapPositions}
-          overstockedPositions={overstockedPositions}
-          shortlistByBucketCode={shortlistByBucketCode}
-          onSelectPlayer={onSelectPlayer}
-          onOpenShortlistTarget={onOpenShortlistTarget}
-        />
+        <LazyBoundary
+          scopeLabel="Position Gaps & Succession"
+          mode="inline"
+          fallback={<InlineLazyFallback label="Position Gaps & Succession" />}
+        >
+          <PositionalDepthView
+            audit={audit}
+            thinPositions={thinPositions}
+            promoteInternalPositions={promoteInternalPositions}
+            successionGapPositions={successionGapPositions}
+            overstockedPositions={overstockedPositions}
+            shortlistByBucketCode={shortlistByBucketCode}
+            onSelectPlayer={onSelectPlayer}
+            onOpenShortlistTarget={onOpenShortlistTarget}
+          />
+        </LazyBoundary>
       ),
     },
   ];

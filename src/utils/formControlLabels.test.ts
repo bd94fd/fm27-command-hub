@@ -45,8 +45,12 @@ test('form controls in CommandPaletteModal, AttributesTab, KnowledgeBasePanel, F
   assert.match(kbAccuracyTextarea[0], /\blabel="[^"]+"/);
   assert.match(kbAccuracyTextarea[0], /\blabelledById=\{accuracyCheckerHeadingId\}/);
 
-  const kbRoleInput = kbSrc.match(/<LabeledInput[\s\S]*?value=\{roleSearch\}[\s\S]*?\/>/);
-  assert.ok(kbRoleInput, 'Expected role search LabeledInput in KnowledgeBasePanel.tsx');
+  const kbRolesSrc = readFileSync(
+    new URL('../components/knowledge-base/KnowledgeBaseRolesTab.tsx', import.meta.url),
+    'utf8',
+  );
+  const kbRoleInput = kbRolesSrc.match(/<LabeledInput[\s\S]*?value=\{roleSearch\}[\s\S]*?\/>/);
+  assert.ok(kbRoleInput, 'Expected role search LabeledInput in KnowledgeBaseRolesTab.tsx');
   assert.match(kbRoleInput[0], /\blabel="[^"]+"/);
 
   // 4. Fm27BinaryCalibrationLab team-instruction binder selects

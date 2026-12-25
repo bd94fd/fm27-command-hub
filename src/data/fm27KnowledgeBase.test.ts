@@ -209,12 +209,12 @@ test('Pass 1: scorePlayerForFm27Role & rankSquadForFm27Role rank natural positio
 test('KnowledgeBasePanel live squad rendering reflects live hydrated wages/stars and never shows Load a .fm save when players are loaded', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
-  const kbSource = fs.readFileSync(
-    path.resolve(process.cwd(), 'src/components/KnowledgeBasePanel.tsx'),
+  const kbRolesSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/knowledge-base/KnowledgeBaseRolesTab.tsx'),
     'utf8',
   );
-  assert.match(kbSource, /players\.length\s*>\s*0/);
-  assert.match(kbSource, /No natural\/accomplished fits/);
+  assert.match(kbRolesSource, /players\.length\s*>\s*0/);
+  assert.match(kbRolesSource, /No natural\/accomplished fits/);
 
   const channelForward = FM27_ROLES.find(
     (r) => r.name === 'Channel Forward' && r.positionGroup === 'Striker',
@@ -793,8 +793,12 @@ test('R275: all 79 FM27_ROLE_CATALOG entries use canonical FM27 attribute labels
     path.resolve(process.cwd(), 'src/components/KnowledgeBasePanel.tsx'),
     'utf8',
   );
-  assert.match(kbSource, /TIER_META\[role\.verificationTier\]/);
-  assert.match(kbSource, /role\.lastVerifiedBuild/);
+  const kbRolesSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/knowledge-base/KnowledgeBaseRolesTab.tsx'),
+    'utf8',
+  );
+  assert.match(kbRolesSource, /TIER_META\[role\.verificationTier\]/);
+  assert.match(kbRolesSource, /role\.lastVerifiedBuild/);
   assert.match(kbSource, /VERIFIED_FM27_PATCH/);
   assert.match(kbSource, /entry\.patchVerified/);
 });
