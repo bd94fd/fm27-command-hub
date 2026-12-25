@@ -308,6 +308,90 @@ describe('R768: SquadProgressionView Worldwide U18 Youth Intake Radar', () => {
     fireEvent.click(screen.getByRole('button', { name: /Back to Managed Club/i }));
     assert.match(document.body.textContent || '', /Local Youth/i);
   });
+
+  test('R783: never renders £300M capped valuation on worldwide U18 prospect cards even for legacy unnormalized entries', () => {
+    const baseSquad = [makePlayer({ uid: 1001, name: 'Core Mid', age: 24 })];
+    const baseSnap = buildProgressionSnapshot(
+      '01 Feb 2028',
+      'KVV Zelzate',
+      baseSquad,
+      '2028-02-01T10:00:00Z',
+      [
+        {
+          uid: 9000,
+          name: 'Baseline Kid',
+          age: 17,
+          primaryPosition: 'MC',
+          currentClub: 'Genk',
+        } as RecruitmentTarget,
+      ],
+    );
+    const latestSnap = buildProgressionSnapshot(
+      '18 Mar 2028',
+      'KVV Zelzate',
+      baseSquad,
+      '2028-03-18T10:00:00Z',
+      [
+        {
+          uid: 9000,
+          name: 'Baseline Kid',
+          age: 17,
+          primaryPosition: 'MC',
+          currentClub: 'Genk',
+        } as RecruitmentTarget,
+        {
+          uid: 9001,
+          name: 'Capped Kid',
+          age: 16,
+          primaryPosition: 'ST (C)',
+          currentClub: 'Santos',
+          nationality: 'Brazil',
+          transferValue: 300_000_000,
+          transferValueState: 'capped',
+        } as RecruitmentTarget,
+        {
+          uid: 9002,
+          name: 'Valued Kid',
+          age: 16,
+          primaryPosition: 'MC',
+          currentClub: 'Ajax',
+          nationality: 'Netherlands',
+          transferValue: 2_000_000,
+          transferValueState: 'ok',
+        } as RecruitmentTarget,
+      ],
+    );
+    const diff = computeProgressionDiff(baseSnap, latestSnap);
+    // Inject a legacy capped raw transferValue directly into the diff entry to prove the UI guard itself blocks £300M
+    const cappedEntry = diff.worldwideNewgenRadar.find((entry) => entry.uid === 9001);
+    assert.ok(cappedEntry);
+    cappedEntry.transferValue = 300_000_000;
+    cappedEntry.transferValueState = 'capped';
+
+    render(
+      <SquadProgressionView
+        progressionArchive={[baseSnap, latestSnap]}
+        progressionDiff={diff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={baseSquad}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Worldwide U18 \(2\)/i }));
+    const cappedCard = screen.getByTestId('worldwide-u18-card-9001');
+    const valuedCard = screen.getByTestId('worldwide-u18-card-9002');
+    assert.doesNotMatch(cappedCard.textContent || '', /300M/i);
+    assert.match(valuedCard.textContent || '', /£2\.00M/);
+  });
 });
 
 describe('R774: SquadProgressionView departed-player progression UI (R716)', () => {

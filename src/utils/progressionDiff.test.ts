@@ -1956,3 +1956,216 @@ test('R768: computeProgressionDiff falls back cleanly on legacy snapshots withou
   assert.equal(diff.worldwideIntakeWave.topProspect, null);
   assert.deepEqual(diff.worldwideNewgenRadar, []);
 });
+
+test('R783: strips capped £300M valuations in worldwideU18Intake snapshots and radar diffs', () => {
+  const squad = [makePlayer(1001, 'Core Mid', 24)];
+  const baseSnap = buildProgressionSnapshot(
+    '2028-02-15',
+    'KVV Zelzate',
+    squad,
+    '2028-02-15T10:00:00Z',
+    [makeRecruitmentTarget({ uid: 5000, name: 'Existing Kid', age: 17 })],
+  );
+  const latestSnap = buildProgressionSnapshot(
+    '2028-03-18',
+    'KVV Zelzate',
+    squad,
+    '2028-03-18T10:00:00Z',
+    [
+      makeRecruitmentTarget({ uid: 5000, name: 'Existing Kid', age: 17 }),
+      makeRecruitmentTarget({
+        uid: 5001,
+        name: 'Capped Wonderkid',
+        age: 16,
+        transferValue: 300_000_000,
+        transferValueState: 'capped',
+      }),
+      makeRecruitmentTarget({
+        uid: 5002,
+        name: 'Real Valued Kid',
+        age: 16,
+        transferValue: 2_500_000,
+        transferValueState: 'ok',
+      }),
+    ],
+  );
+
+  assert.equal(latestSnap.worldwideU18Intake?.[5001]?.transferValue, null);
+  assert.equal(latestSnap.worldwideU18Intake?.[5001]?.transferValueState, 'capped');
+  assert.equal(latestSnap.worldwideU18Intake?.[5002]?.transferValue, 2_500_000);
+
+  const diff = computeProgressionDiff(baseSnap, latestSnap);
+  const capped = diff.worldwideNewgenRadar.find((entry) => entry.uid === 5001);
+  const valued = diff.worldwideNewgenRadar.find((entry) => entry.uid === 5002);
+  assert.ok(capped);
+  assert.equal(capped.transferValue, null);
+  assert.ok(valued);
+  assert.equal(valued.transferValue, 2_500_000);
+});
+
+test('R783: tracks all seen U18 UIDs so 505-player age-out produces 0 false arrivals while detecting genuine new U18s', () => {
+  const squad = [makePlayer(1001, 'Core Mid', 24)];
+  const baseTargets: RecruitmentTarget[] = [];
+  for (let i = 1; i <= 505; i += 1) {
+    // Players 1..500 have higher attributes than 501..505 so 501..505 fall outside the top-500 card cache
+    const attrVal = i <= 500 ? 15 : 8;
+    baseTargets.push(
+      makeRecruitmentTarget({
+        uid: 60_000 + i,
+        name: `Prospect ${String(i).padStart(3, '0')}`,
+        age: i <= 5 ? 18 : 17,
+        attributes: {
+          pace: attrVal,
+          acceleration: attrVal,
+          agility: attrVal,
+          jumpingReach: attrVal,
+          stamina: attrVal,
+          strength: attrVal,
+          balance: attrVal,
+          anticipation: attrVal,
+          concentration: attrVal,
+          decisions: attrVal,
+          determination: attrVal,
+          offTheBall: attrVal,
+          workRate: attrVal,
+          dribbling: attrVal,
+          finishing: attrVal,
+          firstTouch: attrVal,
+          passing: attrVal,
+          technique: attrVal,
+          composure: attrVal,
+        },
+      }),
+    );
+  }
+
+  const baseSnap = buildProgressionSnapshot(
+    '2028-02-15',
+    'KVV Zelzate',
+    squad,
+    '2028-02-15T10:00:00Z',
+    baseTargets,
+  );
+
+  // Top-500 card map stays capped at 500 while worldwideU18SeenUids keeps all 505 UIDs
+  assert.equal(Object.keys(baseSnap.worldwideU18Intake ?? {}).length, 500);
+  assert.equal(baseSnap.worldwideU18SeenUids?.length, 505);
+  assert.equal(baseSnap.worldwideU18Intake?.[60_505], undefined);
+  assert.equal(baseSnap.worldwideU18SeenUids?.includes(60_505), true);
+
+  // Age players 1..5 from 18 to 19 so existing players 501..505 enter the top-500 card map
+  const agedOutTargets: RecruitmentTarget[] = baseTargets.map((t, idx) =>
+    idx < 5 ? { ...t, age: 19 } : t,
+  );
+  const agedOutSnap = buildProgressionSnapshot(
+    '2028-06-01',
+    'KVV Zelzate',
+    squad,
+    '2028-06-01T10:00:00Z',
+    agedOutTargets,
+  );
+
+  // Confirm players 501..505 are now inside latest worldwideU18Intake
+  assert.ok(agedOutSnap.worldwideU18Intake?.[60_501]);
+  assert.ok(agedOutSnap.worldwideU18Intake?.[60_505]);
+
+  const stableDiff = computeProgressionDiff(baseSnap, agedOutSnap);
+  assert.equal(stableDiff.worldwideIntakeWave.available, true);
+  assert.equal(stableDiff.worldwideIntakeWave.totalNewArrivals, 0);
+  assert.deepEqual(stableDiff.worldwideNewgenRadar, []);
+
+  // Adding a genuinely new U18 UID still detects it as a new arrival
+  const genuineNewU18 = makeRecruitmentTarget({
+    uid: 70_001,
+    name: 'Brand New Regen',
+    age: 16,
+    currentClub: 'Benfica',
+  });
+  const withArrivalSnap = buildProgressionSnapshot(
+    '2028-06-15',
+    'KVV Zelzate',
+    squad,
+    '2028-06-15T10:00:00Z',
+    [...agedOutTargets, genuineNewU18],
+  );
+  const arrivalDiff = computeProgressionDiff(baseSnap, withArrivalSnap);
+  assert.equal(arrivalDiff.worldwideIntakeWave.totalNewArrivals, 1);
+  assert.deepEqual(
+    arrivalDiff.worldwideNewgenRadar.map((entry) => entry.uid),
+    [70_001],
+  );
+});
+
+test('R783: legacy snapshot without worldwideU18SeenUids falls back to worldwideU18Intake keys and strips legacy capped values', () => {
+  const squad = [makePlayer(1001, 'Core Mid', 24)];
+  const baseWithSeen = buildProgressionSnapshot(
+    '2028-02-15',
+    'KVV Zelzate',
+    squad,
+    '2028-02-15T10:00:00Z',
+    [makeRecruitmentTarget({ uid: 71_001, name: 'Baseline Kid', age: 17 })],
+  );
+  // Strip worldwideU18SeenUids to simulate a pre-R783 localStorage snapshot
+  const legacyBaseline = {
+    ...baseWithSeen,
+    worldwideU18SeenUids: undefined,
+  };
+  const latestSnap = buildProgressionSnapshot(
+    '2028-03-18',
+    'KVV Zelzate',
+    squad,
+    '2028-03-18T10:00:00Z',
+    [
+      makeRecruitmentTarget({ uid: 71_001, name: 'Baseline Kid', age: 17 }),
+      makeRecruitmentTarget({
+        uid: 71_002,
+        name: 'New Kid',
+        age: 16,
+        transferValue: 1_000_000,
+        transferValueState: 'ok',
+      }),
+    ],
+  );
+  // Simulate an un-normalized legacy capped value in memory
+  if (latestSnap.worldwideU18Intake?.[71_002]) {
+    latestSnap.worldwideU18Intake[71_002] = {
+      ...latestSnap.worldwideU18Intake[71_002],
+      transferValue: 300_000_000,
+      transferValueState: 'capped',
+    };
+  }
+
+  const diff = computeProgressionDiff(legacyBaseline, latestSnap);
+  assert.equal(diff.worldwideIntakeWave.available, true);
+  assert.deepEqual(
+    diff.worldwideNewgenRadar.map((entry) => entry.uid),
+    [71_002],
+  );
+  assert.equal(diff.worldwideNewgenRadar[0]?.transferValue, null);
+});
+
+test('R783: empty recruitmentTargets array (Fast Sync) omits worldwideU18Intake and worldwideU18SeenUids', () => {
+  const squad = [makePlayer(1001, 'Core Mid', 24)];
+  const fullSnap = buildProgressionSnapshot(
+    '2028-02-15',
+    'KVV Zelzate',
+    squad,
+    '2028-02-15T10:00:00Z',
+    [makeRecruitmentTarget({ uid: 72_001, name: 'Existing Kid', age: 17 })],
+  );
+  const fastSyncSnap = buildProgressionSnapshot(
+    '2028-03-01',
+    'KVV Zelzate',
+    squad,
+    '2028-03-01T10:00:00Z',
+    [],
+  );
+
+  assert.equal(fastSyncSnap.worldwideU18Intake, undefined);
+  assert.equal(fastSyncSnap.worldwideU18SeenUids, undefined);
+
+  const diff = computeProgressionDiff(fullSnap, fastSyncSnap);
+  assert.equal(diff.worldwideIntakeWave.available, false);
+  assert.equal(diff.worldwideIntakeWave.totalNewArrivals, 0);
+  assert.deepEqual(diff.worldwideNewgenRadar, []);
+});

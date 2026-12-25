@@ -382,6 +382,66 @@ describe('progressionArchiveSchema', () => {
     assert.equal(sparse.transferValueState, undefined);
   });
 
+  test('R783: normalizeProgressionArchive strips capped £300M U18 valuations and normalizes worldwideU18SeenUids', () => {
+    const normalized = normalizeProgressionArchive([
+      {
+        saveDate: '01/02/2028',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2028-02-01T10:00:00Z',
+        players: {},
+        worldwideU18Intake: {
+          8101: {
+            uid: 8101,
+            name: 'Capped Prospect',
+            position: 'ST (C)',
+            age: 16,
+            metaScore: 14,
+            clubDnaFitPct: 80,
+            bestArchetypeShortLabel: 'Poacher',
+            physicalEngineScore: 75,
+            determination: 15,
+            pace: 16,
+            transferValue: 300_000_000,
+            transferValueState: 'capped',
+          },
+          8102: {
+            uid: 8102,
+            name: 'Unset Prospect',
+            position: 'MC',
+            age: 17,
+            metaScore: 13,
+            clubDnaFitPct: 74,
+            bestArchetypeShortLabel: 'Box-to-Box',
+            physicalEngineScore: 70,
+            determination: 14,
+            pace: 14,
+            transferValue: 500_000,
+            transferValueState: 'unset',
+          },
+        },
+        worldwideU18SeenUids: [8101, 8102.4, 8101, 0, -5, Number.NaN, 'bad', 9999],
+      },
+      {
+        saveDate: '01/01/2028',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2028-01-01T10:00:00Z',
+        players: {},
+        worldwideU18SeenUids: 'not-an-array',
+      },
+    ]);
+
+    assert.equal(normalized.length, 2);
+    // Legacy/non-array worldwideU18SeenUids stays undefined
+    assert.equal(normalized[0].worldwideU18SeenUids, undefined);
+    // Capped and unset transferValues normalize to null
+    assert.equal(normalized[1].worldwideU18Intake?.[8101]?.transferValue, null);
+    assert.equal(normalized[1].worldwideU18Intake?.[8101]?.transferValueState, 'capped');
+    assert.equal(normalized[1].worldwideU18Intake?.[8102]?.transferValue, null);
+    assert.equal(normalized[1].worldwideU18Intake?.[8102]?.transferValueState, 'unset');
+    // worldwideU18SeenUids deduplicates positive finite rounded integers
+    assert.deepEqual(normalized[1].worldwideU18SeenUids, [8101, 8102, 9999]);
+  });
+
   test('R774: normalizeFormerPlayersMap rejects invalid inputs, falls back status to retired_or_removed, trims fields, clamps abilityStars, and caps at 150 entries', () => {
     // Build a 160-entry map to verify the 150-entry cap
     const oversizedFormerPlayers: Record<string, unknown> = {};
