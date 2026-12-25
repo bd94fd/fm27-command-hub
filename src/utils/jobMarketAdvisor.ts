@@ -14,7 +14,12 @@ import {
   normalizeJobVacancy,
   normalizePositiveClubReputation,
 } from './jobVacancies';
-import { formatCompactCurrency, MISSING_VALUE, type CurrencySymbol } from './formatting';
+import {
+  formatCompactCurrency,
+  formatOrdinal,
+  MISSING_VALUE,
+  type CurrencySymbol,
+} from './formatting';
 import { isActiveClubPlayer } from './loanSemantics';
 
 export type JobMarketFilter = 'all' | 'step_up' | JobRealismTier;
@@ -191,13 +196,7 @@ export function countJobMarketFilters(jobs: readonly JobVacancyEntry[]): {
 
 export function formatOrdinalPosition(pos: number | null | undefined): string {
   if (typeof pos !== 'number' || !Number.isFinite(pos) || pos <= 0) return MISSING_VALUE;
-  const mod100 = pos % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${pos}th`;
-  const mod10 = pos % 10;
-  if (mod10 === 1) return `${pos}st`;
-  if (mod10 === 2) return `${pos}nd`;
-  if (mod10 === 3) return `${pos}rd`;
-  return `${pos}th`;
+  return formatOrdinal(pos);
 }
 
 export function formatJobMoney(

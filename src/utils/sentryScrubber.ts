@@ -6,17 +6,13 @@
  * so unconfigured or opted-out sessions pay zero initial bundle cost.
  */
 
-import { parseShareToken } from '../hooks/useShareSummary.ts';
+import { isShareLinkSession } from '../hooks/useShareSummary.ts';
 import {
   redactFallbackSentrySpan,
   scrubSentryEvent,
   scrubSentrySpan,
 } from './sentryEventScrubber.ts';
 import { isUsageSignalsEnabled } from './usageSignals';
-
-function isShareLinkSession(): boolean {
-  return typeof window !== 'undefined' && Boolean(parseShareToken(window.location?.search ?? ''));
-}
 
 export function scrubSentryEventForPrivacy<T>(event: T): T | null {
   try {

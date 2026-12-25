@@ -319,6 +319,7 @@ export async function runHubAuthAndDecodeRecoveryScenario({
   check,
 }) {
   try {
+    await client.navigate(args.url, 0);
     await seedAndReload(client, seedJson, 'clean Arsenal seed before Hub Auth & Decode Recovery');
     await seedTwoJourneySnapshots(client, seedJson);
     // Clear any stored hub token, opt in to usage signals so x-fm27-session-id is sent on AI routes,
@@ -904,6 +905,7 @@ export async function runHubAuthAndDecodeRecoveryScenario({
       )
       .catch(() => null);
     await clearSaveCacheDb(client);
+    await client.navigate(args.url, 0).catch(() => null);
     await seedAndReload(
       client,
       seedJson,

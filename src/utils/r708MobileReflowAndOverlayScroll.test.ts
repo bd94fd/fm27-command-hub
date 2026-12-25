@@ -85,10 +85,15 @@ test('R708/R746: BackupRestoreConfirmModal, ClearSavedDataModal, FindSimilarRepl
   assert.match(shellSrc, /overflow-y-auto overscroll-contain/);
   assert.match(shellSrc, /min-h-\[11rem\]/);
 
+  const drawerShellSrc = readSrc('src/components/ui/SlideOverDrawerShell.tsx');
+  assert.match(drawerShellSrc, /short-viewport:max-h-full/);
+  assert.match(drawerShellSrc, /short-viewport:py-2/);
+  assert.match(drawerShellSrc, /overflow-y-auto overscroll-contain/);
+  assert.match(drawerShellSrc, /short-viewport:hidden/);
+
   const similarSrc = readSrc('src/components/recruitment/FindSimilarReplacementsDrawer.tsx');
-  assert.match(similarSrc, /data-testid="find-similar-header"/);
-  assert.match(similarSrc, /short-viewport:max-h-full/);
-  assert.match(similarSrc, /short-viewport:py-2/);
+  assert.match(similarSrc, /<SlideOverDrawerShell\b/);
+  assert.match(similarSrc, /headerTestId="find-similar-header"/);
   assert.match(similarSrc, /min-h-\[11rem\] desktop-shell:min-h-0 short-viewport:min-h-\[11rem\]/);
 
   const kbSrc = readSrc('src/components/KnowledgeBasePanel.tsx');
@@ -104,8 +109,14 @@ test('R708/R746: BackupRestoreConfirmModal, ClearSavedDataModal, FindSimilarRepl
   assert.match(labSrc, /sm:sticky sm:top-0 sm:z-10 short-viewport:static/);
 
   const auditSrc = readSrc('src/components/SetPieceImportAuditDrawer.tsx');
-  assert.match(auditSrc, /short-viewport:max-h-full/);
+  assert.match(auditSrc, /<SlideOverDrawerShell\b/);
   assert.match(auditSrc, /short-viewport:py-2/);
   assert.match(auditSrc, /overflow-y-auto overscroll-contain/);
   assert.match(auditSrc, /min-h-\[11rem\] desktop-shell:min-h-0 short-viewport:min-h-\[11rem\]/);
+
+  const rivalSrc = readSrc('src/components/RivalSquadDrawer.tsx');
+  assert.match(rivalSrc, /<SlideOverDrawerShell\b/);
+
+  const saveLibrarySrc = readSrc('src/components/shell/SaveLibraryDrawer.tsx');
+  assert.match(saveLibrarySrc, /<SlideOverDrawerShell\b/);
 });

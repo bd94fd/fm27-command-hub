@@ -16,7 +16,7 @@ import {
   type SafeErrorContextValue,
   type SanitizedErrorDetails,
 } from './errorRedaction.ts';
-import { parseShareToken } from '../hooks/useShareSummary.ts';
+import { isShareLinkSession } from '../hooks/useShareSummary.ts';
 import { isBenignResizeObserverError } from './resizeObserverNoise.ts';
 import { getCurrentUsageSection, isUsageSignalsEnabled } from './usageSignals.ts';
 
@@ -160,7 +160,7 @@ export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
     clientErrorEndpointUnavailable ||
     typeof window === 'undefined' ||
     typeof window.fetch !== 'function' ||
-    parseShareToken(window.location?.search ?? '') ||
+    isShareLinkSession() ||
     !isUsageSignalsEnabled()
   ) {
     return false;

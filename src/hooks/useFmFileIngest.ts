@@ -32,10 +32,12 @@ import { trackFeatureOpen } from '../utils/usageSignals';
 import { captureEvent, captureException } from '../utils/telemetry';
 import {
   classifyImportFileKind,
+  resolveSquadViewFileFormat,
   trackImportFileRejected,
   trackImportStarted,
   type ImportEntryPoint,
   type ImportFileKind,
+  type SquadViewFormat,
 } from '../utils/activationFunnel';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
@@ -52,7 +54,7 @@ import type { ApplyDecodedSaveOptions, InterimRollbackReason } from './useFmSave
 export type FmImportFallbackMode = 'local' | 'fast_sync';
 export type StructuredExportDestination = 'managed_squad' | 'recruitment_shortlist';
 export { classifyImportFileKind, type ImportFileKind };
-export type SquadViewFileFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
+export type SquadViewFileFormat = SquadViewFormat;
 export type SquadViewFailureReason =
   'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
 export type NonFmImportFailureKind =
@@ -71,8 +73,6 @@ export interface FailedNonFmImportState {
   canRetrySameFile: boolean;
 }
 
-const SQUAD_VIEW_EXT_RE = /\.(csv|html|htm|rtf|txt)$/;
-
 async function readTextFromFile(file: File): Promise<string> {
   if (typeof file.text === 'function') {
     return file.text();
@@ -86,10 +86,6 @@ async function readTextFromFile(file: File): Promise<string> {
     });
   }
   return '';
-}
-
-function resolveSquadViewFileFormat(lowerFileName: string): SquadViewFileFormat {
-  return (SQUAD_VIEW_EXT_RE.exec(lowerFileName)?.[1] as SquadViewFileFormat | undefined) ?? 'txt';
 }
 
 const makeAttachmentId = (prefix: string) =>

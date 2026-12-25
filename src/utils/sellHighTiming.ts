@@ -23,6 +23,9 @@ import { isValidAttribute } from './attributeValidity';
 import { parseFmDate } from './fmDate';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 import { canRenewPlayerContract } from './loanSemantics';
+import { computeMedian } from './formatting';
+
+export { computeMedian };
 import type {
   PlayerProgressionSnapshot,
   ProgressionSnapshot,
@@ -101,19 +104,6 @@ export function isUsableMarketValue(
   if (cappedFlag === true) return false;
   if (state && EXCLUDED_VALUE_STATES.has(state)) return false;
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
-}
-
-/**
- * Computes the median of a list of finite numbers, returning `null` when empty.
- */
-export function computeMedian(values: readonly number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 1) {
-    return sorted[mid];
-  }
-  return (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 function hasPositiveStarRating(value: unknown): value is number {

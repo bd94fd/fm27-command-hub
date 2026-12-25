@@ -19,6 +19,7 @@ import { readPlayerAttribute } from './attributeValidity';
 import { FM27_ATTRIBUTE_LABELS, type PlayerAttributeKey } from './fm27AttributeRegistry';
 import {
   DEFAULT_CURRENCY_SYMBOL,
+  computeMedian,
   formatClubMoney,
   formatWeeklyWage,
   type CurrencySymbol,
@@ -109,16 +110,6 @@ export interface NormalizedStandingsResult {
   rows: NormalizedStandingRow[];
   isFallbackTop5: boolean;
   totalTeams: number;
-}
-
-function computeMedian(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 1) {
-    return sorted[mid];
-  }
-  return (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 function isKnownAttributeKey(key: string): key is PlayerAttributeKey {

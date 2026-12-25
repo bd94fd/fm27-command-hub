@@ -7,7 +7,7 @@ import { type ErrorInfo, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { clearAllBrowserStorage } from '../hooks/clearAllDataRuntime';
 import { clearCoreLocalStorageFallback } from '../services/fmStorage';
-import { parseShareToken } from '../hooks/useShareSummary';
+import { isShareLinkSession } from '../hooks/useShareSummary';
 import {
   buildErrorReport,
   copyErrorReport,
@@ -43,8 +43,7 @@ export function reportBoundaryCrash(
   const report = buildErrorReport({ error, scope, context });
   rememberLastErrorReport(report);
   void sendErrorReport(report);
-  const isShareLink =
-    typeof window !== 'undefined' && Boolean(parseShareToken(window.location?.search ?? ''));
+  const isShareLink = isShareLinkSession();
   if (!isShareLink) {
     try {
       captureException(error, {

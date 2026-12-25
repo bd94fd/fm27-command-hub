@@ -11,7 +11,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { DivisionBenchmarks } from '../types/fmSave';
 import { classifyPositionGroup } from './positionGroup';
-import { classifyPlayerPositionGroup, isSameBroadCohort } from './percentileCohort';
+import { classifyPlayerPositionGroup, computeMedian, isSameBroadCohort } from './percentileCohort';
 
 export type OutputPizzaDomain = 'Attacking' | 'Possession' | 'Pressing & Defending' | 'Goalkeeping';
 
@@ -77,14 +77,6 @@ function computePercentileRank(value: number, cohortValues: readonly number[]): 
   const denom = cohortValues.length - 1;
   const raw = ((below + Math.max(0, equal - 1) * 0.5) / denom) * 100;
   return Math.max(0, Math.min(100, Math.round(raw)));
-}
-
-function computeMedian(values: readonly number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 1) return sorted[mid];
-  return (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 interface MetricSpec {

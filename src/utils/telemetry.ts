@@ -9,7 +9,7 @@
  * overhead and zero network calls.
  */
 
-import { parseShareToken } from '../hooks/useShareSummary';
+import { isShareLinkSession } from '../hooks/useShareSummary';
 import { normalizeErrorDetails, redactSensitiveText, sanitizeErrorContext } from './errorRedaction';
 import { createLazySubscription } from './preferenceChannel';
 import { RESIZE_OBSERVER_LOOP_ERROR_PATTERNS } from './resizeObserverNoise';
@@ -213,10 +213,6 @@ let unregisterUsageSignalBridge: (() => void) | null = null;
 function pushBounded<T>(queue: T[], item: T, limit: number): void {
   queue.push(item);
   if (queue.length > limit) queue.splice(0, queue.length - limit);
-}
-
-function isShareLinkSession(): boolean {
-  return typeof window !== 'undefined' && Boolean(parseShareToken(window.location?.search ?? ''));
 }
 
 function isTelemetryBlocked(): boolean {
