@@ -378,7 +378,7 @@ describe('R377: snapshot clear controls migrated to untimed useInlineConfirm', (
       await harness.flushMicrotasks(4);
     });
     const clearBtn = await screen.findByRole('button', { name: 'Clear Snapshots' });
-    const status = screen.getByRole('status');
+    const status = screen.getAllByRole('status')[0];
     assert.equal(status.getAttribute('aria-live'), 'polite');
     assert.equal(status.getAttribute('aria-atomic'), 'true');
 
@@ -410,14 +410,14 @@ describe('R377: snapshot clear controls migrated to untimed useInlineConfirm', (
     });
     const returnedTrigger = await screen.findByRole('button', { name: 'Clear Snapshots' });
     assert.equal(screen.queryByRole('button', { name: 'Cancel' }), null);
-    assert.doesNotMatch(screen.getByRole('status').textContent ?? '', /cancelled/i);
+    assert.doesNotMatch(screen.getAllByRole('status')[0].textContent ?? '', /cancelled/i);
 
     // Cancel & Escape flow on multi-snapshot branch
     fireEvent.click(returnedTrigger);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     const triggerAfterCancel = screen.getByRole('button', { name: 'Clear Snapshots' });
     assert.match(
-      screen.getByRole('status').textContent ?? '',
+      screen.getAllByRole('status')[0].textContent ?? '',
       /Clear progression snapshots cancelled/i,
     );
     assert.equal(harness.document.activeElement, triggerAfterCancel);
@@ -451,7 +451,10 @@ describe('R377: snapshot clear controls migrated to untimed useInlineConfirm', (
       );
       fireEvent.click(screen.getByRole('button', { name: 'Confirm Clear?' }));
       assert.equal(loadProgressionArchive().length, 0);
-      assert.match(screen.getByRole('status').textContent ?? '', /Progression archive cleared/i);
+      assert.match(
+        screen.getAllByRole('status')[0].textContent ?? '',
+        /Progression archive cleared/i,
+      );
       const clearedEvents = clearEvents.filter(
         (e) => e.event === 'squad_progression_snapshots_cleared',
       );

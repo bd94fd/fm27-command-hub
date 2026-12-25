@@ -1465,6 +1465,16 @@ test('R711: FilterResultsStatus renders quiet persistent polite live region and 
     'utf8',
   );
   assert.match(knowledgeBaseSrc, /<FilterResultsStatus\b/);
+
+  const squadProgressionSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/squad/SquadProgressionView.tsx'),
+    'utf8',
+  );
+  assert.match(squadProgressionSrc, /<FilterResultsStatus\b/);
+  assert.match(
+    squadProgressionSrc,
+    /role="group"[\s\S]*?aria-label="Progression direction filter"/,
+  );
 });
 
 test('R813: HubFinancesPanel uses DisclosureButton for commitments and monthly ledger without dangling aria-controls', () => {

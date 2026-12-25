@@ -228,3 +228,69 @@ test('useRovingTablist renders matching tablist, tab, and tabpanel attributes vi
   assert.ok(controlsMatch && panelIdMatch);
   assert.equal(controlsMatch[1], panelIdMatch[1]);
 });
+
+test('R814: createRovingTablistController.focusTab focuses valid tabs and skips unfocusable or unknown targets', () => {
+  const items = ['overview', 'best_xi', 'loaned_out'] as const;
+  const focused: string[] = [];
+
+  const makeMockTab = (
+    id: string,
+    overrides: Partial<{
+      isConnected: boolean;
+      disabled: boolean;
+      ariaDisabled: string | null;
+      hidden: boolean;
+    }> = {},
+  ) =>
+    ({
+      isConnected: overrides.isConnected ?? true,
+      disabled: overrides.disabled ?? false,
+      hidden: overrides.hidden ?? false,
+      getAttribute: (name: string) =>
+        name === 'aria-disabled' ? (overrides.ariaDisabled ?? null) : null,
+      closest: () => null,
+      focus: () => {
+        focused.push(id);
+      },
+    }) as unknown as HTMLButtonElement;
+
+  const tabRefs: Array<HTMLButtonElement | null> = [
+    makeMockTab('overview'),
+    makeMockTab('best_xi'),
+    makeMockTab('loaned_out', { disabled: true }),
+  ];
+
+  const ctrl = createRovingTablistController({
+    items,
+    activeId: 'overview',
+    ariaLabel: 'Season recap sections',
+    idPrefix: 'season-recap',
+    activationMode: 'automatic',
+    onChange: () => {},
+    tabRefs,
+  });
+
+  // Valid focusable tab receives focus
+  assert.equal(ctrl.focusTab('best_xi'), true);
+  assert.deepEqual(focused, ['best_xi']);
+
+  // Disabled tab is skipped
+  assert.equal(ctrl.focusTab('loaned_out'), false);
+  assert.deepEqual(focused, ['best_xi']);
+
+  // Disconnected, aria-disabled, hidden, null, or unknown tabs are skipped
+  tabRefs[1] = makeMockTab('best_xi', { isConnected: false });
+  assert.equal(ctrl.focusTab('best_xi'), false);
+
+  tabRefs[1] = makeMockTab('best_xi', { ariaDisabled: 'true' });
+  assert.equal(ctrl.focusTab('best_xi'), false);
+
+  tabRefs[1] = makeMockTab('best_xi', { hidden: true });
+  assert.equal(ctrl.focusTab('best_xi'), false);
+
+  tabRefs[1] = null;
+  assert.equal(ctrl.focusTab('best_xi'), false);
+
+  assert.equal(ctrl.focusTab('missing' as unknown as (typeof items)[number]), false);
+  assert.deepEqual(focused, ['best_xi']);
+});

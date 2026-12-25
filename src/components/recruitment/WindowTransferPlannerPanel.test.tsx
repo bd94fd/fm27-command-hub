@@ -1255,4 +1255,102 @@ describe('R804 WindowTransferPlannerPanel deficits, guardrails, inspect, exit ch
 
     unsubscribe();
   });
+
+  test('R814: activating Pick closes the alternatives drawer and restores focus to the slot Swap alternative DisclosureButton', () => {
+    const memoryStorage = createMemoryStorage();
+    const audit = {
+      clubProfile: {
+        balanceNum: 8_000_000,
+        balanceLabel: '£8.0M',
+        isInDebt: false,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 160_000,
+        wageHeadroomWeekly: 60_000,
+        wageComplianceSeverity: 'healthy',
+        wageComplianceLabel: '£100k/wk / £160k/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 5_000_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      playerAdvice: [],
+      totalPlayers: 1,
+      moveOnCount: 0,
+      keepCount: 1,
+      loanOutCount: 0,
+      contractAlertCount: 0,
+    } as unknown as SquadAudit;
+
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      ST: [
+        makeTargetAdvice('Primary Striker', 'ST', {
+          uid: 8141,
+          age: 23,
+          dealRoute: 'cash_fee',
+          estimatedFee: 2_000_000,
+          expectedWagePw: 12_000,
+          ipRoleFitPct: 84,
+          dnaFitPct: 80,
+          priorityScore: 90,
+        }),
+        makeTargetAdvice('Backup Striker', 'ST', {
+          uid: 8142,
+          age: 22,
+          dealRoute: 'free_agent',
+          estimatedFee: 0,
+          expectedWagePw: 8_000,
+          ipRoleFitPct: 79,
+          dnaFitPct: 76,
+          priorityScore: 84,
+        }),
+      ],
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        clubKey="club:r814"
+        storage={memoryStorage}
+        isDemoMode={false}
+        sessionResetNonce={0}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={[]}
+            defaultExpanded
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    const swapBtn = view.getByTestId('window-plan-swap-btn-ST');
+    assert.equal(swapBtn.getAttribute('aria-expanded'), 'false');
+
+    fireEvent.click(swapBtn);
+    assert.equal(swapBtn.getAttribute('aria-expanded'), 'true');
+
+    const pickBtn = view.getByTestId('window-plan-pick-ST-1');
+    pickBtn.focus();
+    assert.equal(document.activeElement, pickBtn);
+
+    fireEvent.click(pickBtn);
+
+    // Alternatives drawer is collapsed and Pick button unmounted
+    assert.equal(view.queryByTestId('window-plan-alternatives-ST'), null);
+    assert.equal(swapBtn.getAttribute('aria-expanded'), 'false');
+    // Keyboard focus lands cleanly on the surviving slot DisclosureButton (not document.body)
+    assert.equal(document.activeElement, swapBtn);
+  });
 });

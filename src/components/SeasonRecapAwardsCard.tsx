@@ -3,7 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -56,6 +64,8 @@ import { SeasonDataGraphicsPanel } from './SeasonDataGraphicsPanel';
 const BestXiPitchCard = createRetryableLazy(() =>
   import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
 );
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export interface SeasonRecapAwardsCardProps {
   clubName: string;
@@ -182,6 +192,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
   const [exportingFormat, setExportingFormat] = useState<'html' | 'markdown' | null>(null);
   const exportInFlightRef = useRef(false);
+  const pendingFocusTabRef = useRef<RecapTabId | null>(null);
 
   const report = useMemo(
     () =>
@@ -221,6 +232,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
 
   const handleTabChange = (nextTab: RecapTabId, source: SeasonRecapTabSourceValue) => {
     if (nextTab === activeTab) return;
+    if (source === 'side_card') {
+      pendingFocusTabRef.current = nextTab;
+    }
     setActiveTab(nextTab);
     captureEvent('season_recap_tab_changed', { tab: nextTab, source });
   };
@@ -232,6 +246,12 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
     ariaLabel: 'Season recap sections',
     idPrefix: 'season-recap',
   });
+
+  useIsomorphicLayoutEffect(() => {
+    if (pendingFocusTabRef.current !== activeTab) return;
+    pendingFocusTabRef.current = null;
+    tablist.focusTab(activeTab);
+  }, [activeTab, tablist]);
 
   const squadGrades = report.squadGrades ?? [];
   const loanedOutGrades = report.loanedOutGrades ?? [];

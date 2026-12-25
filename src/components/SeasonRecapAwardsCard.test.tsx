@@ -1142,4 +1142,41 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       assert.ok(sortBtn.classList.contains('whitespace-nowrap'));
     }
   });
+
+  test('R814: overview shortcut buttons move keyboard focus to the newly selected tab without dropping to document.body', () => {
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+      />,
+    );
+
+    const openBestXiBtn = screen.getByRole('button', { name: /Open Best XI Lab/i });
+    openBestXiBtn.focus();
+    assert.equal(document.activeElement, openBestXiBtn);
+
+    fireEvent.click(openBestXiBtn);
+
+    const bestXiTab = screen.getByRole('tab', { name: /Best XI Lab/i });
+    assert.equal(bestXiTab.getAttribute('aria-selected'), 'true');
+    assert.equal(bestXiTab.tabIndex, 0);
+    assert.equal(document.activeElement, bestXiTab);
+
+    // Return to Overview and test View Loaned Out shortcut
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview & Awards' }));
+    const viewLoanedOutBtn = screen.getByRole('button', { name: /View Loaned Out \(1\)/i });
+    viewLoanedOutBtn.focus();
+    assert.equal(document.activeElement, viewLoanedOutBtn);
+
+    fireEvent.click(viewLoanedOutBtn);
+
+    const loanedOutTab = screen.getByRole('tab', { name: /Loaned Out \(1\)/i });
+    assert.equal(loanedOutTab.getAttribute('aria-selected'), 'true');
+    assert.equal(loanedOutTab.tabIndex, 0);
+    assert.equal(document.activeElement, loanedOutTab);
+  });
 });
