@@ -379,7 +379,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:ui[\\/](?:SectionHeading|PrimaryButton|StatusBadge)|DisclosureButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|design[\\/]statusTokens\.ts|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|browserStorage|checkpointStageLabel|clubKey|feedbackBus|fmDate|formationCoords|dateFormat|formatting|moneyFormat|displayValue|governanceStoreSync|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:ui[\\/](?:SectionHeading|PrimaryButton|StatusBadge)|DisclosureButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|design[\\/]statusTokens\.ts|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|browserStorage|checkpointStageLabel|clubKey|feedbackBus|fmDate|formationCoords|dateFormat|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -422,7 +422,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema)|services[\\/]crossTabSync)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|governanceStoreSync)|services[\\/]crossTabSync)\.ts$/.test(
                       moduleId,
                     )
                   ) {
