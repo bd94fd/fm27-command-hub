@@ -1426,3 +1426,134 @@ test('R788: analystMarkdown, lucide-boot-icons, and split staff/finance/wage-pro
     `LeagueReportPanel must stay decoupled from clubFinances, postDealBudgetLedger, and staffRatings: ${leagueReportClosure.join(', ')}`,
   );
 });
+
+test('R789: KnowledgeBasePanel tabs, TransferDecisionsView queues, and Journey panels/exports stay lazy and decoupled', () => {
+  const kbPanelSource = readFileSync(
+    new URL('../components/KnowledgeBasePanel.tsx', import.meta.url),
+    'utf8',
+  );
+  const kbDataSource = readFileSync(
+    new URL('../data/fm27KnowledgeBase.ts', import.meta.url),
+    'utf8',
+  );
+  const transferDecisionsSource = readFileSync(
+    new URL('../components/recruitment/TransferDecisionsView.tsx', import.meta.url),
+    'utf8',
+  );
+  const recapSource = readFileSync(
+    new URL('../components/SeasonRecapAwardsCard.tsx', import.meta.url),
+    'utf8',
+  );
+  const chronicleSource = readFileSync(
+    new URL('../components/SaveChroniclePanel.tsx', import.meta.url),
+    'utf8',
+  );
+
+  // 1. KnowledgeBasePanel lazy-loads Roles & Playbook tabs and fm27KnowledgeBase imports metaScoreMetadata
+  assert.match(kbPanelSource, /createRetryableLazy\(/);
+  assert.match(kbPanelSource, /import\(['"]\.\/knowledge-base\/KnowledgeBaseRolesTab['"]\)/);
+  assert.match(kbPanelSource, /import\(['"]\.\/knowledge-base\/KnowledgeBasePlaybookTab['"]\)/);
+  assert.doesNotMatch(kbPanelSource, /from '\.\/playbook\/PersonalPlaybookManager'/);
+  assert.match(kbDataSource, /from '\.\.\/utils\/metaScoreMetadata'/);
+  assert.doesNotMatch(kbDataSource, /from '\.\.\/utils\/metaScoreEngine'/);
+
+  // 2. TransferDecisionsView lazy-loads collapsed decision accordions while keeping WindowTransferPlannerPanel sync
+  assert.match(transferDecisionsSource, /from '\.\/WindowTransferPlannerPanel'/);
+  assert.match(transferDecisionsSource, /import\(['"]\.\/ContractExpiryCentre['"]\)/);
+  assert.match(transferDecisionsSource, /import\(['"]\.\/ContractHorizonView['"]\)/);
+  assert.match(transferDecisionsSource, /import\(['"]\.\/LoanStrategyView['"]\)/);
+  assert.match(transferDecisionsSource, /import\(['"]\.\/PositionalDepthView['"]\)/);
+
+  // 3. Journey panels dynamic-import report/chronicle exports and lazy-load BestXiPitchCard
+  for (const [label, src] of [
+    ['SeasonRecapAwardsCard', recapSource],
+    ['SaveChroniclePanel', chronicleSource],
+  ] as const) {
+    assert.doesNotMatch(
+      src,
+      /^import\s+[\s\S]*?\s+from\s+['"]\.\.\/utils\/(?:reportDelivery|chronicleExport)['"]/m,
+      `${label} must dynamic-import reportDelivery and chronicleExport inside click handlers`,
+    );
+    assert.doesNotMatch(
+      src,
+      /^import\s+\{[^}]*\bBestXiPitchCard\b[^}]*\}\s+from\s+['"]\.\/BestXiPitchCard['"]/m,
+      `${label} must lazy-load BestXiPitchCard`,
+    );
+    assert.match(src, /import\(['"]\.\/BestXiPitchCard['"]\)/);
+  }
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const assetJsNames = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  assert.equal(
+    assetJsNames.some((name) => name.startsWith('lazy-hub-journey-')),
+    false,
+    'Monolithic lazy-hub-journey chunk must stay split into per-panel chunks',
+  );
+
+  for (const prefix of [
+    'shared-lazy-guidance-',
+    'shared-lazy-analyst-grounding-',
+    'lazy-knowledge-base-tabs-',
+    'lazy-transfer-decision-queues-',
+    'SeasonRecapAwardsCard-',
+    'SaveChroniclePanel-',
+    'SaveSnapshotDiffPanel-',
+  ]) {
+    assert.ok(
+      assetJsNames.some((name) => name.startsWith(prefix)),
+      `Expected standalone chunk ${prefix}*.js in dist/assets`,
+    );
+  }
+
+  const kbChunk = assetJsNames.find((name) => name.startsWith('KnowledgeBasePanel-'))!;
+  const kbClosure = [...computeStaticImportClosure(distAssetsDir, kbChunk)];
+  assert.equal(
+    kbClosure.some((name) =>
+      /^(?:shared-lazy-core-utils-|shared-lazy-store-schemas-|shared-lazy-playbook-|lazy-knowledge-base-tabs-)/.test(
+        name,
+      ),
+    ),
+    false,
+    `KnowledgeBasePanel must stay decoupled from core-utils, store-schemas, playbook, and lazy tabs: ${kbClosure.join(', ')}`,
+  );
+
+  for (const prefix of [
+    'RecruitmentWorkspace-',
+    'lazy-transfers-shortlist-',
+    'lazy-transfers-overlays-',
+  ]) {
+    const chunk = assetJsNames.find((name) => name.startsWith(prefix))!;
+    const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
+    assert.equal(
+      closure.some((name) =>
+        /^(?:shared-lazy-knowledge-base-|shared-lazy-analyst-grounding-)/.test(name),
+      ),
+      false,
+      `${prefix} must stay decoupled from knowledge-base and analyst-grounding: ${closure.join(', ')}`,
+    );
+  }
+
+  for (const prefix of [
+    'SeasonRecapAwardsCard-',
+    'SaveChroniclePanel-',
+    'SaveSnapshotDiffPanel-',
+  ]) {
+    const chunk = assetJsNames.find((name) => name.startsWith(prefix))!;
+    const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
+    assert.equal(
+      closure.some((name) =>
+        /^(?:shared-lazy-report-export-|shared-lazy-chronicle-export-)/.test(name),
+      ),
+      false,
+      `${prefix} must stay decoupled from report-export and chronicle-export: ${closure.join(', ')}`,
+    );
+  }
+});

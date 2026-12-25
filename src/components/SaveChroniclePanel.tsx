@@ -9,7 +9,7 @@
  * HTML or Markdown chronicles.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -39,20 +39,19 @@ import {
   type ChronicleMilestoneTone,
   type EnrichedChronicleChapter,
 } from '../utils/saveChronicle';
-import {
-  buildChronicleExportFilename,
-  buildSaveChronicleHtml,
-  buildSaveChronicleMarkdown,
-} from '../utils/chronicleExport';
 import { buildSeasonRecapReport, type SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
-import { downloadTextFile } from '../utils/reportDelivery';
 import { feedback } from '../utils/feedbackBus';
 import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import { MISSING_VALUE } from '../utils/formatting';
 import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
 import { SectionHeading } from './ui/SectionHeading';
-import { BestXiPitchCard } from './BestXiPitchCard';
 import { StatusBadge } from './ui/StatusBadge';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { InlineLazyFallback } from './LazyBoundary';
+
+const BestXiPitchCard = createRetryableLazy(() =>
+  import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
+);
 
 export interface SaveChroniclePanelProps {
   clubName: string;
@@ -461,34 +460,63 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   const exportDisabledTitle =
     'Add a chapter or load a save with squad or match data to export a chronicle.';
 
-  const handleExport = (format: 'html' | 'markdown') => {
-    if (!canExport) return;
-    const isDemoMode = chronicleStorage.isDemoMode;
-    const payload = {
-      clubName,
-      saveDate,
-      chapters: enrichedChapters,
-      recap: recapReport.hasData ? recapReport : null,
-      isDemoMode,
-    };
+  const [exportingFormat, setExportingFormat] = useState<'html' | 'markdown' | null>(null);
+  const exportInFlightRef = useRef(false);
+
+  const handleExport = async (format: 'html' | 'markdown') => {
+    if (!canExport || exportInFlightRef.current) return;
+    exportInFlightRef.current = true;
+    setExportingFormat(format);
     const isHtml = format === 'html';
-    const content = isHtml ? buildSaveChronicleHtml(payload) : buildSaveChronicleMarkdown(payload);
-    const filename = buildChronicleExportFilename(
-      clubName,
-      saveDate,
-      'save-chronicle',
-      isHtml ? 'html' : 'md',
-      isDemoMode,
-    );
     const label = isHtml ? 'HTML' : 'Markdown';
-    if (downloadTextFile(filename, content, isHtml ? 'text/html' : 'text/markdown')) {
-      captureEvent('report_exported', { report_kind: 'save_chronicle', format });
-      feedback.success(`Save Chronicle ${label} exported.`);
-    } else {
+    try {
+      const [
+        { buildChronicleExportFilename, buildSaveChronicleHtml, buildSaveChronicleMarkdown },
+        { downloadTextFile },
+      ] = await Promise.all([
+        import('../utils/chronicleExport'),
+        import('../utils/reportDelivery'),
+      ]);
+      const isDemoMode = chronicleStorage.isDemoMode;
+      const payload = {
+        clubName,
+        saveDate,
+        chapters: enrichedChapters,
+        recap: recapReport.hasData ? recapReport : null,
+        isDemoMode,
+      };
+      const content = isHtml
+        ? buildSaveChronicleHtml(payload)
+        : buildSaveChronicleMarkdown(payload);
+      const filename = buildChronicleExportFilename(
+        clubName,
+        saveDate,
+        'save-chronicle',
+        isHtml ? 'html' : 'md',
+        isDemoMode,
+      );
+      if (downloadTextFile(filename, content, isHtml ? 'text/html' : 'text/markdown')) {
+        captureEvent('report_exported', { report_kind: 'save_chronicle', format });
+        feedback.success(`Save Chronicle ${label} exported.`);
+      } else {
+        reportWorkflowFailure({
+          scope: 'save_chronicle.export',
+          stage: 'download',
+          message: `Save Chronicle ${format} export failed`,
+          context: { operation: 'save_chronicle', fileType: format },
+          event: {
+            name: 'report_export_failed',
+            properties: { report_kind: 'save_chronicle', format, stage: 'download' },
+          },
+        });
+        feedback.error(`Could not export the Save Chronicle ${label} in this browser.`);
+      }
+    } catch (error) {
       reportWorkflowFailure({
         scope: 'save_chronicle.export',
-        stage: 'download',
+        stage: 'load_export_module',
         message: `Save Chronicle ${format} export failed`,
+        error,
         context: { operation: 'save_chronicle', fileType: format },
         event: {
           name: 'report_export_failed',
@@ -496,6 +524,9 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         },
       });
       feedback.error(`Could not export the Save Chronicle ${label} in this browser.`);
+    } finally {
+      exportInFlightRef.current = false;
+      setExportingFormat(null);
     }
   };
 
@@ -587,8 +618,9 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   const renderExportBtn = (format: 'html' | 'markdown', label: string, icon: React.ReactNode) => (
     <button
       type="button"
-      onClick={() => handleExport(format)}
-      disabled={!canExport}
+      onClick={() => void handleExport(format)}
+      disabled={!canExport || exportingFormat !== null}
+      aria-busy={exportingFormat === format}
       title={canExport ? undefined : exportDisabledTitle}
       className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
     >
@@ -965,11 +997,13 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
                 {/* Chapter Best XI Pitch (gold markers for new arrivals) */}
                 {selectedEnriched.bestXi && (
-                  <BestXiPitchCard
-                    lineup={selectedEnriched.bestXi}
-                    title="Chapter Best XI"
-                    testId="chronicle-chapter-best-xi-pitch"
-                  />
+                  <Suspense fallback={<InlineLazyFallback label="Chapter Best XI pitch" tall />}>
+                    <BestXiPitchCard
+                      lineup={selectedEnriched.bestXi}
+                      title="Chapter Best XI"
+                      testId="chronicle-chapter-best-xi-pitch"
+                    />
+                  </Suspense>
                 )}
 
                 {/* Key Arrivals & Departures (Star ratings only, zero raw CA/PA) */}

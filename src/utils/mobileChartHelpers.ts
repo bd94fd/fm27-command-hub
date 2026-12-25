@@ -1,7 +1,7 @@
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ScatterMetricFormatKind } from '../components/charts/chartScaleHelpers';
-import { VERIFIED_FM27_PATCH } from '../data/fm27GuidanceRegistry';
+import { VERIFIED_FM27_PATCH } from '../data/fm27PatchVersion';
 import { FM27_ATTRIBUTE_LABELS, type PlayerAttributeKey } from './fm27AttributeRegistry';
 import { parseScoreGoals } from './matchScopeHelpers';
 

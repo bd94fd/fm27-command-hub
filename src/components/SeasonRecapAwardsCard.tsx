@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Award,
@@ -23,12 +23,6 @@ import type { DecodedLoanedOutPlayer } from '../types/fmSave';
 import { useCurrency } from '../context/CurrencyContext';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { feedback } from '../utils/feedbackBus';
-import { downloadTextFile } from '../utils/reportDelivery';
-import {
-  buildChronicleExportFilename,
-  buildSeasonRecapHtml,
-  buildSeasonRecapMarkdown,
-} from '../utils/chronicleExport';
 import {
   buildSeasonRecapPrompt,
   buildSeasonRecapReport,
@@ -38,7 +32,12 @@ import {
   type SeasonPositionGroup,
   type SeasonRecapLeagueSnapshot,
 } from '../utils/seasonRecapAwards';
-import { BestXiPitchCard } from './BestXiPitchCard';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { InlineLazyFallback } from './LazyBoundary';
+
+const BestXiPitchCard = createRetryableLazy(() =>
+  import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
+);
 
 export interface SeasonRecapAwardsCardProps {
   clubName: string;
@@ -143,6 +142,8 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
   const [positionFilter, setPositionFilter] = useState<PositionFilterValue>('ALL');
   const [sortBy, setSortBy] = useState<SquadSortKey>('score');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+  const [exportingFormat, setExportingFormat] = useState<'html' | 'markdown' | null>(null);
+  const exportInFlightRef = useRef(false);
 
   const report = useMemo(
     () =>
@@ -232,39 +233,46 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
     }
   };
 
-  const handleExportHtml = () => {
-    const html = buildSeasonRecapHtml(report, { isDemoMode });
-    const filename = buildChronicleExportFilename(
-      report.clubName,
-      report.saveDate,
-      'season-recap',
-      'html',
-      isDemoMode,
-    );
-    const ok = downloadTextFile(filename, html, 'text/html');
-    if (ok) {
-      feedback.success('Season recap HTML exported.');
-    } else {
-      feedback.error('Could not export the Season Recap HTML in this browser.');
+  const runExport = async (format: 'html' | 'markdown') => {
+    if (exportInFlightRef.current) return;
+    exportInFlightRef.current = true;
+    setExportingFormat(format);
+    const isHtml = format === 'html';
+    const label = isHtml ? 'HTML' : 'Markdown';
+    try {
+      const [
+        { buildChronicleExportFilename, buildSeasonRecapHtml, buildSeasonRecapMarkdown },
+        { downloadTextFile },
+      ] = await Promise.all([
+        import('../utils/chronicleExport'),
+        import('../utils/reportDelivery'),
+      ]);
+      const content = isHtml
+        ? buildSeasonRecapHtml(report, { isDemoMode })
+        : buildSeasonRecapMarkdown(report, { isDemoMode });
+      const filename = buildChronicleExportFilename(
+        report.clubName,
+        report.saveDate,
+        'season-recap',
+        isHtml ? 'html' : 'md',
+        isDemoMode,
+      );
+      const ok = downloadTextFile(filename, content, isHtml ? 'text/html' : 'text/markdown');
+      if (ok) {
+        feedback.success(`Season recap ${label} exported.`);
+      } else {
+        feedback.error(`Could not export the Season Recap ${label} in this browser.`);
+      }
+    } catch {
+      feedback.error(`Could not export the Season Recap ${label} in this browser.`);
+    } finally {
+      exportInFlightRef.current = false;
+      setExportingFormat(null);
     }
   };
 
-  const handleExportMarkdown = () => {
-    const markdown = buildSeasonRecapMarkdown(report, { isDemoMode });
-    const filename = buildChronicleExportFilename(
-      report.clubName,
-      report.saveDate,
-      'season-recap',
-      'md',
-      isDemoMode,
-    );
-    const ok = downloadTextFile(filename, markdown, 'text/markdown');
-    if (ok) {
-      feedback.success('Season recap Markdown exported.');
-    } else {
-      feedback.error('Could not export the Season Recap Markdown in this browser.');
-    }
-  };
+  const handleExportHtml = () => runExport('html');
+  const handleExportMarkdown = () => runExport('markdown');
 
   const tabLabels: Record<RecapTabId, string> = {
     overview: 'Overview & Awards',
@@ -381,16 +389,20 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
         <div className="flex flex-wrap items-center gap-2 max-w-full">
           <button
             type="button"
-            onClick={handleExportHtml}
-            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
+            onClick={() => void handleExportHtml()}
+            disabled={exportingFormat !== null}
+            aria-busy={exportingFormat === 'html'}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
             <span>Export HTML</span>
           </button>
           <button
             type="button"
-            onClick={handleExportMarkdown}
-            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
+            onClick={() => void handleExportMarkdown()}
+            disabled={exportingFormat !== null}
+            aria-busy={exportingFormat === 'markdown'}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
           >
             <FileText
               className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
@@ -557,14 +569,16 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
       {activeTab === 'best_xi' && (
         <div {...tablist.getPanelProps('best_xi')} className="space-y-3">
           {activeBestXiLineup ? (
-            <BestXiPitchCard
-              lineup={activeBestXiLineup}
-              title="Season Best XI"
-              testId="season-recap-best-xi-pitch"
-              formationComparison={formationComparison}
-              selectedFormation={activeBestXiLineup.formation}
-              onSelectFormation={setSelectedFormation}
-            />
+            <Suspense fallback={<InlineLazyFallback label="Season Best XI pitch" tall />}>
+              <BestXiPitchCard
+                lineup={activeBestXiLineup}
+                title="Season Best XI"
+                testId="season-recap-best-xi-pitch"
+                formationComparison={formationComparison}
+                selectedFormation={activeBestXiLineup.formation}
+                onSelectFormation={setSelectedFormation}
+              />
+            </Suspense>
           ) : (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-1">
               <Users className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />

@@ -11,11 +11,13 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import { KnowledgeBasePanel } from './KnowledgeBasePanel';
+import { LazyBoundary } from './LazyBoundary';
 
 function renderKnowledgeBase(props: Partial<React.ComponentProps<typeof KnowledgeBasePanel>> = {}) {
   return render(
@@ -349,7 +351,7 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
     );
   });
 
-  test('R641: hides verification tier badges, patch notes, and build ranges across Ratings, Mechanics, and Dual-Phase Role cards when developerDiagnosticsEnabled is false', () => {
+  test('R641: hides verification tier badges, patch notes, and build ranges across Ratings, Mechanics, and Dual-Phase Role cards when developerDiagnosticsEnabled is false', async () => {
     const { rerender } = renderKnowledgeBase({ developerDiagnosticsEnabled: false });
 
     const dialog = screen.getByRole('dialog');
@@ -362,6 +364,7 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
 
     // Switch to Dual-Phase Roles tab -> zero tier labels or Verified v{build} telemetry
     fireEvent.click(within(dialog).getByRole('tab', { name: /Roles/i }));
+    await within(dialog).findByLabelText('Search FM27 IP/OOP roles or key attributes');
     assert.doesNotMatch(
       dialog.textContent ?? '',
       /Developer Primary|Reproducible Test|Community Benchmark|Personal Heuristic/,
@@ -386,6 +389,48 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
     assert.ok(within(dialog).getAllByText('Community Benchmark').length > 0);
     assert.match(dialog.textContent ?? '', /Personal Heuristic/);
     assert.match(dialog.textContent ?? '', /\bv27\.\d+(?:\.\d+)?–27\.\d+(?:\.\d+)?\b/);
+  });
+
+  test('R789: initialQuery="__playbook__" activates and lazy-loads the Playbook tab, and LazyBoundary reset returns to Mechanics', async () => {
+    const { unmount } = renderKnowledgeBase({ initialQuery: '__playbook__' });
+
+    const playbookTab = screen.getByRole('tab', { name: 'Playbook' });
+    await waitFor(() => {
+      assert.equal(playbookTab.getAttribute('aria-selected'), 'true');
+    });
+    assert.ok(await screen.findByText(/Personal Playbook — Manager Rules & Preferences/i));
+    unmount();
+
+    // Verify inline LazyBoundary invokes onResetTab cleanly when a lazy tab throws and user clicks Reload View
+    let resetCalls = 0;
+    let shouldThrow = true;
+    const FlakyTab: React.FC = () => {
+      if (shouldThrow) throw new Error('Simulated chunk failure');
+      return <div>Recovered tab</div>;
+    };
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      render(
+        <LazyBoundary
+          scopeLabel="Role Catalogue"
+          mode="inline"
+          fallback={null}
+          onResetTab={() => {
+            shouldThrow = false;
+            resetCalls += 1;
+          }}
+        >
+          <FlakyTab />
+        </LazyBoundary>,
+      );
+      const reloadBtn = await screen.findByRole('button', { name: /Reload View/i });
+      fireEvent.click(reloadBtn);
+      assert.equal(resetCalls, 1);
+      assert.ok(screen.getByText('Recovered tab'));
+    } finally {
+      console.error = origError;
+    }
   });
 });
 
@@ -520,7 +565,7 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     assert.equal(striker.getAttrReads(), 0);
   });
 
-  test('reuses memoized rankings across roleSearch, phaseFilter, and posGroupFilter and recomputes when players changes', () => {
+  test('reuses memoized rankings across roleSearch, phaseFilter, and posGroupFilter and recomputes when players changes', async () => {
     const striker = createTrackedPlayer('p-st', 'Ada Striker', 'ST (C)', { ST: 20, STC: 20 });
     const keeper = createTrackedPlayer('p-gk', 'Ben Keeper', 'GK', { GK: 20 });
     const trialist = createTrackedPlayer(
@@ -540,6 +585,9 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
 
     // Switch to Roles tab -> ranks once per permanent player
     fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+    const roleSearchInput = await screen.findByLabelText(
+      'Search FM27 IP/OOP roles or key attributes',
+    );
 
     assert.equal(
       striker.getRatingReads(),
@@ -562,7 +610,6 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     assert.ok(keeperAttrsAfterOpen > 0);
 
     // Type in roleSearch
-    const roleSearchInput = screen.getByLabelText('Search FM27 IP/OOP roles or key attributes');
     fireEvent.change(roleSearchInput, { target: { value: 'Poacher' } });
     fireEvent.change(roleSearchInput, { target: { value: 'Pace' } });
     fireEvent.change(roleSearchInput, { target: { value: '' } });
@@ -604,9 +651,12 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     assert.ok(screen.getAllByText('Clara Finisher').length > 0);
   });
 
-  test('R517: Roles Encyclopedia filters by multi-position eligibility and searches canonical positionGroups', () => {
+  test('R517: Roles Encyclopedia filters by multi-position eligibility and searches canonical positionGroups', async () => {
     renderKnowledgeBase();
     fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+    const roleSearchInput = await screen.findByLabelText(
+      'Search FM27 IP/OOP roles or key attributes',
+    );
 
     // Attacking Midfielder filter includes Advanced Playmaker and Channel Midfielder
     fireEvent.click(screen.getByRole('button', { name: 'Attacking Midfielder' }));
@@ -627,14 +677,13 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
 
     // Free-text search matches canonical positionGroups (e.g., "Defensive midfield")
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    const roleSearchInput = screen.getByLabelText('Search FM27 IP/OOP roles or key attributes');
     fireEvent.change(roleSearchInput, { target: { value: 'Defensive midfield' } });
     assert.ok(screen.getByText('Box-to-Box Midfielder'));
     assert.ok(screen.getByText('Box-to-Box Playmaker'));
     assert.ok(screen.getByText('Deep-Lying Playmaker'));
   });
 
-  test('R761: drawer tablist wraps on zoomed mobile with desktop-shell:grid-cols-3 and drawer badges use whitespace-normal', () => {
+  test('R761: drawer tablist wraps on zoomed mobile with desktop-shell:grid-cols-3 and drawer badges use whitespace-normal', async () => {
     renderKnowledgeBase({ developerDiagnosticsEnabled: true });
 
     const tablist = screen.getByRole('tablist');
@@ -668,7 +717,9 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
 
     // Role phase badge also wraps inside Roles tab
     fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
-    const phaseBadges = screen.getAllByText(/In Possession \(IP\)|Out of Possession \(OOP\)/);
+    const phaseBadges = await screen.findAllByText(
+      /In Possession \(IP\)|Out of Possession \(OOP\)/,
+    );
     assert.ok(phaseBadges.length > 0);
     const phaseTokens = phaseBadges[0]!.className.split(/\s+/);
     assert.ok(phaseTokens.includes('whitespace-normal'));
@@ -676,7 +727,7 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     assert.equal(phaseTokens.includes('whitespace-nowrap'), false);
   });
 
-  test('R762: Mechanics and Role Catalog tabs mount quiet persistent FilterResultsStatus regions and keep Reset buttons and visible count span clean', () => {
+  test('R762: Mechanics and Role Catalog tabs mount quiet persistent FilterResultsStatus regions and keep Reset buttons and visible count span clean', async () => {
     renderKnowledgeBase({ developerDiagnosticsEnabled: true });
 
     // Mechanics tab: quiet on initial mount
@@ -701,7 +752,7 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     // Switch to Role Catalog tab
     fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
 
-    const rolesStatus = screen.getByTestId('kb-roles-filter-status');
+    const rolesStatus = await screen.findByTestId('kb-roles-filter-status');
     assert.equal(rolesStatus.getAttribute('role'), 'status');
     assert.equal(rolesStatus.getAttribute('aria-live'), 'polite');
     assert.equal(rolesStatus.getAttribute('aria-atomic'), 'true');

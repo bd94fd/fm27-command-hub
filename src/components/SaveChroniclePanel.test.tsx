@@ -620,8 +620,20 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
         </WorkspaceSessionProvider>,
       );
 
-      fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(events.length, 1);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(events.length, 2);
+      });
 
       assert.deepEqual(events, [
         {
@@ -1714,7 +1726,13 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       URL.createObjectURL = () => {
         throw new Error('Blob URL blocked');
       };
-      fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
+        await waitForCondition(
+          () => hasStage('save_chronicle.export:download'),
+          'export download telemetry',
+        );
+      });
 
       const stages = sentryCalls.map((c) => `${c.context?.tags?.scope}:${c.context?.tags?.stage}`);
       assert.ok(stages.includes('save_chronicle.storage:save_chapter'));
@@ -2373,8 +2391,17 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
           isDemoMode
         />,
       );
-      fireEvent.click(screen.getByRole('button', { name: /Export HTML/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(captured.length, 1);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
       await waitFor(() => {
         assert.equal(captured.length, 2);
       });
@@ -2404,8 +2431,17 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
         }) as HTMLButtonElement;
         assert.equal(btn.disabled, false);
       });
-      fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(captured.length, 3);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
       await waitFor(() => {
         assert.equal(captured.length, 4);
       });

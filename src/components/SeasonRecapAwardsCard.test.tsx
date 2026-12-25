@@ -217,7 +217,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     harness.cleanup();
   });
 
-  test('renders 4 keyboard-accessible tabs with counts, switches Best XI formations, filters/sorts Squad Grades, and renders Loaned Out', () => {
+  test('renders 4 keyboard-accessible tabs with counts, switches Best XI formations, filters/sorts Squad Grades, and renders Loaned Out', async () => {
     const askedPrompts: string[] = [];
     render(
       <SeasonRecapAwardsCard
@@ -244,7 +244,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
     assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
 
-    const formationStrip = screen.getByTestId('season-recap-best-xi-pitch-formation-strip');
+    const formationStrip = await screen.findByTestId('season-recap-best-xi-pitch-formation-strip');
     const formationButtons = within(formationStrip).getAllByRole('button');
     assert.equal(formationButtons.length, 7);
 
@@ -312,7 +312,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(screen.getByText(/No loaned-out players recorded in this save/));
   });
 
-  test('R787: Best XI Lab uses a 12-column desktop split and Squad Grades renders full-width with uppercase single-line headers and 2-column bottom highlights', () => {
+  test('R787: Best XI Lab uses a 12-column desktop split and Squad Grades renders full-width with uppercase single-line headers and 2-column bottom highlights', async () => {
     render(
       <SeasonRecapAwardsCard
         clubName="AFC Richmond"
@@ -326,7 +326,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     // 1. Best XI Lab uses 12-column desktop split (lg:col-span-5 formation list + lg:col-span-7 pitch)
     fireEvent.click(screen.getByRole('tab', { name: 'Best XI Lab (7)' }));
-    const splitLayout = screen.getByTestId('season-recap-best-xi-pitch-layout');
+    const splitLayout = await screen.findByTestId('season-recap-best-xi-pitch-layout');
     assert.ok(splitLayout.className.split(/\s+/).includes('lg:grid-cols-12'));
 
     const formationStrip = screen.getByTestId('season-recap-best-xi-pitch-formation-strip');

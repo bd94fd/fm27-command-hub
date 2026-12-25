@@ -11,7 +11,7 @@ import {
   type PlayerAttributeKey,
 } from '../utils/fm27AttributeRegistry';
 import type { RoleAttributeSpec } from '../utils/roleAttributeFit';
-import { getTopMetaWeights, META_SCORE_PROVENANCE } from '../utils/metaScoreEngine';
+import { getTopMetaWeights, META_SCORE_PROVENANCE } from '../utils/metaScoreMetadata';
 
 const TOP_OUTFIELD_META_FACT_LIST = (() => {
   const names = getTopMetaWeights(false, 5).map((entry) =>

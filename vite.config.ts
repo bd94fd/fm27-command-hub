@@ -524,11 +524,26 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-guidance',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:data[\\/]fm27GuidanceRegistry|utils[\\/]fm27AccuracyCheck)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-guidance';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-core-utils',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|playerFilterPredicates)\.ts|data[\\/]fm27GuidanceRegistry\.ts)$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:fmPositionParser|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|playerFilterPredicates)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -568,6 +583,21 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'postDealBudgetLedger',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:postDealBudgetLedger|targetWagePrecedence)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'postDealBudgetLedger';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-finances',
                 includeDependenciesRecursively: false,
                 minSize: 0,
@@ -584,7 +614,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:financeScenarios|projectedWageRoom)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:financeScenarios|projectedWageRoom)|hooks[\\/]usePriorSnapshots)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -667,11 +697,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
-                  if (
-                    /[\\/]src[\\/](?:utils[\\/](?:saveChronicle|chronicleExport)|services[\\/]chronicleStorage|hooks[\\/]useChronicleStorage)\.ts$/.test(
-                      moduleId,
-                    )
-                  ) {
+                  if (/[\\/]src[\\/]utils[\\/]chronicleExport\.ts$/.test(moduleId)) {
                     return 'shared-lazy-chronicle-export';
                   }
                   return null;
@@ -682,7 +708,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistAgentQuotes|loanWatch|playerSimilarityEngine|shortlistAnalystContext|knowledgeGrounding|fifaEligibility)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistBidRealism|shortlistAgentQuotes|loanWatch|playerSimilarityEngine|fifaEligibility)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -724,7 +750,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar|StatusBanner)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus)\.tsx|hooks[\\/](?:useArmedConfirm|usePopoverDialog|useRovingTablist|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar|StatusBanner)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|usePopoverDialog|useRovingTablist|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -968,6 +994,51 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'lazy-knowledge-base-tabs',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:knowledge-base[\\/](?:KnowledgeBaseRolesTab|KnowledgeBasePlaybookTab)|playbook[\\/]PersonalPlaybookManager)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-knowledge-base-tabs';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-transfer-decision-queues',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/]recruitment[\\/](?:ContractExpiryCentre|ContractHorizonView|LoanStrategyView|LoanWatchSection|PositionalDepthView)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-transfer-decision-queues';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-analyst-grounding',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:shortlistAnalystContext|knowledgeGrounding)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-analyst-grounding';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-analyst-context',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
@@ -1040,16 +1111,38 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'lazy-hub-journey',
+                debugName: 'SaveSnapshotDiffPanel',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]components[\\/]SaveSnapshotDiffPanel\.tsx$/.test(moduleId)) {
+                    return 'SaveSnapshotDiffPanel';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'SeasonRecapAwardsCard',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]components[\\/]SeasonRecapAwardsCard\.tsx$/.test(moduleId)) {
+                    return 'SeasonRecapAwardsCard';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'SaveChroniclePanel',
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:SaveSnapshotDiffPanel|SaveChroniclePanel|SeasonRecapAwardsCard|BestXiPitchCard)\.tsx$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:SaveChroniclePanel|BestXiPitchCard)\.tsx|utils[\\/]saveChronicle\.ts|services[\\/]chronicleStorage\.ts|hooks[\\/]useChronicleStorage\.ts)$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'lazy-hub-journey';
+                    return 'SaveChroniclePanel';
                   }
                   return null;
                 },

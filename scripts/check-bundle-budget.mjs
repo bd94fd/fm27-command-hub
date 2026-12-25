@@ -581,9 +581,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: RecruitmentWorkspace',
       prefix: 'RecruitmentWorkspace-',
-      // R766: +~3.5 KiB from Window Transfer Planner solver & panel (~4 KiB CI headroom).
-      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
-      maxIncrementalGzipBytes: 249 * 1024,
+      // R789: Decoupled analyst grounding (shortlistAnalystContext, knowledgeGrounding) and lazy-loaded collapsed decision accordions (-24.2 KiB inc).
+      maxIncrementalGzipBytes: 226 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-tactics-data-/,
@@ -595,6 +594,9 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-training-planner-/,
         /^shared-lazy-tactical-depth-/,
         /^shared-lazy-playbook-/,
+        /^shared-lazy-knowledge-base-/,
+        /^shared-lazy-analyst-grounding-/,
+        /^lazy-transfer-decision-queues-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
@@ -707,7 +709,8 @@ if (fs.existsSync(assetsDir)) {
       // R676: tightened after removing barrel imports of squadViewHelpers and keeping shared-lazy-save-utils out.
       // R697: tightened after splitting mentoring, training planner, and tactical depth out of shared-lazy-core-utils.
       // R764: +~2.9 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff (imported via clubFinances).
-      maxIncrementalGzipBytes: 177 * 1024,
+      // R789: +~1.5 KiB multi-chunk gzip overhead from splitting shared-lazy-guidance and shared-lazy-analyst-grounding out of core-utils and recruitment-engines.
+      maxIncrementalGzipBytes: 180 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,
@@ -860,12 +863,16 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: KnowledgeBasePanel',
       prefix: 'KnowledgeBasePanel-',
-      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
-      maxIncrementalGzipBytes: 117 * 1024,
+      // R789: Lazy-loaded roles & playbook tabs and decoupled fm27KnowledgeBase from shared-lazy-core-utils & store-schemas (-32.2 KiB inc).
+      maxIncrementalGzipBytes: 86 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
+        /^shared-lazy-core-utils-/,
+        /^shared-lazy-store-schemas-/,
+        /^shared-lazy-playbook-/,
+        /^lazy-knowledge-base-tabs-/,
         /^shared-lazy-mentoring-engine-/,
         /^shared-lazy-training-planner-/,
         /^shared-lazy-tactical-depth-/,
@@ -979,13 +986,55 @@ if (fs.existsSync(assetsDir)) {
       ],
     },
     {
-      label: 'panel: lazy-hub-journey',
-      prefix: 'lazy-hub-journey-',
-      maxIncrementalGzipBytes: 207 * 1024,
+      label: 'panel: SeasonRecapAwardsCard',
+      prefix: 'SeasonRecapAwardsCard-',
+      // R789: Split from monolithic lazy-hub-journey; dynamic-imports report/chronicle exports and lazy-loads BestXiPitchCard.
+      maxIncrementalGzipBytes: 78 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-knowledge-base-/,
+        /^shared-lazy-report-export-/,
+        /^shared-lazy-chronicle-export-/,
+        /^shared-lazy-player-analytics-/,
+        /^SaveSnapshotDiffPanel-/,
+        /^SaveChroniclePanel-/,
+        /^offlineBriefingEngine-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'panel: SaveChroniclePanel',
+      prefix: 'SaveChroniclePanel-',
+      // R789: Split from monolithic lazy-hub-journey; dynamic-imports report/chronicle exports and isolates from SaveSnapshotDiffPanel.
+      maxIncrementalGzipBytes: 105 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-recruitment-engines-/,
         /^shared-lazy-knowledge-base-/,
+        /^shared-lazy-report-export-/,
+        /^shared-lazy-chronicle-export-/,
+        /^shared-lazy-player-analytics-/,
+        /^SaveSnapshotDiffPanel-/,
+        /^SeasonRecapAwardsCard-/,
+        /^offlineBriefingEngine-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'panel: SaveSnapshotDiffPanel',
+      prefix: 'SaveSnapshotDiffPanel-',
+      // R789: Isolated into its own Journey chunk so progression/role deps stay off Recap & Chronicle.
+      maxIncrementalGzipBytes: 145 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-knowledge-base-/,
+        /^shared-lazy-report-export-/,
+        /^shared-lazy-chronicle-export-/,
+        /^SeasonRecapAwardsCard-/,
+        /^SaveChroniclePanel-/,
         /^offlineBriefingEngine-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
@@ -994,7 +1043,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'util: shared-lazy-chronicle-export',
       prefix: 'shared-lazy-chronicle-export-',
       // R788: Decoupled from finance, ledger, staff, and store-schema chunks via squadWageSubtotal leaf helper.
-      maxIncrementalGzipBytes: 56 * 1024,
+      // R789: Narrowed to click-only chronicleExport.ts (-24.2 KiB inc).
+      maxIncrementalGzipBytes: 30 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         ...SPLIT_FINANCES_STAFF_PATTERNS,
@@ -1025,6 +1075,8 @@ if (fs.existsSync(assetsDir)) {
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
+        /^shared-lazy-knowledge-base-/,
+        /^shared-lazy-analyst-grounding-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
@@ -1036,6 +1088,8 @@ if (fs.existsSync(assetsDir)) {
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
+        /^shared-lazy-knowledge-base-/,
+        /^shared-lazy-analyst-grounding-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },

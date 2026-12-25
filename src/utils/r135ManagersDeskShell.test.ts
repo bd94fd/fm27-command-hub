@@ -208,7 +208,8 @@ test('R135: Training moves to Squad, Playbook moves to KnowledgeBase, and sub-ta
   assert.doesNotMatch(warRoom, /PLAYBOOK_V2_REFERENCE_RULES/);
 
   const kb = readSrc('src/components/KnowledgeBasePanel.tsx');
-  assert.match(kb, /PLAYBOOK_V2_REFERENCE_RULES/);
+  const kbPlaybook = readSrc('src/components/knowledge-base/KnowledgeBasePlaybookTab.tsx');
+  assert.match(kbPlaybook, /PLAYBOOK_V2_REFERENCE_RULES/);
   assert.match(kb, /'playbook'/);
 
   const staffDir = readSrc('src/components/StaffDirectory.tsx');
