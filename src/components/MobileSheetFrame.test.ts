@@ -49,6 +49,31 @@ test('getMobileSheetFrameClasses enforces bottom-anchored mobile sheet, 92dvh ca
   assert.ok(paletteSurfaceTokens.includes('short-viewport:max-h-full'));
 });
 
+test('R784: getMobileSheetFrameClasses locks desktop outer overflow while preserving mobile and short-viewport scroll fallback', () => {
+  const { surfaceClass } = getMobileSheetFrameClasses();
+  const surfaceTokens = surfaceClass.split(/\s+/);
+
+  assert.ok(surfaceTokens.includes('overflow-y-auto'));
+  assert.ok(surfaceTokens.includes('overscroll-contain'));
+  assert.ok(surfaceTokens.includes('desktop-shell:overflow-hidden'));
+  assert.ok(surfaceTokens.includes('short-viewport:overflow-y-auto'));
+  assert.equal(surfaceTokens.includes('overflow-hidden'), false);
+  assert.ok(
+    surfaceTokens.indexOf('desktop-shell:overflow-hidden') <
+      surfaceTokens.indexOf('short-viewport:overflow-y-auto'),
+    'short-viewport:overflow-y-auto must follow desktop-shell:overflow-hidden',
+  );
+
+  const indexCss = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
+  const desktopVariantIndex = indexCss.indexOf('@custom-variant desktop-shell');
+  const shortViewportVariantIndex = indexCss.indexOf('@custom-variant short-viewport');
+  assert.ok(desktopVariantIndex >= 0, 'Expected @custom-variant desktop-shell in src/index.css');
+  assert.ok(
+    shortViewportVariantIndex > desktopVariantIndex,
+    'Expected @custom-variant short-viewport after @custom-variant desktop-shell so short-viewport:overflow-y-auto overrides desktop-shell:overflow-hidden',
+  );
+});
+
 test('body scroll lock uses reference counting across stacked modals', () => {
   resetBodyScrollLockForTests();
   const fakeDoc = {
@@ -168,6 +193,13 @@ test('MobileSheetFrame toggles body tabIndex=0 on overflow and wraps sibling chi
 
     const bodyEl = container.querySelector<HTMLElement>('[data-scrollable-sheet-body="true"]');
     assert.ok(bodyEl, 'Expected scrollable sheet body element');
+    const bodyTokens = bodyEl.className.split(/\s+/);
+    assert.ok(
+      bodyTokens.includes('relative'),
+      'Expected relative positioning on [data-scrollable-sheet-body="true"] to contain .sr-only and absolute descendants',
+    );
+    assert.ok(bodyTokens.includes('overflow-y-auto'));
+    assert.ok(bodyTokens.includes('overscroll-contain'));
     assert.equal(bodyEl.getAttribute('tabindex'), null);
     assert.equal(bodyEl.getAttribute('role'), null);
     assert.equal(bodyEl.getAttribute('aria-label'), null);
