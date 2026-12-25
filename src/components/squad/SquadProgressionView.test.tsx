@@ -11,6 +11,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import type { PlayerRecord } from '../../types/fm27';
@@ -301,8 +302,8 @@ describe('R768: SquadProgressionView Worldwide U18 Youth Intake Radar', () => {
       />,
     );
 
-    assert.equal(screen.queryByTestId('worldwide-intake-wave-strip'), null);
-    fireEvent.click(screen.getByRole('button', { name: /Worldwide U18 \(Legacy\)/i }));
+    assert.ok(screen.queryByTestId('worldwide-intake-wave-strip') === null);
+    fireEvent.click(screen.getByRole('button', { name: /Worldwide U18 \(Needs newer save\)/i }));
 
     const fallback = screen.getByTestId('worldwide-intake-legacy-fallback');
     assert.match(fallback.textContent || '', /next save import/i);
@@ -1041,7 +1042,7 @@ describe('R798: SquadProgressionView Youth Intake Radar & progression control te
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Worldwide U18 \(Legacy\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Worldwide U18 \(Needs newer save\)/i }));
     assert.deepEqual(events[legacyCountStart], {
       event: 'youth_intake_radar_scope_changed',
       properties: {
@@ -1238,5 +1239,224 @@ describe('R802: SquadProgressionView Stalled U23 Prospects triage card and filte
     assert.match(container.textContent || '', /Only 31 in-game days elapsed/);
     assert.match(container.textContent || '', /at least 90 days/);
     assert.match(container.textContent || '', /Baseline interval is 31 days/);
+  });
+});
+
+describe('R806: SquadProgressionView Worldwide U18 actions, Import Save CTAs, and plain-English copy', () => {
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('wires Inspect and Track buttons on Worldwide U18 cards using matched recruitment target or visible-only fallback', () => {
+    const baseSquad = [makePlayer({ uid: 1001, name: 'Core Mid', age: 24 })];
+    const baseSnap = buildProgressionSnapshot(
+      '01 Feb 2028',
+      'KVV Zelzate',
+      baseSquad,
+      '2028-02-01T10:00:00Z',
+      [
+        {
+          uid: 9500,
+          name: 'Baseline Kid',
+          age: 17,
+          primaryPosition: 'MC',
+          currentClub: 'Genk',
+        } as RecruitmentTarget,
+      ],
+    );
+    const matchedTarget = {
+      uid: 9601,
+      name: 'Bram De Vries',
+      age: 16,
+      primaryPosition: 'ST (C)',
+      position: 'ST (C)',
+      currentClub: 'Anderlecht',
+      nationality: 'Belgium',
+      marketValue: 450_000,
+      isFreeAgent: false,
+      contractExpiryMonths: 24,
+      demandedWageEur: 1200,
+      attributes: {},
+      metaScore: 76,
+      clubDnaFit: 84,
+      determination: 16,
+      physicalScore: 72,
+    } as unknown as RecruitmentTarget;
+    const fallbackTarget = {
+      uid: 9602,
+      name: 'Sander Peeters',
+      age: 16,
+      primaryPosition: 'DC',
+      currentClub: 'Club Brugge',
+      nationality: 'Belgium',
+      marketValue: 300_000,
+      isFreeAgent: false,
+      contractExpiryMonths: 24,
+      demandedWageEur: null,
+      attributes: {},
+      metaScore: 71,
+      clubDnaFit: 79,
+      determination: 15,
+      physicalScore: 70,
+    } as unknown as RecruitmentTarget;
+
+    const latestSnap = buildProgressionSnapshot(
+      '15 Mar 2028',
+      'KVV Zelzate',
+      baseSquad,
+      '2028-03-15T10:00:00Z',
+      [matchedTarget, fallbackTarget],
+    );
+    const diff = computeProgressionDiff(baseSnap, latestSnap);
+
+    const inspected: RecruitmentTarget[] = [];
+    const toggled: RecruitmentTarget[] = [];
+
+    const Controlled = () => {
+      const [tracked, setTracked] = useState<RecruitmentTarget[]>([]);
+      return (
+        <SquadProgressionView
+          progressionArchive={[baseSnap, latestSnap]}
+          progressionDiff={diff}
+          baselineIdx={0}
+          setBaselineIdx={() => {}}
+          confirmClearProgression={false}
+          handleClearProgressionSnapshots={() => {}}
+          progressionDirection="ALL"
+          setProgressionDirection={() => {}}
+          showMinorProgressionShifts={false}
+          setShowMinorProgressionShifts={() => {}}
+          expandedMinorUids={{}}
+          setExpandedMinorUids={() => {}}
+          players={baseSquad}
+          recruitmentTargets={[matchedTarget]}
+          trackedTargets={tracked}
+          onOpenShortlistTarget={(t) => inspected.push(t)}
+          onToggleTrackTarget={(t) => {
+            toggled.push(t);
+            setTracked((prev) =>
+              prev.some((p) => p.uid === t.uid)
+                ? prev.filter((p) => p.uid !== t.uid)
+                : [...prev, t],
+            );
+          }}
+        />
+      );
+    };
+
+    render(<Controlled />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Worldwide U18/i }));
+
+    // Matched target Inspect passes the full recruitmentTargets entry
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Bram De Vries' }));
+    assert.equal(inspected.length, 1);
+    assert.strictEqual(inspected[0], matchedTarget);
+
+    // Fallback target Inspect builds a visible-only RecruitmentTarget with zero raw CA/PA
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Sander Peeters' }));
+    assert.equal(inspected.length, 2);
+    assert.equal(inspected[1].uid, 9602);
+    assert.equal(inspected[1].name, 'Sander Peeters');
+    assert.equal(inspected[1].currentClub, 'Club Brugge');
+    assert.ok(
+      !('ca' in inspected[1]) &&
+        !('pa' in inspected[1]) &&
+        !('currentAbility' in inspected[1]) &&
+        !('potentialAbility' in inspected[1]),
+    );
+
+    // Track / Tracking toggles aria-pressed cleanly
+    const trackBtn = screen.getByRole('button', { name: 'Track Bram De Vries' });
+    assert.equal(trackBtn.getAttribute('aria-pressed'), 'false');
+    fireEvent.click(trackBtn);
+    assert.equal(toggled.length, 1);
+    assert.strictEqual(toggled[0], matchedTarget);
+    const trackingBtn = screen.getByRole('button', { name: 'Stop tracking Bram De Vries' });
+    assert.equal(trackingBtn.getAttribute('aria-pressed'), 'true');
+  });
+
+  test('renders Import Save CTA in < 2 snapshots empty state and Worldwide U18 older-snapshot fallback with zero internal jargon', () => {
+    let importClicks = 0;
+    const baseSquad = [makePlayer({ uid: 1001, name: 'Core Mid', age: 24 })];
+    const snap1 = buildProgressionSnapshot(
+      '01 Feb 2028',
+      'KVV Zelzate',
+      baseSquad,
+      '2028-02-01T10:00:00Z',
+    );
+
+    // 1. < 2 snapshots empty state
+    const { container, rerender } = render(
+      <SquadProgressionView
+        progressionArchive={[snap1]}
+        progressionDiff={null}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={baseSquad}
+        onRequestImport={() => {
+          importClicks += 1;
+        }}
+      />,
+    );
+
+    assert.doesNotMatch(
+      container.textContent || '',
+      /player UIDs|compact worldwide U18 intake index|\bLegacy\b/i,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Import Save/i }));
+    assert.equal(importClicks, 1);
+
+    // 2. Worldwide U18 older-snapshot fallback
+    const newLocal = makePlayer({ uid: 1002, name: 'Academy Kid', age: 16 });
+    const snap2 = buildProgressionSnapshot(
+      '15 Mar 2028',
+      'KVV Zelzate',
+      [...baseSquad, newLocal],
+      '2028-03-15T10:00:00Z',
+    );
+    const diff = computeProgressionDiff(snap1, snap2);
+
+    rerender(
+      <SquadProgressionView
+        progressionArchive={[snap1, snap2]}
+        progressionDiff={diff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={[...baseSquad, newLocal]}
+        onRequestImport={() => {
+          importClicks += 1;
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Worldwide U18 \(Needs newer save\)/i }));
+    const fallback = screen.getByTestId('worldwide-intake-legacy-fallback');
+    assert.doesNotMatch(
+      fallback.textContent || '',
+      /player UIDs|compact worldwide U18 intake index|\bLegacy\b/i,
+    );
+    fireEvent.click(within(fallback).getByRole('button', { name: /Import Save/i }));
+    assert.equal(importClicks, 2);
   });
 });

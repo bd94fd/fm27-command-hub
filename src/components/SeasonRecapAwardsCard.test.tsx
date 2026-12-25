@@ -911,4 +911,178 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.match(updatedBlock.textContent ?? '', /None/);
     assert.match(updatedBlock.textContent ?? '', /1 \/ 1/);
   });
+
+  test('R806: renders PartialSaveNotice on Fast Sync across Overview, Squad Grades, and Loaned Out tabs with Full Sync CTA while preserving Full Sync preseason copy', () => {
+    const zeroSquad = makeFullSquad().map((p) => ({
+      ...p,
+      minutes: 0,
+      rating: null,
+      goals: 0,
+      assists: 0,
+    }));
+    const zeroLoans = makeLoansOut().map((l) => ({
+      ...l,
+      minutes: 0,
+      rating: null,
+      goals: 0,
+      assists: 0,
+    }));
+    let fullSyncCalls = 0;
+
+    const { rerender } = render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-08-01"
+        players={zeroSquad}
+        matches={[]}
+        loansOut={zeroLoans}
+        isFastSync
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+
+    // Overview tab shows PartialSaveNotice
+    assert.ok(screen.getByTestId('season-recap-overview-fast-sync-notice'));
+    fireEvent.click(screen.getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 1);
+
+    // Squad Grades tab shows PartialSaveNotice instead of bogus D/F grades
+    fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (0)' }));
+    assert.ok(screen.getByTestId('season-recap-grades-fast-sync-notice'));
+    fireEvent.click(screen.getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 2);
+
+    // Loaned Out tab shows PartialSaveNotice
+    fireEvent.click(screen.getByRole('tab', { name: 'Loaned Out (0)' }));
+    assert.ok(screen.getByTestId('season-recap-loans-fast-sync-notice'));
+
+    // Full Sync preseason 0-match preserves standard empty state without Fast Sync notice
+    rerender(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-08-01"
+        players={zeroSquad}
+        matches={[]}
+        loansOut={[]}
+        isFastSync={false}
+      />,
+    );
+    assert.ok(screen.getByTestId('season-recap-loans-empty'));
+    assert.ok(screen.getByText(/No loaned-out players recorded in this save/i));
+  });
+
+  test('R806: makes player-linked awards, Squad Grades rows, and Best XI Pitch/List players clickable and keyboard-accessible while keeping biggest_win static', async () => {
+    const selected: PlayerRecord[] = [];
+    const squad = makeFullSquad();
+
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={squad}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+        onSelectPlayer={(p) => selected.push(p)}
+      />,
+    );
+
+    // 1. Player-linked award card is a native button; biggest_win stays static
+    const potsBtn = screen.getByRole('button', {
+      name: /Player of the Season.*Jamie Tartt/i,
+    });
+    fireEvent.click(potsBtn);
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].uid, 9);
+
+    assert.ok(screen.queryByRole('button', { name: /3-0 vs West Ham/i }) === null);
+    assert.ok(screen.getByText(/3-0 vs West Ham/i));
+
+    // 2. Squad Grades row supports mouse click and Enter key
+    fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
+    const royRow = screen.getByRole('button', { name: /Roy Kent/i });
+    fireEvent.click(royRow);
+    assert.equal(selected.length, 2);
+    assert.equal(selected[1].uid, 6);
+
+    fireEvent.keyDown(royRow, { key: 'Enter' });
+    assert.equal(selected.length, 3);
+    assert.equal(selected[2].uid, 6);
+
+    // 3. Best XI Lab List view & Pitch view nodes forward player selection
+    fireEvent.click(screen.getByRole('tab', { name: 'Best XI Lab (7)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    const listBtn = screen.getByRole('button', { name: /Jamie Tartt/i });
+    fireEvent.click(listBtn);
+    assert.equal(selected.length, 4);
+    assert.equal(selected[3].uid, 9);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pitch' }));
+    const pitchNode = screen.getByRole('button', { name: /Tartt/i });
+    fireEvent.keyDown(pitchNode, { key: ' ' });
+    assert.equal(selected.length, 5);
+    assert.equal(selected[4].uid, 9);
+  });
+
+  test('R806: forwards selected Best XI Lab formation into HTML and Markdown exports', async () => {
+    const exportedBlobs: string[] = [];
+    const OriginalBlob = globalThis.Blob;
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+
+    class CapturingBlob extends OriginalBlob {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        super(parts, options);
+        if (parts) {
+          exportedBlobs.push(parts.map((p) => String(p)).join(''));
+        }
+      }
+    }
+
+    globalThis.Blob = CapturingBlob as unknown as typeof Blob;
+    URL.createObjectURL = () => 'blob:r806-export';
+    URL.revokeObjectURL = () => {};
+
+    try {
+      render(
+        <SeasonRecapAwardsCard
+          clubName="AFC Richmond"
+          saveDate="2027-05-24"
+          players={makeFullSquad()}
+          matches={makeMatches()}
+          loansOut={makeLoansOut()}
+          tacticFormation="4-3-3 DM Wide"
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Best XI Lab (7)' }));
+      const formationStrip = await screen.findByTestId(
+        'season-recap-best-xi-pitch-formation-strip',
+      );
+      const targetBtn = within(formationStrip)
+        .getAllByRole('button')
+        .find((b) => b.textContent?.includes('3-5-2'));
+      assert.ok(targetBtn);
+      fireEvent.click(targetBtn);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+
+      assert.equal(exportedBlobs.length, 2);
+      assert.ok(exportedBlobs[0].includes('Season Best XI (3-5-2)'));
+      assert.ok(exportedBlobs[1].includes('## Season Best XI (3-5-2)'));
+    } finally {
+      globalThis.Blob = OriginalBlob;
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
+  });
 });

@@ -2029,6 +2029,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
         : null,
       tacticFormation: hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null,
       currencySymbol,
+      isFastSync: Boolean(hydratedFmSave?.fastSync),
     });
     if (seasonRecap.hasData) {
       blocks.push({

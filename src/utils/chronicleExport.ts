@@ -212,6 +212,20 @@ function renderSeasonDataGraphicsHtml(graphics?: SeasonDataGraphics | null): str
 
 export interface SeasonRecapExportOptions {
   isDemoMode?: boolean;
+  selectedFormation?: string | null;
+}
+
+function resolveFeaturedBestXi(report: SeasonRecapReport, selectedFormation?: string | null) {
+  const normalizedFormation = selectedFormation?.trim() || null;
+  if (normalizedFormation && report.formationComparison?.rankings.length) {
+    const matched = report.formationComparison.rankings.find(
+      (ranking) => ranking.formation === normalizedFormation,
+    );
+    if (matched) {
+      return matched.lineup;
+    }
+  }
+  return report.bestXi ?? report.formationComparison?.optimalLineup ?? null;
 }
 
 export function buildSeasonRecapHtml(
@@ -229,7 +243,7 @@ export function buildSeasonRecapHtml(
           .join('')}</div>`
       : '<p class="meta">No season awards recorded yet.</p>';
 
-  const featuredBestXi = report.formationComparison?.optimalLineup ?? report.bestXi ?? null;
+  const featuredBestXi = resolveFeaturedBestXi(report, options?.selectedFormation);
   const bestXiHtml = featuredBestXi
     ? `<section class="card">${renderBestXiPitchSvgString(featuredBestXi, { title: 'Season Best XI' })}</section>`
     : '';
@@ -340,7 +354,7 @@ export function buildSeasonRecapMarkdown(
     lines.push('');
   }
 
-  const featuredBestXi = report.bestXi ?? report.formationComparison?.optimalLineup ?? null;
+  const featuredBestXi = resolveFeaturedBestXi(report, options?.selectedFormation);
   if (featuredBestXi) {
     lines.push(
       ...formatBestXiMarkdownTable(featuredBestXi, {

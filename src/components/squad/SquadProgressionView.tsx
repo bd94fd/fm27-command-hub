@@ -1,13 +1,25 @@
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { AlertTriangle, Radar, Sparkles, Trash2, TrendingUp } from 'lucide-react';
+import {
+  AlertTriangle,
+  BookmarkCheck,
+  BookmarkPlus,
+  Eye,
+  Radar,
+  Sparkles,
+  Trash2,
+  TrendingUp,
+  Upload,
+} from 'lucide-react';
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
+import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { useCurrency } from '../../context/CurrencyContext';
 import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
 import { formatClubMoney } from '../../utils/formatting';
 import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
@@ -21,6 +33,7 @@ import type {
   ProgressionSnapshot,
   StalledU23ActionTag,
   StalledU23Prospect,
+  WorldwideNewgenRadarEntry,
 } from '../../utils/progressionDiff';
 import type { InlineConfirmStatusRegionProps } from '../../hooks/useInlineConfirm';
 
@@ -74,6 +87,35 @@ interface SquadProgressionViewProps {
   setExpandedMinorUids: Dispatch<SetStateAction<Record<number, boolean>>>;
   players: PlayerRecord[];
   onSelectPlayer?: (player: PlayerRecord) => void;
+  onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
+  recruitmentTargets?: RecruitmentTarget[];
+  trackedTargets?: RecruitmentTarget[];
+  onToggleTrackTarget?: (target: RecruitmentTarget) => void;
+  onRequestImport?: () => void;
+}
+
+const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
+
+function buildFallbackRadarTarget(prospect: WorldwideNewgenRadarEntry): RecruitmentTarget {
+  return {
+    uid: prospect.uid,
+    name: prospect.playerName,
+    age: prospect.age,
+    nationality: prospect.nationality ?? '',
+    primaryPosition: prospect.position,
+    currentClub: prospect.currentClub ?? undefined,
+    shortlistOrigin: 'save_market_scan',
+    transferValue: prospect.transferValue,
+    transferValueState: prospect.transferValueState,
+    isFreeAgent: !prospect.currentClub,
+    contractExpiryMonths: -1,
+    demandedWageEur: 0,
+    attributes: {
+      determination: prospect.determination,
+      pace: prospect.pace,
+      keyPace: prospect.pace,
+    },
+  };
 }
 
 export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
@@ -95,6 +137,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   setExpandedMinorUids,
   players,
   onSelectPlayer,
+  onOpenShortlistTarget,
+  recruitmentTargets = EMPTY_RECRUITMENT_TARGETS,
+  trackedTargets = EMPTY_RECRUITMENT_TARGETS,
+  onToggleTrackTarget,
+  onRequestImport,
 }) => {
   const minorShiftsPanelPrefix = useId();
   const { currencySymbol } = useCurrency();
@@ -159,6 +206,32 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     }
     return map;
   }, [players]);
+
+  const recruitmentTargetByUid = useMemo(() => {
+    const map = new Map<number, RecruitmentTarget>();
+    for (const target of recruitmentTargets) {
+      if (typeof target.uid === 'number') {
+        map.set(target.uid, target);
+      }
+    }
+    return map;
+  }, [recruitmentTargets]);
+
+  const trackedUidSet = useMemo(() => {
+    const set = new Set<number>();
+    for (const target of trackedTargets) {
+      if (typeof target.uid === 'number') {
+        set.add(target.uid);
+      }
+    }
+    return set;
+  }, [trackedTargets]);
+
+  const resolveWorldwideProspectTarget = useCallback(
+    (prospect: WorldwideNewgenRadarEntry): RecruitmentTarget =>
+      recruitmentTargetByUid.get(prospect.uid) ?? buildFallbackRadarTarget(prospect),
+    [recruitmentTargetByUid],
+  );
 
   const elapsedDays = progressionDiff?.elapsedDays ?? null;
   const isShortStalledWindow = elapsedDays !== null && elapsedDays < STALLED_U23_MIN_DAYS;
@@ -271,7 +344,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             ).length;
       setIntakeFilterAnnouncement(
         unavailableWorldwide
-          ? 'Worldwide U18 intake index unavailable for legacy snapshots.'
+          ? 'Worldwide U18 scouting requires two newer save snapshots.'
           : `Showing ${matchCount} of ${sourceRadar.length} ${
               isWorldwide ? 'worldwide U18 intake prospects' : 'managed club new arrivals'
             }${nextPosition === 'ALL' ? '' : ` for ${nextPosition}`}.`,
@@ -374,25 +447,37 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               ? `1 snapshot captured (${progressionArchive[0].saveDate}). Sync a second .fm save from a later in-game date to unlock attribute risers/fallers, Mentoring Determination Jumps, and Youth Intake Radar.`
               : `Sync at least two .fm saves from different in-game dates to track rolling ${MAX_PROGRESSION_SNAPSHOTS}-save progression diffs.`}
           </p>
-          {progressionArchive.length === 1 && (
+          {(onRequestImport || progressionArchive.length === 1) && (
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
-                ref={clearTriggerRef}
-                type="button"
-                onClick={() => void handleClearProgressionSnapshots()}
-                className={clearButtonClass('surface-elevated', 'px-3 py-1.5')}
-              >
-                <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
-                {confirmClearProgression ? 'Tap Again to Clear Snapshot' : 'Clear Stored Snapshot'}
-              </button>
-              {confirmClearProgression && (
-                <button
-                  type="button"
-                  onClick={() => onCancelClearProgression?.()}
-                  className={cancelButtonClass('surface-elevated', 'px-3 py-1.5')}
-                >
-                  Cancel
-                </button>
+              {onRequestImport && (
+                <PrimaryButton onClick={onRequestImport} className="gap-2">
+                  <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  <span>Import Save</span>
+                </PrimaryButton>
+              )}
+              {progressionArchive.length === 1 && (
+                <>
+                  <button
+                    ref={clearTriggerRef}
+                    type="button"
+                    onClick={() => void handleClearProgressionSnapshots()}
+                    className={clearButtonClass('surface-elevated', 'px-3 py-1.5')}
+                  >
+                    <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
+                    {confirmClearProgression
+                      ? 'Tap Again to Clear Snapshot'
+                      : 'Clear Stored Snapshot'}
+                  </button>
+                  {confirmClearProgression && (
+                    <button
+                      type="button"
+                      onClick={() => onCancelClearProgression?.()}
+                      className={cancelButtonClass('surface-elevated', 'px-3 py-1.5')}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -1135,8 +1220,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     </SectionHeading>
                     <p className="type-body text-slate-500 dark:text-slate-400">
                       {intakeScope === 'WORLDWIDE_U18'
-                        ? `Brand-new U18 arrivals across all scouted clubs since ${progressionDiff.baselineSaveDate} — strictly zero raw CA/PA.`
-                        : `Brand-new managed club player UIDs since ${progressionDiff.baselineSaveDate} — strictly zero raw CA/PA.`}
+                        ? `New U18 arrivals across all scouted clubs since ${progressionDiff.baselineSaveDate} — visible scouting data only.`
+                        : `New club arrivals and academy intakes since ${progressionDiff.baselineSaveDate} — visible scouting data only.`}
                     </p>
                   </div>
                   <div
@@ -1165,7 +1250,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       }`}
                     >
                       Worldwide U18 (
-                      {worldwideWave.available ? worldwideWave.totalNewArrivals : 'Legacy'})
+                      {worldwideWave.available
+                        ? worldwideWave.totalNewArrivals
+                        : 'Needs newer save'}
+                      )
                     </ToggleButton>
                   </div>
                 </div>
@@ -1274,23 +1362,31 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         Worldwide U18 tracking starts on your next save import
                       </p>
                       <p className="type-body text-slate-600 dark:text-slate-400">
-                        One or both selected progression snapshots predate the compact worldwide U18
-                        intake index. Import your next .fm save to capture external U18 prospects
-                        without raw CA/PA.
+                        One or both selected snapshots were saved before worldwide U18 tracking was
+                        added. Import a newer .fm save to compare external U18 arrivals using
+                        visible scouting data.
                       </p>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateIntakeFilter(
-                            'MANAGED_CLUB',
-                            intakePositionFilter,
-                            'legacy_fallback_back',
-                          )
-                        }
-                        className="target-min inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                      >
-                        Back to Managed Club ({progressionDiff.newgenRadar.length})
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onRequestImport && (
+                          <PrimaryButton size="sm" onClick={onRequestImport} className="gap-2">
+                            <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                            <span>Import Save</span>
+                          </PrimaryButton>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateIntakeFilter(
+                              'MANAGED_CLUB',
+                              intakePositionFilter,
+                              'legacy_fallback_back',
+                            )
+                          }
+                          className="target-min inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          Back to Managed Club ({progressionDiff.newgenRadar.length})
+                        </button>
+                      </div>
                     </div>
                   ) : filteredWorldwideRadar.length === 0 ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -1330,6 +1426,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                             `Age ${formatAge(prospect.age)}`,
                             formattedValue,
                           ].filter((part): part is string => Boolean(part));
+                          const isTracked = trackedUidSet.has(prospect.uid);
+                          const showCardActions = Boolean(
+                            onOpenShortlistTarget || onToggleTrackTarget,
+                          );
 
                           return (
                             <article
@@ -1371,6 +1471,64 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                   Det {prospect.determination} · Pac {prospect.pace}
                                 </span>
                               </div>
+                              {showCardActions && (
+                                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                                  {onOpenShortlistTarget && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onOpenShortlistTarget(
+                                          resolveWorldwideProspectTarget(prospect),
+                                        )
+                                      }
+                                      aria-label={`Inspect ${prospect.playerName}`}
+                                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                    >
+                                      <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                      <span>Inspect</span>
+                                    </button>
+                                  )}
+                                  {onToggleTrackTarget && (
+                                    <button
+                                      type="button"
+                                      aria-pressed={isTracked}
+                                      aria-label={
+                                        isTracked
+                                          ? `Stop tracking ${prospect.playerName}`
+                                          : `Track ${prospect.playerName}`
+                                      }
+                                      onClick={() =>
+                                        onToggleTrackTarget(
+                                          resolveWorldwideProspectTarget(prospect),
+                                        )
+                                      }
+                                      className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                                        isTracked
+                                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25'
+                                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300'
+                                      }`}
+                                    >
+                                      {isTracked ? (
+                                        <>
+                                          <BookmarkCheck
+                                            className="w-3.5 h-3.5 shrink-0"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Tracking</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <BookmarkPlus
+                                            className="w-3.5 h-3.5 shrink-0"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Track</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </article>
                           );
                         })}
@@ -1427,7 +1585,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <span>
                       {progressionDiff.newgenRadar.length === 0
-                        ? `No new player UIDs added since ${progressionDiff.baselineSaveDate}.`
+                        ? `No new club arrivals added since ${progressionDiff.baselineSaveDate}.`
                         : `No managed club arrivals match the ${intakePositionFilter} filter.`}
                     </span>
                     {intakePositionFilter !== 'ALL' && (

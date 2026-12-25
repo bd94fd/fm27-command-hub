@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -16,6 +16,7 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
+import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
@@ -40,6 +41,7 @@ import {
   type SeasonRecapLeagueSnapshot,
 } from '../utils/seasonRecapAwards';
 import { classifyMatchEntryBucket, filterMatchesForActiveSeason } from '../utils/matchScopeHelpers';
+import { isActiveClubPlayer } from '../utils/loanSemantics';
 import { buildOpponentConquestSummary } from '../utils/opponentConquest';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
@@ -69,6 +71,9 @@ export interface SeasonRecapAwardsCardProps {
   runwayLabel?: string | null;
   tacticFormation?: string | null;
   isDemoMode?: boolean;
+  isFastSync?: boolean;
+  onRequestFullSync?: () => void;
+  onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -163,6 +168,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   runwayLabel,
   tacticFormation,
   isDemoMode = false,
+  isFastSync = false,
+  onRequestFullSync,
+  onSelectPlayer,
   onAskAnalyst,
 }) => {
   const { currencySymbol } = useCurrency();
@@ -191,6 +199,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         runwayLabel,
         tacticFormation,
         currencySymbol,
+        isFastSync,
       }),
     [
       clubName,
@@ -206,6 +215,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       runwayLabel,
       tacticFormation,
       currencySymbol,
+      isFastSync,
     ],
   );
 
@@ -248,6 +258,46 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
     );
     return sortSquadPlayers(filtered, sortBy, sortDir);
   }, [squadGrades, gradeFilter, positionFilter, sortBy, sortDir]);
+
+  const { playerById, playerByUid, bestXiPlayerByUid, selectableBestXiUids } = useMemo(() => {
+    const byId = new Map<string, PlayerRecord>();
+    const byUid = new Map<number, PlayerRecord>();
+    const bestXiByUid = new Map<number, PlayerRecord>();
+    const activePlayers = players.filter((p) => isActiveClubPlayer(p));
+
+    for (const player of players) {
+      byId.set(player.id, player);
+      if (typeof player.uid === 'number' && Number.isFinite(player.uid) && player.uid > 0) {
+        byUid.set(player.uid, player);
+      }
+    }
+
+    activePlayers.forEach((player, idx) => {
+      const slotUid =
+        typeof player.uid === 'number' && Number.isFinite(player.uid) && player.uid > 0
+          ? player.uid
+          : idx + 1;
+      bestXiByUid.set(slotUid, player);
+    });
+
+    return {
+      playerById: byId,
+      playerByUid: byUid,
+      bestXiPlayerByUid: bestXiByUid,
+      selectableBestXiUids: new Set(bestXiByUid.keys()),
+    };
+  }, [players]);
+
+  const handleSelectBestXiPlayer = useCallback(
+    (uid: number) => {
+      if (!onSelectPlayer) return;
+      const matched = bestXiPlayerByUid.get(uid) ?? playerByUid.get(uid);
+      if (matched) {
+        onSelectPlayer(matched);
+      }
+    },
+    [bestXiPlayerByUid, onSelectPlayer, playerByUid],
+  );
 
   const conquestSummary = useMemo(() => {
     const activeSeasonMatches = filterMatchesForActiveSeason(matches, saveDate);
@@ -354,9 +404,13 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         import('../utils/chronicleExport'),
         import('../utils/reportDelivery'),
       ]);
+      const exportOptions = {
+        isDemoMode,
+        selectedFormation: activeBestXiLineup?.formation ?? selectedFormation,
+      };
       const content = isHtml
-        ? buildSeasonRecapHtml(report, { isDemoMode })
-        : buildSeasonRecapMarkdown(report, { isDemoMode });
+        ? buildSeasonRecapHtml(report, exportOptions)
+        : buildSeasonRecapMarkdown(report, exportOptions);
       const filename = buildChronicleExportFilename(
         report.clubName,
         report.saveDate,
@@ -456,7 +510,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             </>
           ) : (
             <p className="type-body text-slate-500 dark:text-slate-400">
-              No club-owned players currently away on loan.
+              {report.statsPending
+                ? 'Loaned-out season stats await a Full Sync.'
+                : 'No club-owned players currently away on loan.'}
             </p>
           )}
         </div>
@@ -592,32 +648,68 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         <div {...tablist.getPanelProps('overview')} className="space-y-3">
           {report.awards.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {report.awards.map((award) => (
-                <div
-                  key={award.id}
-                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1"
-                >
-                  <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-500 dark:text-amber-400">
-                    <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{award.title}</span>
+              {report.awards.map((award) => {
+                const matchedPlayer = award.playerId
+                  ? (playerById.get(award.playerId) ?? null)
+                  : null;
+                const isInteractive = Boolean(matchedPlayer && onSelectPlayer);
+                const awardBody = (
+                  <>
+                    <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-500 dark:text-amber-400">
+                      <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{award.title}</span>
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {award.winnerName}
+                      {award.position ? (
+                        <span className="ml-1 font-mono type-meta font-normal text-slate-500 dark:text-slate-400">
+                          ({award.position})
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="font-mono type-meta text-emerald-700 dark:text-emerald-300">
+                      {award.statHighlight}
+                    </div>
+                    <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {award.rationale}
+                    </p>
+                  </>
+                );
+
+                if (isInteractive && matchedPlayer) {
+                  return (
+                    <button
+                      key={award.id}
+                      type="button"
+                      onClick={() => onSelectPlayer?.(matchedPlayer)}
+                      className="w-full text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1 transition-colors hover:border-sky-500/50 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      {awardBody}
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={award.id}
+                    className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1"
+                  >
+                    {awardBody}
                   </div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                    {award.winnerName}
-                    {award.position ? (
-                      <span className="ml-1 font-mono type-meta font-normal text-slate-500 dark:text-slate-400">
-                        ({award.position})
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="font-mono type-meta text-emerald-700 dark:text-emerald-300">
-                    {award.statHighlight}
-                  </div>
-                  <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {award.rationale}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
+          ) : report.statsPending ? (
+            <PartialSaveNotice
+              variant="inline"
+              tone="amber"
+              testId="season-recap-overview-fast-sync-notice"
+              title="Season stats pending (Fast Sync)"
+              description="Fast Sync skips match records and player season stats. Run a Full Sync to unlock club awards and competitive records."
+              onAction={onRequestFullSync}
+              telemetryEventName="full_sync_cta_clicked"
+              telemetrySource="season_recap"
+            />
           ) : (
             <p className="type-body text-slate-500 dark:text-slate-400">
               No season awards recorded yet. Play competitive fixtures to unlock club awards.
@@ -784,6 +876,8 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 formationComparison={formationComparison}
                 selectedFormation={activeBestXiLineup.formation}
                 onSelectFormation={setSelectedFormation}
+                onSelectPlayer={onSelectPlayer ? handleSelectBestXiPlayer : undefined}
+                selectablePlayerUids={onSelectPlayer ? selectableBestXiUids : undefined}
               />
             </Suspense>
           ) : (
@@ -871,7 +965,18 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             Showing {filteredSquadGrades.length} of {squadGrades.length} active squad players
           </div>
 
-          {filteredSquadGrades.length === 0 ? (
+          {squadGrades.length === 0 && report.statsPending ? (
+            <PartialSaveNotice
+              variant="inline"
+              tone="amber"
+              testId="season-recap-grades-fast-sync-notice"
+              title="Squad season grades pending (Fast Sync)"
+              description="Fast Sync skips appearances, minutes, and match ratings. Run a Full Sync to grade squad performances."
+              onAction={onRequestFullSync}
+              telemetryEventName="full_sync_cta_clicked"
+              telemetrySource="season_recap"
+            />
+          ) : filteredSquadGrades.length === 0 ? (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-2">
               <p className="text-xs text-slate-600 dark:text-slate-300">
                 No squad players match the selected grade and position filters.
@@ -994,65 +1099,95 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
-                    {filteredSquadGrades.map((player) => (
-                      <tr
-                        key={player.id}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
-                      >
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                              {player.name}
-                            </span>
-                            <StatusBadge tone="info" size="xs">
-                              {player.position}
-                            </StatusBadge>
-                            {player.onLoan && (
-                              <StatusBadge tone="info" size="xs">
-                                Loan In
-                              </StatusBadge>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 px-2 text-center">
-                          <span
-                            className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(player.grade)}`}
-                          >
-                            {player.grade}
-                          </span>
-                        </td>
-                        <td className="py-3 px-2 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
-                              {player.score}
-                            </span>
-                            <div
-                              className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
-                              aria-hidden="true"
-                            >
-                              <div
-                                className={`h-full rounded-full ${getScoreBarColor(player.grade)}`}
-                                style={{ width: `${player.score}%` }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-                        <td
-                          className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(player.rating)}`}
+                    {filteredSquadGrades.map((player) => {
+                      const matchedPlayer =
+                        playerById.get(player.id) ??
+                        (typeof player.uid === 'number'
+                          ? playerByUid.get(player.uid)
+                          : undefined) ??
+                        null;
+                      const isRowInteractive = Boolean(matchedPlayer && onSelectPlayer);
+                      return (
+                        <tr
+                          key={player.id}
+                          tabIndex={isRowInteractive ? 0 : undefined}
+                          role={isRowInteractive ? 'button' : undefined}
+                          onClick={
+                            isRowInteractive && matchedPlayer
+                              ? () => onSelectPlayer?.(matchedPlayer)
+                              : undefined
+                          }
+                          onKeyDown={
+                            isRowInteractive && matchedPlayer
+                              ? (event) => {
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    onSelectPlayer?.(matchedPlayer);
+                                  }
+                                }
+                              : undefined
+                          }
+                          className={
+                            isRowInteractive
+                              ? 'hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500'
+                              : undefined
+                          }
                         >
-                          {player.rating !== null ? player.rating.toFixed(2) : '--'}
-                        </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                          {player.minutes.toLocaleString()}
-                        </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
-                          {player.goals} / {player.assists}
-                        </td>
-                        <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400">
-                          {player.rationale}
-                        </td>
-                      </tr>
-                    ))}
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                {player.name}
+                              </span>
+                              <StatusBadge tone="info" size="xs">
+                                {player.position}
+                              </StatusBadge>
+                              {player.onLoan && (
+                                <StatusBadge tone="info" size="xs">
+                                  Loan In
+                                </StatusBadge>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-2 text-center">
+                            <span
+                              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(player.grade)}`}
+                            >
+                              {player.grade}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
+                                {player.score}
+                              </span>
+                              <div
+                                className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                                aria-hidden="true"
+                              >
+                                <div
+                                  className={`h-full rounded-full ${getScoreBarColor(player.grade)}`}
+                                  style={{ width: `${player.score}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                          <td
+                            className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(player.rating)}`}
+                          >
+                            {player.rating !== null ? player.rating.toFixed(2) : '--'}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                            {player.minutes.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                            {player.goals} / {player.assists}
+                          </td>
+                          <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400">
+                            {player.rationale}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </ScrollableTableRegion>
@@ -1067,19 +1202,32 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {activeTab === 'loaned_out' && (
         <div {...tablist.getPanelProps('loaned_out')} className="space-y-3">
           {loanedOutGrades.length === 0 ? (
-            <div
-              data-testid="season-recap-loans-empty"
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-1"
-            >
-              <PlaneTakeoff className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
-              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                No loaned-out players recorded in this save.
-              </p>
-              <p className="type-body text-slate-500 dark:text-slate-400">
-                Club-owned players sent out on loan appear here separately from active squad Best XI
-                and season awards.
-              </p>
-            </div>
+            report.statsPending ? (
+              <PartialSaveNotice
+                variant="inline"
+                tone="amber"
+                testId="season-recap-loans-fast-sync-notice"
+                title="Loaned-out season stats pending (Fast Sync)"
+                description="Fast Sync skips appearances, minutes, and match ratings. Run a Full Sync to grade loaned-out players."
+                onAction={onRequestFullSync}
+                telemetryEventName="full_sync_cta_clicked"
+                telemetrySource="season_recap"
+              />
+            ) : (
+              <div
+                data-testid="season-recap-loans-empty"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-1"
+              >
+                <PlaneTakeoff className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                  No loaned-out players recorded in this save.
+                </p>
+                <p className="type-body text-slate-500 dark:text-slate-400">
+                  Club-owned players sent out on loan appear here separately from active squad Best
+                  XI and season awards.
+                </p>
+              </div>
+            )
           ) : (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
               <ScrollableTableRegion label="Loaned-out players season grades">

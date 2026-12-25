@@ -24,6 +24,8 @@ export interface BestXiPitchCardProps {
   formationComparison?: BestXiFormationComparison | null;
   selectedFormation?: string | null;
   onSelectFormation?: (formation: string) => void;
+  onSelectPlayer?: (uid: number) => void;
+  selectablePlayerUids?: ReadonlySet<number>;
 }
 
 export type BestXiViewMode = 'pitch' | 'list';
@@ -228,6 +230,8 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
   formationComparison,
   selectedFormation,
   onSelectFormation,
+  onSelectPlayer,
+  selectablePlayerUids,
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const lineupDescriptionId = useId();
@@ -309,6 +313,9 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
 
   const groupedLines = groupBestXiSlotsByLine(effectiveLineup.slots);
   const hasFormationComparison = rankings.length > 0;
+  const isSlotSelectable = (uid: number): boolean =>
+    Boolean(onSelectPlayer && (!selectablePlayerUids || selectablePlayerUids.has(uid)));
+  const hasInteractivePitchNodes = effectiveLineup.slots.some((slot) => isSlotSelectable(slot.uid));
 
   const pitchOrListContent = (
     <div className={hasFormationComparison ? 'lg:col-span-7 min-w-0 space-y-3' : 'space-y-3'}>
@@ -347,42 +354,63 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                 {line}
               </div>
               <ul className="divide-y divide-slate-200 dark:divide-slate-800">
-                {slots.map((slot) => (
-                  <li
-                    key={`${slot.slotId}-${slot.uid}`}
-                    data-arrival={slot.isNewArrival ? 'true' : 'false'}
-                    className="py-2 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-                      <StatusBadge
-                        tone={slot.isNewArrival ? 'warning' : 'positive'}
-                        size="sm"
-                        className="font-mono"
-                      >
-                        {slot.label}
-                      </StatusBadge>
-                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 break-words">
-                        {slot.name}
-                      </span>
-                      {slot.isNewArrival && (
-                        <StatusBadge tone="warning" size="xs" wrap>
-                          New
+                {slots.map((slot) => {
+                  const selectable = isSlotSelectable(slot.uid);
+                  const rowContent = (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                        <StatusBadge
+                          tone={slot.isNewArrival ? 'warning' : 'positive'}
+                          size="sm"
+                          className="font-mono"
+                        >
+                          {slot.label}
                         </StatusBadge>
+                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 break-words">
+                          {slot.name}
+                        </span>
+                        {slot.isNewArrival && (
+                          <StatusBadge tone="warning" size="xs" wrap>
+                            New
+                          </StatusBadge>
+                        )}
+                      </div>
+                      {slot.rating !== null && (
+                        <span
+                          className={`font-mono text-xs font-bold tabular-nums ${
+                            slot.isNewArrival
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-emerald-700 dark:text-emerald-300'
+                          }`}
+                        >
+                          {slot.rating.toFixed(2)}
+                        </span>
                       )}
-                    </div>
-                    {slot.rating !== null && (
-                      <span
-                        className={`font-mono text-xs font-bold tabular-nums ${
-                          slot.isNewArrival
-                            ? 'text-amber-700 dark:text-amber-300'
-                            : 'text-emerald-700 dark:text-emerald-300'
-                        }`}
-                      >
-                        {slot.rating.toFixed(2)}
-                      </span>
-                    )}
-                  </li>
-                ))}
+                    </>
+                  );
+
+                  return (
+                    <li
+                      key={`${slot.slotId}-${slot.uid}`}
+                      data-arrival={slot.isNewArrival ? 'true' : 'false'}
+                      className="py-2 first:pt-0 last:pb-0"
+                    >
+                      {selectable ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer?.(slot.uid)}
+                          className="w-full min-h-[44px] desktop-shell:min-h-[36px] flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        >
+                          {rowContent}
+                        </button>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          {rowContent}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}
@@ -416,7 +444,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                   width={width}
                   height={height}
                   viewBox={`0 0 ${width} ${height}`}
-                  role="img"
+                  role={hasInteractivePitchNodes ? 'group' : 'img'}
                   aria-label={`${title} (${effectiveLineup.formation})`}
                   aria-describedby={lineupDescriptionId}
                   className="block w-full h-auto rounded-xl border border-slate-700/70 select-none"
@@ -499,12 +527,39 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                     const ratingColor = slot.isNewArrival
                       ? CHART_COLORS.amber[300]
                       : CHART_COLORS.emerald[300];
+                    const selectable = isSlotSelectable(slot.uid);
+                    const handleNodeKeyDown = selectable
+                      ? (event: React.KeyboardEvent<SVGGElement>) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            onSelectPlayer?.(slot.uid);
+                          }
+                        }
+                      : undefined;
 
                     return (
                       <g
                         key={`${slot.slotId}-${slot.uid}`}
                         data-arrival={slot.isNewArrival ? 'true' : 'false'}
+                        role={selectable ? 'button' : undefined}
+                        tabIndex={selectable ? 0 : undefined}
+                        onClick={selectable ? () => onSelectPlayer?.(slot.uid) : undefined}
+                        onKeyDown={handleNodeKeyDown}
+                        className={
+                          selectable ? 'cursor-pointer focus:outline-none group' : undefined
+                        }
                       >
+                        {selectable && (
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={20}
+                            fill="none"
+                            stroke={CHART_COLORS.emerald[400]}
+                            strokeWidth={2}
+                            className="opacity-0 group-focus-visible:opacity-100 group-hover:opacity-60 transition-opacity pointer-events-none"
+                          />
+                        )}
                         <circle
                           cx={cx}
                           cy={cy}
