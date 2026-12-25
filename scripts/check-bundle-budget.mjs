@@ -140,12 +140,18 @@ if (fs.existsSync(assetsDir)) {
     /^shared-lazy-tactical-depth-/,
     /^shared-lazy-playbook-/,
   ];
+  const SPLIT_FINANCES_STAFF_PATTERNS = [
+    /^shared-lazy-staff-/,
+    /^shared-lazy-finances-/,
+    /^shared-lazy-wage-projections-/,
+  ];
   const ROOT_ENTRY_MAX_BYTES = 115 * 1024;
   const ROOT_ENTRY_FORBIDDEN = [
     /^CommandHubApp-/,
     /^hub-shared-core-/,
     /^hub-shared-storage-/,
     /^hub-boot-schemas-/,
+    /^lucide-boot-icons-/,
     /^lucide-lazy-icons-/,
     /^MobileClubHome-/,
     /^lazy-error-recovery-/,
@@ -185,13 +191,14 @@ if (fs.existsSync(assetsDir)) {
     commandHubChunk ? [...entryClosure, ...getClosure(commandHubChunk)] : [...entryClosure],
   );
   if (commandHubChunk) {
-    // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600/R604/R641/R668/R669/R671/R672/R697: Hub boot closure uses dedicated hub-boot-schemas (6 boot modules) while keeping 12 feature schemas in shared-lazy-store-schemas off the boot path.
-    const HUB_BOOT_MAX_BYTES = 170 * 1024;
+    // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600/R604/R641/R668/R669/R671/R672/R697/R788: Hub boot closure uses dedicated hub-boot-schemas and lucide-boot-icons (17 boot icons + runtime helpers) while keeping 12 feature schemas and 107 lazy icons off the boot path.
+    const HUB_BOOT_MAX_BYTES = 165 * 1024;
     const HUB_BOOT_FORBIDDEN = [
       /^MobileClubHome-/,
       /^SharedReportView-/,
       /^SaveLibraryDrawer-/,
       /^saveLibraryRuntime-/,
+      /^lucide-lazy-icons-/,
       /^lazy-error-recovery-/,
       /^lazy-backup-transfer-/,
       /^lazy-hub-cards-/,
@@ -277,7 +284,8 @@ if (fs.existsSync(assetsDir)) {
       /^shared-lazy-core-utils-/,
       ...SPLIT_CORE_DOMAIN_PATTERNS,
       /^shared-lazy-tactics-data-/,
-      /^shared-lazy-finances-staff-/,
+      ...SPLIT_FINANCES_STAFF_PATTERNS,
+      /^postDealBudgetLedger-/,
       /^shared-lazy-report-export-/,
       /^shared-lazy-chronicle-export-/,
       /^squadViewHelpers-/,
@@ -298,6 +306,7 @@ if (fs.existsSync(assetsDir)) {
     'shared-lazy-sheets-',
     'lazy-hub-cards-',
     'lazy-transfers-subtabs-',
+    'shared-lazy-finances-staff-',
   ]) {
     const retired = assetJsNames.find((name) => name.startsWith(retiredPrefix));
     if (retired) {
@@ -320,7 +329,8 @@ if (fs.existsSync(assetsDir)) {
     /^shared-lazy-save-runtime-/,
     /^shared-lazy-save-cache-/,
     /^saveDataQuality-/,
-    /^shared-lazy-finances-staff-/,
+    ...SPLIT_FINANCES_STAFF_PATTERNS,
+    /^postDealBudgetLedger-/,
     /^offlineBriefingEngine-/,
     /^squadViewHelpers-/,
     /^transferAudit-/,
@@ -390,7 +400,8 @@ if (fs.existsSync(assetsDir)) {
     /^shared-lazy-core-utils-/,
     ...SPLIT_CORE_DOMAIN_PATTERNS,
     /^shared-lazy-tactics-data-/,
-    /^shared-lazy-finances-staff-/,
+    ...SPLIT_FINANCES_STAFF_PATTERNS,
+    /^postDealBudgetLedger-/,
     /^shared-lazy-save-cache-/,
     /^squadViewHelpers-/,
     /^transferAudit-/,
@@ -401,10 +412,12 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'view: MobileClubHome',
       prefix: 'MobileClubHome-',
-      maxIncrementalGzipBytes: 56 * 1024,
+      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      maxIncrementalGzipBytes: 66 * 1024,
       forbidden: [
         /^shared-lazy-core-utils-/,
-        /^shared-lazy-finances-staff-/,
+        ...SPLIT_FINANCES_STAFF_PATTERNS,
+        /^postDealBudgetLedger-/,
         ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
@@ -426,7 +439,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'overlay: MobileMoreSheet',
       prefix: 'MobileMoreSheet-',
-      maxIncrementalGzipBytes: 20 * 1024,
+      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      maxIncrementalGzipBytes: 28 * 1024,
       forbidden: [
         ...LIGHTWEIGHT_OVERLAY_FORBIDDEN_BASE,
         /^shared-lazy-ui-(?!primitives-)/,
@@ -482,13 +496,15 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'overlay: CommandPaletteModal',
       prefix: 'CommandPaletteModal-',
-      maxIncrementalGzipBytes: 30 * 1024,
+      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      maxIncrementalGzipBytes: 39 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-ui-(?!primitives-)/,
         /^shared-lazy-core-utils-/,
         ...SPLIT_CORE_DOMAIN_PATTERNS,
-        /^shared-lazy-finances-staff-/,
+        ...SPLIT_FINANCES_STAFF_PATTERNS,
+        /^postDealBudgetLedger-/,
         /^shared-lazy-tactics-data-/,
         /^squadViewHelpers-/,
         /^bestXiSolver-/,
@@ -519,7 +535,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'overlay: PwaStatusBanners',
       prefix: 'PwaStatusBanners-',
-      maxIncrementalGzipBytes: 20 * 1024,
+      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      maxIncrementalGzipBytes: 24 * 1024,
       forbidden: [
         ...LIGHTWEIGHT_OVERLAY_FORBIDDEN_BASE,
         /^lazy-hub-cards-/,
@@ -565,7 +582,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'tab: RecruitmentWorkspace',
       prefix: 'RecruitmentWorkspace-',
       // R766: +~3.5 KiB from Window Transfer Planner solver & panel (~4 KiB CI headroom).
-      maxIncrementalGzipBytes: 239 * 1024,
+      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      maxIncrementalGzipBytes: 249 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-tactics-data-/,
@@ -637,7 +655,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: PlayerDetailModal',
       prefix: 'PlayerDetailModal-',
-      maxIncrementalGzipBytes: 145 * 1024,
+      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      maxIncrementalGzipBytes: 153 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^SquadAnalyticsTable-/,
@@ -670,7 +689,8 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-compare-/,
         /^shared-lazy-tactics-data-/,
-        /^shared-lazy-finances-staff-/,
+        ...SPLIT_FINANCES_STAFF_PATTERNS,
+        /^postDealBudgetLedger-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
         /^squadViewHelpers-/,
@@ -732,7 +752,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'hub-card: DataQualityPanel',
       prefix: 'DataQualityPanel-',
-      maxIncrementalGzipBytes: 24 * 1024,
+      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      maxIncrementalGzipBytes: 28 * 1024,
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
@@ -752,7 +773,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'hub-card: FmUploadProgressCard',
       prefix: 'FmUploadProgressCard-',
-      maxIncrementalGzipBytes: 70 * 1024,
+      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      maxIncrementalGzipBytes: 74 * 1024,
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
@@ -771,14 +793,16 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'hub-card: LeagueReportPanel',
       prefix: 'LeagueReportPanel-',
-      // R697/R717: shared-lazy-store-schemas moved out of Hub boot into incremental closure for shared-lazy-finances-staff consumers.
-      // R764: +~1.8 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff.
-      maxIncrementalGzipBytes: 100 * 1024,
+      // R788: Decoupled from clubFinances, postDealBudgetLedger, and staffRatings via shared-lazy-wage-projections.
+      maxIncrementalGzipBytes: 96 * 1024,
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
         /^shared-lazy-core-utils-/,
+        /^shared-lazy-finances-/,
+        /^shared-lazy-staff-/,
+        /^postDealBudgetLedger-/,
         ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
@@ -794,11 +818,13 @@ if (fs.existsSync(assetsDir)) {
       label: 'panel: HubFinancesPanel',
       prefix: 'HubFinancesPanel-',
       // R764: +~5.5 KiB from Post-Deal Budget Ledger 3-stage strip, commitments table, and usePriorSnapshots hook.
-      maxIncrementalGzipBytes: 92 * 1024,
+      // R788: Decoupled from shared-lazy-staff (-6.6 KiB total) while lucide-lazy-icons shifted +7.9 KiB into incremental.
+      maxIncrementalGzipBytes: 96 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
+        /^shared-lazy-staff-/,
         ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
@@ -811,11 +837,17 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: StaffDirectory',
       prefix: 'StaffDirectory-',
-      maxIncrementalGzipBytes: 108 * 1024,
+      // R788: Decoupled from shared-lazy-core-utils, fm27-roles-data, clubFinances, and postDealBudgetLedger.
+      maxIncrementalGzipBytes: 92 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
+        /^shared-lazy-core-utils-/,
+        /^fm27-roles-data-/,
+        /^shared-lazy-finances-/,
+        /^shared-lazy-wage-projections-/,
+        /^postDealBudgetLedger-/,
         ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^shared-lazy-tactics-data-/,
         /^shared-lazy-player-analytics-/,
@@ -828,7 +860,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: KnowledgeBasePanel',
       prefix: 'KnowledgeBasePanel-',
-      maxIncrementalGzipBytes: 107 * 1024,
+      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      maxIncrementalGzipBytes: 117 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
@@ -847,12 +880,16 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-report-export',
       prefix: 'shared-lazy-report-export-',
-      maxIncrementalGzipBytes: 85 * 1024,
+      // R788: Tightened after decoupling shared-lazy-finances-staff into domain-aligned chunks.
+      maxIncrementalGzipBytes: 52 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-chronicle-export-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
+        /^shared-lazy-finances-/,
+        /^shared-lazy-wage-projections-/,
+        /^postDealBudgetLedger-/,
         ...SPLIT_CORE_DOMAIN_PATTERNS,
         /^saveDataQuality-/,
         /^squadViewHelpers-/,
@@ -920,9 +957,10 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: lazy-analyst-panels',
       prefix: 'lazy-analyst-panels-',
-      // R742: +0.3 KiB from composable CA/PA privacy patterns, season-aware pre-flight checks, and cross-UID agent quote lookup.
-      maxIncrementalGzipBytes: 278 * 1024,
+      // R788: Decoupled analystMarkdown.ts from shared-lazy-analyst-context (-~176 KiB incremental gzip).
+      maxIncrementalGzipBytes: 110 * 1024,
       forbidden: [
+        /^shared-lazy-analyst-context-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
         /^offlineBriefingEngine-/,
@@ -955,10 +993,13 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-chronicle-export',
       prefix: 'shared-lazy-chronicle-export-',
-      // R767: +~2.5 KiB from Season Recap 7-formation comparison, squad grades, and loaned-out export sections (~3.2 KiB headroom).
-      maxIncrementalGzipBytes: 80 * 1024,
+      // R788: Decoupled from finance, ledger, staff, and store-schema chunks via squadWageSubtotal leaf helper.
+      maxIncrementalGzipBytes: 56 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
+        ...SPLIT_FINANCES_STAFF_PATTERNS,
+        /^postDealBudgetLedger-/,
+        /^shared-lazy-store-schemas-/,
         /^offlineBriefingEngine-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
@@ -966,9 +1007,13 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-save-cache',
       prefix: 'shared-lazy-save-cache-',
-      maxIncrementalGzipBytes: 65 * 1024,
+      // R788: Decoupled from finance, ledger, staff, and store-schema chunks via squadWageSubtotal leaf helper.
+      maxIncrementalGzipBytes: 40 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
+        ...SPLIT_FINANCES_STAFF_PATTERNS,
+        /^postDealBudgetLedger-/,
+        /^shared-lazy-store-schemas-/,
         /^offlineBriefingEngine-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
@@ -1002,6 +1047,9 @@ if (fs.existsSync(assetsDir)) {
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
+        ...SPLIT_FINANCES_STAFF_PATTERNS,
+        /^postDealBudgetLedger-/,
+        /^shared-lazy-store-schemas-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },

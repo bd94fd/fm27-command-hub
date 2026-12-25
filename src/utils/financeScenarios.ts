@@ -1,4 +1,4 @@
-import { formatClubMoney, formatWeeklyAmount } from './clubFinances';
+import { formatClubMoney, formatWeeklyAmount } from './moneyFormat';
 
 /**
  * A week is 52/12 of a month. FM27 reports wages per week and cash flow per month, so

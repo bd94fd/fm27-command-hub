@@ -16,7 +16,6 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { AgreedIncomingDeal } from '../types/fmSave';
 import { filterPendingAgreedIncomingDeals } from './agreedDealsFilter';
-import { formatClubMoney, formatWeeklyAmount } from './clubFinances';
 import {
   EXPIRING_CONTRACT_WINDOW_MONTHS,
   resolvePlayerContractMonthsLeft,
@@ -27,6 +26,7 @@ import {
   resolveClubWeeklyWageShare,
   resolveIncomingLoanMonthsLeft,
 } from './loanSemantics';
+import { formatClubMoney, formatWeeklyAmount } from './moneyFormat';
 
 export interface ProjectedWageRoomInput {
   players: ReadonlyArray<

@@ -4,6 +4,7 @@
  */
 
 import { parseFmDate } from './fmDate';
+import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
 
 export type StaffJobEligibility = 'coaching' | 'recruitment' | 'medical' | 'board';
 export type StaffDepartmentGroup = 'coaching' | 'scouting' | 'medical' | 'board';
@@ -83,4 +84,68 @@ export function isStaffContractExpiringSoon(
   if (!parsedExp) return false;
   const diffDays = (parsedExp.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24);
   return diffDays <= STAFF_CONTRACT_EXPIRY_WINDOW_DAYS;
+}
+
+export interface WeeklyStaffPayroll {
+  /** Total weekly staff wage; null when any counted wage is unreadable (never a silent 0). */
+  totalWeekly: number | null;
+  /** Sum of the wages that did decode, so a partial total can still be shown honestly. */
+  knownWeekly: number;
+  /** Salaried staff considered: excludes board/executive members with no contract at all. */
+  staffCount: number;
+  missingWageCount: number;
+  /** Board/Executive members with no decoded wage; not salaried staff, so not counted as missing. */
+  excludedWithoutContractCount: number;
+}
+
+/**
+ * Canonical weekly staff payroll. Consumed by the Staff tab header and the Analyst context so
+ * both quote the same number. A missing or non-positive wage makes the total null instead of
+ * folding an unreadable contract into the sum as £0.
+ */
+export function computeWeeklyStaffPayroll(
+  staff: ReadonlyArray<{ wagePw?: number | null; role?: string | null }> | null | undefined,
+): WeeklyStaffPayroll {
+  const list = staff ?? [];
+  let knownWeekly = 0;
+  let missingWageCount = 0;
+  let excludedWithoutContractCount = 0;
+  for (const member of list) {
+    const wage = member?.wagePw;
+    const hasWage = typeof wage === 'number' && Number.isFinite(wage) && wage > 0;
+    if (!hasWage && isBoardExecutiveRole(member?.role)) {
+      excludedWithoutContractCount += 1;
+      continue;
+    }
+    if (hasWage) {
+      knownWeekly += wage;
+    } else {
+      missingWageCount += 1;
+    }
+  }
+  return {
+    totalWeekly: missingWageCount === 0 ? knownWeekly : null,
+    knownWeekly,
+    staffCount: list.length - excludedWithoutContractCount,
+    missingWageCount,
+    excludedWithoutContractCount,
+  };
+}
+
+/**
+ * Shared payroll label so the Staff tab and the Analyst print it identically. A partial
+ * decode still shows the known sum, matching the squad wage subtotal's honest wording;
+ * `--` is reserved for a save with zero decoded staff wages.
+ */
+export function formatWeeklyStaffPayroll(
+  payroll: WeeklyStaffPayroll,
+  currencySymbol: string = DEFAULT_CURRENCY_SYMBOL,
+): string {
+  if (payroll.staffCount === 0 || payroll.knownWeekly <= 0) return '--';
+  const sym = (currencySymbol || DEFAULT_CURRENCY_SYMBOL) as CurrencySymbol;
+  const compactKnown = formatWeeklyWage(payroll.knownWeekly, sym);
+  if (payroll.missingWageCount === 0) {
+    return compactKnown;
+  }
+  return `${compactKnown} known (${payroll.missingWageCount} of ${payroll.staffCount} without wage)`;
 }
