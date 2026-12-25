@@ -12,12 +12,13 @@ import path from 'node:path';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { PostDealBudgetLedger } from './postDealBudgetLedger';
-import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
-import type {
-  PlayerTransferAdvice,
-  PositionBucketCode,
-  PositionalSigningNeed,
-  SquadTransferAuditSummary,
+import { evaluateInGameShortlist, type ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import {
+  buildSquadTransferAudit,
+  type PlayerTransferAdvice,
+  type PositionBucketCode,
+  type PositionalSigningNeed,
+  type SquadTransferAuditSummary,
 } from './transferAudit';
 import { buildPlanImpact } from './transferPlan';
 import {
@@ -765,5 +766,284 @@ describe('windowTransferPlanner (R766)', () => {
     });
     assert.equal(manualSkip.slots[0].picked, null);
     assert.equal(manualSkip.slots[0].isManualOverride, true);
+  });
+
+  test('R781: loan_option targets with realistic non-zero permanent estimatedFee deduct £0 transfer cash in auto-pick, manual override, and exported PlanMoves', () => {
+    const loanCandidate = makeCandidate('Lucas Loanee', 'ST', {
+      uid: 7811,
+      dealRoute: 'loan_option',
+      estimatedFee: 5_000_000, // permanent parent valuation far above £500K budget
+      expectedWagePw: 4_500,
+      priorityScore: 88,
+    });
+    const unavailableLoan = makeCandidate('Blocked Loanee', 'ST', {
+      uid: 7812,
+      dealRoute: 'loan_option',
+      estimatedFee: 4_000_000,
+      expectedWagePw: 3_000,
+      loanVerdict: 'Unavailable',
+      priorityScore: 95,
+    });
+    const overWageLoan = makeCandidate('Expensive Loanee', 'ST', {
+      uid: 7813,
+      dealRoute: 'loan_option',
+      estimatedFee: 4_000_000,
+      expectedWagePw: 18_000, // exceeds £10K wage room
+      priorityScore: 92,
+    });
+
+    const audit = makeAudit(
+      [makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 })],
+      { transferBudgetRemaining: 500_000, wageHeadroomWeekly: 10_000 },
+    );
+
+    const autoPlan = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: { ST: [unavailableLoan, overWageLoan, loanCandidate] },
+    });
+
+    assert.equal(autoPlan.filledSlotCount, 1);
+    assert.equal(autoPlan.slots[0].picked?.playerName, 'Lucas Loanee');
+    assert.equal(autoPlan.slots[0].picked?.estimatedFee, 0);
+    assert.equal(autoPlan.totalTransferSpend, 0);
+    assert.equal(autoPlan.remainingRoom.transferCash, 500_000);
+    assert.equal(autoPlan.totalWeeklyWageAdded, 4_500);
+    assert.equal(autoPlan.remainingRoom.weeklyWageRoom, 5_500);
+    assert.equal(autoPlan.budgetStatus, 'on_track');
+
+    // Unavailable loan and over-wage loan remain blocked
+    const altUnavailable = autoPlan.slots[0].alternatives.find(
+      (c) => c.playerName === 'Blocked Loanee',
+    );
+    const altOverWage = autoPlan.slots[0].alternatives.find(
+      (c) => c.playerName === 'Expensive Loanee',
+    );
+    assert.equal(altUnavailable?.eligibleForAutoPick, false);
+    assert.equal(altOverWage?.eligibleForAutoPick, false);
+
+    // Exported transfer plan moves record £0 fee for loan_option
+    const exportedMoves = buildPlanMovesFromWindowPlan(autoPlan);
+    assert.equal(exportedMoves.length, 1);
+    assert.equal(exportedMoves[0].fee, 0);
+    assert.equal(exportedMoves[0].wagePw, 4_500);
+
+    // Manual override of a £5M-valued loan_option target keeps transferCash at £500K (not -£4.5M)
+    const manualPlan = buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode: { ST: [loanCandidate] },
+      overrides: { ST: getWindowPlanCandidateKey(loanCandidate) },
+    });
+    assert.equal(manualPlan.slots[0].isManualOverride, true);
+    assert.equal(manualPlan.slots[0].picked?.estimatedFee, 0);
+    assert.equal(manualPlan.remainingRoom.transferCash, 500_000);
+    assert.equal(manualPlan.remainingRoom.weeklyWageRoom, 5_500);
+    assert.equal(manualPlan.budgetStatus, 'on_track');
+
+    // End-to-end with real evaluateInGameShortlist output carrying permanent valuation
+    const squad: PlayerRecord[] = [
+      makePlayer({ id: 'gk-1', uid: 1, position: 'GK', wagePw: 4_000, ability: 3.5 }),
+      makePlayer({ id: 'cb-1', uid: 2, position: 'DC', wagePw: 4_000, ability: 3.5 }),
+      makePlayer({ id: 'cb-2', uid: 3, position: 'DC', wagePw: 4_000, ability: 3.5 }),
+      makePlayer({ id: 'cm-1', uid: 4, position: 'MC', wagePw: 4_000, ability: 3.5 }),
+    ];
+    const realAudit = buildSquadTransferAudit(squad, '15/08/2027', {
+      balanceNum: 5_000_000,
+      wagePayrollWeekly: 16_000,
+      wageBudgetWeekly: 30_000,
+      transferBudgetRemaining: 500_000,
+    });
+    const loanTarget: RecruitmentTarget = {
+      uid: 91001,
+      name: 'Real Loan Striker',
+      age: 20,
+      nationality: 'ENG',
+      primaryPosition: 'ST',
+      currentClub: 'Premier Parent FC',
+      currentWagePw: 8_000,
+      demandedWageEur: 0,
+      transferValue: 5_000_000,
+      isFreeAgent: false,
+      isLoanCandidate: true,
+      contractExpiryMonths: 36,
+      attributes: { pace: 15, acceleration: 15, finishing: 14, offTheBall: 14, composure: 13 },
+    };
+    const shortlist = evaluateInGameShortlist({
+      shortlistTargets: [loanTarget],
+      squadPlayers: squad,
+      audit: realAudit,
+      transferBudgetRemaining: 500_000,
+    });
+    const stItem = shortlist.byBucketCode.ST?.[0];
+    assert.ok(stItem);
+    assert.equal(stItem.budget.dealRoute, 'loan_option');
+    assert.equal(stItem.budget.estimatedFee, 5_000_000);
+    assert.equal(stItem.budget.passesBudgetGate, true);
+
+    const e2ePlan = buildWindowTransferPlan({
+      audit: realAudit,
+      shortlistByBucketCode: shortlist.byBucketCode,
+    });
+    const stSlot = e2ePlan.slots.find((s) => s.bucketCode === 'ST');
+    assert.ok(stSlot);
+    assert.equal(stSlot.picked?.playerName, 'Real Loan Striker');
+    assert.equal(stSlot.picked?.estimatedFee, 0);
+    assert.equal(e2ePlan.remainingRoom.transferCash, 500_000);
+  });
+
+  test('R781: resolveSlotIssues ignores undecoded contractExpiryMonths: 0 sentinels while flagging valid expiring contracts', () => {
+    const healthyZeroSentinelWithAdvice = makePlayer({
+      id: 'cb-healthy-advice',
+      uid: 8001,
+      name: 'Healthy Advice CB',
+      position: 'DC',
+      age: 25,
+      ability: 4.0,
+      contractExpiryMonths: 0,
+    });
+    const healthyZeroSentinelNullMonths = makePlayer({
+      id: 'cb-null-months',
+      uid: 8002,
+      name: 'Null Months CB',
+      position: 'DC',
+      age: 25,
+      ability: 4.0,
+      contractExpiryMonths: 0,
+    });
+    const healthyLongContract = makePlayer({
+      id: 'cb-long',
+      uid: 8003,
+      name: 'Long Contract CB',
+      position: 'DC',
+      age: 24,
+      ability: 4.0,
+      contractExpiryMonths: 36,
+    });
+    const expiringFallbackPlayer = makePlayer({
+      id: 'rb-expiring-fallback',
+      uid: 8004,
+      name: 'Expiring Fallback RB',
+      position: 'DR',
+      age: 25,
+      ability: 4.0,
+      contractExpiryMonths: 6,
+    });
+    const expiredAuditedPlayer = makePlayer({
+      id: 'lb-expired-audited',
+      uid: 8005,
+      name: 'Expired Audited LB',
+      position: 'DL',
+      age: 25,
+      ability: 4.0,
+      contractExpiryMonths: 0,
+    });
+
+    const auditWithAdvice = makeAudit(
+      [
+        makeNeed('CB', {
+          status: 'Balanced',
+          currentCount: 3,
+          effectiveReadyCount: 3,
+          idealMin: 2,
+          seniorPrimaryPlayers: [
+            healthyZeroSentinelWithAdvice,
+            healthyZeroSentinelNullMonths,
+            healthyLongContract,
+          ],
+        }),
+        makeNeed('RB', {
+          status: 'Balanced',
+          currentCount: 2,
+          effectiveReadyCount: 2,
+          idealMin: 2,
+          seniorPrimaryPlayers: [
+            expiringFallbackPlayer,
+            makePlayer({ id: 'rb-2', age: 24, ability: 4, contractExpiryMonths: 30 }),
+          ],
+        }),
+        makeNeed('LB', {
+          status: 'Balanced',
+          currentCount: 2,
+          effectiveReadyCount: 2,
+          idealMin: 2,
+          seniorPrimaryPlayers: [
+            expiredAuditedPlayer,
+            makePlayer({ id: 'lb-2', age: 24, ability: 4, contractExpiryMonths: 30 }),
+          ],
+        }),
+      ],
+      {
+        transferBudgetRemaining: 5_000_000,
+        wageHeadroomWeekly: 20_000,
+        playerAdvice: [
+          {
+            player: healthyZeroSentinelWithAdvice,
+            verdict: 'Core Keep',
+            monthsLeft: 48,
+            age: 25,
+            isExpiring: false,
+            reasons: [],
+            priority: 1,
+          } as unknown as PlayerTransferAdvice,
+          {
+            player: healthyZeroSentinelNullMonths,
+            verdict: 'Core Keep',
+            monthsLeft: null,
+            age: 25,
+            isExpiring: false,
+            reasons: [],
+            priority: 1,
+          } as unknown as PlayerTransferAdvice,
+          {
+            player: expiredAuditedPlayer,
+            verdict: 'Let Expire',
+            monthsLeft: 0,
+            age: 25,
+            isExpiring: true,
+            reasons: [],
+            priority: 1,
+          } as unknown as PlayerTransferAdvice,
+        ],
+      },
+    );
+
+    const plan = buildWindowTransferPlan({
+      audit: auditWithAdvice,
+      shortlistByBucketCode: {},
+    });
+
+    // CB with contractExpiryMonths: 0 (monthsLeft: 48 and null) must NOT be flagged
+    assert.equal(
+      plan.slots.find((s) => s.bucketCode === 'CB'),
+      undefined,
+    );
+    // RB with contractExpiryMonths: 6 (no advice) MUST be flagged as expiring_slot (+45 urgency)
+    const rbSlot = plan.slots.find((s) => s.bucketCode === 'RB');
+    assert.ok(rbSlot);
+    assert.deepEqual(rbSlot.issues, ['expiring_slot']);
+    assert.equal(rbSlot.urgencyScore, 45);
+    // LB with audited monthsLeft: 0 MUST still be flagged as expiring_slot (+45 urgency)
+    const lbSlot = plan.slots.find((s) => s.bucketCode === 'LB');
+    assert.ok(lbSlot);
+    assert.deepEqual(lbSlot.issues, ['expiring_slot']);
+    assert.equal(lbSlot.urgencyScore, 45);
+
+    // When audit.playerAdvice is omitted entirely, contractExpiryMonths: 0 still does not flag
+    const auditWithoutAdvice = makeAudit(
+      [
+        makeNeed('CB', {
+          status: 'Balanced',
+          currentCount: 2,
+          effectiveReadyCount: 2,
+          idealMin: 2,
+          seniorPrimaryPlayers: [healthyZeroSentinelNullMonths, healthyLongContract],
+        }),
+      ],
+      { transferBudgetRemaining: 5_000_000, wageHeadroomWeekly: 20_000 },
+    );
+    const planWithoutAdvice = buildWindowTransferPlan({
+      audit: auditWithoutAdvice,
+      shortlistByBucketCode: {},
+    });
+    assert.equal(planWithoutAdvice.slots.length, 0);
   });
 });

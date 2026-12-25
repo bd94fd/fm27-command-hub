@@ -331,3 +331,108 @@ test('R764: agreed incoming transferFee sums into agreedIncomingTransferFees and
   assert.equal(withoutFee.projectedBalanceAfterAgreedFees, 2_000_000);
   assert.equal(withFee.projectedBalanceAfterAgreedFees, 1_250_000);
 });
+
+test('R781: buildProjectedWageRoomSummary excludes already-arrived agreedDeals by UID or normalized name while ignoring trialists', () => {
+  const summary = buildProjectedWageRoomSummary({
+    saveDate: '15/09/2027',
+    wagePayrollWeekly: 70_000,
+    wageBudgetWeekly: 100_000, // £30k/wk headroom
+    balance: 5_000_000,
+    monthlyNet: 0,
+    players: [
+      {
+        id: '101',
+        uid: 9001,
+        name: 'Arrived By UID',
+        wagePw: 12_000,
+        expires: '30/06/2030',
+        onTrial: false,
+        onLoan: false,
+      },
+      {
+        id: '102',
+        name: 'Arrived   By Name',
+        wagePw: 8_000,
+        expires: '30/06/2030',
+        onTrial: false,
+        onLoan: false,
+      },
+      {
+        id: '103',
+        uid: 9003,
+        name: 'Trialist Signing',
+        wagePw: 0,
+        expires: '30/09/2027',
+        onTrial: true,
+        onLoan: false,
+      },
+    ],
+    agreedDeals: [
+      {
+        playerUid: 9001,
+        playerName: 'Different Display Name',
+        dealType: 'transfer',
+        weeklyWage: 12_000,
+        transferFee: 1_500_000,
+        transferDate: '2027-07-01',
+      },
+      {
+        playerUid: null,
+        playerName: '  arrived by name ',
+        dealType: 'transfer',
+        weeklyWage: 8_000,
+        transferFee: 500_000,
+        transferDate: '2027-07-01',
+      },
+      {
+        playerUid: 9003,
+        playerName: 'Trialist Signing',
+        dealType: 'transfer',
+        weeklyWage: 5_000,
+        transferFee: 250_000,
+        transferDate: '2028-01-01',
+      },
+    ],
+  });
+
+  // Arrived UID (9001) and arrived normalized name are skipped; trialist (9003) does NOT suppress his agreed deal
+  assert.equal(summary.agreedIncomingCount, 1);
+  assert.equal(summary.agreedIncomingWeekly, 5_000);
+  assert.equal(summary.agreedIncomingTransferFees, 250_000);
+  assert.equal(summary.projectedWageRoomWeekly, 25_000);
+  assert.equal(summary.agreedIncomingDeals[0]?.playerName, 'Trialist Signing');
+
+  // Exact reproduction scenario: single already-arrived £12k/wk, £1.5M player leaves £30k/wk headroom untouched
+  const arrivedOnly = buildProjectedWageRoomSummary({
+    saveDate: '15/09/2027',
+    wagePayrollWeekly: 70_000,
+    wageBudgetWeekly: 100_000,
+    balance: 5_000_000,
+    monthlyNet: 0,
+    players: [
+      {
+        id: '101',
+        uid: 9001,
+        name: 'Arrived Star',
+        wagePw: 12_000,
+        expires: '30/06/2030',
+        onTrial: false,
+        onLoan: false,
+      },
+    ],
+    agreedDeals: [
+      {
+        playerUid: 9001,
+        playerName: 'Arrived Star',
+        dealType: 'transfer',
+        weeklyWage: 12_000,
+        transferFee: 1_500_000,
+        transferDate: '2027-07-01',
+      },
+    ],
+  });
+  assert.equal(arrivedOnly.agreedIncomingCount, 0);
+  assert.equal(arrivedOnly.agreedIncomingWeekly, 0);
+  assert.equal(arrivedOnly.agreedIncomingTransferFees, 0);
+  assert.equal(arrivedOnly.projectedWageRoomWeekly, 30_000);
+});

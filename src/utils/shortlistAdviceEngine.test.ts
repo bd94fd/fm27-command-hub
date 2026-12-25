@@ -6,6 +6,9 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import { buildSquadTransferAudit } from './transferAudit';
 import { evaluateInGameShortlist, evaluateTargetCharacter } from './shortlistAdviceEngine';
 import { applyAgentQuotesToTargets, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
+import { readShortlistWagePw } from './shortlistFilterEngine';
+import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
+import { buildWindowTransferPlan } from './windowTransferPlanner';
 
 function makeSquadPlayer(
   overrides: Omit<Partial<PlayerRecord>, 'attributes'> & {
@@ -1601,4 +1604,163 @@ test('R706: evaluateInGameShortlist enforces England 1-month domestic pre-contra
   });
   assert.equal(omittedResult.items[0]?.budget.dealRoute, 'pre_contract');
   assert.equal(omittedResult.items[0]?.budget.estimatedFee, 0);
+});
+
+test('R781: evaluateBudgetGate, readShortlistWagePw, and window planner honor demandedWageEur over currentWagePw for cash_fee while preserving loan_option, pre_contract, and free_agent rules', () => {
+  assert.equal(
+    resolveTargetExpectedWagePw({ demandedWageEur: 25_000, currentWagePw: 1_000 }),
+    25_000,
+  );
+  assert.equal(resolveTargetExpectedWagePw({ demandedWageEur: 0, currentWagePw: 1_000 }), 1_000);
+  assert.equal(resolveTargetExpectedWagePw({ demandedWageEur: null, currentWagePw: 1_000 }), 1_000);
+  assert.equal(
+    resolveTargetExpectedWagePw({ demandedWageEur: Number.NaN, currentWagePw: 0 }),
+    null,
+  );
+  assert.equal(resolveTargetExpectedWagePw(null), null);
+
+  const squad: PlayerRecord[] = [
+    makeSquadPlayer({ id: 'gk-1', name: 'Starter GK', position: 'GK', wagePw: 1_500 }),
+    makeSquadPlayer({ id: 'cb-1', name: 'Starter CB 1', position: 'DC', wagePw: 1_500 }),
+    makeSquadPlayer({ id: 'cb-2', name: 'Starter CB 2', position: 'DC', wagePw: 1_500 }),
+    makeSquadPlayer({ id: 'cm-1', name: 'Starter CM', position: 'MC', wagePw: 1_500 }),
+  ];
+  // £2,000/wk club headroom, £500K transfer budget
+  const audit = buildSquadTransferAudit(squad, '15/08/2027', {
+    balanceNum: 2_000_000,
+    wagePayrollWeekly: 6_000,
+    wageBudgetWeekly: 8_000,
+    transferBudgetRemaining: 500_000,
+  });
+
+  const basePermanent = makeShortlistTarget({
+    uid: 78101,
+    name: 'Quoted Permanent Striker',
+    primaryPosition: 'ST',
+    currentWagePw: 1_000,
+    demandedWageEur: 0,
+    transferValue: 200_000,
+    transferValueState: 'ok',
+    isFreeAgent: false,
+    contractExpiryMonths: 36,
+  });
+  const missingDemandPermanent = makeShortlistTarget({
+    uid: 78102,
+    name: 'Unquoted Permanent Striker',
+    primaryPosition: 'ST',
+    currentWagePw: 1_000,
+    demandedWageEur: 0,
+    transferValue: 200_000,
+    transferValueState: 'ok',
+    isFreeAgent: false,
+    contractExpiryMonths: 36,
+  });
+  const preContractTarget = makeShortlistTarget({
+    uid: 78103,
+    name: 'Pre-Contract Winger',
+    primaryPosition: 'AML',
+    currentWagePw: 900,
+    demandedWageEur: 1_800,
+    transferValue: 400_000,
+    transferValueState: 'ok',
+    isFreeAgent: false,
+    contractExpiryMonths: 4,
+  });
+  const freeAgentNoDemand = makeShortlistTarget({
+    uid: 78104,
+    name: 'Free Agent Fallback',
+    primaryPosition: 'DR',
+    currentWagePw: 0,
+    demandedWageEur: 0,
+    transferValue: 0,
+    transferValueState: 'zero',
+    isFreeAgent: true,
+    contractExpiryMonths: 0,
+  });
+  const loanTarget = makeShortlistTarget({
+    uid: 78105,
+    name: 'Loan Midfielder',
+    primaryPosition: 'DM',
+    currentWagePw: 4_000,
+    demandedWageEur: 20_000, // permanent demand must NOT distort loan share based on currentClubWage
+    transferValue: 3_000_000, // exceeds £500K budget -> loan_option
+    transferValueState: 'ok',
+    isFreeAgent: false,
+    isLoanCandidate: true,
+    contractExpiryMonths: 30,
+  });
+
+  // Apply £25,000/wk agent quote to basePermanent without mutating currentWagePw
+  const quotes: ShortlistAgentQuoteMap = {
+    '78101': {
+      targetUid: 78101,
+      interest: 'interested',
+      quotedFee: 200_000,
+      quotedWagePw: 25_000,
+      dealType: 'permanent',
+      notes: 'Agent demanded £25k/wk',
+      updatedAt: '2027-08-15T00:00:00Z',
+    },
+  };
+  const targetsWithQuote = applyAgentQuotesToTargets(
+    [basePermanent, missingDemandPermanent, preContractTarget, freeAgentNoDemand, loanTarget],
+    quotes,
+  );
+  const quotedPermanent = targetsWithQuote[0];
+  assert.equal(quotedPermanent.demandedWageEur, 25_000);
+  assert.equal(
+    quotedPermanent.currentWagePw,
+    1_000,
+    'applyAgentQuotesToTargets must not mutate currentWagePw',
+  );
+
+  const result = evaluateInGameShortlist({
+    shortlistTargets: targetsWithQuote,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 500_000,
+  });
+
+  const quotedAdvice = result.items.find((i) => i.target.uid === 78101);
+  const unquotedAdvice = result.items.find((i) => i.target.uid === 78102);
+  const preContractAdvice = result.items.find((i) => i.target.uid === 78103);
+  const freeAgentAdvice = result.items.find((i) => i.target.uid === 78104);
+  const loanAdvice = result.items.find((i) => i.target.uid === 78105);
+  assert.ok(quotedAdvice && unquotedAdvice && preContractAdvice && freeAgentAdvice && loanAdvice);
+
+  // 1) Permanent cash_fee with £25k/wk quote vs £2k/wk headroom -> blocked with expectedWagePw 25000
+  assert.equal(quotedAdvice.budget.dealRoute, 'cash_fee');
+  assert.equal(quotedAdvice.budget.expectedWagePw, 25_000);
+  assert.equal(quotedAdvice.budget.passesBudgetGate, false);
+  assert.equal(readShortlistWagePw(quotedAdvice), 25_000);
+
+  // Window planner reports the exact same 25000 weekly wage and blocks auto-pick
+  const plan = buildWindowTransferPlan({
+    audit,
+    shortlistByBucketCode: { ST: [quotedAdvice] },
+  });
+  const stSlot = plan.slots.find((s) => s.bucketCode === 'ST');
+  assert.ok(stSlot);
+  assert.equal(stSlot.picked, null);
+  assert.equal(stSlot.alternatives[0]?.expectedWagePw, 25_000);
+  assert.equal(stSlot.alternatives[0]?.affordableWithSlotRoom, false);
+
+  // 2) Permanent cash_fee with demandedWageEur: 0 falls back cleanly to currentWagePw (1000)
+  assert.equal(unquotedAdvice.budget.dealRoute, 'cash_fee');
+  assert.equal(unquotedAdvice.budget.expectedWagePw, 1_000);
+  assert.equal(unquotedAdvice.budget.passesBudgetGate, true);
+  assert.equal(readShortlistWagePw(unquotedAdvice), 1_000);
+
+  // 3) Pre-contract prefers demandedWageEur (1800) over currentWagePw (900)
+  assert.equal(preContractAdvice.budget.dealRoute, 'pre_contract');
+  assert.equal(preContractAdvice.budget.expectedWagePw, 1_800);
+  assert.equal(readShortlistWagePw(preContractAdvice), 1_800);
+
+  // 4) Free agent with both missing/0 preserves tier benchmark fallback (> 0)
+  assert.equal(freeAgentAdvice.budget.dealRoute, 'free_agent');
+  assert.ok(freeAgentAdvice.budget.expectedWagePw > 0);
+
+  // 5) Loan option computes wage share from currentClubWage (35% of 4000 = 1400), not demandedWageEur (20000)
+  assert.equal(loanAdvice.budget.dealRoute, 'loan_option');
+  assert.ok(loanAdvice.budget.expectedWagePw <= Math.round(4_000 * 0.35));
 });
