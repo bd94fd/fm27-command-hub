@@ -23,7 +23,8 @@ export const PERFORMANCE_BUDGETS = {
     // R805: +~0.5 KiB gzip (+~3 KB dist) from overlay currency propagation, future-contract near-miss/filter sync, unified loan candidate predicate, drilldown fallback, and expandable Loan Strategy lists (initial/shell/precache unchanged).
     // R806: +~1.5 KiB gzip (+~6 KB dist) from Season Recap Fast Sync guard & PartialSaveNotice, unified Best XI export selection, currency unit wording, Youth Intake Radar Inspect/Track/Import Save wiring, and interactive Season Recap / Best XI dossier hooks (initial/shell/precache unchanged).
     // R809: +~3 KB gzip (+~7 KB dist) from shared live/offline Analyst recruitment helpers, realism tokens, Window Transfer Plan summaries, and lazy SaveCompatibilityPanel deferral (initial/shell and precache <= 130 unchanged).
-    totalDistBytes: 5_185_000,
+    // R815: +~9 KB dist from Python save parser & adapter accuracy helpers in public/fm_fmsave_adapter.py and public/fm-save-mapper.py (zero JS/CSS/shell/precache delta).
+    totalDistBytes: 5_200_000,
     totalJsGzipBytes: 1_177_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,

@@ -189,7 +189,7 @@ test('R731: checkAppMap catches unlisted workspace-local overlays, runtime pin d
 
     // 3. Introduce stale ?v= and fmsave== in Section 5 (not just line 20) and drop overlay/endpoint/nested rows in docs/app-map.md
     const md = readFileSync(mdPath, 'utf8')
-      .replace('public/fm-save-worker.js?v=102', 'public/fm-save-worker.js?v=90')
+      .replace('public/fm-save-worker.js?v=103', 'public/fm-save-worker.js?v=90')
       .replace(/\| 14 \| `SaveLibraryDrawer`[^\n]*\n/, '')
       .replace(/\| 5 \| `RoleWeightEditorDrawer`[^\n]*\n/, '')
       .replace(/\| `GET` \| `\/api\/health`[^\n]*\n/, '')
@@ -207,7 +207,7 @@ test('R731: checkAppMap catches unlisted workspace-local overlays, runtime pin d
     assert.match(joined, /meta\.fmsaveVersion: expected "0\.25\.0"/);
     assert.match(joined, /meta\.pyodideVersion: expected "314\.0\.8"/);
     assert.match(joined, /meta\.verifiedFm27Patch: expected "27\.2\.1"/);
-    assert.match(joined, /meta\.cacheBuster: expected "\?v=102"/);
+    assert.match(joined, /meta\.cacheBuster: expected "\?v=103"/);
     assert.match(
       joined,
       /nestedSubViews "MissingNestedPanel": missing file -> src\/components\/MissingNestedPanel\.tsx/,

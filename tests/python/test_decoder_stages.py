@@ -778,8 +778,8 @@ class TestStage3ClubOperations(_MapperStateMixin):
             promotion_places=0,
             playoff_places=4,
             relegation_places=2,
-            prize_money=10_000_000,
-            rounds=2,
+            prize_money=(10_000_000, 8_000_000, 6_000_000),
+            rounds=(types.SimpleNamespace(number=1), types.SimpleNamespace(number=2)),
         )
         save_rules = types.SimpleNamespace(
             _context=None,
@@ -886,7 +886,7 @@ class TestStage4PipelinesAndBenchmarks(_MapperStateMixin):
         # 3. Full Sync stream + reconciliation (strips 0-min player & non-comp compId, backfills loan)
         mapper._STATE["club_uid"] = 20
         mapper._STATE["club_division_id"] = 501
-        mapper._STATE["comp_name_by_id"] = {501: "Eredivisie"}
+        mapper._STATE["comp_name_by_id"] = {501: "Eredivisie", 999: "U21 Cup"}
         mapper._STATE["game_date"] = date(2026, 10, 15)
         mapper._STATE["squad_uids"] = {101, 102}
         mapper._STATE["loans_out_uids"] = {201}
@@ -905,11 +905,11 @@ class TestStage4PipelinesAndBenchmarks(_MapperStateMixin):
             types.SimpleNamespace(player_uid=101, has_stats=False, date=date(2026, 9, 1), rating=7.5),
             # Pre-season (before July 1) -> ignored
             types.SimpleNamespace(player_uid=101, date=date(2026, 5, 1), rating=7.5),
-            # Friendly -> ignored
-            types.SimpleNamespace(player_uid=101, date=date(2026, 7, 15), is_competitive=False, rating=8.0),
-            # U21 comp name -> ignored
+            # Friendly (MISSING_REFERENCE 0xFFFFFFFF) -> ignored
+            types.SimpleNamespace(player_uid=101, date=date(2026, 7, 15), competition_id=0xFFFFFFFF, rating=8.0),
+            # U21 comp name (resolved via comp_name_by_id) -> ignored
             types.SimpleNamespace(
-                player_uid=101, date=date(2026, 7, 20), competition_name="U21 Cup", rating=8.0
+                player_uid=101, date=date(2026, 7, 20), competition_id=999, rating=8.0
             ),
             # Zero rating -> ignored
             types.SimpleNamespace(player_uid=101, date=date(2026, 8, 1), rating=0.0),

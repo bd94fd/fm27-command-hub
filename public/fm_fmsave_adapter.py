@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import calendar
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import is_dataclass, replace
 from datetime import date, time as dt_time, timedelta
 import gc
@@ -37,6 +37,143 @@ def _noop_fallback(_name: str, _exc: Exception) -> None:
 
 def _noop_warning(_msg: str) -> None:
     return None
+
+
+_ACCEPTED_OFFER_STATUS_CODE = 2
+_ACCEPTED_OFFER_STATUS_NAMES = frozenset({"accepted"})
+_REJECTED_OFFER_STATUS_CODES = frozenset({-1, 1, 3})
+_REJECTED_OFFER_STATUS_NAMES = frozenset({"open", "not_accepted", "unknown"})
+
+NON_COMPETITIVE_MATCH_TOKENS: tuple[str, ...] = (
+    "friendly",
+    "non-comp",
+    "non_comp",
+    "non_competitive",
+    "reserve",
+    "u21",
+    "u19",
+    "u18",
+    "youth",
+    "international",
+)
+
+
+def _normalize_status_token(raw: str) -> str:
+    return re.sub(r"[\s\-]+", "_", raw.strip().lower())
+
+
+def is_accepted_offer_status(raw_status: Any) -> bool:
+    """Return True when a contract offer_status is ACCEPTED or absent (None).
+
+    Supports fmsave 0.25.0 `CodedValue[ContractOfferStatus]`, `ContractOfferStatus`
+    `IntEnum` values, integer status codes (`2` = ACCEPTED, `1` = OPEN,
+    `3` = NOT_ACCEPTED, `-1` = UNKNOWN), and string labels. Preserves backward
+    compatibility by returning `True` when `raw_status` is `None`.
+    """
+    if raw_status is None:
+        return True
+    if isinstance(raw_status, bool):
+        return False
+    if isinstance(raw_status, int):
+        return int(raw_status) == _ACCEPTED_OFFER_STATUS_CODE
+
+    raw_attr = getattr(raw_status, "raw", None)
+    if isinstance(raw_attr, int) and not isinstance(raw_attr, bool):
+        return int(raw_attr) == _ACCEPTED_OFFER_STATUS_CODE
+
+    label_attr = getattr(raw_status, "label", None)
+    if isinstance(label_attr, int) and not isinstance(label_attr, bool):
+        return int(label_attr) == _ACCEPTED_OFFER_STATUS_CODE
+
+    label_text = getattr(raw_status, "label_text", None)
+    if isinstance(label_text, str):
+        token = _normalize_status_token(label_text)
+        if token in _ACCEPTED_OFFER_STATUS_NAMES:
+            return True
+        if token in _REJECTED_OFFER_STATUS_NAMES:
+            return False
+
+    label_name = getattr(label_attr, "name", None) if label_attr is not None else None
+    if isinstance(label_name, str):
+        token = _normalize_status_token(label_name)
+        if token in _ACCEPTED_OFFER_STATUS_NAMES:
+            return True
+        if token in _REJECTED_OFFER_STATUS_NAMES:
+            return False
+
+    raw_name = getattr(raw_status, "name", None)
+    if isinstance(raw_name, str):
+        token = _normalize_status_token(raw_name)
+        if token in _ACCEPTED_OFFER_STATUS_NAMES:
+            return True
+        if token in _REJECTED_OFFER_STATUS_NAMES:
+            return False
+
+    if isinstance(raw_status, str):
+        token = _normalize_status_token(raw_status)
+        if token in _ACCEPTED_OFFER_STATUS_NAMES:
+            return True
+        if token in _REJECTED_OFFER_STATUS_NAMES:
+            return False
+        parsed_int = _to_int(token, None)
+        if parsed_int is not None:
+            return parsed_int == _ACCEPTED_OFFER_STATUS_CODE
+        return False
+
+    return False
+
+
+def is_accepted_contract_chain_entry(entry: Any) -> bool:
+    """Return True when a ContractChainEntry has an accepted or absent offer_status."""
+    if entry is None:
+        return False
+    return is_accepted_offer_status(getattr(entry, "offer_status", None))
+
+
+def normalize_competition_prize_money(raw_prize: Any) -> int | None:
+    """Normalize fmsave tuple[int, ...] or scalar prize_money to the top positive int payout."""
+    if raw_prize is None or isinstance(raw_prize, bool):
+        return None
+    if isinstance(raw_prize, Sequence) and not isinstance(raw_prize, (str, bytes, bytearray)):
+        best: int | None = None
+        for item in raw_prize:
+            val = _to_int(item, None)
+            if val is not None and val > 0 and (best is None or val > best):
+                best = val
+        return best
+    val = _to_int(raw_prize, None)
+    return val if (val is not None and val > 0) else None
+
+
+def normalize_competition_rounds(raw_rounds: Any) -> int | None:
+    """Normalize fmsave tuple[RulesRound | RawRulesRound, ...] or scalar rounds to an int count."""
+    if raw_rounds is None or isinstance(raw_rounds, bool):
+        return None
+    if isinstance(raw_rounds, Sequence) and not isinstance(raw_rounds, (str, bytes, bytearray)):
+        return len(raw_rounds) or None
+    val = _to_int(raw_rounds, None)
+    return val if (val is not None and val > 0) else None
+
+
+def is_competitive_match_record(
+    comp_id: Any,
+    comp_name_map: Mapping[int, str] | None = None,
+    *,
+    missing_reference: int = 0xFFFFFFFF,
+) -> bool:
+    """Return True when a PlayerMatchStats record belongs to a competitive club match.
+
+    Rejects `competition_id == MISSING_REFERENCE` (`0xFFFFFFFF`, used by FM27 for
+    friendlies and unlisted competitions) and competitions whose resolved name
+    contains non-competitive tokens.
+    """
+    if comp_id == missing_reference:
+        return False
+    if comp_name_map is not None and comp_id is not None:
+        comp_name_lower = str(comp_name_map.get(comp_id, "") or "").lower()
+        if comp_name_lower and any(tok in comp_name_lower for tok in NON_COMPETITIVE_MATCH_TOKENS):
+            return False
+    return True
 
 
 def is_mapping(obj: Any) -> bool:
@@ -589,6 +726,8 @@ def extract_agreed_incoming_deals(
             current_club_uid = _to_int(getattr(p, "club_uid", None), None)
             for entry in chain_entries:
                 if entry is None:
+                    continue
+                if not is_accepted_contract_chain_entry(entry):
                     continue
                 entry_club_uid = _to_int(getattr(entry, "club_uid", None), None)
                 if entry_club_uid != club_uid:
@@ -4770,10 +4909,11 @@ def extract_club_match_stats_fast(
                     if season_start is not None and getattr(rec, "date", None) is not None and rec.date < season_start:
                         continue
                     comp_id = getattr(rec, "competition_id", None)
-                    if comp_id == MISSING_REFERENCE:
-                        continue
-                    comp_name_lower = str(comp_name_map.get(comp_id, "") or "").lower()
-                    if any(tok in comp_name_lower for tok in ("friendly", "non-comp", "non_comp", "reserve", "u21", "u19", "u18", "youth", "international")):
+                    if not is_competitive_match_record(
+                        comp_id,
+                        comp_name_map,
+                        missing_reference=MISSING_REFERENCE,
+                    ):
                         continue
                     raw_rating = getattr(rec, "rating_raw", None)
                     if raw_rating is None:
@@ -5776,6 +5916,11 @@ def extract_club_league_table_and_rules_fast(
                     if run == target_team_set:
                         matched_block = block
                         break
+            rounds_count = (
+                normalize_competition_rounds(getattr(matched_block, "rounds", None))
+                if matched_block is not None
+                else None
+            )
             resolved_rules = {
                 "competitionName": lt_comp_name,
                 "maxSquadSize": None,
@@ -5784,12 +5929,16 @@ def extract_club_league_table_and_rules_fast(
                 "maxForeignPlayers": None,
                 "u21Exempt": None,
                 "matchdaySubsLimit": None,
-                "fixturesPerClub": (len(matched_block.rounds) or None) if matched_block is not None else None,
+                "fixturesPerClub": rounds_count,
                 "promotionPlaces": matched_block.promotion_places if matched_block is not None else None,
                 "playoffPlaces": matched_block.playoff_places if matched_block is not None else None,
                 "relegationPlaces": matched_block.relegation_places if matched_block is not None else None,
-                "prizeMoney": _to_int(getattr(matched_block, "prize_money", None), None) if matched_block is not None else None,
-                "rounds": (len(matched_block.rounds) or None) if matched_block is not None else None,
+                "prizeMoney": (
+                    normalize_competition_prize_money(getattr(matched_block, "prize_money", None))
+                    if matched_block is not None
+                    else None
+                ),
+                "rounds": rounds_count,
             }
             state["defer_competition_rules"] = False
 

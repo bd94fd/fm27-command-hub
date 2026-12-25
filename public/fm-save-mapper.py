@@ -31,7 +31,7 @@ import struct
 import sys
 import time
 import warnings
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import fields as _dc_fields
 from dataclasses import is_dataclass as _is_dataclass
 from datetime import date, time as dt_time
@@ -54,11 +54,126 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=102"
+MAPPER_CACHE_BUSTER = "?v=103"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
 STAFF_MARKET_SCAN_MAX_TARGETS = 60
+
+
+_FALLBACK_NON_COMP_MATCH_TOKENS: tuple[str, ...] = (
+    "friendly",
+    "non-comp",
+    "non_comp",
+    "non_competitive",
+    "reserve",
+    "u21",
+    "u19",
+    "u18",
+    "youth",
+    "international",
+)
+_SCORE_RE = re.compile(r"^\s*(\d+)\s*[-–]\s*(\d+)\s*$")
+
+
+def _is_accepted_contract_chain_entry(entry: Any) -> bool:
+    """Delegate offer_status filtering to fm_fmsave_adapter with standalone fallback."""
+    if _fmsave_adapter is not None and callable(
+        getattr(_fmsave_adapter, "is_accepted_contract_chain_entry", None)
+    ):
+        return bool(_fmsave_adapter.is_accepted_contract_chain_entry(entry))
+    if entry is None:
+        return False
+    raw_status = getattr(entry, "offer_status", None)
+    if raw_status is None:
+        return True
+    if isinstance(raw_status, bool):
+        return False
+    if isinstance(raw_status, int):
+        return int(raw_status) == 2
+    raw_attr = getattr(raw_status, "raw", None)
+    if isinstance(raw_attr, int) and not isinstance(raw_attr, bool):
+        return int(raw_attr) == 2
+    label_attr = getattr(raw_status, "label", None)
+    if isinstance(label_attr, int) and not isinstance(label_attr, bool):
+        return int(label_attr) == 2
+    for candidate in (
+        getattr(raw_status, "label_text", None),
+        getattr(label_attr, "name", None) if label_attr is not None else None,
+        getattr(raw_status, "name", None),
+        raw_status if isinstance(raw_status, str) else None,
+    ):
+        if isinstance(candidate, str):
+            token = re.sub(r"[\s\-]+", "_", candidate.strip().lower())
+            if token == "accepted":
+                return True
+            if token in ("open", "not_accepted", "unknown"):
+                return False
+            parsed = _int(token, None)
+            if parsed is not None:
+                return parsed == 2
+    return False
+
+
+def _normalize_competition_prize_money(raw_prize: Any) -> int | None:
+    """Delegate tuple/scalar prize_money normalization to fm_fmsave_adapter."""
+    if _fmsave_adapter is not None and callable(
+        getattr(_fmsave_adapter, "normalize_competition_prize_money", None)
+    ):
+        return _fmsave_adapter.normalize_competition_prize_money(raw_prize)
+    if raw_prize is None or isinstance(raw_prize, bool):
+        return None
+    if isinstance(raw_prize, Sequence) and not isinstance(raw_prize, (str, bytes, bytearray)):
+        best: int | None = None
+        for item in raw_prize:
+            val = _int(item, None)
+            if val is not None and val > 0 and (best is None or val > best):
+                best = val
+        return best
+    val = _int(raw_prize, None)
+    return val if (val is not None and val > 0) else None
+
+
+def _normalize_competition_rounds(raw_rounds: Any) -> int | None:
+    """Delegate tuple/scalar rounds normalization to fm_fmsave_adapter."""
+    if _fmsave_adapter is not None and callable(
+        getattr(_fmsave_adapter, "normalize_competition_rounds", None)
+    ):
+        return _fmsave_adapter.normalize_competition_rounds(raw_rounds)
+    if raw_rounds is None or isinstance(raw_rounds, bool):
+        return None
+    if isinstance(raw_rounds, Sequence) and not isinstance(raw_rounds, (str, bytes, bytearray)):
+        return len(raw_rounds) or None
+    val = _int(raw_rounds, None)
+    return val if (val is not None and val > 0) else None
+
+
+def _is_competitive_match_record(
+    comp_id: Any,
+    comp_name_map: Mapping[int, str] | None = None,
+) -> bool:
+    """Delegate competitive match filtering to fm_fmsave_adapter with standalone fallback."""
+    if _fmsave_adapter is not None and callable(
+        getattr(_fmsave_adapter, "is_competitive_match_record", None)
+    ):
+        return bool(_fmsave_adapter.is_competitive_match_record(comp_id, comp_name_map))
+    if comp_id == 0xFFFFFFFF:
+        return False
+    if comp_name_map is not None and comp_id is not None:
+        comp_name_lower = str(comp_name_map.get(comp_id, "") or "").lower()
+        if comp_name_lower and any(tok in comp_name_lower for tok in _FALLBACK_NON_COMP_MATCH_TOKENS):
+            return False
+    return True
+
+
+def _parse_match_score(raw_score: Any) -> tuple[int, int] | None:
+    """Parse a played_matches score string such as '0 - 3' or '2-1' into (gf, ga)."""
+    if not isinstance(raw_score, str):
+        return None
+    m = _SCORE_RE.match(raw_score)
+    if not m:
+        return None
+    return int(m.group(1)), int(m.group(2))
 
 
 def _is_mapping(obj: Any) -> bool:
@@ -342,6 +457,7 @@ _STATE: dict[str, Any] = {
     "meta": None,
     "club_uid": None,
     "club_unique_id": None,
+    "club_nation_id": None,
     "club_name": None,
     "club_reputation": None,
     "club_division_id": None,
@@ -1448,6 +1564,7 @@ def step_close() -> None:
     _STATE["governance"] = None
     _STATE["binary_forensics"] = None
     _STATE["club_unique_id"] = None
+    _STATE["club_nation_id"] = None
     _STATE["mentoring"] = []
     _STATE["facilities"] = {}
     _STATE["sponsorships"] = []
@@ -1917,6 +2034,7 @@ def step_open(
     _STATE["club_name_by_team_id"] = club_name_by_team_id
     _STATE["club_meta_by_uid"] = club_meta_by_uid
     _STATE["club_unique_id"] = club_unique_id
+    _STATE["club_nation_id"] = club_nation_id
     if first_team_id is not None:
         _STATE["first_team_id"] = first_team_id
 
@@ -3424,13 +3542,12 @@ def _extract_typed_competition_rules(
         _first_attr(target, ("relegation_places", "automatic_relegation_places")),
         None,
     )
-    # Prize money is decoded by fmsave inside the same CompetitionRules row we
-    # already have in hand, so it costs nothing to surface.
-    out["prizeMoney"] = _int(
-        _first_attr(target, ("prize_money", "prize_money_total", "prize")),
-        None,
+    # Prize money and rounds are decoded by fmsave as tuples inside the same
+    # CompetitionRules row we already have in hand, so normalize via shared helpers.
+    out["prizeMoney"] = _normalize_competition_prize_money(
+        _first_attr(target, ("prize_money", "prize_money_total", "prize"))
     )
-    out["rounds"] = _int(_first_attr(target, ("rounds",)), None)
+    out["rounds"] = _normalize_competition_rounds(_first_attr(target, ("rounds",)))
     return out
 
 
@@ -3896,7 +4013,22 @@ def step_players() -> str:
                 club_uid is not None
                 and club_uid in (getattr(p, "home_grown_club_uids", None) or ())
             ),
-            "homeGrownNation": bool(getattr(p, "home_grown_nation_ids", None) or ()),
+            "homeGrownNation": bool(
+                (
+                    reg_nation_id := _int(
+                        _STATE.get("club_nation_id")
+                        if _STATE.get("club_nation_id") is not None
+                        else (
+                            getattr(p, "club_fa_nation_id", None)
+                            if getattr(p, "club_fa_nation_id", None) is not None
+                            else getattr(p, "club_nation_id", None)
+                        ),
+                        None,
+                    )
+                )
+                is not None
+                and reg_nation_id in (getattr(p, "home_grown_nation_ids", None) or ())
+            ),
             "teamSlot": raw_team_slot,
             "teamType": p_team_type,
             "ownerTeamType": owner_team_type,
@@ -4473,6 +4605,8 @@ def _extract_agreed_future_transfer(
 
     for entry in entries:
         if entry is None:
+            continue
+        if not _is_accepted_contract_chain_entry(entry):
             continue
         dest_uid = _int(getattr(entry, "club_uid", None), None)
         if dest_uid is not None and managed_club_uid is not None and dest_uid == managed_club_uid:
@@ -8987,19 +9121,6 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
         else None
     )
     comp_name_map = _STATE.get("comp_name_by_id") or {}
-    _NON_COMP_TOKENS = (
-        "friendly",
-        "non-comp",
-        "non_comp",
-        "non_competitive",
-        "reserve",
-        "u21",
-        "u19",
-        "u18",
-        "youth",
-        "international",
-    )
-
     def _consume_pms(stat: Any) -> None:
         p_uid = _int(getattr(stat, "player_uid", None))
         if p_uid not in all_pms_uids:
@@ -9009,19 +9130,8 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
         stat_date = getattr(stat, "date", None)
         if season_start is not None and isinstance(stat_date, date) and stat_date < season_start:
             return
-        is_comp = getattr(stat, "is_competitive", True)
-        kind_str = str(getattr(stat, "kind", "")).lower()
         comp_id = getattr(stat, "competition_id", None)
-        comp_name_lower = str(
-            getattr(stat, "competition_name", None)
-            or comp_name_map.get(comp_id, "")
-            or ""
-        ).lower()
-        if (
-            not is_comp
-            or any(tok in kind_str for tok in _NON_COMP_TOKENS)
-            or any(tok in comp_name_lower for tok in _NON_COMP_TOKENS)
-        ):
+        if not _is_competitive_match_record(comp_id, comp_name_map):
             return
         rating_v = _float(getattr(stat, "rating", None) or getattr(stat, "match_rating", None), None)
         if rating_v is None or rating_v <= 0:
@@ -10110,19 +10220,24 @@ def step_team_match_stats(fast_sync: bool | None = None) -> str:
                 or (club_name_by_tid.get(opp_tid) if opp_tid else None)
                 or "Opponent"
             )
-            xg_for = _float(
-                getattr(ours, "expected_goals", None)
-                if getattr(ours, "expected_goals", None) is not None
-                else (getattr(ours, "xg_for", None) or getattr(ours, "expected_goals_for", None)),
-                None,
-            )
-            xg_against = _float(
-                getattr(opp, "expected_goals", None)
-                if opp is not None and getattr(opp, "expected_goals", None) is not None
-                else (getattr(ours, "xg_against", None) or getattr(ours, "expected_goals_against", None)),
-                None,
-            )
-            shots = _int(getattr(ours, "shots", None) or getattr(ours, "shots_for", None), None)
+            raw_xg_for = getattr(ours, "expected_goals", None)
+            if raw_xg_for is None:
+                raw_xg_for = getattr(ours, "xg_for", None)
+            if raw_xg_for is None:
+                raw_xg_for = getattr(ours, "expected_goals_for", None)
+            xg_for = _float(raw_xg_for, None)
+
+            raw_xg_against = getattr(opp, "expected_goals", None) if opp is not None else None
+            if raw_xg_against is None:
+                raw_xg_against = getattr(ours, "xg_against", None)
+            if raw_xg_against is None:
+                raw_xg_against = getattr(ours, "expected_goals_against", None)
+            xg_against = _float(raw_xg_against, None)
+
+            raw_shots = getattr(ours, "shots", None)
+            if raw_shots is None:
+                raw_shots = getattr(ours, "shots_for", None)
+            shots = _int(raw_shots, None)
             shots_ot = _int(getattr(ours, "shots_on_target", None), None)
             opp_shots = _int(getattr(opp, "shots", None), None) if opp is not None else None
             opp_shots_ot = _int(getattr(opp, "shots_on_target", None), None) if opp is not None else None
@@ -10146,8 +10261,8 @@ def step_team_match_stats(fast_sync: bool | None = None) -> str:
                 "date": date_iso,
                 "opponent": opponent,
                 "isHome": is_home,
-                "goalsFor": _int(getattr(ours, "goals_for", 0), 0) or 0,
-                "goalsAgainst": _int(getattr(ours, "goals_against", 0), 0) or 0,
+                "goalsFor": None,
+                "goalsAgainst": None,
                 "xgFor": round(xg_for, 2) if xg_for is not None else None,
                 "xgAgainst": round(xg_against, 2) if xg_against is not None else None,
                 "shots": shots,
@@ -10170,7 +10285,7 @@ def step_team_match_stats(fast_sync: bool | None = None) -> str:
 
     _STATE["team_match_stats"] = team_match_stats[-30:]
 
-    # Enrich already-extracted played_matches in place
+    # Enrich already-extracted played_matches in place and backfill teamMatchStats goals
     for pm in _STATE.get("played_matches", []):
         fid = str(pm.get("matchId") or "")
         date_iso = pm.get("dateIso") or ""
@@ -10184,6 +10299,10 @@ def step_team_match_stats(fast_sync: bool | None = None) -> str:
         )
         if not tms:
             continue
+        if tms.get("goalsFor") is None and tms.get("goalsAgainst") is None:
+            parsed_score = _parse_match_score(pm.get("score"))
+            if parsed_score is not None:
+                tms["goalsFor"], tms["goalsAgainst"] = parsed_score
         if pm.get("xGFor") is None and tms.get("xgFor") is not None:
             pm["xGFor"] = tms["xgFor"]
         if pm.get("xGAgainst") is None and tms.get("xgAgainst") is not None:
