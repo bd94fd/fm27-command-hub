@@ -692,12 +692,13 @@ test('R599: resolveSaveCompatibility supports injected matrix override without a
   assert.equal(globalAfter.level, 'verified');
 });
 
-test('R682 / R700 / R734: save-compatibility-matrix.md documents fmsave 0.24.0 build gates and additive capabilities', () => {
+test('R682 / R700 / R734 / R803: save-compatibility-matrix.md documents fmsave 0.25.0 build gates and additive capabilities', () => {
   const doc = readFileSync(
     new URL('../../docs/save-compatibility-matrix.md', import.meta.url),
     'utf8',
   );
-  assert.match(doc, /fmsave 0\.24\.0 build gates/);
+  assert.match(doc, /fmsave 0\.25\.0 build gates/);
+  assert.match(doc, /ContractOfferStatus/);
   assert.match(doc, /Save\.reader_availability\(\)/);
   assert.match(doc, /SaveInfo\.career_id/);
   assert.match(doc, /TeamType/);
@@ -833,11 +834,11 @@ test('R706: all five FM27 save compatibility surfaces document every declared fm
   );
   assert.ok(
     matrixText272.includes('contract.chain') && matrixText272.includes('#207'),
-    'Expected row 27.2 to document the fmsave 0.24.0 (#207) contract.chain caveat',
+    'Expected row 27.2 to document the fmsave 0.25.0 (#207) contract.chain caveat',
   );
   assert.ok(
     compatDoc.includes('contract.chain') && compatDoc.includes('#207'),
-    'Expected docs/save-compatibility-matrix.md to document the fmsave 0.24.0 (#207) contract.chain caveat',
+    'Expected docs/save-compatibility-matrix.md to document the fmsave 0.25.0 (#207) contract.chain caveat',
   );
 
   // Active build-gate notes in decoderFieldCoverage.ts and data-parity-contract-map.md must match VERIFIED_FMSAVE_BASELINE

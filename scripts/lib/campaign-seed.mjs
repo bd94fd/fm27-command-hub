@@ -1816,7 +1816,7 @@ export function buildBuiltinCampaignSeed() {
           clubReputation: 8950,
           managerName: 'Mikel Arteta',
           balance: 112400000,
-          fmsaveVersion: '0.24.0',
+          fmsaveVersion: '0.25.0',
         },
         clubUid: 602,
         players: [],

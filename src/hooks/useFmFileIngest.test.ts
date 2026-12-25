@@ -4514,7 +4514,7 @@ test('R774: forwards historicalPlayerUids, bypasses in Demo Mode, tolerates coll
       balance: 250_000,
       gameDateDmy: '14/03/2027',
       gameDateIso: '2027-03-14',
-      fmsaveVersion: '0.24.0',
+      fmsaveVersion: '0.25.0',
       fastSync: false,
     },
     players: [{ uid: 1, name: 'Alex Mercer', position: 'ST (C)', attributes: { finishing: 15 } }],
