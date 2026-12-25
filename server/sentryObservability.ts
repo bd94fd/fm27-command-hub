@@ -5,7 +5,7 @@ import {
   scrubSentryEvent,
   scrubSentrySpan,
 } from '../src/utils/sentryEventScrubber.ts';
-import { isTelemetryOptOutRequest } from './aiObservability.ts';
+import { isTelemetryOptOutRequest, type HeaderLookupMap } from './aiObservability.ts';
 
 export interface ServerSentryConfig {
   dsn?: string | null;
@@ -23,7 +23,8 @@ export interface ServerSentryModuleLike {
     dsn: string;
     environment?: string;
     release?: string;
-    tracesSampleRate: number;
+    tracesSampleRate?: number;
+    tracesSampler?: Sentry.NodeOptions['tracesSampler'];
     sendDefaultPii: boolean;
     beforeSend?: (event: Sentry.ErrorEvent, hint: Sentry.EventHint) => Sentry.ErrorEvent | null;
     beforeSendTransaction?: Sentry.NodeOptions['beforeSendTransaction'];
@@ -122,6 +123,32 @@ function wrapExpressAppForOptOut(app: express.Express): express.Express {
   });
 }
 
+function extractSamplingContextHeaders(samplingContext: unknown): HeaderLookupMap | undefined {
+  if (!samplingContext || typeof samplingContext !== 'object') {
+    return undefined;
+  }
+  const candidate = samplingContext as {
+    normalizedRequest?: { headers?: HeaderLookupMap };
+    request?: { headers?: HeaderLookupMap };
+  };
+  return candidate.normalizedRequest?.headers ?? candidate.request?.headers;
+}
+
+function filterAndScrubServerSentryEvent<T>(event: T): T | null {
+  try {
+    const headers =
+      event && typeof event === 'object'
+        ? (event as { request?: { headers?: HeaderLookupMap } }).request?.headers
+        : undefined;
+    if (isTelemetryOptOutRequest(headers)) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return scrubServerSentryEventForPrivacy(event);
+}
+
 export function createServerSentryRuntime(
   config: ServerSentryConfig = {},
   sentryModule: ServerSentryModuleLike = Sentry,
@@ -152,10 +179,20 @@ export function createServerSentryRuntime(
     dsn,
     environment,
     ...(release ? { release } : {}),
-    tracesSampleRate,
+    tracesSampler: (samplingContext) => {
+      try {
+        const headers = extractSamplingContextHeaders(samplingContext);
+        if (isTelemetryOptOutRequest(headers)) {
+          return 0;
+        }
+        return tracesSampleRate;
+      } catch {
+        return 0;
+      }
+    },
     sendDefaultPii: false,
-    beforeSend: (event) => scrubServerSentryEventForPrivacy(event),
-    beforeSendTransaction: (event) => scrubServerSentryEventForPrivacy(event),
+    beforeSend: (event) => filterAndScrubServerSentryEvent(event),
+    beforeSendTransaction: (event) => filterAndScrubServerSentryEvent(event),
     beforeSendSpan: (span) => scrubServerSentrySpanForPrivacy(span),
   });
 

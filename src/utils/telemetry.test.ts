@@ -249,6 +249,9 @@ describe('telemetry', () => {
     assert.equal(call.options.enable_heatmaps, false);
     assert.equal(call.options.disable_session_recording, true);
     assert.equal(call.options.disable_external_dependency_loading, true);
+    assert.equal(call.options.advanced_disable_flags, true);
+    assert.equal(call.options.advanced_disable_feature_flags, true);
+    assert.equal(call.options.advanced_disable_decide, true);
     assert.equal(call.options.persistence, 'sessionStorage');
     assert.equal(call.options.person_profiles, 'never');
     assert.equal(call.options.capture_exceptions, false);

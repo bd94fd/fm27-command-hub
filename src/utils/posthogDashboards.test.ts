@@ -644,6 +644,62 @@ describe('PostHog dashboard specification (R494)', () => {
       (t) => t.slug === 'fm27-storage-write-failures-by-store',
     );
     assert.match(storageTile?.description ?? '', /role_weight_profiles/);
+
+    // R796: Release-cohort app_version breakdown tiles, server $ai_generation tile, and distinct_id server exclusion
+    assertR714TrendsTile('fm27-sessions-by-app-version', ['session_started'], ['app_version']);
+    assertR714TrendsTile(
+      'fm27-activation-imports-by-app-version',
+      ['fm_save_imported', 'squad_view_imported'],
+      ['app_version'],
+    );
+    assertR714TrendsTile(
+      'fm27-server-ai-generation-by-app-version',
+      ['$ai_generation', '$ai_generation'],
+      ['app_version'],
+    );
+
+    const aiGenTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-server-ai-generation-by-app-version',
+    );
+    assert.ok(aiGenTile, 'Missing fm27-server-ai-generation-by-app-version tile');
+    const aiGenSeries = aiGenTile.query.source.series as Array<Record<string, unknown>>;
+    assert.equal(aiGenSeries.length, 2);
+    assert.equal(aiGenSeries[0]?.event, '$ai_generation');
+    assert.equal(aiGenSeries[1]?.event, '$ai_generation');
+    const aiErrorProps = Array.isArray(aiGenSeries[1]?.properties)
+      ? (aiGenSeries[1].properties as Array<Record<string, unknown>>)
+      : [];
+    assert.equal(
+      aiErrorProps.some(
+        (prop) =>
+          prop.key === '$ai_is_error' &&
+          prop.value === true &&
+          prop.operator === 'exact' &&
+          prop.type === 'event',
+      ),
+      true,
+      'Server AI error series must filter $ai_is_error = true',
+    );
+
+    // Every user-facing tile excludes distinct_id = fm27-command-hub-server
+    for (const tile of primary.tiles) {
+      if (tile.slug === 'fm27-server-ai-generation-by-app-version') continue;
+      const sourceProps = Array.isArray(tile.query.source.properties)
+        ? (tile.query.source.properties as Array<Record<string, unknown>>)
+        : [];
+      const excludesServer = sourceProps.some(
+        (prop) =>
+          prop.key === 'distinct_id' &&
+          prop.value === 'fm27-command-hub-server' &&
+          prop.operator === 'is_not' &&
+          prop.type === 'event',
+      );
+      assert.equal(
+        excludesServer,
+        true,
+        `User-facing tile "${tile.slug}" must exclude distinct_id = fm27-command-hub-server`,
+      );
+    }
   });
 
   test('rejects unknown events and unknown breakdown properties', () => {
@@ -679,6 +735,45 @@ describe('PostHog dashboard specification (R494)', () => {
     assert.ok(
       unknownPropResult.errors.some((msg) => msg.includes('not_in_catalog')),
       `Expected unknown breakdown property error, got: ${unknownPropResult.errors.join('; ')}`,
+    );
+
+    // R796: Unknown server $ai_generation breakdown and filter properties are still rejected
+    const unknownServerBreakdownSpec = cloneSpec(base);
+    const aiTileA = unknownServerBreakdownSpec.dashboards[0].tiles.find(
+      (t) => t.slug === 'fm27-server-ai-generation-by-app-version',
+    );
+    assert.ok(aiTileA);
+    (
+      aiTileA.query.source.breakdownFilter as { breakdowns: Array<{ property: string }> }
+    ).breakdowns[0].property = '$ai_input';
+    const unknownServerBreakdownResult = validateDashboardSpecAgainstCatalog(
+      unknownServerBreakdownSpec,
+      ANALYTICS_EVENT_CATALOG,
+    );
+    assert.equal(unknownServerBreakdownResult.valid, false);
+    assert.ok(
+      unknownServerBreakdownResult.errors.some((msg) => msg.includes('$ai_input')),
+      `Expected unknown server breakdown property error, got: ${unknownServerBreakdownResult.errors.join('; ')}`,
+    );
+
+    const unknownServerFilterSpec = cloneSpec(base);
+    const aiTileB = unknownServerFilterSpec.dashboards[0].tiles.find(
+      (t) => t.slug === 'fm27-server-ai-generation-by-app-version',
+    );
+    assert.ok(aiTileB);
+    (
+      (aiTileB.query.source.series as Array<Record<string, unknown>>)[1].properties as Array<
+        Record<string, unknown>
+      >
+    )[0].key = '$ai_output_choices';
+    const unknownServerFilterResult = validateDashboardSpecAgainstCatalog(
+      unknownServerFilterSpec,
+      ANALYTICS_EVENT_CATALOG,
+    );
+    assert.equal(unknownServerFilterResult.valid, false);
+    assert.ok(
+      unknownServerFilterResult.errors.some((msg) => msg.includes('$ai_output_choices')),
+      `Expected unknown server filter property error, got: ${unknownServerFilterResult.errors.join('; ')}`,
     );
   });
 
@@ -898,6 +993,9 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'fm27-set-piece-editor-adoption',
       'fm27-tactics-war-room-r717-adoption',
       'fm27-role-weight-profile-json-reliability',
+      'fm27-sessions-by-app-version',
+      'fm27-activation-imports-by-app-version',
+      'fm27-server-ai-generation-by-app-version',
     ]) {
       assert.ok(
         result.stdout.includes(slug),

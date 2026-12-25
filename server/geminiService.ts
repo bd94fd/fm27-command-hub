@@ -8,6 +8,7 @@ import {
 } from '@google/genai';
 import {
   createAiObservabilityRuntime,
+  type AiObservabilityDeps,
   type AiObservabilityRuntime,
   type AiTraceContext,
 } from './aiObservability.ts';
@@ -299,6 +300,7 @@ export interface GeminiServiceOptions {
   config?: ServerConfig;
   clientFactory?: (apiKey: string) => GeminiClientLike;
   observability?: AiObservabilityRuntime;
+  aiObservabilityDeps?: AiObservabilityDeps;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -322,11 +324,15 @@ export class GeminiService {
       options.observability ??
       (options.clientFactory
         ? null
-        : createAiObservabilityRuntime({
-            apiKey: this.config.posthogApiKey,
-            host: this.config.posthogHost,
-            privacyMode: this.config.posthogAiPrivacyMode,
-          }));
+        : createAiObservabilityRuntime(
+            {
+              apiKey: this.config.posthogApiKey,
+              host: this.config.posthogHost,
+              privacyMode: this.config.posthogAiPrivacyMode,
+              appVersion: this.config.sentryRelease,
+            },
+            options.aiObservabilityDeps,
+          ));
     this.clientFactory =
       options.clientFactory ??
       ((apiKey: string) =>

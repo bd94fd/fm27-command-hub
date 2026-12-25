@@ -6,6 +6,7 @@ import {
 } from '@google/genai';
 import { PostHogGoogleGenAI } from '@posthog/ai/gemini';
 import { PostHog } from 'posthog-node';
+import { normalizeSentryRelease } from '../src/utils/sentryRelease.ts';
 import { DEFAULT_POSTHOG_HOST, normalizePostHogHost } from './config.ts';
 
 export const DEFAULT_AI_DISTINCT_ID = 'fm27-command-hub-server';
@@ -66,6 +67,7 @@ export interface AiTraceContext {
   reasoningMode?: string;
   isFailover?: boolean;
   optOut?: boolean;
+  appVersion?: string | null;
 }
 
 export interface PostHogMonitoringArgs {
@@ -101,6 +103,7 @@ export interface AiObservabilityConfig {
   apiKey?: string | null;
   host?: string;
   privacyMode?: boolean;
+  appVersion?: string | null;
 }
 
 export interface PostHogClientCreateOptions {
@@ -140,10 +143,15 @@ function normalizeNonEmpty(value: string | null | undefined): string | null {
 export function buildPostHogMonitoringArgs(
   trace: AiTraceContext | undefined,
   _privacyMode = true,
+  defaultAppVersion?: string | null,
 ): PostHogMonitoringArgs {
   const properties: Record<string, string | boolean> = {
     app: 'fm27-command-hub',
   };
+  const appVersion = normalizeSentryRelease(trace?.appVersion ?? defaultAppVersion);
+  if (appVersion) {
+    properties.app_version = appVersion;
+  }
   const route = normalizeNonEmpty(trace?.route);
   if (route) {
     properties.route = route;
@@ -177,6 +185,7 @@ export function createAiObservabilityRuntime(
 ): AiObservabilityRuntime {
   const apiKey = normalizeNonEmpty(config.apiKey);
   const host = normalizePostHogHost(config.host) ?? DEFAULT_POSTHOG_HOST;
+  const appVersion = normalizeSentryRelease(config.appVersion);
   // Privacy hardening: always keep privacyMode enabled so FM save data,
   // prompts, screenshots, and completions are never sent to PostHog.
   const privacyMode = true;
@@ -254,7 +263,7 @@ export function createAiObservabilityRuntime(
             if (trace?.optOut === true) {
               return getPlainClient().models.generateContent(params);
             }
-            const monitoring = buildPostHogMonitoringArgs(trace, privacyMode);
+            const monitoring = buildPostHogMonitoringArgs(trace, privacyMode, appVersion);
             return observed.models.generateContent({
               ...params,
               ...monitoring,

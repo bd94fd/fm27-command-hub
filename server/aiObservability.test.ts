@@ -498,3 +498,113 @@ test('R674: optOut: true routes generateContent to plain Gemini client with zero
 
   await service.shutdown();
 });
+
+test('R796: buildPostHogMonitoringArgs, createAiObservabilityRuntime, and GeminiService attach normalized app_version and omit when absent', async () => {
+  // 1. buildPostHogMonitoringArgs normalizes 40-hex commit SHAs to 12-char lowercase and omits blank/unset values
+  const fromDefault = buildPostHogMonitoringArgs(
+    { route: '/api/fm27/tactical-chat' },
+    false,
+    '8BC6674E34F13F315CCF20000A335B7B41002E1F',
+  );
+  assert.equal(fromDefault.posthogPrivacyMode, true);
+  assert.equal(fromDefault.posthogProperties?.app_version, '8bc6674e34f1');
+
+  const fromTraceOverride = buildPostHogMonitoringArgs(
+    { appVersion: '  v1.2.3  ' },
+    true,
+    '8bc6674e34f13f315ccf20000a335b7b41002e1f',
+  );
+  assert.equal(fromTraceOverride.posthogProperties?.app_version, 'v1.2.3');
+
+  const omitted = buildPostHogMonitoringArgs({ route: '/api/fm27/tactical-chat' }, true, '   ');
+  assert.equal('app_version' in (omitted.posthogProperties ?? {}), false);
+
+  // 2. createAiObservabilityRuntime attaches normalized appVersion from config
+  const runtimeCalls: Array<GenerateContentParameters & PostHogMonitoringArgs> = [];
+  const runtime = createAiObservabilityRuntime(
+    {
+      apiKey: 'phc_version_key',
+      appVersion: 'ABCDEF1234567890abcdef1234567890abcdef12',
+    },
+    {
+      createPostHogClient: () => ({ shutdown: async () => {} }),
+      createPostHogGeminiClient: () => ({
+        models: {
+          generateContent: async (params) => {
+            runtimeCalls.push(params);
+            return { text: '{"ok":true}' } as GenerateContentResponse;
+          },
+        },
+      }),
+    },
+  );
+  const client = runtime.createGeminiClient('gemini-key');
+  await client.models.generateContent(
+    { model: 'gemini-3.5-flash-lite', contents: 'hello' },
+    { route: '/api/fm27/tactical-chat' },
+  );
+  assert.equal(runtimeCalls.length, 1);
+  assert.equal(runtimeCalls[0].posthogPrivacyMode, true);
+  assert.equal(runtimeCalls[0].posthogProperties?.app_version, 'abcdef123456');
+  await runtime.shutdown();
+
+  // 3. GeminiService forwards this.config.sentryRelease into createAiObservabilityRuntime while preserving posthogPrivacyMode: true
+  const serviceCalls: Array<GenerateContentParameters & PostHogMonitoringArgs> = [];
+  const serviceWithRelease = new GeminiService({
+    config: loadServerConfig({
+      GEMINI_API_KEY: 'test-gemini-key',
+      POSTHOG_API_KEY: 'phc_service_key',
+      POSTHOG_AI_PRIVACY_MODE: 'false',
+      RENDER_GIT_COMMIT: '1234567890ABCDEF1234567890abcdef12345678',
+    }),
+    aiObservabilityDeps: {
+      createPostHogClient: () => ({ shutdown: async () => {} }),
+      createPostHogGeminiClient: () => ({
+        models: {
+          generateContent: async (params) => {
+            serviceCalls.push(params);
+            return { text: '{"analysisMarkdown":"OK"}' } as GenerateContentResponse;
+          },
+        },
+      }),
+    },
+  });
+
+  await serviceWithRelease.generateContent(
+    { contents: 'Release tagging test' },
+    { reasoningMode: 'fast_lite', trace: { route: '/api/fm27/tactical-chat' } },
+  );
+  assert.equal(serviceCalls.length, 1);
+  assert.equal(serviceCalls[0].posthogPrivacyMode, true);
+  assert.equal(serviceCalls[0].posthogProperties?.app_version, '1234567890ab');
+  await serviceWithRelease.shutdown();
+
+  // 4. GeminiService omits app_version when no sentryRelease env var is configured
+  const serviceNoReleaseCalls: Array<GenerateContentParameters & PostHogMonitoringArgs> = [];
+  const serviceWithoutRelease = new GeminiService({
+    config: loadServerConfig({
+      GEMINI_API_KEY: 'test-gemini-key',
+      POSTHOG_API_KEY: 'phc_service_key',
+    }),
+    aiObservabilityDeps: {
+      createPostHogClient: () => ({ shutdown: async () => {} }),
+      createPostHogGeminiClient: () => ({
+        models: {
+          generateContent: async (params) => {
+            serviceNoReleaseCalls.push(params);
+            return { text: '{"analysisMarkdown":"OK"}' } as GenerateContentResponse;
+          },
+        },
+      }),
+    },
+  });
+
+  await serviceWithoutRelease.generateContent(
+    { contents: 'No release tagging test' },
+    { reasoningMode: 'fast_lite', trace: { route: '/api/fm27/tactical-chat' } },
+  );
+  assert.equal(serviceNoReleaseCalls.length, 1);
+  assert.equal(serviceNoReleaseCalls[0].posthogPrivacyMode, true);
+  assert.equal('app_version' in (serviceNoReleaseCalls[0].posthogProperties ?? {}), false);
+  await serviceWithoutRelease.shutdown();
+});

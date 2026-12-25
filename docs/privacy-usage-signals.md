@@ -64,7 +64,8 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   `person_profiles: 'never'`, `autocapture: false`, `capture_pageview: false`,
   `capture_pageleave: false`, `capture_performance: false`,
   `enable_heatmaps: false`, `disable_session_recording: true`,
-  `disable_external_dependency_loading: true`, and a strict `property_denylist`
+  `disable_external_dependency_loading: true`, `advanced_disable_flags: true`,
+  `advanced_disable_feature_flags: true`, `advanced_disable_decide: true`, and a strict `property_denylist`
   blocking `$raw_user_agent`, `$device_model`, `$device_id`, `$session_id`,
   `$window_id`, `$ip`, `$browser_version`, `$os_version`, `$screen_*`,
   `$viewport_*`, `$device_type`, and `$geoip_*` fields) via the no-external
@@ -145,10 +146,14 @@ guardrails when configured on the host:
   operational logs (such as AI model failover events and server save decode
   rejections) with safe metadata only, suppressing logs for opted-out requests.
 - **Server Sentry (`server/sentryObservability.ts`):** initializes `@sentry/node`
-  with `sendDefaultPii: false`, scrubs events, transactions, and spans via
-  `scrubSentryEvent` / `scrubSentrySpan` (failing closed on scrubber errors),
-  and alerts on server 5xx failures plus explicitly flagged upstream Gemini HTTP
-  429 quota failures while excluding generic 4xx client errors.
+  with `sendDefaultPii: false`, gates trace sampling (`tracesSampler`),
+  `beforeSend`, `beforeSendTransaction`, and Express error middleware on
+  `isTelemetryOptOutRequest()` (failing closed on errors and ignoring
+  `parentSampled: true` for opted-out requests), scrubs events, transactions,
+  and spans via `scrubSentryEvent` / `scrubSentrySpan` (failing closed on
+  scrubber errors), and alerts on server 5xx failures plus explicitly flagged
+  upstream Gemini HTTP 429 quota failures while excluding generic 4xx client
+  errors.
 
 ### Managed PostHog dashboards (EU project `401618`)
 

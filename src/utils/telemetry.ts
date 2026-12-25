@@ -157,6 +157,9 @@ export interface PostHogInitOptions {
   enable_heatmaps: boolean;
   disable_session_recording: boolean;
   disable_external_dependency_loading?: boolean;
+  advanced_disable_flags?: boolean;
+  advanced_disable_feature_flags?: boolean;
+  advanced_disable_decide?: boolean;
   persistence: 'sessionStorage';
   person_profiles: 'never';
   capture_exceptions: boolean;
