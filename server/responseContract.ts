@@ -8,6 +8,8 @@
  * client retry/fallback recovery instead of committing empty UI turns.
  */
 
+import { isCanonicalAnalystCitation } from '../src/utils/analystCitations.ts';
+
 export type AiRouteContractKey = 'tactical-chat' | 'match-debrief' | 'journey-report';
 
 interface AiRouteResponseContract {
@@ -83,6 +85,15 @@ export function validateAiRouteResponseContract(
         missingOrInvalidFields.push(field);
       }
     }
+  }
+
+  const citations = payload.sourceCitations;
+  if (
+    !Array.isArray(citations) ||
+    citations.length === 0 ||
+    !citations.every((item) => isCanonicalAnalystCitation(item))
+  ) {
+    missingOrInvalidFields.push('sourceCitations');
   }
 
   if (missingOrInvalidFields.length > 0) {

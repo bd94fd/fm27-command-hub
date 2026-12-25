@@ -5,8 +5,11 @@ import {
   ANALYST_CITATION_SECTIONS,
   buildAnalystCitationPromptRules,
   extractInlineCitations,
+  isCanonicalAnalystCitation,
   mergeAnalystCitations,
+  mergeRouteAnalystCitations,
   normalizeAnalystCitations,
+  normalizeCanonicalAnalystCitations,
   stripInlineCitations,
 } from './analystCitations';
 import { sanitizePersistedTurn } from '../services/chatStorage';
@@ -16,6 +19,7 @@ import {
   buildMatchDebriefSystemPrompt,
   buildTacticalChatSystemPrompt,
 } from '../../server/prompts.ts';
+import { validateAiRouteResponseContract } from '../../server/responseContract.ts';
 import {
   buildJourneyReportSchema,
   buildMatchDebriefSchema,
@@ -355,4 +359,84 @@ test('R690: stripInlineCitations and extractInlineCitations return empty values 
     assert.equal(stripInlineCitations(input as string), '');
     assert.deepEqual(extractInlineCitations(input as string), []);
   }
+});
+
+test('R808: SOURCE_CITATIONS_SCHEMA enforces minItems 1 and canonical ANALYST_CITATION_SECTIONS enum across all three schemas', () => {
+  for (const [name, schema] of [
+    ['buildTacticalChatSchema()', buildTacticalChatSchema()],
+    ['buildMatchDebriefSchema()', buildMatchDebriefSchema()],
+    ['buildJourneyReportSchema()', buildJourneyReportSchema()],
+  ] as const) {
+    const citationsSchema = schema.properties?.sourceCitations;
+    assert.ok(citationsSchema, `${name} must define sourceCitations`);
+    assert.equal(citationsSchema.minItems, '1', `${name} must require minItems: "1"`);
+    assert.deepEqual(
+      citationsSchema.items?.enum,
+      [...ANALYST_CITATION_SECTIONS],
+      `${name} sourceCitations.items.enum must match all 19 canonical labels`,
+    );
+  }
+});
+
+test('R808: canonical citation helpers and validateAiRouteResponseContract fail closed on empty or non-canonical citations while preserving legacy chatStorage compatibility', () => {
+  assert.equal(isCanonicalAnalystCitation('Hub · Finances'), true);
+  assert.equal(isCanonicalAnalystCitation('Invented · Section'), false);
+  assert.equal(isCanonicalAnalystCitation(42), false);
+
+  assert.deepEqual(
+    normalizeCanonicalAnalystCitations([
+      '[Hub · Finances]',
+      'Invented · Section',
+      'Knowledge Base',
+      'Hub · Finances',
+    ]),
+    ['Hub · Finances', 'Knowledge Base'],
+  );
+
+  // Backward compatibility: historical saved chats still load legacy labels via normalizeAnalystCitations
+  const legacyTurn = sanitizePersistedTurn({
+    id: 'legacy-1',
+    role: 'assistant',
+    analysisMarkdown: 'Legacy reply.',
+    sourceCitations: ['Hub · Legacy Card', 'Hub · Finances'],
+  });
+  assert.deepEqual(legacyTurn?.sourceCitations, ['Hub · Legacy Card', 'Hub · Finances']);
+
+  // Route merging rescues empty arrays from canonical inline prose while preserving invented raw labels for 502 rejection
+  assert.deepEqual(
+    mergeRouteAnalystCitations([], 'Check wages [Hub · Finances] and [Knowledge Base · Pressing].'),
+    ['Hub · Finances'],
+  );
+  assert.deepEqual(mergeRouteAnalystCitations(['Made Up Section'], 'See [Hub · Finances].'), [
+    'Made Up Section',
+    'Hub · Finances',
+  ]);
+  assert.equal(mergeRouteAnalystCitations('not-an-array', 'See [Hub · Finances].'), 'not-an-array');
+  assert.deepEqual(mergeRouteAnalystCitations(['Hub · Finances', 99], 'See [Hub · Finances].'), [
+    'Hub · Finances',
+    99,
+  ]);
+
+  // validateAiRouteResponseContract rejects missing, empty, non-array, and non-canonical sourceCitations
+  const baseChat = {
+    analysisMarkdown: 'Compact 4-3-3 shape.',
+    followUpQuestions: ['Rotate wingers?'],
+  };
+  for (const invalidCitations of [undefined, [], 'Hub · Finances', ['Invented · Section'], [123]]) {
+    const res = validateAiRouteResponseContract('tactical-chat', {
+      ...baseChat,
+      ...(invalidCitations !== undefined ? { sourceCitations: invalidCitations } : {}),
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.ok(res.missingOrInvalidFields.includes('sourceCitations'));
+    }
+  }
+  assert.equal(
+    validateAiRouteResponseContract('tactical-chat', {
+      ...baseChat,
+      sourceCitations: ['Squad · Tactical War Room'],
+    }).ok,
+    true,
+  );
 });

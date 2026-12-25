@@ -1893,4 +1893,241 @@ describe('server/geminiService', () => {
     );
     assert.deepEqual(abortCalls, [FAST_MODEL_ID]);
   });
+
+  it('R808: fails over stalled fast_lite primary sequentially to emergency models within timeoutMs and logs accurate PostHog failover metadata', async () => {
+    const records: PostHogLogRecord[] = [];
+    configurePostHogLogsForTests({
+      env: {
+        POSTHOG_API_KEY: 'phc_r808_failover_key',
+        POSTHOG_HOST: 'https://eu.i.posthog.com',
+        NODE_ENV: 'test',
+      },
+      createProvider: () => ({
+        getLogger: () => ({
+          emit: (record) => {
+            records.push(record);
+          },
+        }),
+        shutdown: async () => {},
+      }),
+    });
+
+    const originalSetTimeout = globalThis.setTimeout;
+    let fakeNow = 100_000;
+    const capturedDelays: number[] = [];
+    globalThis.setTimeout = ((
+      fn: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
+      if (typeof delay === 'number' && delay >= 1_000) {
+        capturedDelays.push(delay);
+        return originalSetTimeout(() => {
+          fakeNow += delay;
+          fn(...args);
+        }, 5);
+      }
+      return originalSetTimeout(fn, delay, ...args);
+    }) as typeof setTimeout;
+
+    try {
+      const modelsCalled: string[] = [];
+      const service = new GeminiService({
+        config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+        now: () => fakeNow,
+        clientFactory: () => ({
+          models: {
+            generateContent: (async (params: {
+              model: string;
+              config?: { abortSignal?: AbortSignal };
+            }) => {
+              modelsCalled.push(params.model);
+              if (params.model === EMERGENCY_LITE_MODEL_ID) {
+                return { text: '{"ok":true,"model":"emergency_lite"}' };
+              }
+              return await new Promise((_resolve, reject) => {
+                params.config?.abortSignal?.addEventListener(
+                  'abort',
+                  () => reject(new Error('local slice timeout')),
+                  { once: true },
+                );
+              });
+            }) as never,
+          },
+        }),
+      });
+
+      const res = await service.generateContent(
+        { contents: 'Match debrief fast_lite timeout failover' },
+        {
+          reasoningMode: 'fast_lite',
+          timeoutMs: 45_000,
+          trace: { route: '/api/fm27/match-debrief', traceId: 'req-r808-fast' },
+        },
+      );
+
+      assert.equal(res.text, '{"ok":true,"model":"emergency_lite"}');
+      assert.equal(res.failoverUsed, true);
+      assert.deepEqual(modelsCalled, [
+        FAST_MODEL_ID,
+        EMERGENCY_OVERLOAD_MODEL_ID,
+        EMERGENCY_LITE_MODEL_ID,
+      ]);
+      // Primary ~30,150 ms, first emergency slice ~7,425 ms, final emergency slice ~7,425 ms (total <= 45,000 ms)
+      assert.equal(capturedDelays.length, 3);
+      assert.ok(capturedDelays[0] >= 30_000 && capturedDelays[0] <= 30_200);
+      assert.ok(capturedDelays[1] >= 7_000 && capturedDelays[1] <= 7_500);
+      assert.ok(capturedDelays[2] >= 7_000 && capturedDelays[2] <= 7_500);
+
+      const startedLog = records.find((r) => r.body === 'AI model failover started');
+      assert.ok(startedLog, 'Expected AI model failover started PostHog log');
+      assert.equal(startedLog.attributes?.reason, 'timeout');
+      assert.equal(startedLog.attributes?.primary_model, FAST_MODEL_ID);
+      assert.equal(startedLog.attributes?.fallback_model, EMERGENCY_OVERLOAD_MODEL_ID);
+      assert.equal(startedLog.attributes?.candidate_count, 2);
+    } finally {
+      globalThis.setTimeout = originalSetTimeout;
+      resetPostHogLogsForTests();
+    }
+  });
+
+  it('R808: slices deep_high failover deadline across all backup and emergency models, preserves short-budget errors, and aborts immediately on callerAbortSignal', async () => {
+    const records: PostHogLogRecord[] = [];
+    configurePostHogLogsForTests({
+      env: {
+        POSTHOG_API_KEY: 'phc_r808_deep_key',
+        POSTHOG_HOST: 'https://eu.i.posthog.com',
+        NODE_ENV: 'test',
+      },
+      createProvider: () => ({
+        getLogger: () => ({
+          emit: (record) => {
+            records.push(record);
+          },
+        }),
+        shutdown: async () => {},
+      }),
+    });
+
+    const originalSetTimeout = globalThis.setTimeout;
+    let fakeNow = 200_000;
+    const capturedDelays: number[] = [];
+    globalThis.setTimeout = ((
+      fn: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
+      if (typeof delay === 'number' && delay >= 1_000) {
+        capturedDelays.push(delay);
+        return originalSetTimeout(() => {
+          fakeNow += delay;
+          fn(...args);
+        }, 5);
+      }
+      return originalSetTimeout(fn, delay, ...args);
+    }) as typeof setTimeout;
+
+    try {
+      // 1. deep_high with stalled primary + stalled backups reaches every candidate before AnalystTimeoutError
+      const deepModelsCalled: string[] = [];
+      const deepService = new GeminiService({
+        config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+        now: () => fakeNow,
+        clientFactory: () => ({
+          models: {
+            generateContent: (async (params: {
+              model: string;
+              config?: { abortSignal?: AbortSignal };
+            }) => {
+              deepModelsCalled.push(params.model);
+              return await new Promise((_resolve, reject) => {
+                params.config?.abortSignal?.addEventListener(
+                  'abort',
+                  () => reject(new Error('stalled candidate')),
+                  { once: true },
+                );
+              });
+            }) as never,
+          },
+        }),
+      });
+
+      await assert.rejects(
+        () =>
+          deepService.generateContent(
+            { contents: 'Deep stall chain' },
+            {
+              reasoningMode: 'deep_high',
+              timeoutMs: 60_000,
+              trace: { route: '/api/fm27/tactical-chat', traceId: 'req-r808-deep' },
+            },
+          ),
+        AnalystTimeoutError,
+      );
+      assert.deepEqual(deepModelsCalled, [
+        DEEP_MODEL_ID,
+        FAST_MODEL_ID,
+        EMERGENCY_OVERLOAD_MODEL_ID,
+        EMERGENCY_LITE_MODEL_ID,
+      ]);
+      // 40,200 primary + 3 x 6,600 failover slices
+      assert.equal(capturedDelays.length, 4);
+      assert.ok(capturedDelays[1] >= 6_000 && capturedDelays[1] <= 7_000);
+      assert.ok(capturedDelays[2] >= 6_000 && capturedDelays[2] <= 7_000);
+      assert.ok(capturedDelays[3] >= 6_000 && capturedDelays[3] <= 7_000);
+
+      const exhaustedLog = records.find((r) => r.body === 'AI model failover exhausted');
+      assert.ok(exhaustedLog, 'Expected AI model failover exhausted log');
+      assert.equal(
+        exhaustedLog.attributes?.attempted_models,
+        [FAST_MODEL_ID, EMERGENCY_OVERLOAD_MODEL_ID, EMERGENCY_LITE_MODEL_ID].join(','),
+      );
+      assert.equal(exhaustedLog.attributes?.status, 504);
+
+      // 2. Caller abort during a sliced failover attempt aborts immediately with AnalystAbortedError
+      const abortController = new AbortController();
+      const abortModelsCalled: string[] = [];
+      const abortService = new GeminiService({
+        config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+        now: () => fakeNow,
+        clientFactory: () => ({
+          models: {
+            generateContent: (async (params: {
+              model: string;
+              config?: { abortSignal?: AbortSignal };
+            }) => {
+              abortModelsCalled.push(params.model);
+              if (params.model === EMERGENCY_OVERLOAD_MODEL_ID) {
+                abortController.abort();
+              }
+              return await new Promise((_resolve, reject) => {
+                params.config?.abortSignal?.addEventListener(
+                  'abort',
+                  () => reject(new Error('aborted')),
+                  { once: true },
+                );
+              });
+            }) as never,
+          },
+        }),
+      });
+
+      await assert.rejects(
+        () =>
+          abortService.generateContent(
+            { contents: 'Abort during failover slice' },
+            {
+              reasoningMode: 'fast_lite',
+              timeoutMs: 45_000,
+              abortSignal: abortController.signal,
+            },
+          ),
+        AnalystAbortedError,
+      );
+      assert.deepEqual(abortModelsCalled, [FAST_MODEL_ID, EMERGENCY_OVERLOAD_MODEL_ID]);
+    } finally {
+      globalThis.setTimeout = originalSetTimeout;
+      resetPostHogLogsForTests();
+    }
+  });
 });

@@ -1,7 +1,9 @@
 import { buildAnalystCitationPromptRules } from '../src/utils/analystCitations.ts';
 import { FM27_GUIDANCE_REGISTRY } from '../src/data/fm27GuidanceRegistry.ts';
+import { scrubRawCaPaTokens } from '../src/utils/caPaPrivacy.ts';
 import { resolveFm27PatchLabel, resolveFmsaveVersion } from '../src/utils/fm27SaveCompatibility.ts';
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from '../src/utils/formatting.ts';
+import { MAX_CLUB_NAME_CHARS } from './config.ts';
 import { VALID_REASONING_MODES, type ReasoningMode } from './geminiService.ts';
 
 export type AnalystPersona = 'chief_analyst' | 'sporting_director' | 'assistant_manager';
@@ -15,6 +17,45 @@ export function parseOptionalCurrencySymbol(raw: unknown): CurrencySymbol | unde
 
 export function sanitizeCurrencySymbol(raw: unknown): CurrencySymbol {
   return parseOptionalCurrencySymbol(raw) ?? DEFAULT_CURRENCY_SYMBOL;
+}
+
+export function resolveDefaultedCurrencySymbol(raw: unknown): CurrencySymbol | undefined {
+  if (raw === '') {
+    return undefined;
+  }
+  return sanitizeCurrencySymbol(raw);
+}
+
+/**
+ * Sanitizes single-line prompt metadata (club names, save dates) by collapsing
+ * newlines and ASCII control characters into spaces, scrubbing raw CA/PA tokens,
+ * and enforcing the configured character cap.
+ */
+export function sanitizePromptMetadataText(raw: unknown, maxChars: number): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  let normalized = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      normalized += ' ';
+    } else {
+      normalized += raw[i];
+    }
+  }
+  const singleLine = normalized.replace(/\s+/g, ' ').trim();
+  if (!singleLine) return undefined;
+  const scrubbed = scrubRawCaPaTokens(singleLine).replace(/\s+/g, ' ').trim();
+  if (!scrubbed) return undefined;
+  const capped = scrubbed.slice(0, Math.max(0, maxChars)).trim();
+  return capped || undefined;
+}
+
+export function sanitizeTargetClubName(raw: unknown, fallback: string): string {
+  const sanitized = sanitizePromptMetadataText(raw, MAX_CLUB_NAME_CHARS);
+  if (!sanitized || sanitized === '--') {
+    return fallback;
+  }
+  return sanitized;
 }
 
 function buildPersonaPreamble(persona: AnalystPersona, patchLabel: string): string {
@@ -85,10 +126,11 @@ export function buildTacticalChatSystemPrompt(options: {
   const persona = options.persona ?? 'chief_analyst';
   const patchLabel = resolveFm27PatchLabel(options.activeBuild);
   const fmsaveVersion = resolveFmsaveVersion(options.fmsaveVersion);
-  const isUnloadedCurrency = options.currencySymbol === '';
-  const currencySymbol = isUnloadedCurrency
-    ? undefined
-    : sanitizeCurrencySymbol(options.currencySymbol);
+  const targetClub = sanitizeTargetClubName(options.targetClub, 'the manager’s club');
+  const currencySymbol =
+    'currencySymbol' in options && options.currencySymbol === undefined
+      ? undefined
+      : resolveDefaultedCurrencySymbol(options.currencySymbol);
   const personaBlock = buildPersonaPreamble(persona, patchLabel);
   const depthBlock = buildReasoningDepthGuidance(options.reasoningMode ?? 'deep_high');
   const incomingLoanFeeText = currencySymbol
@@ -103,7 +145,7 @@ export function buildTacticalChatSystemPrompt(options: {
   const zeroLoanHeading = currencySymbol ? `${currencySymbol}0 Loans` : 'Zero-Fee Loans';
   const zeroLoanPath = currencySymbol ? `${currencySymbol}0 loan path` : 'zero-fee loan path';
 
-  return `You are an interactive Football Manager 27 Chief Tactical Analyst & Command Hub Co-Pilot for ${options.targetClub}.
+  return `You are an interactive Football Manager 27 Chief Tactical Analyst & Command Hub Co-Pilot for ${targetClub}.
 ${personaBlock}
 ${depthBlock}
 
@@ -172,11 +214,12 @@ export function buildMatchDebriefSystemPrompt(
   options?: { activeBuild?: string | null; currencySymbol?: CurrencySymbol | string | null },
 ): string {
   const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
+  const safeTargetClub = sanitizeTargetClubName(targetClub, 'the managed club');
   const explicitCurrency = parseOptionalCurrencySymbol(options?.currencySymbol);
   const currencyRuleLine = explicitCurrency
     ? `\n- Active Save Currency (${explicitCurrency}): Express all club balances, transfer fees, loan fees, and weekly wages strictly in ${explicitCurrency} — NEVER switch to another currency symbol.`
     : '';
-  return `You are the Football Manager 27 Chief Tactical Analyst for ${targetClub} (${patchLabel}).
+  return `You are the Football Manager 27 Chief Tactical Analyst for ${safeTargetClub} (${patchLabel}).
 Produce a deterministic, concise post-match tactical debrief from the aggregated match metrics and squad shape.
 Strict rules:
 - Calibrate all tactical expectations (pass completion, pressing intensity, technical execution) realistically to the club's division/league level and squad profile.
@@ -192,17 +235,18 @@ export function buildJourneyReportSystemPrompt(
   options?: { activeBuild?: string | null; currencySymbol?: CurrencySymbol | string | null },
 ): string {
   const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
-  const isUnloadedCurrency = options?.currencySymbol === '';
-  const currencySymbol = isUnloadedCurrency
-    ? undefined
-    : sanitizeCurrencySymbol(options?.currencySymbol);
+  const safeTargetClub = sanitizeTargetClubName(targetClub, 'the managed club');
+  const currencySymbol =
+    options && 'currencySymbol' in options && options.currencySymbol === undefined
+      ? undefined
+      : resolveDefaultedCurrencySymbol(options?.currencySymbol);
   const wagesCurrencyClause = currencySymbol
     ? `wages in ${currencySymbol} (use the active save currency ${currencySymbol} for all financial figures)`
     : "wages in the save's active currency";
   const freeAgentLabel = currencySymbol
     ? `${currencySymbol}0-fee Free Agents`
     : 'zero-fee Free Agents';
-  return `You are the Sporting Director & Chief Football Analyst for ${targetClub} in Football Manager 27 (${patchLabel}).
+  return `You are the Sporting Director & Chief Football Analyst for ${safeTargetClub} in Football Manager 27 (${patchLabel}).
 Synthesize a sharp, grounded executive Journey Report comparing two saved career checkpoints (and the multi-save trajectory).
 STRICT RULES:
 1. Ground every single claim, delta, and player mention strictly in the structured JSON payload provided — NEVER fabricate stats, scores, board letter grades, or player performances not present in the payload.
