@@ -57,8 +57,28 @@ test('R708: MobileSheetFrame and ScoutTargetDetailModal use outer vertical scrol
   const frameSrc = readSrc('src/components/MobileSheetFrame.tsx');
   const dossierSrc = readSrc('src/components/ScoutTargetDetailModal.tsx');
 
-  assert.match(frameSrc, /surfaceClass:[\s\S]*overflow-y-auto overscroll-contain/);
-  assert.doesNotMatch(frameSrc, /surfaceClass:[\s\S]*overflow-hidden/);
+  const surfaceMatch = frameSrc.match(/surfaceClass:\s*`([^`]+)`/);
+  assert.ok(surfaceMatch, 'Expected surfaceClass template literal in MobileSheetFrame.tsx');
+  const surfaceTokens = surfaceMatch[1].trim().split(/\s+/);
+
+  assert.ok(surfaceTokens.includes('overflow-y-auto'));
+  assert.ok(surfaceTokens.includes('overscroll-contain'));
+  assert.equal(
+    surfaceTokens.includes('overflow-hidden'),
+    false,
+    'MobileSheetFrame surfaceClass must not apply unconditional overflow-hidden',
+  );
+  if (surfaceTokens.includes('desktop-shell:overflow-hidden')) {
+    assert.ok(
+      surfaceTokens.includes('short-viewport:overflow-y-auto'),
+      'desktop-shell:overflow-hidden must be paired with short-viewport:overflow-y-auto',
+    );
+    assert.ok(
+      surfaceTokens.indexOf('desktop-shell:overflow-hidden') <
+        surfaceTokens.indexOf('short-viewport:overflow-y-auto'),
+      'short-viewport:overflow-y-auto must follow desktop-shell:overflow-hidden',
+    );
+  }
   assert.match(frameSrc, /sm:hidden short-viewport:hidden/);
   assert.match(
     frameSrc,

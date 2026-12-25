@@ -54,7 +54,7 @@ export function getMobileSheetFrameClasses(options: MobileSheetFrameClassOptions
 
   return {
     overlayClass: `fixed inset-0 ${zIndexClass} flex items-end justify-center bg-slate-950/85 backdrop-blur-sm p-0 sm:p-4 ${desktopAlignClass}`,
-    surfaceClass: `relative z-10 w-full ${maxWidthClass} max-h-[92dvh] sm:max-h-[90dvh] short-viewport:max-h-full rounded-t-2xl sm:rounded-2xl border-t sm:border border-slate-700/90 bg-slate-900 text-slate-100 shadow-2xl flex flex-col overflow-y-auto overscroll-contain`,
+    surfaceClass: `relative z-10 w-full ${maxWidthClass} max-h-[92dvh] sm:max-h-[90dvh] short-viewport:max-h-full rounded-t-2xl sm:rounded-2xl border-t sm:border border-slate-700/90 bg-slate-900 text-slate-100 shadow-2xl flex flex-col overflow-y-auto overscroll-contain desktop-shell:overflow-hidden short-viewport:overflow-y-auto`,
     closeButtonClass:
       'min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-800/70 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0',
   };
@@ -208,7 +208,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
         <div
           ref={bodyRef}
           data-scrollable-sheet-body="true"
-          className="flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem] overflow-y-auto overscroll-contain"
+          className="relative flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem] overflow-y-auto overscroll-contain"
           {...bodyAttributes}
         >
           <div
