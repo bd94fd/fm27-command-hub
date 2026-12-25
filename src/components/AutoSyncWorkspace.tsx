@@ -168,7 +168,7 @@ const ManagerActionRadarCard = createRetryableLazy(() =>
   })),
 );
 type MobileHubView = 'chat' | 'league' | 'finances' | 'journey' | 'data';
-import { resolveSaveCompatibility } from '../utils/fm27SaveCompatibility';
+import type { SaveCompatibilityResolution } from '../utils/fm27SaveCompatibility';
 import { mergeAnalystCitations, stripInlineCitations } from '../utils/analystCitations';
 
 const HubFinancesPanel = createRetryableLazy(() =>
@@ -1452,10 +1452,30 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   const decodedSavePayload = hydratedFmSave?.decodedPayload ?? null;
 
-  const saveCompatibility = useMemo(
-    () => resolveSaveCompatibility(hydratedFmSave?.decodedPayload?.meta),
-    [hydratedFmSave],
+  const [saveCompatibility, setSaveCompatibility] = useState<SaveCompatibilityResolution | null>(
+    null,
   );
+  useEffect(() => {
+    if (!hydratedFmSave?.decodedPayload) {
+      setSaveCompatibility(null);
+      return;
+    }
+    let cancelled = false;
+    void import('./SaveCompatibilityPanel')
+      .then(({ resolveSaveCompatibility }) => {
+        if (!cancelled) {
+          setSaveCompatibility(resolveSaveCompatibility(hydratedFmSave?.decodedPayload?.meta));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSaveCompatibility(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hydratedFmSave]);
 
   const handleTextareaPaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = Array.from(e.clipboardData?.items || []);
@@ -3074,7 +3094,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 }
               >
                 <DataQualityPanel decodedSave={decodedSavePayload} />
-                <SaveCompatibilityPanel compatibility={saveCompatibility} />
+                {saveCompatibility && <SaveCompatibilityPanel compatibility={saveCompatibility} />}
               </LazyBoundary>
             ) : (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3">

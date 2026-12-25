@@ -712,7 +712,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistBidRealism|shortlistAgentQuotes|loanWatch|playerSimilarityEngine|fifaEligibility)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistBidRealism|shortlistAgentQuotes|loanWatch|playerSimilarityEngine|fifaEligibility|windowTransferPlanner)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -1035,7 +1035,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:shortlistAnalystContext|knowledgeGrounding)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:shortlistAnalystContext|knowledgeGrounding|analystRecruitmentHelpers)\.ts$/.test(
                       moduleId,
                     )
                   ) {

@@ -7,6 +7,9 @@ import type {
   AttachedFmFile,
 } from './useAnalystDispatch.ts';
 import type { ChatTurnPayload } from '../services/chatStorage.ts';
+import type { PlayerRecord } from '../types/fm27.ts';
+import type { RecruitmentTarget } from '../types/fmSave.ts';
+import { makeComponentSquad } from '../test/componentFixtures.ts';
 import { createMemoryStorage } from '../utils/browserStorage.ts';
 import { PERSONAL_PLAYBOOK_STORAGE_KEY } from '../utils/personalPlaybookMeta.ts';
 import { MISSING_VALUE } from '../utils/displayValue.ts';
@@ -3828,5 +3831,148 @@ test('R795: postTacticalChat enforces 70s deep and 55s fast per-attempt timeouts
   } finally {
     timers.restore();
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('R809: appendOfflineBriefing forwards importedScoutingTargets and priorSnapshots in both device-offline and live-fallback flows', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+  const importedTarget: RecruitmentTarget = {
+    uid: 77809,
+    name: 'Imported Offline Winger',
+    age: 22,
+    nationality: 'England',
+    primaryPosition: 'AML',
+    currentClub: 'Burnley',
+    transferValue: 300_000,
+    currentWagePw: 3_000,
+    demandedWageEur: 3_000,
+    contractExpiryMonths: 22,
+    isFreeAgent: false,
+    personality: 'Resolute',
+    attributes: {
+      pace: 16,
+      acceleration: 15,
+      stamina: 15,
+      jumpingReach: 10,
+      passing: 14,
+      finishing: 13,
+      tackling: 9,
+      decisions: 14,
+      workRate: 15,
+    },
+  };
+
+  try {
+    // 1. Device-offline path forwards importedScoutingTargets (no network calls)
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false },
+      configurable: true,
+      writable: true,
+    });
+    let fetchCalls = 0;
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      throw new Error('Should not call fetch when offline');
+    }) as typeof globalThis.fetch;
+
+    const squadPlayer: PlayerRecord = {
+      ...makeComponentSquad()[0],
+      id: 'p1',
+      name: 'Existing Winger',
+      age: 30,
+      position: 'AML',
+      positionRatings: { AML: 20 },
+      ability: 2.5,
+      potential: 2.5,
+      wagePw: 4000,
+      marketValue: 250_000,
+      attributes: {
+        pace: 12,
+        acceleration: 12,
+        stamina: 12,
+        passing: 12,
+        finishing: 11,
+        tackling: 10,
+        decisions: 12,
+        workRate: 12,
+      },
+      expires: '30/06/2028',
+      status: 'Starter',
+      morale: 'Good',
+      apps: '10',
+      goals: 1,
+      assists: 1,
+      xG: 1.0,
+      xA: 1.0,
+      rating: 6.8,
+      ipRole: 'Wide Forward',
+      oopRole: 'Tracking Winger',
+      notes: '',
+      squadUnit: 'First Team',
+    };
+
+    const offlineTurns: ChatTurnPayload[] = [];
+    const offlineDispatch = useAnalystDispatch(
+      makeOptions(offlineTurns, {
+        players: [squadPlayer],
+        importedScoutingTargets: [importedTarget],
+        isDemoMode: true,
+      }),
+    );
+    const offlineOutcome = await offlineDispatch({
+      promptText: 'Show my shortlist targets',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(offlineOutcome.status, 'offline_fallback');
+    assert.equal(fetchCalls, 0);
+    const offlineAssistant = offlineTurns.find((t) => t.role === 'assistant');
+    assert.ok(offlineAssistant);
+    assert.match(offlineAssistant.analysisMarkdown ?? '', /Imported Offline Winger/);
+
+    // 2. Live-fallback path (AI_KEY_MISSING) reuses priorSnapshots and forwards importedScoutingTargets
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: true },
+      configurable: true,
+      writable: true,
+    });
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          code: 'AI_KEY_MISSING',
+          error: 'Live AI briefings are unavailable on this server right now.',
+        }),
+        {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      )) as typeof globalThis.fetch;
+
+    const fallbackTurns: ChatTurnPayload[] = [];
+    const fallbackDispatch = useAnalystDispatch(
+      makeOptions(fallbackTurns, {
+        players: [squadPlayer],
+        importedScoutingTargets: [importedTarget],
+        isDemoMode: true,
+      }),
+    );
+    const fallbackOutcome = await fallbackDispatch({
+      promptText: 'Show my shortlist targets',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(fallbackOutcome.status, 'offline_fallback');
+    const fallbackAssistant = fallbackTurns.find((t) => t.role === 'assistant');
+    assert.ok(fallbackAssistant);
+    assert.match(fallbackAssistant.analysisMarkdown ?? '', /Imported Offline Winger/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
   }
 });

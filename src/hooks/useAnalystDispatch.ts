@@ -16,7 +16,7 @@
 import React from 'react';
 import type { ChatTurnPayload } from '../services/chatStorage';
 import { loadClubChatHistory, resolveChatClubKey } from '../services/chatStorage';
-import type { DeepJourneyReport } from '../services/saveCache';
+import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
 import type {
   ClubGovernanceState,
@@ -510,11 +510,30 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       };
     };
 
+    let loadedPriorSnapshots: SaveHistoryPoint[] | null = null;
+    const loadPriorSnapshotsForDispatch = async (): Promise<SaveHistoryPoint[]> =>
+      (loadedPriorSnapshots ??= liveIsDemoMode
+        ? []
+        : await import('../services/snapshotHistoryStorage')
+            .then(({ createSnapshotHistoryStorageAdapter }) =>
+              createSnapshotHistoryStorageAdapter({
+                isDemoMode: false,
+                storage: liveSessionStorage ?? null,
+              }).listLatestSaveHistoryPoints(
+                12,
+                effectiveClubName && effectiveClubName !== '--' ? effectiveClubName : undefined,
+              ),
+            )
+            .catch(() => []));
+
     const appendOfflineBriefing = async (fallbackReason: string): Promise<string | null> => {
       if (requestAbort?.signal.aborted) {
         return null;
       }
-      const { buildOfflineTacticalBriefing } = await import('../utils/offlineBriefingEngine');
+      const [{ buildOfflineTacticalBriefing }, priorSnapshots] = await Promise.all([
+        import('../utils/offlineBriefingEngine'),
+        loadPriorSnapshotsForDispatch(),
+      ]);
       if (requestAbort?.signal.aborted) {
         return null;
       }
@@ -531,6 +550,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         staff,
         recruitmentCases,
         trackedTargets,
+        importedScoutingTargets,
+        priorSnapshots,
         liveGovernance,
         liveLastMatchTactic,
         userQuery: finalPrompt,
@@ -654,19 +675,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         import('../utils/tacticalAnalystContext'),
         import('../utils/analystPayload'),
         import('../utils/analystResponse'),
-        liveIsDemoMode
-          ? Promise.resolve([])
-          : import('../services/snapshotHistoryStorage')
-              .then(({ createSnapshotHistoryStorageAdapter }) =>
-                createSnapshotHistoryStorageAdapter({
-                  isDemoMode: false,
-                  storage: liveSessionStorage ?? null,
-                }).listLatestSaveHistoryPoints(
-                  12,
-                  effectiveClubName && effectiveClubName !== '--' ? effectiveClubName : undefined,
-                ),
-              )
-              .catch(() => []),
+        loadPriorSnapshotsForDispatch(),
       ]);
       const historyForApi = buildConversationTranscript(priorTurnsForHistory, 6);
 
