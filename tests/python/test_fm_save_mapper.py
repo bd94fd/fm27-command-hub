@@ -1025,23 +1025,130 @@ class TestFmsave0150Upgrades(unittest.TestCase):
         )
 
 
+def _get_fmsave_models_for_tests():
+    """Return real fmsave.models types when available, else exact shape-compatible fallbacks."""
+    try:
+        from fmsave.models import (
+            CodedValue,
+            MatchPosition,
+            PlayerSuspension,
+            Suspension,
+            SuspensionScope,
+            TransferValueState,
+        )
+
+        return (
+            CodedValue,
+            MatchPosition,
+            PlayerSuspension,
+            Suspension,
+            SuspensionScope,
+            TransferValueState,
+        )
+    except ImportError:
+        from dataclasses import dataclass
+        from enum import IntEnum, StrEnum
+
+        @dataclass(frozen=True)
+        class CodedValue:  # type: ignore[no-redef]
+            label: object
+            raw: int
+
+        class MatchPosition(IntEnum):  # type: ignore[no-redef]
+            UNKNOWN = -1
+            GOALKEEPER = 0
+            DEFENDER_RIGHT = 2
+            DEFENDER_LEFT = 3
+            DEFENDER_CENTRE = 4
+            WING_BACK_RIGHT = 5
+            WING_BACK_LEFT = 6
+            DEFENSIVE_MIDFIELDER = 7
+            MIDFIELDER_RIGHT = 8
+            MIDFIELDER_LEFT = 9
+            MIDFIELDER_CENTRE = 10
+            ATTACKING_MIDFIELDER_RIGHT = 11
+            ATTACKING_MIDFIELDER_LEFT = 12
+            ATTACKING_MIDFIELDER_CENTRE = 13
+            STRIKER_CENTRE = 14
+
+        class SuspensionScope(StrEnum):  # type: ignore[no-redef]
+            COMPETITION = "competition"
+            NATION = "nation"
+            EUROPE = "europe"
+            UNKNOWN = "unknown"
+
+        @dataclass(frozen=True)
+        class PlayerSuspension:  # type: ignore[no-redef]
+            scope: SuspensionScope
+            scope_code: int
+            competition_id: int | None
+            competition_name: str | None
+            nation_id: int | None
+            issued_date: date
+
+        @dataclass(frozen=True)
+        class Suspension:  # type: ignore[no-redef]
+            player_uid: int
+            player_name: str | None
+            club_uid: int | None
+            club_name: str | None
+            scope: SuspensionScope
+            scope_code: int
+            competition_id: int | None
+            competition_name: str | None
+            nation_id: int | None
+            issued_date: date
+            unknown: dict[str, int]
+
+        class TransferValueState(StrEnum):  # type: ignore[no-redef]
+            OK = "ok"
+            UNSET = "unset"
+            PLACEHOLDER = "placeholder"
+            ZERO = "zero"
+
+        return (
+            CodedValue,
+            MatchPosition,
+            PlayerSuspension,
+            Suspension,
+            SuspensionScope,
+            TransferValueState,
+        )
+
+
 class TestFmsave0160Parity(unittest.TestCase):
     def test_format_match_position_code_handles_enum_and_single_bit_mask(self):
         from types import SimpleNamespace
 
-        # CodedValue / MatchPosition enum path
-        st_coded = SimpleNamespace(value=SimpleNamespace(name="STRIKER_CENTRE"))
+        CodedValue, MatchPosition, *_ = _get_fmsave_models_for_tests()
+
+        # Real fmsave CodedValue (exposes .label, not .value) and direct MatchPosition IntEnum
+        st_coded = CodedValue(label=MatchPosition.STRIKER_CENTRE, raw=int(MatchPosition.STRIKER_CENTRE))
         self.assertEqual(mapper._format_match_position_code(raw_pos=st_coded), "ST")
-        gk_coded = SimpleNamespace(value=SimpleNamespace(name="GOALKEEPER"))
+        gk_coded = CodedValue(label=MatchPosition.GOALKEEPER, raw=int(MatchPosition.GOALKEEPER))
         self.assertEqual(mapper._format_match_position_code(raw_pos=gk_coded), "GK")
-        unknown_coded = SimpleNamespace(value=SimpleNamespace(name="UNKNOWN"))
+        dc_coded = CodedValue(label=MatchPosition.DEFENDER_CENTRE, raw=int(MatchPosition.DEFENDER_CENTRE))
+        self.assertEqual(mapper._format_match_position_code(raw_pos=dc_coded), "DC")
+        self.assertEqual(mapper._format_match_position_code(raw_pos=MatchPosition.STRIKER_CENTRE), "ST")
+        self.assertEqual(mapper._format_match_position_code(raw_pos=MatchPosition.GOALKEEPER), "GK")
+        self.assertEqual(mapper._format_match_position_code(raw_pos=MatchPosition.DEFENDER_CENTRE), "DC")
+        self.assertEqual(mapper._format_match_position_code(raw_pos=MatchPosition.WING_BACK_RIGHT), "WBR")
+
+        # Edge cases: UNKNOWN, CodedValue(label=None), raw integer, None, legacy wrapper
+        unknown_coded = CodedValue(label=MatchPosition.UNKNOWN, raw=-1)
         self.assertIsNone(mapper._format_match_position_code(raw_pos=unknown_coded))
+        self.assertIsNone(mapper._format_match_position_code(raw_pos=MatchPosition.UNKNOWN))
+        self.assertIsNone(mapper._format_match_position_code(raw_pos=CodedValue(label=None, raw=-1)))
+        self.assertIsNone(mapper._format_match_position_code(raw_pos=14))
+        self.assertIsNone(mapper._format_match_position_code(raw_pos=None))
+        legacy_coded = SimpleNamespace(value=SimpleNamespace(name="DEFENDER_CENTRE"))
+        self.assertEqual(mapper._format_match_position_code(raw_pos=legacy_coded), "DC")
 
         # Raw single-bit position_mask + layout labels path
         labels = {
-            0: SimpleNamespace(name="GOALKEEPER"),
-            4: SimpleNamespace(name="DEFENDER_CENTRE"),
-            14: SimpleNamespace(name="STRIKER_CENTRE"),
+            0: MatchPosition.GOALKEEPER,
+            4: MatchPosition.DEFENDER_CENTRE,
+            14: MatchPosition.STRIKER_CENTRE,
         }
         self.assertEqual(
             mapper._format_match_position_code(position_mask=1 << 4, position_labels=labels),
@@ -1061,16 +1168,17 @@ class TestFmsave0160Parity(unittest.TestCase):
 
 class TestFmsave0170Parity(unittest.TestCase):
     def test_wide_match_positions_and_verified_morale_label_formatting(self):
-        from types import SimpleNamespace
+        CodedValue, MatchPosition, *_ = _get_fmsave_models_for_tests()
 
-        for enum_name, expected_code in (
-            ("WING_BACK_RIGHT", "WBR"),
-            ("WING_BACK_LEFT", "WBL"),
-            ("MIDFIELDER_RIGHT", "MR"),
-            ("MIDFIELDER_LEFT", "ML"),
+        for enum_member, expected_code in (
+            (MatchPosition.WING_BACK_RIGHT, "WBR"),
+            (MatchPosition.WING_BACK_LEFT, "WBL"),
+            (MatchPosition.MIDFIELDER_RIGHT, "MR"),
+            (MatchPosition.MIDFIELDER_LEFT, "ML"),
         ):
-            coded = SimpleNamespace(value=SimpleNamespace(name=enum_name))
+            coded = CodedValue(label=enum_member, raw=int(enum_member))
             self.assertEqual(mapper._format_match_position_code(raw_pos=coded), expected_code)
+            self.assertEqual(mapper._format_match_position_code(raw_pos=enum_member), expected_code)
 
         self.assertEqual(mapper._format_morale_label("very_good"), "Very Good")
         self.assertEqual(mapper._format_morale_label("fairly_okay"), "Fairly Okay")
@@ -2136,6 +2244,338 @@ class DomesticLeagueTableAndClubScopedStatsTests(unittest.TestCase):
                 )
             finally:
                 mapper.step_close()
+
+
+class TestR780SaveMapperAccuracy(unittest.TestCase):
+    def setUp(self) -> None:
+        mapper.step_close()
+
+    def tearDown(self) -> None:
+        mapper.step_close()
+
+    def test_opponent_scout_retains_fmsave_0240_suspensions_and_skips_served_or_zero(self) -> None:
+        from types import SimpleNamespace
+
+        _, _, PlayerSuspension, Suspension, SuspensionScope, _ = _get_fmsave_models_for_tests()
+
+        direct_susp = PlayerSuspension(
+            scope=SuspensionScope.COMPETITION,
+            scope_code=1,
+            competition_id=11,
+            competition_name="Premier League",
+            nation_id=None,
+            issued_date=date(2027, 3, 10),
+        )
+        stream_susp = Suspension(
+            player_uid=7002,
+            player_name="Stream Banned",
+            club_uid=200,
+            club_name="Rival FC",
+            scope=SuspensionScope.NATION,
+            scope_code=2,
+            competition_id=None,
+            competition_name=None,
+            nation_id=765,
+            issued_date=date(2027, 3, 11),
+            unknown={},
+        )
+        # Duplicate of direct_susp on save.suspensions() must deduplicate cleanly
+        dup_stream_susp = Suspension(
+            player_uid=7001,
+            player_name="Direct Banned",
+            club_uid=200,
+            club_name="Rival FC",
+            scope=SuspensionScope.COMPETITION,
+            scope_code=1,
+            competition_id=11,
+            competition_name="Premier League",
+            nation_id=None,
+            issued_date=date(2027, 3, 10),
+            unknown={},
+        )
+        # Served and explicit 0 match-count suspensions must be skipped by both loops
+        served_direct = SimpleNamespace(is_served=True, competition_name="Served Direct")
+        zero_direct = SimpleNamespace(matches_remaining=0, competition_name="Zero Direct")
+        served_stream = SimpleNamespace(player_uid=7003, served=True, competition_name="Served Stream")
+        zero_stream = SimpleNamespace(player_uid=7003, matches_remaining=0, competition_name="Zero Stream")
+
+        def _opp_player(uid: int, name: str, susps: list[object]) -> SimpleNamespace:
+            return SimpleNamespace(
+                uid=uid,
+                name=name,
+                club_uid=200,
+                natural_positions=["MC"],
+                position="MC",
+                appearances=20,
+                condition=95,
+                attributes=SimpleNamespace(
+                    pace=15,
+                    acceleration=15,
+                    passing=15,
+                    vision=15,
+                    first_touch=15,
+                    technique=15,
+                    tackling=14,
+                    marking=14,
+                    positioning=14,
+                    jumping_reach=13,
+                    heading=13,
+                    bravery=13,
+                    stamina=15,
+                    strength=14,
+                    balance=14,
+                    agility=14,
+                    natural_fitness=14,
+                    decisions=15,
+                    anticipation=15,
+                    composure=15,
+                    concentration=15,
+                    work_rate=15,
+                    teamwork=15,
+                ),
+                injuries=[],
+                suspensions=susps,
+            )
+
+        # Scenario A: 2 opponent outfield players, both banned (one direct, one stream) -> sampleSize drops from 2 to 0 (None)
+        p1 = _opp_player(7001, "Direct Banned", [direct_susp, served_direct, zero_direct])
+        p2 = _opp_player(7002, "Stream Banned", [])
+        save_both_banned = SimpleNamespace(
+            injuries=lambda: [],
+            suspensions=lambda: [dup_stream_susp, stream_susp],
+        )
+        scout = mapper._extract_next_opponent_scout(
+            save_both_banned,
+            200,
+            "Rival FC",
+            date(2027, 3, 14),
+            preloaded_players=[p1, p2],
+            budget_sec=5.0,
+        )
+        assert scout is not None
+        self.assertEqual(len(scout["absences"]), 2)
+        by_uid = {a["playerUid"]: a for a in scout["absences"]}
+        self.assertEqual(by_uid[7001]["kind"], "suspended")
+        self.assertEqual(by_uid[7001]["detail"], "1-match ban (Premier League)")
+        self.assertEqual(by_uid[7002]["kind"], "suspended")
+        self.assertEqual(by_uid[7002]["detail"], "1-match ban (Nation)")
+        # Both banned outfielders entered unavailable_uids -> 0 fit outfielders -> None
+        self.assertIsNone(scout["outfieldAttributes"])
+
+        # Scenario B: Player with only served/0-match bans stays fit and is NOT added to absences
+        p3 = _opp_player(7003, "Fit Midfielder", [served_direct, zero_direct])
+        save_served_only = SimpleNamespace(
+            injuries=lambda: [],
+            suspensions=lambda: [served_stream, zero_stream],
+        )
+        scout_fit = mapper._extract_next_opponent_scout(
+            save_served_only,
+            200,
+            "Rival FC",
+            date(2027, 3, 14),
+            preloaded_players=[p3],
+            budget_sec=5.0,
+        )
+        assert scout_fit is not None
+        self.assertEqual(scout_fit["absences"], [])
+        assert scout_fit["outfieldAttributes"] is not None
+        self.assertEqual(scout_fit["outfieldAttributes"]["sampleSize"], 1)
+
+        # Direct detail helper formatting branches
+        self.assertEqual(
+            mapper._format_opponent_suspension_detail(SimpleNamespace(reason="Red Card"), 2),
+            "2-match ban (Red Card)",
+        )
+        self.assertEqual(
+            mapper._format_opponent_suspension_detail(SimpleNamespace(reason="3-match ban"), 3),
+            "3-match ban",
+        )
+        self.assertEqual(
+            mapper._format_opponent_suspension_detail(SimpleNamespace(), 1),
+            "1-match ban",
+        )
+
+    def test_placeholder_transfer_value_classified_capped_across_all_three_builders(self) -> None:
+        from types import SimpleNamespace
+
+        _, _, _, _, _, TransferValueState = _get_fmsave_models_for_tests()
+
+        def _make_player(
+            uid: int,
+            name: str,
+            tv: int | None,
+            tv_state: object,
+            *,
+            club_uid: int = 100,
+            market_value: int | None = None,
+        ) -> SimpleNamespace:
+            return SimpleNamespace(
+                uid=uid,
+                name=name,
+                club_uid=club_uid,
+                club_name="Test FC",
+                team_slot=0,
+                position="MC",
+                natural_positions=["MC"],
+                age=24,
+                nationality="England",
+                transfer_value=tv,
+                transfer_value_state=tv_state,
+                market_value=market_value,
+                contract=SimpleNamespace(
+                    club_uid=club_uid,
+                    wage=15_000,
+                    expires=date(2029, 6, 30),
+                ),
+                attributes=SimpleNamespace(pace=14, vision=14, decisions=14, stamina=14),
+            )
+
+        placeholder_player = _make_player(8001, "Not For Sale", None, TransferValueState.PLACEHOLDER)
+        unset_player = _make_player(8002, "Unvalued", None, TransferValueState.UNSET)
+        zero_player = _make_player(8003, "Zero Val", None, TransferValueState.ZERO)
+        ok_player = _make_player(8004, "Normal Val", 12_500_000, TransferValueState.OK)
+        capped_num_player = _make_player(8005, "Max Val", 300_000_000, TransferValueState.OK)
+
+        # Test both imported _fmsave_adapter and standalone Pyodide (_fmsave_adapter=None)
+        adapter_modes = [("adapter", mapper._fmsave_adapter), ("standalone", None)]
+        for mode_label, adapter_val in adapter_modes:
+            with mock.patch.object(mapper, "_fmsave_adapter", adapter_val):
+                # 1. Shared helper direct checks
+                self.assertEqual(
+                    mapper._resolve_player_transfer_value(placeholder_player),
+                    (None, "capped", True),
+                    mode_label,
+                )
+                self.assertEqual(
+                    mapper._resolve_player_transfer_value(unset_player),
+                    (None, "unset", False),
+                    mode_label,
+                )
+                self.assertEqual(
+                    mapper._resolve_player_transfer_value(zero_player),
+                    (0, "zero", False),
+                    mode_label,
+                )
+                self.assertEqual(
+                    mapper._resolve_player_transfer_value(ok_player),
+                    (12_500_000, "ok", False),
+                    mode_label,
+                )
+                self.assertEqual(
+                    mapper._resolve_player_transfer_value(capped_num_player),
+                    (300_000_000, "capped", True),
+                    mode_label,
+                )
+
+                # 2. step_players
+                mapper.step_close()
+                mapper._STATE["save"] = SimpleNamespace(
+                    players=lambda: [placeholder_player, unset_player, zero_player, ok_player, capped_num_player],
+                    clubs=lambda: [],
+                )
+                mapper._STATE["club_uid"] = 100
+                mapper._STATE["club_name"] = "Test FC"
+                mapper._STATE["game_date"] = date(2027, 3, 14)
+                mapper.step_players()
+                by_uid = {p["uid"]: p for p in mapper._STATE["players_out"]}
+                self.assertIsNone(by_uid[8001]["marketValue"], mode_label)
+                self.assertTrue(by_uid[8001]["marketValueCapped"], mode_label)
+                self.assertEqual(by_uid[8001]["marketValueState"], "capped", mode_label)
+                self.assertIsNone(by_uid[8002]["marketValue"], mode_label)
+                self.assertFalse(by_uid[8002]["marketValueCapped"], mode_label)
+                self.assertEqual(by_uid[8002]["marketValueState"], "unset", mode_label)
+                self.assertEqual(by_uid[8003]["marketValue"], 0, mode_label)
+                self.assertEqual(by_uid[8003]["marketValueState"], "zero", mode_label)
+                self.assertEqual(by_uid[8004]["marketValue"], 12_500_000, mode_label)
+                self.assertEqual(by_uid[8004]["marketValueState"], "ok", mode_label)
+                self.assertEqual(by_uid[8005]["marketValue"], 300_000_000, mode_label)
+                self.assertTrue(by_uid[8005]["marketValueCapped"], mode_label)
+                self.assertEqual(by_uid[8005]["marketValueState"], "capped", mode_label)
+
+                # 3. _build_shortlist_target_dict
+                sl_placeholder = mapper._build_shortlist_target_dict(
+                    placeholder_player, date(2027, 3, 14), {100: "Test FC"}
+                )
+                self.assertIsNone(sl_placeholder["transferValue"], mode_label)
+                self.assertEqual(sl_placeholder["transferValueState"], "capped", mode_label)
+                sl_unset = mapper._build_shortlist_target_dict(
+                    unset_player, date(2027, 3, 14), {100: "Test FC"}
+                )
+                self.assertIsNone(sl_unset["transferValue"], mode_label)
+                self.assertEqual(sl_unset["transferValueState"], "unset", mode_label)
+
+                # 4. _build_former_player_dict
+                fp_placeholder = mapper._build_former_player_dict(
+                    placeholder_player, date(2027, 3, 14), {100: "Test FC"}
+                )
+                self.assertIsNone(fp_placeholder["marketValue"], mode_label)
+                self.assertEqual(fp_placeholder["marketValueState"], "capped", mode_label)
+                fp_unset = mapper._build_former_player_dict(
+                    unset_player, date(2027, 3, 14), {100: "Test FC"}
+                )
+                self.assertIsNone(fp_unset["marketValue"], mode_label)
+                self.assertEqual(fp_unset["marketValueState"], "unset", mode_label)
+
+        # Standalone legacy attribute fallback (when transfer_value and transfer_value_state are None)
+        with mock.patch.object(mapper, "_fmsave_adapter", None):
+            legacy_ok = _make_player(8006, "Legacy", None, None, market_value=4_000_000)
+            legacy_cap = _make_player(8007, "Legacy Cap", None, None, market_value=350_000_000)
+            self.assertEqual(mapper._resolve_player_transfer_value(legacy_ok), (4_000_000, "ok", False))
+            self.assertEqual(mapper._resolve_player_transfer_value(legacy_cap), (350_000_000, "capped", True))
+
+    def test_step_4_2_match_stats_sets_position_from_real_coded_value_and_enum(self) -> None:
+        from types import SimpleNamespace
+
+        CodedValue, MatchPosition, *_ = _get_fmsave_models_for_tests()
+
+        stats = [
+            SimpleNamespace(
+                player_uid=9001,
+                date=date(2027, 3, 1),
+                rating=7.6,
+                goals=2,
+                assists=0,
+                minutes=90,
+                opponent_name="Rival A",
+                competition_id=11,
+                position=CodedValue(label=MatchPosition.STRIKER_CENTRE, raw=14),
+            ),
+            SimpleNamespace(
+                player_uid=9001,
+                date=date(2027, 3, 8),
+                rating=7.1,
+                goals=0,
+                assists=0,
+                minutes=90,
+                opponent_name="Rival B",
+                competition_id=11,
+                position=MatchPosition.GOALKEEPER,
+            ),
+            SimpleNamespace(
+                player_uid=9001,
+                date=date(2027, 3, 12),
+                rating=6.8,
+                goals=0,
+                assists=0,
+                minutes=45,
+                opponent_name="Rival C",
+                competition_id=11,
+                position=CodedValue(label=MatchPosition.UNKNOWN, raw=-1),
+            ),
+        ]
+        mapper._STATE["save"] = SimpleNamespace(player_match_stats=lambda: stats)
+        mapper._STATE["club_uid"] = 100
+        mapper._STATE["squad_uids"] = {9001}
+        mapper._STATE["game_date"] = date(2027, 3, 14)
+        mapper._STATE["comp_name_by_id"] = {11: "Premier League"}
+        with mock.patch.object(mapper, "_fmsave_adapter", None):
+            mapper.step_4_2_player_match_stats(fast_sync=False)
+
+        entries = mapper._STATE["player_match_stats"]["9001"]
+        by_opp = {e["opponent"]: e for e in entries}
+        self.assertEqual(by_opp["Rival A"].get("position"), "ST")
+        self.assertEqual(by_opp["Rival B"].get("position"), "GK")
+        self.assertNotIn("position", by_opp["Rival C"])
 
 
 if __name__ == "__main__":

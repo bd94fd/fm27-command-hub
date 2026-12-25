@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=100"
+MAPPER_CACHE_BUSTER = "?v=101"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -136,8 +136,13 @@ def _format_match_position_code(
 ) -> str | None:
     """Resolve fmsave 0.16.0+ MatchPosition (or single-bit mask via layout labels) to FM27 short code."""
     if raw_pos is not None:
-        inner = getattr(raw_pos, "value", raw_pos)
-        name = getattr(inner, "name", None)
+        label = getattr(raw_pos, "label", None)
+        name = getattr(label, "name", None) if label is not None else None
+        if not isinstance(name, str):
+            name = getattr(raw_pos, "name", None)
+        if not isinstance(name, str):
+            inner = getattr(raw_pos, "value", None)
+            name = getattr(inner, "name", None) if inner is not None else None
         if isinstance(name, str) and name in _MATCH_POSITION_SHORT_CODES:
             return _MATCH_POSITION_SHORT_CODES[name]
     if (
@@ -2774,6 +2779,89 @@ def _normalize_suspension_scope(comp_name: str, raw_scope: Any) -> str:
     return "league"
 
 
+_SUSPENSION_MATCH_COUNT_ATTRS: tuple[str, ...] = (
+    "matches_remaining",
+    "unserved_matches",
+    "unserved",
+    "matches_left",
+    "ban_matches",
+    "games_remaining",
+    "matches",
+    "ban_length",
+    "remaining",
+)
+
+
+def _active_suspension_matches_remaining(ban: Any) -> int | None:
+    """Return active ban match count, or None when served or explicitly <= 0.
+
+    Defaults missing match-count attributes to 1 so real fmsave 0.24.0
+    PlayerSuspension and Suspension records remain active.
+    """
+    if getattr(ban, "is_served", False) or getattr(ban, "served", False):
+        return None
+    matches_rem = _int(_first_attr(ban, _SUSPENSION_MATCH_COUNT_ATTRS), 1) or 0
+    if matches_rem <= 0:
+        return None
+    return matches_rem
+
+
+def _format_opponent_suspension_detail(susp: Any, matches_rem: int) -> str:
+    """Format an opponent suspension absence detail consistently across direct and stream loops."""
+    reason_raw = _label(_first_attr(susp, ("reason", "offence", "cause", "type")))
+    if reason_raw:
+        if "ban" in reason_raw.lower():
+            return reason_raw
+        return f"{matches_rem}-match ban ({reason_raw})"
+    comp_label = str(getattr(susp, "competition_name", None) or "").strip()
+    if comp_label:
+        return f"{matches_rem}-match ban ({comp_label})"
+    scope_label = _label(_first_attr(susp, ("scope", "ban_scope", "kind")))
+    if scope_label:
+        return f"{matches_rem}-match ban ({scope_label})"
+    return f"{matches_rem}-match ban"
+
+
+def _resolve_player_transfer_value(player_obj: Any) -> tuple[int | None, str, bool]:
+    """Resolve `(value, state, is_capped)` matching `fm_fmsave_adapter.extract_player_transfer_value`.
+
+    Delegates to `_fmsave_adapter.extract_player_transfer_value` when available and
+    falls back to identical standalone logic when `_fmsave_adapter` is `None`.
+    """
+    if _fmsave_adapter is not None and callable(
+        getattr(_fmsave_adapter, "extract_player_transfer_value", None)
+    ):
+        val, state = _fmsave_adapter.extract_player_transfer_value(player_obj)
+        return val, state, state == "capped"
+
+    raw_tv = getattr(player_obj, "transfer_value", None)
+    raw_tv_state = getattr(player_obj, "transfer_value_state", None)
+    tv_state_str = _enum_token(raw_tv_state)
+
+    if tv_state_str == "unset":
+        return None, "unset", False
+
+    if isinstance(raw_tv, (int, float)) and not isinstance(raw_tv, bool) and raw_tv > 0:
+        tv_int = int(round(raw_tv))
+        if tv_state_str in {"placeholder", "capped", "max"} or tv_int >= 300_000_000:
+            return tv_int, "capped", True
+        return tv_int, "ok", False
+
+    if tv_state_str == "zero":
+        return 0, "zero", False
+    if tv_state_str in {"placeholder", "capped", "max"}:
+        return None, "capped", True
+
+    for attr in ("market_value", "value", "asking_price", "estimated_value"):
+        raw_attr = getattr(player_obj, attr, None)
+        val = _int(raw_attr, None) if not isinstance(raw_attr, bool) else None
+        if val is not None and val > 0:
+            if val >= 300_000_000:
+                return val, "capped", True
+            return val, "ok", False
+    return None, "unset", False
+
+
 def _append_suspension_ban(
     ban: Any,
     p_uid: int,
@@ -2782,25 +2870,8 @@ def _append_suspension_ban(
     seen_keys: set[tuple[int, str, int]],
     results: list[dict[str, Any]],
 ) -> bool:
-    if getattr(ban, "is_served", False) or getattr(ban, "served", False):
-        return False
-    matches_rem = _int(
-        _first_attr(
-            ban,
-            (
-                "matches_remaining",
-                "unserved_matches",
-                "unserved",
-                "matches_left",
-                "games_remaining",
-                "matches",
-                "ban_length",
-                "remaining",
-            ),
-        ),
-        1,
-    ) or 0
-    if matches_rem <= 0:
+    matches_rem = _active_suspension_matches_remaining(ban)
+    if matches_rem is None:
         return False
     comp_id = _int(_first_attr(ban, ("competition_id", "comp_id")), None)
     comp_name = (
@@ -3728,35 +3799,9 @@ def step_players() -> str:
             else None
         )
 
-        raw_tv = getattr(p, "transfer_value", None)
-        raw_tv_state = getattr(p, "transfer_value_state", None)
-        tv_state_str = _enum_token(raw_tv_state)
-        if isinstance(raw_tv, (int, float)) and raw_tv > 0:
-            market_value: int | None = int(round(raw_tv))
-        elif tv_state_str == "zero":
-            market_value = 0
-        else:
-            market_value = None
-
-        # `u32` value is capped at 300,000,000 in the save, and that same number is
-        # shared by genuine superstars and ~1,000 ordinary players, so it reads as
-        # "not for sale" rather than a valuation. Flag it instead of ranking on it.
-        tv_capped = bool(
-            market_value is not None
-            and market_value > 0
-            and (
-                tv_state_str in {"placeholder", "capped", "max"}
-                or market_value >= 300_000_000
-            )
-        )
-        if market_value is None:
-            market_value_state = "unset"
-        elif tv_capped:
-            market_value_state = "capped"
-        elif tv_state_str == "zero" or market_value == 0:
-            market_value_state = "zero"
-        else:
-            market_value_state = "ok"
+        # `u32` value is capped at 300,000,000 in the save, and placeholder / not-for-sale
+        # records may carry `transfer_value=None` with `TransferValueState.PLACEHOLDER`.
+        market_value, market_value_state, tv_capped = _resolve_player_transfer_value(p)
 
         raw_team_slot = _int(getattr(p, "team_slot", None), 0)
         p_team_id = _int(getattr(p, "team_id", None), None)
@@ -4576,32 +4621,7 @@ def _build_shortlist_target_dict(
         and contract_months > 6
     )
 
-    raw_tv = getattr(p, "transfer_value", None)
-    raw_tv_state = getattr(p, "transfer_value_state", None)
-    tv_state_str = _enum_token(raw_tv_state)
-    if isinstance(raw_tv, (int, float)) and raw_tv > 0:
-        transfer_value: int | None = int(round(raw_tv))
-    elif tv_state_str == "zero":
-        transfer_value = 0
-    else:
-        transfer_value = None
-
-    tv_capped = bool(
-        transfer_value is not None
-        and transfer_value > 0
-        and (
-            tv_state_str in {"placeholder", "capped", "max"}
-            or transfer_value >= 300_000_000
-        )
-    )
-    if transfer_value is None:
-        transfer_value_state = "unset"
-    elif tv_capped:
-        transfer_value_state = "capped"
-    elif tv_state_str == "zero" or transfer_value == 0:
-        transfer_value_state = "zero"
-    else:
-        transfer_value_state = "ok"
+    transfer_value, transfer_value_state, _tv_capped = _resolve_player_transfer_value(p)
 
     contract_details = _extract_contract_details(contract, p)
     # R141: Never copy current parent-club wage into demandedWageEur — currentWagePw
@@ -4913,23 +4933,7 @@ def _build_former_player_dict(
         0,
     ) or 0
 
-    raw_tv = getattr(p, "transfer_value", None)
-    raw_tv_state = _enum_token(getattr(p, "transfer_value_state", None))
-    if isinstance(raw_tv, (int, float)) and raw_tv > 0:
-        market_value: int | None = int(round(raw_tv))
-    elif raw_tv_state == "zero":
-        market_value = 0
-    else:
-        market_value = None
-
-    if market_value is None:
-        mv_state = "unset"
-    elif raw_tv_state in {"placeholder", "capped", "max"} or market_value >= 300_000_000:
-        mv_state = "capped"
-    elif raw_tv_state == "zero" or market_value == 0:
-        mv_state = "zero"
-    else:
-        mv_state = "ok"
+    market_value, mv_state, _mv_capped = _resolve_player_transfer_value(p)
 
     visible_stars = _estimate_former_player_visible_stars(attr_dict, primary_pos)
     season_stats: dict[str, Any] | None = None
@@ -9851,21 +9855,15 @@ def _extract_next_opponent_scout(
             single_susp = getattr(p, "suspension", None)
             raw_susps = [single_susp] if single_susp is not None else []
         for susp in raw_susps or []:
-            matches_rem = _int(
-                _first_attr(susp, ("matches_remaining", "matches_left", "ban_matches")), 0
-            ) or 0
-            if matches_rem <= 0:
+            matches_rem = _active_suspension_matches_remaining(susp)
+            if matches_rem is None:
                 continue
-            reason = str(
-                _first_attr(susp, ("reason", "competition_name"))
-                or f"{matches_rem}-match ban"
-            )
             _add_absence(
                 p_uid,
                 p_name,
                 pos_str,
                 "suspended",
-                f"{matches_rem}-match ban ({reason})" if reason and "ban" not in reason.lower() else reason,
+                _format_opponent_suspension_detail(susp, matches_rem),
                 None,
             )
 
@@ -9925,18 +9923,21 @@ def _extract_next_opponent_scout(
                     p_uid = _int(_first_attr(susp, ("player_uid", "person_uid")), None)
                     if p_uid not in opp_player_uids:
                         continue
-                    matches_rem = _int(
-                        _first_attr(susp, ("matches_remaining", "matches_left", "ban_matches")), 0
-                    ) or 0
-                    if matches_rem <= 0:
+                    matches_rem = _active_suspension_matches_remaining(susp)
+                    if matches_rem is None:
                         continue
                     p_name, pos_str = opp_player_meta.get(
                         p_uid if p_uid is not None else -1,
                         (str(getattr(susp, "player_name", None) or "Player"), ""),
                     )
-                    comp_label = str(getattr(susp, "competition_name", None) or "").strip()
-                    reason = f"{matches_rem}-match ban" + (f" ({comp_label})" if comp_label else "")
-                    _add_absence(p_uid, p_name, pos_str, "suspended", reason, None)
+                    _add_absence(
+                        p_uid,
+                        p_name,
+                        pos_str,
+                        "suspended",
+                        _format_opponent_suspension_detail(susp, matches_rem),
+                        None,
+                    )
                     if len(absences) >= 12:
                         break
         except Exception as exc:
