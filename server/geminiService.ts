@@ -774,22 +774,22 @@ export class GeminiService {
       throw lastErr;
     };
 
-    // Reserve ~33% of the total budget for automatic Fast-model failover when Deep Analyst runs slow,
+    // Reserve ~33% of the total budget for automatic timeout failover when the primary model runs slow,
     // or honor an explicit per-request primaryTimeoutCapMs (e.g. 18–20s cap on explicit deep save imports).
     const defaultPrimaryBudgetMs = Math.round(timeoutMs * 0.67);
     const hasValidPrimaryCap =
       typeof options?.primaryTimeoutCapMs === 'number' &&
       Number.isFinite(options.primaryTimeoutCapMs) &&
-      options.primaryTimeoutCapMs > 0;
+      options.primaryTimeoutCapMs > 0 &&
+      options.primaryTimeoutCapMs < timeoutMs;
     const cappedPrimaryBudgetMs = hasValidPrimaryCap
       ? Math.min(defaultPrimaryBudgetMs, Math.round(options.primaryTimeoutCapMs!))
       : defaultPrimaryBudgetMs;
-    const canTimeoutFailoverToFast =
-      primaryModel !== fastModel &&
+    const timeoutFailoverChain = resolveFailoverChain(primaryModel, 'timeout');
+    const canTimeoutFailover =
+      timeoutFailoverChain.length > 0 &&
       (timeoutMs >= 30_000 || (hasValidPrimaryCap && cappedPrimaryBudgetMs < timeoutMs));
-    const primaryDeadline = canTimeoutFailoverToFast
-      ? this.now() + cappedPrimaryBudgetMs
-      : deadline;
+    const primaryDeadline = canTimeoutFailover ? this.now() + cappedPrimaryBudgetMs : deadline;
 
     try {
       return await invokeWithOverloadRetry(primaryModel, primaryDeadline, false);
@@ -799,7 +799,7 @@ export class GeminiService {
       }
       const trigger: 'not_found' | 'timeout' | 'overload' | null = isNotFoundError(err)
         ? 'not_found'
-        : err instanceof AnalystTimeoutError && canTimeoutFailoverToFast
+        : err instanceof AnalystTimeoutError && canTimeoutFailover
           ? 'timeout'
           : isTransientOverloadError(err)
             ? 'overload'
@@ -835,7 +835,8 @@ export class GeminiService {
 
       recordFailure(err);
 
-      const failoverChain = resolveFailoverChain(primaryModel, trigger);
+      const failoverChain =
+        trigger === 'timeout' ? timeoutFailoverChain : resolveFailoverChain(primaryModel, trigger);
       if (!isOptedOut && failoverChain.length > 0) {
         const startAttrs: PostHogLogAttributes = {
           request_id: aiTraceId,
@@ -853,17 +854,28 @@ export class GeminiService {
         emitPostHogLog('warn', 'AI model failover started', startAttrs);
       }
 
+      const MIN_FAILOVER_SLICE_MS = 3_000;
       const attemptedFailoverModels: string[] = [];
-      for (const failoverModel of failoverChain) {
+      for (let idx = 0; idx < failoverChain.length; idx += 1) {
+        const failoverModel = failoverChain[idx];
         if (callerAbortSignal?.aborted) {
           throw new AnalystAbortedError();
         }
-        if (deadline - this.now() <= 500) {
+        const nowMs = this.now();
+        const remainingBudgetMs = deadline - nowMs;
+        if (remainingBudgetMs <= 500) {
           break;
+        }
+        const remainingCandidates = failoverChain.length - idx;
+        let candidateDeadline = deadline;
+        if (remainingCandidates > 1) {
+          const evenSliceMs = Math.floor(remainingBudgetMs / remainingCandidates);
+          const sliceMs = Math.min(remainingBudgetMs, Math.max(MIN_FAILOVER_SLICE_MS, evenSliceMs));
+          candidateDeadline = nowMs + sliceMs;
         }
         attemptedFailoverModels.push(failoverModel);
         try {
-          return await invokeWithOverloadRetry(failoverModel, deadline, true);
+          return await invokeWithOverloadRetry(failoverModel, candidateDeadline, true);
         } catch (failoverErr: unknown) {
           if (failoverErr instanceof AnalystAbortedError || callerAbortSignal?.aborted) {
             throw failoverErr instanceof AnalystAbortedError

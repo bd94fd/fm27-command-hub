@@ -1441,13 +1441,6 @@ async function main() {
 
     // 5. Contract failures across tactical-chat, match-debrief, and journey-report.
     for (const [modeName, targetRange, expectedCount, expectedPattern] of [
-      ['non_canonical_citation', gkRange, expectedProviderCount, /Non-canonical sourceCitations/],
-      [
-        'empty_citations',
-        gkRange,
-        expectedProviderCount,
-        /sourceCitations must be a non-empty array/,
-      ],
       ['unexpected_player_updates', gkRange, expectedProviderCount, /unexpected playerUpdates/],
       [
         'empty_immediate_clicks',
@@ -1515,6 +1508,20 @@ async function main() {
       const missingRes = await provider.callApi('Who is my strongest goalkeeper right now?');
       assert.equal('output' in missingRes, false);
       assert.match(String(missingRes.error), /HTTP 502/);
+
+      stubMode = 'non_canonical_citation';
+      const nonCanonicalCitationRes = await provider.callApi(
+        'Who is my strongest goalkeeper right now?',
+      );
+      assert.equal('output' in nonCanonicalCitationRes, false);
+      assert.match(String(nonCanonicalCitationRes.error), /HTTP 502/);
+      assert.match(String(nonCanonicalCitationRes.error), /sourceCitations/);
+
+      stubMode = 'empty_citations';
+      const emptyCitationsRes = await provider.callApi('Who is my strongest goalkeeper right now?');
+      assert.equal('output' in emptyCitationsRes, false);
+      assert.match(String(emptyCitationsRes.error), /HTTP 502/);
+      assert.match(String(emptyCitationsRes.error), /sourceCitations/);
 
       stubMode = 'valid';
       // 6b. Input CA/PA scrubbing on tactical-chat
@@ -1794,6 +1801,31 @@ async function main() {
     assert.match(badDeltaStatsRes.reason, /goalsAdded \(-1\) is outside the valid range >= 0/);
     assert.match(badDeltaStatsRes.reason, /assistsAdded must be a finite number/);
     assert.match(badDeltaStatsRes.reason, /minutesAdded \(-15\) is outside the valid range >= 0/);
+
+    // (6) Non-canonical or empty sourceCitations still fail assertFm27AnalystContract directly
+    const nonCanonicalCitationContractRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          ...validTacticalMetadata,
+          sourceCitations: ['Made Up Section'],
+        },
+      },
+    });
+    assert.equal(nonCanonicalCitationContractRes.pass, false);
+    assert.match(nonCanonicalCitationContractRes.reason, /Non-canonical sourceCitations/);
+
+    const emptyCitationsContractRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          ...validTacticalMetadata,
+          sourceCitations: [],
+        },
+      },
+    });
+    assert.equal(emptyCitationsContractRes.pass, false);
+    assert.match(emptyCitationsContractRes.reason, /sourceCitations must be a non-empty array/);
 
     // Positive check for valid full playerUpdates + allowMatchResult
     assert.equal(

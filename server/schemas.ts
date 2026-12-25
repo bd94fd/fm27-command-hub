@@ -1,9 +1,14 @@
 import { Type, type Schema } from '@google/genai';
+import { ANALYST_CITATION_SECTIONS } from '../src/utils/analystCitations.ts';
 import { resolveFm27PatchLabel } from '../src/utils/fm27SaveCompatibility.ts';
 
 const SOURCE_CITATIONS_SCHEMA: Schema = {
   type: Type.ARRAY,
-  items: { type: Type.STRING },
+  minItems: '1',
+  items: {
+    type: Type.STRING,
+    enum: [...ANALYST_CITATION_SECTIONS],
+  },
   description:
     'Exact UI card/section labels used for the answer, e.g. "Hub · Finances", "Squad · Player Detail", "Staff · Directory", "Knowledge Base". Must match the CITATION MAP labels, be de-duplicated, and include at least one label.',
 };

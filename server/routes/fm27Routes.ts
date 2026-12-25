@@ -18,7 +18,9 @@ import {
   buildTacticalChatSystemPrompt,
   normalizePersona,
   parseOptionalCurrencySymbol,
-  sanitizeCurrencySymbol,
+  resolveDefaultedCurrencySymbol,
+  sanitizePromptMetadataText,
+  sanitizeTargetClubName,
   validateReasoningMode,
 } from '../prompts.ts';
 import {
@@ -27,11 +29,11 @@ import {
   buildTacticalChatSchema,
 } from '../schemas.ts';
 import {
-  MAX_CLUB_NAME_CHARS,
   MAX_HISTORY_TOTAL_CHARS,
   MAX_HISTORY_TURN_CHARS,
   MAX_JOURNEY_REPORT_PAYLOAD_CHARS,
   MAX_MATCH_DEBRIEF_PAYLOAD_CHARS,
+  MAX_SAVE_DATE_CHARS,
   resolvePostHogHostOrigin,
 } from '../config.ts';
 import { compactJourneySummaryPayload, compactMatchDebriefPayload } from '../payloadCompactor.ts';
@@ -61,7 +63,7 @@ import {
 import { extractStructuredJsonObject, normalizeTacticalChatHistory } from '../jsonExtractor.ts';
 import { attachServerAccuracyWarnings } from '../accuracyValidator.ts';
 import { validateAiRouteResponseContract } from '../responseContract.ts';
-import { mergeAnalystCitations } from '../../src/utils/analystCitations.ts';
+import { mergeRouteAnalystCitations } from '../../src/utils/analystCitations.ts';
 
 const AI_KEY_MISSING_RESPONSE = {
   code: 'AI_KEY_MISSING',
@@ -538,11 +540,11 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         }
 
         const eventNum = nextEventNumber || 1;
-        const targetClub = clubName && clubName !== '--' ? clubName : 'the manager’s club';
+        const targetClub = sanitizeTargetClubName(clubName, 'the manager’s club');
+        const safeSaveDate =
+          sanitizePromptMetadataText(currentSaveDate, MAX_SAVE_DATE_CHARS) ?? '--';
         const resolvedBuild = sanitizeOptionalBuildField(activeBuild);
-        const explicitCurrencySymbol = parseOptionalCurrencySymbol(currencySymbol);
-        const promptCurrencySymbol =
-          currencySymbol === '' ? '' : sanitizeCurrencySymbol(currencySymbol);
+        const resolvedCurrencySymbol = resolveDefaultedCurrencySymbol(currencySymbol);
 
         const sanitizedLiveAppContext =
           typeof liveAppContext === 'string' ? scrubRawCaPaTokens(liveAppContext) : liveAppContext;
@@ -558,7 +560,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           liveAppContext: sanitizedLiveAppContext,
           activeBuild: resolvedBuild,
           fmsaveVersion: sanitizeOptionalBuildField(fmsaveVersion),
-          currencySymbol: promptCurrencySymbol,
+          currencySymbol: resolvedCurrencySymbol,
         });
 
         const contents: Array<{
@@ -609,7 +611,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           typeof message === 'string' ? scrubRawCaPaTokens(message) : message;
 
         currentTurnParts.push({
-          text: `Manager's Current Message / Tactical Question / Submission (Current In-Game Date: ${currentSaveDate || '--'} | Next Chronicle Event #${eventNum}):\n${
+          text: `Manager's Current Message / Tactical Question / Submission (Current In-Game Date: ${safeSaveDate} | Next Chronicle Event #${eventNum}):\n${
             sanitizedMessage ||
             "Analyze the attached FM27 save / file(s) / screenshot(s) against the club's active tactic and any active manager playbook, update everything possible, and produce a complete tactical & squad plan from the current in-game date."
           }`,
@@ -662,24 +664,25 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           });
         }
         const payload = extracted.value as Record<string, unknown>;
+        payload.sourceCitations = mergeRouteAnalystCitations(
+          payload.sourceCitations,
+          collectCitationProseText(payload, [
+            'analysisMarkdown',
+            'immediateClicks',
+            'followUpQuestions',
+            'chronicleTitle',
+            'chronicleOutcomeMetric',
+          ]),
+        );
         const contractCheck = validateAiRouteResponseContract('tactical-chat', payload);
         if (!contractCheck.ok) {
           logFailure(req, res, contractCheck.error, 502);
           return res.status(502).json({ error: contractCheck.error });
         }
-        payload.sourceCitations = mergeAnalystCitations(
-          payload.sourceCitations,
-          collectCitationProseText(payload, [
-            'analysisMarkdown',
-            'immediateClicks',
-            'chronicleTitle',
-            'chronicleOutcomeMetric',
-          ]),
-        );
         attachServerAccuracyWarnings(payload, {
           route: '/api/fm27/tactical-chat',
           requestId: res.locals.requestId as string | undefined,
-          expectedCurrencySymbol: explicitCurrencySymbol,
+          expectedCurrencySymbol: resolvedCurrencySymbol,
         });
         if (response.failoverUsed) {
           payload.failoverUsed = true;
@@ -732,7 +735,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           return res.status(500).json(AI_KEY_MISSING_RESPONSE);
         }
 
-        const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
+        const targetClub = sanitizeTargetClubName(clubName, 'the managed club');
         const resolvedBuild = sanitizeOptionalBuildField(activeBuild);
         const explicitCurrencySymbol = parseOptionalCurrencySymbol(body.currencySymbol);
         const patchLabel = resolveFm27PatchLabel(resolvedBuild);
@@ -835,12 +838,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           });
         }
         const payload = extracted.value as Record<string, unknown>;
-        const contractCheck = validateAiRouteResponseContract('match-debrief', payload);
-        if (!contractCheck.ok) {
-          logFailure(req, res, contractCheck.error, 502);
-          return res.status(502).json({ error: contractCheck.error });
-        }
-        payload.sourceCitations = mergeAnalystCitations(
+        payload.sourceCitations = mergeRouteAnalystCitations(
           payload.sourceCitations,
           collectCitationProseText(payload, [
             'headlineVerdict',
@@ -848,9 +846,13 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             'primaryTacticalFlaws',
             'subOptimalRoleCombinations',
             'inGameAdjustmentRecommendations',
-            'analysisMarkdown',
           ]),
         );
+        const contractCheck = validateAiRouteResponseContract('match-debrief', payload);
+        if (!contractCheck.ok) {
+          logFailure(req, res, contractCheck.error, 502);
+          return res.status(502).json({ error: contractCheck.error });
+        }
         attachServerAccuracyWarnings(payload, {
           route: '/api/fm27/match-debrief',
           requestId: res.locals.requestId as string | undefined,
@@ -885,23 +887,19 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const rawClubName =
           (body.clubName as string | undefined) ??
           (typeof journeySummary.clubName === 'string' ? journeySummary.clubName : undefined);
-        const clubName =
-          typeof rawClubName === 'string' ? rawClubName.slice(0, MAX_CLUB_NAME_CHARS) : undefined;
 
         if (!gemini.hasApiKey()) {
           logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
           return res.status(500).json(AI_KEY_MISSING_RESPONSE);
         }
 
-        const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
+        const targetClub = sanitizeTargetClubName(rawClubName, 'the managed club');
         const resolvedBuild = sanitizeOptionalBuildField(body.activeBuild);
-        const explicitCurrencySymbol = parseOptionalCurrencySymbol(body.currencySymbol);
-        const promptCurrencySymbol =
-          body.currencySymbol === '' ? '' : sanitizeCurrencySymbol(body.currencySymbol);
+        const resolvedCurrencySymbol = resolveDefaultedCurrencySymbol(body.currencySymbol);
         const patchLabel = resolveFm27PatchLabel(resolvedBuild);
         const systemPrompt = buildJourneyReportSystemPrompt(targetClub, {
           activeBuild: resolvedBuild,
-          currencySymbol: promptCurrencySymbol,
+          currencySymbol: resolvedCurrencySymbol,
         });
         const scrubbedJourneySummary = scrubCaPaInUnknown(journeySummary) as Record<
           string,
@@ -965,14 +963,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           });
         }
         const rawBriefing = extracted.value as Record<string, unknown>;
-        const contractCheck = validateAiRouteResponseContract('journey-report', rawBriefing);
-        if (!contractCheck.ok) {
-          logFailure(req, res, contractCheck.error, 502);
-          return res.status(502).json({ error: contractCheck.error });
-        }
         const normalizedBriefing: Record<string, unknown> = {
           ...rawBriefing,
-          sourceCitations: mergeAnalystCitations(
+          sourceCitations: mergeRouteAnalystCitations(
             rawBriefing.sourceCitations,
             collectCitationProseText(rawBriefing, [
               'headline',
@@ -986,10 +979,15 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             ]),
           ),
         };
+        const contractCheck = validateAiRouteResponseContract('journey-report', normalizedBriefing);
+        if (!contractCheck.ok) {
+          logFailure(req, res, contractCheck.error, 502);
+          return res.status(502).json({ error: contractCheck.error });
+        }
         attachServerAccuracyWarnings(normalizedBriefing, {
           route: '/api/fm27/journey-report',
           requestId: res.locals.requestId as string | undefined,
-          expectedCurrencySymbol: explicitCurrencySymbol,
+          expectedCurrencySymbol: resolvedCurrencySymbol,
         });
         const journeyPayload: Record<string, unknown> = {
           ...normalizedBriefing,

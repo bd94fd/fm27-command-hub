@@ -22,6 +22,12 @@ export const ANALYST_CITATION_SECTIONS = [
 
 export type AnalystCitationSection = (typeof ANALYST_CITATION_SECTIONS)[number];
 
+const CANONICAL_ANALYST_CITATION_SET: ReadonlySet<string> = new Set(ANALYST_CITATION_SECTIONS);
+
+export function isCanonicalAnalystCitation(value: unknown): value is AnalystCitationSection {
+  return typeof value === 'string' && CANONICAL_ANALYST_CITATION_SET.has(value);
+}
+
 const MULTI_PART_SECTION_PREFIX = 'Hub|Squad|Staff|Transfers|Matches|Tactics & Corners|Analyst';
 
 const SINGLE_INLINE_CITATION_SOURCE = `\\[(?:(?:${MULTI_PART_SECTION_PREFIX})[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59}|Knowledge Base(?:[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59})?)\\](?!\\()`;
@@ -90,6 +96,15 @@ export function normalizeAnalystCitations(raw: unknown, limit = 10): string[] {
     if (out.length >= limit) break;
   }
   return out;
+}
+
+export function normalizeCanonicalAnalystCitations(
+  raw: unknown,
+  limit = 10,
+): AnalystCitationSection[] {
+  return normalizeAnalystCitations(raw, limit).filter((label): label is AnalystCitationSection =>
+    isCanonicalAnalystCitation(label),
+  );
 }
 
 export function extractInlineCitations(markdown?: string | null): string[] {
@@ -175,4 +190,36 @@ export function mergeAnalystCitations(
     }
   }
   return normalizeAnalystCitations([...normalizeAnalystCitations(raw), ...extracted]);
+}
+
+/**
+ * Merges structured `sourceCitations` with canonical inline `[Section · Card]` prose citations
+ * for server-side route contract validation. Preserves non-array or non-canonical raw entries
+ * so `validateAiRouteResponseContract` can fail closed with HTTP 502 while allowing valid
+ * canonical inline prose citations to rescue an empty or omitted array.
+ */
+export function mergeRouteAnalystCitations(
+  raw: unknown,
+  ...sources: Array<string | readonly string[] | null | undefined>
+): unknown {
+  if (raw !== undefined && !Array.isArray(raw)) {
+    return raw;
+  }
+  if (Array.isArray(raw) && raw.some((item) => typeof item !== 'string')) {
+    return raw;
+  }
+  const normalizedRaw = normalizeAnalystCitations(raw);
+  const extracted: AnalystCitationSection[] = [];
+  for (const source of sources) {
+    if (typeof source === 'string') {
+      extracted.push(...normalizeCanonicalAnalystCitations(extractInlineCitations(source)));
+    } else if (Array.isArray(source)) {
+      for (const item of source) {
+        if (typeof item === 'string') {
+          extracted.push(...normalizeCanonicalAnalystCitations(extractInlineCitations(item)));
+        }
+      }
+    }
+  }
+  return normalizeAnalystCitations([...normalizedRaw, ...extracted]);
 }
