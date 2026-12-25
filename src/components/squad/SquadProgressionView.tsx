@@ -1,6 +1,6 @@
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { Radar, Sparkles, Trash2, TrendingUp } from 'lucide-react';
+import { AlertTriangle, Radar, Sparkles, Trash2, TrendingUp } from 'lucide-react';
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -13,14 +13,33 @@ import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionArchiveSchema';
 import { formatAge, formatNation } from '../../utils/squadViewHelpers';
+import { isLoanedOutSquadPlayer, resolveSquadUnitFromPlayer } from '../../utils/squadPoolSummary';
 import { captureEvent, type YouthIntakeRadarTriggerValue } from '../../utils/telemetry';
 import { readValidTransferValue } from '../../utils/valuationGuards';
-import type { ProgressionDiffReport, ProgressionSnapshot } from '../../utils/progressionDiff';
+import type {
+  ProgressionDiffReport,
+  ProgressionSnapshot,
+  StalledU23ActionTag,
+  StalledU23Prospect,
+} from '../../utils/progressionDiff';
 import type { InlineConfirmStatusRegionProps } from '../../hooks/useInlineConfirm';
+
+export type ProgressionDirectionFilter = 'ALL' | 'RISERS' | 'FALLERS' | 'STALLED_U23';
 
 type IntakeRadarScope = 'MANAGED_CLUB' | 'WORLDWIDE_U18';
 
 const WORLDWIDE_U18_PAGE_SIZE = 36;
+const STALLED_U23_MIN_DAYS = 90;
+
+function stalledActionTone(actionTag: StalledU23ActionTag): 'info' | 'warning' | 'critical' {
+  if (actionTag === 'Loan Out') return 'info';
+  if (actionTag === 'Sell-High') return 'critical';
+  return 'warning';
+}
+
+function formatSignedDelta(value: number, suffix = ''): string {
+  return `${value > 0 ? `+${value}` : value}${suffix}`;
+}
 
 const INTAKE_POSITION_FILTERS: ReadonlyArray<{ id: PositionGroupFilter; label: string }> = [
   { id: 'ALL', label: 'All' },
@@ -47,8 +66,8 @@ interface SquadProgressionViewProps {
   clearTriggerRef?: React.RefObject<HTMLButtonElement | null>;
   clearStatusMessage?: string;
   clearStatusRegionProps?: InlineConfirmStatusRegionProps;
-  progressionDirection: 'ALL' | 'RISERS' | 'FALLERS';
-  setProgressionDirection: Dispatch<SetStateAction<'ALL' | 'RISERS' | 'FALLERS'>>;
+  progressionDirection: ProgressionDirectionFilter;
+  setProgressionDirection: Dispatch<SetStateAction<ProgressionDirectionFilter>>;
   showMinorProgressionShifts: boolean;
   setShowMinorProgressionShifts: Dispatch<SetStateAction<boolean>>;
   expandedMinorUids: Record<number, boolean>;
@@ -83,6 +102,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   const [intakeScope, setIntakeScope] = useState<IntakeRadarScope>('MANAGED_CLUB');
   const [intakePositionFilter, setIntakePositionFilter] = useState<PositionGroupFilter>('ALL');
   const [intakeFilterAnnouncement, setIntakeFilterAnnouncement] = useState('');
+  const [directionFilterAnnouncement, setDirectionFilterAnnouncement] = useState('');
   const [worldwideWindowState, setWorldwideWindowState] = useState<{
     diff: ProgressionDiffReport | null;
     limit: number;
@@ -139,6 +159,43 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     }
     return map;
   }, [players]);
+
+  const elapsedDays = progressionDiff?.elapsedDays ?? null;
+  const isShortStalledWindow = elapsedDays !== null && elapsedDays < STALLED_U23_MIN_DAYS;
+  const elapsedWindowLabel =
+    elapsedDays !== null ? `${elapsedDays} days` : `${progressionArchive.length} archived saves`;
+
+  const stalledProspects = useMemo<StalledU23Prospect[]>(() => {
+    const raw = progressionDiff?.stalledU23Prospects ?? [];
+    if (raw.length === 0) return [];
+    return raw.map((prospect) => {
+      const matched = playerByUid.get(prospect.uid);
+      if (!matched) return prospect;
+      const minutes =
+        prospect.minutes !== null
+          ? prospect.minutes
+          : typeof matched.minutes === 'number' &&
+              Number.isFinite(matched.minutes) &&
+              matched.minutes >= 0
+            ? Math.round(matched.minutes)
+            : null;
+      const squadUnit = prospect.squadUnit ?? resolveSquadUnitFromPlayer(matched);
+      const onLoan = prospect.onLoan || Boolean(matched.onLoan || isLoanedOutSquadPlayer(matched));
+      if (
+        minutes === prospect.minutes &&
+        squadUnit === prospect.squadUnit &&
+        onLoan === prospect.onLoan
+      ) {
+        return prospect;
+      }
+      return {
+        ...prospect,
+        minutes,
+        squadUnit,
+        onLoan,
+      };
+    });
+  }, [progressionDiff, playerByUid]);
 
   const {
     departedSummaries,
@@ -239,7 +296,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   const effectiveBaselineIdx = Math.min(baselineIdx, Math.max(0, progressionArchive.length - 2));
   const emitProgressionControl = (
     control: 'baseline' | 'direction' | 'departed' | 'minor_shifts',
-    extra?: { direction?: 'ALL' | 'RISERS' | 'FALLERS'; enabled?: boolean },
+    extra?: { direction?: ProgressionDirectionFilter; enabled?: boolean },
   ) => {
     captureEvent('squad_progression_controls_changed', {
       control,
@@ -252,10 +309,36 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     setBaselineIdx(nextIdx);
     emitProgressionControl('baseline');
   };
-  const handleDirectionChange = (nextDirection: 'ALL' | 'RISERS' | 'FALLERS') => {
+  const handleDirectionChange = (nextDirection: ProgressionDirectionFilter) => {
     if (nextDirection === progressionDirection) return;
     setProgressionDirection(nextDirection);
     emitProgressionControl('direction', { direction: nextDirection });
+    if (nextDirection === 'STALLED_U23') {
+      setDirectionFilterAnnouncement(
+        `Showing ${stalledProspects.length} stalled U23 prospect${stalledProspects.length === 1 ? '' : 's'}.`,
+      );
+    } else if (progressionDiff) {
+      const active = includeDeparted
+        ? [...progressionDiff.playerSummaries, ...(progressionDiff.departedPlayerSummaries ?? [])]
+        : progressionDiff.playerSummaries;
+      const nextCount = active.filter((s) => {
+        if (nextDirection === 'RISERS' && s.netDelta <= 0) return false;
+        if (nextDirection === 'FALLERS' && s.netDelta >= 0) return false;
+        if (!showMinorProgressionShifts && s.meaningfulDeltas.length === 0 && !s.isDeparted) {
+          return false;
+        }
+        return true;
+      }).length;
+      const label =
+        nextDirection === 'RISERS'
+          ? 'Net Risers'
+          : nextDirection === 'FALLERS'
+            ? 'Net Decliners'
+            : 'All Players';
+      setDirectionFilterAnnouncement(
+        `Showing ${nextCount} player${nextCount === 1 ? '' : 's'} for ${label}.`,
+      );
+    }
   };
   const handleToggleDeparted = () => {
     const nextEnabled = !includeDeparted;
@@ -278,7 +361,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   return (
     <div className="pt-4 space-y-5">
       <div {...clearStatusRegionProps} className="sr-only">
-        {clearStatusMessage || intakeFilterAnnouncement}
+        {clearStatusMessage || directionFilterAnnouncement || intakeFilterAnnouncement}
       </div>
       {progressionArchive.length < 2 || !progressionDiff ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-6 text-center space-y-3">
@@ -326,7 +409,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
                 {progressionDiff.latestSaveDate}
               </span>{' '}
-              ({progressionArchive.length}/{MAX_PROGRESSION_SNAPSHOTS} archived saves)
+              ({elapsedDays !== null ? `${elapsedDays} days · ` : ''}
+              {progressionArchive.length}/{MAX_PROGRESSION_SNAPSHOTS} archived saves)
             </div>
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 w-full sm:w-auto max-w-full min-w-0">
@@ -572,14 +656,165 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               </div>
             )}
 
+            {/* R802: Stalled U23 Prospects Triage Card */}
+            {isShortStalledWindow ? (
+              <section
+                aria-label="Stalled U23 Prospects"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-1"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SectionHeading
+                    level={2}
+                    scale="section"
+                    className="text-slate-900 dark:text-slate-100"
+                  >
+                    Stalled U23 Prospects
+                  </SectionHeading>
+                  <StatusBadge tone="neutral" size="sm" className="font-mono tabular-nums">
+                    {elapsedDays}d window
+                  </StatusBadge>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Only <span className="font-mono font-semibold">{elapsedDays}</span> in-game day
+                  {elapsedDays === 1 ? '' : 's'} elapsed between {progressionDiff.baselineSaveDate}{' '}
+                  and {progressionDiff.latestSaveDate}. Select an older baseline snapshot spanning
+                  at least {STALLED_U23_MIN_DAYS} days to flag stalled U23 prospects without
+                  short-term noise.
+                </p>
+              </section>
+            ) : stalledProspects.length > 0 ? (
+              <section
+                aria-label="Stalled U23 Prospects"
+                className="rounded-xl border border-amber-500/35 bg-amber-500/5 overflow-hidden"
+              >
+                <div className="px-4 py-3 border-b border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AlertTriangle
+                        aria-hidden="true"
+                        className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0"
+                      />
+                      <SectionHeading
+                        level={2}
+                        scale="section"
+                        className="text-slate-900 dark:text-slate-100"
+                      >
+                        Stalled U23 Prospects
+                      </SectionHeading>
+                      <StatusBadge tone="warning" size="sm" className="font-mono tabular-nums">
+                        {stalledProspects.length}
+                      </StatusBadge>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      Flat or negative visible growth across {elapsedWindowLabel} · Visible
+                      attributes &amp; minutes only
+                    </p>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {stalledProspects.map((prospect) => {
+                    const matchedPlayer = playerByUid.get(prospect.uid);
+                    return (
+                      <div
+                        key={`stalled-row-${prospect.uid}`}
+                        className="px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
+                          className={`target-min text-left inline-flex flex-wrap items-center gap-2 min-w-0 ${
+                            matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
+                          }`}
+                        >
+                          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
+                            {prospect.playerName}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 surface-elevated text-xs font-mono text-slate-700 dark:text-slate-200">
+                            {prospect.position}
+                          </span>
+                          <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                            Age {formatAge(prospect.age)}
+                          </span>
+                        </button>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                            {prospect.abilityStars.toFixed(1)}&#9733; &rarr;{' '}
+                            {prospect.potentialStars.toFixed(1)}&#9733;
+                          </span>
+                          {prospect.onLoan ? (
+                            <StatusBadge tone="info" size="sm">
+                              On Loan
+                            </StatusBadge>
+                          ) : prospect.squadUnit ? (
+                            <span className="text-slate-600 dark:text-slate-400">
+                              {prospect.squadUnit}
+                            </span>
+                          ) : null}
+                          <StatusBadge
+                            tone={prospect.netDelta < 0 ? 'critical' : 'neutral'}
+                            size="sm"
+                            className="font-mono tabular-nums"
+                          >
+                            Attr &Delta; {formatSignedDelta(prospect.netDelta)}
+                          </StatusBadge>
+                          <StatusBadge
+                            tone={prospect.roleFitDelta < 0 ? 'critical' : 'neutral'}
+                            size="sm"
+                            className="font-mono tabular-nums"
+                          >
+                            Role Fit &Delta; {formatSignedDelta(prospect.roleFitDelta, '%')}
+                          </StatusBadge>
+                          <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                            {prospect.minutes !== null ? `${prospect.minutes} mins` : 'Mins n/a'}
+                          </span>
+                          <StatusBadge tone={stalledActionTone(prospect.actionTag)} size="sm">
+                            {prospect.actionTag}
+                          </StatusBadge>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : (
+              <section
+                aria-label="Stalled U23 Prospects"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed px-4 py-3 flex flex-wrap items-center justify-between gap-2"
+              >
+                <SectionHeading
+                  level={2}
+                  scale="section"
+                  className="text-slate-900 dark:text-slate-100"
+                >
+                  Stalled U23 Prospects
+                </SectionHeading>
+                <span className="text-xs text-slate-600 dark:text-slate-400">
+                  0 stalled U23 prospects across {elapsedWindowLabel}.
+                </span>
+              </section>
+            )}
+
             {/* Player-Grouped Progression Controls */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div
+                role="group"
+                aria-label="Progression direction filter"
+                className="flex flex-wrap items-center gap-2"
+              >
                 {(
                   [
                     { id: 'ALL', label: 'All Players' },
                     { id: 'RISERS', label: 'Net Risers' },
                     { id: 'FALLERS', label: 'Net Decliners' },
+                    {
+                      id: 'STALLED_U23',
+                      label:
+                        stalledProspects.length > 0
+                          ? `Stalled U23 (${stalledProspects.length})`
+                          : 'Stalled U23',
+                    },
                   ] as const
                 ).map((opt) => (
                   <ToggleButton
@@ -628,7 +863,113 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             </div>
 
             {/* Player-Grouped Impact Cards */}
-            {filteredSummaries.length === 0 ? (
+            {progressionDirection === 'STALLED_U23' ? (
+              stalledProspects.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    {isShortStalledWindow
+                      ? `Baseline interval is ${elapsedDays} days (under ${STALLED_U23_MIN_DAYS} days). Pick an older baseline snapshot to inspect stalled U23 prospects.`
+                      : 'No stalled U23 prospects detected across this comparison window.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {stalledProspects.map((prospect) => {
+                    const matchedPlayer = playerByUid.get(prospect.uid);
+                    return (
+                      <div
+                        key={`stalled-card-${prospect.uid}`}
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-4 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
+                            className={`target-min text-left min-w-0 flex-1 ${
+                              matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 surface-recessed text-xs font-mono text-slate-700 dark:text-slate-200">
+                                {prospect.position}
+                              </span>
+                              <span className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
+                                {prospect.playerName}
+                              </span>
+                              <span className="type-meta font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                Age {formatAge(prospect.age)}
+                              </span>
+                            </div>
+                            <div className="type-meta text-slate-600 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-2">
+                              {prospect.onLoan ? (
+                                <StatusBadge tone="info" size="sm">
+                                  On Loan
+                                </StatusBadge>
+                              ) : prospect.squadUnit ? (
+                                <span>{prospect.squadUnit}</span>
+                              ) : null}
+                              <span className="font-mono tabular-nums">
+                                {prospect.abilityStars.toFixed(1)}&#9733; &rarr;{' '}
+                                {prospect.potentialStars.toFixed(1)}&#9733;
+                              </span>
+                            </div>
+                          </button>
+
+                          <StatusBadge
+                            tone={stalledActionTone(prospect.actionTag)}
+                            size="sm"
+                            className="shrink-0"
+                          >
+                            {prospect.actionTag}
+                          </StatusBadge>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                          <div>
+                            <div className="type-meta text-slate-500 dark:text-slate-400">
+                              Visible Attr &Delta;
+                            </div>
+                            <div
+                              className={`text-sm font-mono tabular-nums font-bold mt-0.5 ${
+                                prospect.netDelta < 0
+                                  ? 'text-rose-700 dark:text-rose-400'
+                                  : 'text-slate-900 dark:text-slate-100'
+                              }`}
+                            >
+                              {formatSignedDelta(prospect.netDelta)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="type-meta text-slate-500 dark:text-slate-400">
+                              Role Fit
+                            </div>
+                            <div
+                              className={`text-sm font-mono tabular-nums font-bold mt-0.5 ${
+                                prospect.roleFitDelta < 0
+                                  ? 'text-rose-700 dark:text-rose-400'
+                                  : 'text-slate-900 dark:text-slate-100'
+                              }`}
+                            >
+                              {prospect.roleFitPct !== null
+                                ? `${prospect.roleFitPct}% (${formatSignedDelta(prospect.roleFitDelta, '%')})`
+                                : formatSignedDelta(prospect.roleFitDelta, '%')}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="type-meta text-slate-500 dark:text-slate-400">
+                              Season Mins
+                            </div>
+                            <div className="text-sm font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                              {prospect.minutes !== null ? prospect.minutes : 'n/a'}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : filteredSummaries.length === 0 ? (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2">
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   {totalPlayersChanged === 0

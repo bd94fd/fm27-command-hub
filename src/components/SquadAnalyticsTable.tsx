@@ -275,9 +275,9 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   const compareTray = useOptionalCompareTray();
   const [baselineIdx, setBaselineIdx] = useState<number>(0);
   const [showMinorProgressionShifts, setShowMinorProgressionShifts] = useState<boolean>(false);
-  const [progressionDirection, setProgressionDirection] = useState<'ALL' | 'RISERS' | 'FALLERS'>(
-    'ALL',
-  );
+  const [progressionDirection, setProgressionDirection] = useState<
+    'ALL' | 'RISERS' | 'FALLERS' | 'STALLED_U23'
+  >('ALL');
   const [expandedMinorUids, setExpandedMinorUids] = useState<Record<number, boolean>>({});
   const [progressionRefreshNonce, setProgressionRefreshNonce] = useState<number>(0);
   const progressionClearConfirm = useInlineConfirm({
@@ -678,8 +678,11 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     const safeBaselineIdx = Math.max(0, Math.min(baselineIdx, progressionArchive.length - 2));
     const baseline = progressionArchive[safeBaselineIdx];
     const latest = progressionArchive[progressionArchive.length - 1];
-    return computeProgressionDiff(baseline, latest);
-  }, [needsProgression, progressionArchive, baselineIdx]);
+    return computeProgressionDiff(baseline, latest, {
+      players,
+      snapshotSpanCount: progressionArchive.length - safeBaselineIdx,
+    });
+  }, [needsProgression, progressionArchive, baselineIdx, players]);
 
   const activeRadarPlayer = useMemo(() => {
     if (players.length === 0) return null;

@@ -21,6 +21,7 @@ import { parseFmDate } from './fmDate';
 import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 import { evaluatePlayerMetaScore } from './metaScoreEngine';
+import { isLoanedOutSquadPlayer, resolveSquadUnitFromPlayer } from './squadPoolSummary';
 import type {
   AgentQuoteDismissReason,
   ShortlistAgentQuote,
@@ -316,9 +317,45 @@ export interface MentoringProgressComparison {
   personalityTransitions: PersonalityTransitionEntry[];
 }
 
+export const STALLED_U23_MIN_DAYS = 90;
+
+export type StalledU23ActionTag = 'Loan Out' | 'Increase Minutes' | 'Sell-High';
+
+/**
+ * R802: Stalled U23 prospect detected across a multi-save comparison window.
+ * Strictly visible FM27 attributes, star ratings, role-fit, minutes, and loan status only
+ * (zero raw CA/PA or hidden attributes).
+ */
+export interface StalledU23Prospect {
+  uid: number;
+  playerName: string;
+  position: string;
+  age: number;
+  abilityStars: number;
+  potentialStars: number;
+  starHeadroom: number;
+  netDelta: number;
+  keyAttributeNetDelta: number;
+  roleFitPct: number | null;
+  roleFitDelta: number;
+  minutes: number | null;
+  squadUnit: string | null;
+  onLoan: boolean;
+  actionTag: StalledU23ActionTag;
+}
+
+export interface ComputeProgressionDiffOptions {
+  /** Optional current-save players used to enrich visible minutes, squad unit, and loan status. */
+  players?: readonly PlayerRecord[];
+  /** Number of archived snapshots spanning the comparison window (fallback when save dates are missing). */
+  snapshotSpanCount?: number;
+}
+
 export interface ProgressionDiffReport {
   baselineSaveDate: string;
   latestSaveDate: string;
+  /** R802: Elapsed in-game days between baselineSaveDate and latestSaveDate, or null when dates cannot be parsed. */
+  elapsedDays: number | null;
   risers: AttributeDeltaEntry[];
   fallers: AttributeDeltaEntry[];
   majorShiftsCount: number;
@@ -326,6 +363,8 @@ export interface ProgressionDiffReport {
   playerSummaries: PlayerProgressionSummary[];
   /** R716: Former club players who left between baseline and latest save with visible post-exit attribute diffs. */
   departedPlayerSummaries: PlayerProgressionSummary[];
+  /** R802: U23 prospects with flat or negative visible growth over >= 90 in-game days (or >= 2 snapshots without dates). */
+  stalledU23Prospects: StalledU23Prospect[];
   mentoringDeterminationJumps: AttributeDeltaEntry[];
   mentoringProgress: MentoringProgressComparison;
   newgenRadar: YouthIntakeFlag[];
@@ -1071,23 +1110,80 @@ function tierRank(tier: ProgressionImpactTier): number {
   return tier === 'major' ? 0 : tier === 'key' ? 1 : 2;
 }
 
+function computeElapsedInGameDays(baselineSaveDate: string, latestSaveDate: string): number | null {
+  const baseDate = parseFmDate(baselineSaveDate, { allowBareYear: false });
+  const latestDate = parseFmDate(latestSaveDate, { allowBareYear: false });
+  if (!baseDate || !latestDate) return null;
+  const diffDays = Math.round((latestDate.getTime() - baseDate.getTime()) / 86_400_000);
+  return diffDays >= 0 ? diffDays : null;
+}
+
+/**
+ * R802: Derives one clear visible-data action tag for a stalled U23 prospect.
+ * Uses only age, visible star headroom, growth deltas, season minutes, squad unit, and loan status.
+ */
+export function resolveStalledU23ActionTag(input: {
+  age: number;
+  starHeadroom: number;
+  netDelta: number;
+  keyAttributeNetDelta: number;
+  minutes: number | null;
+  squadUnit: string | null;
+  onLoan: boolean;
+}): StalledU23ActionTag {
+  const { age, starHeadroom, netDelta, keyAttributeNetDelta, minutes, squadUnit, onLoan } = input;
+  const isFirstTeam = squadUnit === 'First Team';
+  const isYouthUnit = Boolean(squadUnit) && !isFirstTeam;
+  const hasLowMinutes = minutes === null || minutes < 180;
+
+  if (age >= 22 && (starHeadroom <= 0.5 || keyAttributeNetDelta < 0 || netDelta < 0 || age >= 23)) {
+    return 'Sell-High';
+  }
+  if (age <= 22 && (isFirstTeam || onLoan) && hasLowMinutes && starHeadroom >= 1.0) {
+    return 'Increase Minutes';
+  }
+  if (age <= 21 && !onLoan && (isYouthUnit || hasLowMinutes)) {
+    return 'Loan Out';
+  }
+  if (age >= 22) {
+    return starHeadroom >= 1.0 && (isFirstTeam || onLoan) ? 'Increase Minutes' : 'Sell-High';
+  }
+  return 'Increase Minutes';
+}
+
 /**
  * Computes position-filtered, humanized attribute risers/fallers, player-grouped
- * impact summaries, Mentoring Determination Jumps (`delta >= 2`), and Youth Intake /
- * Newgen Radar.
+ * impact summaries, Mentoring Determination Jumps (`delta >= 2`), Youth Intake /
+ * Newgen Radar, and Stalled U23 Prospects (R802).
  */
 export function computeProgressionDiff(
   baseline: ProgressionSnapshot,
   latest: ProgressionSnapshot,
+  options?: ComputeProgressionDiffOptions,
 ): ProgressionDiffReport {
   const risers: AttributeDeltaEntry[] = [];
   const fallers: AttributeDeltaEntry[] = [];
   const mentoringDeterminationJumps: AttributeDeltaEntry[] = [];
   const playerSummaries: PlayerProgressionSummary[] = [];
   const departedPlayerSummaries: PlayerProgressionSummary[] = [];
+  const stalledU23Prospects: StalledU23Prospect[] = [];
   const newgenRadar: YouthIntakeFlag[] = [];
   let filteredIrrelevantCount = 0;
   let majorShiftsCount = 0;
+
+  const elapsedDays = computeElapsedInGameDays(baseline.saveDate, latest.saveDate);
+  const snapshotSpanCount = options?.snapshotSpanCount ?? 2;
+  const meetsStalledWindow =
+    elapsedDays !== null ? elapsedDays >= STALLED_U23_MIN_DAYS : snapshotSpanCount >= 2;
+
+  const currentPlayerByUid = new Map<number, PlayerRecord>();
+  if (options?.players) {
+    for (const player of options.players) {
+      if (typeof player.uid === 'number') {
+        currentPlayerByUid.set(player.uid, player);
+      }
+    }
+  }
 
   const baselinePlayers = baseline.players || {};
   const latestPlayers = latest.players || {};
@@ -1226,6 +1322,8 @@ export function computeProgressionDiff(
     let majorCount = 0;
     let keyCount = 0;
     let minorCount = 0;
+    let keyAttributeNetDelta = 0;
+    let keyAttributeRises = 0;
 
     for (const [attrName, toVal] of Object.entries(latestPlayer.attributes)) {
       const fromVal = basePlayer.attributes[attrName];
@@ -1240,6 +1338,10 @@ export function computeProgressionDiff(
       }
 
       const isKeyStat = isKeyRoleAttribute(attrName, latestPlayer.position);
+      if (isKeyStat) {
+        keyAttributeNetDelta += delta;
+        if (delta > 0) keyAttributeRises += delta;
+      }
       const impactTier: ProgressionImpactTier =
         Math.abs(delta) >= 2 ? 'major' : isKeyStat ? 'key' : 'minor';
 
@@ -1280,6 +1382,87 @@ export function computeProgressionDiff(
       }
     }
 
+    const netDelta = totalRises - totalFalls;
+
+    // R802: Evaluate every non-trial U23 player present in both baseline and latest snapshots,
+    // including zero-delta players omitted from playerSummaries below.
+    if (meetsStalledWindow && isAgeAtMost(latestPlayer.age, 23)) {
+      const estimatedStars = estimateStarsFromVisibleAttributes(
+        latestPlayer.attributes,
+        latestPlayer.age,
+      );
+      const abilityStars =
+        typeof latestPlayer.abilityStars === 'number' && Number.isFinite(latestPlayer.abilityStars)
+          ? latestPlayer.abilityStars
+          : estimatedStars.abilityStars;
+      const potentialStars =
+        typeof latestPlayer.potentialStars === 'number' &&
+        Number.isFinite(latestPlayer.potentialStars)
+          ? Math.max(abilityStars, latestPlayer.potentialStars)
+          : estimatedStars.potentialStars;
+      const starHeadroom = Number((potentialStars - abilityStars).toFixed(2));
+
+      if (starHeadroom >= 0.5) {
+        const baseRoleFit = evaluatePlayerClubDna(
+          basePlayer.position || latestPlayer.position,
+          basePlayer.attributes as Partial<PlayerRecord['attributes']>,
+          dnaWeights,
+        ).overallDnaScore;
+        const latestRoleFit = evaluatePlayerClubDna(
+          latestPlayer.position,
+          latestPlayer.attributes as Partial<PlayerRecord['attributes']>,
+          dnaWeights,
+        ).overallDnaScore;
+        const roleFitDelta =
+          baseRoleFit !== null && latestRoleFit !== null ? latestRoleFit - baseRoleFit : 0;
+        const isStalledGrowth = netDelta <= 0 && (roleFitDelta <= 0 || keyAttributeRises === 0);
+
+        if (isStalledGrowth) {
+          const matchedPlayer = currentPlayerByUid.get(uid);
+          const minutes =
+            matchedPlayer &&
+            typeof matchedPlayer.minutes === 'number' &&
+            Number.isFinite(matchedPlayer.minutes) &&
+            matchedPlayer.minutes >= 0
+              ? Math.round(matchedPlayer.minutes)
+              : null;
+          const squadUnit = matchedPlayer ? resolveSquadUnitFromPlayer(matchedPlayer) : null;
+          const onLoan = Boolean(
+            latestPlayer.onLoan ||
+            matchedPlayer?.onLoan ||
+            (matchedPlayer ? isLoanedOutSquadPlayer(matchedPlayer) : false),
+          );
+          const actionTag = resolveStalledU23ActionTag({
+            age: latestPlayer.age,
+            starHeadroom,
+            netDelta,
+            keyAttributeNetDelta,
+            minutes,
+            squadUnit,
+            onLoan,
+          });
+
+          stalledU23Prospects.push({
+            uid,
+            playerName: latestPlayer.name,
+            position: latestPlayer.position,
+            age: latestPlayer.age,
+            abilityStars,
+            potentialStars,
+            starHeadroom,
+            netDelta,
+            keyAttributeNetDelta,
+            roleFitPct: latestRoleFit,
+            roleFitDelta,
+            minutes,
+            squadUnit,
+            onLoan,
+            actionTag,
+          });
+        }
+      }
+    }
+
     if (playerDeltas.length > 0) {
       playerDeltas.sort(
         (a, b) =>
@@ -1293,15 +1476,14 @@ export function computeProgressionDiff(
       );
       const minorDeltas = playerDeltas.filter((d) => d.impactTier === 'minor');
       // Impact score prioritizes major shifts (|Δ|>=2) first, then key role stats, then total magnitude
-      const impactScore =
-        majorCount * 10 + keyCount * 3 + Math.abs(totalRises - totalFalls) + minorCount * 0.5;
+      const impactScore = majorCount * 10 + keyCount * 3 + Math.abs(netDelta) + minorCount * 0.5;
 
       playerSummaries.push({
         uid,
         playerName: latestPlayer.name,
         position: latestPlayer.position,
         age: latestPlayer.age,
-        netDelta: totalRises - totalFalls,
+        netDelta,
         totalRises,
         totalFalls,
         majorCount,
@@ -1557,15 +1739,25 @@ export function computeProgressionDiff(
     topProspect: worldwideNewgenRadar[0] ?? null,
   };
 
+  stalledU23Prospects.sort(
+    (a, b) =>
+      a.netDelta - b.netDelta ||
+      a.roleFitDelta - b.roleFitDelta ||
+      b.starHeadroom - a.starHeadroom ||
+      a.playerName.localeCompare(b.playerName),
+  );
+
   return {
     baselineSaveDate: baseline.saveDate,
     latestSaveDate: latest.saveDate,
+    elapsedDays,
     risers,
     fallers,
     majorShiftsCount,
     filteredIrrelevantCount,
     playerSummaries,
     departedPlayerSummaries,
+    stalledU23Prospects,
     mentoringDeterminationJumps,
     mentoringProgress,
     newgenRadar,

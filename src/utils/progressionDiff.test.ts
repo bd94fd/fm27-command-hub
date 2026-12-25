@@ -2481,3 +2481,212 @@ test('R792: captureProgressionSnapshot forwards explicit storage to loadPersiste
     }
   }
 });
+
+test('R802: computeProgressionDiff detects stalled U23 prospects across >= 90 days (including zero-delta), enforces 90-day guard, derives action tags, and exposes zero raw CA/PA', () => {
+  const baseAttrs = {
+    pace: 13,
+    acceleration: 13,
+    stamina: 13,
+    jumpingReach: 11,
+    determination: 14,
+    passing: 13,
+    finishing: 12,
+    tackling: 12,
+    firstTouch: 13,
+    decisions: 13,
+    workRate: 13,
+    offTheBall: 12,
+    marking: 12,
+    positioning: 12,
+    dribbling: 13,
+  };
+
+  // 1. Stalled U21 zero-delta youth squad player -> Loan Out
+  const callumBase = {
+    ...makePlayer(91001, 'Callum Reid', 19, baseAttrs),
+    position: 'MC',
+    ability: 2.5,
+    potential: 4.0,
+    minutes: 64,
+    squadUnit: 'U21' as const,
+    teamType: 10,
+    onLoan: false,
+  };
+  // 2. Stalled U20 First Team player with low minutes and high headroom -> Increase Minutes
+  const mateoBase = {
+    ...makePlayer(91002, 'Mateo Silva', 20, baseAttrs),
+    position: 'AM (R)',
+    ability: 3.0,
+    potential: 4.5,
+    minutes: 112,
+    squadUnit: 'First Team' as const,
+    teamType: 0,
+    onLoan: false,
+  };
+  // 3. Stalled 22yo with limited upside (0.5 headroom) & declining key stat -> Sell-High
+  const lucasBase = {
+    ...makePlayer(91003, 'Lucas Meyer', 22, baseAttrs),
+    position: 'DC',
+    ability: 2.5,
+    potential: 3.0,
+    minutes: 90,
+    squadUnit: 'U21' as const,
+    teamType: 10,
+    onLoan: false,
+  };
+  const lucasLatest = {
+    ...lucasBase,
+    attributes: { ...baseAttrs, tackling: 11 },
+  };
+  // 4. Stalled 19yo on loan with low minutes & high headroom -> Increase Minutes
+  const samirBase = {
+    ...makePlayer(91004, 'Samir Haddad', 19, baseAttrs),
+    position: 'ST (C)',
+    ability: 2.0,
+    potential: 3.5,
+    minutes: 140,
+    onLoan: true,
+    isLoanedOut: true,
+  };
+  // 5. Developing U20 prospect (+2 key stats) -> MUST NOT be flagged
+  const riserBase = {
+    ...makePlayer(91005, 'Rising Kid', 20, baseAttrs),
+    position: 'MC',
+    ability: 2.5,
+    potential: 4.5,
+    minutes: 600,
+    squadUnit: 'First Team' as const,
+    teamType: 0,
+  };
+  const riserLatest = {
+    ...riserBase,
+    attributes: { ...baseAttrs, passing: 15, firstTouch: 15, pace: 15 },
+  };
+  // 6. Over-23 player with zero changes -> MUST NOT be flagged
+  const seniorBase = {
+    ...makePlayer(91006, 'Veteran Mid', 24, baseAttrs),
+    position: 'MC',
+    ability: 3.0,
+    potential: 4.0,
+    minutes: 50,
+    squadUnit: 'First Team' as const,
+    teamType: 0,
+  };
+  // 7. U21 capped potential (headroom < 0.5) -> MUST NOT be flagged
+  const cappedBase = {
+    ...makePlayer(91007, 'Capped Youth', 21, baseAttrs),
+    position: 'DC',
+    ability: 3.0,
+    potential: 3.0,
+    minutes: 40,
+    squadUnit: 'U21' as const,
+    teamType: 10,
+  };
+  // 8. Trialist U20 -> MUST NOT be flagged
+  const trialBase = {
+    ...makePlayer(91008, 'Trialist Kid', 19, baseAttrs),
+    position: 'ST (C)',
+    ability: 2.0,
+    potential: 4.0,
+    onTrial: true,
+  };
+
+  const baselinePlayers = [
+    callumBase,
+    mateoBase,
+    lucasBase,
+    samirBase,
+    riserBase,
+    seniorBase,
+    cappedBase,
+    trialBase,
+  ];
+  const latestPlayers = [
+    callumBase,
+    mateoBase,
+    lucasLatest,
+    samirBase,
+    riserLatest,
+    seniorBase,
+    cappedBase,
+    trialBase,
+  ];
+
+  const baseSnap = buildProgressionSnapshot(
+    '2026-08-01',
+    'KVV Zelzate',
+    baselinePlayers,
+    '2026-08-01T10:00:00Z',
+  );
+  const shortSnap = buildProgressionSnapshot(
+    '2026-09-15',
+    'KVV Zelzate',
+    latestPlayers,
+    '2026-09-15T10:00:00Z',
+  );
+  const longSnap = buildProgressionSnapshot(
+    '2026-11-15',
+    'KVV Zelzate',
+    latestPlayers,
+    '2026-11-15T10:00:00Z',
+  );
+
+  // Short interval (< 90 days): elapsedDays === 45, zero stalled prospects flagged
+  const shortDiff = computeProgressionDiff(baseSnap, shortSnap, { players: latestPlayers });
+  assert.equal(shortDiff.elapsedDays, 45);
+  assert.deepEqual(shortDiff.stalledU23Prospects, []);
+
+  // 106-day interval (>= 90 days): flags all 4 stalled U23 prospects including zero-delta players
+  const longDiff = computeProgressionDiff(baseSnap, longSnap, { players: latestPlayers });
+  assert.equal(longDiff.elapsedDays, 106);
+  assert.equal(longDiff.stalledU23Prospects.length, 4);
+
+  // Zero-delta players remain omitted from playerSummaries (preserving existing ALL/RISERS/FALLERS contract)
+  const summaryUids = new Set(longDiff.playerSummaries.map((s) => s.uid));
+  assert.equal(summaryUids.has(91001), false);
+  assert.equal(summaryUids.has(91002), false);
+  assert.equal(summaryUids.has(91004), false);
+
+  const byUid = new Map(longDiff.stalledU23Prospects.map((p) => [p.uid, p]));
+  assert.equal(byUid.get(91001)?.actionTag, 'Loan Out');
+  assert.equal(byUid.get(91001)?.netDelta, 0);
+  assert.equal(byUid.get(91001)?.minutes, 64);
+  assert.equal(byUid.get(91001)?.squadUnit, 'U21');
+
+  assert.equal(byUid.get(91002)?.actionTag, 'Increase Minutes');
+  assert.equal(byUid.get(91002)?.squadUnit, 'First Team');
+
+  assert.equal(byUid.get(91003)?.actionTag, 'Sell-High');
+  assert.equal(byUid.get(91003)?.netDelta, -1);
+
+  assert.equal(byUid.get(91004)?.actionTag, 'Increase Minutes');
+  assert.equal(byUid.get(91004)?.onLoan, true);
+
+  assert.equal(byUid.has(91005), false, 'Growing U20 must not be flagged');
+  assert.equal(byUid.has(91006), false, 'Over-23 player must not be flagged');
+  assert.equal(byUid.has(91007), false, 'Headroom < 0.5 must not be flagged');
+  assert.equal(byUid.has(91008), false, 'Trialist must not be flagged');
+
+  // Missing dates fallback: >= 2 snapshots still flags stalled U23; < 2 does not
+  const undatedBase = { ...baseSnap, saveDate: '--' };
+  const undatedLatest = { ...longSnap, saveDate: '--' };
+  const undatedTwo = computeProgressionDiff(undatedBase, undatedLatest, {
+    players: latestPlayers,
+    snapshotSpanCount: 2,
+  });
+  assert.equal(undatedTwo.elapsedDays, null);
+  assert.equal(undatedTwo.stalledU23Prospects.length, 4);
+
+  const undatedOne = computeProgressionDiff(undatedBase, undatedLatest, {
+    players: latestPlayers,
+    snapshotSpanCount: 1,
+  });
+  assert.equal(undatedOne.stalledU23Prospects.length, 0);
+
+  // Strictly zero raw CA/PA or hidden attribute keys in stalledU23Prospects payload
+  const serialized = JSON.stringify(longDiff.stalledU23Prospects);
+  assert.doesNotMatch(
+    serialized,
+    /"(ca|pa|currentAbility|potentialAbility|professionalism|ambition|consistency|importantMatches)"/i,
+  );
+});

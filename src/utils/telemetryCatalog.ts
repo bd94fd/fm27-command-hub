@@ -267,7 +267,7 @@ export type YouthIntakeRadarTriggerValue =
   'scope_toggle' | 'wave_alert_cta' | 'legacy_fallback_back';
 export type YouthIntakeRadarPositionValue = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 export type SquadProgressionControlValue = 'baseline' | 'direction' | 'departed' | 'minor_shifts';
-export type SquadProgressionDirectionValue = 'ALL' | 'RISERS' | 'FALLERS';
+export type SquadProgressionDirectionValue = 'ALL' | 'RISERS' | 'FALLERS' | 'STALLED_U23';
 export type SeasonRecapTabValue =
   'overview' | 'manager_card' | 'data_graphics' | 'best_xi' | 'squad_grades' | 'loaned_out';
 export type SeasonRecapTabSourceValue = 'tablist' | 'side_card';
@@ -377,7 +377,7 @@ YIS:MANAGED_CLUB|WORLDWIDE_U18
 YIT:scope_toggle|wave_alert_cta|legacy_fallback_back
 YIP:ALL|GK|DEF|MID|FWD
 PGC:baseline|direction|departed|minor_shifts
-PGD:ALL|RISERS|FALLERS
+PGD:ALL|RISERS|FALLERS|STALLED_U23
 SRT:overview|manager_card|data_graphics|best_xi|squad_grades|loaned_out
 SRS:tablist|side_card
 BXA:formation_selected|view_mode_changed
