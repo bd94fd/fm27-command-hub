@@ -22,6 +22,8 @@ import {
   type CurrencySymbol,
 } from './formatting';
 import { buildScoutTargetPlayerRecord, classifyExactPositionSlot } from './recruitmentHelpers';
+import type { RoleWeightOverridesMap } from './roleAttributeFit';
+import { isShortlistTargetUnavailableOrDismissed } from './shortlistAgentQuotes';
 import {
   formatAgentQuoteBadge,
   type ShortlistAgentQuote,
@@ -82,7 +84,7 @@ function insertBoundedTopK(
 /**
  * Find the top shortlisted transfer targets who fit a specific pitch slot's
  * IP/OOP role and flank (R143). Excludes Not For Sale targets and any target
- * marked Not Interested in the user's Agent Quote log (R142).
+ * marked Not Interested or dismissed in the user's Agent Quote log (R142/R782).
  *
  * R752: Hoists slot role lookups above the scan loop, pre-filters non-natural
  * targets before buildScoutTargetPlayerRecord (non-natural targets cap at 54%
@@ -95,6 +97,7 @@ export function findShortlistCoverTargets(
   quotes: ShortlistAgentQuoteMap = {},
   limit = 3,
   currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+  customRoleWeights?: RoleWeightOverridesMap | null,
 ): ShortlistCoverCandidate[] {
   if (!targets.length || limit <= 0) return [];
 
@@ -107,9 +110,8 @@ export function findShortlistCoverTargets(
   const topMatches: RankedShortlistCoverMatch[] = [];
 
   for (const target of targets) {
-    if (target.transferValueState === 'capped') continue;
     const quote = quotes[String(target.uid)];
-    if (quote?.interest === 'not_interested') continue;
+    if (isShortlistTargetUnavailableOrDismissed(target, quote)) continue;
 
     const indexedRatings = resolveNaturalPositionRatingsForSlot(
       {
@@ -124,7 +126,12 @@ export function findShortlistCoverTargets(
     if (!indexedRatings) continue;
 
     const adapter = buildScoutTargetPlayerRecord(target);
-    const score = evaluatePlayerForResolvedSlot(adapter, resolvedSlot, undefined, indexedRatings);
+    const score = evaluatePlayerForResolvedSlot(
+      adapter,
+      resolvedSlot,
+      customRoleWeights,
+      indexedRatings,
+    );
     if (!score.isNaturalPosition && score.combinedFitPct < 60) continue;
 
     const interestBoost = quote?.interest === 'interested' ? 4 : 0;

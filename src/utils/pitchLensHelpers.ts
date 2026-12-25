@@ -16,6 +16,8 @@ import {
   type SolvedSlot,
 } from './bestXiSolver';
 import type { RestDefenseSlotNode } from './restDefenseEngine';
+import type { RoleWeightOverridesMap } from './roleAttributeFit';
+import { isLoanedOutSquadPlayer } from './squadPoolSummary';
 
 export type PitchLensMode = 'roles' | 'status' | 'rest-defense' | 'form';
 export type PitchPhaseToggle = 'ip' | 'oop' | 'combined';
@@ -279,26 +281,28 @@ export function buildPitchTileLensBadge(
 }
 
 /**
- * Find non-trialist squad teammates who can cover a pitch slot (excluding the
- * current starter). Sorted by natural position first, then dual-phase fit and
- * star ability.
+ * Find non-trialist, non-loaned-out squad teammates who can cover a pitch slot
+ * (excluding the current starter). Sorted by natural position first, then
+ * dual-phase fit and star ability.
  */
 export function findPositionCoverPlayers(
   players: readonly PlayerRecord[],
   slot: SolvedSlot,
+  customRoleWeights?: RoleWeightOverridesMap | null,
 ): PositionCoverCandidate[] {
   const currentId = slot.player?.id;
   const candidates: PositionCoverCandidate[] = [];
 
   for (const player of players) {
     if (player.id === currentId) continue;
-    if (player.onTrial) continue;
+    if (player.onTrial || isLoanedOutSquadPlayer(player)) continue;
     const score = evaluatePlayerForSlot(
       player,
       slot.positionGroup,
       slot.ipRole,
       slot.oopRole,
       slot.flank,
+      customRoleWeights,
     );
     if (!score.isNaturalPosition && score.combinedFitPct < 55) continue;
     candidates.push({

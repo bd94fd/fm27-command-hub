@@ -2287,8 +2287,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     : undefined;
 
   const selectedSlotCoverCandidates = useMemo(
-    () => (selectedSlot ? findPositionCoverPlayers(players, selectedSlot) : []),
-    [players, selectedSlot],
+    () =>
+      selectedSlot
+        ? findPositionCoverPlayers(players, selectedSlot, roleWeightStore.activeRoleWeights)
+        : [],
+    [players, selectedSlot, roleWeightStore.activeRoleWeights],
   );
 
   const handleUpdateSlot = useCallback(
@@ -3628,6 +3631,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 recruitmentTargets={recruitmentTargets}
                 currencySymbol={currencySymbol}
                 sessionStorage={sessionStorage}
+                customRoleWeights={roleWeightStore.activeRoleWeights}
                 readOnly={effectiveLineupMode === 'bteam'}
                 onSwapIntoSlot={handleAssignPlayerToSelectedSlot}
                 onSelectPlayer={onSelectPlayer}

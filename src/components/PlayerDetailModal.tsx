@@ -267,8 +267,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   );
 
   const naturalDefaults = useMemo(
-    () => (player ? resolveNaturalDefaultRoles(player) : { ipRole: '', oopRole: '' }),
-    [player],
+    () =>
+      player
+        ? resolveNaturalDefaultRoles(player, { customRoleWeights: activeRoleWeights })
+        : { ipRole: '', oopRole: '' },
+    [player, activeRoleWeights],
   );
 
   const scopedIpRoles = useMemo(

@@ -19,6 +19,9 @@ import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtur
 import type { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import { CompareTrayProvider } from '../context/CompareTrayContext';
 import { CurrencyProvider } from '../context/CurrencyContext';
+import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
+import { analyzePlayerCard } from '../utils/playerCardAnalysis';
+import { ROLE_WEIGHT_PROFILES_STORAGE_KEY } from '../utils/roleWeightProfilesSchema';
 import { PlayerDetailModal } from './PlayerDetailModal';
 
 function renderWithProviders(ui: React.ReactElement) {
@@ -549,5 +552,157 @@ describe('PlayerDetailModal interactive component tests', () => {
     } finally {
       harness.document.createElement = originalCreateElement;
     }
+  });
+
+  test('R782: selects the same custom-weighted default roles as analyzePlayerCard when no saved natural role is set', async () => {
+    const customWeights = {
+      'in::Deep-Lying Forward': {
+        jumpingReach: 5,
+        strength: 5,
+        heading: 5,
+        balance: 5,
+        bravery: 5,
+        passing: 0,
+        vision: 0,
+        technique: 0,
+        firstTouch: 0,
+        decisions: 0,
+        offTheBall: 0,
+        teamwork: 0,
+        composure: 0,
+        dribbling: 0,
+        finishing: 0,
+      },
+      'out::Splitting Outlet Centre Forward': {
+        workRate: 5,
+        stamina: 5,
+        aggression: 5,
+        jumpingReach: 5,
+        strength: 5,
+        teamwork: 0,
+        tackling: 0,
+        pace: 0,
+        acceleration: 0,
+        anticipation: 0,
+        decisions: 0,
+        bravery: 0,
+        positioning: 0,
+        concentration: 0,
+        offTheBall: 0,
+        firstTouch: 0,
+        dribbling: 0,
+      },
+    };
+    harness.window.localStorage.setItem(
+      ROLE_WEIGHT_PROFILES_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        clubs: {
+          general: {
+            activeProfileId: 'custom-r782',
+            profiles: [
+              {
+                id: 'custom-r782',
+                name: 'R782 Custom',
+                updatedAt: '2026-12-24T00:00:00.000Z',
+                roles: customWeights,
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    const player = makeComponentPlayer({
+      id: 'r782-modal-st',
+      name: 'Bram De Groot',
+      position: 'ST (C)',
+      positionRatings: { ST: 20 },
+      ipRole: '',
+      oopRole: '',
+      attributes: {
+        finishing: 18,
+        pace: 17,
+        acceleration: 17,
+        offTheBall: 17,
+        composure: 16,
+        dribbling: 15,
+        firstTouch: 14,
+        jumpingReach: 20,
+        strength: 20,
+        heading: 20,
+        balance: 19,
+        bravery: 19,
+        passing: 10,
+        vision: 10,
+        technique: 11,
+        workRate: 20,
+        stamina: 20,
+        aggression: 20,
+        teamwork: 19,
+        tackling: 16,
+        anticipation: 14,
+        decisions: 13,
+      },
+    });
+
+    const expectedAnalysis = analyzePlayerCard(
+      player,
+      [player],
+      null,
+      undefined,
+      undefined,
+      null,
+      customWeights,
+    );
+    assert.equal(expectedAnalysis.bestIpRole?.role.name, 'Deep-Lying Forward');
+    assert.equal(expectedAnalysis.bestOopRole?.role.name, 'Splitting Outlet Centre Forward');
+
+    render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="general"
+        sessionResetNonce={0}
+        storage={harness.window.localStorage}
+      >
+        <CompareTrayProvider>
+          <PlayerDetailModal
+            player={player}
+            squadPlayers={[player]}
+            shortlists={[]}
+            isManagedClubPlayer
+            onClose={() => {}}
+            onAddRecruitment={() => {}}
+            onAddToShortlist={() => {}}
+          />
+        </CompareTrayProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.ok(
+      screen.getAllByText(/Deep-Lying Forward/i).length >= 1,
+      'Expected modal to select custom-weighted Deep-Lying Forward default IP role',
+    );
+    assert.ok(
+      screen.getAllByText(/Splitting Outlet Centre Forward/i).length >= 1,
+      'Expected modal to select custom-weighted Splitting Outlet Centre Forward default OOP role',
+    );
+
+    // Switch to Attributes tab and verify naturalDefaults drives the active IP/OOP role pickers
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: /Attributes/i }));
+    });
+    await waitFor(() => {
+      const selects = harness.document.querySelectorAll('select');
+      const selectedValues = Array.from(selects).map((el) => (el as HTMLSelectElement).value);
+      assert.ok(
+        selectedValues.includes('Deep-Lying Forward'),
+        `Expected Attributes IP role picker to default to Deep-Lying Forward, got ${JSON.stringify(selectedValues)}`,
+      );
+      assert.ok(
+        selectedValues.includes('Splitting Outlet Centre Forward'),
+        `Expected Attributes OOP role picker to default to Splitting Outlet Centre Forward, got ${JSON.stringify(selectedValues)}`,
+      );
+    });
   });
 });

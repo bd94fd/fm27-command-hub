@@ -592,3 +592,127 @@ test('R752: incompatible targets skip buildScoutTargetPlayerRecord and 2,000-tar
 
   assert.equal(top3.length, 3);
 });
+
+test('R782: findShortlistCoverTargets excludes dismissed targets and matches evaluatePlayerForSlot under customRoleWeights', () => {
+  const slot = makeSlot(makeStarter());
+  const dismissedInterested = makeTarget({
+    uid: 801,
+    name: 'Dismissed Star Striker',
+    attributes: {
+      pace: 20,
+      acceleration: 20,
+      finishing: 20,
+      offTheBall: 20,
+      composure: 20,
+      dribbling: 20,
+      firstTouch: 20,
+      decisions: 20,
+      workRate: 20,
+      stamina: 20,
+      aggression: 20,
+    },
+  });
+  const aerialTarget = makeTarget({
+    uid: 802,
+    name: 'Aerial Target',
+    attributes: {
+      pace: 10,
+      acceleration: 10,
+      finishing: 10,
+      offTheBall: 10,
+      composure: 10,
+      dribbling: 10,
+      firstTouch: 10,
+      decisions: 10,
+      workRate: 10,
+      stamina: 10,
+      aggression: 10,
+      jumpingReach: 20,
+      strength: 20,
+      heading: 20,
+    },
+  });
+  const paceTarget = makeTarget({
+    uid: 803,
+    name: 'Pace Striker',
+    attributes: {
+      pace: 19,
+      acceleration: 19,
+      finishing: 18,
+      offTheBall: 18,
+      composure: 17,
+      dribbling: 17,
+      firstTouch: 16,
+      decisions: 16,
+      workRate: 17,
+      stamina: 17,
+      aggression: 16,
+      jumpingReach: 6,
+      strength: 6,
+      heading: 6,
+    },
+  });
+
+  const quotes: ShortlistAgentQuoteMap = {
+    '801': {
+      targetUid: 801,
+      interest: 'interested',
+      dealType: 'permanent',
+      quotedWagePw: 500,
+      quotedFee: 100000,
+      dismissReason: 'too_expensive',
+      updatedAt: '2027-10-10',
+    },
+  };
+
+  const customRoleWeights = {
+    [`in::${slot.ipRole}`]: {
+      jumpingReach: 5,
+      strength: 5,
+      heading: 5,
+      pace: 0,
+      acceleration: 0,
+      finishing: 0,
+      offTheBall: 0,
+      composure: 0,
+      dribbling: 0,
+      firstTouch: 0,
+      decisions: 0,
+    },
+    [`out::${slot.oopRole}`]: {
+      jumpingReach: 5,
+      strength: 5,
+      heading: 5,
+      workRate: 0,
+      stamina: 0,
+      aggression: 0,
+      pace: 0,
+      acceleration: 0,
+    },
+  };
+
+  const results = findShortlistCoverTargets(
+    [dismissedInterested, aerialTarget, paceTarget],
+    slot,
+    quotes,
+    3,
+    '£',
+    customRoleWeights,
+  );
+
+  assert.ok(
+    !results.some((r) => r.target.uid === 801),
+    'Dismissed targets must be excluded even when quote.interest is interested',
+  );
+  assert.equal(results[0]?.target.uid, 802, 'Custom role weights should elevate Aerial Target');
+
+  const expectedScore = evaluatePlayerForSlot(
+    buildScoutTargetPlayerRecord(aerialTarget),
+    slot.positionGroup,
+    slot.ipRole,
+    slot.oopRole,
+    slot.flank,
+    customRoleWeights,
+  );
+  assert.equal(results[0]?.combinedFitPct, expectedScore.combinedFitPct);
+});
