@@ -16,6 +16,7 @@ import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { buildClubGovernanceState } from './clubGovernanceAndTactics';
 import { detectRawCaPaTokens } from './caPaPrivacy';
 import { isActiveClubPlayer } from './loanSemantics';
+import { formatSaveValidationWarningMessage, SAVE_VALIDATION_COPY } from './saveValidationCopy';
 
 /**
  * Mirrors server/config.ts MAX_CONTEXT_CHARS so client-side diagnostics catch
@@ -980,10 +981,8 @@ export function validatePreFlightAnalystPayload(
   }
 
   const valid = missingFields.length === 0;
-  const warningTitle = valid ? null : 'Save Data Failed Extraction — Re-import Required';
-  const warningMessage = valid
-    ? null
-    : `Pre-flight check found missing save data (${missingLabels.join(', ')}). Certain save data failed extraction from your .fm file and needs re-importing for accurate Tactical Analyst advice.`;
+  const warningTitle = valid ? null : SAVE_VALIDATION_COPY.warningTitle;
+  const warningMessage = valid ? null : formatSaveValidationWarningMessage(missingLabels);
 
   return {
     valid,

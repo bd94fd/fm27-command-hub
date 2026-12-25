@@ -344,6 +344,86 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
       warning: true,
       highlighted: false,
     });
+
+    const probingServerStatus = resolveComposerSyncStatus({
+      isFmImportInProgress: false,
+      activePreFlightValidation: null,
+      decodeTarget: 'server',
+      isDeviceOnline: true,
+      serverDecodeAvailable: null,
+      fastSync: false,
+      fullSyncHighlighted: false,
+    });
+    assert.deepEqual(probingServerStatus, {
+      label: 'Checking server decoder…',
+      warning: false,
+      highlighted: false,
+    });
+
+    const fastProbingServerStatus = resolveComposerSyncStatus({
+      isFmImportInProgress: false,
+      activePreFlightValidation: null,
+      decodeTarget: 'server',
+      isDeviceOnline: true,
+      serverDecodeAvailable: null,
+      fastSync: true,
+      fullSyncHighlighted: false,
+    });
+    assert.deepEqual(fastProbingServerStatus, {
+      label: 'Fast Sync Active · Checking server decoder…',
+      warning: true,
+      highlighted: false,
+    });
+
+    const missingOneDetailStatus = resolveComposerSyncStatus({
+      isFmImportInProgress: false,
+      activePreFlightValidation: {
+        valid: false,
+        checkedAt: '2026-12-25T00:00:00Z',
+        missingFields: ['clubStanding'],
+        missingLabels: ['Club Standing'],
+        fields: {} as never,
+        warningTitle: 'Incomplete Save Data — Re-import Advised',
+        warningMessage: 'Some club details were missing from your save (Club Standing).',
+        needsReimport: true,
+      },
+      decodeTarget: 'local',
+      isDeviceOnline: true,
+      serverDecodeAvailable: true,
+      fastSync: false,
+      fullSyncHighlighted: false,
+    });
+    assert.deepEqual(missingOneDetailStatus, {
+      label: 'Save incomplete: 1 club detail missing — re-import advised',
+      warning: true,
+      highlighted: false,
+    });
+    assert.doesNotMatch(missingOneDetailStatus.label, /core field\(s\) missing|Pre-flight check/i);
+
+    const missingTwoDetailsStatus = resolveComposerSyncStatus({
+      isFmImportInProgress: false,
+      activePreFlightValidation: {
+        valid: false,
+        checkedAt: '2026-12-25T00:00:00Z',
+        missingFields: ['clubStanding', 'nextOpponent'],
+        missingLabels: ['Club Standing', 'Next Opponent'],
+        fields: {} as never,
+        warningTitle: 'Incomplete Save Data — Re-import Advised',
+        warningMessage:
+          'Some club details were missing from your save (Club Standing, Next Opponent).',
+        needsReimport: true,
+      },
+      decodeTarget: 'local',
+      isDeviceOnline: true,
+      serverDecodeAvailable: true,
+      fastSync: false,
+      fullSyncHighlighted: false,
+    });
+    assert.deepEqual(missingTwoDetailsStatus, {
+      label: 'Save incomplete: 2 club details missing — re-import advised',
+      warning: true,
+      highlighted: false,
+    });
   });
 
   test('R633: HubFinancesPanel renders inline Run Full Sync button in empty state, emits telemetry, and omits it when finances exist or prop is omitted', async () => {
