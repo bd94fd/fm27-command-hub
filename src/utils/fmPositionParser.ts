@@ -252,3 +252,27 @@ export function normalizePositionRatingsMap(
 
   return normalized;
 }
+
+/**
+ * Normalizes a raw FM positionRatings object case-insensitively (via
+ * `normalizePositionRatingsMap`) and applies a natural-20 fallback for the
+ * canonical primary slot (syncing ST <-> STC) only when no numeric rating
+ * already exists for that canonical slot.
+ */
+export function resolvePositionRatingsWithPrimaryFallback(
+  ratings: Record<string, number> | null | undefined,
+  primarySlot: string,
+): Map<string, number> {
+  const normalizedSlot = primarySlot.trim().toUpperCase();
+  const slotKey = normalizedSlot === 'STC' ? 'ST' : normalizedSlot || 'MC';
+  const normalized = normalizePositionRatingsMap(ratings) ?? new Map<string, number>();
+
+  if (!normalized.has(slotKey)) {
+    normalized.set(slotKey, 20);
+  }
+  if (slotKey === 'ST' && !normalized.has('STC')) {
+    normalized.set('STC', normalized.get('ST') ?? 20);
+  }
+
+  return normalized;
+}

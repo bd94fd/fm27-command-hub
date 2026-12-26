@@ -843,3 +843,43 @@ test('R683: recruitmentHelpers guards undecoded expiry/age sentinels, trialists,
   });
   assert.deepEqual(getPlaybookContractNotes(unsetMarketPlayer), []);
 });
+
+test('R818: buildScoutTargetPlayerRecord preserves lowercase/mixed-case positionRatings without overwriting with 20', () => {
+  const drTarget: RecruitmentTarget = {
+    uid: 81801,
+    name: 'Lowercase DR Target',
+    age: 22,
+    nationality: 'BEL',
+    primaryPosition: 'DR',
+    positionRatings: { dr: 12 },
+    isFreeAgent: false,
+    contractExpiryMonths: 12,
+    demandedWageEur: 500,
+    attributes: { pace: 14, tackling: 13 },
+  };
+  const drRecord = buildScoutTargetPlayerRecord(drTarget);
+  assert.equal(drRecord.positionRatings?.DR, 12);
+
+  const stTarget: RecruitmentTarget = {
+    ...drTarget,
+    uid: 81802,
+    name: 'Lowercase ST Target',
+    primaryPosition: 'ST (C)',
+    positionRatings: { st: 10 },
+  };
+  const stRecord = buildScoutTargetPlayerRecord(stTarget);
+  assert.equal(stRecord.positionRatings?.ST, 10);
+  assert.equal(stRecord.positionRatings?.STC, 10);
+
+  const missingPrimaryTarget: RecruitmentTarget = {
+    ...drTarget,
+    uid: 81803,
+    name: 'Missing Primary Slot Target',
+    primaryPosition: 'ST',
+    positionRatings: { amr: 17 },
+  };
+  const missingRecord = buildScoutTargetPlayerRecord(missingPrimaryTarget);
+  assert.equal(missingRecord.positionRatings?.AMR, 17);
+  assert.equal(missingRecord.positionRatings?.ST, 20);
+  assert.equal(missingRecord.positionRatings?.STC, 20);
+});

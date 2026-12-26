@@ -5,6 +5,7 @@ import {
   normalizePositionRatingsMap,
   parseFmPositions,
   parseFmPositionSet,
+  resolvePositionRatingsWithPrimaryFallback,
 } from './fmPositionParser.ts';
 
 test('parseFmPositions expands parenthesized side lists without substring collisions', () => {
@@ -119,4 +120,24 @@ test('R660: normalizePositionRatingsMap trims keys, merges duplicates with Math.
   assert.equal(merged.get('MC'), 14);
   assert.equal(merged.get('ST'), 18);
   assert.equal(merged.get('STC'), 18);
+});
+
+test('R818: resolvePositionRatingsWithPrimaryFallback preserves lowercase/mixed-case ratings and applies 20 fallback only when absent', () => {
+  const lowerSt = resolvePositionRatingsWithPrimaryFallback({ st: 10 }, 'STC');
+  assert.equal(lowerSt.get('ST'), 10);
+  assert.equal(lowerSt.get('STC'), 10);
+
+  const mixedDr = resolvePositionRatingsWithPrimaryFallback({ ' dR ': 12 }, 'DR');
+  assert.equal(mixedDr.get('DR'), 12);
+
+  const missingPrimary = resolvePositionRatingsWithPrimaryFallback({ amr: 18 }, 'STC');
+  assert.equal(missingPrimary.get('AMR'), 18);
+  assert.equal(missingPrimary.get('ST'), 20);
+  assert.equal(missingPrimary.get('STC'), 20);
+
+  const unpopulated = resolvePositionRatingsWithPrimaryFallback({ dr: 1 }, 'DR');
+  assert.equal(unpopulated.get('DR'), 20);
+
+  const empty = resolvePositionRatingsWithPrimaryFallback(null, '');
+  assert.equal(empty.get('MC'), 20);
 });

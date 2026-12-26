@@ -11,6 +11,7 @@ import {
   isSuspensionActiveForCompetition,
   buildLineupFromSavedTactic,
   computeDurabilityProfile,
+  resolveNaturalPositionRatingsForSlot,
   buildRoleOnlyCustomSlotsKey,
   extractRoleOnlyCustomSlots,
   parseRoleOnlyCustomSlotsKey,
@@ -21,6 +22,7 @@ import {
   OUT_OF_POSSESSION_ROLES,
   isRoleEligibleForPositionGroup,
 } from './fm27RoleMatcher.ts';
+import { buildRoleWeightKey } from './roleAttributeFit.ts';
 
 function makePlayer(
   id: string,
@@ -1733,4 +1735,168 @@ test('R738: evaluatePlayerForSlot drops wrong-flank combinedFitPct below 55 when
     rightScore.combinedFitPct < 55,
     `Expected wrong-flank RB combinedFitPct < 55, got ${rightScore.combinedFitPct}`,
   );
+});
+
+test('R818: resolveNaturalPositionRatingsForSlot preserves lowercase positionRatings without inflating to 20', () => {
+  // Lowercase { st: 10 } is below natural threshold (15) and must NOT inflate to 20
+  const lowStOnly = resolveNaturalPositionRatingsForSlot(
+    { primaryPosition: 'ST', positionRatings: { st: 10 } },
+    'Striker',
+    'C',
+  );
+  assert.equal(lowStOnly, null);
+
+  // When natural in another slot, { st: 10 } must remain 10 for both ST and STC in the returned map
+  const lowStWithNaturalWinger = resolveNaturalPositionRatingsForSlot(
+    { primaryPosition: 'ST', positionRatings: { st: 10, amr: 18 } },
+    'Wide Midfielder / Winger',
+    'R',
+  );
+  assert.ok(lowStWithNaturalWinger !== null);
+  assert.equal(lowStWithNaturalWinger.get('ST'), 10);
+  assert.equal(lowStWithNaturalWinger.get('STC'), 10);
+  assert.equal(lowStWithNaturalWinger.get('AMR'), 18);
+
+  // Lowercase natural striker { st: 16 } preserves exact 16 for both ST and STC
+  const naturalSt = resolveNaturalPositionRatingsForSlot(
+    { primaryPosition: 'STC', positionRatings: { st: 16 } },
+    'Striker',
+    'C',
+  );
+  assert.ok(naturalSt !== null);
+  assert.equal(naturalSt.get('ST'), 16);
+  assert.equal(naturalSt.get('STC'), 16);
+
+  // Missing primary slot still receives the natural-20 fallback
+  const missingPrimary = resolveNaturalPositionRatingsForSlot(
+    { primaryPosition: 'ST', positionRatings: { amr: 18 } },
+    'Striker',
+    'C',
+  );
+  assert.ok(missingPrimary !== null);
+  assert.equal(missingPrimary.get('ST'), 20);
+  assert.equal(missingPrimary.get('STC'), 20);
+});
+
+test('R818: applyCustomSlotOverrides forwards customRoleWeights identically to displacedSlots and rotatedBTeam', () => {
+  const baseSquad = buildFullSquad();
+  const backupSt1 = makePlayer('r818-st-b1', 'Custom Weight Striker 1', 'ST', {
+    ability: 3.0,
+    positionRatings: { ST: 20, STC: 20 },
+    attributes: {
+      finishing: 18,
+      offTheBall: 18,
+      composure: 18,
+      pace: 16,
+      acceleration: 16,
+      dribbling: 16,
+      firstTouch: 16,
+      anticipation: 16,
+      // Intentionally low tackling so a custom weight focused on tackling drastically lowers fit
+      tackling: 2,
+    },
+  });
+  const backupSt2 = makePlayer('r818-st-b2', 'Custom Weight Striker 2', 'ST', {
+    ability: 2.5,
+    positionRatings: { ST: 20, STC: 20 },
+    attributes: {
+      finishing: 16,
+      offTheBall: 16,
+      composure: 16,
+      pace: 15,
+      acceleration: 15,
+      dribbling: 15,
+      firstTouch: 15,
+      anticipation: 15,
+      tackling: 2,
+    },
+  });
+  const squad = [...baseSquad, backupSt1, backupSt2];
+
+  const baseXi = solveBestXi(squad, { shape: '4-3-3 DM Wide', includeBTeam: true });
+  const stSlot = baseXi.startingXI.find((s) => s.slotId === 'ST');
+  assert.ok(stSlot);
+
+  const customRoleWeights = {
+    [buildRoleWeightKey('in', stSlot.ipRole)]: { tackling: 5.0 },
+  };
+
+  const solvedWithWeights = solveBestXi(squad, {
+    shape: '4-3-3 DM Wide',
+    includeBTeam: true,
+    customRoleWeights,
+  });
+
+  // Lock backupSt2 at ST so another striker lands in rotatedBTeam ST
+  const overridden = applyCustomSlotOverrides(solvedWithWeights, squad, {
+    customSlots: [{ slotId: 'ST', playerId: backupSt2.id }],
+    customRoleWeights,
+  });
+
+  const bTeamSt = overridden.rotatedBTeam.find((s) => s.slotId === 'ST');
+  assert.ok(bTeamSt?.player, 'Expected rotatedBTeam ST slot to be filled');
+
+  const expectedBTeamScore = evaluatePlayerForSlot(
+    bTeamSt.player,
+    bTeamSt.positionGroup,
+    bTeamSt.ipRole,
+    bTeamSt.oopRole,
+    bTeamSt.flank,
+    customRoleWeights,
+  );
+  const defaultUnweightedScore = evaluatePlayerForSlot(
+    bTeamSt.player,
+    bTeamSt.positionGroup,
+    bTeamSt.ipRole,
+    bTeamSt.oopRole,
+    bTeamSt.flank,
+  );
+
+  assert.notEqual(
+    expectedBTeamScore.ipFitPct,
+    defaultUnweightedScore.ipFitPct,
+    'Custom role weights should meaningfully change striker ipFitPct',
+  );
+  assert.equal(bTeamSt.ipFitPct, expectedBTeamScore.ipFitPct);
+  assert.equal(bTeamSt.combinedFitPct, expectedBTeamScore.combinedFitPct);
+});
+
+test('R818: computeDurabilityProfile treats missing physicals + sharpness 0 as Unrated while preserving Low Sharpness', () => {
+  const unratedZeroSharp = makePlayer('r818-unrated', 'Unrated Zero Sharp', 'MC', {
+    sharpness: 0,
+    attributes: {},
+  });
+  const dUnrated = computeDurabilityProfile(unratedZeroSharp);
+  assert.equal(dUnrated.label, 'Unrated');
+  assert.equal(dUnrated.score, 50);
+  assert.equal(dUnrated.sharpness, null);
+  assert.equal(dUnrated.stamina, null);
+  assert.equal(dUnrated.naturalFitness, null);
+
+  // Decoded physical attributes with sharpness: 0 must still report Low Sharpness
+  const decodedZeroSharp = makePlayer('r818-decoded-zero', 'Decoded Zero Sharp', 'MC', {
+    sharpness: 0,
+    attributes: { stamina: 14, naturalFitness: 14 },
+  });
+  const dDecodedZero = computeDurabilityProfile(decodedZeroSharp);
+  assert.equal(dDecodedZero.label, 'Low Sharpness');
+  assert.equal(dDecodedZero.sharpness, 0);
+
+  // Decoded physical attributes with sharpness: 50 must still report Low Sharpness
+  const decodedLowSharp = makePlayer('r818-decoded-low', 'Decoded Low Sharp', 'MC', {
+    sharpness: 50,
+    attributes: { stamina: 15, naturalFitness: 15 },
+  });
+  const dDecodedLow = computeDurabilityProfile(decodedLowSharp);
+  assert.equal(dDecodedLow.label, 'Low Sharpness');
+  assert.equal(dDecodedLow.sharpness, 50);
+
+  // Missing physical attributes with positive low sharpness (0 < sharpness < 65) stays Low Sharpness
+  const missingAttrsPositiveLowSharp = makePlayer('r818-pos-low', 'Positive Low Sharp', 'MC', {
+    sharpness: 50,
+    attributes: {},
+  });
+  const dPosLow = computeDurabilityProfile(missingAttrsPositiveLowSharp);
+  assert.equal(dPosLow.label, 'Low Sharpness');
+  assert.equal(dPosLow.sharpness, 50);
 });

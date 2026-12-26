@@ -9,6 +9,7 @@ import {
 import { readValidAge } from './ageValidity';
 import { resolveTargetContractExpiryMonths } from './contractExpiryHelper';
 import { formatNation } from './displayValue';
+import { resolvePositionRatingsWithPrimaryFallback } from './fmPositionParser';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
@@ -284,16 +285,9 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
     return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : fallback;
   };
   const exactSlot = classifyExactPositionSlot(target.primaryPosition);
-  const slotKey = exactSlot === 'STC' ? 'ST' : exactSlot;
-  const positionRatings: Record<string, number> = {
-    ...(target.positionRatings || {}),
-  };
-  if (typeof positionRatings[slotKey] !== 'number') {
-    positionRatings[slotKey] = 20;
-  }
-  if (exactSlot === 'STC' && typeof positionRatings.STC !== 'number') {
-    positionRatings.STC = 20;
-  }
+  const positionRatings: Record<string, number> = Object.fromEntries(
+    resolvePositionRatingsWithPrimaryFallback(target.positionRatings, exactSlot),
+  );
 
   const trimmedExpires = typeof target.expires === 'string' ? target.expires.trim() : '';
   const resolvedExpiryMonths = target.isFreeAgent ? 0 : resolveTargetContractExpiryMonths(target);
