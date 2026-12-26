@@ -125,18 +125,16 @@ function buildSeedWithDecodedTactic(seedJson) {
   return JSON.stringify(parsed);
 }
 
-async function ensureBlueprintVisible(client, profileName) {
-  if (profileName === 'mobile') {
-    await client.evaluate(`(() => {
-      const btn = [...document.querySelectorAll('main button')].find(
-        (b) =>
-          b.getClientRects().length > 0 &&
-          /Last Match Tactic Blueprint/i.test(b.textContent || '') &&
-          b.getAttribute('aria-expanded') === 'false',
-      );
-      if (btn) btn.click();
-    })()`);
-  }
+async function ensureBlueprintVisible(client, _profileName) {
+  await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) =>
+        b.getClientRects().length > 0 &&
+        /Last Match Tactic Blueprint/i.test(b.textContent || '') &&
+        b.getAttribute('aria-expanded') === 'false',
+    );
+    if (btn) btn.click();
+  })()`);
   return Boolean(
     await client
       .waitFor(

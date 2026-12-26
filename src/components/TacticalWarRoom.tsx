@@ -437,11 +437,11 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   const [solvedSlots, setSolvedSlots] = useState<SolvedSlot[]>([]);
   const [includeYouthInWarRoom, setIncludeYouthInWarRoom] = useState<boolean>(false);
   const [showMobileSuspensions, setShowMobileSuspensions] = useState<boolean>(false);
-  const [showMobileLastMatch, setShowMobileLastMatch] = useState<boolean>(false);
+  const [showLastMatchBlueprint, setShowLastMatchBlueprint] = useState<boolean>(false);
   const [showMobilePlayCheck, setShowMobilePlayCheck] = useState<boolean>(false);
 
   useEffect(() => {
-    setShowMobileLastMatch(false);
+    setShowLastMatchBlueprint(false);
     setShowMobilePlayCheck(false);
   }, [subTab]);
 
@@ -783,12 +783,13 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                               : fallbackTac?.name || 'Active Save Tactic';
 
                         return (
-                          <div className="order-2 desktop-shell:order-1 space-y-2 desktop-shell:space-y-0">
+                          <div className="order-2 desktop-shell:order-1 space-y-2">
                             <button
                               type="button"
-                              aria-expanded={showMobileLastMatch}
-                              className="desktop-shell:hidden w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
-                              onClick={() => setShowMobileLastMatch((prev) => !prev)}
+                              aria-expanded={showLastMatchBlueprint}
+                              aria-controls="last-match-tactic-blueprint-panel"
+                              className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                              onClick={() => setShowLastMatchBlueprint((prev) => !prev)}
                             >
                               <div className="min-w-0 flex-1 flex items-center gap-3">
                                 <Shield
@@ -805,8 +806,8 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                                 </div>
                               </div>
                               <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
-                                <span>{showMobileLastMatch ? 'Hide' : 'View'}</span>
-                                {showMobileLastMatch ? (
+                                <span>{showLastMatchBlueprint ? 'Hide' : 'View'}</span>
+                                {showLastMatchBlueprint ? (
                                   <ChevronUp className="w-4 h-4" aria-hidden="true" />
                                 ) : (
                                   <ChevronDown className="w-4 h-4" aria-hidden="true" />
@@ -814,31 +815,32 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                               </span>
                             </button>
                             <div
-                              className={
-                                showMobileLastMatch ? 'block' : 'hidden desktop-shell:block'
-                              }
+                              id="last-match-tactic-blueprint-panel"
+                              className={showLastMatchBlueprint ? 'block' : 'hidden'}
                             >
-                              <LazyBoundary
-                                scopeLabel="Last Match Blueprint"
-                                fallback={
-                                  <WorkspaceCardSkeleton
-                                    label="Last Match Blueprint"
-                                    heightClass="min-h-[180px]"
-                                    rows={3}
+                              {showLastMatchBlueprint && (
+                                <LazyBoundary
+                                  scopeLabel="Last Match Blueprint"
+                                  fallback={
+                                    <WorkspaceCardSkeleton
+                                      label="Last Match Blueprint"
+                                      heightClass="min-h-[180px]"
+                                      rows={3}
+                                    />
+                                  }
+                                >
+                                  <LastMatchTacticBlueprintCard
+                                    decodedPayload={hydratedFmSave.decodedPayload}
+                                    defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
+                                    players={players}
+                                    selectedTacticIdx={activeSavedTacticIndex}
+                                    onSelectTacticIdx={handleSelectSavedTacticIndex}
+                                    dictionaryVersion={dictionaryVersion}
+                                    onSelectPlayer={onSelectPlayer}
+                                    onAskAnalyst={onAskAnalyst}
                                   />
-                                }
-                              >
-                                <LastMatchTacticBlueprintCard
-                                  decodedPayload={hydratedFmSave.decodedPayload}
-                                  defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
-                                  players={players}
-                                  selectedTacticIdx={activeSavedTacticIndex}
-                                  onSelectTacticIdx={handleSelectSavedTacticIndex}
-                                  dictionaryVersion={dictionaryVersion}
-                                  onSelectPlayer={onSelectPlayer}
-                                  onAskAnalyst={onAskAnalyst}
-                                />
-                              </LazyBoundary>
+                                </LazyBoundary>
+                              )}
                             </div>
                           </div>
                         );

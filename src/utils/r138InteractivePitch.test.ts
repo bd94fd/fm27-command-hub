@@ -247,27 +247,28 @@ test('R138: InteractivePitchBuilder renders Tactic Pulse Strip (IP/OOP + Setup) 
   assert.match(html, />Form</);
 });
 
-test('R151: Tactics & Corners collapses LastMatchTacticBlueprint and PlayVsInstructions into >= 36px mobile drawers while keeping desktop inline', () => {
+test('R151/R842: Tactics & Corners collapses LastMatchTacticBlueprint on desktop and mobile while keeping PlayVsInstructions inline on desktop', () => {
   const warRoom = readFileSync(
     new URL('../components/TacticalWarRoom.tsx', import.meta.url),
     'utf8',
   );
 
-  // Independent mobile disclosure state + auto-reset on sub-tab switch
-  assert.match(warRoom, /const \[showMobileLastMatch, setShowMobileLastMatch\] = useState/);
+  // Unified blueprint disclosure state + PlayVsInstructions mobile disclosure state + auto-reset on sub-tab switch
+  assert.match(warRoom, /const \[showLastMatchBlueprint, setShowLastMatchBlueprint\] = useState/);
   assert.match(warRoom, /const \[showMobilePlayCheck, setShowMobilePlayCheck\] = useState/);
   assert.match(
     warRoom,
-    /useEffect\(\(\) => \{\s*setShowMobileLastMatch\(false\);\s*setShowMobilePlayCheck\(false\);\s*\}, \[subTab\]\);/,
+    /useEffect\(\(\) => \{\s*setShowLastMatchBlueprint\(false\);\s*setShowMobilePlayCheck\(false\);\s*\}, \[subTab\]\);/,
   );
 
-  // Pitch builder remains first on mobile above the fold
+  // Pitch builder remains first on mobile above the fold and second below the compact blueprint strip on desktop
   assert.match(warRoom, /className="order-1 desktop-shell:order-2">\s*<InteractivePitchBuilder/);
 
-  // Mobile drawer toggles use >= 44px height, aria-expanded, and Lucide ChevronDown/ChevronUp
-  assert.match(
+  // Blueprint toggle renders across desktop and mobile with >= 44px height and aria-expanded; PlayVsInstructions stays mobile-only
+  assert.match(warRoom, /<button[^>]*aria-expanded=\{showLastMatchBlueprint\}[^>]*min-h-\[44px\]/);
+  assert.doesNotMatch(
     warRoom,
-    /<button[^>]*aria-expanded=\{showMobileLastMatch\}[^>]*desktop-shell:hidden[^>]*min-h-\[44px\]/,
+    /<button[^>]*aria-expanded=\{showLastMatchBlueprint\}[^>]*desktop-shell:hidden/,
   );
   assert.match(
     warRoom,
@@ -275,11 +276,8 @@ test('R151: Tactics & Corners collapses LastMatchTacticBlueprint and PlayVsInstr
   );
   assert.match(warRoom, /import \{[^}]*ChevronDown[^}]*ChevronUp[^}]*\} from 'lucide-react'/s);
 
-  // Desktop renders inline transparently via hidden desktop-shell:block
-  assert.match(
-    warRoom,
-    /className=\{\s*showMobileLastMatch \? 'block' : 'hidden desktop-shell:block'\s*\}/,
-  );
+  // Blueprint body collapses on desktop and mobile; PlayVsInstructions stays inline on desktop
+  assert.match(warRoom, /className=\{showLastMatchBlueprint \? 'block' : 'hidden'\}/);
   assert.match(
     warRoom,
     /className=\{showMobilePlayCheck \? 'block' : 'hidden desktop-shell:block'\}/,

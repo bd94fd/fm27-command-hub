@@ -1153,7 +1153,7 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       );
     });
 
-    // 3. Delete only remaining chapter (ch-1) -> moves focus to Add Chapter button (not document.body)
+    // 3. Delete only remaining chapter (ch-1) -> hides header Add Chapter and moves focus to Start First Chapter (not document.body)
     const deleteCh1 = harness.document.querySelector(
       'button[aria-label="Delete Pre-Season Rebuild"]',
     ) as HTMLButtonElement | null;
@@ -1162,11 +1162,15 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
 
     await waitFor(() => {
       assert.equal(getChapterButtons().length, 0);
-      assert.ok(screen.getByText(/Start First Chapter/i));
-      const addChapterBtn = screen.getByRole('button', { name: 'Add Chapter' });
+      assert.equal(
+        screen.queryByRole('button', { name: 'Add Chapter' }),
+        null,
+        'Header Add Chapter button must be hidden when zero chapters exist',
+      );
+      const startFirstChapterBtn = screen.getByRole('button', { name: 'Start First Chapter' });
       assert.ok(
-        harness.document.activeElement === addChapterBtn,
-        'Deleting the final chapter must focus the Add Chapter button',
+        harness.document.activeElement === startFirstChapterBtn,
+        'Deleting the final chapter must focus the Start First Chapter button',
       );
     });
   });

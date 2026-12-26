@@ -533,4 +533,92 @@ describe('TacticalWarRoom interactive component tests', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Match Prep' }));
     assert.equal(screen.getAllByRole('checkbox')[0].getAttribute('aria-checked'), 'true');
   });
+
+  test('R842: collapses Last Match Tactic Blueprint on desktop by default and mounts it on toggle click', async () => {
+    const squad = makeComponentSquad();
+    const hydratedSave = {
+      clubName: 'FC Northbridge',
+      saveDateLabel: '14/11/2026',
+      players: squad,
+      lastMatchTactic: {
+        tacticName: 'Northbridge 4-3-3 High Press',
+        inPossessionFormation: '4-3-3 DM Wide',
+        outOfPossessionFormation: '4-1-4-1 DM Wide',
+        mentality: 'Positive',
+        tacticalEffectivenessScore: 72,
+        teamInstructions: {
+          inPossession: ['Shorter Passing'],
+          inTransition: ['Counter-Press'],
+          outOfPossession: ['High Press'],
+        },
+        starters: squad.slice(0, 11).map((p, idx) => ({
+          slotIndex: idx,
+          position: p.position.split(',')[0].trim() || 'MC',
+          playerName: p.name,
+          playerId: p.id,
+          inPossessionRole: 'Central Midfielder',
+          outOfPossessionRole: 'Central Midfielder',
+          instructions: [],
+        })),
+        diagnostics: [],
+      },
+      decodedPayload: {
+        tactics: [
+          {
+            name: 'Northbridge 4-3-3 High Press',
+            inPossessionFormation: '4-3-3 DM Wide',
+            outOfPossessionFormation: '4-1-4-1 DM Wide',
+            mentality: 'Positive',
+          },
+        ],
+      },
+    } as unknown as React.ComponentProps<typeof TacticalWarRoom>['hydratedFmSave'];
+
+    render(
+      <TacticalWarRoom
+        players={squad}
+        saveDate="14/11/2026"
+        nextFixture="vs Westvale Athletic (H)"
+        clubName="FC Northbridge"
+        hydratedFmSave={hydratedSave}
+      />,
+    );
+
+    const toggleBtn = screen.getByRole('button', { name: /Last Match Tactic Blueprint/i });
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(toggleBtn.getAttribute('aria-controls'), 'last-match-tactic-blueprint-panel');
+    assert.equal(toggleBtn.className.includes('desktop-shell:hidden'), false);
+    assert.match(
+      toggleBtn.textContent ?? '',
+      /Northbridge 4-3-3 High Press · 4-3-3 DM Wide · Positive · 72\/100/,
+    );
+    assert.ok(within(toggleBtn).getByText('View'));
+
+    // Card is not mounted until expanded
+    assert.equal(
+      harness.document.querySelector(
+        'section[aria-label="Last Game and Active FM27 Save Tactic Blueprint"]',
+      ),
+      null,
+    );
+
+    // Clicking expands and mounts LastMatchTacticBlueprintCard
+    fireEvent.click(toggleBtn);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(within(toggleBtn).getByText('Hide'));
+    await waitFor(() => {
+      assert.ok(
+        harness.document.querySelector(
+          'section[aria-label="Last Game and Active FM27 Save Tactic Blueprint"]',
+        ),
+        'Expected LastMatchTacticBlueprintCard to mount after clicking View',
+      );
+    });
+
+    // Switching sub-tabs resets disclosure back to collapsed
+    fireEvent.click(screen.getByRole('tab', { name: 'Match Prep' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Pitch XI' }));
+    const resetToggleBtn = screen.getByRole('button', { name: /Last Match Tactic Blueprint/i });
+    assert.equal(resetToggleBtn.getAttribute('aria-expanded'), 'false');
+  });
 });
