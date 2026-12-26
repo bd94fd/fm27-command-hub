@@ -89,7 +89,7 @@ export interface SeasonRecapInput {
   tacticFormation?: string | null;
   currencySymbol?: CurrencySymbol;
   includeDetailedGrades?: boolean;
-  isFastSync?: boolean;
+  isFastSync: boolean;
 }
 
 export interface GradedSquadPlayer {
@@ -762,6 +762,8 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
           governance: normalizedGovernance,
           divisionBenchmarks: normalizedDivisionBenchmarks,
           loanedOutGrades,
+          rawLoaneeCount: rawLoansOut.length,
+          isFastSync,
           currencySymbol: normalizedCurrency,
         })
       : null;

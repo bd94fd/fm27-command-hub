@@ -482,6 +482,7 @@ test('R370: HTML exports escape malicious strings, stay offline self-contained, 
     players,
     matches,
     currencySymbol: '€',
+    isFastSync: false,
   });
 
   const recapHtml = buildSeasonRecapHtml(recap);

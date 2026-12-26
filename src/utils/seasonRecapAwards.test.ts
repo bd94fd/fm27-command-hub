@@ -129,6 +129,7 @@ test('buildSeasonRecapReport computes competitive-only record, all 6 awards, and
   ];
 
   const report = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players,
@@ -173,6 +174,7 @@ test('buildSeasonRecapReport computes competitive-only record, all 6 awards, and
 
 test('buildSeasonRecapReport returns clean empty state when no competitive matches or stats exist', () => {
   const empty = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '--',
     players: [],
@@ -193,6 +195,7 @@ test('R332: buildSeasonRecapReport handles statement result matches with undefin
   delete matchWithoutXg.xGAgainst;
 
   const report = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '15/10/2026',
     players: [mkPlayer()],
@@ -206,6 +209,7 @@ test('R332: buildSeasonRecapReport handles statement result matches with undefin
 
 test('R548: buildSeasonRecapReport breaks equal-margin biggestWin ties by preferring away wins and higher goalsFor', () => {
   const awayBeatsHome = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players: [],
@@ -219,6 +223,7 @@ test('R548: buildSeasonRecapReport breaks equal-margin biggestWin ties by prefer
   assert.equal(awayAward.winnerName, '3-0 vs Away Rival (A)');
 
   const higherGoalsWins = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players: [],
@@ -273,6 +278,7 @@ test('R560: buildSeasonRecapReport excludes trialists from all five player award
   });
 
   const report = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-05-15',
     players: [trialist, loanee, permanent],
@@ -317,6 +323,7 @@ test('R614: buildSeasonRecapReport scopes competitive record and biggest win to 
   const originalIds = matches.map((m) => m.id);
 
   const scoped = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20', // 2026/27 season
     players: [mkPlayer()],
@@ -337,6 +344,7 @@ test('R614: buildSeasonRecapReport scopes competitive record and biggest win to 
 
   // Unparseable saveDate falls back to all competitive matches
   const fallback = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '--',
     players: [mkPlayer()],
@@ -376,6 +384,7 @@ test('R659: buildSeasonRecapReport scores and formats Best Wage Value using club
   });
 
   const report = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players: [partialLoanee, permanent],
@@ -410,6 +419,7 @@ test('R659: buildSeasonRecapReport scores and formats Best Wage Value using club
     },
   });
   const zeroReport = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players: [zeroCostLoanee, permanent],
@@ -433,6 +443,7 @@ test('R659: buildSeasonRecapReport excludes NaN, null, 0, and negative ages from
   ];
 
   const noValidYouth = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players: invalidAgePlayers,
@@ -445,6 +456,7 @@ test('R659: buildSeasonRecapReport excludes NaN, null, 0, and negative ages from
 
   const validU21 = mkPlayer({ id: 'u21-real', name: 'Real U21', age: 20, rating: 7.15 });
   const withValidYouth = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players: [...invalidAgePlayers, validU21],
@@ -587,6 +599,7 @@ test('R767: deterministic 0-100 S-F grading, edge cases (low mins, missing ratin
   ];
 
   const report = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'AFC Richmond',
     saveDate: '2027-05-24',
     players: squad,
@@ -632,6 +645,7 @@ test('R767: deterministic 0-100 S-F grading, edge cases (low mins, missing ratin
 
   // Zero loanees handled cleanly
   const noLoansReport = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'AFC Richmond',
     saveDate: '2027-05-24',
     players: squad,
@@ -689,6 +703,7 @@ test('R791: buildSeasonRecapReport caches by players/matches references, invalid
     },
   ];
   const baseInput = {
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players,
@@ -758,12 +773,14 @@ test('R791: buildSeasonRecapReport caches by players/matches references, invalid
 
   // hasData parity edge cases with 0 matches: active players only, loansOut only, and empty
   const activeOnlyFull = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players: [mkPlayer({ id: 'p-only', minutes: 0, rating: null, goals: 0 })],
     matches: [],
   });
   const activeOnlyLight = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players: [mkPlayer({ id: 'p-only', minutes: 0, rating: null, goals: 0 })],
@@ -774,6 +791,7 @@ test('R791: buildSeasonRecapReport caches by players/matches references, invalid
   assert.equal(activeOnlyLight.hasData, activeOnlyFull.hasData);
 
   const loansOnlyFull = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players: [],
@@ -781,6 +799,7 @@ test('R791: buildSeasonRecapReport caches by players/matches references, invalid
     loansOut,
   });
   const loansOnlyLight = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players: [],
@@ -792,6 +811,7 @@ test('R791: buildSeasonRecapReport caches by players/matches references, invalid
   assert.equal(loansOnlyLight.hasData, loansOnlyFull.hasData);
 
   const emptyLight = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players: [],
@@ -886,6 +906,7 @@ test('R806: buildSeasonRecapReport maps currencySymbol to pound, euro, dollar, o
   const matches = [mkMatch({ result: 'W', score: '2-0' })];
 
   const gbp = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players,
@@ -895,6 +916,7 @@ test('R806: buildSeasonRecapReport maps currencySymbol to pound, euro, dollar, o
   assert.match(gbp.awards.find((a) => a.id === 'best_value')?.rationale ?? '', /per pound/);
 
   const eur = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players,
@@ -905,6 +927,7 @@ test('R806: buildSeasonRecapReport maps currencySymbol to pound, euro, dollar, o
   assert.doesNotMatch(eur.awards.find((a) => a.id === 'best_value')?.rationale ?? '', /per pound/);
 
   const usd = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players,
@@ -914,6 +937,7 @@ test('R806: buildSeasonRecapReport maps currencySymbol to pound, euro, dollar, o
   assert.match(usd.awards.find((a) => a.id === 'best_value')?.rationale ?? '', /per dollar/);
 
   const unknown = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2027-03-10',
     players,
@@ -972,6 +996,7 @@ test('R833: buildSeasonRecapReport attaches conquestSummary from active-season c
   ];
 
   const report = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players: [mkPlayer()],
@@ -1001,6 +1026,7 @@ test('R833: buildSeasonRecapReport attaches conquestSummary from active-season c
 
   // Without an active Nemesis -> outputs Current Nemesis: None
   const noNemesisReport = buildSeasonRecapReport({
+    isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players: [mkPlayer()],
@@ -1021,4 +1047,53 @@ test('R833: buildSeasonRecapReport attaches conquestSummary from active-season c
   assert.equal(fastSyncReport.conquestSummary, null);
   assert.doesNotMatch(formatSeasonRecapForAnalyst(fastSyncReport), /OPPONENT CONQUEST/i);
   assert.doesNotMatch(buildSeasonRecapPrompt(fastSyncReport), /Opponent Conquest/i);
+});
+
+test('R834: buildSeasonRecapReport forwards isFastSync and rawLoaneeCount into managerReportCard', () => {
+  const report = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [mkPlayer({ minutes: 0, rating: null, goals: 0, assists: 0 })],
+    matches: [],
+    loansOut: [
+      {
+        uid: 901,
+        name: 'Loanee One',
+        position: 'CM',
+        primaryPosition: 'CM',
+        age: 20,
+        loanClub: 'Westerlo',
+        loanClubUid: 55,
+        loanStart: '01/07/2026',
+        loanEnd: '2027-05-31',
+        loanMonthsLeft: 6,
+        parentContractEnd: '30/06/2029',
+        parentContractMonthsLeft: 31,
+        parentWagePw: 2000,
+        borrowerWagePw: 1500,
+        wageSharePct: 75,
+        minutes: 0,
+        rating: null,
+        apps: '0',
+        goals: 0,
+        assists: 0,
+        abilityStars: 3.0,
+        potentialStars: 4.0,
+      },
+    ],
+    bankBalance: 750_000,
+    isFastSync: true,
+  });
+
+  assert.equal(report.statsPending, true);
+  assert.equal(report.squadGrades?.length, 0);
+  assert.equal(report.loanedOutGrades?.length, 0);
+  assert.ok(report.managerReportCard);
+  assert.equal(report.managerReportCard.statsPending, true);
+  assert.equal(report.managerReportCard.overallScore, null);
+  assert.equal(report.managerReportCard.overallGrade, null);
+  const loaneesSubject = report.managerReportCard.subjects.find((s) => s.id === 'loanees');
+  assert.ok(loaneesSubject);
+  assert.match(loaneesSubject.rationale, /1 loaned-out player detected.*Full Sync/i);
+  assert.doesNotMatch(loaneesSubject.rationale, /No club-owned players currently out on loan/i);
 });

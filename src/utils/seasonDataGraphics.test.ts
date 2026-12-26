@@ -303,6 +303,7 @@ describe('seasonDataGraphicsSvg renderers & chronicleExport integration', () => 
       saveDate: '30/10/2026',
       players,
       matches: makeEightSeasonMatches(),
+      isFastSync: false,
       leagueStanding: {
         competitionName: 'Premier League',
         position: 1,

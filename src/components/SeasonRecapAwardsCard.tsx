@@ -29,11 +29,11 @@ import type {
 } from '../types/fmSave';
 import { useCurrency } from '../context/CurrencyContext';
 import { useRovingTablist } from '../hooks/useRovingTablist';
+import { useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import { feedback } from '../utils/feedbackBus';
 import type { ManagerFinancesSnapshot } from '../utils/managerReportCard';
 import {
   buildSeasonRecapPrompt,
-  buildSeasonRecapReport,
   type GradedLoanedOutPlayer,
   type GradedSquadPlayer,
   type SeasonGradeLetter,
@@ -197,41 +197,22 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   const exportInFlightRef = useRef(false);
   const pendingFocusTabRef = useRef<RecapTabId | null>(null);
 
-  const report = useMemo(
-    () =>
-      buildSeasonRecapReport({
-        clubName,
-        saveDate,
-        players,
-        matches,
-        loansOut,
-        leagueStanding,
-        bankBalance,
-        finances,
-        governance,
-        divisionBenchmarks,
-        runwayLabel,
-        tacticFormation,
-        currencySymbol,
-        isFastSync,
-      }),
-    [
-      clubName,
-      saveDate,
-      players,
-      matches,
-      loansOut,
-      leagueStanding,
-      bankBalance,
-      finances,
-      governance,
-      divisionBenchmarks,
-      runwayLabel,
-      tacticFormation,
-      currencySymbol,
-      isFastSync,
-    ],
-  );
+  const report = useSeasonRecapReport({
+    clubName,
+    saveDate,
+    players,
+    matches,
+    loansOut,
+    leagueStanding,
+    bankBalance,
+    finances,
+    governance,
+    divisionBenchmarks,
+    runwayLabel,
+    tacticFormation,
+    currencySymbol,
+    isFastSync: Boolean(isFastSync),
+  });
 
   const handleTabChange = (nextTab: RecapTabId, source: SeasonRecapTabSourceValue) => {
     if (nextTab === activeTab) return;
@@ -887,6 +868,18 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {/* Tab 2: Manager Card & Style Fingerprint */}
       {activeTab === 'manager_card' && (
         <div {...tablist.getPanelProps('manager_card')} className="space-y-3">
+          {report.statsPending && (
+            <PartialSaveNotice
+              variant="inline"
+              tone="amber"
+              testId="season-recap-manager-card-fast-sync-notice"
+              title="Manager grades pending (Fast Sync)"
+              description="Fast Sync skips match records and player season stats. Run a Full Sync to unlock your overall manager grade, match-based subjects, and full Style Fingerprint."
+              onAction={onRequestFullSync}
+              telemetryEventName="full_sync_cta_clicked"
+              telemetrySource="season_recap"
+            />
+          )}
           {report.managerReportCard ? (
             <LazyBoundary
               scopeLabel="Manager Report Card"
@@ -904,12 +897,27 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {/* Tab 3: Season Data Graphics */}
       {activeTab === 'data_graphics' && (
         <div {...tablist.getPanelProps('data_graphics')} className="space-y-3">
+          {report.statsPending && (
+            <PartialSaveNotice
+              variant="inline"
+              tone="amber"
+              testId="season-recap-data-graphics-fast-sync-notice"
+              title="Match charts pending (Fast Sync)"
+              description="Fast Sync skips match logs. Run a Full Sync to unlock match-by-match goal margins, monthly points, and 6-match rolling PPG."
+              onAction={onRequestFullSync}
+              telemetryEventName="full_sync_cta_clicked"
+              telemetrySource="season_recap"
+            />
+          )}
           {report.dataGraphics ? (
             <LazyBoundary
               scopeLabel="Season Data Graphics"
               fallback={<InlineLazyFallback label="Season Data Graphics" tall />}
             >
-              <SeasonDataGraphicsPanel graphics={report.dataGraphics} />
+              <SeasonDataGraphicsPanel
+                graphics={report.dataGraphics}
+                statsPending={report.statsPending}
+              />
             </LazyBoundary>
           ) : null}
         </div>

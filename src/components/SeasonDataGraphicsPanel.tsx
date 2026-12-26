@@ -19,13 +19,17 @@ import { StatusBadge } from './ui/StatusBadge';
 
 export interface SeasonDataGraphicsPanelProps {
   graphics: SeasonDataGraphics;
+  statsPending?: boolean;
 }
 
 function formatMargin(margin: number): string {
   return margin > 0 ? `+${margin}` : String(margin);
 }
 
-export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = ({ graphics }) => {
+export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = ({
+  graphics,
+  statsPending = false,
+}) => {
   const [goalMarginIdx, setGoalMarginIdx] = useState<number>(() =>
     Math.max(0, graphics.goalMargins.length - 1),
   );
@@ -73,13 +77,17 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
             </SectionHeading>
           </div>
           <StatusBadge tone="neutral" size="xs">
-            {graphics.goalMargins.length} matches
+            {statsPending && graphics.goalMargins.length === 0
+              ? 'Pending'
+              : `${graphics.goalMargins.length} matches`}
           </StatusBadge>
         </div>
 
         {graphics.goalMargins.length === 0 ? (
           <p className="type-body text-slate-500 dark:text-slate-400 py-8 text-center">
-            No competitive match scores recorded for the active season yet.
+            {statsPending
+              ? 'Match-by-match goal margins await a Full Sync.'
+              : 'No competitive match scores recorded for the active season yet.'}
           </p>
         ) : (
           <>
@@ -251,13 +259,17 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
             </SectionHeading>
           </div>
           <StatusBadge tone="info" size="xs">
-            {graphics.monthlyPoints.length} months
+            {statsPending && graphics.monthlyPoints.length === 0
+              ? 'Pending'
+              : `${graphics.monthlyPoints.length} months`}
           </StatusBadge>
         </div>
 
         {graphics.monthlyPoints.length === 0 ? (
           <p className="type-body text-slate-500 dark:text-slate-400 py-8 text-center">
-            No dated competitive matches available for monthly grouping.
+            {statsPending
+              ? 'Monthly points totals await a Full Sync.'
+              : 'No dated competitive matches available for monthly grouping.'}
           </p>
         ) : (
           <>
@@ -421,8 +433,9 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
 
         {graphics.rollingPpg.length === 0 ? (
           <p className="type-body text-slate-500 dark:text-slate-400 py-8 text-center">
-            Play at least {graphics.rollingWindowSize} competitive matches to chart the 6-match
-            rolling PPG wave ({graphics.competitiveCount} logged so far).
+            {statsPending
+              ? '6-match rolling PPG awaits match records from a Full Sync.'
+              : `Play at least ${graphics.rollingWindowSize} competitive matches to chart the 6-match rolling PPG wave (${graphics.competitiveCount} logged so far).`}
           </p>
         ) : (
           <>
@@ -640,14 +653,15 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
 
         {graphics.attackDefenceScatter.length < 2 ? (
           <p className="type-body text-slate-500 dark:text-slate-400 py-8 text-center">
-            Load a save with full league table rows to compare your attack (GF) and defence (GA)
-            against the division.
+            {statsPending
+              ? 'League attack vs defence comparison awaits full league table data from a Full Sync.'
+              : 'Load a save with full league table rows to compare your attack (GF) and defence (GA) against the division.'}
           </p>
         ) : (
           <>
             <ResponsiveChartFrame height={190} fallbackWidth={460} minWidth={240}>
               {({ width, height }) => {
-                const padL = 52;
+                const padL = 64;
                 const padR = 16;
                 const padT = 18;
                 const padB = 28;
@@ -671,6 +685,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                   graphics.medianGoalsFor !== null ? xForGf(graphics.medianGoalsFor) : null;
                 const medY =
                   graphics.medianGoalsAgainst !== null ? yForGa(graphics.medianGoalsAgainst) : null;
+
+                const orderedScatterPoints = graphics.attackDefenceScatter
+                  .map((club, idx) => ({ club, idx }))
+                  .sort((a, b) => Number(a.club.isManagedClub) - Number(b.club.isManagedClub));
 
                 return (
                   <svg
@@ -715,13 +733,15 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                       />
                     )}
 
-                    {graphics.attackDefenceScatter.map((club, idx) => {
+                    {orderedScatterPoints.map(({ club, idx }) => {
                       const cx = xForGf(club.goalsFor);
                       const cy = yForGa(club.goalsAgainst);
                       const isActive = idx === safeScatterIdx;
                       return (
                         <circle
                           key={club.id}
+                          data-club-id={club.id}
+                          data-managed-club={club.isManagedClub ? 'true' : undefined}
                           cx={cx}
                           cy={cy}
                           r={club.isManagedClub ? 6.5 : isActive ? 5.5 : 4}
@@ -746,6 +766,17 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                       );
                     })}
 
+                    <text
+                      x={12}
+                      y={padT + plotH / 2}
+                      transform={`rotate(-90 12 ${padT + plotH / 2})`}
+                      textAnchor="middle"
+                      fontSize={12}
+                      fontWeight={600}
+                      fill={CHART_COLORS.slate[400]}
+                    >
+                      GA (fewer ↑)
+                    </text>
                     <text
                       x={padL - 6}
                       y={padT + 10}
@@ -787,8 +818,41 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               }}
             </ResponsiveChartFrame>
 
-            <div className="flex flex-wrap items-center gap-3 font-mono type-meta text-slate-500 dark:text-slate-400">
-              <span>Top-right = high GF, low GA (lower GA is better)</span>
+            <div
+              data-testid="attack-defence-scatter-legend"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono type-meta text-slate-500 dark:text-slate-400"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="w-2.5 h-2.5 rounded-full bg-emerald-400 border border-white/80 inline-block shrink-0"
+                  aria-hidden="true"
+                />
+                Managed club
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="w-2.5 h-2.5 rounded-full bg-sky-400 border border-white/80 inline-block shrink-0"
+                  aria-hidden="true"
+                />
+                Active selection
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="w-2 h-2 rounded-full bg-slate-400 inline-block shrink-0"
+                  aria-hidden="true"
+                />
+                Rival club
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="w-3 border-t border-dashed border-slate-500 inline-block shrink-0"
+                  aria-hidden="true"
+                />
+                Median lines
+              </span>
+              <span className="text-slate-500 dark:text-slate-400">
+                Top-right = high GF, low GA (lower GA is better)
+              </span>
             </div>
 
             {activeScatterClub && (

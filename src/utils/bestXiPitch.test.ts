@@ -161,6 +161,7 @@ describe('bestXiPitch (R716)', () => {
       players: squad,
       matches: [],
       tacticFormation: '4-3-3 DM Wide',
+      isFastSync: false,
     });
     assert.ok(recap.bestXi);
     assert.equal(recap.bestXi.slots.length, 11);

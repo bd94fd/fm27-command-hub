@@ -507,4 +507,81 @@ describe('buildManagerReportCard', () => {
     // Players 1 and 3 have decoded 30/06/2030 (> 18m from 15 Sep 2027), while players 2 and 4 have undecoded '--' contracts and are excluded -> 100% retention
     assert.equal(byId.core_retention, 100);
   });
+
+  test('R834: gates overall grade, loanee copy, and match-dependent fingerprint axes under Fast Sync while preserving Full Sync zero-loan copy', () => {
+    const zeroStatSquad = Array.from({ length: 14 }, (_, idx) =>
+      makePlayer(idx + 1, {
+        age: idx < 5 ? 20 : 27,
+        minutes: 0,
+        rating: null,
+        goals: 0,
+        assists: 0,
+      }),
+    );
+
+    const fastWithLoanees = buildManagerReportCard(
+      makeRichInput({
+        players: zeroStatSquad,
+        record: { played: 0, wins: 0, draws: 0, losses: 0, ppg: null },
+        leagueStanding: null,
+        governance: null,
+        loanedOutGrades: [],
+        rawLoaneeCount: 3,
+        isFastSync: true,
+      }),
+    );
+
+    assert.equal(fastWithLoanees.statsPending, true);
+    assert.equal(fastWithLoanees.overallScore, null);
+    assert.equal(fastWithLoanees.overallGrade, null);
+    assert.equal(fastWithLoanees.strongest, null);
+    assert.equal(fastWithLoanees.weakest, null);
+    assert.equal(fastWithLoanees.fingerprint.statsPending, true);
+
+    const loaneesSubject = fastWithLoanees.subjects.find((s) => s.id === 'loanees');
+    assert.ok(loaneesSubject);
+    assert.equal(loaneesSubject.available, false);
+    assert.doesNotMatch(loaneesSubject.rationale, /No club-owned players currently out on loan\./i);
+    assert.match(loaneesSubject.rationale, /3 loaned-out players detected.*Full Sync/i);
+
+    const pendingAxisIds = fastWithLoanees.fingerprint.axes
+      .filter((a) => a.pending)
+      .map((a) => a.id);
+    assert.deepEqual(pendingAxisIds, [
+      'signing_hit_rate',
+      'u21_minutes_share',
+      'veteran_minutes_share',
+    ]);
+
+    const fastZeroLoanees = buildManagerReportCard(
+      makeRichInput({
+        players: zeroStatSquad,
+        record: { played: 0, wins: 0, draws: 0, losses: 0, ppg: null },
+        leagueStanding: null,
+        governance: null,
+        loanedOutGrades: [],
+        rawLoaneeCount: 0,
+        isFastSync: true,
+      }),
+    );
+    const fastZeroLoaneesSubject = fastZeroLoanees.subjects.find((s) => s.id === 'loanees');
+    assert.ok(fastZeroLoaneesSubject);
+    assert.match(fastZeroLoaneesSubject.rationale, /await a Full Sync/i);
+    assert.doesNotMatch(
+      fastZeroLoaneesSubject.rationale,
+      /No club-owned players currently out on loan\./i,
+    );
+
+    // Full Sync with genuinely zero loanees keeps the exact legacy no-loan rationale
+    const fullZeroLoanees = buildManagerReportCard(
+      makeRichInput({
+        loanedOutGrades: [],
+        rawLoaneeCount: 0,
+        isFastSync: false,
+      }),
+    );
+    assert.equal(fullZeroLoanees.statsPending, false);
+    const fullLoaneesSubject = fullZeroLoanees.subjects.find((s) => s.id === 'loanees');
+    assert.equal(fullLoaneesSubject?.rationale, 'No club-owned players currently out on loan.');
+  });
 });

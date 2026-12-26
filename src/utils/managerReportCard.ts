@@ -62,6 +62,7 @@ export interface ManagerFingerprintAxis {
   label: string;
   shortLabel: string;
   value: number;
+  pending?: boolean;
 }
 
 export type ManagerArchetypeLabel =
@@ -75,9 +76,11 @@ export interface ManagerStyleFingerprint {
   archetype: ManagerArchetypeLabel;
   summary: string;
   axes: ManagerFingerprintAxis[];
+  statsPending?: boolean;
 }
 
 export interface ManagerReportCard {
+  statsPending: boolean;
   overallScore: number | null;
   overallGrade: ManagerGradeLetter | null;
   availableSubjectCount: number;
@@ -128,6 +131,8 @@ export interface ManagerReportCardInput {
   governance?: Partial<ClubGovernanceState> | null;
   divisionBenchmarks?: DivisionBenchmarks | null;
   loanedOutGrades?: ReadonlyArray<ManagerLoaneeGradeInput> | null;
+  rawLoaneeCount?: number;
+  isFastSync?: boolean;
   currencySymbol?: CurrencySymbol;
 }
 
@@ -264,7 +269,10 @@ function scoreResultsVsExpectation(input: ManagerReportCardInput): ManagerSubjec
   };
 }
 
-function scoreYouthPathway(activePlayers: ReadonlyArray<PlayerRecord>): ManagerSubjectGrade {
+function scoreYouthPathway(
+  activePlayers: ReadonlyArray<PlayerRecord>,
+  isFastSync: boolean,
+): ManagerSubjectGrade {
   const weight = 0.16;
   const totalMinutes = activePlayers.reduce(
     (sum, p) => sum + (typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? p.minutes : 0),
@@ -278,7 +286,9 @@ function scoreYouthPathway(activePlayers: ReadonlyArray<PlayerRecord>): ManagerS
       available: false,
       score: null,
       grade: null,
-      rationale: 'No competitive squad minutes recorded yet to evaluate U21 pathway.',
+      rationale: isFastSync
+        ? 'Competitive squad minutes await a Full Sync.'
+        : 'No competitive squad minutes recorded yet to evaluate U21 pathway.',
     };
   }
 
@@ -323,10 +333,17 @@ function scoreYouthPathway(activePlayers: ReadonlyArray<PlayerRecord>): ManagerS
 
 function scoreLoanees(
   loanedOutGrades?: ReadonlyArray<ManagerLoaneeGradeInput> | null,
+  isFastSync = false,
+  rawLoaneeCount = 0,
 ): ManagerSubjectGrade {
   const weight = 0.12;
   const loanees = Array.isArray(loanedOutGrades) ? loanedOutGrades : [];
   if (loanees.length === 0) {
+    const rationale = isFastSync
+      ? rawLoaneeCount > 0
+        ? `${rawLoaneeCount} loaned-out player${rawLoaneeCount === 1 ? '' : 's'} detected — loanee season stats await a Full Sync.`
+        : 'Loanee match records and ratings await a Full Sync.'
+      : 'No club-owned players currently out on loan.';
     return {
       id: 'loanees',
       label: 'Loanees',
@@ -334,7 +351,7 @@ function scoreLoanees(
       available: false,
       score: null,
       grade: null,
-      rationale: 'No club-owned players currently out on loan.',
+      rationale,
     };
   }
 
@@ -365,7 +382,10 @@ function scoreLoanees(
   };
 }
 
-function scoreSquadRotation(activePlayers: ReadonlyArray<PlayerRecord>): ManagerSubjectGrade {
+function scoreSquadRotation(
+  activePlayers: ReadonlyArray<PlayerRecord>,
+  isFastSync: boolean,
+): ManagerSubjectGrade {
   const weight = 0.14;
   const withMinutes = activePlayers
     .filter((p) => typeof p.minutes === 'number' && Number.isFinite(p.minutes) && p.minutes > 0)
@@ -380,7 +400,9 @@ function scoreSquadRotation(activePlayers: ReadonlyArray<PlayerRecord>): Manager
       available: false,
       score: null,
       grade: null,
-      rationale: 'Need at least 11 active players with competitive minutes to score rotation.',
+      rationale: isFastSync
+        ? 'Squad rotation minutes await a Full Sync.'
+        : 'Need at least 11 active players with competitive minutes to score rotation.',
     };
   }
 
@@ -507,6 +529,7 @@ function scoreFinancesAndWages(input: ManagerReportCardInput): ManagerSubjectGra
 
 function scoreRecruitmentEfficiency(
   activePlayers: ReadonlyArray<PlayerRecord>,
+  isFastSync: boolean,
 ): ManagerSubjectGrade {
   const weight = 0.15;
   const rated = activePlayers.filter(
@@ -521,7 +544,9 @@ function scoreRecruitmentEfficiency(
       available: false,
       score: null,
       grade: null,
-      rationale: 'Need rated active squad players (180+ mins) to evaluate recruitment efficiency.',
+      rationale: isFastSync
+        ? 'Player match ratings await a Full Sync.'
+        : 'Need rated active squad players (180+ mins) to evaluate recruitment efficiency.',
     };
   }
 
@@ -575,6 +600,7 @@ function buildManagerStyleFingerprint(
   activePlayers: ReadonlyArray<PlayerRecord>,
   subjects: ReadonlyArray<ManagerSubjectGrade>,
   saveDate?: string | null,
+  isFastSync = false,
 ): ManagerStyleFingerprint {
   const totalMinutes = activePlayers.reduce((sum, p) => sum + readFiniteMinutes(p.minutes), 0);
   const u21Players = activePlayers.filter((p) => isAgeAtMost(p.age, 21));
@@ -656,14 +682,16 @@ function buildManagerStyleFingerprint(
       id: 'signing_hit_rate',
       label: 'Signing Hit Rate',
       shortLabel: 'Hit Rate',
-      value: signingHitRate,
+      value: isFastSync ? 0 : signingHitRate,
+      ...(isFastSync ? { pending: true } : {}),
     },
     { id: 'squad_growth', label: 'Squad Growth', shortLabel: 'Growth', value: squadGrowth },
     {
       id: 'u21_minutes_share',
       label: 'U21 Minutes Share',
       shortLabel: 'U21 Mins',
-      value: u21MinutesShare,
+      value: isFastSync ? 0 : u21MinutesShare,
+      ...(isFastSync ? { pending: true } : {}),
     },
     {
       id: 'core_retention',
@@ -675,9 +703,19 @@ function buildManagerStyleFingerprint(
       id: 'veteran_minutes_share',
       label: 'Veteran Minutes Share',
       shortLabel: 'Vet. Mins',
-      value: veteranMinutesShare,
+      value: isFastSync ? 0 : veteranMinutesShare,
+      ...(isFastSync ? { pending: true } : {}),
     },
   ];
+
+  if (isFastSync) {
+    return {
+      archetype: 'Balanced Builder',
+      summary: 'Style fingerprint awaits match minutes and ratings from a Full Sync.',
+      axes,
+      statsPending: true,
+    };
+  }
 
   const financesScore = subjects.find((s) => s.id === 'finances_and_wages')?.score ?? null;
   const resultsScore = subjects.find((s) => s.id === 'results_vs_expectation')?.score ?? null;
@@ -705,15 +743,16 @@ function buildManagerStyleFingerprint(
 }
 
 export function buildManagerReportCard(input: ManagerReportCardInput): ManagerReportCard {
+  const statsPending = Boolean(input.isFastSync);
   const activePlayers = input.players.filter((p) => isActiveClubPlayer(p));
 
   const subjects: ManagerSubjectGrade[] = [
     scoreResultsVsExpectation(input),
-    scoreYouthPathway(activePlayers),
-    scoreLoanees(input.loanedOutGrades),
-    scoreSquadRotation(activePlayers),
+    scoreYouthPathway(activePlayers, statsPending),
+    scoreLoanees(input.loanedOutGrades, statsPending, input.rawLoaneeCount ?? 0),
+    scoreSquadRotation(activePlayers, statsPending),
     scoreFinancesAndWages(input),
-    scoreRecruitmentEfficiency(activePlayers),
+    scoreRecruitmentEfficiency(activePlayers, statsPending),
   ];
 
   const availableSubjects = subjects.filter(
@@ -723,20 +762,26 @@ export function buildManagerReportCard(input: ManagerReportCardInput): ManagerRe
 
   const totalWeight = availableSubjects.reduce((sum, s) => sum + s.weight, 0);
   const overallScore =
-    totalWeight > 0
+    !statsPending && totalWeight > 0
       ? clampScore(availableSubjects.reduce((sum, s) => sum + s.score * s.weight, 0) / totalWeight)
       : null;
   const overallGrade = overallScore !== null ? mapScoreToSeasonGrade(overallScore) : null;
 
-  const sortedByScore = [...availableSubjects].sort(
-    (a, b) => b.score - a.score || b.weight - a.weight,
-  );
+  const sortedByScore = statsPending
+    ? []
+    : [...availableSubjects].sort((a, b) => b.score - a.score || b.weight - a.weight);
   const strongest = sortedByScore[0] ?? null;
   const weakest = sortedByScore.length >= 2 ? sortedByScore[sortedByScore.length - 1] : null;
 
-  const fingerprint = buildManagerStyleFingerprint(activePlayers, subjects, input.saveDate);
+  const fingerprint = buildManagerStyleFingerprint(
+    activePlayers,
+    subjects,
+    input.saveDate,
+    statsPending,
+  );
 
   return {
+    statsPending,
     overallScore,
     overallGrade,
     availableSubjectCount: availableSubjects.length,

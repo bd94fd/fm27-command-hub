@@ -1268,4 +1268,111 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
       );
     }
   });
+
+  test('R834: ShareReportModal forwards hydratedFmSave.fastSync into Season Recap exports with Fast Sync notice and zero F-grade/0W-0D-0L regressions', async () => {
+    const captured: Array<{ filename: string; content: string }> = [];
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    const origCreateElement = harness.document.createElement.bind(harness.document);
+    const blobStore = new Map<string, Blob>();
+    let seq = 0;
+
+    URL.createObjectURL = ((blob: Blob) => {
+      const url = `blob:r834-share-${++seq}`;
+      blobStore.set(url, blob);
+      return url;
+    }) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL;
+    harness.document.createElement = ((tagName: string) => {
+      const el = origCreateElement(tagName);
+      if (tagName.toLowerCase() === 'a') {
+        const anchor = el as HTMLAnchorElement;
+        anchor.click = () => {
+          const blob = blobStore.get(anchor.href);
+          if (blob) {
+            void blob.text().then((content) => {
+              captured.push({ filename: anchor.download, content });
+            });
+          }
+        };
+      }
+      return el;
+    }) as typeof harness.document.createElement;
+
+    try {
+      const zeroStatPlayers = [
+        makeComponentPlayer({
+          id: 'fs-p1',
+          name: 'Fast Sync Midfielder',
+          minutes: 0,
+          rating: null,
+          goals: 0,
+          assists: 0,
+        }),
+      ];
+
+      render(
+        <ShareReportModal
+          isOpen
+          onClose={() => {}}
+          clubName="KVV Zelzate"
+          saveDate="15/08/2026"
+          players={zeroStatPlayers}
+          staff={[]}
+          matches={[]}
+          hydratedFmSave={
+            {
+              fastSync: true,
+              decodedPayload: {
+                finances: { balance: 500_000 },
+              },
+            } as unknown as Parameters<typeof ShareReportModal>[0]['hydratedFmSave']
+          }
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Season Recap' }));
+      await waitFor(() => {
+        assert.equal(
+          (screen.getByRole('button', { name: /Export Season Recap HTML/i }) as HTMLButtonElement)
+            .disabled,
+          false,
+        );
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Season Recap HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(captured.length, 1);
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Season Recap Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(captured.length, 2);
+      });
+
+      assert.ok(captured[0].content.includes('class="fast-sync-notice"'));
+      assert.equal(
+        captured[0].content.includes('0W-0D-0L competitive record across 0 matches'),
+        false,
+      );
+      assert.equal(captured[0].content.includes('Full Squad Grades'), false);
+
+      assert.ok(captured[1].content.includes('> **Fast Sync:**'));
+      assert.equal(
+        captured[1].content.includes('0W-0D-0L competitive record across 0 matches'),
+        false,
+      );
+      assert.equal(captured[1].content.includes('## Squad Grades'), false);
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+      harness.document.createElement = origCreateElement;
+    }
+  });
 });
