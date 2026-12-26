@@ -10,6 +10,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { ClubGovernanceState, DivisionBenchmarks, LeagueTableRow } from '../types/fmSave';
 import { isAgeAtMost, readValidAge } from './ageValidity';
+import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
@@ -103,6 +104,7 @@ export interface ManagerLoaneeGradeInput {
 
 export interface ManagerReportCardInput {
   clubName: string;
+  saveDate?: string | null;
   players: ReadonlyArray<PlayerRecord>;
   record: {
     played: number;
@@ -188,7 +190,18 @@ function scoreResultsVsExpectation(input: ManagerReportCardInput): ManagerSubjec
         ? mapGovernanceLetterToScore(boardConf.grade)
         : null;
 
-  if (played === 0 && !ls && boardScore === null) {
+  const competitiveStanding =
+    ls &&
+    typeof ls.played === 'number' &&
+    Number.isFinite(ls.played) &&
+    ls.played > 0 &&
+    typeof ls.position === 'number' &&
+    Number.isFinite(ls.position) &&
+    ls.position > 0
+      ? ls
+      : null;
+
+  if (played === 0 && !competitiveStanding && boardScore === null) {
     return {
       id: 'results_vs_expectation',
       label: 'Results vs Expectation',
@@ -204,8 +217,8 @@ function scoreResultsVsExpectation(input: ManagerReportCardInput): ManagerSubjec
   let rawScore = 62;
   let rationale = '';
 
-  if (ls && ls.position > 0 && benchmark) {
-    const delta = benchmark.expectedRank - ls.position; // positive = above expectation
+  if (competitiveStanding && benchmark) {
+    const delta = benchmark.expectedRank - competitiveStanding.position; // positive = above expectation
     const ppgBonus = ppg !== null ? (ppg - 1.45) * 14 : 0;
     rawScore = 70 + delta * 5.5 + ppgBonus;
     const deltaLabel =
@@ -214,16 +227,20 @@ function scoreResultsVsExpectation(input: ManagerReportCardInput): ManagerSubjec
         : delta < 0
           ? `${delta} spot${Math.abs(delta) === 1 ? '' : 's'} below reputation forecast`
           : 'matching reputation forecast';
-    rationale = `${formatOrdinal(ls.position)} in ${ls.competitionName}, ${deltaLabel}.`;
-  } else if (ls && ls.position > 0) {
-    const totalTeams = Math.max(ls.totalTeams ?? ls.rows?.length ?? 20, ls.position, 2);
-    const pctFromTop = 1 - (ls.position - 1) / Math.max(1, totalTeams - 1);
+    rationale = `${formatOrdinal(competitiveStanding.position)} in ${competitiveStanding.competitionName}, ${deltaLabel}.`;
+  } else if (competitiveStanding) {
+    const totalTeams = Math.max(
+      competitiveStanding.totalTeams ?? competitiveStanding.rows?.length ?? 20,
+      competitiveStanding.position,
+      2,
+    );
+    const pctFromTop = 1 - (competitiveStanding.position - 1) / Math.max(1, totalTeams - 1);
     const ppgScore = ppg !== null ? 32 + ppg * 28 : 55;
     rawScore = pctFromTop * 46 + ppgScore * 0.54;
     if (boardScore !== null) {
       rawScore = rawScore * 0.78 + boardScore * 0.22;
     }
-    rationale = `${formatOrdinal(ls.position)} in ${ls.competitionName} (${ls.points} pts${ppg !== null ? `, ${ppg.toFixed(2)} PPG` : ''}).`;
+    rationale = `${formatOrdinal(competitiveStanding.position)} in ${competitiveStanding.competitionName} (${competitiveStanding.points} pts${ppg !== null ? `, ${ppg.toFixed(2)} PPG` : ''}).`;
   } else if (ppg !== null) {
     rawScore = 30 + ppg * 30;
     if (boardScore !== null) {
@@ -417,9 +434,16 @@ function scoreFinancesAndWages(input: ManagerReportCardInput): ManagerSubjectGra
         ? input.bankBalance
         : null;
   const runwayLower = (input.runwayLabel ?? '').toLowerCase();
-  const hasRunway = runwayLower.length > 0;
+  const runwayState: 'healthy' | 'warning' | 'critical' | null = runwayLower.includes('healthy')
+    ? 'healthy'
+    : runwayLower.includes('warning')
+      ? 'warning'
+      : runwayLower.includes('critical')
+        ? 'critical'
+        : null;
+  const hasWageRatio = wagePayroll !== null && wageBudget !== null;
 
-  if (wageBudget === null && balance === null && !hasRunway) {
+  if (!hasWageRatio && balance === null && runwayState === null) {
     return {
       id: 'finances_and_wages',
       label: 'Finances & Wages',
@@ -434,7 +458,7 @@ function scoreFinancesAndWages(input: ManagerReportCardInput): ManagerSubjectGra
   let rawScore = 72;
   const notes: string[] = [];
 
-  if (wagePayroll !== null && wageBudget !== null) {
+  if (hasWageRatio) {
     const usagePct = (wagePayroll / wageBudget) * 100;
     if (usagePct <= 85) {
       rawScore = 90 - Math.max(0, 50 - usagePct) * 0.15;
@@ -446,13 +470,13 @@ function scoreFinancesAndWages(input: ManagerReportCardInput): ManagerSubjectGra
     notes.push(`${Math.round(usagePct)}% wage budget used`);
   }
 
-  if (runwayLower.includes('healthy')) {
+  if (runwayState === 'healthy') {
     rawScore += 6;
     notes.push('healthy runway');
-  } else if (runwayLower.includes('warning')) {
+  } else if (runwayState === 'warning') {
     rawScore -= 10;
     notes.push('runway warning');
-  } else if (runwayLower.includes('critical')) {
+  } else if (runwayState === 'critical') {
     rawScore -= 24;
     notes.push('critical runway');
   }
@@ -543,21 +567,23 @@ function scoreRecruitmentEfficiency(
   };
 }
 
+function readFiniteMinutes(minutes: unknown): number {
+  return typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
+}
+
 function buildManagerStyleFingerprint(
   activePlayers: ReadonlyArray<PlayerRecord>,
   subjects: ReadonlyArray<ManagerSubjectGrade>,
+  saveDate?: string | null,
 ): ManagerStyleFingerprint {
-  const totalMinutes = activePlayers.reduce(
-    (sum, p) => sum + (typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? p.minutes : 0),
-    0,
-  );
+  const totalMinutes = activePlayers.reduce((sum, p) => sum + readFiniteMinutes(p.minutes), 0);
   const u21Players = activePlayers.filter((p) => isAgeAtMost(p.age, 21));
-  const u21Minutes = u21Players.reduce((sum, p) => sum + Math.max(0, p.minutes), 0);
+  const u21Minutes = u21Players.reduce((sum, p) => sum + readFiniteMinutes(p.minutes), 0);
   const vetPlayers = activePlayers.filter((p) => {
     const age = readValidAge(p.age);
     return age !== null && age >= 28;
   });
-  const vetMinutes = vetPlayers.reduce((sum, p) => sum + Math.max(0, p.minutes), 0);
+  const vetMinutes = vetPlayers.reduce((sum, p) => sum + readFiniteMinutes(p.minutes), 0);
 
   // 1. Youth Recruitment: share of U23 players in the active squad (scaled so 50% -> ~90)
   const u23Count = activePlayers.filter((p) => isAgeAtMost(p.age, 23)).length;
@@ -567,7 +593,10 @@ function buildManagerStyleFingerprint(
   // 2. Signing Hit Rate: % of rated regular players (>= 180 mins) delivering >= 6.90 rating
   const ratedRegulars = activePlayers.filter(
     (p) =>
-      typeof p.rating === 'number' && Number.isFinite(p.rating) && p.rating > 0 && p.minutes >= 180,
+      typeof p.rating === 'number' &&
+      Number.isFinite(p.rating) &&
+      p.rating > 0 &&
+      readFiniteMinutes(p.minutes) >= 180,
   );
   const hitCount = ratedRegulars.filter((p) => (p.rating ?? 0) >= 6.9).length;
   const signingHitRate =
@@ -578,6 +607,7 @@ function buildManagerStyleFingerprint(
     (p) =>
       typeof p.ability === 'number' &&
       Number.isFinite(p.ability) &&
+      p.ability > 0 &&
       typeof p.potential === 'number' &&
       Number.isFinite(p.potential) &&
       p.potential > 0,
@@ -592,19 +622,25 @@ function buildManagerStyleFingerprint(
   // 4. U21 Minutes Share: scaled so 35% U21 minutes = 95
   const u21MinutesShare = totalMinutes > 0 ? clampScore((u21Minutes / totalMinutes) * 270) : 0;
 
-  // 5. Core Retention: share of top-14 minute earners with >= 18 months contract left (or non-loan permanent core)
+  // 5. Core Retention: share of evaluable top-14 minute earners with >= 18 months contract left
   const corePlayers = [...activePlayers]
-    .sort((a, b) => b.minutes - a.minutes)
+    .sort((a, b) => readFiniteMinutes(b.minutes) - readFiniteMinutes(a.minutes))
     .slice(0, Math.min(14, activePlayers.length));
-  const retainedCore = corePlayers.filter((p) => {
-    if (p.onLoan) return false;
-    if (typeof p.contractExpiryMonths === 'number' && Number.isFinite(p.contractExpiryMonths)) {
-      return p.contractExpiryMonths >= 18;
+  let evaluableCore = 0;
+  let retainedCore = 0;
+  for (const p of corePlayers) {
+    if (p.onLoan) {
+      evaluableCore += 1;
+      continue;
     }
-    return true;
-  }).length;
-  const coreRetention =
-    corePlayers.length > 0 ? clampScore((retainedCore / corePlayers.length) * 100) : 0;
+    const monthsLeft = resolvePlayerContractMonthsLeft(p, saveDate);
+    if (monthsLeft === null) continue;
+    evaluableCore += 1;
+    if (monthsLeft >= 18) {
+      retainedCore += 1;
+    }
+  }
+  const coreRetention = evaluableCore > 0 ? clampScore((retainedCore / evaluableCore) * 100) : 0;
 
   // 6. Veteran Minutes Share: share of 28+ competitive minutes (scaled so 55% = 95)
   const veteranMinutesShare = totalMinutes > 0 ? clampScore((vetMinutes / totalMinutes) * 175) : 0;
@@ -698,7 +734,7 @@ export function buildManagerReportCard(input: ManagerReportCardInput): ManagerRe
   const strongest = sortedByScore[0] ?? null;
   const weakest = sortedByScore.length >= 2 ? sortedByScore[sortedByScore.length - 1] : null;
 
-  const fingerprint = buildManagerStyleFingerprint(activePlayers, subjects);
+  const fingerprint = buildManagerStyleFingerprint(activePlayers, subjects, input.saveDate);
 
   return {
     overallScore,

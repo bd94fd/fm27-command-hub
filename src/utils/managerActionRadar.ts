@@ -36,13 +36,16 @@ import {
   type CurrencySymbol,
 } from './formatting';
 import type { LoanWatchSummary } from './loanWatch';
+import { hasLoanContractExpiryRisk } from './loanSemantics';
 import type { MentoringOptimizationPlan } from './mentoringOptimizer';
 import { formatWeeklyAmount } from './moneyFormat';
 import type { HubPanel, NavigationDescriptor } from './navigationUrl';
 import type { DismissedTargetRecheckReport } from './progressionDiff';
 import type { ShortlistAgentQuoteMap } from './shortlistAgentQuotesSchema';
+import { isLoanedOutSquadPlayer } from './squadPoolSummary';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
 import { isRecord } from './storeSchemaGuards';
+import { readValidTransferValue } from './valuationGuards';
 
 export interface ObservedMentoringGroupLike {
   groupNumber: number;
@@ -485,11 +488,7 @@ function evaluateLoanAlerts(
         }
         underusedCount += 1;
       }
-      if (
-        typeof lo.parentContractMonthsLeft === 'number' &&
-        typeof lo.loanMonthsLeft === 'number' &&
-        lo.parentContractMonthsLeft <= lo.loanMonthsLeft + 1
-      ) {
+      if (hasLoanContractExpiryRisk(lo.parentContractMonthsLeft, lo.loanMonthsLeft)) {
         if (!contractLead) contractLead = lo.name;
         contractCount += 1;
       }
@@ -666,6 +665,8 @@ function evaluateDismissedShortlistAlerts(
   recheck: DismissedTargetRecheckReport | null | undefined,
   hydrated: HydratedSaveState | null,
   quotes: ShortlistAgentQuoteMap | null | undefined,
+  players: PlayerRecord[],
+  saveDate: string,
 ): ManagerActionRadarAlert[] {
   let leadName: string | null = null;
   let leadReason = '';
@@ -676,6 +677,14 @@ function evaluateDismissedShortlistAlerts(
     leadReason = recheck.items[0]!.triggers[0]?.label || 'status changed';
     total = recheck.items.length;
   } else if (quotes) {
+    const signedUids = new Set<number>();
+    for (const p of players) {
+      if (!p.onTrial && typeof p.uid === 'number' && Number.isFinite(p.uid) && p.uid > 0) {
+        signedUids.add(Math.round(p.uid));
+      }
+    }
+    const currentDate = parseFmDate(saveDate, { allowBareYear: false });
+    const currentDateKey = normalizeSaveDateKey(saveDate);
     const targets = hydrated?.decodedPayload?.recruitmentTargets ?? [];
     const byUid = new Map<number, (typeof targets)[number]>();
     for (const t of targets) {
@@ -683,21 +692,35 @@ function evaluateDismissedShortlistAlerts(
     }
     for (const q of Object.values(quotes)) {
       if (!q.dismissReason && q.interest !== 'not_interested') continue;
-      const t = byUid.get(Math.round(q.targetUid));
+      const uid = Math.round(q.targetUid);
+      if (signedUids.has(uid)) continue;
+      if (q.dismissedSaveDate) {
+        const dismissedDate = parseFmDate(q.dismissedSaveDate, { allowBareYear: false });
+        const dismissedKey = normalizeSaveDateKey(q.dismissedSaveDate);
+        if (
+          (dismissedDate && currentDate && dismissedDate.getTime() >= currentDate.getTime()) ||
+          (dismissedKey !== '' && dismissedKey === currentDateKey)
+        ) {
+          continue;
+        }
+      }
+      const t = byUid.get(uid);
       if (!t) continue;
+      const validTransferValue = readValidTransferValue(t, { requirePositive: true });
       let reason = '';
       if (t.isFreeAgent) reason = 'now a free agent';
       else if (
         typeof q.quotedFee === 'number' &&
+        Number.isFinite(q.quotedFee) &&
         q.quotedFee > 0 &&
-        typeof t.transferValue === 'number' &&
-        t.transferValue > 0 &&
-        t.transferValue <= q.quotedFee * 0.8
+        validTransferValue !== null &&
+        validTransferValue <= q.quotedFee * 0.8
       ) {
-        reason = `valuation dropped ${Math.round(((q.quotedFee - t.transferValue) / q.quotedFee) * 100)}%`;
+        reason = `valuation dropped ${Math.round(((q.quotedFee - validTransferValue) / q.quotedFee) * 100)}%`;
       } else if (
         typeof t.contractExpiryMonths === 'number' &&
-        t.contractExpiryMonths > 0 &&
+        Number.isFinite(t.contractExpiryMonths) &&
+        t.contractExpiryMonths >= 0 &&
         t.contractExpiryMonths <= 6
       ) {
         reason = 'entered final 6m of contract';
@@ -734,7 +757,9 @@ function evaluateSquadAndStaffAlerts(
   refDate: Date | null,
 ): ManagerActionRadarAlert[] {
   const out: ManagerActionRadarAlert[] = [];
-  const injured = players.filter((p) => p.status === 'Injured').length;
+  const injured = players.filter(
+    (p) => p.status === 'Injured' && p.onTrial !== true && !isLoanedOutSquadPlayer(p),
+  ).length;
   const suspended = hydrated?.activeSuspensions?.length ?? 0;
   if (injured > 0 || suspended > 0) {
     const parts = [
@@ -849,7 +874,13 @@ export function buildManagerActionRadar(input: ManagerActionRadarInput): Manager
     ...evaluateSquadAndStaffAlerts(hydrated, players, staff, refDate),
     ...evaluateFinanceAlerts(hydrated, latestJourneyReport, currency),
     ...evaluateContractAlerts(hydrated, players, saveDate),
-    ...evaluateDismissedShortlistAlerts(dismissedTargetRecheck, hydrated, shortlistAgentQuotes),
+    ...evaluateDismissedShortlistAlerts(
+      dismissedTargetRecheck,
+      hydrated,
+      shortlistAgentQuotes,
+      players,
+      saveDate,
+    ),
   ].sort(
     (a, b) =>
       TIER_ORDER[a.tier] - TIER_ORDER[b.tier] ||

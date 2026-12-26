@@ -318,8 +318,10 @@ export interface MentoringProgressComparison {
 }
 
 export const STALLED_U23_MIN_DAYS = 90;
+export const STALLED_U23_MIN_COMPARABLE_ATTRIBUTES = 4;
 
-export type StalledU23ActionTag = 'Loan Out' | 'Increase Minutes' | 'Sell-High';
+export type StalledU23ActionTag =
+  'Loan Out' | 'Increase Minutes' | 'Recall / Review Loan' | 'Sell-High';
 
 /**
  * R802: Stalled U23 prospect detected across a multi-save comparison window.
@@ -434,11 +436,12 @@ function computeSnapshotPhysicalEngineScore(attrs: Record<string, number>): numb
 function estimateStarsFromVisibleAttributes(
   attrs: Record<string, number>,
   age: number,
-): { abilityStars: number; potentialStars: number } {
+): { abilityStars: number; potentialStars: number } | null {
   const vals = Object.values(attrs).filter(
     (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 20,
   );
-  const avg = vals.length > 0 ? vals.reduce((s, v) => s + v, 0) / vals.length : 11;
+  if (vals.length === 0) return null;
+  const avg = vals.reduce((s, v) => s + v, 0) / vals.length;
   const rawAbility = Math.min(5, Math.max(1, 1.5 + (avg - 8) * 0.35));
   const abilityStars = Math.round(rawAbility * 2) / 2;
   const youthRoom = isAgeAtMost(age, 18) ? 1.5 : isAgeAtMost(age, 21) ? 1.0 : 0.5;
@@ -1110,17 +1113,26 @@ function tierRank(tier: ProgressionImpactTier): number {
   return tier === 'major' ? 0 : tier === 'key' ? 1 : 2;
 }
 
-function computeElapsedInGameDays(baselineSaveDate: string, latestSaveDate: string): number | null {
+type ElapsedInGameDaysResult =
+  | { status: 'valid'; days: number }
+  | { status: 'reversed'; days: number }
+  | { status: 'undated'; days: null };
+
+function computeElapsedInGameDaysStatus(
+  baselineSaveDate: string,
+  latestSaveDate: string,
+): ElapsedInGameDaysResult {
   const baseDate = parseFmDate(baselineSaveDate, { allowBareYear: false });
   const latestDate = parseFmDate(latestSaveDate, { allowBareYear: false });
-  if (!baseDate || !latestDate) return null;
+  if (!baseDate || !latestDate) return { status: 'undated', days: null };
   const diffDays = Math.round((latestDate.getTime() - baseDate.getTime()) / 86_400_000);
-  return diffDays >= 0 ? diffDays : null;
+  if (diffDays < 0) return { status: 'reversed', days: diffDays };
+  return { status: 'valid', days: diffDays };
 }
 
 /**
- * R802: Derives one clear visible-data action tag for a stalled U23 prospect.
- * Uses only age, visible star headroom, growth deltas, season minutes, squad unit, and loan status.
+ * R802/R817: Derives one clear visible-data action tag for a stalled U23 prospect.
+ * Uses only age, visible star headroom, growth deltas, season minutes, squad unit, and outgoing loan status.
  */
 export function resolveStalledU23ActionTag(input: {
   age: number;
@@ -1129,24 +1141,29 @@ export function resolveStalledU23ActionTag(input: {
   keyAttributeNetDelta: number;
   minutes: number | null;
   squadUnit: string | null;
-  onLoan: boolean;
+  isLoanedOut?: boolean;
+  onLoan?: boolean;
 }): StalledU23ActionTag {
-  const { age, starHeadroom, netDelta, keyAttributeNetDelta, minutes, squadUnit, onLoan } = input;
+  const { age, starHeadroom, netDelta, keyAttributeNetDelta, minutes, squadUnit } = input;
+  const isLoanedOut = input.isLoanedOut ?? input.onLoan === true;
   const isFirstTeam = squadUnit === 'First Team';
   const isYouthUnit = Boolean(squadUnit) && !isFirstTeam;
   const hasLowMinutes = minutes === null || minutes < 180;
 
+  if (isLoanedOut) {
+    return 'Recall / Review Loan';
+  }
   if (age >= 22 && (starHeadroom <= 0.5 || keyAttributeNetDelta < 0 || netDelta < 0 || age >= 23)) {
     return 'Sell-High';
   }
-  if (age <= 22 && (isFirstTeam || onLoan) && hasLowMinutes && starHeadroom >= 1.0) {
+  if (age <= 22 && isFirstTeam && hasLowMinutes && starHeadroom >= 1.0) {
     return 'Increase Minutes';
   }
-  if (age <= 21 && !onLoan && (isYouthUnit || hasLowMinutes)) {
+  if (age <= 21 && (isYouthUnit || hasLowMinutes)) {
     return 'Loan Out';
   }
   if (age >= 22) {
-    return starHeadroom >= 1.0 && (isFirstTeam || onLoan) ? 'Increase Minutes' : 'Sell-High';
+    return starHeadroom >= 1.0 && isFirstTeam ? 'Increase Minutes' : 'Sell-High';
   }
   return 'Increase Minutes';
 }
@@ -1171,10 +1188,15 @@ export function computeProgressionDiff(
   let filteredIrrelevantCount = 0;
   let majorShiftsCount = 0;
 
-  const elapsedDays = computeElapsedInGameDays(baseline.saveDate, latest.saveDate);
+  const elapsedStatus = computeElapsedInGameDaysStatus(baseline.saveDate, latest.saveDate);
+  const elapsedDays = elapsedStatus.status === 'valid' ? elapsedStatus.days : null;
   const snapshotSpanCount = options?.snapshotSpanCount ?? 2;
   const meetsStalledWindow =
-    elapsedDays !== null ? elapsedDays >= STALLED_U23_MIN_DAYS : snapshotSpanCount >= 2;
+    elapsedStatus.status === 'valid'
+      ? elapsedStatus.days >= STALLED_U23_MIN_DAYS
+      : elapsedStatus.status === 'undated'
+        ? snapshotSpanCount >= 2
+        : false;
 
   const currentPlayerByUid = new Map<number, PlayerRecord>();
   if (options?.players) {
@@ -1236,14 +1258,17 @@ export function computeProgressionDiff(
         latestPlayer.age,
       );
       const abilityStars =
-        typeof latestPlayer.abilityStars === 'number' && Number.isFinite(latestPlayer.abilityStars)
+        typeof latestPlayer.abilityStars === 'number' &&
+        Number.isFinite(latestPlayer.abilityStars) &&
+        latestPlayer.abilityStars > 0
           ? latestPlayer.abilityStars
-          : estimatedStars.abilityStars;
+          : (estimatedStars?.abilityStars ?? 0);
       const potentialStars =
         typeof latestPlayer.potentialStars === 'number' &&
-        Number.isFinite(latestPlayer.potentialStars)
+        Number.isFinite(latestPlayer.potentialStars) &&
+        latestPlayer.potentialStars > 0
           ? Math.max(abilityStars, latestPlayer.potentialStars)
-          : estimatedStars.potentialStars;
+          : (estimatedStars?.potentialStars ?? abilityStars);
 
       newgenRadar.push({
         uid,
@@ -1324,10 +1349,12 @@ export function computeProgressionDiff(
     let minorCount = 0;
     let keyAttributeNetDelta = 0;
     let keyAttributeRises = 0;
+    let comparableAttributeCount = 0;
 
     for (const [attrName, toVal] of Object.entries(latestPlayer.attributes)) {
       const fromVal = basePlayer.attributes[attrName];
       if (!isValidAttribute(fromVal) || !isValidAttribute(toVal)) continue;
+      comparableAttributeCount += 1;
       const delta = toVal - fromVal;
       if (delta === 0) continue;
 
@@ -1384,25 +1411,62 @@ export function computeProgressionDiff(
 
     const netDelta = totalRises - totalFalls;
 
-    // R802: Evaluate every non-trial U23 player present in both baseline and latest snapshots,
-    // including zero-delta players omitted from playerSummaries below.
-    if (meetsStalledWindow && isAgeAtMost(latestPlayer.age, 23)) {
-      const estimatedStars = estimateStarsFromVisibleAttributes(
-        latestPlayer.attributes,
-        latestPlayer.age,
-      );
-      const abilityStars =
-        typeof latestPlayer.abilityStars === 'number' && Number.isFinite(latestPlayer.abilityStars)
-          ? latestPlayer.abilityStars
-          : estimatedStars.abilityStars;
-      const potentialStars =
-        typeof latestPlayer.potentialStars === 'number' &&
-        Number.isFinite(latestPlayer.potentialStars)
-          ? Math.max(abilityStars, latestPlayer.potentialStars)
-          : estimatedStars.potentialStars;
-      const starHeadroom = Number((potentialStars - abilityStars).toFixed(2));
+    // R802/R817: Evaluate every non-trial, non-incoming-loan U23 player present in both
+    // baseline and latest snapshots with sufficient comparable attributes and valid star ratings.
+    const matchedPlayer = currentPlayerByUid.get(uid);
+    const isLoanedOut = matchedPlayer ? isLoanedOutSquadPlayer(matchedPlayer) : false;
+    const isIncomingLoan =
+      !isLoanedOut && (latestPlayer.onLoan === true || matchedPlayer?.onLoan === true);
 
-      if (starHeadroom >= 0.5) {
+    if (
+      meetsStalledWindow &&
+      !isIncomingLoan &&
+      comparableAttributeCount >= STALLED_U23_MIN_COMPARABLE_ATTRIBUTES &&
+      isAgeAtMost(latestPlayer.age, 23)
+    ) {
+      const hasExplicitAbility = latestPlayer.abilityStars !== undefined;
+      const hasExplicitPotential = latestPlayer.potentialStars !== undefined;
+      const validAbility =
+        typeof latestPlayer.abilityStars === 'number' &&
+        Number.isFinite(latestPlayer.abilityStars) &&
+        latestPlayer.abilityStars > 0
+          ? latestPlayer.abilityStars
+          : null;
+      const validPotential =
+        typeof latestPlayer.potentialStars === 'number' &&
+        Number.isFinite(latestPlayer.potentialStars) &&
+        latestPlayer.potentialStars > 0
+          ? latestPlayer.potentialStars
+          : null;
+      const hasInvalidStarSentinel =
+        (hasExplicitAbility && validAbility === null) ||
+        (hasExplicitPotential && validPotential === null);
+      const estimatedStars =
+        !hasInvalidStarSentinel && (validAbility === null || validPotential === null)
+          ? estimateStarsFromVisibleAttributes(latestPlayer.attributes, latestPlayer.age)
+          : null;
+      const abilityStars = hasInvalidStarSentinel
+        ? null
+        : (validAbility ?? estimatedStars?.abilityStars ?? null);
+      const potentialStars =
+        hasInvalidStarSentinel || abilityStars === null
+          ? null
+          : validPotential !== null
+            ? Math.max(abilityStars, validPotential)
+            : estimatedStars !== null
+              ? Math.max(abilityStars, estimatedStars.potentialStars)
+              : null;
+      const starHeadroom =
+        abilityStars !== null && potentialStars !== null
+          ? Number((potentialStars - abilityStars).toFixed(2))
+          : null;
+
+      if (
+        abilityStars !== null &&
+        potentialStars !== null &&
+        starHeadroom !== null &&
+        starHeadroom >= 0.5
+      ) {
         const baseRoleFit = evaluatePlayerClubDna(
           basePlayer.position || latestPlayer.position,
           basePlayer.attributes as Partial<PlayerRecord['attributes']>,
@@ -1418,7 +1482,6 @@ export function computeProgressionDiff(
         const isStalledGrowth = netDelta <= 0 && (roleFitDelta <= 0 || keyAttributeRises === 0);
 
         if (isStalledGrowth) {
-          const matchedPlayer = currentPlayerByUid.get(uid);
           const minutes =
             matchedPlayer &&
             typeof matchedPlayer.minutes === 'number' &&
@@ -1427,11 +1490,6 @@ export function computeProgressionDiff(
               ? Math.round(matchedPlayer.minutes)
               : null;
           const squadUnit = matchedPlayer ? resolveSquadUnitFromPlayer(matchedPlayer) : null;
-          const onLoan = Boolean(
-            latestPlayer.onLoan ||
-            matchedPlayer?.onLoan ||
-            (matchedPlayer ? isLoanedOutSquadPlayer(matchedPlayer) : false),
-          );
           const actionTag = resolveStalledU23ActionTag({
             age: latestPlayer.age,
             starHeadroom,
@@ -1439,7 +1497,7 @@ export function computeProgressionDiff(
             keyAttributeNetDelta,
             minutes,
             squadUnit,
-            onLoan,
+            isLoanedOut,
           });
 
           stalledU23Prospects.push({
@@ -1456,7 +1514,7 @@ export function computeProgressionDiff(
             roleFitDelta,
             minutes,
             squadUnit,
-            onLoan,
+            onLoan: isLoanedOut,
             actionTag,
           });
         }

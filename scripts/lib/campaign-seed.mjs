@@ -1883,6 +1883,10 @@ export function buildFastSyncCampaignSeed() {
     totalWageBill: null,
     balance: null,
     governance: {
+      managerContract: {
+        available: false,
+        managerName: base.hydratedFmSave?.decodedPayload?.meta?.managerName || 'Manager',
+      },
       boardConfidence: {
         available: true,
         grade: 'B+',
@@ -1898,6 +1902,7 @@ export function buildFastSyncCampaignSeed() {
         sourceNote: 'Extracted from .fm save',
       },
       boardObjectives: [],
+      clubPromises: [],
       playerPromiseAudits: unverifiedAudits,
       seasonStatsAvailable: false,
     },

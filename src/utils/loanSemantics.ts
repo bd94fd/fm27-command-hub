@@ -78,3 +78,26 @@ export function resolveIncomingLoanMonthsLeft(player: LoanSemanticsPlayer): numb
   }
   return null;
 }
+
+/**
+ * R817: Shared lightweight loan-contract expiry risk predicate used by both
+ * Manager Action Radar and Loan Watch.
+ *
+ * Requires a strictly positive finite parent contract length (`> 0`) and a
+ * non-negative finite remaining loan length (`>= 0`) so undecoded `0`-month
+ * or negative sentinels never raise false contract-expiry alerts.
+ */
+export function hasLoanContractExpiryRisk(
+  parentContractMonthsLeft: number | null | undefined,
+  loanMonthsLeft: number | null | undefined,
+): boolean {
+  return (
+    typeof parentContractMonthsLeft === 'number' &&
+    Number.isFinite(parentContractMonthsLeft) &&
+    parentContractMonthsLeft > 0 &&
+    typeof loanMonthsLeft === 'number' &&
+    Number.isFinite(loanMonthsLeft) &&
+    loanMonthsLeft >= 0 &&
+    parentContractMonthsLeft <= loanMonthsLeft + 1
+  );
+}

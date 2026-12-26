@@ -736,6 +736,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     includeDetailedGrades && hasData
       ? buildManagerReportCard({
           clubName,
+          saveDate,
           players: input.players,
           record: { played, wins, draws, losses, ppg },
           leagueStanding: normalizedLeagueStanding,

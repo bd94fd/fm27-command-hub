@@ -11,7 +11,11 @@ import { readValidAge } from './ageValidity';
 import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyAmount, type CurrencySymbol } from './formatting';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { parseFmDate } from './fmDate';
-import { isIncomingLoanPlayer, resolveIncomingLoanMonthsLeft } from './loanSemantics';
+import {
+  hasLoanContractExpiryRisk,
+  isIncomingLoanPlayer,
+  resolveIncomingLoanMonthsLeft,
+} from './loanSemantics';
 
 export type LoanDirection = 'out' | 'in';
 
@@ -190,8 +194,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
     const loanMonthsLeft = finiteOrNull(lo.loanMonthsLeft);
     const parentMonths = finiteOrNull(lo.parentContractMonthsLeft);
     const j = judge('out', minutes, rating, monthsIn, fastSync, null);
-    const contractExpiresWithLoan =
-      parentMonths !== null && loanMonthsLeft !== null && parentMonths <= loanMonthsLeft + 1;
+    const contractExpiresWithLoan = hasLoanContractExpiryRisk(parentMonths, loanMonthsLeft);
     return {
       key: `out-${lo.uid}`,
       direction: 'out',
