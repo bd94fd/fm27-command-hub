@@ -12,6 +12,7 @@
  */
 
 import type { ActiveTab } from '../hooks/useAppNavigation';
+import { publishCrossTabUpdate } from '../services/crossTabSync';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { PlayerRecord, StaffRecord } from '../types/fm27';
 import type { ClubPromiseRecord, PlayerPromiseAudit } from '../types/fmSave';
@@ -28,6 +29,7 @@ import {
   resolvePlayerContractMonthsLeft,
 } from './contractExpiryHelper';
 import { parseFmDate } from './fmDate';
+import { emitStorageQuotaWarning } from './feedbackBus';
 import type { HydratedSaveState } from './fmSaveHydrator';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -37,6 +39,16 @@ import {
 } from './formatting';
 import type { LoanWatchSummary } from './loanWatch';
 import { hasLoanContractExpiryRisk } from './loanSemantics';
+import {
+  FM27_RADAR_DISMISSALS_KEY,
+  MAX_RADAR_DISMISSAL_CLUBS,
+  MAX_RADAR_DISMISSAL_IDS,
+  normalizeRadarDismissalsStore,
+  notifyRadarDismissalsUpdated,
+  parseRadarDismissalsStore,
+  type ClubRadarDismissalEntry,
+  type StoredRadarDismissals,
+} from './managerActionRadarDismissalsSchema';
 import type { MentoringOptimizationPlan } from './mentoringOptimizer';
 import { formatWeeklyAmount } from './moneyFormat';
 import type { HubPanel, NavigationDescriptor } from './navigationUrl';
@@ -918,19 +930,13 @@ export function buildManagerActionRadar(input: ManagerActionRadarInput): Manager
 }
 
 // Per-save dismissal persistence keyed by (clubKey, saveDate, alertId)
-export const FM27_RADAR_DISMISSALS_KEY = 'fm27_manager_action_radar_dismissals_v1';
-const MAX_CLUBS = 16;
-const MAX_IDS = 32;
-
-export interface ClubRadarDismissalEntry {
-  saveDate: string;
-  alertIds: string[];
-}
-
-export interface StoredRadarDismissals {
-  v: 1;
-  clubs: Record<string, ClubRadarDismissalEntry>;
-}
+export {
+  FM27_RADAR_DISMISSALS_KEY,
+  normalizeRadarDismissalsStore,
+  parseRadarDismissalsStore,
+  type ClubRadarDismissalEntry,
+  type StoredRadarDismissals,
+};
 
 export function normalizeRadarClubKey(clubName?: string | null): string {
   const cleaned = (clubName || '')
@@ -986,36 +992,6 @@ function normalizeSaveDateKey(saveDate?: string | null): string {
   return parsed ? parsed.toISOString().slice(0, 10) : trimmed.toLowerCase();
 }
 
-export function parseRadarDismissalsStore(raw: string | null): StoredRadarDismissals {
-  const empty: StoredRadarDismissals = { v: 1, clubs: {} };
-  if (!raw) return empty;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed) || !isRecord(parsed.clubs)) return empty;
-    const clubs: Record<string, ClubRadarDismissalEntry> = {};
-    for (const [key, entry] of Object.entries(parsed.clubs)) {
-      if (!key || key.length > 80 || !isRecord(entry)) continue;
-      const saveDate = typeof entry.saveDate === 'string' ? entry.saveDate.trim() : '';
-      const alertIds = Array.isArray(entry.alertIds)
-        ? [
-            ...new Set(
-              entry.alertIds
-                .filter((x): x is string => typeof x === 'string')
-                .map((x) => x.trim().slice(0, 80))
-                .filter(Boolean),
-            ),
-          ].slice(0, MAX_IDS)
-        : [];
-      if (!saveDate || alertIds.length === 0) continue;
-      clubs[key] = { saveDate, alertIds };
-      if (Object.keys(clubs).length >= MAX_CLUBS) break;
-    }
-    return { v: 1, clubs };
-  } catch {
-    return empty;
-  }
-}
-
 export function readDismissedRadarAlertIds(
   clubKey: string,
   saveDate: string,
@@ -1034,6 +1010,42 @@ export function readDismissedRadarAlertIds(
   }
 }
 
+function warnRadarDismissalsFailure(storage: WritableStorage, quotaExceeded: boolean): void {
+  if (!isMemoryStorage(storage)) {
+    emitStorageQuotaWarning({
+      storeKey: FM27_RADAR_DISMISSALS_KEY,
+      featureLabel: 'Action Radar dismissals',
+      quotaExceeded,
+    });
+  }
+}
+
+function mutateRadarDismissalsStore(
+  storage: WritableStorage,
+  mutate: (clubs: Record<string, ClubRadarDismissalEntry>) => boolean,
+): void {
+  let store: StoredRadarDismissals;
+  try {
+    store = parseRadarDismissalsStore(storage.getItem(FM27_RADAR_DISMISSALS_KEY));
+  } catch {
+    warnRadarDismissalsFailure(storage, false);
+    return;
+  }
+  const nextClubs = { ...store.clubs };
+  if (!mutate(nextClubs)) return;
+  const writeResult = writeJsonStorage(
+    FM27_RADAR_DISMISSALS_KEY,
+    { v: 1, clubs: nextClubs },
+    storage,
+  );
+  if (writeResult.ok) {
+    notifyRadarDismissalsUpdated(storage);
+    if (!isMemoryStorage(storage)) publishCrossTabUpdate('radarDismissals');
+  } else {
+    warnRadarDismissalsFailure(storage, writeResult.quotaExceeded);
+  }
+}
+
 export function dismissRadarAlertForSave(
   clubKey: string,
   saveDate: string,
@@ -1044,34 +1056,23 @@ export function dismissRadarAlertForSave(
   const cleanId = alertId.trim().slice(0, 80);
   if (!clubKey || !dateKey || !cleanId) return new Set();
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
-  if (!resolved) return new Set([cleanId]);
-
-  const store = parseRadarDismissalsStore(resolved.getItem(FM27_RADAR_DISMISSALS_KEY));
-  const existing = store.clubs[clubKey];
-  const nextIds =
-    existing && existing.saveDate === dateKey
-      ? [...new Set([...existing.alertIds, cleanId])].slice(0, MAX_IDS)
-      : [cleanId];
-
-  const nextClubs: Record<string, ClubRadarDismissalEntry> = {
-    ...store.clubs,
-    [clubKey]: { saveDate: dateKey, alertIds: nextIds },
-  };
-  const keys = Object.keys(nextClubs);
-  if (keys.length > MAX_CLUBS) {
-    for (const stale of keys.slice(0, keys.length - MAX_CLUBS)) {
-      if (stale !== clubKey) delete nextClubs[stale];
-    }
-  }
-  const nextStore: StoredRadarDismissals = { v: 1, clubs: nextClubs };
-  if (!isMemoryStorage(resolved)) {
-    writeJsonStorage(FM27_RADAR_DISMISSALS_KEY, nextStore, resolved);
-  } else {
-    try {
-      resolved.setItem(FM27_RADAR_DISMISSALS_KEY, JSON.stringify(nextStore));
-    } catch {
-      // Ignore memory storage errors
-    }
+  let nextIds = [cleanId];
+  if (resolved) {
+    mutateRadarDismissalsStore(resolved, (nextClubs) => {
+      const existing = nextClubs[clubKey];
+      nextIds =
+        existing && existing.saveDate === dateKey
+          ? [...new Set([...existing.alertIds, cleanId])].slice(0, MAX_RADAR_DISMISSAL_IDS)
+          : [cleanId];
+      nextClubs[clubKey] = { saveDate: dateKey, alertIds: nextIds };
+      const keys = Object.keys(nextClubs);
+      if (keys.length > MAX_RADAR_DISMISSAL_CLUBS) {
+        for (const stale of keys.slice(0, keys.length - MAX_RADAR_DISMISSAL_CLUBS)) {
+          if (stale !== clubKey) delete nextClubs[stale];
+        }
+      }
+      return true;
+    });
   }
   return new Set(nextIds);
 }
@@ -1083,12 +1084,12 @@ export function restoreDismissedRadarAlertsForSave(
 ): Set<string> {
   const dateKey = normalizeSaveDateKey(saveDate);
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
-  if (!clubKey || !dateKey || !resolved) return new Set();
-
-  const store = parseRadarDismissalsStore(resolved.getItem(FM27_RADAR_DISMISSALS_KEY));
-  if (!store.clubs[clubKey]) return new Set();
-  const nextClubs = { ...store.clubs };
-  delete nextClubs[clubKey];
-  writeJsonStorage(FM27_RADAR_DISMISSALS_KEY, { v: 1, clubs: nextClubs }, resolved);
+  if (clubKey && dateKey && resolved) {
+    mutateRadarDismissalsStore(resolved, (nextClubs) => {
+      if (!nextClubs[clubKey]) return false;
+      delete nextClubs[clubKey];
+      return true;
+    });
+  }
   return new Set();
 }

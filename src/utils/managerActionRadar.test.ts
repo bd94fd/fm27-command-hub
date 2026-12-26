@@ -760,3 +760,197 @@ test('R817: production fallback path (useManagerActionRadar shape) filters trial
     true,
   );
 });
+
+test('R826: radar dismissal writers guard SecurityError/QuotaExceededError, emit quota warnings, isolate Demo Mode broadcasts, and notify same-tab subscribers', async () => {
+  const {
+    MAX_RADAR_DISMISSAL_CLUBS,
+    MAX_RADAR_DISMISSAL_IDS,
+    normalizeRadarDismissalsStore,
+    notifyRadarDismissalsUpdated,
+    subscribeRadarDismissalsUpdates,
+  } = await import('./managerActionRadarDismissalsSchema');
+  const { __resetFeedbackBusForTests, subscribeFeedback } = await import('./feedbackBus');
+  const { resetCrossTabSyncForTests } = await import('../services/crossTabSync');
+
+  // 1. Pure normalizer caps clubs and alert IDs and strips malformed entries
+  const oversizedClubs: Record<string, unknown> = {
+    '': { saveDate: '2027-01-15', alertIds: ['a'] },
+    'club:no-date': { saveDate: '  ', alertIds: ['a'] },
+    'club:bad-entry': 'not-an-object',
+    'club:bad-ids': { saveDate: '2027-01-15', alertIds: 'not-an-array' },
+  };
+  for (let i = 0; i < MAX_RADAR_DISMISSAL_CLUBS + 4; i += 1) {
+    oversizedClubs[`club:c${i}`] = {
+      saveDate: ' 2027-01-15 ',
+      alertIds: Array.from({ length: MAX_RADAR_DISMISSAL_IDS + 5 }, (_, j) => `id-${j}`),
+    };
+  }
+  const normalized = normalizeRadarDismissalsStore({ v: 1, clubs: oversizedClubs });
+  assert.equal(Object.keys(normalized.clubs).length, MAX_RADAR_DISMISSAL_CLUBS);
+  assert.equal(normalized.clubs['club:c0']?.saveDate, '2027-01-15');
+  assert.equal(normalized.clubs['club:c0']?.alertIds.length, MAX_RADAR_DISMISSAL_IDS);
+  assert.deepEqual(normalizeRadarDismissalsStore(null), { v: 1, clubs: {} });
+
+  // 2. Same-tab pub/sub isolates storages, handles null storage, and cleans up on unsubscribe
+  const storageA = createMemoryStorage();
+  const storageB = createMemoryStorage();
+  let callsA = 0;
+  let callsB = 0;
+  const unsubNull = subscribeRadarDismissalsUpdates(() => {
+    callsA += 100;
+  }, null);
+  notifyRadarDismissalsUpdated(null);
+  unsubNull();
+  const unsubA = subscribeRadarDismissalsUpdates(() => {
+    callsA += 1;
+  }, storageA);
+  const unsubB = subscribeRadarDismissalsUpdates(() => {
+    callsB += 1;
+  }, storageB);
+  notifyRadarDismissalsUpdated(storageA);
+  assert.equal(callsA, 1);
+  assert.equal(callsB, 0);
+  unsubA();
+  notifyRadarDismissalsUpdated(storageA);
+  assert.equal(callsA, 1);
+  unsubB();
+
+  // 3. Blocked getItem (SecurityError) and QuotaExceededError never throw and emit storage warnings
+  const warnings: string[] = [];
+  let unsubFeedback = () => {};
+  const resetWarnings = () => {
+    unsubFeedback();
+    __resetFeedbackBusForTests();
+    warnings.length = 0;
+    unsubFeedback = subscribeFeedback((msg) => warnings.push(msg.text));
+  };
+  resetWarnings();
+
+  const posted: Array<{ storeId?: string }> = [];
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      BroadcastChannel: class FakeBroadcastChannel {
+        postMessage(msg: { storeId?: string }) {
+          posted.push(msg);
+        }
+        addEventListener() {}
+        removeEventListener() {}
+        close() {}
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    },
+  });
+  resetCrossTabSyncForTests('tab-radar-r826');
+
+  try {
+    const securityErrorStorage = {
+      getItem: () => {
+        const err = new Error('Blocked');
+        err.name = 'SecurityError';
+        throw err;
+      },
+      setItem: () => {},
+    };
+    const dismissedBlocked = dismissRadarAlertForSave(
+      'club:brighton',
+      '2027-01-15',
+      'wage-cap',
+      securityErrorStorage,
+    );
+    assert.deepEqual([...dismissedBlocked], ['wage-cap']);
+    assert.equal(posted.length, 0);
+    assert.ok(warnings.length >= 1);
+
+    resetWarnings();
+    const restoredBlocked = restoreDismissedRadarAlertsForSave(
+      'club:brighton',
+      '2027-01-15',
+      securityErrorStorage,
+    );
+    assert.equal(restoredBlocked.size, 0);
+    assert.equal(posted.length, 0);
+    assert.ok(warnings.length >= 1);
+
+    // QuotaExceededError on setItem does not throw, does not broadcast, and emits warning
+    resetWarnings();
+    const quotaBacking = new Map<string, string>([
+      [
+        FM27_RADAR_DISMISSALS_KEY,
+        JSON.stringify({
+          v: 1,
+          clubs: { 'club:brighton': { saveDate: '2027-01-15', alertIds: ['contracts'] } },
+        }),
+      ],
+    ]);
+    const quotaStorage = {
+      getItem: (k: string) => quotaBacking.get(k) ?? null,
+      setItem: () => {
+        const err = new Error('Quota exceeded');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+    };
+    const dismissedQuota = dismissRadarAlertForSave(
+      'club:brighton',
+      '2027-01-15',
+      'wage-cap',
+      quotaStorage,
+    );
+    assert.deepEqual([...dismissedQuota], ['contracts', 'wage-cap']);
+    assert.equal(posted.length, 0);
+    assert.ok(warnings.length >= 1);
+
+    resetWarnings();
+    const restoredQuota = restoreDismissedRadarAlertsForSave(
+      'club:brighton',
+      '2027-01-15',
+      quotaStorage,
+    );
+    assert.equal(restoredQuota.size, 0);
+    assert.equal(posted.length, 0);
+    assert.ok(warnings.length >= 1);
+
+    // Demo Mode memory storage writes succeed and notify same-tab, but NEVER broadcast cross-tab
+    const demoStorage = createMemoryStorage();
+    let demoSameTabCalls = 0;
+    const unsubDemo = subscribeRadarDismissalsUpdates(() => {
+      demoSameTabCalls += 1;
+    }, demoStorage);
+    dismissRadarAlertForSave('club:brighton', '2027-01-15', 'wage-cap', demoStorage);
+    restoreDismissedRadarAlertsForSave('club:brighton', '2027-01-15', demoStorage);
+    unsubDemo();
+    assert.equal(demoSameTabCalls, 2);
+    assert.equal(posted.length, 0);
+
+    // Persistent (non-memory) storage writes notify same-tab AND publish cross-tab updates
+    const persistentMap = new Map<string, string>();
+    const persistentStorage = {
+      getItem: (k: string) => persistentMap.get(k) ?? null,
+      setItem: (k: string, v: string) => void persistentMap.set(k, v),
+    };
+    let persistentSameTabCalls = 0;
+    const unsubPersistent = subscribeRadarDismissalsUpdates(() => {
+      persistentSameTabCalls += 1;
+    }, persistentStorage);
+    dismissRadarAlertForSave('club:brighton', '2027-01-15', 'wage-cap', persistentStorage);
+    restoreDismissedRadarAlertsForSave('club:brighton', '2027-01-15', persistentStorage);
+    unsubPersistent();
+    assert.equal(persistentSameTabCalls, 2);
+    assert.deepEqual(
+      posted.map((m) => m.storeId),
+      ['radarDismissals', 'radarDismissals'],
+    );
+  } finally {
+    unsubFeedback();
+    __resetFeedbackBusForTests();
+    resetCrossTabSyncForTests();
+    if (prevWindow) {
+      Object.defineProperty(globalThis, 'window', prevWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  }
+});

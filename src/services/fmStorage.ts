@@ -65,6 +65,7 @@ const CORE_RESET_STORAGE_KEYS = [
   FM27_TRACKED_TARGETS_KEY,
   FM27_IMPORTED_SCOUTING_TARGETS_KEY,
   'fm27_shortlist_filter_presets_v1',
+  'fm27_manager_action_radar_dismissals_v1',
   ...CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
 ] as const;
 

@@ -12,6 +12,7 @@
  */
 
 import { resolvePersistentBrowserStorage } from '../utils/browserStorage';
+import { isRecord } from '../utils/storeSchemaGuards';
 import type { CompanionStoreId } from './companionStores';
 
 export type IndexedDbCrossTabStoreId = 'snapshotHistory' | 'chronicleChapters';
@@ -53,6 +54,7 @@ export const CROSS_TAB_STORAGE_KEY_TO_STORE_ID: Readonly<Record<string, CrossTab
   fm27_squad_custom_columns_v1: 'squadCustomColumns',
   fm27_binary_dictionary_v1: 'binaryDictionary',
   fm27_role_weight_profiles_v1: 'roleWeightProfiles',
+  fm27_manager_action_radar_dismissals_v1: 'radarDismissals',
 };
 
 export const CROSS_TAB_IDB_BEACON_KEYS: Readonly<Record<IndexedDbCrossTabStoreId, string>> = {
@@ -71,12 +73,11 @@ const LOCAL_STORAGE_STORE_IDS = new Set<string>(Object.values(CROSS_TAB_STORAGE_
 
 const VALID_STORE_IDS = new Set<string>([
   ...LOCAL_STORAGE_STORE_IDS,
-  'snapshotHistory',
-  'chronicleChapters',
+  ...Object.keys(CROSS_TAB_IDB_BEACON_KEYS),
 ]);
 
 function isIndexedDbStoreId(storeId: CrossTabStoreId): storeId is IndexedDbCrossTabStoreId {
-  return storeId === 'snapshotHistory' || storeId === 'chronicleChapters';
+  return Object.hasOwn(CROSS_TAB_IDB_BEACON_KEYS, storeId);
 }
 
 export type CrossTabSyncListener = (message: CrossTabSyncMessage) => void;
@@ -151,7 +152,7 @@ function toRevision(value: unknown, fallback = 0): number {
 }
 
 function parseSyncMessage(raw: unknown): CrossTabSyncMessage | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (!isRecord(raw)) return null;
   const candidate = raw as Partial<CrossTabSyncMessage>;
   if (typeof candidate.storeId !== 'string' || !VALID_STORE_IDS.has(candidate.storeId)) {
     return null;
@@ -174,20 +175,11 @@ function parseSyncMessage(raw: unknown): CrossTabSyncMessage | null {
   return parsed;
 }
 
-function hasAnyListeners(): boolean {
-  for (const set of preDispatchListeners.values()) {
-    if (set.size > 0) return true;
-  }
-  for (const set of storeListeners.values()) {
-    if (set.size > 0) return true;
-  }
-  return false;
-}
+const hasAnyListeners = (): boolean =>
+  [preDispatchListeners, storeListeners].some((m) => [...m.values()].some((s) => s.size > 0));
 
 function dispatchExternalMessage(message: CrossTabSyncMessage): void {
-  if (message.sourceTabId === getCrossTabId()) {
-    return;
-  }
+  if (message.sourceTabId === getCrossTabId()) return;
 
   const prevRev = localRevisionByStore.get(message.storeId) ?? 0;
   if (message.action === 'clear') {
@@ -215,24 +207,15 @@ function dispatchExternalMessage(message: CrossTabSyncMessage): void {
     lastDeliveredKeyByStore.set(message.storeId, dedupeKey);
   }
 
-  const preListeners = preDispatchListeners.get(message.storeId);
-  if (preListeners) {
-    for (const listener of [...preListeners]) {
+  for (const map of [preDispatchListeners, storeListeners]) {
+    const listeners = map.get(message.storeId);
+    if (!listeners) continue;
+    for (const listener of [...listeners]) {
       try {
         listener(message);
       } catch (err) {
-        console.warn(`Cross-tab pre-dispatch listener failed for "${message.storeId}":`, err);
+        console.warn(`Cross-tab listener failed for "${message.storeId}":`, err);
       }
-    }
-  }
-
-  const listeners = storeListeners.get(message.storeId);
-  if (!listeners) return;
-  for (const listener of [...listeners]) {
-    try {
-      listener(message);
-    } catch (err) {
-      console.warn(`Cross-tab listener failed for "${message.storeId}":`, err);
     }
   }
 }
@@ -257,32 +240,14 @@ function parseCampaignMetadataFromStorageValue(rawValue: string | null): {
 } {
   const fallbackSyncedAt = new Date().toISOString();
   if (!rawValue) return { revision: 0, syncedAt: fallbackSyncedAt };
+  const toSyncedAt = (v: unknown) => (typeof v === 'string' && v ? v : fallbackSyncedAt);
   try {
-    const storage = resolvePersistentBrowserStorage();
-    const metaRaw = storage ? storage.getItem(FM27_STORAGE_META_KEY) : null;
+    const metaRaw = resolvePersistentBrowserStorage()?.getItem(FM27_STORAGE_META_KEY);
     if (metaRaw) {
-      const meta = JSON.parse(metaRaw) as {
-        syncRevision?: unknown;
-        lastSyncedAt?: unknown;
-        payloadLength?: unknown;
-      } | null;
-      if (
-        meta &&
-        typeof meta === 'object' &&
-        !Array.isArray(meta) &&
-        typeof meta.payloadLength === 'number' &&
-        meta.payloadLength === rawValue.length &&
-        typeof meta.syncRevision === 'number' &&
-        Number.isInteger(meta.syncRevision) &&
-        meta.syncRevision >= 0
-      ) {
-        return {
-          revision: meta.syncRevision,
-          syncedAt:
-            typeof meta.lastSyncedAt === 'string' && meta.lastSyncedAt
-              ? meta.lastSyncedAt
-              : fallbackSyncedAt,
-        };
+      const meta = JSON.parse(metaRaw);
+      const rev = isRecord(meta) ? toRevision(meta.syncRevision, -1) : -1;
+      if (isRecord(meta) && meta.payloadLength === rawValue.length && rev >= 0) {
+        return { revision: rev, syncedAt: toSyncedAt(meta.lastSyncedAt) };
       }
     }
   } catch {
@@ -292,10 +257,7 @@ function parseCampaignMetadataFromStorageValue(rawValue: string | null): {
     const parsed = JSON.parse(rawValue) as { syncRevision?: unknown; lastSyncedAt?: unknown };
     return {
       revision: toRevision(parsed?.syncRevision),
-      syncedAt:
-        typeof parsed?.lastSyncedAt === 'string' && parsed.lastSyncedAt
-          ? parsed.lastSyncedAt
-          : fallbackSyncedAt,
+      syncedAt: toSyncedAt(parsed?.lastSyncedAt),
     };
   } catch {
     return { revision: 0, syncedAt: fallbackSyncedAt };
@@ -331,41 +293,36 @@ function handleWindowStorageEvent(event: StorageEvent): void {
     return;
   }
 
-  if (event.key === CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY) {
+  const dispatchBeacon = (expectedStoreId: CrossTabStoreId) => {
     if (!event.newValue) return;
     try {
       const parsed = parseSyncMessage(JSON.parse(event.newValue));
-      if (parsed && parsed.storeId === 'campaign') {
-        dispatchExternalMessage(parsed);
-      }
+      if (parsed && parsed.storeId === expectedStoreId) dispatchExternalMessage(parsed);
     } catch {
       // Ignore malformed beacon payloads
     }
+  };
+
+  if (event.key === CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY) {
+    dispatchBeacon('campaign');
     return;
   }
 
   const beaconStoreId = CROSS_TAB_BEACON_KEY_TO_STORE_ID[event.key];
   if (beaconStoreId) {
-    if (!event.newValue || wasRecent(lastChannelDeliveryAtByStore, beaconStoreId)) return;
-    try {
-      const parsed = parseSyncMessage(JSON.parse(event.newValue));
-      if (parsed && parsed.storeId === beaconStoreId) {
-        dispatchExternalMessage(parsed);
-      }
-    } catch {
-      // Ignore malformed beacon payloads
-    }
+    if (!wasRecent(lastChannelDeliveryAtByStore, beaconStoreId)) dispatchBeacon(beaconStoreId);
     return;
   }
 
   const storeId = resolveStoreIdForStorageKey(event.key);
   if (!storeId) return;
 
+  if (event.newValue === null) {
+    if (!wasRecent(lastChannelClearAtByStore, storeId)) dispatchClear(storeId);
+    return;
+  }
+
   if (storeId === 'campaign') {
-    if (event.newValue === null) {
-      if (!wasRecent(lastChannelClearAtByStore, storeId)) dispatchClear(storeId);
-      return;
-    }
     const meta = parseCampaignMetadataFromStorageValue(event.newValue);
     if (meta.revision === 0 && wasRecent(lastChannelDeliveryAtByStore, storeId)) return;
     const prevRev = localRevisionByStore.get('campaign') ?? 0;
@@ -379,10 +336,6 @@ function handleWindowStorageEvent(event: StorageEvent): void {
     return;
   }
 
-  if (event.newValue === null) {
-    if (!wasRecent(lastChannelClearAtByStore, storeId)) dispatchClear(storeId);
-    return;
-  }
   if (wasRecent(lastChannelDeliveryAtByStore, storeId)) return;
 
   dispatchExternalMessage({
@@ -424,8 +377,6 @@ function ensureChannel(): BroadcastChannelLike | null {
     activeChannelCtor = Ctor;
     return channel;
   } catch {
-    activeChannel = null;
-    activeChannelCtor = null;
     return null;
   }
 }
@@ -517,23 +468,22 @@ export function publishCrossTabUpdate(
     typeof window !== 'undefined' &&
     typeof window.addEventListener === 'function'
   ) {
-    if (isIndexedDbStoreId(storeId)) {
+    const isCampaignRollback = storeId === 'campaign' && isRollback;
+    const beaconKey = isIndexedDbStoreId(storeId)
+      ? CROSS_TAB_IDB_BEACON_KEYS[storeId]
+      : isCampaignRollback
+        ? CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY
+        : null;
+    if (beaconKey) {
       try {
         resolvePersistentBrowserStorage()?.setItem(
-          CROSS_TAB_IDB_BEACON_KEYS[storeId],
-          JSON.stringify(message),
+          beaconKey,
+          JSON.stringify(
+            isCampaignRollback ? { ...message, beaconSeq: ++rollbackBeaconSeq } : message,
+          ),
         );
       } catch {
-        // Best-effort beacon write; never fail IndexedDB callers on storage errors.
-      }
-    } else if (storeId === 'campaign' && isRollback) {
-      try {
-        resolvePersistentBrowserStorage()?.setItem(
-          CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY,
-          JSON.stringify({ ...message, beaconSeq: ++rollbackBeaconSeq }),
-        );
-      } catch {
-        // Best-effort beacon write; never fail rollback callers on storage errors.
+        // Best-effort beacon write; never fail callers on storage errors.
       }
     }
   }
@@ -552,18 +502,14 @@ export function subscribeCrossTabStore(
 ): () => void {
   const registry = options?.phase === 'pre-dispatch' ? preDispatchListeners : storeListeners;
   let set = registry.get(storeId);
-  if (!set) {
-    set = new Set<CrossTabSyncListener>();
-    registry.set(storeId, set);
-  }
+  if (!set) registry.set(storeId, (set = new Set()));
   set.add(listener);
   ensureTransportAttached();
+  const targetSet = set;
 
   return () => {
-    set?.delete(listener);
-    if (set && set.size === 0) {
-      registry.delete(storeId);
-    }
+    targetSet.delete(listener);
+    if (targetSet.size === 0) registry.delete(storeId);
     maybeTeardownTransport();
   };
 }

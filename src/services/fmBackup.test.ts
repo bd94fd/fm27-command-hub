@@ -407,3 +407,288 @@ test('R656: commitFmStateBackup fails closed when localStorage is unavailable an
     }
   }
 });
+
+test('R826: commitFmStateBackup defers same-tab governance & radar notifications until commit succeeds and emits rollback notifications on IndexedDB failure', async () => {
+  const { subscribeGovernanceStoreUpdates } = await import('../utils/governanceStoreSync');
+  const { FM27_RADAR_DISMISSALS_KEY, subscribeRadarDismissalsUpdates } =
+    await import('../utils/managerActionRadarDismissalsSchema');
+  const { TACTIC_ROLE_OVERRIDES_STORAGE_KEY } = await import('../utils/tacticRoleOverridesSchema');
+  const { FM27_DICTIONARY_STORAGE_KEY } = await import('../utils/fm27BinaryDictionarySchema');
+  const { evictCachedSaveCacheDb } = await import('./saveCacheDb');
+
+  evictCachedSaveCacheDb();
+
+  const backing = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => backing.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      backing.set(key, value);
+    },
+    removeItem: (key: string) => {
+      backing.delete(key);
+    },
+  };
+
+  // Seed prior committed values in localStorage
+  const priorOverrides = {
+    bySlot: { 'prior#0::9': { ipRole: 'Poacher', oopRole: 'Pressing Forward' } },
+    byFingerprint: {},
+  };
+  const priorDict = {
+    schemaVersion: 1 as const,
+    fmBuild: '27.2.1',
+    updatedAtIso: '2027-01-01T00:00:00.000Z',
+    roleMappings: {
+      'ST::ip::r:prior': {
+        key: 'ST::ip::r:prior',
+        positionBucket: 'ST',
+        phase: 'ip' as const,
+        roleBits: 'prior',
+        trailBits: null,
+        roleCoreSignature: 'r:prior',
+        roleName: 'Poacher',
+        provenance: 'user_confirmed' as const,
+        updatedAtIso: '2027-01-01T00:00:00.000Z',
+      },
+    },
+    teamInstructionMappings: {},
+    styleCodeMappings: {},
+    playerInstructionMappings: {},
+    governanceOffsetRules: {},
+  };
+  const priorDismissals = {
+    v: 1,
+    clubs: { 'club:prior': { saveDate: '2027-01-01', alertIds: ['prior-alert'] } },
+  };
+  storage.setItem(TACTIC_ROLE_OVERRIDES_STORAGE_KEY, JSON.stringify(priorOverrides));
+  storage.setItem(FM27_DICTIONARY_STORAGE_KEY, JSON.stringify(priorDict));
+  storage.setItem(FM27_RADAR_DISMISSALS_KEY, JSON.stringify(priorDismissals));
+
+  let failSaveCacheTx = true;
+  const hubStore = new Map<string, unknown>();
+  const cacheStores = new Map<string, Map<string, unknown>>([
+    [SNAPSHOT_HISTORY_STORE, new Map()],
+    [CHRONICLE_CHAPTERS_STORE, new Map()],
+  ]);
+
+  const mockIndexedDb = {
+    open: (name: string) => {
+      const isSaveCache = name === SAVE_CACHE_DB_NAME;
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: {
+            contains: (storeName: string) =>
+              isSaveCache ? cacheStores.has(storeName) : storeName === 'hub_state',
+          },
+          close: () => {},
+          transaction: () => {
+            const tx: Record<string, unknown> = {};
+            let scheduled = false;
+            const scheduleEnd = () => {
+              if (scheduled) return;
+              scheduled = true;
+              queueMicrotask(() => {
+                if (isSaveCache && failSaveCacheTx) {
+                  tx.error = Object.assign(new Error('QuotaExceededError'), {
+                    name: 'QuotaExceededError',
+                  });
+                  if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                } else if (typeof tx.oncomplete === 'function') {
+                  (tx.oncomplete as () => void)();
+                }
+              });
+            };
+            tx.objectStore = (storeName: string) => {
+              const target = isSaveCache
+                ? (cacheStores.get(storeName) ?? new Map<string, unknown>())
+                : hubStore;
+              return {
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = target.get(key);
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                  });
+                  return getReq;
+                },
+                getAll: () => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = Array.from(target.values());
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                    scheduleEnd();
+                  });
+                  return getReq;
+                },
+                getAllKeys: () => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = Array.from(target.keys());
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                    scheduleEnd();
+                  });
+                  return getReq;
+                },
+                openCursor: () => {
+                  const cursorReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    cursorReq.result = null;
+                    if (typeof cursorReq.onsuccess === 'function') {
+                      (cursorReq.onsuccess as () => void)();
+                    }
+                    scheduleEnd();
+                  });
+                  return cursorReq;
+                },
+                put: (val: unknown, key?: string) => {
+                  target.set(key ?? String(target.size), val);
+                  scheduleEnd();
+                },
+                delete: (key: string) => {
+                  target.delete(key);
+                  scheduleEnd();
+                },
+                clear: () => {
+                  target.clear();
+                  scheduleEnd();
+                },
+              };
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const prevWarn = console.warn;
+  console.warn = () => {};
+  (globalThis as { indexedDB: unknown }).indexedDB = mockIndexedDb;
+  (globalThis as { window: unknown }).window = {
+    localStorage: storage,
+    indexedDB: mockIndexedDb,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  resetCrossTabSyncForTests('tab-fmbackup-r826');
+
+  const observedOverrides: Array<string | null> = [];
+  const observedDict: Array<string | null> = [];
+  const observedRadar: Array<string | null> = [];
+
+  const unsubOverrides = subscribeGovernanceStoreUpdates(
+    ['tacticRoleOverrides'],
+    () => observedOverrides.push(storage.getItem(TACTIC_ROLE_OVERRIDES_STORAGE_KEY)),
+    storage,
+  );
+  const unsubDict = subscribeGovernanceStoreUpdates(
+    ['binaryDictionary'],
+    () => observedDict.push(storage.getItem(FM27_DICTIONARY_STORAGE_KEY)),
+    storage,
+  );
+  const unsubRadar = subscribeRadarDismissalsUpdates(
+    () => observedRadar.push(storage.getItem(FM27_RADAR_DISMISSALS_KEY)),
+    storage,
+  );
+
+  const incomingBackup = {
+    state: {
+      version: 1 as const,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      lastSyncedAt: '2027-11-10T12:00:00.000Z',
+      saveDate: '10/11/2027',
+      nextFixture: 'Incoming Fixture',
+      leagueStandingSub: '#1',
+      wageSpend: '£20K',
+      balance: '£1.0M',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+    },
+    trackedScoutTargets: [],
+    saveHistory: [
+      {
+        cacheKey: 'club:incoming::10/11/2027',
+        saveDate: '10/11/2027',
+        clubName: 'Incoming FC',
+        savedAt: '2027-11-10T12:00:00.000Z',
+        players: [],
+      } as never,
+    ],
+    chronicleChapters: [],
+    companionStores: {
+      tacticRoleOverrides: {
+        bySlot: { 'incoming#0::9': { ipRole: 'Channel Forward', oopRole: 'Pressing Forward' } },
+        byFingerprint: {},
+      },
+      binaryDictionary: {
+        ...priorDict,
+        roleMappings: {
+          'ST::ip::r:incoming': {
+            ...priorDict.roleMappings['ST::ip::r:prior'],
+            key: 'ST::ip::r:incoming',
+            roleName: 'Channel Forward',
+          },
+        },
+      },
+      radarDismissals: {
+        v: 1 as const,
+        clubs: { 'club:incoming': { saveDate: '2027-11-10', alertIds: ['incoming-alert'] } },
+      },
+    },
+    backupFormatVersion: BACKUP_FORMAT_VERSION,
+  };
+
+  try {
+    // 1. IndexedDB write fails -> rollback occurs; listeners must NEVER see uncommitted incoming values
+    // and MUST fire once after rollback with the restored prior values.
+    const failedResult = await commitFmStateBackup(incomingBackup);
+    assert.equal(failedResult.ok, false);
+    assert.equal(observedOverrides.length, 1);
+    assert.equal(observedDict.length, 1);
+    assert.equal(observedRadar.length, 1);
+    assert.ok(observedOverrides[0]?.includes('Poacher'));
+    assert.ok(!observedOverrides[0]?.includes('Channel Forward'));
+    assert.ok(observedDict[0]?.includes('Poacher'));
+    assert.ok(observedRadar[0]?.includes('prior-alert'));
+    assert.ok(!observedRadar[0]?.includes('incoming-alert'));
+
+    // 2. IndexedDB write succeeds -> listeners fire once after commit with the new committed values
+    observedOverrides.length = 0;
+    observedDict.length = 0;
+    observedRadar.length = 0;
+    failSaveCacheTx = false;
+
+    const okResult = await commitFmStateBackup(incomingBackup);
+    assert.equal(okResult.ok, true);
+    assert.equal(observedOverrides.length, 1);
+    assert.equal(observedDict.length, 1);
+    assert.equal(observedRadar.length, 1);
+    assert.ok(observedOverrides[0]?.includes('Channel Forward'));
+    assert.ok(observedDict[0]?.includes('Channel Forward'));
+    assert.ok(observedRadar[0]?.includes('incoming-alert'));
+  } finally {
+    unsubOverrides();
+    unsubDict();
+    unsubRadar();
+    evictCachedSaveCacheDb();
+    console.warn = prevWarn;
+    resetCrossTabSyncForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});

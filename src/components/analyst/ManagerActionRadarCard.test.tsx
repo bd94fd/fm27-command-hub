@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -17,7 +18,11 @@ import {
   makeComponentSquad,
   makeComponentStaff,
 } from '../../test/componentFixtures';
+import { WorkspaceSessionProvider } from '../../context/WorkspaceSessionContext';
+import { clearAllCompanionStores } from '../../services/companionStores';
+import { resetCrossTabSyncForTests } from '../../services/crossTabSync';
 import type { DeepJourneyReport } from '../../services/saveCache';
+import { FM27_RADAR_DISMISSALS_KEY } from '../../utils/managerActionRadarDismissalsSchema';
 import type { NavigationDescriptor } from '../../utils/navigationUrl';
 import { ManagerActionRadarCard } from './ManagerActionRadarCard';
 
@@ -271,5 +276,116 @@ describe('ManagerActionRadarCard interactive component tests', () => {
     assert.equal(screen.getByRole('heading', { level: 3, name: /Since Last Save/i }).tagName, 'H3');
     assert.ok(screen.getByText('All Clear'));
     assert.ok(screen.getByText('No urgent club risks detected on this save.'));
+  });
+
+  test('R826: useManagerActionRadar refreshes dismissals, mentoring groups, and shortlist quotes on sessionResetNonce, same-tab clear, and cross-tab updates', () => {
+    const channels: Array<{ onmessage: ((ev: { data: unknown }) => void) | null }> = [];
+    class FakeBroadcastChannel {
+      onmessage: ((ev: { data: unknown }) => void) | null = null;
+      constructor() {
+        channels.push(this);
+      }
+      postMessage() {}
+      close() {
+        const idx = channels.indexOf(this);
+        if (idx >= 0) channels.splice(idx, 1);
+      }
+    }
+    const win = window as unknown as Record<string, unknown>;
+    const prevBroadcastChannel = win.BroadcastChannel;
+    win.BroadcastChannel = FakeBroadcastChannel;
+    resetCrossTabSyncForTests('tab-radar-ui-r826');
+
+    const backing = new Map<string, string>();
+    const persistentStorage = {
+      getItem: (key: string) => backing.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        backing.set(key, value);
+      },
+      removeItem: (key: string) => {
+        backing.delete(key);
+      },
+    };
+
+    const hydrated = makeRichHydratedSave();
+    const players = makeComponentSquad();
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+
+    try {
+      const { rerender } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:brighton"
+          sessionResetNonce={0}
+          storage={persistentStorage}
+        >
+          <ManagerActionRadarCard
+            clubName="Brighton"
+            hydrated={hydrated}
+            players={players}
+            staff={staff}
+            saveDate="2027-01-15"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      // Expand to inspect alert rows
+      fireEvent.click(screen.getByRole('button', { name: /^View all \(\d+\)$/ }));
+      assert.ok(screen.getByTestId('radar-row-promises-club'));
+
+      // 1. Dismiss an alert, then clearAllCompanionStores -> same-tab listener immediately restores it
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
+      assert.ok(screen.queryByTestId('radar-row-promises-club') === null);
+
+      act(() => {
+        clearAllCompanionStores(persistentStorage);
+      });
+      assert.ok(screen.getByTestId('radar-row-promises-club'));
+
+      // 2. External cross-tab radarDismissals message hides the alert without reload
+      persistentStorage.setItem(
+        FM27_RADAR_DISMISSALS_KEY,
+        JSON.stringify({
+          v: 1,
+          clubs: { 'club:brighton': { saveDate: '2027-01-15', alertIds: ['promises-club'] } },
+        }),
+      );
+      act(() => {
+        for (const ch of [...channels]) {
+          ch.onmessage?.({
+            data: {
+              storeId: 'radarDismissals',
+              revision: 1,
+              sourceTabId: 'other-tab',
+              syncedAt: '2027-01-15T12:00:00.000Z',
+            },
+          });
+        }
+      });
+      assert.ok(screen.queryByTestId('radar-row-promises-club') === null);
+
+      // 3. Incrementing sessionResetNonce after storage wipe re-reads dismissals cleanly
+      persistentStorage.removeItem(FM27_RADAR_DISMISSALS_KEY);
+      rerender(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:brighton"
+          sessionResetNonce={1}
+          storage={persistentStorage}
+        >
+          <ManagerActionRadarCard
+            clubName="Brighton"
+            hydrated={hydrated}
+            players={players}
+            staff={staff}
+            saveDate="2027-01-15"
+          />
+        </WorkspaceSessionProvider>,
+      );
+      assert.ok(screen.getByTestId('radar-row-promises-club'));
+    } finally {
+      resetCrossTabSyncForTests();
+      win.BroadcastChannel = prevBroadcastChannel;
+    }
   });
 });

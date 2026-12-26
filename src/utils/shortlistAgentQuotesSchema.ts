@@ -21,7 +21,7 @@ import {
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
-import { isRecord } from './storeSchemaGuards';
+import { isRecord, readCleanString } from './storeSchemaGuards';
 
 export const SHORTLIST_AGENT_QUOTES_KEY = 'fm27_shortlist_agent_quotes_v1';
 export const MAX_AGENT_QUOTE_NOTES_LENGTH = 180;
@@ -63,13 +63,6 @@ export type ShortlistAgentQuoteMap = Record<string, ShortlistAgentQuote>;
 
 const VALID_INTEREST = new Set<AgentQuoteInterest>(['interested', 'unsure', 'not_interested']);
 const VALID_DEAL_TYPE = new Set<AgentQuoteDealType>(['free', 'loan_1yr', 'permanent']);
-const VALID_DISMISS_REASON = new Set<AgentQuoteDismissReason>([
-  'unwilling',
-  'too_expensive',
-  'wrong_profile',
-  'signed_elsewhere',
-  'other',
-]);
 
 export function parseOptionalNonNegInt(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
@@ -79,8 +72,7 @@ export function parseOptionalNonNegInt(value: unknown): number | null {
 }
 
 export function normalizeDismissReason(value: unknown): AgentQuoteDismissReason | undefined {
-  if (typeof value !== 'string') return undefined;
-  return VALID_DISMISS_REASON.has(value as AgentQuoteDismissReason)
+  return typeof value === 'string' && Object.hasOwn(AGENT_QUOTE_DISMISS_REASON_LABELS, value)
     ? (value as AgentQuoteDismissReason)
     : undefined;
 }
@@ -100,27 +92,16 @@ export function normalizeSingleAgentQuote(raw: unknown): ShortlistAgentQuote | n
     return null;
   }
 
-  const notes =
-    typeof raw.notes === 'string' && raw.notes.trim()
-      ? raw.notes.trim().slice(0, MAX_AGENT_QUOTE_NOTES_LENGTH)
-      : undefined;
+  const notes = readCleanString(raw.notes, '', MAX_AGENT_QUOTE_NOTES_LENGTH) || undefined;
   const updatedAt =
-    typeof raw.updatedAt === 'string' && raw.updatedAt.trim()
-      ? raw.updatedAt.trim().slice(0, MAX_AGENT_QUOTE_UPDATED_AT_LENGTH)
-      : new Date().toISOString().slice(0, 10);
+    readCleanString(raw.updatedAt, '', MAX_AGENT_QUOTE_UPDATED_AT_LENGTH) ||
+    new Date().toISOString().slice(0, 10);
   const dismissReason = normalizeDismissReason(raw.dismissReason);
-  const dismissedAt =
-    dismissReason && typeof raw.dismissedAt === 'string' && raw.dismissedAt.trim()
-      ? raw.dismissedAt.trim().slice(0, MAX_AGENT_QUOTE_UPDATED_AT_LENGTH)
-      : undefined;
-  const dismissedSaveDate =
-    dismissReason && typeof raw.dismissedSaveDate === 'string' && raw.dismissedSaveDate.trim()
-      ? raw.dismissedSaveDate.trim().slice(0, MAX_AGENT_QUOTE_UPDATED_AT_LENGTH)
-      : undefined;
-  const dismissedClubName =
-    dismissReason && typeof raw.dismissedClubName === 'string' && raw.dismissedClubName.trim()
-      ? raw.dismissedClubName.trim().slice(0, MAX_AGENT_QUOTE_CLUB_NAME_LENGTH)
-      : undefined;
+  const readDismissed = (v: unknown, max = MAX_AGENT_QUOTE_UPDATED_AT_LENGTH) =>
+    dismissReason ? readCleanString(v, '', max) || undefined : undefined;
+  const dismissedAt = readDismissed(raw.dismissedAt);
+  const dismissedSaveDate = readDismissed(raw.dismissedSaveDate);
+  const dismissedClubName = readDismissed(raw.dismissedClubName, MAX_AGENT_QUOTE_CLUB_NAME_LENGTH);
   const dismissedWageBudgetWeekly = dismissReason
     ? parseOptionalNonNegInt(raw.dismissedWageBudgetWeekly)
     : null;
@@ -156,11 +137,9 @@ export function normalizeShortlistAgentQuotes(raw: unknown): ShortlistAgentQuote
 export function readShortlistAgentQuotes(
   storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage(),
 ): ShortlistAgentQuoteMap {
-  if (!storage) return {};
   try {
-    const raw = storage.getItem(SHORTLIST_AGENT_QUOTES_KEY);
-    if (!raw) return {};
-    return normalizeShortlistAgentQuotes(JSON.parse(raw));
+    const raw = storage?.getItem(SHORTLIST_AGENT_QUOTES_KEY);
+    return raw ? normalizeShortlistAgentQuotes(JSON.parse(raw)) : {};
   } catch {
     return {};
   }
@@ -185,7 +164,7 @@ export function upsertShortlistAgentQuote(
   const cleanQuote = normalizeSingleAgentQuote({
     ...quote,
     dismissedAt:
-      dismissReason && !(typeof quote.dismissedAt === 'string' && quote.dismissedAt.trim())
+      dismissReason && !readCleanString(quote.dismissedAt)
         ? new Date().toISOString().slice(0, 10)
         : quote.dismissedAt,
   });
@@ -212,14 +191,14 @@ export function formatAgentQuoteBadge(
   const dismissLabel = quote.dismissReason
     ? AGENT_QUOTE_DISMISS_REASON_LABELS[quote.dismissReason]
     : null;
-  if (quote.interest === 'not_interested') {
+  if (quote.interest === 'not_interested' || dismissLabel) {
     return {
-      label: dismissLabel ? `Agent: Not Interested · ${dismissLabel}` : 'Agent: Not Interested',
+      label:
+        quote.interest === 'not_interested'
+          ? `Agent: Not Interested${dismissLabel ? ` · ${dismissLabel}` : ''}`
+          : `Dismissed · ${dismissLabel}`,
       tone: 'rose',
     };
-  }
-  if (dismissLabel) {
-    return { label: `Dismissed · ${dismissLabel}`, tone: 'rose' };
   }
   const interestText = quote.interest === 'interested' ? 'Interested' : 'Unsure';
   const dealText =

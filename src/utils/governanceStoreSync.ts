@@ -8,64 +8,48 @@
  * storage never leaks events to or from persistent browser storage.
  */
 
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import { resolveBrowserStorage, type ReadonlyStorage } from './browserStorage';
 
-export type GovernanceSyncStoreId = 'tacticRoleOverrides' | 'binaryDictionary';
+export type GovernanceSyncStoreId = 'tacticRoleOverrides' | 'binaryDictionary' | 'radarDismissals';
 
 const sameTabListenersByStorage = new WeakMap<
-  StorageLike,
+  ReadonlyStorage,
   Map<GovernanceSyncStoreId, Set<() => void>>
 >();
 
 export function notifyGovernanceStoreUpdated(
   storeId: GovernanceSyncStoreId,
-  storage?: StorageLike | null,
+  storage?: ReadonlyStorage | null,
 ): void {
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
-  if (!resolved) return;
-  const byStore = sameTabListenersByStorage.get(resolved);
-  const listeners = byStore?.get(storeId);
-  if (!listeners || listeners.size === 0) return;
-  for (const listener of [...listeners]) {
-    listener();
-  }
+  const listeners = resolved ? sameTabListenersByStorage.get(resolved)?.get(storeId) : undefined;
+  if (listeners) for (const listener of [...listeners]) listener();
 }
 
 export function subscribeGovernanceStoreUpdates(
   storeIds: readonly GovernanceSyncStoreId[],
   listener: () => void,
-  storage?: StorageLike | null,
+  storage?: ReadonlyStorage | null,
 ): () => void {
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
-  if (!resolved || storeIds.length === 0) {
-    return () => {};
-  }
+  if (!resolved || storeIds.length === 0) return () => {};
   const uniqueIds = [...new Set(storeIds)];
   let byStore = sameTabListenersByStorage.get(resolved);
-  if (!byStore) {
-    byStore = new Map();
-    sameTabListenersByStorage.set(resolved, byStore);
-  }
+  if (!byStore) sameTabListenersByStorage.set(resolved, (byStore = new Map()));
   for (const storeId of uniqueIds) {
     let listeners = byStore.get(storeId);
-    if (!listeners) {
-      listeners = new Set();
-      byStore.set(storeId, listeners);
-    }
+    if (!listeners) byStore.set(storeId, (listeners = new Set()));
     listeners.add(listener);
   }
   const targetByStore = byStore;
   return () => {
     for (const storeId of uniqueIds) {
       const listeners = targetByStore.get(storeId);
-      if (!listeners) continue;
-      listeners.delete(listener);
-      if (listeners.size === 0) {
-        targetByStore.delete(storeId);
+      if (listeners) {
+        listeners.delete(listener);
+        if (listeners.size === 0) targetByStore.delete(storeId);
       }
     }
-    if (targetByStore.size === 0) {
-      sameTabListenersByStorage.delete(resolved);
-    }
+    if (targetByStore.size === 0) sameTabListenersByStorage.delete(resolved);
   };
 }

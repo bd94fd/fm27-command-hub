@@ -8,7 +8,10 @@
  */
 
 import { isMemoryStorage, resolveBrowserStorage, type StorageLike } from '../utils/browserStorage';
-import { notifyGovernanceStoreUpdated } from '../utils/governanceStoreSync';
+import {
+  notifyGovernanceStoreUpdated,
+  type GovernanceSyncStoreId,
+} from '../utils/governanceStoreSync';
 import { publishCrossTabUpdate } from './crossTabSync';
 import { normalizeChatHistoryStore, type StoredClubChatRecord } from './chatStorage';
 import {
@@ -67,6 +70,10 @@ import {
   normalizeRoleWeightProfilesStore,
   type StoredRoleWeightProfiles,
 } from '../utils/roleWeightProfilesSchema';
+import {
+  normalizeRadarDismissalsStore,
+  type StoredRadarDismissals,
+} from '../utils/managerActionRadarDismissalsSchema';
 
 export interface PersistedChatHistoryPayload {
   version: 1;
@@ -96,6 +103,7 @@ export interface CompanionStoresBackup {
   squadCustomColumns?: PersistedColumnMap;
   binaryDictionary?: Fm27BinaryDictionary;
   roleWeightProfiles?: StoredRoleWeightProfiles;
+  radarDismissals?: StoredRadarDismissals;
 }
 
 export type CompanionStoreId = keyof CompanionStoresBackup;
@@ -186,6 +194,11 @@ export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = [
     storageKey: 'fm27_role_weight_profiles_v1',
     label: 'Role attribute weight profiles',
   },
+  {
+    id: 'radarDismissals',
+    storageKey: 'fm27_manager_action_radar_dismissals_v1',
+    label: 'Action Radar dismissals',
+  },
 ] as const;
 
 export interface CompanionStoresSummary {
@@ -267,6 +280,7 @@ const COMPANION_NORMALIZERS: {
     return DICT_MAP_KEYS.some((key) => Object.keys(n[key]).length > 0) ? n : undefined;
   },
   roleWeightProfiles: (raw) => nonEmptyClubs(normalizeRoleWeightProfilesStore(raw)),
+  radarDismissals: (raw) => nonEmptyClubs(normalizeRadarDismissalsStore(raw)),
 };
 
 /**
@@ -360,6 +374,22 @@ export function readCurrentCompanionStoresSummary(
   return summarizeCompanionStores(readCompanionStoresForBackup(storage))!;
 }
 
+const SAME_TAB_SYNC_STORES: readonly GovernanceSyncStoreId[] = [
+  'tacticRoleOverrides',
+  'binaryDictionary',
+  'radarDismissals',
+];
+
+export function notifySameTabCompanionStores(
+  storage: StorageLike | null,
+  only?: readonly string[],
+): void {
+  if (!storage) return;
+  for (const id of SAME_TAB_SYNC_STORES) {
+    if (!only || only.includes(id)) notifyGovernanceStoreUpdated(id, storage);
+  }
+}
+
 /**
  * Removes every companion store key listed in COMPANION_STORE_REGISTRY from
  * browser storage. Returns `false` if storage is unavailable or any removal
@@ -374,8 +404,8 @@ export function clearAllCompanionStores(
   for (const entry of COMPANION_STORE_REGISTRY) {
     try {
       storage.removeItem(entry.storageKey);
-      if (entry.id === 'tacticRoleOverrides' || entry.id === 'binaryDictionary') {
-        notifyGovernanceStoreUpdated(entry.id, storage);
+      if (SAME_TAB_SYNC_STORES.includes(entry.id as GovernanceSyncStoreId)) {
+        notifyGovernanceStoreUpdated(entry.id as GovernanceSyncStoreId, storage);
       }
       if (shouldBroadcast) {
         publishCrossTabUpdate(entry.id, { action: 'clear', revision: 0 });
@@ -396,7 +426,7 @@ export function clearAllCompanionStores(
 export function replaceCompanionStores(
   stores: CompanionStoresBackup | undefined,
   storage: StorageLike | null = resolveBrowserStorage(),
-  options?: { silentCrossTab?: boolean },
+  options?: { silentCrossTab?: boolean; silentSameTab?: boolean },
 ): boolean {
   if (!storage) return false;
   const previous = new Map<string, string | null>();
@@ -420,8 +450,9 @@ export function replaceCompanionStores(
       }
     }
     failedStorageKey = null;
-    notifyGovernanceStoreUpdated('tacticRoleOverrides', storage);
-    notifyGovernanceStoreUpdated('binaryDictionary', storage);
+    if (!options?.silentSameTab) {
+      notifySameTabCompanionStores(storage);
+    }
     if (!options?.silentCrossTab && !isMemoryStorage(storage)) {
       for (const entry of COMPANION_STORE_REGISTRY) {
         publishCrossTabUpdate(entry.id);
