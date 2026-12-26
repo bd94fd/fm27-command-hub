@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, GitCompare } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
-import { useCompareTray } from '../context/CompareTrayContext';
+import { useCompareTrayActions, useCompareTrayTargets } from '../context/CompareTrayContext';
+import { isTargetInCompareTray } from '../utils/compareTray';
 import { feedback } from '../utils/feedbackBus';
 import {
   buildCompareTargetFromSquadPlayer,
@@ -22,9 +23,10 @@ export const CompareTrayToggle: React.FC<CompareTrayToggleProps> = ({
   iconOnly = false,
   className = '',
 }) => {
-  const { isInTray, toggle } = useCompareTray();
+  const targets = useCompareTrayTargets();
+  const { toggle } = useCompareTrayActions();
   const uid = useMemo(() => resolveSquadPlayerUid(player), [player]);
-  const inTray = isInTray(uid);
+  const inTray = isTargetInCompareTray(targets, uid);
   const [showFullHint, setShowFullHint] = useState(false);
   const hintTimer = useRef<number | null>(null);
 

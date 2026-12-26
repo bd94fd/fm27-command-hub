@@ -283,8 +283,12 @@ test('all companion UI callers check write results and emit deduplicated warning
   assert.match(autoSync, /if \(!saved\)\s*\{[\s\S]*?emitStorageQuotaWarning\(/);
 
   const warRoom = read('src/components/TacticalWarRoom.tsx');
-  const warRoomWarnings = warRoom.match(/emitStorageQuotaWarning\(/g) ?? [];
-  assert.equal(warRoomWarnings.length, 4);
+  assert.match(
+    warRoom,
+    /const persistCompanionState = useCallback\([\s\S]*?saveMatchdayCompanionState\(next, sessionStorage\)[\s\S]*?emitStorageQuotaWarning\(/,
+  );
+  const warRoomPersistCalls = warRoom.match(/persistCompanionState\(/g) ?? [];
+  assert.equal(warRoomPersistCalls.length, 4);
 
   const saveImport = read('src/hooks/fmSaveImportRuntime.ts');
   const importWarnings = saveImport.match(/emitStorageQuotaWarning\(/g) ?? [];

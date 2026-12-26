@@ -90,7 +90,11 @@ test('R128 + R185: TacticalWarRoom renders the 3-tab bar directly on mobile and 
   // Touchline View replaces MatchPrepCard rather than stacking both (and stays mounted via CSS while active)
   assert.match(
     warRoom,
-    /tacticsTablist\.getPanelProps\('prep'\)[\s\S]*?className=\{subTab === 'prep' \? 'space-y-4' : 'hidden'\}[\s\S]*?hasSquad && companionMode && effectiveSolvedSlots\.length > 0 && \([\s\S]*?<MatchdayCompanionView[\s\S]*?subTab === 'prep' &&\s*!\(hasSquad && companionMode && effectiveSolvedSlots\.length > 0\) && \([\s\S]*?<MatchPrepCard/,
+    /const showCompanion = hasSquad && companionMode && effectiveSolvedSlots\.length > 0;[\s\S]*?className=\{subTab === 'prep' \? 'space-y-4' : 'hidden'\}[\s\S]*?\{showCompanion && \([\s\S]*?<MatchdayCompanionView[\s\S]*?\{subTab === 'prep' && !showCompanion && children\}/,
+  );
+  assert.match(
+    warRoom,
+    /<MatchdayCompanionContainer[\s\S]*?panelProps=\{tacticsTablist\.getPanelProps\('prep'\)\}[\s\S]*?<MatchPrepCard/,
   );
 
   // Duplicate Match List toggle is hidden inside Matches -> Trends & xG

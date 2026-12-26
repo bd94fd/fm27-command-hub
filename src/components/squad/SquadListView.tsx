@@ -35,7 +35,7 @@ import { SquadDataTable } from './SquadDataTable';
 import { SquadListFooter } from './SquadListFooter';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import { BulkSelectionBar } from '../BulkSelectionBar';
-import { useCompareTray } from '../../context/CompareTrayContext';
+import { useCompareTrayActions } from '../../context/CompareTrayContext';
 import { buildCompareTargetFromSquadPlayer } from '../../utils/recruitmentHelpers';
 import { feedback } from '../../utils/feedbackBus';
 
@@ -183,7 +183,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
   onAddPlayersToShortlist,
 }) => {
   const selection = useRowSelection();
-  const compareTray = useCompareTray();
+  const compareTray = useCompareTrayActions();
 
   const visibleRowIds = useMemo(() => visibleRows.map((row) => row.player.id), [visibleRows]);
   const selectedPlayers = useMemo(

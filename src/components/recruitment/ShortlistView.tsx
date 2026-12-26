@@ -61,6 +61,7 @@ import { CompactListToolbar } from '../CompactListToolbar';
 import { DisclosureButton } from '../DisclosureButton';
 import { SlideOverDrawerShell } from '../ui/SlideOverDrawerShell';
 import { captureEvent } from '../../utils/telemetry';
+import { useOptionalCompareTrayTargets } from '../../context/CompareTrayContext';
 
 const RATIONALE_FALLBACK_CLAMP_CHARS = 115;
 const SHORTLIST_VIRTUALIZE_THRESHOLD = 30;
@@ -1323,7 +1324,7 @@ interface ShortlistViewProps {
   setCompareTarget: (target: RecruitmentTarget | null) => void;
   handleToggleTrack: (target: RecruitmentTarget) => void;
   handleToggleCompareTray: (target: RecruitmentTarget) => void;
-  compareTrayTargets: RecruitmentTarget[];
+  compareTrayTargets?: RecruitmentTarget[];
   clubFinancesContent?: React.ReactNode;
 }
 
@@ -1451,7 +1452,9 @@ export function splitFeeLabel(feeLabel: string): {
   return { primary: trimmed, qualifier: null };
 }
 
-export const ShortlistView: React.FC<ShortlistViewProps> = ({
+const EMPTY_COMPARE_TRAY_TARGETS: RecruitmentTarget[] = [];
+
+const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
   shortlistAudit,
   trackedTargets,
   shortlists = EMPTY_SHORTLISTS,
@@ -1490,9 +1493,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   setCompareTarget,
   handleToggleTrack,
   handleToggleCompareTray,
-  compareTrayTargets,
+  compareTrayTargets: compareTrayTargetsProp,
   clubFinancesContent,
 }) => {
+  const contextCompareTrayTargets = useOptionalCompareTrayTargets();
+  const compareTrayTargets =
+    compareTrayTargetsProp ?? contextCompareTrayTargets ?? EMPTY_COMPARE_TRAY_TARGETS;
   const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('compact');
   const gridColumns = useShortlistGridColumns();
@@ -4046,3 +4052,5 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     </div>
   );
 };
+
+export const ShortlistView = memo(ShortlistViewInner);

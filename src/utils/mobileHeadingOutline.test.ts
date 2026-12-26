@@ -38,7 +38,7 @@ test('TacticalWarRoom renders a visible desktop SectionHeading h1 driven by subT
   );
   assert.match(
     tacticalWarRoomSource,
-    /className=\{showMobileLastMatch \? 'block' : 'hidden desktop-shell:block'\}/,
+    /className=\{\s*showMobileLastMatch \? 'block' : 'hidden desktop-shell:block'\s*\}/,
   );
 });
 

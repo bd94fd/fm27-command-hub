@@ -1636,7 +1636,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
   },
 );
 
-export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = ({
+const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
   players,
   recruitmentTargets = EMPTY_RECRUITMENT_TARGETS,
   activeSuspensions = EMPTY_SUSPENSIONS,
@@ -4265,3 +4265,5 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     </div>
   );
 };
+
+export const InteractivePitchBuilder = React.memo(InteractivePitchBuilderInner);

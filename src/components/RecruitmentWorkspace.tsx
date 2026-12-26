@@ -41,16 +41,11 @@ import { loadTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/f
 import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
-import {
-  buildTransferDecisionsSummary,
-  type DecisionQueueId,
-} from '../utils/transferDecisionsQueues';
+import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
 import { buildLoanWatchSummary } from '../utils/loanWatch';
 import { evaluateSellHighTiming } from '../utils/sellHighTiming';
 import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionArchive';
 import { useRoleWeightProfiles } from '../hooks/useRoleWeightProfiles';
-import { resolveCompareTrayComparable } from '../utils/headToHeadComparison';
-import { isPlayerRecord } from '../utils/comparisonPlayerNormalizer';
 import { isActiveClubPlayer } from '../utils/loanSemantics';
 import { isFirstTeamPlayer } from '../utils/squadPoolSummary';
 import { buildContractExpiryCentre, ContractDecision } from '../utils/contractExpiryCentre';
@@ -97,7 +92,7 @@ import {
   stabilizeQuotedTargets,
 } from '../utils/shortlistAgentQuotes';
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
-import { useCompareTray } from '../context/CompareTrayContext';
+import { useCompareTrayActions } from '../context/CompareTrayContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { usePriorSnapshots } from '../hooks/usePriorSnapshots';
 import { buildPostDealBudgetLedger } from '../utils/postDealBudgetLedger';
@@ -133,6 +128,7 @@ const EMPTY_SHORTLIST_AUDIT_SUMMARY: ShortlistAuditSummary = {
 };
 
 const EMPTY_SHORTLIST_ADVICE_BY_UID: ReadonlyMap<number, ShortlistTargetAdvice> = new Map();
+
 import {
   browserViewStorage,
   readViewPreference,
@@ -339,13 +335,16 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     setLocalTrackedTargets(loadTrackedScoutTargets(sessionStorage));
   }, [sessionStorage, snapshotResetNonce, sessionResetNonce]);
 
-  const compareTray = useCompareTray();
+  const compareTray = useCompareTrayActions();
 
-  const handleToggleCompareTray = (target: RecruitmentTarget) => {
-    if (compareTray.toggle(target) === 'full') {
-      feedback.info('Compare tray holds up to 3 players — remove one first.');
-    }
-  };
+  const handleToggleCompareTray = useCallback(
+    (target: RecruitmentTarget) => {
+      if (compareTray.toggle(target) === 'full') {
+        feedback.info('Compare tray holds up to 3 players — remove one first.');
+      }
+    },
+    [compareTray],
+  );
 
   const handleCompareTargetVsStarter = useCallback(
     (target: RecruitmentTarget | null) => {
@@ -635,31 +634,37 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
 
   // Phase 2.3 (v3.0): Longer-term contract horizon (12-18m / 18m+) alongside Expiring Soon (<=12m)
   const contractHorizonSummary = useMemo(() => {
-    const signedClubAdvice = audit.playerAdvice.filter(
-      (i) => i.squadTier !== 'on_trial' && !i.player.onTrial,
-    );
-    const critical6m = signedClubAdvice.filter((i) => i.monthsLeft !== null && i.monthsLeft <= 6);
-    const warning12m = signedClubAdvice.filter(
-      (i) => i.monthsLeft !== null && i.monthsLeft > 6 && i.monthsLeft <= 12,
-    );
-    const watch18m = signedClubAdvice.filter(
-      (i) => i.monthsLeft !== null && i.monthsLeft > 12 && i.monthsLeft <= 18,
-    );
-    const secure18mPlus = signedClubAdvice.filter(
-      (i) => i.monthsLeft === null || i.monthsLeft > 18,
-    );
+    const critical6m: typeof audit.playerAdvice = [];
+    const warning12m: typeof audit.playerAdvice = [];
+    const watch18m: typeof audit.playerAdvice = [];
+    const secure18mPlus: typeof audit.playerAdvice = [];
+    const keyAssetsAtRisk: typeof audit.playerAdvice = [];
+    let wageAtRisk12m = 0;
+    let projectedWageFreed = 0;
 
-    const wageAtRisk12m = [...critical6m, ...warning12m].reduce(
-      (sum, i) => sum + (i.player.wagePw || 0),
-      0,
-    );
-    const keyAssetsAtRisk = [...critical6m, ...warning12m].filter(
-      (i) =>
-        i.verdict === 'Renew Now' || i.verdict === 'Protect Youth Asset' || i.player.ability >= 3.5,
-    );
-    const projectedWageFreed = [...critical6m, ...warning12m]
-      .filter((i) => i.verdict === 'Let Expire' || i.verdict === 'Sell / Transfer List')
-      .reduce((sum, i) => sum + (i.player.wagePw || 0), 0);
+    for (const item of audit.playerAdvice) {
+      if (item.squadTier === 'on_trial' || item.player.onTrial) continue;
+      const m = item.monthsLeft;
+      if (m !== null && m <= 12) {
+        (m <= 6 ? critical6m : warning12m).push(item);
+        const wage = item.player.wagePw || 0;
+        wageAtRisk12m += wage;
+        if (
+          item.verdict === 'Renew Now' ||
+          item.verdict === 'Protect Youth Asset' ||
+          item.player.ability >= 3.5
+        ) {
+          keyAssetsAtRisk.push(item);
+        }
+        if (item.verdict === 'Let Expire' || item.verdict === 'Sell / Transfer List') {
+          projectedWageFreed += wage;
+        }
+      } else if (m !== null && m <= 18) {
+        watch18m.push(item);
+      } else {
+        secure18mPlus.push(item);
+      }
+    }
 
     const activeList =
       contractHorizonTier === 'WATCH_18M'
@@ -764,25 +769,18 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     [players, onFindSimilar],
   );
 
-  const thinPositions = useMemo(
-    () => audit.positionalNeeds.filter((b) => b.status === 'Need Signing'),
-    [audit.positionalNeeds],
-  );
-
-  const promoteInternalPositions = useMemo(
-    () => audit.positionalNeeds.filter((b) => b.status === 'Promote Internal'),
-    [audit.positionalNeeds],
-  );
-
-  const successionGapPositions = useMemo(
-    () => audit.positionalNeeds.filter((b) => b.hasSuccessionGap),
-    [audit.positionalNeeds],
-  );
-
-  const overstockedPositions = useMemo(
-    () => audit.positionalNeeds.filter((b) => b.status === 'Overstocked'),
-    [audit.positionalNeeds],
-  );
+  const { thinPositions, promoteInternalPositions, successionGapPositions, overstockedPositions } =
+    useMemo(
+      () => ({
+        thinPositions: audit.positionalNeeds.filter((b) => b.status === 'Need Signing'),
+        promoteInternalPositions: audit.positionalNeeds.filter(
+          (b) => b.status === 'Promote Internal',
+        ),
+        successionGapPositions: audit.positionalNeeds.filter((b) => b.hasSuccessionGap),
+        overstockedPositions: audit.positionalNeeds.filter((b) => b.status === 'Overstocked'),
+      }),
+      [audit.positionalNeeds],
+    );
 
   const [quoteTarget, setQuoteTarget] = useState<RecruitmentTarget | null>(null);
   useEffect(() => {
@@ -857,65 +855,44 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     ],
   );
 
-  const [gapsQueueOpenOverride, setGapsQueueOpenOverride] = useState<{
-    defaultOpenQueue: DecisionQueueId;
-    snapshotResetNonce: number;
-    isOpen: boolean;
-  } | null>(null);
+  const [decisionPanelOverrides, setDecisionPanelOverrides] = useState<{
+    key: string;
+    gaps?: boolean;
+    loans?: boolean;
+    planner?: boolean;
+  }>({ key: '' });
+
+  const decisionPanelKey = `${decisionsSummary.defaultOpenQueue}::${snapshotResetNonce}`;
+  const activePanelOverrides =
+    decisionPanelOverrides.key === decisionPanelKey ? decisionPanelOverrides : null;
 
   const isGapsQueueOpen =
-    gapsQueueOpenOverride !== null &&
-    gapsQueueOpenOverride.defaultOpenQueue === decisionsSummary.defaultOpenQueue &&
-    gapsQueueOpenOverride.snapshotResetNonce === snapshotResetNonce
-      ? gapsQueueOpenOverride.isOpen
-      : decisionsSummary.defaultOpenQueue === 'gaps';
-
-  const handleGapsQueueOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      setGapsQueueOpenOverride({
-        defaultOpenQueue: decisionsSummary.defaultOpenQueue,
-        snapshotResetNonce,
-        isOpen: nextOpen,
-      });
-    },
-    [decisionsSummary.defaultOpenQueue, snapshotResetNonce],
-  );
-
-  const [loansQueueOpenOverride, setLoansQueueOpenOverride] = useState<{
-    defaultOpenQueue: DecisionQueueId;
-    snapshotResetNonce: number;
-    isOpen: boolean;
-  } | null>(null);
-
+    activePanelOverrides?.gaps ?? decisionsSummary.defaultOpenQueue === 'gaps';
   const isLoansQueueOpen =
-    loansQueueOpenOverride !== null &&
-    loansQueueOpenOverride.defaultOpenQueue === decisionsSummary.defaultOpenQueue &&
-    loansQueueOpenOverride.snapshotResetNonce === snapshotResetNonce
-      ? loansQueueOpenOverride.isOpen
-      : decisionsSummary.defaultOpenQueue === 'loans';
+    activePanelOverrides?.loans ?? decisionsSummary.defaultOpenQueue === 'loans';
+  const isWindowPlannerOpen = activePanelOverrides?.planner ?? false;
 
-  const handleLoansQueueOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      setLoansQueueOpenOverride({
-        defaultOpenQueue: decisionsSummary.defaultOpenQueue,
-        snapshotResetNonce,
-        isOpen: nextOpen,
-      });
-    },
-    [decisionsSummary.defaultOpenQueue, snapshotResetNonce],
-  );
+  const decisionPanelHandlers = useMemo(() => {
+    const setPanel = (panel: 'gaps' | 'loans' | 'planner') => (nextOpen: boolean) => {
+      setDecisionPanelOverrides((prev) => ({
+        ...(prev.key === decisionPanelKey ? prev : { key: decisionPanelKey }),
+        [panel]: nextOpen,
+      }));
+    };
+    return {
+      gaps: setPanel('gaps'),
+      loans: setPanel('loans'),
+      planner: setPanel('planner'),
+    };
+  }, [decisionPanelKey]);
 
-  const hasSingleShortlistCompareTarget = useMemo(() => {
-    if (compareTray.targets.length !== 1) return false;
-    const only = compareTray.targets[0];
-    return !isPlayerRecord(resolveCompareTrayComparable(only, auditPlayers));
-  }, [compareTray.targets, auditPlayers]);
+  const [hasSingleShortlistCompareTarget, setHasSingleShortlistCompareTarget] = useState(false);
 
   const needsShortlistAudit =
-    view === 'decisions' ||
     view === 'shortlist' ||
     view === 'audit' ||
-    hasSingleShortlistCompareTarget;
+    hasSingleShortlistCompareTarget ||
+    (view === 'decisions' && (isGapsQueueOpen || isLoansQueueOpen || isWindowPlannerOpen));
 
   const shortlistAudit = useMemo(() => {
     if (!needsShortlistAudit || targetsWithQuotes.length === 0) {
@@ -982,7 +959,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     return count;
   }, [needsShortlistAudit, shortlistAudit.items]);
 
-  const handleAskAnalystCompareShortlist = () => {
+  const handleAskAnalystCompareShortlist = useCallback(() => {
     if (!onAskAnalyst || shortlistAudit.items.length === 0) return;
     const summaryLines = shortlistAudit.items.slice(0, 10).map((item) => {
       const t = item.target;
@@ -993,10 +970,32 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     });
     const prompt = `Review my In-Game FM27 Shortlist (${shortlistAudit.items.length} players, ${shortlistAudit.actionableCount} passing our Strict Club Budget Gate). Rank the top moves to sign or loan first — covering Direct First-Team Upgrades, Immediate Gap Fillers, and Future U23 Successors — and tell me who to remove from my shortlist:\n${summaryLines.join('\n')}`;
     onAskAnalyst(prompt);
-  };
+  }, [onAskAnalyst, shortlistAudit.items, shortlistAudit.actionableCount, currencySymbol]);
+
+  const handleJumpToLoanTargets = useCallback(
+    (bucketCode?: string) => {
+      const normalizedPos = bucketCode && bucketCode.trim() ? bucketCode.trim() : 'ALL';
+      const hasRealisticMatch =
+        !fastSync &&
+        shortlistAudit.items.some(
+          (item) =>
+            isShortlistLoanCandidate(item) &&
+            item.loanRealism?.verdict === 'Realistic' &&
+            (normalizedPos === 'ALL' || item.bucketCode === normalizedPos),
+        );
+      setShortlistDrilldown((prev) => ({
+        tier: 'LOAN',
+        position: normalizedPos,
+        loanRealism: hasRealisticMatch ? 'REALISTIC' : 'ALL',
+        requestId: prev.requestId + 1,
+      }));
+      handleSelectView('shortlist');
+    },
+    [fastSync, shortlistAudit.items, handleSelectView],
+  );
 
   const relegatedRaidsState = useRelegatedClubRaids({
-    enabled: true,
+    enabled: view === 'raids',
     clubName,
     refreshKey: `${saveDate}-${players.length}-${snapshotResetNonce}-${snapshotHistoryRevision}`,
   });
@@ -1024,6 +1023,9 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       relegatedRaidsState.toClubName,
     ],
   );
+
+  const hasTransfersSubTabs =
+    players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0 || view === 'raids';
 
   const headerSharedProps = {
     clubName,
@@ -1062,13 +1064,9 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     trackedTargets,
     relegatedClubsCount: relegatedRaidsState.relegatedClubsCount,
     tabIdPrefix: 'transfers-views',
-    showSubTabs:
-      players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0 || view === 'raids',
+    showSubTabs: hasTransfersSubTabs,
     onOpenKnowledgeBase,
   } as const;
-
-  const hasTransfersSubTabs =
-    players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0 || view === 'raids';
   const clubStrategyPanel =
     players.length > 0 ? (
       <RecruitmentHeader
@@ -1132,25 +1130,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   onFindSimilar={onFindSimilar}
                   onFindSimilarById={onFindSimilar ? handleFindSimilarById : undefined}
                   onOpenShortlistTarget={handleOpenTargetCard}
-                  onJumpToLoanTargets={(bucketCode?: string) => {
-                    const normalizedPos =
-                      bucketCode && bucketCode.trim() ? bucketCode.trim() : 'ALL';
-                    const hasRealisticMatch =
-                      !fastSync &&
-                      shortlistAudit.items.some(
-                        (item) =>
-                          isShortlistLoanCandidate(item) &&
-                          item.loanRealism?.verdict === 'Realistic' &&
-                          (normalizedPos === 'ALL' || item.bucketCode === normalizedPos),
-                      );
-                    setShortlistDrilldown((prev) => ({
-                      tier: 'LOAN',
-                      position: normalizedPos,
-                      loanRealism: hasRealisticMatch ? 'REALISTIC' : 'ALL',
-                      requestId: prev.requestId + 1,
-                    }));
-                    handleSelectView('shortlist');
-                  }}
+                  onJumpToLoanTargets={handleJumpToLoanTargets}
                   onAskAnalyst={onAskAnalyst}
                   onRequestFullSync={onRequestFullSync}
                   loanWatch={loanWatch}
@@ -1158,9 +1138,12 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   onViewSaveDiff={onViewSaveDiff}
                   fastSync={fastSync}
                   gapsQueueOpen={isGapsQueueOpen}
-                  onGapsQueueOpenChange={handleGapsQueueOpenChange}
+                  onGapsQueueOpenChange={decisionPanelHandlers.gaps}
                   loansQueueOpen={isLoansQueueOpen}
-                  onLoansQueueOpenChange={handleLoansQueueOpenChange}
+                  onLoansQueueOpenChange={decisionPanelHandlers.loans}
+                  windowPlannerOpen={isWindowPlannerOpen}
+                  onWindowPlannerOpenChange={decisionPanelHandlers.planner}
+                  shortlistAuditReady={needsShortlistAudit}
                   postDealBudgetLedger={postDealBudgetLedger}
                 />
               )}
@@ -1214,7 +1197,6 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     setCompareTarget={handleCompareTargetVsStarter}
                     handleToggleTrack={handleToggleTrack}
                     handleToggleCompareTray={handleToggleCompareTray}
-                    compareTrayTargets={compareTray.targets}
                     clubFinancesContent={clubStrategyPanel}
                   />
                 </LazyBoundary>
@@ -1369,6 +1351,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         auditPlayers={auditPlayers}
         shortlistAdviceByUid={shortlistAdviceByUid}
         trackedTargets={trackedTargets}
+        onSingleShortlistTargetChange={setHasSingleShortlistCompareTarget}
         onOpenTargetCard={handleOpenTargetCard}
         onToggleTrack={handleToggleTrack}
         onAskAnalyst={onAskAnalyst}

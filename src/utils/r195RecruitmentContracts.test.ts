@@ -374,7 +374,11 @@ test('R195: Positional loan drill-down passes bucketCode and applies tier + posi
 
   const workspaceSrc = readSrc('src/components/RecruitmentWorkspace.tsx');
   assert.match(workspaceSrc, /ShortlistDrilldownState/);
-  assert.match(workspaceSrc, /onJumpToLoanTargets=\{\(bucketCode\?: string\) =>/);
+  assert.match(
+    workspaceSrc,
+    /const handleJumpToLoanTargets = useCallback\(\s*\(bucketCode\?: string\) =>/,
+  );
+  assert.match(workspaceSrc, /onJumpToLoanTargets=\{handleJumpToLoanTargets\}/);
   const decisionsViewSrc = readSrc('src/components/recruitment/TransferDecisionsView.tsx');
   assert.match(decisionsViewSrc, /onJumpToLoanTargets: \(bucketCode\?: string\) => void;/);
 });

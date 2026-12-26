@@ -34,7 +34,7 @@ import { captureEvent } from '../utils/telemetry';
 import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionArchive';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
-import { useOptionalCompareTray } from '../context/CompareTrayContext';
+import { useOptionalCompareTrayActions } from '../context/CompareTrayContext';
 import { buildCompareTargetFromSquadPlayer } from '../utils/recruitmentHelpers';
 import {
   FM27_TOUCHLINE_ROLES,
@@ -274,7 +274,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     prevSnapshotResetNonceRef.current = snapshotResetNonce;
     setScatterState(DEFAULT_SCATTER_EXPLORER_STATE);
   }, [snapshotResetNonce]);
-  const compareTray = useOptionalCompareTray();
+  const compareTray = useOptionalCompareTrayActions();
   const [baselineIdx, setBaselineIdx] = useState<number>(0);
   const [showMinorProgressionShifts, setShowMinorProgressionShifts] = useState<boolean>(false);
   const [progressionDirection, setProgressionDirection] = useState<

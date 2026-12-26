@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary } from './LazyBoundary';
@@ -137,7 +145,192 @@ interface TacticalWarRoomProps {
 
 const EMPTY_SUSPENSIONS: ActiveSuspensionRecord[] = [];
 const EMPTY_MATCHES: MatchLogEntry[] = [];
+const EMPTY_TACTIC_PRESETS: CustomTacticPreset[] = [];
 const TACTICS_SUB_TABS: readonly TacticsSubTab[] = ['pitch', 'prep', 'setpieces'];
+
+const TacticsCompanionModeContext = createContext<
+  readonly [boolean, React.Dispatch<React.SetStateAction<boolean>>]
+>([false, () => {}]);
+
+const TacticsCompanionModeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [companionMode, setCompanionMode] = useState(false);
+  const value = useMemo(() => [companionMode, setCompanionMode] as const, [companionMode]);
+  return <TacticsCompanionModeContext value={value}>{children}</TacticsCompanionModeContext>;
+};
+
+interface MatchdayCompanionContainerProps {
+  panelProps: React.HTMLAttributes<HTMLDivElement>;
+  subTab: TacticsSubTab;
+  onChangeSubTab: (next: TacticsSubTab) => void;
+  hasSquad: boolean;
+  displayClub: string;
+  saveDate: string;
+  nextFixture: string;
+  activeShape: FormationPresetKey;
+  effectiveSolvedSlots: SolvedSlot[];
+  scopedPlayers: PlayerRecord[];
+  snapshotResetNonce: number;
+  children?: React.ReactNode;
+}
+
+const MatchdayCompanionContainer: React.FC<MatchdayCompanionContainerProps> = React.memo(
+  ({
+    panelProps,
+    subTab,
+    onChangeSubTab,
+    hasSquad,
+    displayClub,
+    saveDate,
+    nextFixture,
+    activeShape,
+    effectiveSolvedSlots,
+    scopedPlayers,
+    snapshotResetNonce,
+    children,
+  }) => {
+    const [companionMode] = useContext(TacticsCompanionModeContext);
+    useInnerTabSwipe(
+      ['pitch', 'prep', 'setpieces'] as const,
+      subTab,
+      onChangeSubTab,
+      !companionMode,
+    );
+    const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+    const [companionState, setCompanionState] = useState<PersistedMatchdayCompanionState>(() =>
+      loadMatchdayCompanionState(sessionStorage),
+    );
+    const lastCompanionResetKeyRef = useRef<string>(`${snapshotResetNonce}::${sessionResetNonce}`);
+    const lastCompanionStorageRef = useRef(sessionStorage);
+
+    useEffect(() => {
+      const nextResetKey = `${snapshotResetNonce}::${sessionResetNonce}`;
+      if (
+        lastCompanionResetKeyRef.current !== nextResetKey ||
+        lastCompanionStorageRef.current !== sessionStorage
+      ) {
+        lastCompanionResetKeyRef.current = nextResetKey;
+        lastCompanionStorageRef.current = sessionStorage;
+        setCompanionState(loadMatchdayCompanionState(sessionStorage));
+      }
+    }, [snapshotResetNonce, sessionResetNonce, sessionStorage]);
+
+    useEffect(() => {
+      if (isDemoMode) return;
+      return subscribeCrossTabStore('matchdayCompanion', () => {
+        setCompanionState(loadMatchdayCompanionState(sessionStorage));
+        emitFeedback({ text: 'Matchday companion updated from another tab.', tone: 'info' });
+      });
+    }, [isDemoMode, sessionStorage]);
+
+    const matchdayFixtureKey = useMemo(
+      () => buildMatchdayFixtureKey(saveDate, nextFixture),
+      [saveDate, nextFixture],
+    );
+    const companionStateRef = useRef(companionState);
+    companionStateRef.current = companionState;
+    const companionCheckedItems = companionState.checkedByFixture[matchdayFixtureKey] ?? {};
+
+    const persistCompanionState = useCallback(
+      (next: PersistedMatchdayCompanionState): boolean => {
+        if (saveMatchdayCompanionState(next, sessionStorage)) return true;
+        emitStorageQuotaWarning({
+          storeKey: FM27_MATCHDAY_COMPANION_KEY,
+          featureLabel: 'Matchday companion',
+        });
+        return false;
+      },
+      [sessionStorage],
+    );
+
+    const handleToggleCompanionCheck = useCallback(
+      (itemId: string) => {
+        setCompanionState((prev) => {
+          const next = toggleMatchdayChecklistItem(prev, matchdayFixtureKey, itemId);
+          persistCompanionState(next);
+          return next;
+        });
+      },
+      [matchdayFixtureKey, persistCompanionState],
+    );
+
+    const handleResetCompanionChecklist = useCallback(() => {
+      const current = companionStateRef.current;
+      const checkedSnapshot = Object.fromEntries(
+        Object.entries(current.checkedByFixture[matchdayFixtureKey] ?? {}).filter(([, v]) => v),
+      );
+      const clearedCount = Object.keys(checkedSnapshot).length;
+      if (clearedCount === 0) return;
+
+      const fixtureKey = matchdayFixtureKey;
+      const next = clearMatchdayChecklistForFixture(current, fixtureKey);
+      setCompanionState(next);
+      if (!persistCompanionState(next)) return;
+
+      let undone = false;
+      const itemLabel = clearedCount === 1 ? 'checklist item' : 'checklist items';
+      feedback.undo(`Reset ${clearedCount} matchday ${itemLabel}`, () => {
+        if (undone) return;
+        undone = true;
+        const restored = restoreMatchdayChecklistForFixture(
+          companionStateRef.current,
+          fixtureKey,
+          checkedSnapshot,
+        );
+        setCompanionState(restored);
+        persistCompanionState(restored);
+      });
+    }, [matchdayFixtureKey, persistCompanionState]);
+
+    const handleCompanionWakeLockChange = useCallback(
+      (enabled: boolean) => {
+        setCompanionState((prev) => {
+          const next: PersistedMatchdayCompanionState = {
+            ...prev,
+            wakeLockEnabled: enabled,
+          };
+          persistCompanionState(next);
+          return next;
+        });
+      },
+      [persistCompanionState],
+    );
+
+    const showCompanion = hasSquad && companionMode && effectiveSolvedSlots.length > 0;
+
+    return (
+      /* Keep MatchdayCompanionView mounted (hidden via CSS) while companionMode is active so checklist & wake lock survive tab switches */
+      <div {...panelProps} className={subTab === 'prep' ? 'space-y-4' : 'hidden'}>
+        {showCompanion && (
+          <LazyBoundary
+            scopeLabel="Matchday Touchline Companion"
+            fallback={
+              <WorkspaceCardSkeleton
+                label="Matchday Touchline Companion"
+                heightClass="min-h-[360px]"
+                rows={4}
+              />
+            }
+          >
+            <MatchdayCompanionView
+              clubName={displayClub}
+              nextFixture={nextFixture}
+              activeShape={activeShape}
+              slots={effectiveSolvedSlots}
+              allPlayers={scopedPlayers}
+              checkedItems={companionCheckedItems}
+              onToggleCheckItem={handleToggleCompanionCheck}
+              onResetChecklist={handleResetCompanionChecklist}
+              wakeLockEnabled={companionState.wakeLockEnabled}
+              onWakeLockEnabledChange={handleCompanionWakeLockChange}
+            />
+          </LazyBoundary>
+        )}
+
+        {subTab === 'prep' && !showCompanion && children}
+      </div>
+    );
+  },
+);
 
 const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   players,
@@ -157,7 +350,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   activeShape: controlledShape,
   customSlots: controlledCustomSlots,
   customSlotsByShape: controlledCustomSlotsByShape,
-  customTacticPresets = [],
+  customTacticPresets = EMPTY_TACTIC_PRESETS,
   activeTacticPresetId = 'home',
   selectedSavedTacticIndex: controlledSavedTacticIndex,
   onSelectSavedTacticIndex,
@@ -194,33 +387,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
     activeSubtab: subTab,
     emitOnMount: initialSubTab !== 'pitch',
   });
-  const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const { activeRoleWeights } = useRoleWeightProfiles();
-  const [companionMode, setCompanionMode] = useState<boolean>(false);
-  const [companionState, setCompanionState] = useState<PersistedMatchdayCompanionState>(() =>
-    loadMatchdayCompanionState(sessionStorage),
-  );
-  const lastCompanionResetKeyRef = useRef<string>(`${snapshotResetNonce}::${sessionResetNonce}`);
-  const lastCompanionStorageRef = useRef(sessionStorage);
-  useEffect(() => {
-    const nextResetKey = `${snapshotResetNonce}::${sessionResetNonce}`;
-    if (
-      lastCompanionResetKeyRef.current !== nextResetKey ||
-      lastCompanionStorageRef.current !== sessionStorage
-    ) {
-      lastCompanionResetKeyRef.current = nextResetKey;
-      lastCompanionStorageRef.current = sessionStorage;
-      setCompanionState(loadMatchdayCompanionState(sessionStorage));
-    }
-  }, [snapshotResetNonce, sessionResetNonce, sessionStorage]);
-
-  useEffect(() => {
-    if (isDemoMode) return;
-    return subscribeCrossTabStore('matchdayCompanion', () => {
-      setCompanionState(loadMatchdayCompanionState(sessionStorage));
-      emitFeedback({ text: 'Matchday companion updated from another tab.', tone: 'info' });
-    });
-  }, [isDemoMode, sessionStorage]);
   const handleSubTabChange = useCallback(
     (next: TacticsSubTab) => {
       setSubTab(next);
@@ -228,6 +395,9 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
     },
     [onSubTabChange],
   );
+  const handleJumpToPitch = useCallback(() => {
+    handleSubTabChange('pitch');
+  }, [handleSubTabChange]);
   const tacticsTablist = useRovingTablist<TacticsSubTab>({
     items: TACTICS_SUB_TABS,
     activeId: subTab,
@@ -235,12 +405,6 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
     ariaLabel: 'Tactics views',
     idPrefix: 'tactics-views',
   });
-  useInnerTabSwipe(
-    ['pitch', 'prep', 'setpieces'] as const,
-    subTab,
-    handleSubTabChange,
-    !companionMode,
-  );
   const [localShape, setLocalShape] = useState<FormationPresetKey>('4-3-3 DM Wide');
   const [localCustomSlots, setLocalCustomSlots] = useState<PersistedCustomSlot[]>([]);
   const [localCustomSlotsByShape, setLocalCustomSlotsByShape] =
@@ -275,92 +439,6 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   const [showMobileSuspensions, setShowMobileSuspensions] = useState<boolean>(false);
   const [showMobileLastMatch, setShowMobileLastMatch] = useState<boolean>(false);
   const [showMobilePlayCheck, setShowMobilePlayCheck] = useState<boolean>(false);
-
-  const matchdayFixtureKey = useMemo(
-    () => buildMatchdayFixtureKey(saveDate, nextFixture),
-    [saveDate, nextFixture],
-  );
-  const companionStateRef = useRef(companionState);
-  companionStateRef.current = companionState;
-  const companionCheckedItems = companionState.checkedByFixture[matchdayFixtureKey] ?? {};
-
-  const handleToggleCompanionCheck = useCallback(
-    (itemId: string) => {
-      setCompanionState((prev) => {
-        const next = toggleMatchdayChecklistItem(prev, matchdayFixtureKey, itemId);
-        if (!saveMatchdayCompanionState(next, sessionStorage)) {
-          emitStorageQuotaWarning({
-            storeKey: FM27_MATCHDAY_COMPANION_KEY,
-            featureLabel: 'Matchday companion',
-          });
-        }
-        return next;
-      });
-    },
-    [matchdayFixtureKey, sessionStorage],
-  );
-
-  const handleResetCompanionChecklist = useCallback(() => {
-    const current = companionStateRef.current;
-    const previousFixtureChecked = current.checkedByFixture[matchdayFixtureKey];
-    const checkedSnapshot: Record<string, boolean> = {};
-    if (previousFixtureChecked) {
-      for (const [id, checked] of Object.entries(previousFixtureChecked)) {
-        if (checked) checkedSnapshot[id] = true;
-      }
-    }
-    const clearedCount = Object.keys(checkedSnapshot).length;
-    if (clearedCount === 0) return;
-
-    const fixtureKey = matchdayFixtureKey;
-    const next = clearMatchdayChecklistForFixture(current, fixtureKey);
-    setCompanionState(next);
-    if (!saveMatchdayCompanionState(next, sessionStorage)) {
-      emitStorageQuotaWarning({
-        storeKey: FM27_MATCHDAY_COMPANION_KEY,
-        featureLabel: 'Matchday companion',
-      });
-      return;
-    }
-
-    let undone = false;
-    const itemLabel = clearedCount === 1 ? 'checklist item' : 'checklist items';
-    feedback.undo(`Reset ${clearedCount} matchday ${itemLabel}`, () => {
-      if (undone) return;
-      undone = true;
-      const restored = restoreMatchdayChecklistForFixture(
-        companionStateRef.current,
-        fixtureKey,
-        checkedSnapshot,
-      );
-      setCompanionState(restored);
-      if (!saveMatchdayCompanionState(restored, sessionStorage)) {
-        emitStorageQuotaWarning({
-          storeKey: FM27_MATCHDAY_COMPANION_KEY,
-          featureLabel: 'Matchday companion',
-        });
-      }
-    });
-  }, [matchdayFixtureKey, sessionStorage]);
-
-  const handleCompanionWakeLockChange = useCallback(
-    (enabled: boolean) => {
-      setCompanionState((prev) => {
-        const next: PersistedMatchdayCompanionState = {
-          ...prev,
-          wakeLockEnabled: enabled,
-        };
-        if (!saveMatchdayCompanionState(next, sessionStorage)) {
-          emitStorageQuotaWarning({
-            storeKey: FM27_MATCHDAY_COMPANION_KEY,
-            featureLabel: 'Matchday companion',
-          });
-        }
-        return next;
-      });
-    },
-    [sessionStorage],
-  );
 
   useEffect(() => {
     setShowMobileLastMatch(false);
@@ -445,8 +523,9 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
     [roleOnlyCustomSlotsKey],
   );
 
+  const needsBestXi = hasSquad && subTab !== 'setpieces';
   const memoizedBestXi: BestXiResult | null = useMemo(() => {
-    if (!hasSquad) return null;
+    if (!needsBestXi) return null;
     const nextComp = hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null;
     return solveBestXi(scopedPlayers, {
       shape: activeShape,
@@ -458,7 +537,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
       customRoleWeights: activeRoleWeights,
     });
   }, [
-    hasSquad,
+    needsBestXi,
     hydratedFmSave,
     scopedPlayers,
     activeShape,
@@ -531,20 +610,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
             </button>
           )}
 
-          {hasSquad && subTab === 'prep' && (
-            <ToggleButton
-              pressed={companionMode}
-              onClick={() => setCompanionMode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg type-meta font-bold border transition cursor-pointer whitespace-nowrap ${
-                companionMode
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-md'
-                  : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              {companionMode ? 'Back to Matchday Prep' : 'Touchline View'}
-            </ToggleButton>
-          )}
+          {hasSquad && subTab === 'prep' && <TacticsTouchlineToggleButton />}
 
           {hasSquad && (Boolean(onOpenShareTactics) || subTab === 'prep') && (
             <div
@@ -594,328 +660,314 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   );
 
   return (
-    <div className="space-y-3">
-      <WorkspaceViewShell header={tacticsShellHeader} bareContent>
-        {/* SUB-TAB 1: INTERACTIVE PITCH XI */}
-        <div
-          {...tacticsTablist.getPanelProps('pitch')}
-          className={subTab === 'pitch' ? 'space-y-4' : 'hidden'}
-        >
-          {!hasSquad ? (
-            <EmptyStatePanel
-              copy={EMPTY_STATES.tactics}
-              onRequestImport={onRequestImport}
-              onTrySampleClub={onTrySampleClub}
-              isLoadingSampleClub={isLoadingSampleClub}
-              isColdStartHydrated={isColdStartHydrated}
-              icon={<Shield className="h-5 w-5" />}
-              headingLevel={2}
-            />
-          ) : (
-            <>
-              {combinedSuspensions.length > 0 &&
-                (() => {
-                  const nextComp =
-                    hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null;
-                  return (
-                    <div className="p-3 sm:p-4 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/80 dark:bg-slate-900/70 space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowMobileSuspensions((prev) => !prev)}
-                        aria-expanded={showMobileSuspensions}
-                        className="desktop-shell:hidden w-full min-h-[44px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-900 dark:text-amber-300 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-1.5 truncate">
-                          <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-                          <span className="truncate">
-                            {combinedSuspensions.length} Active Suspension
-                            {combinedSuspensions.length === 1 ? '' : 's'}
-                          </span>
-                        </span>
-                        <span className="shrink-0 font-mono type-meta text-amber-800 dark:text-amber-200">
-                          {showMobileSuspensions ? 'Hide ▲' : 'View ▼'}
-                        </span>
-                      </button>
-                      <div className="hidden desktop-shell:flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
-                        <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-                        <span>Active Suspensions ({combinedSuspensions.length})</span>
-                      </div>
-                      <div
-                        className={
-                          showMobileSuspensions
-                            ? 'flex flex-wrap gap-1.5'
-                            : 'hidden desktop-shell:flex desktop-shell:flex-wrap gap-1.5'
-                        }
-                      >
-                        {combinedSuspensions.map((ban, idx) => {
-                          const appliesNext = isSuspensionActiveForCompetition(ban, nextComp);
-                          return (
-                            <div
-                              key={`${ban.playerUid}-${ban.competitionName}-${idx}`}
-                              className={`rounded-lg border px-3 py-1 text-xs ${
-                                appliesNext
-                                  ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/45 dark:bg-rose-950/40 dark:text-rose-200'
-                                  : 'border-amber-300 bg-amber-100/70 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200'
-                              }`}
-                            >
-                              <strong className="text-slate-950 dark:text-white">
-                                {ban.playerName}
-                              </strong>{' '}
-                              <span
-                                className={`font-mono font-bold ${
-                                  appliesNext
-                                    ? 'text-rose-700 dark:text-rose-300'
-                                    : 'text-amber-800 dark:text-amber-300'
-                                }`}
-                              >
-                                ({ban.matchesRemaining}m)
-                              </span>{' '}
-                              · {ban.competitionName}{' '}
-                              {!appliesNext && (
-                                <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 type-meta font-bold text-amber-900 dark:text-amber-200">
-                                  {ban.scope === 'cup'
-                                    ? 'Cup Ban Only — Eligible Next Match'
-                                    : 'Other-Comp Ban — Eligible Next Match'}
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-              <div className="flex flex-col gap-5">
-                {hydratedFmSave &&
-                  (hydratedFmSave.lastMatchTactic ||
-                    (hydratedFmSave.decodedPayload?.tactics?.length ?? 0) > 0) &&
-                  (() => {
-                    const lmt = hydratedFmSave.lastMatchTactic;
-                    const fallbackTac =
-                      hydratedFmSave.decodedPayload?.tactics?.[activeSavedTacticIndex] ??
-                      hydratedFmSave.decodedPayload?.tactics?.[0];
-                    const lastMatchSummary =
-                      activeSavedTacticIndex > 0 && fallbackTac
-                        ? [
-                            fallbackTac.name,
-                            fallbackTac.inPossessionFormation,
-                            fallbackTac.mentality,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')
-                        : lmt
-                          ? [
-                              lmt.tacticName,
-                              lmt.inPossessionFormation,
-                              lmt.mentality,
-                              typeof lmt.tacticalEffectivenessScore === 'number'
-                                ? `${lmt.tacticalEffectivenessScore}/100`
-                                : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')
-                          : fallbackTac?.name || 'Active Save Tactic';
-
-                    return (
-                      <div className="order-2 desktop-shell:order-1 space-y-2 desktop-shell:space-y-0">
-                        <button
-                          type="button"
-                          aria-expanded={showMobileLastMatch}
-                          className="desktop-shell:hidden w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
-                          onClick={() => setShowMobileLastMatch((prev) => !prev)}
-                        >
-                          <div className="min-w-0 flex-1 flex items-center gap-3">
-                            <Shield
-                              className="w-4 h-4 text-emerald-500 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                Last Match Tactic Blueprint
-                              </div>
-                              <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
-                                {lastMatchSummary}
-                              </div>
-                            </div>
+    <TacticsCompanionModeProvider>
+      <div className="space-y-3">
+        <WorkspaceViewShell header={tacticsShellHeader} bareContent>
+          {/* SUB-TAB 1: INTERACTIVE PITCH XI */}
+          {subTab === 'pitch' && (
+            <div {...tacticsTablist.getPanelProps('pitch')} className="space-y-4">
+              {!hasSquad ? (
+                <EmptyStatePanel
+                  copy={EMPTY_STATES.tactics}
+                  onRequestImport={onRequestImport}
+                  onTrySampleClub={onTrySampleClub}
+                  isLoadingSampleClub={isLoadingSampleClub}
+                  isColdStartHydrated={isColdStartHydrated}
+                  icon={<Shield className="h-5 w-5" />}
+                  headingLevel={2}
+                />
+              ) : (
+                <>
+                  {combinedSuspensions.length > 0 &&
+                    (() => {
+                      const nextComp =
+                        hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null;
+                      return (
+                        <div className="p-3 sm:p-4 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/80 dark:bg-slate-900/70 space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowMobileSuspensions((prev) => !prev)}
+                            aria-expanded={showMobileSuspensions}
+                            className="desktop-shell:hidden w-full min-h-[44px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-900 dark:text-amber-300 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-1.5 truncate">
+                              <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                              <span className="truncate">
+                                {combinedSuspensions.length} Active Suspension
+                                {combinedSuspensions.length === 1 ? '' : 's'}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-mono type-meta text-amber-800 dark:text-amber-200">
+                              {showMobileSuspensions ? 'Hide ▲' : 'View ▼'}
+                            </span>
+                          </button>
+                          <div className="hidden desktop-shell:flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
+                            <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                            <span>Active Suspensions ({combinedSuspensions.length})</span>
                           </div>
-                          <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
-                            <span>{showMobileLastMatch ? 'Hide' : 'View'}</span>
-                            {showMobileLastMatch ? (
-                              <ChevronUp className="w-4 h-4" aria-hidden="true" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                            )}
-                          </span>
-                        </button>
-                        <div
-                          className={showMobileLastMatch ? 'block' : 'hidden desktop-shell:block'}
-                        >
-                          <LazyBoundary
-                            scopeLabel="Last Match Blueprint"
-                            fallback={
-                              <WorkspaceCardSkeleton
-                                label="Last Match Blueprint"
-                                heightClass="min-h-[180px]"
-                                rows={3}
-                              />
+                          <div
+                            className={
+                              showMobileSuspensions
+                                ? 'flex flex-wrap gap-1.5'
+                                : 'hidden desktop-shell:flex desktop-shell:flex-wrap gap-1.5'
                             }
                           >
-                            <LastMatchTacticBlueprintCard
-                              decodedPayload={hydratedFmSave.decodedPayload}
-                              defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
-                              players={players}
-                              selectedTacticIdx={activeSavedTacticIndex}
-                              onSelectTacticIdx={handleSelectSavedTacticIndex}
-                              dictionaryVersion={dictionaryVersion}
-                              onSelectPlayer={onSelectPlayer}
-                              onAskAnalyst={onAskAnalyst}
-                            />
-                          </LazyBoundary>
+                            {combinedSuspensions.map((ban, idx) => {
+                              const appliesNext = isSuspensionActiveForCompetition(ban, nextComp);
+                              return (
+                                <div
+                                  key={`${ban.playerUid}-${ban.competitionName}-${idx}`}
+                                  className={`rounded-lg border px-3 py-1 text-xs ${
+                                    appliesNext
+                                      ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/45 dark:bg-rose-950/40 dark:text-rose-200'
+                                      : 'border-amber-300 bg-amber-100/70 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200'
+                                  }`}
+                                >
+                                  <strong className="text-slate-950 dark:text-white">
+                                    {ban.playerName}
+                                  </strong>{' '}
+                                  <span
+                                    className={`font-mono font-bold ${
+                                      appliesNext
+                                        ? 'text-rose-700 dark:text-rose-300'
+                                        : 'text-amber-800 dark:text-amber-300'
+                                    }`}
+                                  >
+                                    ({ban.matchesRemaining}m)
+                                  </span>{' '}
+                                  · {ban.competitionName}{' '}
+                                  {!appliesNext && (
+                                    <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 type-meta font-bold text-amber-900 dark:text-amber-200">
+                                      {ban.scope === 'cup'
+                                        ? 'Cup Ban Only — Eligible Next Match'
+                                        : 'Other-Comp Ban — Eligible Next Match'}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })()}
+                      );
+                    })()}
 
-                <div className="order-1 desktop-shell:order-2">
-                  <InteractivePitchBuilder
-                    players={scopedPlayers}
-                    recruitmentTargets={hydratedFmSave?.decodedPayload?.recruitmentTargets}
-                    activeSuspensions={combinedSuspensions}
-                    nextCompetitionName={
-                      hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null
-                    }
-                    savedTactics={hydratedFmSave?.decodedPayload?.tactics}
-                    selectedSavedTacticIndex={activeSavedTacticIndex}
-                    onSelectSavedTacticIndex={handleSelectSavedTacticIndex}
-                    activeShape={activeShape}
-                    customSlots={customSlots}
-                    customSlotsByShape={customSlotsByShape}
-                    customTacticPresets={customTacticPresets}
-                    activeTacticPresetId={activeTacticPresetId}
-                    onSelectTacticPreset={onSelectTacticPreset}
-                    onRenameTacticPreset={onRenameTacticPreset}
-                    onDuplicateTacticPreset={onDuplicateTacticPreset}
-                    onUpdateTacticPresetInstructions={onUpdateTacticPresetInstructions}
-                    applyToAnalystOnly={applyToAnalystOnly}
-                    sandboxDraftChangeCount={sandboxDraftChangeCount}
-                    onCommitSandboxDraft={onCommitSandboxDraft}
-                    onDiscardSandboxDraft={onDiscardSandboxDraft}
-                    onChangeShape={handleShapeChange}
-                    onChangeCustomSlots={handleCustomSlotsChange}
-                    onChangeApplyToAnalystOnly={handleApplyOnlyChange}
-                    onSolvedLineupChange={handleSolvedLineupChange}
-                    preSolvedResult={memoizedBestXi}
-                    onSelectPlayer={onSelectPlayer}
-                    onAskAnalyst={onAskAnalyst}
-                    onOpenShareTactics={onOpenShareTactics}
-                    onOpenFullShortlistForSlot={onOpenFullShortlistForSlot}
-                  />
-                </div>
-              </div>
+                  <div className="flex flex-col gap-5">
+                    {hydratedFmSave &&
+                      (hydratedFmSave.lastMatchTactic ||
+                        (hydratedFmSave.decodedPayload?.tactics?.length ?? 0) > 0) &&
+                      (() => {
+                        const lmt = hydratedFmSave.lastMatchTactic;
+                        const fallbackTac =
+                          hydratedFmSave.decodedPayload?.tactics?.[activeSavedTacticIndex] ??
+                          hydratedFmSave.decodedPayload?.tactics?.[0];
+                        const lastMatchSummary =
+                          activeSavedTacticIndex > 0 && fallbackTac
+                            ? [
+                                fallbackTac.name,
+                                fallbackTac.inPossessionFormation,
+                                fallbackTac.mentality,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : lmt
+                              ? [
+                                  lmt.tacticName,
+                                  lmt.inPossessionFormation,
+                                  lmt.mentality,
+                                  typeof lmt.tacticalEffectivenessScore === 'number'
+                                    ? `${lmt.tacticalEffectivenessScore}/100`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                              : fallbackTac?.name || 'Active Save Tactic';
 
-              <div className="space-y-2 desktop-shell:space-y-0">
-                <button
-                  type="button"
-                  aria-expanded={showMobilePlayCheck}
-                  className="desktop-shell:hidden w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
-                  onClick={() => setShowMobilePlayCheck((prev) => !prev)}
-                >
-                  <div className="min-w-0 flex-1 flex items-center gap-3">
-                    <ClipboardList className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        Play vs Instructions
-                      </div>
-                      <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
-                        {matches.length >= 3
-                          ? `${matches.length} logged matches · Check if play matches setup`
-                          : 'Compare match stats against active instructions'}
-                      </div>
+                        return (
+                          <div className="order-2 desktop-shell:order-1 space-y-2 desktop-shell:space-y-0">
+                            <button
+                              type="button"
+                              aria-expanded={showMobileLastMatch}
+                              className="desktop-shell:hidden w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                              onClick={() => setShowMobileLastMatch((prev) => !prev)}
+                            >
+                              <div className="min-w-0 flex-1 flex items-center gap-3">
+                                <Shield
+                                  className="w-4 h-4 text-emerald-500 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                    Last Match Tactic Blueprint
+                                  </div>
+                                  <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                                    {lastMatchSummary}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
+                                <span>{showMobileLastMatch ? 'Hide' : 'View'}</span>
+                                {showMobileLastMatch ? (
+                                  <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                                ) : (
+                                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                                )}
+                              </span>
+                            </button>
+                            <div
+                              className={
+                                showMobileLastMatch ? 'block' : 'hidden desktop-shell:block'
+                              }
+                            >
+                              <LazyBoundary
+                                scopeLabel="Last Match Blueprint"
+                                fallback={
+                                  <WorkspaceCardSkeleton
+                                    label="Last Match Blueprint"
+                                    heightClass="min-h-[180px]"
+                                    rows={3}
+                                  />
+                                }
+                              >
+                                <LastMatchTacticBlueprintCard
+                                  decodedPayload={hydratedFmSave.decodedPayload}
+                                  defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
+                                  players={players}
+                                  selectedTacticIdx={activeSavedTacticIndex}
+                                  onSelectTacticIdx={handleSelectSavedTacticIndex}
+                                  dictionaryVersion={dictionaryVersion}
+                                  onSelectPlayer={onSelectPlayer}
+                                  onAskAnalyst={onAskAnalyst}
+                                />
+                              </LazyBoundary>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                    <div className="order-1 desktop-shell:order-2">
+                      <InteractivePitchBuilder
+                        players={scopedPlayers}
+                        recruitmentTargets={hydratedFmSave?.decodedPayload?.recruitmentTargets}
+                        activeSuspensions={combinedSuspensions}
+                        nextCompetitionName={
+                          hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null
+                        }
+                        savedTactics={hydratedFmSave?.decodedPayload?.tactics}
+                        selectedSavedTacticIndex={activeSavedTacticIndex}
+                        onSelectSavedTacticIndex={handleSelectSavedTacticIndex}
+                        activeShape={activeShape}
+                        customSlots={customSlots}
+                        customSlotsByShape={customSlotsByShape}
+                        customTacticPresets={customTacticPresets}
+                        activeTacticPresetId={activeTacticPresetId}
+                        onSelectTacticPreset={onSelectTacticPreset}
+                        onRenameTacticPreset={onRenameTacticPreset}
+                        onDuplicateTacticPreset={onDuplicateTacticPreset}
+                        onUpdateTacticPresetInstructions={onUpdateTacticPresetInstructions}
+                        applyToAnalystOnly={applyToAnalystOnly}
+                        sandboxDraftChangeCount={sandboxDraftChangeCount}
+                        onCommitSandboxDraft={onCommitSandboxDraft}
+                        onDiscardSandboxDraft={onDiscardSandboxDraft}
+                        onChangeShape={handleShapeChange}
+                        onChangeCustomSlots={handleCustomSlotsChange}
+                        onChangeApplyToAnalystOnly={handleApplyOnlyChange}
+                        onSolvedLineupChange={handleSolvedLineupChange}
+                        preSolvedResult={memoizedBestXi}
+                        onSelectPlayer={onSelectPlayer}
+                        onAskAnalyst={onAskAnalyst}
+                        onOpenShareTactics={onOpenShareTactics}
+                        onOpenFullShortlistForSlot={onOpenFullShortlistForSlot}
+                      />
                     </div>
                   </div>
-                  <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
-                    <span>{showMobilePlayCheck ? 'Hide' : 'View'}</span>
-                    {showMobilePlayCheck ? (
-                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                    )}
-                  </span>
-                </button>
-                <div className={showMobilePlayCheck ? 'block' : 'hidden desktop-shell:block'}>
-                  <LazyBoundary
-                    scopeLabel="Play vs Instructions"
-                    fallback={
-                      <WorkspaceCardSkeleton
-                        label="Play vs Instructions"
-                        heightClass="min-h-[160px]"
-                        rows={2}
-                      />
-                    }
-                  >
-                    <PlayVsInstructionsCard
-                      matches={matches}
-                      tactic={hydratedFmSave?.lastMatchTactic ?? null}
-                      players={players}
-                      onAskAnalyst={onAskAnalyst}
-                      onOpenKnowledgeBase={onOpenKnowledgeBase}
-                    />
-                  </LazyBoundary>
-                </div>
-              </div>
 
-              {competitionRules?.matchdaySubsLimit && (
-                <div className="px-4 py-2 rounded-xl border border-sky-300 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-950/20 text-xs text-sky-900 dark:text-sky-200 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <strong>Competition Rule:</strong> Max {competitionRules.matchdaySubsLimit}{' '}
-                    matchday substitutions
-                    {competitionRules.fixturesPerClub
-                      ? ` · ${competitionRules.fixturesPerClub}-match season`
-                      : ''}
-                  </span>
-                  <span className="font-mono type-meta text-sky-700 dark:text-sky-300">
-                    Save Date: {saveDate}
-                  </span>
-                </div>
+                  <div className="space-y-2 desktop-shell:space-y-0">
+                    <button
+                      type="button"
+                      aria-expanded={showMobilePlayCheck}
+                      className="desktop-shell:hidden w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                      onClick={() => setShowMobilePlayCheck((prev) => !prev)}
+                    >
+                      <div className="min-w-0 flex-1 flex items-center gap-3">
+                        <ClipboardList
+                          className="w-4 h-4 text-sky-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            Play vs Instructions
+                          </div>
+                          <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                            {matches.length >= 3
+                              ? `${matches.length} logged matches · Check if play matches setup`
+                              : 'Compare match stats against active instructions'}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
+                        <span>{showMobilePlayCheck ? 'Hide' : 'View'}</span>
+                        {showMobilePlayCheck ? (
+                          <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </span>
+                    </button>
+                    <div className={showMobilePlayCheck ? 'block' : 'hidden desktop-shell:block'}>
+                      <LazyBoundary
+                        scopeLabel="Play vs Instructions"
+                        fallback={
+                          <WorkspaceCardSkeleton
+                            label="Play vs Instructions"
+                            heightClass="min-h-[160px]"
+                            rows={2}
+                          />
+                        }
+                      >
+                        <PlayVsInstructionsCard
+                          matches={matches}
+                          tactic={hydratedFmSave?.lastMatchTactic ?? null}
+                          players={players}
+                          onAskAnalyst={onAskAnalyst}
+                          onOpenKnowledgeBase={onOpenKnowledgeBase}
+                        />
+                      </LazyBoundary>
+                    </div>
+                  </div>
+
+                  {competitionRules?.matchdaySubsLimit && (
+                    <div className="px-4 py-2 rounded-xl border border-sky-300 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-950/20 text-xs text-sky-900 dark:text-sky-200 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <strong>Competition Rule:</strong> Max {competitionRules.matchdaySubsLimit}{' '}
+                        matchday substitutions
+                        {competitionRules.fixturesPerClub
+                          ? ` · ${competitionRules.fixturesPerClub}-match season`
+                          : ''}
+                      </span>
+                      <span className="font-mono type-meta text-sky-700 dark:text-sky-300">
+                        Save Date: {saveDate}
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
-            </>
-          )}
-        </div>
-
-        {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION */}
-        {/* Keep MatchdayCompanionView mounted (hidden via CSS) while companionMode is active so checklist & wake lock survive tab switches */}
-        <div
-          {...tacticsTablist.getPanelProps('prep')}
-          className={subTab === 'prep' ? 'space-y-4' : 'hidden'}
-        >
-          {hasSquad && companionMode && effectiveSolvedSlots.length > 0 && (
-            <LazyBoundary
-              scopeLabel="Matchday Touchline Companion"
-              fallback={
-                <WorkspaceCardSkeleton
-                  label="Matchday Touchline Companion"
-                  heightClass="min-h-[360px]"
-                  rows={4}
-                />
-              }
-            >
-              <MatchdayCompanionView
-                clubName={displayClub}
-                nextFixture={nextFixture}
-                activeShape={activeShape}
-                slots={effectiveSolvedSlots}
-                allPlayers={scopedPlayers}
-                checkedItems={companionCheckedItems}
-                onToggleCheckItem={handleToggleCompanionCheck}
-                onResetChecklist={handleResetCompanionChecklist}
-                wakeLockEnabled={companionState.wakeLockEnabled}
-                onWakeLockEnabledChange={handleCompanionWakeLockChange}
-              />
-            </LazyBoundary>
+            </div>
           )}
 
-          {subTab === 'prep' && !(hasSquad && companionMode && effectiveSolvedSlots.length > 0) && (
+          {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION */}
+          <MatchdayCompanionContainer
+            panelProps={tacticsTablist.getPanelProps('prep')}
+            subTab={subTab}
+            onChangeSubTab={handleSubTabChange}
+            hasSquad={hasSquad}
+            displayClub={displayClub}
+            saveDate={saveDate}
+            nextFixture={nextFixture}
+            activeShape={activeShape}
+            effectiveSolvedSlots={effectiveSolvedSlots}
+            scopedPlayers={scopedPlayers}
+            snapshotResetNonce={snapshotResetNonce}
+          >
             <LazyBoundary
               scopeLabel="Match Prep"
               fallback={
@@ -935,37 +987,55 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}
                 onSelectPlayer={onSelectPlayer}
-                onJumpToPitch={() => handleSubTabChange('pitch')}
+                onJumpToPitch={handleJumpToPitch}
               />
             </LazyBoundary>
-          )}
-        </div>
+          </MatchdayCompanionContainer>
 
-        {/* SUB-TAB 3: SET PIECES (CORNERS) */}
-        {subTab === 'setpieces' && (
-          <div {...tacticsTablist.getPanelProps('setpieces')}>
-            <LazyBoundary
-              scopeLabel="Set Pieces"
-              fallback={
-                <WorkspaceCardSkeleton label="Set Pieces" heightClass="min-h-[360px]" rows={4} />
-              }
-            >
-              <SetPiecesAndTraining
-                players={scopedPlayers}
-                setPieces={hydratedFmSave?.decodedPayload?.setPieces ?? null}
-                customSetPieceRoutines={customSetPieceRoutines}
-                onChangeCustomSetPieceRoutines={onChangeCustomSetPieceRoutines}
-                clubName={clubName}
-                onRequestImport={onRequestImport}
-                onTrySampleClub={onTrySampleClub}
-                isLoadingSampleClub={isLoadingSampleClub}
-                isColdStartHydrated={isColdStartHydrated}
-              />
-            </LazyBoundary>
-          </div>
-        )}
-      </WorkspaceViewShell>
-    </div>
+          {/* SUB-TAB 3: SET PIECES (CORNERS) */}
+          {subTab === 'setpieces' && (
+            <div {...tacticsTablist.getPanelProps('setpieces')}>
+              <LazyBoundary
+                scopeLabel="Set Pieces"
+                fallback={
+                  <WorkspaceCardSkeleton label="Set Pieces" heightClass="min-h-[360px]" rows={4} />
+                }
+              >
+                <SetPiecesAndTraining
+                  players={scopedPlayers}
+                  setPieces={hydratedFmSave?.decodedPayload?.setPieces ?? null}
+                  customSetPieceRoutines={customSetPieceRoutines}
+                  onChangeCustomSetPieceRoutines={onChangeCustomSetPieceRoutines}
+                  clubName={clubName}
+                  onRequestImport={onRequestImport}
+                  onTrySampleClub={onTrySampleClub}
+                  isLoadingSampleClub={isLoadingSampleClub}
+                  isColdStartHydrated={isColdStartHydrated}
+                />
+              </LazyBoundary>
+            </div>
+          )}
+        </WorkspaceViewShell>
+      </div>
+    </TacticsCompanionModeProvider>
+  );
+};
+
+const TacticsTouchlineToggleButton: React.FC = () => {
+  const [companionMode, setCompanionMode] = useContext(TacticsCompanionModeContext);
+  return (
+    <ToggleButton
+      pressed={companionMode}
+      onClick={() => setCompanionMode((v) => !v)}
+      className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg type-meta font-bold border transition cursor-pointer whitespace-nowrap ${
+        companionMode
+          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-md'
+          : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+      }`}
+    >
+      <Smartphone className="w-3.5 h-3.5" />
+      {companionMode ? 'Back to Matchday Prep' : 'Touchline View'}
+    </ToggleButton>
   );
 };
 
