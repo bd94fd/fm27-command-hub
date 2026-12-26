@@ -2115,7 +2115,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
                       >
                         <MoreHorizontal className="w-4 h-4" />
-                        {activePreFlightValidation && !activePreFlightValidation.valid && (
+                        {hasPreFlightFailure && (
                           <span
                             aria-hidden="true"
                             className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"
@@ -2173,12 +2173,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     controlsId={syncStatusPanelId}
                     onClick={() => setShowSyncDetails((v) => !v)}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 md:px-2 py-1 type-meta font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
-                      activePreFlightValidation && !activePreFlightValidation.valid
+                      hasPreFlightFailure
                         ? 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 bg-amber-500/15 border-amber-500/40'
                         : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-slate-100 bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800'
                     }`}
                   >
-                    {activePreFlightValidation && !activePreFlightValidation.valid ? (
+                    {hasPreFlightFailure ? (
                       <AlertTriangle className="w-3 h-3 text-amber-500 dark:text-amber-400 shrink-0" />
                     ) : activePreFlightValidation?.valid ? (
                       <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -2186,8 +2186,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       <Clock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     )}
                     <span>
-                      {activePreFlightValidation && !activePreFlightValidation.valid
-                        ? `Sync Status · ${activePreFlightValidation.missingFields.length} Missing`
+                      {hasPreFlightFailure
+                        ? `Sync Status · ${activePreFlightValidation!.missingFields.length} Missing`
                         : activePreFlightValidation?.valid
                           ? `Sync Status · OK${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`
                           : `Sync Status${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`}

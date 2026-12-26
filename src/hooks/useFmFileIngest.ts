@@ -781,9 +781,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
 
             const currentMessageInput = getMessageInput ? getMessageInput() : (messageInput ?? '');
             if (!currentMessageInput.trim()) {
+              const intro = `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}).`;
               const syncPrompt = freshJourney
-                ? `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
-                : `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
+                ? `${intro} Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
+                : `${intro} Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
               pendingDispatch = {
                 syncPrompt,
                 decodedEntry,
@@ -1082,6 +1083,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           showExportGuide: false,
           canRetrySameFile: false,
         };
+        const dropSaveOrView = 'or drop a .fm save or squad view (.html, .rtf, .csv)';
+        const chooseBackupHint = `Choose a backup exported from Command Hub, ${dropSaveOrView}.`;
         try {
           const text = await file.text();
           if (!text.trim()) {
@@ -1101,8 +1104,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               parsedBackup.error === 'invalid_json' ? 'invalid_json' : 'invalid_schema';
             const detail =
               parsedBackup.error === 'invalid_json'
-                ? `"${file.name}" could not be read as valid JSON. Choose a backup exported from Command Hub, or drop a .fm save or squad view (.html, .rtf, .csv).`
-                : `"${file.name}" is not a Command Hub backup file. Export a backup from Command Hub's More menu, or drop a .fm save or squad view (.html, .rtf, .csv) instead.`;
+                ? `"${file.name}" could not be read as valid JSON. ${chooseBackupHint}`
+                : `"${file.name}" is not a Command Hub backup file. Export a backup from Command Hub's More menu, ${dropSaveOrView} instead.`;
             rejectImport('backup_json', invalidBackupState, detail, failureReason);
             continue;
           }
@@ -1126,7 +1129,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           rejectImport(
             'backup_json',
             invalidBackupState,
-            `Could not read "${file.name}". Choose a backup exported from Command Hub, or drop a .fm save or squad view (.html, .rtf, .csv).`,
+            `Could not read "${file.name}". ${chooseBackupHint}`,
             'file_read_error',
           );
         }

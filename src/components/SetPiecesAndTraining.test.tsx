@@ -350,8 +350,17 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       );
       assert.ok(targetBtn, 'Expected Attacking Throw-ins routine button in pack switcher');
       fireEvent.click(targetBtn);
-      assert.equal(targetBtn.getAttribute('aria-pressed'), 'true');
-      assert.ok(dialog.textContent?.includes('Attacking Throw-ins'));
+      await waitFor(() => {
+        const updatedButtons = Array.from(
+          screen.getByRole('group', { name: /Imported pack routines/i }).querySelectorAll('button'),
+        ) as HTMLButtonElement[];
+        const activeBtn = updatedButtons.find((btn) =>
+          btn.textContent?.includes('Attacking Throw-ins'),
+        );
+        assert.ok(activeBtn);
+        assert.equal(activeBtn.getAttribute('aria-pressed'), 'true');
+        assert.ok(dialog.textContent?.includes('Attacking Throw-ins'));
+      });
 
       // Toast summarizes total routines audited for pack imports
       assert.equal(toastMessages.length, 1);
