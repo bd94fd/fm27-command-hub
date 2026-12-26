@@ -29,6 +29,7 @@ import { MatchLogEntry, PlayerRecord } from './types/fm27';
 import { parsePwaLaunchParams, usePwaLifecycle } from './hooks/usePwaLifecycle';
 import { formatManualUpdateCheckToast } from './utils/pwaUpdateCheck';
 import { useMobileKeyboard } from './hooks/useMobileKeyboard';
+import { useIsMobileViewport } from './hooks/useIsMobileViewport';
 import { useAppNavigation, type ActiveTab } from './hooks/useAppNavigation';
 import { useAutoHideMobileHeader, useMobilePageSwipe } from './hooks/useMobileSwipeNav';
 import {
@@ -70,7 +71,11 @@ import {
   trackFeatureOpen,
   trackSectionView,
 } from './utils/usageSignals';
-import { captureEvent, type AnalystPromptSourceValue } from './utils/telemetry';
+import {
+  captureEvent,
+  reportWorkflowFailure,
+  type AnalystPromptSourceValue,
+} from './utils/telemetry';
 import { trackSessionStarted } from './utils/sessionSignals';
 import { trackShareLinkConverted, type ImportEntryPoint } from './utils/activationFunnel';
 import type { ShareEntryIntent } from './hooks/useShareSummary';
@@ -700,14 +705,18 @@ export function CommandHubApp({
     }
   }, [calibrationLabOpen, developerDiagnosticsEnabled, setCalibrationLabOpen]);
 
+  const isMobileViewport = useIsMobileViewport('compact');
+  const activeUsageSection: UsageSection =
+    mobileHomeOpen && isMobileViewport ? 'mobile_home' : USAGE_SECTION_BY_TAB[activeTab];
+
   const handleToggleUsageSignals = useCallback(() => {
     const next = !isUsageSignalsEnabled();
     writeUsageSignalsEnabled(next);
     setUsageSignalsEnabledState(next);
     if (next) {
-      trackSectionView(USAGE_SECTION_BY_TAB[activeTab], { force: true });
+      trackSectionView(activeUsageSection, { force: true });
     }
-  }, [activeTab]);
+  }, [activeUsageSection]);
 
   const applyPersistedSnapshot = useCallback(
     (saved: FmHubPersistedState, options?: RestorePersistedCampaignOptions) => {
@@ -815,7 +824,12 @@ export function CommandHubApp({
         `Loaded sample club ${fixture.clubName} (${fixture.players.length} players) — Demo Mode active.`,
       );
     } catch (err) {
-      captureEvent('sample_club_load_failed');
+      reportWorkflowFailure({
+        scope: 'onboarding.sample_club',
+        stage: 'load_fixture',
+        error: err,
+        event: { name: 'sample_club_load_failed' },
+      });
       console.warn('Failed to load sample club fixture:', err);
       showGlobalToast('Could not load the sample club right now. Please try again.', 'error');
     } finally {
@@ -855,8 +869,8 @@ export function CommandHubApp({
 
   useEffect(() => {
     if (!persistence.isColdStartHydrated) return;
-    trackSectionView(USAGE_SECTION_BY_TAB[activeTab]);
-  }, [activeTab, persistence.isColdStartHydrated]);
+    trackSectionView(activeUsageSection);
+  }, [activeUsageSection, persistence.isColdStartHydrated]);
 
   const clearDemoModeWorkspace = useCallback(() => {
     const persistentStorage = resolvePersistentBrowserStorage();

@@ -389,7 +389,11 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         context: { operation: 'season_recap', fileType: format },
         event: {
           name: 'report_export_failed',
-          properties: { report_kind: 'season_recap', format, stage: 'download' },
+          properties: {
+            report_kind: 'season_recap',
+            format,
+            stage: stage === 'load_export_module' ? 'prepare' : 'download',
+          },
         },
       });
       feedback.error(`Could not export the Season Recap ${label} in this browser.`);

@@ -1602,4 +1602,100 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     });
     assert.equal(screen.queryByText(/0 logged so far/i), null);
   });
+
+  test('R836: SeasonRecapAwardsCard maps export module load failures to PostHog stage prepare while keeping download failures as stage download', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const sentryCalls: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+    await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        posthogKey: 'phc_r836_season_recap_export',
+      },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            sentryCalls.push({ exception, context });
+          },
+        }),
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const origCreateObjectURL = URL.createObjectURL;
+    const origPromiseAll = Promise.all;
+    try {
+      render(
+        <SeasonRecapAwardsCard
+          clubName="AFC Richmond"
+          saveDate="2027-05-24"
+          players={makeFullSquad()}
+          matches={makeMatches()}
+          loansOut={[]}
+          bankBalance={1_200_000}
+        />,
+      );
+
+      // 1. Export module load failure -> Sentry stage 'load_export_module', PostHog stage 'prepare'
+      await act(async () => {
+        Promise.all = (() =>
+          Promise.reject(new Error('ChunkLoadError: chronicleExport'))) as typeof Promise.all;
+        try {
+          fireEvent.click(screen.getByRole('button', { name: /Export HTML/i }));
+        } finally {
+          Promise.all = origPromiseAll;
+        }
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(posthogEvents.filter((e) => e.event === 'report_export_failed').length, 1);
+      });
+      assert.deepEqual(posthogEvents[0], {
+        event: 'report_export_failed',
+        properties: {
+          app_version: '1.0.0',
+          report_kind: 'season_recap',
+          format: 'html',
+          stage: 'prepare',
+        },
+      });
+      assert.equal(sentryCalls[0]?.context?.tags?.scope, 'season_recap.export');
+      assert.equal(sentryCalls[0]?.context?.tags?.stage, 'load_export_module');
+
+      // 2. Download adapter failure -> Sentry stage 'download', PostHog stage 'download'
+      URL.createObjectURL = () => {
+        throw new Error('Blob URL blocked');
+      };
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(posthogEvents.filter((e) => e.event === 'report_export_failed').length, 2);
+      });
+      assert.deepEqual(posthogEvents[1], {
+        event: 'report_export_failed',
+        properties: {
+          app_version: '1.0.0',
+          report_kind: 'season_recap',
+          format: 'markdown',
+          stage: 'download',
+        },
+      });
+      assert.equal(sentryCalls[1]?.context?.tags?.scope, 'season_recap.export');
+      assert.equal(sentryCalls[1]?.context?.tags?.stage, 'download');
+    } finally {
+      Promise.all = origPromiseAll;
+      URL.createObjectURL = origCreateObjectURL;
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

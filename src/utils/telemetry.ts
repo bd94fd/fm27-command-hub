@@ -16,6 +16,7 @@ import { RESIZE_OBSERVER_LOOP_ERROR_PATTERNS } from './resizeObserverNoise';
 import { normalizeSentryRelease } from './sentryRelease';
 import {
   clearTabAnalyticsStorage,
+  getCurrentUsageSection,
   isUsageSignalsEnabled,
   registerUsageSignalTelemetrySink,
   subscribeUsageSignalsPreference,
@@ -145,6 +146,7 @@ export interface SentryCaptureContext {
 
 export interface CaptureExceptionContext {
   scope?: string;
+  tab?: string;
   mode?: string;
   component?: string;
   componentStack?: string;
@@ -257,6 +259,13 @@ function buildSanitizedSentryPayload(
   const tags: Record<string, string> = {};
   for (const [key, value] of Object.entries(safeContext)) {
     if (value !== null && value !== undefined) tags[key] = String(value);
+  }
+  const hasCallerTab = Object.keys(tags).some((key) => key.toLowerCase() === 'tab');
+  if (!hasCallerTab) {
+    const activeTab = getCurrentUsageSection();
+    if (activeTab) {
+      tags.tab = activeTab;
+    }
   }
 
   const redactedStack =

@@ -261,7 +261,7 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
           error: err,
           event: {
             name: 'save_library_switch_failed',
-            properties: {},
+            properties: { stage: 'load_runtime' },
           },
         });
         optsRef.current.showGlobalToast(

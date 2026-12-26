@@ -517,7 +517,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         context: { operation: 'save_chronicle', fileType: format },
         event: {
           name: 'report_export_failed',
-          properties: { report_kind: 'save_chronicle', format, stage: 'download' },
+          properties: { report_kind: 'save_chronicle', format, stage: 'prepare' },
         },
       });
       feedback.error(`Could not export the Save Chronicle ${label} in this browser.`);
