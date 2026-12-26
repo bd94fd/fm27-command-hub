@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAnalystInlineTokens, parseAnalystMarkdownBlocks } from './analystMarkdown';
+import {
+  groupAnalystMarkdownBlocks,
+  parseAnalystInlineTokens,
+  parseAnalystMarkdownBlocks,
+} from './analystMarkdown';
 
 test('parseAnalystMarkdownBlocks parses headings, dividers, bullets, numbered items, and strips inline citations', () => {
   const sample = [
@@ -312,4 +316,109 @@ test('R663: parseAnalystMarkdownBlocks preserves table columns with backticked o
       ],
     },
   ]);
+});
+
+test('R830: parseAnalystInlineTokens supports nested bold in italic, underscore emphasis with snake_case guard, strikethrough, and safe links', () => {
+  assert.deepEqual(parseAnalystInlineTokens('*italic **bold** italic*'), [
+    { type: 'italic', text: 'italic ' },
+    { type: 'bold-italic', text: 'bold' },
+    { type: 'italic', text: ' italic' },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('*italic **bold***'), [
+    { type: 'italic', text: 'italic ' },
+    { type: 'bold-italic', text: 'bold' },
+  ]);
+
+  assert.deepEqual(
+    parseAnalystInlineTokens(
+      'Keep _italic_, __bold__, and ___bold-italic___ clean while preserving expected_goals_for and snake_case_id.',
+    ),
+    [
+      { type: 'text', text: 'Keep ' },
+      { type: 'italic', text: 'italic' },
+      { type: 'text', text: ', ' },
+      { type: 'bold', text: 'bold' },
+      { type: 'text', text: ', and ' },
+      { type: 'bold-italic', text: 'bold-italic' },
+      {
+        type: 'text',
+        text: ' clean while preserving expected_goals_for and snake_case_id.',
+      },
+    ],
+  );
+
+  assert.deepEqual(parseAnalystInlineTokens('Drop ~~legacy Mezzala~~ for **Box-to-Box**.'), [
+    { type: 'text', text: 'Drop ' },
+    { type: 'strikethrough', text: 'legacy Mezzala' },
+    { type: 'text', text: ' for ' },
+    { type: 'bold', text: 'Box-to-Box' },
+    { type: 'text', text: '.' },
+  ]);
+
+  assert.deepEqual(
+    parseAnalystInlineTokens(
+      'Read [FM27 Guide](https://example.com/guide) and ignore [XSS](javascript:alert(1)).',
+    ),
+    [
+      { type: 'text', text: 'Read ' },
+      { type: 'link', text: 'FM27 Guide', href: 'https://example.com/guide' },
+      { type: 'text', text: ' and ignore [XSS](javascript:alert(1)).' },
+    ],
+  );
+});
+
+test('R830: parseAnalystMarkdownBlocks and groupAnalystMarkdownBlocks support tilde fences and recursive nested lists inside a single ordered list', () => {
+  const sample = [
+    '~~~text',
+    '  ST',
+    'LW RW',
+    '~~~',
+    '',
+    '1. First tactical step',
+    '  - Sub-bullet A',
+    '  - Sub-bullet B',
+    '2. Second tactical step',
+    '  1. Nested step one',
+    '  2. Nested step two',
+    '3. Third tactical step',
+  ].join('\n');
+
+  const blocks = parseAnalystMarkdownBlocks(sample);
+  assert.deepEqual(blocks[0], {
+    type: 'code-block',
+    code: '  ST\nLW RW',
+    language: 'text',
+  });
+
+  const groups = groupAnalystMarkdownBlocks(blocks);
+  const numberedGroups = groups.filter((g) => g.type === 'numbered-list');
+  assert.equal(numberedGroups.length, 1, 'Expected a single outer <ol> without splitting');
+  const outer = numberedGroups[0];
+  assert.equal(outer.type, 'numbered-list');
+  assert.equal(outer.start, 1);
+  assert.equal(outer.items.length, 3);
+  assert.equal(outer.items[0].index, '1');
+  assert.deepEqual(outer.items[0].children, [
+    {
+      type: 'bullet-list',
+      items: [
+        { text: 'Sub-bullet A', depth: 1, children: [] },
+        { text: 'Sub-bullet B', depth: 1, children: [] },
+      ],
+    },
+  ]);
+  assert.equal(outer.items[1].index, '2');
+  assert.deepEqual(outer.items[1].children, [
+    {
+      type: 'numbered-list',
+      start: 1,
+      items: [
+        { index: '1', text: 'Nested step one' },
+        { index: '2', text: 'Nested step two' },
+      ],
+    },
+  ]);
+  assert.equal(outer.items[2].index, '3');
+  assert.equal(outer.items[2].children, undefined);
 });

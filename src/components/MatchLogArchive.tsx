@@ -58,6 +58,7 @@ import { buildOpponentConquestSummary, matchesOpponentFilter } from '../utils/op
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { MISSING_VALUE } from '../utils/formatting';
 import { mergeAnalystCitations } from '../utils/analystCitations';
+import { mergeFm27AccuracyWarnings } from '../utils/fm27AccuracyCheck';
 import { captureEvent, classifyAiFailure } from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 
@@ -402,12 +403,17 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           .filter(Boolean)
           .join('\n');
         const sourceCitations = mergeAnalystCitations(parsed.sourceCitations, debriefProse);
+        const mergedAccuracyWarnings = mergeFm27AccuracyWarnings(
+          parsed.accuracyWarnings,
+          debriefProse,
+          { expectedCurrencySymbol: currencySymbol },
+        );
         setAiDebriefByMatchId((prev) => ({
           ...prev,
           [m.id]: {
             ...parsed,
             sourceCitations: sourceCitations.length ? sourceCitations : undefined,
-            accuracyWarnings: parsed.accuracyWarnings?.length ? parsed.accuracyWarnings : undefined,
+            accuracyWarnings: mergedAccuracyWarnings.length ? mergedAccuracyWarnings : undefined,
             source: 'Tactical Analyst',
           },
         }));

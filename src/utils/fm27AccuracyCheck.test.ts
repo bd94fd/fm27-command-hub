@@ -1204,3 +1204,97 @@ test('R742: accuracy check preserves RAW_CA_PA_LEAK_PATTERNS identity and flags 
     assert.equal(check.passed, true, `Expected safe prose to pass: "${safe}"`);
   }
 });
+
+test('R830: closes clause-splitting, natural-prose phase conflation, hidden-attribute approx/range, and lowercase duty bypasses while eliminating 5 valid coaching prose false positives', () => {
+  // 1. Clause splitting: negative openers must only suppress their own clause
+  const negativeOpenerBypasses = [
+    'FM24 retired duties: play him as a Mezzala on the right.',
+    'Do not use legacy duties — switch to a Raumdeuter on the flank.',
+    'Although Mezzala is retired, switch to a Ball-Winning Midfielder.',
+    'Never use Regista, play him as a Trequartista instead.',
+  ];
+  for (const sample of negativeOpenerBypasses) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected negative-opener bypass to fail: "${sample}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('Mentioned retired FM24 role')),
+      `Expected retired FM24 role warning for "${sample}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+
+  // 2. Natural-prose IP/OOP phase conflation
+  const naturalProsePhaseBypasses = [
+    'Out of possession, play him as a Deep-Lying Playmaker.',
+    'In possession, assign Tracking Winger on the right.',
+    'In possession, deploy a Screening Defensive Midfielder in midfield.',
+    'Out of possession, use an Inside Forward on the left.',
+  ];
+  for (const sample of naturalProsePhaseBypasses) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected natural-prose phase swap to fail: "${sample}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('Conflated FM27 phase')),
+      `Expected phase conflation warning for "${sample}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+
+  // 3. Hidden attributes: approx qualifiers, 1-20 ranges, rating connectors across bare/paren/table
+  const hiddenAttrBypasses = [
+    'Scout notes consistency ~14 for the winger.',
+    'His professionalism ≈ 16 in training.',
+    'Expected adaptability around 15.',
+    'Temperament about 12 and injury proneness roughly 14.',
+    'Consistency approx. 15 across the season.',
+    'Consistency 14-16 and big matches 15-17/20.',
+    'Consistency rated 15 and ambition score of 16.',
+    'Consistency (14-16) and | Professionalism | ~15 |.',
+  ];
+  for (const sample of hiddenAttrBypasses) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected hidden attribute bypass to fail: "${sample}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('hidden attribute')),
+      `Expected hidden attribute warning for "${sample}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+
+  // 4. Role-anchored lowercase legacy duties
+  const lowercaseDutyBypasses = [
+    'Deploy the Winger on attack down the right.',
+    'Keep the Full-Back (support) tucked inside.',
+  ];
+  for (const sample of lowercaseDutyBypasses) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected lowercase duty bypass to fail: "${sample}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('legacy FM24 duty')),
+      `Expected legacy duty warning for "${sample}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+
+  // 5. Valid coaching prose (5 false-positive cases + dual-phase & negative-context boundary cases)
+  const validCoachingProse = [
+    'He played 14 big matches this season.',
+    'With 10 pressure triggers, they folded.',
+    'Phase 1 (Attack): build through the left half-space at 19:45 kick-off.',
+    'Anchor midfield transitions with a Screening Defensive Midfielder.',
+    'Anchor in front of the back four and anchor behind the two #8s between the centre-backs.',
+    'Mezzala, Enganche, and Trequartista are retired in FM27.',
+    'Use Inside Forward in possession and Tracking Winger out of possession.',
+    'Your Deep-Lying Playmaker must track runners out of possession.',
+    'Keep your Tracking Winger high when in possession.',
+  ];
+  for (const clean of validCoachingProse) {
+    const check = checkFm27ResponseWarnings(clean);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected clean coaching prose to pass: "${clean}", got: ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+  }
+
+  // Anchor role references still flagged
+  assert.equal(checkFm27ResponseWarnings('Use an Anchor at DM.').passed, false);
+  assert.equal(checkFm27ResponseWarnings('Play him as an anchor at DM.').passed, false);
+});

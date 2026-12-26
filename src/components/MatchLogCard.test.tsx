@@ -509,4 +509,52 @@ describe('MatchLogCard interactive handlers', () => {
     }
     await harness.flushMicrotasks(5);
   });
+
+  test('R830: renders inline Markdown across all five Match Debrief fields without leaking raw punctuation and shows accuracyWarnings banner', async () => {
+    const match = makeComponentMatch({ id: 'm-r830-md' });
+    const { container } = render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={true}
+        onToggleDebrief={() => {}}
+        debrief={{
+          headlineVerdict: '**Clinical** win via *late* pressing [Hub · Matches]',
+          xgAndExecutionAudit: 'Logged `2.14` xG vs ~~0.90~~ baseline',
+          primaryTacticalFlaws: ['Slow __right-flank__ recovery [Matches · Archive]'],
+          subOptimalRoleCombinations: ['Pair `Inside Forward` with _Tracking Winger_'],
+          inGameAdjustmentRecommendations: [
+            'Review [Tactical Guide](https://example.com/guide) before next match',
+          ],
+          accuracyWarnings: [
+            'Mentioned retired FM24 role "Mezzala" — use an authentic FM27 IP/OOP role instead.',
+          ],
+          source: 'Tactical Analyst',
+        }}
+        hasAiDebrief={true}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+      />,
+    );
+
+    const strongTexts = Array.from(container.querySelectorAll('strong')).map(
+      (el) => el.textContent,
+    );
+    assert.ok(strongTexts.includes('Clinical'));
+    assert.ok(strongTexts.includes('right-flank'));
+    assert.equal(container.querySelector('del')?.textContent, '0.90');
+    assert.ok(container.querySelector('code'));
+    const link = container.querySelector('a');
+    assert.equal(link?.getAttribute('href'), 'https://example.com/guide');
+    assert.equal(link?.getAttribute('target'), '_blank');
+    assert.equal(link?.getAttribute('rel'), 'noopener noreferrer');
+    const text = container.textContent ?? '';
+    assert.ok(!text.includes('**Clinical**'));
+    assert.ok(!text.includes('~~0.90~~'));
+    assert.ok(!text.includes('__right-flank__'));
+    assert.ok(!text.includes('[Hub · Matches]'));
+    assert.match(text, /Notice:.*Mezzala/);
+    await harness.flushMicrotasks(5);
+  });
 });

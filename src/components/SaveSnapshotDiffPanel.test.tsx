@@ -16,8 +16,10 @@ import {
 } from '../test/domTestHarness';
 import { makeComponentSaveHistoryPoints } from '../test/componentFixtures';
 import {
+  putCachedJourneyBriefing,
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
+  type AiJourneyBriefingResult,
   type DeepJourneyReport,
   type SaveHistoryPoint,
 } from '../services/saveCache';
@@ -1478,5 +1480,56 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
         delete (globalThis as { navigator?: unknown }).navigator;
       }
     }
+  });
+
+  test('R830: cached IndexedDB Journey Briefing runs client accuracy warnings, merges inline citations, and renders inline Markdown across all eight fields', async () => {
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    const cachedBriefing: AiJourneyBriefingResult = {
+      headline: '**Autumn Surge** [Hub · Journey]',
+      journeyArc: 'Momentum built on *compact* pressing with £400K wage margin.',
+      whatImproved: ['Defending with `Screening Defensive Midfielder` [Squad · Best XI]'],
+      whatWorsened: ['Dropped ~~Mezzala~~ experiment on the right'],
+      thingsToNote: ['Watch _fatigue_ across winter fixtures'],
+      tacticalEvolution: 'Shifted to __4-3-3 DM Wide__ with balanced flanks.',
+      governanceAndPromisesAudit:
+        'Board pleased; see [Club Guide](https://example.com/club) for notes.',
+      priorityNextActions: ['Lock **captain** renewal before January'],
+      generatedAtIso: '2026-11-01T12:00:00.000Z',
+    };
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+    await putCachedJourneyBriefing(older.cacheKey, newer.cacheKey, cachedBriefing);
+
+    const { container } = render(
+      <CurrencyProvider currencySymbol="€">
+        <SaveSnapshotDiffPanel refreshToken="r830-cached-briefing" />
+      </CurrencyProvider>,
+    );
+
+    const notice = await screen.findByText(/Notice:/);
+    const noticeText = notice.textContent ?? '';
+    assert.match(noticeText, /foreign currency symbol "£"/);
+    assert.match(noticeText, /Mezzala/);
+
+    // Citations extracted via mergeAnalystCitations on cached briefing
+    assert.ok(screen.getByText('Hub · Journey'));
+    assert.ok(screen.getByText('Squad · Best XI'));
+
+    // Inline Markdown rendered cleanly without leaking raw punctuation
+    assert.ok(container.querySelector('strong'));
+    assert.ok(container.querySelector('em'));
+    assert.ok(container.querySelector('code'));
+    assert.ok(container.querySelector('del'));
+    const link = container.querySelector('a[href="https://example.com/club"]');
+    assert.ok(link);
+    assert.equal(link.getAttribute('target'), '_blank');
+    assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+    const text = container.textContent ?? '';
+    assert.ok(!text.includes('**Autumn Surge**'));
+    assert.ok(!text.includes('~~Mezzala~~'));
+    assert.ok(!text.includes('__4-3-3 DM Wide__'));
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 });

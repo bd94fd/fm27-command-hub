@@ -23,79 +23,60 @@
  * protecting `/5` star ratings (`4/5 stars`, `3/5★`), decimal stars (`3.5★`), and
  * percentages (`PA 85%`).
  */
-const MD_WRAP = '(?:\\*\\*|__|\\*|`|["\'])?';
-const MD_WRAP_NO_QUOTE = '(?:\\*\\*|__|\\*|`)?';
-const PROSE_CONNECTOR = '(?:[Ii][Ss]|[Oo][Ff]|[Aa][Tt])';
-const APPROX_WORD =
-  '(?:[Aa][Pp][Pp][Rr][Oo][Xx](?:\\.|[Ii][Mm][Aa][Tt][Ee][Ll][Yy])?|[Aa][Rr][Oo][Uu][Nn][Dd]|[Aa][Bb][Oo][Uu][Tt]|[Rr][Oo][Uu][Gg][Hh][Ll][Yy])';
-const OPT_APPROX = `(?:(?:[~≈]\\s*|${APPROX_WORD}\\s+))?`;
-const NEG_PA_VALUE = '-(?:10|[1-9](?:\\.\\d)?)';
-const VALUE_1_3 = `(?:${NEG_PA_VALUE}|\\d{1,3}(?:\\s*[-–—]\\s*\\d{1,3})?)`;
-const VALUE_2_3 = `(?:${NEG_PA_VALUE}|\\d{2,3}(?:\\s*[-–—]\\s*\\d{2,3})?)`;
-const VALUE_SINGLE_2_3 = `(?:${NEG_PA_VALUE}|\\d{2,3})`;
-const SAFE_VALUE_GUARD =
-  '(?!\\.\\d|\\s*\\/\\s*5(?:\\s*(?:★|⭐|stars?\\b)|\\b)|\\s*(?:%|★|⭐|stars?\\b))';
-const REVERSED_PREFIX = '(?<=^|[\\s(,|])(?:[~≈]\\s*)?';
-const FULL_LABEL = '(?:Current|Potential)\\s+Ability';
-const SHORT_LABEL = '(?:CA|PA)';
-const COLON_OR_PROSE = `(?:\\s*[:=]${MD_WRAP}\\s*|\\s+(?:${PROSE_CONNECTOR}\\s+)?)`;
+const ci = (p: string) =>
+  p.replace(/(?<!\\)[a-z]/gi, (c) => `[${c.toUpperCase()}${c.toLowerCase()}]`);
 
-const makeParenPattern = (label: string, value: string, flags: string) =>
-  new RegExp(
-    `${MD_WRAP_NO_QUOTE}\\b${label}\\b${MD_WRAP_NO_QUOTE}\\s*\\(\\s*${MD_WRAP_NO_QUOTE}${OPT_APPROX}${value}\\b${SAFE_VALUE_GUARD}${MD_WRAP_NO_QUOTE}\\s*\\)`,
-    flags,
-  );
+const W = '(?:\\*\\*|__|\\*|`|["\'])?';
+const N = '(?:\\*\\*|__|\\*|`)?';
+const CONN = ci(
+  '(?:is|of|at|(?:sits|stands|hovers)\\s+(?:at|around|near|in)|(?:estimated|projected|peaks)\\s+(?:at|around|near)|rated(?:\\s+(?:at|around|near))?|projects\\s+to|reaches|equals)',
+);
+const APPROX = `(?:(?:[~≈]\\s*|${ci('(?:approx(?:\\.|imately)?|around|about|roughly)')}\\s+))?`;
+const NEG = '-(?:10|[1-9](?:\\.\\d)?)';
+const V13 = `(?:${NEG}|\\d{1,3}(?:\\s*[-–—]\\s*\\d{1,3})?)`;
+const V23 = `(?:${NEG}|\\d{2,3}(?:\\s*[-–—]\\s*\\d{2,3})?)`;
+const VS = `(?:${NEG}|\\d{2,3})`;
+const STAR = `${ci('star')}s?\\b`;
+const GUARD = `(?!\\.\\d|\\s*\\/\\s*5(?:\\s*(?:★|⭐|${STAR})|\\b)|\\s*(?:%|★|⭐)|(?<=(?:^|[^\\d.-])[1-5](?:\\s*[-–—]\\s*[1-5])?)(?:\\s*[-–—]\\s*[1-5])?\\s*${STAR})`;
+const REV = '(?<=^|[\\s(,|])(?:[~≈]\\s*)?';
+const CP = `(?:\\s*[:=]${W}\\s*|\\s+(?:${CONN}\\s+)?)`;
 
-const makeTablePattern = (label: string, flags: string) =>
-  new RegExp(
-    `\\|\\s*${MD_WRAP_NO_QUOTE}${label}${MD_WRAP_NO_QUOTE}\\s*\\|\\s*${MD_WRAP_NO_QUOTE}${OPT_APPROX}${VALUE_1_3}\\b${SAFE_VALUE_GUARD}${MD_WRAP_NO_QUOTE}\\s*\\|`,
-    flags,
-  );
+const mk = (l: string, v: string, f = 'g', c = CP): RegExp =>
+  new RegExp(`${W}\\b${l}\\b${W}${c}${W}${APPROX}${v}\\b${GUARD}${W}`, f);
+
+const trio = (l: string, v: string, f = 'g'): RegExp[] => [
+  mk(l, v, f),
+  new RegExp(`${N}\\b${l}\\b${N}\\s*\\(\\s*${N}${APPROX}${v}\\b${GUARD}${N}\\s*\\)`, f),
+  new RegExp(`\\|\\s*${N}${l}${N}\\s*\\|\\s*${N}${APPROX}${v}\\b${GUARD}${N}\\s*\\|`, f),
+];
 
 export const RAW_CA_PA_PATTERNS: readonly RegExp[] = [
-  // Combined `CA/PA` pair with `:`, `=`, prose connector (`of`/`is`/`at`), and optional approx marker
+  ...trio('CA\\s*\\/\\s*PA', `${V13}\\s*\\/\\s*${APPROX}${V13}`),
   new RegExp(
-    `${MD_WRAP}\\bCA\\s*\\/\\s*PA\\b${MD_WRAP}${COLON_OR_PROSE}${MD_WRAP}${OPT_APPROX}${VALUE_1_3}\\s*\\/\\s*${OPT_APPROX}${VALUE_1_3}\\b${SAFE_VALUE_GUARD}${MD_WRAP}`,
+    `${REV}${VS}\\s*\\/\\s*${APPROX}${VS}\\s+(?:CA\\s*\\/\\s*PA|CA|PA)\\b(?!\\s*(?:[:=]|\\d|-\\d))`,
     'g',
   ),
-  // Compact paired `CA 145 / PA 175` or `CA145/PA-10`
-  new RegExp(
-    `\\bCA\\s*${OPT_APPROX}\\d{2,3}\\s*\\/\\s*PA\\s*${OPT_APPROX}${VALUE_SINGLE_2_3}\\b${SAFE_VALUE_GUARD}`,
-    'g',
-  ),
-  // Spelled-out `Current Ability` / `Potential Ability` with `:`, `=`, prose connector, or space + approx
-  new RegExp(
-    `${MD_WRAP}\\b${FULL_LABEL}\\b${MD_WRAP}${COLON_OR_PROSE}${MD_WRAP}${OPT_APPROX}${VALUE_1_3}\\b${SAFE_VALUE_GUARD}${MD_WRAP}`,
-    'gi',
-  ),
-  // Spelled-out parenthesized: `Current Ability (145)`, `Potential Ability (~175)`
-  makeParenPattern(FULL_LABEL, VALUE_1_3, 'gi'),
-  // Spelled-out Markdown table cell: `| Current Ability | 145 |`
-  makeTablePattern(FULL_LABEL, 'gi'),
-  // Spelled-out reversed: `145 Current Ability`, `~145 Current Ability`, `-8.5 Potential Ability`
-  new RegExp(`${REVERSED_PREFIX}(?:${NEG_PA_VALUE}|\\b\\d{2,3})\\s+${FULL_LABEL}\\b`, 'gi'),
-  // Short uppercase `CA`/`PA` with `:` or `=` and optional approx marker
-  new RegExp(
-    `${MD_WRAP}\\b${SHORT_LABEL}\\b${MD_WRAP}\\s*[:=]${MD_WRAP}\\s*${MD_WRAP}${OPT_APPROX}${VALUE_1_3}\\b${SAFE_VALUE_GUARD}${MD_WRAP}`,
-    'g',
-  ),
-  // Short uppercase `CA`/`PA` with space, optional prose connector (`is`/`of`/`at`), and optional approx marker
-  new RegExp(
-    `${MD_WRAP}\\b${SHORT_LABEL}\\b${MD_WRAP}\\s+(?:${PROSE_CONNECTOR}\\s+)?${MD_WRAP}${OPT_APPROX}${VALUE_2_3}\\b${SAFE_VALUE_GUARD}${MD_WRAP}`,
-    'g',
-  ),
-  // Short uppercase `CA`/`PA` parenthesized: `CA (145)`, `CA (~145)`, `PA (-9)`
-  makeParenPattern(SHORT_LABEL, VALUE_2_3, 'g'),
-  // Short uppercase `CA`/`PA` Markdown table cell: `| CA | 145 |`, `| PA | ~175 |`
-  makeTablePattern(SHORT_LABEL, 'g'),
-  // Compact no-space `CA145`, `PA-9`, `CA~145`
-  new RegExp(`\\b${SHORT_LABEL}(?:[~≈]\\s*)?${VALUE_SINGLE_2_3}\\b${SAFE_VALUE_GUARD}`, 'g'),
-  // Short uppercase `CA`/`PA` reversed: `145 CA`, `~145 CA`, `-8.5 PA`
-  new RegExp(
-    `${REVERSED_PREFIX}(?:${NEG_PA_VALUE}|\\b\\d{2,3})\\s+${SHORT_LABEL}\\b(?!\\s*(?:[:=]|\\d|-\\d))`,
-    'g',
-  ),
+  new RegExp(`\\bCA\\s*${APPROX}\\d{2,3}\\s*\\/\\s*PA\\s*${APPROX}${VS}\\b${GUARD}`, 'g'),
+  ...trio('(?:CA|PA)', `${V23}\\s*\\/\\s*${APPROX}${V23}`),
+  ...trio('(?:Current|Potential)\\s+Ability', V13, 'gi'),
+  new RegExp(`${REV}(?:${NEG}|\\b\\d{2,3})\\s+(?:Current|Potential)\\s+Ability\\b`, 'gi'),
+  mk('(?:CA|PA)', V13, 'g', `\\s*[:=]${W}\\s*`),
+  mk('(?:CA|PA)', V23, 'g', `\\s+(?:${CONN}\\s+)?`),
+  trio('(?:CA|PA)', V23)[1],
+  trio('(?:CA|PA)', V13)[2],
+  new RegExp(`\\b(?:CA|PA)(?:[~≈]\\s*)?${VS}\\b${GUARD}`, 'g'),
+  new RegExp(`${REV}(?:${NEG}|\\b\\d{2,3})\\s+(?:CA|PA)\\b(?!\\s*(?:[:=]|\\d|-\\d))`, 'g'),
 ];
+
+const FORBIDDEN_CA_PA_KEY_RE = /^(?:raw_?)?(?:ca|pa|ca_?pa|current_?ability|potential_?ability)$/i;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
 
 /**
  * Redacts all raw numeric CA/PA tokens with `[redacted]`.
@@ -106,6 +87,36 @@ export function scrubRawCaPaTokens(text: string): string {
     result = result.replace(pattern, '[redacted]');
   }
   return result;
+}
+
+export interface ScrubRawCaPaPayloadOptions {
+  stripForbiddenKeys?: boolean;
+}
+
+/**
+ * Recursively scrubs raw numeric CA/PA tokens from all string values inside
+ * arrays and plain JSON objects. Optionally strips keys named `ca`, `pa`,
+ * `current_ability`, or `potential_ability` (used for untrusted AI inputs).
+ */
+export function scrubRawCaPaInPayload<T>(value: T, options?: ScrubRawCaPaPayloadOptions): T {
+  if (typeof value === 'string') {
+    return scrubRawCaPaTokens(value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => scrubRawCaPaInPayload(item, options)) as T;
+  }
+  if (isPlainRecord(value)) {
+    const stripForbiddenKeys = options?.stripForbiddenKeys === true;
+    const next: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (stripForbiddenKeys && FORBIDDEN_CA_PA_KEY_RE.test(key.trim())) {
+        continue;
+      }
+      next[key] = scrubRawCaPaInPayload(entry, options);
+    }
+    return next as T;
+  }
+  return value;
 }
 
 /**

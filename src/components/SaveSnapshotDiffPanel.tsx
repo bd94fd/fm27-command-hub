@@ -77,11 +77,9 @@ import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
-import {
-  mergeAnalystCitations,
-  normalizeAnalystCitations,
-  stripInlineCitations,
-} from '../utils/analystCitations';
+import { mergeAnalystCitations, normalizeAnalystCitations } from '../utils/analystCitations';
+import { mergeFm27AccuracyWarnings } from '../utils/fm27AccuracyCheck';
+import { AnalystInlineMarkdown } from './analyst/AnalystInlineMarkdown';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { doesDateRangeSpanYears, formatShortChartDate } from './charts/chartScaleHelpers';
 
@@ -500,7 +498,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           .filter(Boolean)
           .join('\n');
         const normalizedCitations = mergeAnalystCitations(resolved.sourceCitations, briefingProse);
-        const normalizedAccuracyWarnings = resolved.accuracyWarnings ?? [];
+        const normalizedAccuracyWarnings = mergeFm27AccuracyWarnings(
+          resolved.accuracyWarnings,
+          briefingProse,
+          { expectedCurrencySymbol: currencySymbol },
+        );
         const withTime: AiJourneyBriefingResult = {
           ...resolved,
           ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
@@ -587,7 +589,34 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           : null;
         if (!active) return;
         if (validCached) {
-          setAiBriefing(validCached);
+          const cachedProse = [
+            validCached.headline,
+            validCached.journeyArc,
+            ...validCached.whatImproved,
+            ...validCached.whatWorsened,
+            ...validCached.thingsToNote,
+            validCached.tacticalEvolution,
+            validCached.governanceAndPromisesAudit,
+            ...validCached.priorityNextActions,
+          ]
+            .filter(Boolean)
+            .join('\n');
+          const normalizedCitations = mergeAnalystCitations(
+            validCached.sourceCitations,
+            cachedProse,
+          );
+          const normalizedAccuracyWarnings = mergeFm27AccuracyWarnings(
+            validCached.accuracyWarnings,
+            cachedProse,
+            { expectedCurrencySymbol: currencySymbol },
+          );
+          setAiBriefing({
+            ...validCached,
+            ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
+            ...(normalizedAccuracyWarnings.length > 0
+              ? { accuracyWarnings: normalizedAccuracyWarnings }
+              : {}),
+          });
           return;
         }
         setAiBriefing(null);
@@ -608,7 +637,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         setAiLoading(false);
       }
     };
-  }, [fromCacheKey, toCacheKey, hasJourneyReport, isDemoMode, cancelBriefingRequest]);
+  }, [
+    fromCacheKey,
+    toCacheKey,
+    hasJourneyReport,
+    isDemoMode,
+    currencySymbol,
+    cancelBriefingRequest,
+  ]);
 
   const reportSnapshotStorageFailure = (stage: string, operation: 'delete' | 'restore' | 'clear') =>
     reportWorkflowFailure({
@@ -1507,10 +1543,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       )}
                       <div>
                         <div className="text-sm font-bold text-emerald-300">
-                          {stripInlineCitations(aiBriefing.headline)}
+                          <AnalystInlineMarkdown text={aiBriefing.headline} inheritTone />
                         </div>
                         <p className="mt-1 text-slate-200 leading-relaxed">
-                          {stripInlineCitations(aiBriefing.journeyArc)}
+                          <AnalystInlineMarkdown text={aiBriefing.journeyArc} inheritTone />
                         </p>
                       </div>
 
@@ -1519,7 +1555,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           <div className="type-label text-emerald-400">What Improved</div>
                           <ul className="space-y-1 text-slate-200 list-disc pl-4">
                             {aiBriefing.whatImproved.map((item, idx) => (
-                              <li key={idx}>{stripInlineCitations(item)}</li>
+                              <li key={idx}>
+                                <AnalystInlineMarkdown text={item} inheritTone />
+                              </li>
                             ))}
                           </ul>
                         </div>
@@ -1527,7 +1565,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           <div className="type-label text-rose-400">What Worsened</div>
                           <ul className="space-y-1 text-slate-200 list-disc pl-4">
                             {aiBriefing.whatWorsened.map((item, idx) => (
-                              <li key={idx}>{stripInlineCitations(item)}</li>
+                              <li key={idx}>
+                                <AnalystInlineMarkdown text={item} inheritTone />
+                              </li>
                             ))}
                           </ul>
                         </div>
@@ -1535,7 +1575,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           <div className="type-label text-amber-300">Things To Note</div>
                           <ul className="space-y-1 text-slate-200 list-disc pl-4">
                             {aiBriefing.thingsToNote.map((item, idx) => (
-                              <li key={idx}>{stripInlineCitations(item)}</li>
+                              <li key={idx}>
+                                <AnalystInlineMarkdown text={item} inheritTone />
+                              </li>
                             ))}
                           </ul>
                         </div>
@@ -1545,7 +1587,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         <div className="surface-strip p-3">
                           <div className="type-label text-sky-400 mb-1">Tactical Evolution</div>
                           <p className="text-slate-200 leading-relaxed">
-                            {stripInlineCitations(aiBriefing.tacticalEvolution)}
+                            <AnalystInlineMarkdown
+                              text={aiBriefing.tacticalEvolution}
+                              inheritTone
+                            />
                           </p>
                         </div>
                         <div className="surface-strip p-3">
@@ -1553,7 +1598,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                             Governance &amp; Promises Audit
                           </div>
                           <p className="text-slate-200 leading-relaxed">
-                            {stripInlineCitations(aiBriefing.governanceAndPromisesAudit)}
+                            <AnalystInlineMarkdown
+                              text={aiBriefing.governanceAndPromisesAudit}
+                              inheritTone
+                            />
                           </p>
                         </div>
                       </div>
@@ -1563,7 +1611,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           <div className="type-label text-emerald-300">Priority Next Actions</div>
                           <ol className="list-decimal pl-4 space-y-1 text-slate-200">
                             {aiBriefing.priorityNextActions.map((act, idx) => (
-                              <li key={idx}>{stripInlineCitations(act)}</li>
+                              <li key={idx}>
+                                <AnalystInlineMarkdown text={act} inheritTone />
+                              </li>
                             ))}
                           </ol>
                         </div>

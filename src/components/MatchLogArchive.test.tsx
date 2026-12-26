@@ -1375,4 +1375,59 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     assert.ok(neutral, 'Expected neutral Nemesis state');
     assert.match(neutral.textContent ?? '', /Play at least 2 matches/i);
   });
+
+  test('R830: runs client-side FM27 accuracy warning fallback on Match Debrief and merges deduplicated warnings with server warnings', async () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+
+    harness.fetchStub.reset();
+    harness.fetchStub.setHandler((url) => {
+      if (!url.includes('/api/fm27/match-debrief')) return undefined;
+      return new Response(
+        JSON.stringify({
+          headlineVerdict: 'Strong **2 - 0** win despite £500K rotation cost.',
+          xgAndExecutionAudit: 'xG 2.1 vs 0.6.',
+          primaryTacticalFlaws: ['Used Mezzala in midfield.'],
+          subOptimalRoleCombinations: ['Balanced wings.'],
+          inGameAdjustmentRecommendations: ['Keep mid block compact.'],
+          accuracyWarnings: ['Server notice: review midfield shape.'],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <MatchLogArchive
+          matches={[
+            {
+              ...baseMatch,
+              id: 'r830-debrief-match',
+              eventNumber: 1,
+              date: '10/08/2026',
+              opponent: 'KVK Tienen',
+              venue: 'H',
+              result: 'W',
+              score: '2 - 0',
+            },
+          ]}
+          clubName="KSC Lokeren-Temse"
+          saveDate="15/08/2026"
+          importCoverage="full_save"
+        />
+      </CurrencyProvider>,
+    );
+
+    const debriefToggle = screen.getAllByRole('button', { name: /Debrief/i })[0];
+    fireEvent.click(debriefToggle);
+    const deepBtn = screen.getByRole('button', { name: /Deep AI Debrief/i });
+    fireEvent.click(deepBtn);
+
+    const notice = await screen.findByText(/Notice:/);
+    const noticeText = notice.textContent ?? '';
+    assert.match(noticeText, /Server notice: review midfield shape\./);
+    assert.match(noticeText, /Mezzala/);
+    assert.match(noticeText, /foreign currency symbol "£"/);
+  });
 });

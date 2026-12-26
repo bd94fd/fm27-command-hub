@@ -20,7 +20,8 @@ import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
-import { normalizeAnalystCitations, stripInlineCitations } from '../utils/analystCitations';
+import { normalizeAnalystCitations } from '../utils/analystCitations';
+import { AnalystInlineMarkdown } from './analyst/AnalystInlineMarkdown';
 import {
   formatCompactMatchStatsSummary,
   formatMatchScoreBadgeLabel,
@@ -766,10 +767,10 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="font-bold text-emerald-800 dark:text-emerald-300">
-                {stripInlineCitations(debrief.headlineVerdict)}
+                <AnalystInlineMarkdown text={debrief.headlineVerdict} inheritTone />
               </div>
               <div className="type-meta font-mono text-slate-600 dark:text-slate-400 mt-0.5">
-                {stripInlineCitations(debrief.xgAndExecutionAudit)}
+                <AnalystInlineMarkdown text={debrief.xgAndExecutionAudit} inheritTone />
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -817,7 +818,9 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                   ? debrief.primaryTacticalFlaws
                   : []
                 ).map((f, idx) => (
-                  <li key={idx}>{stripInlineCitations(f)}</li>
+                  <li key={idx}>
+                    <AnalystInlineMarkdown text={f} />
+                  </li>
                 ))}
               </ul>
             </div>
@@ -829,7 +832,9 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                   ? debrief.subOptimalRoleCombinations
                   : []
                 ).map((r, idx) => (
-                  <li key={idx}>{stripInlineCitations(r)}</li>
+                  <li key={idx}>
+                    <AnalystInlineMarkdown text={r} />
+                  </li>
                 ))}
               </ul>
             </div>
@@ -843,7 +848,9 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                   ? debrief.inGameAdjustmentRecommendations
                   : []
                 ).map((adj, idx) => (
-                  <li key={idx}>{stripInlineCitations(adj)}</li>
+                  <li key={idx}>
+                    <AnalystInlineMarkdown text={adj} />
+                  </li>
                 ))}
               </ul>
             </div>

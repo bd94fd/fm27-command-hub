@@ -396,4 +396,57 @@ describe('AnalystChatFeed accessibility and semantic list rendering (R320)', () 
     const occurrences = noticeText.split(duplicateRetiredRoleWarning).length - 1;
     assert.equal(occurrences, 1, 'Expected duplicate accuracy warning to be deduplicated');
   });
+
+  test('R830: renders nested bullets and nested numbers inside a single <ol>, <del> for strikethrough, and safe external links', () => {
+    const richTurns: ChatTurnPayload[] = [
+      {
+        id: 'turn-r830-md',
+        role: 'assistant',
+        analysisMarkdown: [
+          'Drop ~~legacy Mezzala~~ and read [FM27 Tactics](https://example.com/tactics) (not [Bad](javascript:alert(1))).',
+          '',
+          '1. Press high with *italic **bold** italic* timing',
+          '  - Trigger on back-passes',
+          '  - Lock the near touchline',
+          '2. Manage rest defence using `expected_goals_for`',
+          '  1. Keep DM central',
+          '  2. Tuck weak-side full-back',
+          '3. Close out the final 15 minutes',
+        ].join('\n'),
+      },
+    ];
+
+    const { container } = render(
+      <AnalystChatFeed
+        turns={richTurns}
+        isSending={false}
+        copiedId={null}
+        displayManagerLabel="Manager"
+        feedEndRef={createRef<HTMLDivElement>()}
+        onCopyTurn={() => {}}
+        onAsk={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const delEl = container.querySelector('del');
+    assert.equal(delEl?.textContent, 'legacy Mezzala');
+
+    const links = container.querySelectorAll('a');
+    assert.equal(links.length, 1, 'Only safe https links should render as <a>');
+    assert.equal(links[0].getAttribute('href'), 'https://example.com/tactics');
+    assert.equal(links[0].getAttribute('target'), '_blank');
+    assert.equal(links[0].getAttribute('rel'), 'noopener noreferrer');
+    assert.match(container.textContent ?? '', /\[Bad\]\(javascript:alert\(1\)\)/);
+
+    const topLevelOls = Array.from(container.querySelectorAll('ol')).filter(
+      (ol) => !ol.parentElement?.closest('ol'),
+    );
+    assert.equal(topLevelOls.length, 1, 'Expected one outer <ol> containing nested child lists');
+    const topItems = Array.from(topLevelOls[0].children).filter((el) => el.tagName === 'LI');
+    assert.equal(topItems.length, 3);
+    assert.ok(topItems[0].querySelector('ul'), 'First numbered item should contain nested <ul>');
+    assert.ok(topItems[1].querySelector('ol'), 'Second numbered item should contain nested <ol>');
+    assert.equal(topItems[2].getAttribute('value'), '3');
+  });
 });
