@@ -172,23 +172,28 @@ test('Analyst reply footer renders the grounded-in chips and copy text', () => {
   const matchCard = read('MatchLogCard.tsx');
   const matchArchive = read('MatchLogArchive.tsx');
   const journeyPanel = read('SaveSnapshotDiffPanel.tsx');
+  const inlineMarkdown = read('analyst/AnalystInlineMarkdown.tsx');
+  assert.match(inlineMarkdown, /stripInlineCitations/);
   assert.match(matchArchive, /mergeAnalystCitations/);
   assert.match(matchCard, /normalizeAnalystCitations\(debrief\.sourceCitations\)/);
-  assert.match(matchCard, /stripInlineCitations\(debrief\.headlineVerdict\)/);
-  assert.match(matchCard, /stripInlineCitations\(debrief\.xgAndExecutionAudit\)/);
-  assert.match(matchCard, /stripInlineCitations\(f\)/);
-  assert.match(matchCard, /stripInlineCitations\(r\)/);
-  assert.match(matchCard, /stripInlineCitations\(adj\)/);
+  assert.match(matchCard, /<AnalystInlineMarkdown\s+text=\{debrief\.headlineVerdict\}/);
+  assert.match(matchCard, /<AnalystInlineMarkdown\s+text=\{debrief\.xgAndExecutionAudit\}/);
+  assert.match(matchCard, /<AnalystInlineMarkdown\s+text=\{f\}/);
+  assert.match(matchCard, /<AnalystInlineMarkdown\s+text=\{r\}/);
+  assert.match(matchCard, /<AnalystInlineMarkdown\s+text=\{adj\}/);
   assert.match(matchCard, /Notice: \{debrief\.accuracyWarnings\.join\(/);
   assert.match(matchCard, /Grounded in/);
   assert.match(journeyPanel, /mergeAnalystCitations/);
   assert.match(journeyPanel, /normalizeAnalystCitations\(\s*aiBriefing\.sourceCitations/);
-  assert.match(journeyPanel, /stripInlineCitations\(aiBriefing\.headline\)/);
-  assert.match(journeyPanel, /stripInlineCitations\(aiBriefing\.journeyArc\)/);
-  assert.match(journeyPanel, /stripInlineCitations\(aiBriefing\.tacticalEvolution\)/);
-  assert.match(journeyPanel, /stripInlineCitations\(aiBriefing\.governanceAndPromisesAudit\)/);
-  assert.match(journeyPanel, /stripInlineCitations\(item\)/);
-  assert.match(journeyPanel, /stripInlineCitations\(act\)/);
+  assert.match(journeyPanel, /<AnalystInlineMarkdown\s+text=\{aiBriefing\.headline\}/);
+  assert.match(journeyPanel, /<AnalystInlineMarkdown\s+text=\{aiBriefing\.journeyArc\}/);
+  assert.match(journeyPanel, /<AnalystInlineMarkdown\s+text=\{aiBriefing\.tacticalEvolution\}/);
+  assert.match(
+    journeyPanel,
+    /<AnalystInlineMarkdown\s+text=\{aiBriefing\.governanceAndPromisesAudit\}/,
+  );
+  assert.match(journeyPanel, /<AnalystInlineMarkdown\s+text=\{item\}/);
+  assert.match(journeyPanel, /<AnalystInlineMarkdown\s+text=\{act\}/);
   assert.match(journeyPanel, /Notice: \{aiBriefing\.accuracyWarnings\.join\(/);
   assert.match(journeyPanel, /Grounded in/);
 });

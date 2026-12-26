@@ -1,6 +1,6 @@
 import express from 'express';
 import { resolveFm27PatchLabel } from '../../src/utils/fm27SaveCompatibility.ts';
-import { scrubRawCaPaTokens } from '../../src/utils/caPaPrivacy.ts';
+import { scrubRawCaPaInPayload, scrubRawCaPaTokens } from '../../src/utils/caPaPrivacy.ts';
 import {
   AnalystAbortedError,
   AnalystOverloadError,
@@ -111,26 +111,8 @@ function stripBase64DataUriPrefix(raw: string): string {
   return raw.replace(/^data:[^;]+;base64,/i, '').trim();
 }
 
-const FORBIDDEN_CA_PA_KEY_RE = /^(?:raw_?)?(?:ca|pa|ca_?pa|current_?ability|potential_?ability)$/i;
-
 function scrubCaPaInUnknown(value: unknown): unknown {
-  if (typeof value === 'string') {
-    return scrubRawCaPaTokens(value);
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => scrubCaPaInUnknown(item));
-  }
-  if (isPlainObject(value)) {
-    const next: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value)) {
-      if (FORBIDDEN_CA_PA_KEY_RE.test(key.trim())) {
-        continue;
-      }
-      next[key] = scrubCaPaInUnknown(entry);
-    }
-    return next;
-  }
-  return value;
+  return scrubRawCaPaInPayload(value, { stripForbiddenKeys: true });
 }
 
 function createRequestAbortController(res: express.Response): {
@@ -686,10 +668,11 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: resolvedCurrencySymbol,
         });
+        const scrubbedPayload = scrubRawCaPaInPayload(payload);
         if (response.failoverUsed) {
-          payload.failoverUsed = true;
+          scrubbedPayload.failoverUsed = true;
         }
-        return res.json(payload);
+        return res.json(scrubbedPayload);
       } catch (error: unknown) {
         return respondFailure(req, res, error);
       }
@@ -860,10 +843,11 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: explicitCurrencySymbol,
         });
+        const scrubbedPayload = scrubRawCaPaInPayload(payload);
         if (response.failoverUsed) {
-          payload.failoverUsed = true;
+          scrubbedPayload.failoverUsed = true;
         }
-        return res.json(payload);
+        return res.json(scrubbedPayload);
       } catch (error: unknown) {
         return respondFailure(req, res, error);
       }
@@ -994,9 +978,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: resolvedCurrencySymbol,
         });
+        const scrubbedBriefing = scrubRawCaPaInPayload(normalizedBriefing);
         const journeyPayload: Record<string, unknown> = {
-          ...normalizedBriefing,
-          briefing: normalizedBriefing,
+          ...scrubbedBriefing,
+          briefing: scrubbedBriefing,
           ...(response.failoverUsed ? { failoverUsed: true } : {}),
         };
         return res.json(journeyPayload);

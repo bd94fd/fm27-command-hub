@@ -4,6 +4,7 @@ import {
   parseAnalystChatResponse,
   parseJourneyBriefingResponse,
   parseMatchDebriefResponse,
+  sanitizeAnalystPlayerUpdate,
 } from './analystResponse.ts';
 
 const validPayload = {
@@ -814,4 +815,62 @@ test('R810: parseJourneyBriefingResponse scrubs raw CA/PA tokens across nested A
     governanceAndPromisesAudit: 'Promises steady despite PA/CA chatter ([redacted]).',
     priorityNextActions: ['Scout replacement for [redacted] veteran.'],
   });
+});
+
+test('R830: scrubs raw CA/PA from player update name/ipRole/oopRole, chat headers, citations, and accuracyWarnings across all parsers', () => {
+  const playerUpdate = sanitizeAnalystPlayerUpdate({
+    name: 'Wolf Ackx (PA 188 star)',
+    ipRole: 'Inside Forward (CA/PA 145/175)',
+    oopRole: 'Tracking Winger (CA: 145 / 175)',
+    notes: 'High upside winger with 145/175 CA/PA.',
+  });
+  assert.ok(playerUpdate);
+  assert.equal(playerUpdate.name, 'Wolf Ackx ([redacted] star)');
+  assert.equal(playerUpdate.ipRole, 'Inside Forward ([redacted])');
+  assert.equal(playerUpdate.oopRole, 'Tracking Winger ([redacted])');
+  assert.equal(playerUpdate.notes, 'High upside winger with [redacted].');
+
+  const chat = parseAnalystChatResponse({
+    screenDetected: 'Squad Hub (CA: 170 star)',
+    inGameDate: '12/10/2026 · PA 188 star',
+    analysisMarkdown: 'His CA/PA sits at 145/175.',
+    sourceCitations: ['Squad · CA/PA (145/175)'],
+    accuracyWarnings: ['Detected CA: 145 / 175 leak in response.'],
+    playerUpdates: [
+      {
+        name: 'J. Peeters CA 152',
+        ipRole: 'Box-to-Box Midfielder CA 152',
+        oopRole: 'Pressing Central Midfielder PA 168',
+        notes: 'Solid starter.',
+      },
+    ],
+  });
+  assert.equal(chat.screenDetected, 'Squad Hub ([redacted] star)');
+  assert.equal(chat.inGameDate, '12/10/2026 · [redacted] star');
+  assert.equal(chat.analysisMarkdown, 'His [redacted].');
+  assert.deepEqual(chat.sourceCitations, ['Squad · [redacted]']);
+  assert.deepEqual(chat.accuracyWarnings, ['Detected [redacted] leak in response.']);
+  assert.equal(chat.playerUpdates[0]?.name, 'J. Peeters [redacted]');
+  assert.equal(chat.playerUpdates[0]?.ipRole, 'Box-to-Box Midfielder [redacted]');
+  assert.equal(chat.playerUpdates[0]?.oopRole, 'Pressing Central Midfielder [redacted]');
+
+  const debrief = parseMatchDebriefResponse({
+    headlineVerdict: 'Strong win.',
+    xgAndExecutionAudit: 'xG 2.1 vs 0.8.',
+    primaryTacticalFlaws: ['None'],
+    sourceCitations: ['Matches · CA (145/175)'],
+    accuracyWarnings: ['Flagged PA 188 star winger in debrief.'],
+  });
+  assert.ok(debrief);
+  assert.deepEqual(debrief.sourceCitations, ['Matches · [redacted]']);
+  assert.deepEqual(debrief.accuracyWarnings, ['Flagged [redacted] star winger in debrief.']);
+
+  const journey = parseJourneyBriefingResponse({
+    headline: 'Autumn progress',
+    sourceCitations: ['Hub · | CA/PA | 145/175 |'],
+    accuracyWarnings: ['Flagged 145/175 CA/PA in journey report.'],
+  });
+  assert.ok(journey);
+  assert.deepEqual(journey.sourceCitations, ['Hub · [redacted]']);
+  assert.deepEqual(journey.accuracyWarnings, ['Flagged [redacted] in journey report.']);
 });

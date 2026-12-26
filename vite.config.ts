@@ -561,7 +561,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:data[\\/]fm27GuidanceRegistry|utils[\\/](?:fm27AccuracyCheck|fixtureRunIn))\.ts$/.test(
+                    /[\\/]src[\\/](?:data[\\/]fm27GuidanceRegistry|utils[\\/]fixtureRunIn)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -813,11 +813,48 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-accuracy-check',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]utils[\\/]fm27AccuracyCheck\.ts$/.test(moduleId)) {
+                    return 'shared-lazy-accuracy-check';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-analyst-markdown',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]analyst[\\/]AnalystInlineMarkdown\.tsx|utils[\\/]analystMarkdown\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-analyst-markdown';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-fixture-runin',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]components[\\/]FixtureRunInStrip\.tsx$/.test(moduleId)) {
+                    return 'shared-lazy-fixture-runin';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-ui',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|StatusPillOverflow|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useCancellableAiRequest|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|StatusPillOverflow|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useCancellableAiRequest|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1095,7 +1132,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|ManagerActionRadarCard|NextMatchBriefingCard)\.tsx|utils[\\/]analystMarkdown\.ts)$/.test(
+                    /[\\/]src[\\/]components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|ManagerActionRadarCard|NextMatchBriefingCard)\.tsx$/.test(
                       moduleId,
                     )
                   ) {

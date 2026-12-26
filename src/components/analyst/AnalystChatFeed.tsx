@@ -26,8 +26,11 @@ import {
   parseAnalystMarkdownBlocks,
   type AnalystBulletListItem,
   type AnalystMarkdownRenderGroup,
+  type AnalystNestedListGroup,
+  type AnalystNumberedListItem,
 } from '../../utils/analystMarkdown';
-import { checkFm27ResponseWarnings } from '../../utils/fm27AccuracyCheck';
+import { mergeFm27AccuracyWarnings } from '../../utils/fm27AccuracyCheck';
+import { renderAnalystInlineMarkdown } from './AnalystInlineMarkdown';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { StatusBanner } from '../StatusBanner';
@@ -50,6 +53,19 @@ export function buildMarkdownTableLabel(headers: string[]): string {
   return cleaned.length > 4 ? `${preview} (${cleaned.length} columns)` : preview;
 }
 
+function renderInlineMarkdown(text: string): React.ReactNode {
+  return renderAnalystInlineMarkdown(text, { stripCitations: false });
+}
+
+function renderNestedListGroup(group: AnalystNestedListGroup, key: React.Key): React.ReactNode {
+  if (group.type === 'bullet-list') {
+    return <React.Fragment key={key}>{renderBulletList(group.items, true)}</React.Fragment>;
+  }
+  return (
+    <React.Fragment key={key}>{renderNumberedList(group.items, group.start, true)}</React.Fragment>
+  );
+}
+
 function renderBulletList(items: AnalystBulletListItem[], nested = false): React.ReactNode {
   return (
     <ul
@@ -63,47 +79,49 @@ function renderBulletList(items: AnalystBulletListItem[], nested = false): React
         <li key={idx}>
           <span>{renderInlineMarkdown(item.text)}</span>
           {item.children.length > 0 && renderBulletList(item.children, true)}
+          {item.nestedLists &&
+            item.nestedLists.length > 0 &&
+            item.nestedLists.map((nestedGroup, nestedIdx) =>
+              renderNestedListGroup(nestedGroup, nestedIdx),
+            )}
         </li>
       ))}
     </ul>
   );
 }
 
-function renderInlineMarkdown(text: string): React.ReactNode {
-  return parseAnalystInlineTokens(text).map((token, idx) => {
-    if (token.type === 'bold-italic') {
-      return (
-        <strong key={idx} className="font-semibold text-slate-950 dark:text-white">
-          <em className="italic">{token.text}</em>
-        </strong>
-      );
-    }
-    if (token.type === 'bold') {
-      return (
-        <strong key={idx} className="font-semibold text-slate-950 dark:text-white">
-          {token.text}
-        </strong>
-      );
-    }
-    if (token.type === 'italic') {
-      return (
-        <em key={idx} className="italic text-slate-700 dark:text-slate-300">
-          {token.text}
-        </em>
-      );
-    }
-    if (token.type === 'code') {
-      return (
-        <code
-          key={idx}
-          className="rounded-md bg-slate-200/80 dark:bg-slate-800 px-1 py-0.5 font-mono type-meta text-emerald-700 dark:text-emerald-300"
-        >
-          {token.text}
-        </code>
-      );
-    }
-    return <span key={idx}>{token.text}</span>;
-  });
+function renderNumberedList(
+  items: AnalystNumberedListItem[],
+  start: number,
+  nested = false,
+): React.ReactNode {
+  return (
+    <ol
+      start={start > 1 ? start : undefined}
+      className={
+        nested
+          ? 'mt-1 list-decimal pl-5 space-y-1 marker:text-emerald-600 dark:marker:text-emerald-400 marker:font-mono marker:font-semibold'
+          : 'list-decimal pl-5 space-y-1 marker:text-emerald-600 dark:marker:text-emerald-400 marker:font-mono marker:font-semibold'
+      }
+    >
+      {items.map((item, itemIdx) => {
+        const parsedValue = Number.parseInt(item.index, 10);
+        return (
+          <li
+            key={itemIdx}
+            value={Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : undefined}
+          >
+            <span>{renderInlineMarkdown(item.text)}</span>
+            {item.children &&
+              item.children.length > 0 &&
+              item.children.map((childGroup, childIdx) =>
+                renderNestedListGroup(childGroup, childIdx),
+              )}
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 const EMPTY_STRING_LIST: string[] = [];
@@ -242,23 +260,9 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
     ]
       .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
       .join('\n');
-    const fallbackWarnings = fallbackText
-      ? checkFm27ResponseWarnings(fallbackText, { expectedCurrencySymbol }).warnings
-      : EMPTY_STRING_LIST;
-    const existingWarnings = turn.accuracyWarnings ?? EMPTY_STRING_LIST;
-    if (existingWarnings.length === 0 && fallbackWarnings.length === 0) {
-      return EMPTY_STRING_LIST;
-    }
-    const merged: string[] = [];
-    const seen = new Set<string>();
-    for (const warning of [...existingWarnings, ...fallbackWarnings]) {
-      if (typeof warning !== 'string') continue;
-      const trimmed = warning.trim();
-      if (trimmed && !seen.has(trimmed)) {
-        seen.add(trimmed);
-        merged.push(trimmed);
-      }
-    }
+    const merged = mergeFm27AccuracyWarnings(turn.accuracyWarnings, fallbackText, {
+      expectedCurrencySymbol,
+    });
     return merged.length > 0 ? merged : EMPTY_STRING_LIST;
   }, [
     collapsed,
@@ -390,25 +394,9 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
         }
         if (block.type === 'numbered-list') {
           return (
-            <ol
-              key={blockIdx}
-              start={block.start > 1 ? block.start : undefined}
-              className="list-decimal pl-5 space-y-1 marker:text-emerald-600 dark:marker:text-emerald-400 marker:font-mono marker:font-semibold"
-            >
-              {block.items.map((item, itemIdx) => {
-                const parsedValue = Number.parseInt(item.index, 10);
-                return (
-                  <li
-                    key={itemIdx}
-                    value={
-                      Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : undefined
-                    }
-                  >
-                    {renderInlineMarkdown(item.text)}
-                  </li>
-                );
-              })}
-            </ol>
+            <React.Fragment key={blockIdx}>
+              {renderNumberedList(block.items, block.start)}
+            </React.Fragment>
           );
         }
         return <p key={blockIdx}>{renderInlineMarkdown(block.text)}</p>;

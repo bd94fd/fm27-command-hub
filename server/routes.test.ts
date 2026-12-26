@@ -6657,4 +6657,146 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     const journeyJson = (await journeyRes.json()) as { failoverUsed?: boolean };
     assert.equal(journeyJson.failoverUsed, true);
   });
+
+  it('R830: logs and attaches accuracyWarnings while redacting raw CA/PA values across tactical-chat, match-debrief, and journey-report', async () => {
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config });
+    geminiService.generateContent = (async (_req, opts) => {
+      const route = opts?.trace?.route;
+      if (route === '/api/fm27/match-debrief') {
+        return {
+          text: JSON.stringify({
+            headlineVerdict: 'Clinical win led by PA 188 star winger.',
+            xgAndExecutionAudit: 'Midfield CA/PA sits at 145/175.',
+            primaryTacticalFlaws: ['Watch CA: 145 / 175 fatigue.'],
+            subOptimalRoleCombinations: ['Balanced'],
+            inGameAdjustmentRecommendations: ['Hold shape'],
+            sourceCitations: ['Matches · Match Log'],
+          }),
+        } as never;
+      }
+      if (route === '/api/fm27/journey-report') {
+        return {
+          text: JSON.stringify({
+            headline: 'Squad progression with 145/175 CA/PA core.',
+            journeyArc: 'Improved xG with CA: 170 star striker.',
+            whatImproved: ['Defence'],
+            whatWorsened: ['Depth'],
+            thingsToNote: ['| CA/PA | 145/175 |'],
+            tacticalEvolution: 'Balanced 4-2-3-1.',
+            governanceAndPromisesAudit: 'Board satisfied.',
+            priorityNextActions: ['Renew captain'],
+            sourceCitations: ['Hub · Journey'],
+          }),
+        } as never;
+      }
+      return {
+        text: JSON.stringify({
+          screenDetected: 'Squad · CA: 170 star',
+          inGameDate: '10/10/2026',
+          analysisMarkdown: 'Target has CA/PA (145/175) and PA 188 star winger upside.',
+          immediateClicks: ['Check CA: 145 / 175 striker'],
+          followUpQuestions: ['Rotate wingers?'],
+          playerUpdates: [
+            {
+              name: 'Wolf Ackx CA 155',
+              ipRole: 'Inside Forward',
+              oopRole: 'Tracking Winger',
+              notes: 'Rated 145/175 CA/PA.',
+            },
+          ],
+          sourceCitations: ['Knowledge Base'],
+        }),
+      } as never;
+    }) as typeof geminiService.generateContent;
+
+    const app = express();
+    app.use('/api', createFm27Router({ geminiService }));
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const warnLogs: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnLogs.push(args.map((a) => String(a)).join(' '));
+    };
+
+    try {
+      const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Audit the squad' }),
+      });
+      assert.equal(chatRes.status, 200);
+      const chatJson = (await chatRes.json()) as {
+        screenDetected: string;
+        analysisMarkdown: string;
+        immediateClicks: string[];
+        playerUpdates: Array<{ name: string; notes: string }>;
+        accuracyWarnings?: string[];
+      };
+      assert.ok(
+        chatJson.accuracyWarnings?.some((w) => w.includes('raw numeric CA/PA')),
+        'Expected tactical-chat to attach CA/PA accuracy warning before scrubbing',
+      );
+      assert.ok(!JSON.stringify(chatJson).includes('145'));
+      assert.ok(!JSON.stringify(chatJson).includes('175'));
+      assert.ok(!JSON.stringify(chatJson).includes('188'));
+      assert.ok(!JSON.stringify(chatJson).includes('170'));
+      assert.ok(chatJson.analysisMarkdown.includes('[redacted]'));
+      assert.equal(chatJson.playerUpdates[0]?.name, 'Wolf Ackx [redacted]');
+
+      const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          matchSummary: { opponent: 'KSK Heist', score: '2 - 1', result: 'W' },
+        }),
+      });
+      assert.equal(debriefRes.status, 200);
+      const debriefJson = (await debriefRes.json()) as {
+        headlineVerdict: string;
+        xgAndExecutionAudit: string;
+        accuracyWarnings?: string[];
+      };
+      assert.ok(
+        debriefJson.accuracyWarnings?.some((w) => w.includes('raw numeric CA/PA')),
+        'Expected match-debrief to attach CA/PA accuracy warning before scrubbing',
+      );
+      assert.ok(!JSON.stringify(debriefJson).includes('188'));
+      assert.ok(!JSON.stringify(debriefJson).includes('145'));
+      assert.ok(!JSON.stringify(debriefJson).includes('175'));
+
+      const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          journeySummary: { clubName: 'KVV Zelzate', fromDate: '01/08/2027' },
+        }),
+      });
+      assert.equal(journeyRes.status, 200);
+      const journeyJson = (await journeyRes.json()) as {
+        headline: string;
+        briefing: { headline: string; accuracyWarnings?: string[] };
+        accuracyWarnings?: string[];
+      };
+      assert.ok(
+        journeyJson.accuracyWarnings?.some((w) => w.includes('raw numeric CA/PA')),
+        'Expected journey-report to attach CA/PA accuracy warning before scrubbing',
+      );
+      assert.ok(!JSON.stringify(journeyJson).includes('145'));
+      assert.ok(!JSON.stringify(journeyJson).includes('175'));
+      assert.ok(!JSON.stringify(journeyJson).includes('170'));
+      assert.ok(journeyJson.briefing.headline.includes('[redacted]'));
+
+      assert.ok(
+        warnLogs.filter((line) => line.includes('[FM27 accuracy warning]')).length >= 3,
+        'Expected structured [FM27 accuracy warning] logs for all three AI routes',
+      );
+    } finally {
+      console.warn = originalWarn;
+    }
+  });
 });

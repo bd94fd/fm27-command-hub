@@ -10,7 +10,7 @@ export type AnalystMarkdownBlock =
   | { type: 'code-block'; code: string; language?: string }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'bullet'; text: string; depth: number }
-  | { type: 'numbered'; index: string; text: string }
+  | { type: 'numbered'; index: string; text: string; depth?: number }
   | { type: 'paragraph'; text: string };
 
 export type AnalystInlineToken =
@@ -18,15 +18,16 @@ export type AnalystInlineToken =
   | { type: 'bold-italic'; text: string }
   | { type: 'bold'; text: string }
   | { type: 'italic'; text: string }
-  | { type: 'code'; text: string };
+  | { type: 'code'; text: string }
+  | { type: 'strikethrough'; text: string }
+  | { type: 'link'; text: string; href: string };
 
 const DIVIDER_PATTERN = /^(?:---+|\*\*\*+|___+)$/;
 const NUMBERED_LIST_PATTERN = /^(\d+)[.)]\s+(.+)$/;
 const TABLE_SEPARATOR_CELL_PATTERN = /^:?-{1,}:?$/;
-const CODE_FENCE_OPEN_PATTERN = /^`{3,}([^`]*)$/;
-const CODE_FENCE_CLOSE_PATTERN = /^`{3,}$/;
+const CODE_FENCE_OPEN_PATTERN = /^(`{3,}|~{3,})(.*)$/;
 const ALPHANUMERIC_CHAR_PATTERN = /[\p{L}\p{N}]/u;
-const MAX_BULLET_DEPTH = 2;
+const MAX_LIST_DEPTH = 2;
 
 function findClosingBacktick(text: string, openIndex: number): number {
   const close = text.indexOf('`', openIndex + 1);
@@ -36,14 +37,22 @@ function findClosingBacktick(text: string, openIndex: number): number {
   return close;
 }
 
-function measureBulletDepth(rawLine: string): number {
+function measureListDepth(rawLine: string): number {
   const indentMatch = rawLine.match(/^[ \t]*/);
   if (!indentMatch || !indentMatch[0]) return 0;
   let spaces = 0;
   for (const ch of indentMatch[0]) {
     spaces += ch === '\t' ? 2 : 1;
   }
-  return Math.min(MAX_BULLET_DEPTH, Math.floor(spaces / 2));
+  return Math.min(MAX_LIST_DEPTH, Math.floor(spaces / 2));
+}
+
+function isClosingCodeFence(trimmedLine: string, fenceChar: string, minLength: number): boolean {
+  if (trimmedLine.length < minLength) return false;
+  for (let idx = 0; idx < trimmedLine.length; idx += 1) {
+    if (trimmedLine[idx] !== fenceChar) return false;
+  }
+  return true;
 }
 
 function parseTableCells(line: string): string[] | null {
@@ -143,28 +152,34 @@ export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMar
 
     const fenceOpenMatch = line.match(CODE_FENCE_OPEN_PATTERN);
     if (fenceOpenMatch) {
-      const language = fenceOpenMatch[1].trim().split(/\s+/)[0] || undefined;
-      const codeLines: string[] = [];
-      let j = i + 1;
-      let closed = false;
-      while (j < rawLines.length) {
-        if (CODE_FENCE_CLOSE_PATTERN.test(rawLines[j].trim())) {
-          closed = true;
+      const fenceMarker = fenceOpenMatch[1];
+      const fenceChar = fenceMarker[0];
+      const infoString = fenceOpenMatch[2];
+      // Backtick code fences cannot contain backticks in their info string (CommonMark).
+      if (fenceChar !== '`' || !infoString.includes('`')) {
+        const language = infoString.trim().split(/\s+/)[0] || undefined;
+        const codeLines: string[] = [];
+        let j = i + 1;
+        let closed = false;
+        while (j < rawLines.length) {
+          if (isClosingCodeFence(rawLines[j].trim(), fenceChar, fenceMarker.length)) {
+            closed = true;
+            j += 1;
+            break;
+          }
+          codeLines.push(rawLines[j]);
           j += 1;
-          break;
         }
-        codeLines.push(rawLines[j]);
-        j += 1;
+        if (closed || codeLines.length > 0) {
+          blocks.push({
+            type: 'code-block',
+            code: codeLines.join('\n'),
+            ...(language ? { language } : {}),
+          });
+        }
+        i = j;
+        continue;
       }
-      if (closed || codeLines.length > 0) {
-        blocks.push({
-          type: 'code-block',
-          code: codeLines.join('\n'),
-          ...(language ? { language } : {}),
-        });
-      }
-      i = j;
-      continue;
     }
 
     const headerCells = isTableHeaderCandidate(line);
@@ -242,17 +257,19 @@ export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMar
       blocks.push({
         type: 'bullet',
         text: line.replace(/^[*-]\s+/, ''),
-        depth: measureBulletDepth(rawLine),
+        depth: measureListDepth(rawLine),
       });
       i += 1;
       continue;
     }
     const numberedMatch = line.match(NUMBERED_LIST_PATTERN);
     if (numberedMatch) {
+      const depth = measureListDepth(rawLine);
       blocks.push({
         type: 'numbered',
         index: numberedMatch[1],
         text: numberedMatch[2],
+        ...(depth > 0 ? { depth } : {}),
       });
       i += 1;
       continue;
@@ -267,15 +284,21 @@ export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMar
   return blocks;
 }
 
+export type AnalystNestedListGroup =
+  | { type: 'bullet-list'; items: AnalystBulletListItem[] }
+  | { type: 'numbered-list'; start: number; items: AnalystNumberedListItem[] };
+
 export interface AnalystBulletListItem {
   text: string;
   depth: number;
   children: AnalystBulletListItem[];
+  nestedLists?: AnalystNestedListGroup[];
 }
 
 export interface AnalystNumberedListItem {
   index: string;
   text: string;
+  children?: AnalystNestedListGroup[];
 }
 
 export type AnalystMarkdownRenderGroup =
@@ -283,35 +306,106 @@ export type AnalystMarkdownRenderGroup =
   | { type: 'bullet-list'; items: AnalystBulletListItem[] }
   | { type: 'numbered-list'; start: number; items: AnalystNumberedListItem[] };
 
-function buildBulletTree(
-  rawBullets: Array<{ text: string; depth: number }>,
-): AnalystBulletListItem[] {
-  const roots: AnalystBulletListItem[] = [];
-  const stack: AnalystBulletListItem[] = [];
+type ListBlock = Extract<AnalystMarkdownBlock, { type: 'bullet' } | { type: 'numbered' }>;
 
-  for (const bullet of rawBullets) {
-    const node: AnalystBulletListItem = {
-      text: bullet.text,
-      depth: bullet.depth,
-      children: [],
-    };
-    while (stack.length > 0 && stack[stack.length - 1].depth >= bullet.depth) {
-      stack.pop();
+function isListBlock(block: AnalystMarkdownBlock): block is ListBlock {
+  return block.type === 'bullet' || block.type === 'numbered';
+}
+
+function getListBlockDepth(block: ListBlock): number {
+  return block.type === 'bullet' ? block.depth : (block.depth ?? 0);
+}
+
+function groupListSlice(listBlocks: ListBlock[]): AnalystNestedListGroup[] {
+  const groups: AnalystNestedListGroup[] = [];
+  let i = 0;
+
+  while (i < listBlocks.length) {
+    const current = listBlocks[i];
+    const baseDepth = getListBlockDepth(current);
+
+    if (current.type === 'bullet') {
+      const items: AnalystBulletListItem[] = [];
+      while (i < listBlocks.length) {
+        const block = listBlocks[i];
+        const depth = getListBlockDepth(block);
+        if (block.type === 'bullet' && depth <= baseDepth) {
+          if (depth < baseDepth && items.length > 0) break;
+          const item: AnalystBulletListItem = {
+            text: block.text,
+            depth: block.depth,
+            children: [],
+          };
+          i += 1;
+          const childBlocks: ListBlock[] = [];
+          while (i < listBlocks.length && getListBlockDepth(listBlocks[i]) > block.depth) {
+            childBlocks.push(listBlocks[i]);
+            i += 1;
+          }
+          if (childBlocks.length > 0) {
+            const childGroups = groupListSlice(childBlocks);
+            for (const childGroup of childGroups) {
+              if (childGroup.type === 'bullet-list' && !item.nestedLists) {
+                item.children.push(...childGroup.items);
+              } else {
+                if (!item.nestedLists) item.nestedLists = [];
+                item.nestedLists.push(childGroup);
+              }
+            }
+          }
+          items.push(item);
+          continue;
+        }
+        break;
+      }
+      if (items.length > 0) {
+        groups.push({ type: 'bullet-list', items });
+      }
+      continue;
     }
-    if (stack.length === 0) {
-      roots.push(node);
-    } else {
-      stack[stack.length - 1].children.push(node);
+
+    const items: AnalystNumberedListItem[] = [];
+    while (i < listBlocks.length) {
+      const block = listBlocks[i];
+      const depth = getListBlockDepth(block);
+      if (block.type === 'numbered' && depth <= baseDepth) {
+        if (depth < baseDepth && items.length > 0) break;
+        const item: AnalystNumberedListItem = {
+          index: block.index,
+          text: block.text,
+        };
+        i += 1;
+        const childBlocks: ListBlock[] = [];
+        while (i < listBlocks.length && getListBlockDepth(listBlocks[i]) > depth) {
+          childBlocks.push(listBlocks[i]);
+          i += 1;
+        }
+        if (childBlocks.length > 0) {
+          item.children = groupListSlice(childBlocks);
+        }
+        items.push(item);
+        continue;
+      }
+      break;
     }
-    stack.push(node);
+    if (items.length > 0) {
+      const parsedStart = Number.parseInt(items[0]?.index ?? '1', 10);
+      groups.push({
+        type: 'numbered-list',
+        start: Number.isFinite(parsedStart) && parsedStart > 0 ? parsedStart : 1,
+        items,
+      });
+    }
   }
 
-  return roots;
+  return groups;
 }
 
 /**
  * Groups consecutive `bullet` and `numbered` blocks into semantic list groups
  * so UI renderers emit valid `<ul>`, `<ol>`, and `<li>` structures (WCAG 1.3.1 / G115).
+ * Indented sub-bullets and nested numbered items attach recursively as children
+ * of their parent item without splitting the outer ordered list.
  */
 export function groupAnalystMarkdownBlocks(
   blocks: AnalystMarkdownBlock[],
@@ -321,30 +415,13 @@ export function groupAnalystMarkdownBlocks(
 
   while (i < blocks.length) {
     const block = blocks[i];
-    if (block.type === 'bullet') {
-      const run: Array<{ text: string; depth: number }> = [];
-      while (i < blocks.length && blocks[i].type === 'bullet') {
-        const b = blocks[i] as Extract<AnalystMarkdownBlock, { type: 'bullet' }>;
-        run.push({ text: b.text, depth: b.depth });
+    if (isListBlock(block)) {
+      const run: ListBlock[] = [];
+      while (i < blocks.length && isListBlock(blocks[i])) {
+        run.push(blocks[i] as ListBlock);
         i += 1;
       }
-      groups.push({ type: 'bullet-list', items: buildBulletTree(run) });
-      continue;
-    }
-
-    if (block.type === 'numbered') {
-      const items: AnalystNumberedListItem[] = [];
-      while (i < blocks.length && blocks[i].type === 'numbered') {
-        const n = blocks[i] as Extract<AnalystMarkdownBlock, { type: 'numbered' }>;
-        items.push({ index: n.index, text: n.text });
-        i += 1;
-      }
-      const parsedStart = Number.parseInt(items[0]?.index ?? '1', 10);
-      groups.push({
-        type: 'numbered-list',
-        start: Number.isFinite(parsedStart) && parsedStart > 0 ? parsedStart : 1,
-        items,
-      });
+      groups.push(...groupListSlice(run));
       continue;
     }
 
@@ -359,21 +436,23 @@ function isAlphanumericChar(ch: string | undefined): boolean {
   return ch !== undefined && ALPHANUMERIC_CHAR_PATTERN.test(ch);
 }
 
+type EmphasisBaseType = 'text' | 'bold' | 'italic' | 'bold-italic';
+
 function pushCoalescedToken(
   tokens: AnalystInlineToken[],
-  type: AnalystInlineToken['type'],
+  type: EmphasisBaseType,
   text: string,
 ): void {
   if (!text) return;
   const last = tokens[tokens.length - 1];
-  if (last && last.type === type && type !== 'code') {
+  if (last && last.type === type) {
     last.text += text;
     return;
   }
   tokens.push({ type, text });
 }
 
-function findClosingSingleAsterisk(text: string, openIndex: number): number {
+function findClosingSingleDelim(text: string, openIndex: number, delim: '*' | '_'): number {
   let j = openIndex + 1;
   while (j < text.length) {
     if (text[j] === '`') {
@@ -383,10 +462,25 @@ function findClosingSingleAsterisk(text: string, openIndex: number): number {
         continue;
       }
     }
-    if (text[j] === '*') {
+    if (text[j] === delim) {
+      // Handle `*italic **bold***` or `_italic __bold___` where 3 delimiters close both inner bold and outer italic.
+      if (
+        text[j + 1] === delim &&
+        text[j + 2] === delim &&
+        j > openIndex + 1 &&
+        !/\s/.test(text[j - 1]) &&
+        !isAlphanumericChar(text[j + 3])
+      ) {
+        return j + 2;
+      }
+      // Skip inner double delimiter (`**` or `__`) so nested bold inside italic does not prematurely close the outer italic.
+      if (text[j + 1] === delim) {
+        j += 2;
+        continue;
+      }
       const prev = text[j - 1];
       const next = text[j + 1];
-      if (prev !== '*' && !/\s/.test(prev) && next !== '*' && !isAlphanumericChar(next)) {
+      if (prev !== delim && !/\s/.test(prev) && next !== delim && !isAlphanumericChar(next)) {
         return j;
       }
     }
@@ -395,7 +489,7 @@ function findClosingSingleAsterisk(text: string, openIndex: number): number {
   return -1;
 }
 
-function findClosingDoubleAsterisk(text: string, openIndex: number): number {
+function findClosingDoubleDelim(text: string, openIndex: number, delim: '*' | '_'): number {
   let j = openIndex + 2;
   while (j < text.length - 1) {
     if (text[j] === '`') {
@@ -405,12 +499,21 @@ function findClosingDoubleAsterisk(text: string, openIndex: number): number {
         continue;
       }
     }
-    if (text[j] === '*' && text[j + 1] === '*') {
-      // Handle `**bold *italic***` where `***` ends both inner italic and outer bold.
-      if (text[j + 2] === '*' && j > openIndex + 2 && !/\s/.test(text[j - 1])) {
+    if (text[j] === delim && text[j + 1] === delim) {
+      // Handle `**bold *italic***` or `__bold _italic___` where 3 delimiters end both inner italic and outer bold.
+      if (
+        text[j + 2] === delim &&
+        j > openIndex + 2 &&
+        !/\s/.test(text[j - 1]) &&
+        (delim !== '_' || !isAlphanumericChar(text[j + 3]))
+      ) {
         return j + 1;
       }
-      if (j > openIndex + 2 && !/\s/.test(text[j - 1])) {
+      if (
+        j > openIndex + 2 &&
+        !/\s/.test(text[j - 1]) &&
+        (delim !== '_' || !isAlphanumericChar(text[j + 2]))
+      ) {
         return j;
       }
     }
@@ -419,7 +522,7 @@ function findClosingDoubleAsterisk(text: string, openIndex: number): number {
   return -1;
 }
 
-function findClosingTripleAsterisk(text: string, openIndex: number): number {
+function findClosingTripleDelim(text: string, openIndex: number, delim: '*' | '_'): number {
   let j = openIndex + 3;
   while (j < text.length - 2) {
     if (text[j] === '`') {
@@ -429,8 +532,12 @@ function findClosingTripleAsterisk(text: string, openIndex: number): number {
         continue;
       }
     }
-    if (text[j] === '*' && text[j + 1] === '*' && text[j + 2] === '*') {
-      if (j > openIndex + 3 && !/\s/.test(text[j - 1])) {
+    if (text[j] === delim && text[j + 1] === delim && text[j + 2] === delim) {
+      if (
+        j > openIndex + 3 &&
+        !/\s/.test(text[j - 1]) &&
+        (delim !== '_' || !isAlphanumericChar(text[j + 3]))
+      ) {
         return j;
       }
     }
@@ -439,14 +546,117 @@ function findClosingTripleAsterisk(text: string, openIndex: number): number {
   return -1;
 }
 
+function findClosingStrikethrough(text: string, openIndex: number): number {
+  let j = openIndex + 2;
+  while (j < text.length - 1) {
+    if (text[j] === '`') {
+      const codeEnd = findClosingBacktick(text, j);
+      if (codeEnd !== -1) {
+        j = codeEnd + 1;
+        continue;
+      }
+    }
+    if (text[j] === '~' && text[j + 1] === '~') {
+      if (j > openIndex + 2 && !/\s/.test(text[j - 1])) {
+        return j;
+      }
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+function parseSafeHttpUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+function parseInlineLinkAt(
+  text: string,
+  openBracketIndex: number,
+): { label: string; href: string; nextIndex: number } | null {
+  let j = openBracketIndex + 1;
+  let closeBracket = -1;
+  while (j < text.length) {
+    const ch = text[j];
+    if (ch === '\n' || ch === '[') return null;
+    if (ch === '`') {
+      const codeEnd = findClosingBacktick(text, j);
+      if (codeEnd !== -1) {
+        j = codeEnd + 1;
+        continue;
+      }
+    }
+    if (ch === ']') {
+      closeBracket = j;
+      break;
+    }
+    j += 1;
+  }
+  if (closeBracket === -1 || closeBracket === openBracketIndex + 1) return null;
+  if (text[closeBracket + 1] !== '(') return null;
+
+  const urlStart = closeBracket + 2;
+  let k = urlStart;
+  let parenDepth = 0;
+  let closeParen = -1;
+  while (k < text.length) {
+    const ch = text[k];
+    if (ch === '\n') return null;
+    if (ch === '(') {
+      parenDepth += 1;
+    } else if (ch === ')') {
+      if (parenDepth === 0) {
+        closeParen = k;
+        break;
+      }
+      parenDepth -= 1;
+    }
+    k += 1;
+  }
+  if (closeParen === -1) return null;
+
+  const label = text.slice(openBracketIndex + 1, closeBracket).trim();
+  const rawUrl = text.slice(urlStart, closeParen);
+  if (!label) return null;
+  const safeHref = parseSafeHttpUrl(rawUrl);
+  if (!safeHref) return null;
+
+  return {
+    label,
+    href: safeHref,
+    nextIndex: closeParen + 1,
+  };
+}
+
+function findNextSpecialIndex(segment: string, startIndex: number): number {
+  let end = segment.length;
+  for (const ch of ['*', '_', '~', '`', '['] as const) {
+    const idx = segment.indexOf(ch, startIndex);
+    if (idx !== -1 && idx < end) end = idx;
+  }
+  return end;
+}
+
 function tokenizeEmphasisSegment(
   segment: string,
-  baseType: 'text' | 'bold' | 'italic' | 'bold-italic',
+  baseType: EmphasisBaseType,
   tokens: AnalystInlineToken[],
 ): void {
   let i = 0;
   while (i < segment.length) {
-    if (segment[i] === '`') {
+    const ch = segment[i];
+
+    if (ch === '`') {
       const codeEnd = findClosingBacktick(segment, i);
       if (codeEnd !== -1) {
         tokens.push({ type: 'code', text: segment.slice(i + 1, codeEnd) });
@@ -458,25 +668,61 @@ function tokenizeEmphasisSegment(
       continue;
     }
 
-    if (segment[i] !== '*') {
-      const nextStar = segment.indexOf('*', i);
-      const nextBacktick = segment.indexOf('`', i);
-      let end = segment.length;
-      if (nextStar !== -1 && nextStar < end) end = nextStar;
-      if (nextBacktick !== -1 && nextBacktick < end) end = nextBacktick;
+    if (ch === '[') {
+      const parsedLink = parseInlineLinkAt(segment, i);
+      if (parsedLink) {
+        tokens.push({ type: 'link', text: parsedLink.label, href: parsedLink.href });
+        i = parsedLink.nextIndex;
+        continue;
+      }
+      pushCoalescedToken(tokens, baseType, '[');
+      i += 1;
+      continue;
+    }
+
+    if (ch === '~') {
+      if (
+        segment.startsWith('~~', i) &&
+        i + 2 < segment.length &&
+        !/\s/.test(segment[i + 2]) &&
+        segment[i + 2] !== '~'
+      ) {
+        const close = findClosingStrikethrough(segment, i);
+        if (close !== -1) {
+          tokens.push({ type: 'strikethrough', text: segment.slice(i + 2, close) });
+          i = close + 2;
+          continue;
+        }
+        pushCoalescedToken(tokens, baseType, '~~');
+        i += 2;
+        continue;
+      }
+      pushCoalescedToken(tokens, baseType, '~');
+      i += 1;
+      continue;
+    }
+
+    if (ch !== '*' && ch !== '_') {
+      const end = findNextSpecialIndex(segment, i);
       pushCoalescedToken(tokens, baseType, segment.slice(i, end));
       i = end;
       continue;
     }
 
+    const delim: '*' | '_' = ch;
+    const isWordBoundarySafe = delim !== '_' || !isAlphanumericChar(segment[i - 1]);
+    const triple = delim + delim + delim;
+    const dbl = delim + delim;
+
     if (
+      isWordBoundarySafe &&
       baseType === 'text' &&
-      segment.startsWith('***', i) &&
+      segment.startsWith(triple, i) &&
       i + 3 < segment.length &&
       !/\s/.test(segment[i + 3]) &&
-      segment[i + 3] !== '*'
+      segment[i + 3] !== delim
     ) {
-      const close = findClosingTripleAsterisk(segment, i);
+      const close = findClosingTripleDelim(segment, i, delim);
       if (close !== -1) {
         const inner = segment.slice(i + 3, close);
         tokenizeEmphasisSegment(inner, 'bold-italic', tokens);
@@ -486,33 +732,34 @@ function tokenizeEmphasisSegment(
     }
 
     if (
-      baseType === 'text' &&
-      segment.startsWith('**', i) &&
+      isWordBoundarySafe &&
+      (baseType === 'text' || baseType === 'italic') &&
+      segment.startsWith(dbl, i) &&
       i + 2 < segment.length &&
       !/\s/.test(segment[i + 2]) &&
-      segment[i + 2] !== '*'
+      segment[i + 2] !== delim
     ) {
-      const close = findClosingDoubleAsterisk(segment, i);
+      const close = findClosingDoubleDelim(segment, i, delim);
       if (close !== -1) {
         const inner = segment.slice(i + 2, close);
-        tokenizeEmphasisSegment(inner, 'bold', tokens);
+        tokenizeEmphasisSegment(inner, baseType === 'italic' ? 'bold-italic' : 'bold', tokens);
         i = close + 2;
         continue;
       }
-      pushCoalescedToken(tokens, baseType, '**');
+      pushCoalescedToken(tokens, baseType, dbl);
       i += 2;
       continue;
     }
 
     if (
       (baseType === 'text' || baseType === 'bold') &&
-      segment[i] === '*' &&
-      segment[i + 1] !== '*' &&
+      segment[i] === delim &&
+      segment[i + 1] !== delim &&
       i + 1 < segment.length &&
       !/\s/.test(segment[i + 1]) &&
       !isAlphanumericChar(segment[i - 1])
     ) {
-      const close = findClosingSingleAsterisk(segment, i);
+      const close = findClosingSingleDelim(segment, i, delim);
       if (close !== -1) {
         const inner = segment.slice(i + 1, close);
         tokenizeEmphasisSegment(inner, baseType === 'bold' ? 'bold-italic' : 'italic', tokens);
@@ -521,17 +768,17 @@ function tokenizeEmphasisSegment(
       }
     }
 
-    pushCoalescedToken(tokens, baseType, '*');
+    pushCoalescedToken(tokens, baseType, delim);
     i += 1;
   }
 }
 
 /**
  * Splits a single line of Analyst prose into bold-italic, bold, italic, code,
- * and plain text runs so raw `*asterisks*` and `` `backticks` `` never leak
- * onto screen. Backticked code spans are skipped when matching closing
- * emphasis delimiters so asterisks inside code stay inert while emphasis
- * wrapping inline code tokenizes cleanly.
+ * strikethrough, safe http(s) link, and plain text runs so raw Markdown markers
+ * never leak onto screen. Backticked code spans are skipped when matching
+ * closing emphasis delimiters, underscore emphasis enforces word boundaries so
+ * `snake_case` stays literal, and unsafe link schemes stay plain text.
  */
 export function parseAnalystInlineTokens(text: string): AnalystInlineToken[] {
   if (!text) return [];

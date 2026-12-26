@@ -721,7 +721,8 @@ if (fs.existsSync(assetsDir)) {
       // R789: +~1.5 KiB multi-chunk gzip overhead from splitting shared-lazy-guidance and shared-lazy-analyst-grounding out of core-utils and recruitment-engines.
       // R794: +~0.2 KiB from storage-scoped same-tab transferPlan listener bus in shared-lazy-core-utils.
       // R809: +~5.0 KiB from shared R764 postDealBudgetLedger + R766 windowTransferPlanner parity in offline briefings (grouped into shared-lazy-recruitment-engines / shared-lazy-analyst-grounding with zero new precache entries).
-      maxIncrementalGzipBytes: 187 * 1024,
+      // R830: +~0.2 KiB from expanded FM27 accuracy guardrail clause/phase/hidden-attribute checks and paired CA/PA privacy patterns (shared-lazy-accuracy-check / shared-lazy-leaf-helpers).
+      maxIncrementalGzipBytes: 188 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,

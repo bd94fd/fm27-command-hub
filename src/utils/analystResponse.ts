@@ -99,7 +99,7 @@ export function sanitizeAnalystPlayerUpdate(
   issues?: string[],
 ): AnalystPlayerUpdate | null {
   if (!isRecord(value)) return null;
-  const name = text(value.name);
+  const name = scrubbedText(value.name);
   if (!name) return null;
 
   const hasStringNotes = typeof value.notes === 'string';
@@ -112,8 +112,8 @@ export function sanitizeAnalystPlayerUpdate(
   };
   let hasValidNonNoteField = false;
 
-  const ipRole = text(value.ipRole);
-  const oopRole = text(value.oopRole);
+  const ipRole = scrubbedText(value.ipRole);
+  const oopRole = scrubbedText(value.oopRole);
   const status = parseStatus(value.status);
   if (ipRole) {
     if (isRetiredFm24Role(ipRole)) {
@@ -323,8 +323,10 @@ export function parseMatchDebriefResponse(raw: unknown): ParsedMatchDebriefRespo
     return null;
   }
 
-  const sourceCitations = stringList(raw.sourceCitations);
-  const accuracyWarnings = stringList(raw.accuracyWarnings).map((item) => item.trim());
+  const sourceCitations = scrubbedStringList(raw.sourceCitations);
+  const accuracyWarnings = scrubbedStringList(raw.accuracyWarnings)
+    .map((item) => item.trim())
+    .filter(Boolean);
 
   return {
     headlineVerdict,
@@ -353,10 +355,12 @@ export function parseJourneyBriefingResponse(raw: unknown): ParsedJourneyBriefin
 
   const rawCitations =
     target !== raw ? (target.sourceCitations ?? raw.sourceCitations) : target.sourceCitations;
-  const sourceCitations = stringList(rawCitations);
+  const sourceCitations = scrubbedStringList(rawCitations);
   const rawWarnings =
     target !== raw ? (target.accuracyWarnings ?? raw.accuracyWarnings) : target.accuracyWarnings;
-  const accuracyWarnings = stringList(rawWarnings).map((item) => item.trim());
+  const accuracyWarnings = scrubbedStringList(rawWarnings)
+    .map((item) => item.trim())
+    .filter(Boolean);
   const generatedAtIso = text(target.generatedAtIso);
 
   return {
@@ -431,13 +435,15 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
   }
 
   const parsedAccuracyWarnings = Array.isArray(raw.accuracyWarnings)
-    ? stringList(raw.accuracyWarnings)
+    ? scrubbedStringList(raw.accuracyWarnings)
+        .map((item) => item.trim())
+        .filter(Boolean)
     : undefined;
   const failoverUsed = raw.failoverUsed === true;
 
   return {
-    screenDetected: text(raw.screenDetected),
-    inGameDate: text(raw.inGameDate),
+    screenDetected: scrubbedText(raw.screenDetected),
+    inGameDate: scrubbedText(raw.inGameDate),
     analysisMarkdown,
     immediateClicks: scrubbedStringList(raw.immediateClicks),
     followUpQuestions: scrubbedStringList(raw.followUpQuestions),
@@ -446,7 +452,7 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
     chronicleOutcomeMetric: scrubbedText(raw.chronicleOutcomeMetric),
     playerUpdates,
     matchFields,
-    sourceCitations: stringList(raw.sourceCitations),
+    sourceCitations: scrubbedStringList(raw.sourceCitations),
     ...(parsedAccuracyWarnings && parsedAccuracyWarnings.length > 0
       ? { accuracyWarnings: parsedAccuracyWarnings }
       : {}),
