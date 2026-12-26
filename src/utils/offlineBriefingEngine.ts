@@ -87,11 +87,7 @@ import { normalizePositiveClubReputation } from './jobVacancies';
 import { buildStaffActionPlan } from './staffActionPlan';
 import { formatStars } from './staffRatings';
 import type { ChatTurnPayload } from '../services/chatStorage';
-import {
-  getActivePlaybook,
-  readPersonalPlaybookStore,
-  type PersonalPlaybook,
-} from './personalPlaybook';
+import { getActivePlaybookMeta, readPersonalPlaybookStore } from './personalPlaybookMeta';
 import {
   applyAgentQuotesToTargets,
   formatAgentQuoteBadge,
@@ -204,6 +200,13 @@ const PLAYER_SURNAME_STOPWORDS = new Set(
     ' ',
   ),
 );
+
+const BUILT_IN_PLAYBOOK_SHAPES: Readonly<Record<string, string>> = {
+  'bobby-playbook-v2': '4-3-3 DM Wide',
+  'high-press-youth': '4-2-3-1 DM AM Wide',
+  'pragmatic-counter': '4-4-2',
+  'possession-control': '4-3-3 DM Wide',
+};
 
 const FOLLOW_UP_BEST_XI = 'Show my strongest IP/OOP lineup without injured or suspended players';
 const FOLLOW_UP_CONTRACTS = 'Which expiring contracts should I renew vs. release?';
@@ -594,20 +597,22 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   const hydrated = input.hydratedFmSave ?? null;
   const decoded = hydrated?.decodedPayload ?? null;
   const activeBuild = decoded?.meta ? resolveSaveCompatibility(decoded.meta).build : null;
-  const activePlaybook = tryRead<PersonalPlaybook | null>(
-    () => getActivePlaybook(readPersonalPlaybookStore(input.storage)),
-    null,
-  );
-  const playbookSummaryLines: string[] = activePlaybook
-    ? [
-        `- **Active Playbook (${activePlaybook.name}):** Preferred Shape ${activePlaybook.preferredShape}`,
-        ...(activePlaybook.nonNegotiables.length > 0
-          ? [
-              `- **Playbook Non-Negotiables:** ${activePlaybook.nonNegotiables.slice(0, 3).join(' | ')}`,
-            ]
+  const playbookSummaryLines: string[] = tryRead(() => {
+    const store = readPersonalPlaybookStore(input.storage);
+    const custom = store.customPlaybooks.find((p) => p.id === store.activePlaybookId);
+    if (custom) {
+      return [
+        `- **Active Playbook (${custom.name}):** Preferred Shape ${custom.preferredShape}`,
+        ...(custom.nonNegotiables.length > 0
+          ? [`- **Playbook Non-Negotiables:** ${custom.nonNegotiables.slice(0, 3).join(' | ')}`]
           : []),
-      ]
-    : [];
+      ];
+    }
+    const meta = getActivePlaybookMeta(store);
+    return [
+      `- **Active Playbook (${meta.name}):** Preferred Shape ${BUILT_IN_PLAYBOOK_SHAPES[meta.id] ?? '4-3-3 DM Wide'}`,
+    ];
+  }, []);
   const attachedImageCount =
     typeof input.attachedImageCount === 'number' && input.attachedImageCount > 0
       ? Math.floor(input.attachedImageCount)
@@ -1178,46 +1183,38 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   };
 
   const getExpandedSetPieceLines = (): string[] => {
-    const setPiecePlan = getSetPiecePlan();
+    const sp = getSetPiecePlan();
     const mv = (v: number | null | undefined) => (isFiniteNum(v) ? String(v) : MISSING_VALUE);
-    const lines: string[] = [];
-    if (setPiecePlan.penaltyTakers.length > 0) {
-      lines.push(
-        `- **Penalty Takers:** ${joinTop(
-          setPiecePlan.penaltyTakers,
-          3,
-          (t) => `${t.name} (Pen ${mv(t.penalties)}, Cmp ${mv(t.composure)})`,
-        )}`,
-      );
-    }
-    if (setPiecePlan.directFreeKickTakers.length > 0) {
-      lines.push(
-        `- **Direct Free-Kick Takers:** ${joinTop(
-          setPiecePlan.directFreeKickTakers,
-          3,
-          (t) => `${t.name} (FK ${mv(t.freeKicks)}, Tec ${mv(t.technique)})`,
-        )}`,
-      );
-    }
-    if (setPiecePlan.wideFreeKickTakers.length > 0) {
-      lines.push(
-        `- **Wide Free-Kick Takers:** ${joinTop(
-          setPiecePlan.wideFreeKickTakers,
-          3,
-          (t) => `${t.name} (FK ${mv(t.freeKicks)}, Cro ${mv(t.crossing)})`,
-        )}`,
-      );
-    }
-    if (setPiecePlan.longThrowTakers.length > 0) {
-      lines.push(
-        `- **Long-Throw Takers:** ${joinTop(
-          setPiecePlan.longThrowTakers,
-          3,
-          (t) => `${t.name} (LTh ${mv(t.longThrows)}, Str ${mv(t.strength)})`,
-        )}`,
-      );
-    }
-    return lines;
+    const fmt = <T extends { name: string }>(
+      label: string,
+      list: readonly T[],
+      stats: (t: T) => string,
+    ) =>
+      list.length > 0
+        ? [`- **${label}:** ${joinTop(list, 3, (t) => `${t.name} (${stats(t)})`)}`]
+        : [];
+    return [
+      ...fmt(
+        'Penalty Takers',
+        sp.penaltyTakers,
+        (t) => `Pen ${mv(t.penalties)}, Cmp ${mv(t.composure)}`,
+      ),
+      ...fmt(
+        'Direct Free-Kick Takers',
+        sp.directFreeKickTakers,
+        (t) => `FK ${mv(t.freeKicks)}, Tec ${mv(t.technique)}`,
+      ),
+      ...fmt(
+        'Wide Free-Kick Takers',
+        sp.wideFreeKickTakers,
+        (t) => `FK ${mv(t.freeKicks)}, Cro ${mv(t.crossing)}`,
+      ),
+      ...fmt(
+        'Long-Throw Takers',
+        sp.longThrowTakers,
+        (t) => `LTh ${mv(t.longThrows)}, Str ${mv(t.strength)}`,
+      ),
+    ];
   };
 
   const getExpandedFinanceLines = (): string[] => {
@@ -1309,20 +1306,14 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         for (const player of matchedPlayers) {
           const advice = audit.playerAdvice.find((a) => a.player.id === player.id);
           if (player === primary) primaryAdvice = advice;
-          const hasGoals = isFiniteNum(player.goals);
-          const hasXg = isFiniteNum(player.xG);
-          const finishingDelta = hasGoals && hasXg ? player.goals - player.xG : null;
+          const fmtN = (v: unknown, d?: number) =>
+            isFiniteNum(v) ? (d !== undefined ? v.toFixed(d) : String(v)) : MISSING_VALUE;
+          const finishingDelta =
+            isFiniteNum(player.goals) && isFiniteNum(player.xG) ? player.goals - player.xG : null;
           const finishingDeltaLabel =
             finishingDelta !== null
               ? `${finishingDelta >= 0 ? '+' : ''}${finishingDelta.toFixed(2)}`
               : MISSING_VALUE;
-          const ageLabel = isFiniteNum(player.age) ? String(player.age) : MISSING_VALUE;
-          const minutesLabel = isFiniteNum(player.minutes) ? String(player.minutes) : MISSING_VALUE;
-          const goalsLabel = hasGoals ? String(player.goals) : MISSING_VALUE;
-          const xgLabel = hasXg ? player.xG.toFixed(2) : MISSING_VALUE;
-          const assistsLabel = isFiniteNum(player.assists) ? String(player.assists) : MISSING_VALUE;
-          const xaLabel = isFiniteNum(player.xA) ? player.xA.toFixed(2) : MISSING_VALUE;
-          const ratingLabel = isFiniteNum(player.rating) ? player.rating.toFixed(2) : MISSING_VALUE;
           const resolvedMonthsLeft = resolvePlayerContractMonthsLeft(player, saveDate);
           const sortedRatings = player.positionRatings
             ? Object.entries(player.positionRatings)
@@ -1331,7 +1322,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
                 .slice(0, 4)
             : [];
           if (matchedPlayers.length > 1) {
-            lines.push(`#### ${player.name} (${player.position}, Age ${ageLabel})`);
+            lines.push(`#### ${player.name} (${player.position}, Age ${fmtN(player.age)})`);
           }
           const clubWageShare = resolveClubWeeklyWageShare(player);
           const contractStatusLine =
@@ -1361,7 +1352,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
                 ? sortedRatings.map(([pos, score]) => `${pos} (${Math.round(score)}/20)`).join(', ')
                 : `${player.position}${player.secondaryPositions?.length ? ` (secondary: ${player.secondaryPositions.join(', ')})` : ''}`
             }`,
-            `- **Season Production:** Apps ${player.apps || '0'} (${minutesLabel} mins) · Goals ${goalsLabel} vs ${xgLabel} xG (${finishingDeltaLabel}) · Assists ${assistsLabel} vs ${xaLabel} xA · Avg Rating ${ratingLabel}`,
+            `- **Season Production:** Apps ${player.apps || '0'} (${fmtN(player.minutes)} mins) · Goals ${fmtN(player.goals)} vs ${fmtN(player.xG, 2)} xG (${finishingDeltaLabel}) · Assists ${fmtN(player.assists)} vs ${fmtN(player.xA, 2)} xA · Avg Rating ${fmtN(player.rating, 2)}`,
             contractStatusLine,
           );
           if (advice) {
@@ -1606,13 +1597,9 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
             resolvedRecruitmentCases,
             4,
             (c) => {
-              const position = c.position?.trim() || MISSING_VALUE;
-              const stage = c.stage?.trim() || MISSING_VALUE;
-              const interest = c.interest?.trim() || MISSING_VALUE;
-              const targetIpRole = c.targetIpRole?.trim() || MISSING_VALUE;
-              const targetOopRole = c.targetOopRole?.trim() || MISSING_VALUE;
-              const estimatedFee = c.estimatedFee?.trim();
-              return `${c.playerName} (${position}, ${stage}, Interest: ${interest}, Target: ${targetIpRole} / ${targetOopRole}${estimatedFee ? `, Est. ${estimatedFee}` : ''})`;
+              const tr = (v?: string) => v?.trim() || MISSING_VALUE;
+              const est = c.estimatedFee?.trim();
+              return `${c.playerName} (${tr(c.position)}, ${tr(c.stage)}, Interest: ${tr(c.interest)}, Target: ${tr(c.targetIpRole)} / ${tr(c.targetOopRole)}${est ? `, Est. ${est}` : ''})`;
             },
             '; ',
           )}`,
