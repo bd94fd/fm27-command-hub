@@ -47,6 +47,11 @@ import {
 } from '../utils/fm27BinaryDictionary.ts';
 import { ROLE_WEIGHT_PROFILES_STORAGE_KEY } from '../utils/roleWeightProfilesSchema.ts';
 import {
+  FM27_RADAR_DISMISSALS_KEY,
+  subscribeRadarDismissalsUpdates,
+} from '../utils/managerActionRadarDismissalsSchema.ts';
+import { subscribeGovernanceStoreUpdates } from '../utils/governanceStoreSync.ts';
+import {
   createMemoryStorage as createDemoMemoryStorage,
   type StorageLike,
 } from '../utils/browserStorage.ts';
@@ -273,11 +278,20 @@ function makeFullCompanionPayload(): CompanionStoresBackup {
         },
       },
     },
+    radarDismissals: {
+      v: 1,
+      clubs: {
+        'club:bristol-city': {
+          saveDate: '2027-02-14',
+          alertIds: ['wage-cap', 'contracts'],
+        },
+      },
+    },
   };
 }
 
-test('COMPANION_STORE_REGISTRY matches all fifteen canonical localStorage keys', () => {
-  assert.equal(COMPANION_STORE_REGISTRY.length, 15);
+test('COMPANION_STORE_REGISTRY matches all sixteen canonical localStorage keys', () => {
+  assert.equal(COMPANION_STORE_REGISTRY.length, 16);
   const byId = Object.fromEntries(COMPANION_STORE_REGISTRY.map((e) => [e.id, e.storageKey]));
   assert.equal(byId.chatHistory, FM27_CHAT_STORAGE_KEY);
   assert.equal(byId.personalPlaybook, PERSONAL_PLAYBOOK_STORAGE_KEY);
@@ -294,6 +308,7 @@ test('COMPANION_STORE_REGISTRY matches all fifteen canonical localStorage keys',
   assert.equal(byId.squadCustomColumns, COLUMN_PREFS_STORAGE_KEY);
   assert.equal(byId.binaryDictionary, FM27_DICTIONARY_STORAGE_KEY);
   assert.equal(byId.roleWeightProfiles, ROLE_WEIGHT_PROFILES_STORAGE_KEY);
+  assert.equal(byId.radarDismissals, FM27_RADAR_DISMISSALS_KEY);
 });
 
 test('normalizeCompanionStoresBackup validates all eight stores and strips malformed records', () => {
@@ -351,6 +366,7 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     'mentoringPlan',
     'personalPlaybook',
     'progressionArchive',
+    'radarDismissals',
     'roleWeightProfiles',
     'shortlistAgentQuotes',
     'shortlistFilterPresets',
@@ -381,12 +397,12 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
   assert.equal(summarizeCompanionStores(undefined), undefined);
 });
 
-test('replaceCompanionStores clears all fifteen keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
+test('replaceCompanionStores clears all sixteen keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
   const storage = createMemoryStorage();
   const initialPayload = makeFullCompanionPayload();
   assert.equal(replaceCompanionStores(initialPayload, storage), true);
   const beforeDump = storage.dump();
-  assert.equal(Object.keys(beforeDump).length, 15);
+  assert.equal(Object.keys(beforeDump).length, 16);
 
   // Inject a mid-restore failure on the 4th key write
   let writeCount = 0;
@@ -439,7 +455,7 @@ test('clearAllCompanionStores removes every registered companion key while prese
   };
   const storage = createMemoryStorage(devicePrefs);
   assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);
-  assert.equal(Object.keys(storage.dump()).length, 23);
+  assert.equal(Object.keys(storage.dump()).length, 24);
 
   assert.equal(clearAllCompanionStores(storage), true);
 
@@ -1314,5 +1330,69 @@ test('R794: clearAllCompanionStores and replaceCompanionStores suppress cross-ta
     } else {
       Reflect.deleteProperty(globalThis, 'window');
     }
+  }
+});
+
+test('R826: replaceCompanionStores respects silentSameTab while preserving default and silentCrossTab notifications, and clearAllCompanionStores notifies radar subscribers', () => {
+  const storage = createMemoryStorage();
+  const governanceEvents: string[] = [];
+  let radarEvents = 0;
+
+  const unsubOverrides = subscribeGovernanceStoreUpdates(
+    ['tacticRoleOverrides'],
+    () => governanceEvents.push('tacticRoleOverrides'),
+    storage,
+  );
+  const unsubDict = subscribeGovernanceStoreUpdates(
+    ['binaryDictionary'],
+    () => governanceEvents.push('binaryDictionary'),
+    storage,
+  );
+  const unsubRadar = subscribeRadarDismissalsUpdates(() => {
+    radarEvents += 1;
+  }, storage);
+
+  try {
+    // 1. silentSameTab: true suppresses all same-tab governance & radar notifications
+    assert.equal(
+      replaceCompanionStores(makeFullCompanionPayload(), storage, {
+        silentCrossTab: true,
+        silentSameTab: true,
+      }),
+      true,
+    );
+    assert.deepEqual(governanceEvents, []);
+    assert.equal(radarEvents, 0);
+
+    // 2. silentCrossTab: true alone (default silentSameTab: false) still fires same-tab notifications
+    assert.equal(
+      replaceCompanionStores(makeFullCompanionPayload(), storage, {
+        silentCrossTab: true,
+      }),
+      true,
+    );
+    assert.deepEqual(governanceEvents, ['tacticRoleOverrides', 'binaryDictionary']);
+    assert.equal(radarEvents, 1);
+
+    // 3. clearAllCompanionStores removes radarDismissals and notifies same-tab subscribers
+    governanceEvents.length = 0;
+    radarEvents = 0;
+    assert.equal(clearAllCompanionStores(storage), true);
+    assert.equal(storage.getItem(FM27_RADAR_DISMISSALS_KEY), null);
+    assert.deepEqual(governanceEvents, ['tacticRoleOverrides', 'binaryDictionary']);
+    assert.equal(radarEvents, 1);
+
+    // 4. Older v3 backup without radarDismissals clears stale local dismissals
+    storage.setItem(
+      FM27_RADAR_DISMISSALS_KEY,
+      JSON.stringify({ v: 1, clubs: { 'club:old': { saveDate: '2027-01-01', alertIds: ['a1'] } } }),
+    );
+    assert.equal(replaceCompanionStores({}, storage, { silentCrossTab: true }), true);
+    assert.equal(storage.getItem(FM27_RADAR_DISMISSALS_KEY), null);
+    assert.equal(radarEvents, 2);
+  } finally {
+    unsubOverrides();
+    unsubDict();
+    unsubRadar();
   }
 });

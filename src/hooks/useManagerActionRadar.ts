@@ -12,8 +12,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { PlayerRecord, StaffRecord } from '../types/fm27';
+import { isMemoryStorage } from '../utils/browserStorage';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { CurrencySymbol } from '../utils/formatting';
 import {
@@ -24,8 +26,13 @@ import {
   readObservedMentoringGroupsForRadar,
   restoreDismissedRadarAlertsForSave,
   type ManagerActionRadarResult,
+  type ObservedMentoringGroupLike,
 } from '../utils/managerActionRadar';
-import { readShortlistAgentQuotes } from '../utils/shortlistAgentQuotesSchema';
+import { subscribeRadarDismissalsUpdates } from '../utils/managerActionRadarDismissalsSchema';
+import {
+  readShortlistAgentQuotes,
+  type ShortlistAgentQuoteMap,
+} from '../utils/shortlistAgentQuotesSchema';
 
 export interface UseManagerActionRadarParams {
   enabled: boolean;
@@ -54,33 +61,55 @@ export function useManagerActionRadar({
   latestJourneyReport = null,
   currencySymbol,
 }: UseManagerActionRadarParams): UseManagerActionRadarReturn {
-  const { storage } = useWorkspaceSession();
+  const { storage, sessionResetNonce } = useWorkspaceSession();
 
   const resolvedClubName = clubName || hydrated?.decodedPayload?.meta?.clubName || '';
   const radarClubKey = useMemo(() => normalizeRadarClubKey(resolvedClubName), [resolvedClubName]);
+
+  const [storeSyncRevision, setStoreSyncRevision] = useState(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const bumpRevision = () => setStoreSyncRevision((rev) => rev + 1);
+    const unsubs = [
+      subscribeRadarDismissalsUpdates(bumpRevision, storage),
+      ...(storage && !isMemoryStorage(storage)
+        ? (['radarDismissals', 'mentoringPlan', 'shortlistAgentQuotes'] as const).map((id) =>
+            subscribeCrossTabStore(id, bumpRevision),
+          )
+        : []),
+    ];
+    return () => {
+      for (const unsub of unsubs) unsub();
+    };
+  }, [enabled, storage]);
 
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() =>
     enabled ? readDismissedRadarAlertIds(radarClubKey, saveDate, storage) : new Set(),
   );
 
-  // Sync dismissals whenever club, save date, or storage changes (newer save date automatically resets)
   useEffect(() => {
-    if (!enabled) {
-      setDismissedIds(new Set());
-      return;
-    }
-    setDismissedIds(readDismissedRadarAlertIds(radarClubKey, saveDate, storage));
-  }, [enabled, radarClubKey, saveDate, storage]);
+    setDismissedIds(
+      enabled ? readDismissedRadarAlertIds(radarClubKey, saveDate, storage) : new Set(),
+    );
+  }, [enabled, radarClubKey, saveDate, storage, sessionResetNonce, storeSyncRevision]);
 
-  const previousObservedMentoringGroups = useMemo(
-    () => (enabled ? readObservedMentoringGroupsForRadar(radarClubKey, storage) : []),
-    [enabled, radarClubKey, storage],
-  );
-
-  const shortlistAgentQuotes = useMemo(
-    () => (enabled ? readShortlistAgentQuotes(storage) : null),
-    [enabled, storage, saveDate],
-  );
+  const { previousObservedMentoringGroups, shortlistAgentQuotes } = useMemo(() => {
+    void sessionResetNonce;
+    void storeSyncRevision;
+    return enabled
+      ? {
+          previousObservedMentoringGroups: readObservedMentoringGroupsForRadar(
+            radarClubKey,
+            storage,
+          ),
+          shortlistAgentQuotes: readShortlistAgentQuotes(storage),
+        }
+      : {
+          previousObservedMentoringGroups: [] as ObservedMentoringGroupLike[],
+          shortlistAgentQuotes: null as ShortlistAgentQuoteMap | null,
+        };
+  }, [enabled, radarClubKey, storage, sessionResetNonce, storeSyncRevision]);
 
   const radar = useMemo(
     () =>

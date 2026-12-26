@@ -446,7 +446,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:FeedbackToast\.tsx|recruitment[\\/]recruitmentTypes\.ts)|context[\\/]RecruitmentDossierContext\.tsx|hooks[\\/]useRecruitmentDossierState\.ts|utils[\\/](?:storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|governanceStoreSync|recruitmentLists|recruitmentTargetMerge)\.ts|services[\\/]crossTabSync\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:FeedbackToast\.tsx|recruitment[\\/]recruitmentTypes\.ts)|context[\\/]RecruitmentDossierContext\.tsx|hooks[\\/]useRecruitmentDossierState\.ts|utils[\\/](?:storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|governanceStoreSync|managerActionRadarDismissalsSchema|recruitmentLists|recruitmentTargetMerge)\.ts|services[\\/]crossTabSync\.ts)$/.test(
                       moduleId,
                     )
                   ) {

@@ -48,40 +48,29 @@ function clampWeight(value: unknown, fallback: number): number {
  */
 export function normalizeClubDnaWeights(raw: unknown): ClubDnaPillarWeights | null {
   if (!isRecord(raw)) return null;
-  const hasAnyNumeric =
-    typeof raw.physicalIntensity === 'number' ||
-    typeof raw.technicalSecurity === 'number' ||
-    typeof raw.tacticalDiscipline === 'number' ||
-    typeof raw.aerialDominance === 'number';
-  if (!hasAnyNumeric) return null;
-
-  return {
-    physicalIntensity: clampWeight(
-      raw.physicalIntensity,
-      DEFAULT_CLUB_DNA_WEIGHTS.physicalIntensity,
-    ),
-    technicalSecurity: clampWeight(
-      raw.technicalSecurity,
-      DEFAULT_CLUB_DNA_WEIGHTS.technicalSecurity,
-    ),
-    tacticalDiscipline: clampWeight(
-      raw.tacticalDiscipline,
-      DEFAULT_CLUB_DNA_WEIGHTS.tacticalDiscipline,
-    ),
-    aerialDominance: clampWeight(raw.aerialDominance, DEFAULT_CLUB_DNA_WEIGHTS.aerialDominance),
-  };
+  let hasAny = false;
+  const out = { ...DEFAULT_CLUB_DNA_WEIGHTS };
+  for (const key of Object.keys(out) as (keyof ClubDnaPillarWeights)[]) {
+    if (typeof raw[key] === 'number') {
+      hasAny = true;
+      out[key] = clampWeight(raw[key], out[key]);
+    }
+  }
+  return hasAny ? out : null;
 }
 
 export function readPersistedClubDnaWeights(storage?: StorageLike | null): ClubDnaPillarWeights {
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
-  if (!resolved) return { ...DEFAULT_CLUB_DNA_WEIGHTS };
   try {
-    const raw = resolved.getItem(DNA_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CLUB_DNA_WEIGHTS };
-    return normalizeClubDnaWeights(JSON.parse(raw)) ?? { ...DEFAULT_CLUB_DNA_WEIGHTS };
+    const raw = resolved?.getItem(DNA_STORAGE_KEY);
+    if (raw) {
+      const parsed = normalizeClubDnaWeights(JSON.parse(raw));
+      if (parsed) return parsed;
+    }
   } catch {
-    return { ...DEFAULT_CLUB_DNA_WEIGHTS };
+    // Fall back to default Club DNA weights on malformed or blocked storage.
   }
+  return { ...DEFAULT_CLUB_DNA_WEIGHTS };
 }
 
 export function writePersistedClubDnaWeights(

@@ -15,6 +15,7 @@ import type { ChronicleChapter, SaveHistoryPoint } from './saveCache';
 import {
   COMPANION_STORE_REGISTRY,
   normalizeCompanionStoresBackup,
+  notifySameTabCompanionStores,
   readCompanionStoresForBackup,
   replaceCompanionStores,
   type CompanionStoresBackup,
@@ -445,6 +446,7 @@ export async function commitFmStateBackup(
   ): Promise<CommitFmStateBackupResult> => {
     rollbackLocalStorageKeys(storage, entries);
     await rollbackCoreIdb();
+    notifySameTabCompanionStores(storage, mutatedStores);
     publishRollbackInvalidations(mutatedStores);
     return makeFailedCommitResult(backup);
   };
@@ -482,6 +484,7 @@ export async function commitFmStateBackup(
 
     const companionOk = replaceCompanionStores(backup.companionStores, storage, {
       silentCrossTab: true,
+      silentSameTab: true,
     });
     if (!companionOk) {
       return failWithRollback(
@@ -519,6 +522,7 @@ export async function commitFmStateBackup(
     );
   }
 
+  notifySameTabCompanionStores(storage);
   const committedMeta = await readLatestStoredCampaignRevision(storage);
   publishCrossTabUpdate(
     'campaign',
