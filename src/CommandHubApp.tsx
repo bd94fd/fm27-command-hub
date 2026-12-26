@@ -1788,6 +1788,7 @@ export function CommandHubApp({
                 onBulkMergePlayers={handleBulkMergePlayers}
                 onApplyDecodedFmSave={handleApplyDecodedFmSave}
                 onRollbackInterimSave={rollbackInterimSave}
+                getImportEpoch={getImportEpoch}
                 onBackgroundSyncStatusChange={handleBackgroundSyncStatusChange}
                 onChangeShape={setActiveShape}
                 onChangeCustomSlots={setCustomSlots}

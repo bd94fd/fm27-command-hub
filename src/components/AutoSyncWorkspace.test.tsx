@@ -3235,4 +3235,255 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     });
     assert.deepEqual(navigated, []);
   });
+
+  test('R827: snapshotResetNonce context switch mid-decode cancels active .fm decode, clears upload progress and background status, and blocks late completion', async () => {
+    harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+
+    let releaseInit!: (res: Response) => void;
+    const initDeferred = new Promise<Response>((resolve) => {
+      releaseInit = resolve;
+    });
+    harness.fetchStub.setHandler((url) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/init')) {
+        return initDeferred;
+      }
+      return undefined;
+    });
+
+    let importEpoch = 1;
+    let applyCalls = 0;
+    const backgroundStatuses: Array<unknown> = [];
+
+    const { rerender } = render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        snapshotResetNonce={0}
+        getImportEpoch={() => importEpoch}
+        onAddMatch={() => {}}
+        onBackgroundSyncStatusChange={(status) => {
+          backgroundStatuses.push(status);
+        }}
+        onApplyDecodedFmSave={async () => {
+          applyCalls += 1;
+          return makeComponentHydratedSave();
+        }}
+      />,
+    );
+
+    const fileInput = screen.getByLabelText('Import .fm save file or squad view export');
+    const fmFile = new harness.window.File(
+      [new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]), 'synthetic-save-data'],
+      'mid_decode_switch.fm',
+      { type: 'application/octet-stream' },
+    );
+    fireEvent.change(fileInput, { target: { files: [fmFile] } });
+
+    await waitFor(() => {
+      assert.ok(
+        backgroundStatuses.some((s) => s !== null),
+        'Expected active .fm decode to publish non-null background sync status',
+      );
+    });
+
+    // Trigger workspace context switch (e.g. Demo Mode / Backup Restore / Clear Data)
+    importEpoch = 2;
+    rerender(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        snapshotResetNonce={1}
+        isDemoMode={true}
+        getImportEpoch={() => importEpoch}
+        onAddMatch={() => {}}
+        onBackgroundSyncStatusChange={(status) => {
+          backgroundStatuses.push(status);
+        }}
+        onApplyDecodedFmSave={async () => {
+          applyCalls += 1;
+          return makeComponentHydratedSave();
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.equal(
+        backgroundStatuses.at(-1),
+        null,
+        'Context switch must clear background sync status to null',
+      );
+      assert.equal(
+        screen.queryByRole('button', { name: 'Cancel' }),
+        null,
+        'Upload progress card must be cleared after context-switch cancellation',
+      );
+    });
+
+    // Release the stale server response after context switch -> must be ignored silently
+    releaseInit(
+      new Response(JSON.stringify({ error: 'Server error after switch' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(applyCalls, 0, 'Cancelled decode must never apply after context switch');
+    assert.equal(
+      screen.queryByRole('alert'),
+      null,
+      'Cancelled decode must not surface stale error alerts in the switched workspace',
+    );
+  });
+
+  test('R827: club switches, Demo Mode toggles, and snapshotResetNonce clear stale attachedFmFiles in AutoSyncWorkspace', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const squadA = makeComponentSquad();
+    const hydratedA = makeComponentHydratedSave({
+      updatedSquad: squadA,
+    });
+    const hydratedB = makeComponentHydratedSave({
+      updatedSquad: squadA,
+    });
+
+    const { container, rerender } = render(
+      <AutoSyncWorkspace
+        matches={hydratedA.updatedMatches}
+        players={squadA}
+        clubName="Club Alpha"
+        hydratedFmSave={hydratedA}
+        currentSaveDate="01/08/2027"
+        snapshotResetNonce={0}
+        onAddMatch={() => {}}
+        onBulkMergePlayers={() => ({
+          updatedSquad: squadA,
+          matchedCount: 1,
+          addedCount: 0,
+          replacedCount: 0,
+          mode: 'merge',
+          changedPlayers: [],
+        })}
+      />,
+    );
+
+    const attachCsv = (name: string) => {
+      const dropZone = container.querySelector('[data-surface="elevated"]');
+      assert.ok(dropZone, 'Expected workspace drop zone container');
+      const csvFile = new harness.window.File(
+        ['Name,Position,Age,Pas,Pac,Acc,Sta\nTest Player,MC,23,14,14,14,14'],
+        name,
+        { type: 'text/csv' },
+      );
+      fireEvent.drop(dropZone, { dataTransfer: { files: [csvFile] } });
+    };
+
+    attachCsv('alpha_squad.csv');
+    await waitFor(() => {
+      assert.ok(screen.getByLabelText('Remove alpha_squad.csv'));
+    });
+
+    // 1. Club switch clears stale attachedFmFiles
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydratedB.updatedMatches}
+        players={squadA}
+        clubName="Club Beta"
+        hydratedFmSave={hydratedB}
+        currentSaveDate="01/08/2027"
+        snapshotResetNonce={0}
+        onAddMatch={() => {}}
+        onBulkMergePlayers={() => ({
+          updatedSquad: squadA,
+          matchedCount: 1,
+          addedCount: 0,
+          replacedCount: 0,
+          mode: 'merge',
+          changedPlayers: [],
+        })}
+      />,
+    );
+    await waitFor(() => {
+      assert.equal(
+        screen.queryByLabelText('Remove alpha_squad.csv'),
+        null,
+        'Switching clubs must clear stale attachedFmFiles',
+      );
+    });
+
+    // 2. Demo Mode session switch clears stale attachedFmFiles
+    attachCsv('beta_squad.csv');
+    await waitFor(() => {
+      assert.ok(screen.getByLabelText('Remove beta_squad.csv'));
+    });
+
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydratedB.updatedMatches}
+        players={squadA}
+        clubName="Club Beta"
+        hydratedFmSave={hydratedB}
+        currentSaveDate="01/08/2027"
+        snapshotResetNonce={0}
+        isDemoMode={true}
+        onAddMatch={() => {}}
+        onBulkMergePlayers={() => ({
+          updatedSquad: squadA,
+          matchedCount: 1,
+          addedCount: 0,
+          replacedCount: 0,
+          mode: 'merge',
+          changedPlayers: [],
+        })}
+      />,
+    );
+    await waitFor(() => {
+      assert.equal(
+        screen.queryByLabelText('Remove beta_squad.csv'),
+        null,
+        'Entering Demo Mode must clear stale attachedFmFiles',
+      );
+    });
+
+    // 3. snapshotResetNonce increment (e.g. restore backup / clear data) clears stale attachedFmFiles
+    attachCsv('demo_squad.csv');
+    await waitFor(() => {
+      assert.ok(screen.getByLabelText('Remove demo_squad.csv'));
+    });
+
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydratedB.updatedMatches}
+        players={squadA}
+        clubName="Club Beta"
+        hydratedFmSave={hydratedB}
+        currentSaveDate="01/08/2027"
+        snapshotResetNonce={1}
+        isDemoMode={true}
+        onAddMatch={() => {}}
+        onBulkMergePlayers={() => ({
+          updatedSquad: squadA,
+          matchedCount: 1,
+          addedCount: 0,
+          replacedCount: 0,
+          mode: 'merge',
+          changedPlayers: [],
+        })}
+      />,
+    );
+    await waitFor(() => {
+      assert.equal(
+        screen.queryByLabelText('Remove demo_squad.csv'),
+        null,
+        'Incrementing snapshotResetNonce must clear stale attachedFmFiles',
+      );
+    });
+  });
 });
