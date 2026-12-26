@@ -1324,7 +1324,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                         key={opt.id}
                         pressed={effectiveFormationFilter === opt.id}
                         onClick={() => setFormationFilter(opt.id)}
-                        className={`min-h-[44px] ${opt.minW ? 'min-w-[44px] desktop-shell:min-w-0 inline-flex items-center justify-center ' : ''}desktop-shell:min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`${
+                          opt.minW
+                            ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center'
+                            : 'min-h-[44px] desktop-shell:min-h-[36px]'
+                        } rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                           effectiveFormationFilter === opt.id
                             ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                             : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'

@@ -62,6 +62,14 @@ function formatSignedFixed(value: number): string {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
 }
 
+function indexByUid<T extends { uid?: number }>(items: readonly T[]): Map<number, T> {
+  const map = new Map<number, T>();
+  for (const item of items) {
+    if (typeof item.uid === 'number') map.set(item.uid, item);
+  }
+  return map;
+}
+
 const INTAKE_POSITION_FILTERS: ReadonlyArray<PositionGroupFilter> = [
   'ALL',
   'GK',
@@ -188,23 +196,9 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     : [];
   const filteredWorldwideRadar = worldwideRadar.filter((entry) => matchesIntakePos(entry));
   const visibleWorldwideRadar = takeLeadingWindow(filteredWorldwideRadar, visibleWorldwideLimit);
-  const playerByUid = useMemo(
-    () =>
-      new Map(
-        players
-          .filter((p): p is PlayerRecord & { uid: number } => typeof p.uid === 'number')
-          .map((p) => [p.uid, p]),
-      ),
-    [players],
-  );
-
+  const playerByUid = useMemo(() => indexByUid(players), [players]);
   const recruitmentTargetByUid = useMemo(
-    () =>
-      new Map(
-        recruitmentTargets
-          .filter((t): t is RecruitmentTarget & { uid: number } => typeof t.uid === 'number')
-          .map((t) => [t.uid, t]),
-      ),
+    () => indexByUid(recruitmentTargets),
     [recruitmentTargets],
   );
 
@@ -381,6 +375,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     padding: string,
     idleLabel: string,
     confirmLabel: string,
+    icon: React.ReactNode,
   ) => (
     <>
       <button
@@ -389,7 +384,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
         onClick={() => void handleClearProgressionSnapshots()}
         className={clearButtonClass(surface, padding)}
       >
-        <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
+        {icon}
         {confirmClearProgression ? confirmLabel : idleLabel}
       </button>
       {confirmClearProgression && (
@@ -401,6 +396,26 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
           Cancel
         </button>
       )}
+    </>
+  );
+  const renderIntakeMetrics = (entry: {
+    clubDnaFitPct: number | null;
+    bestArchetypeShortLabel: string;
+    physicalEngineScore: number;
+    determination: number;
+    pace: number;
+  }) => (
+    <>
+      <StatusBadge tone="positive" className="font-mono">
+        DNA Fit {entry.clubDnaFitPct !== null ? `${entry.clubDnaFitPct}%` : '--'} (
+        {entry.bestArchetypeShortLabel})
+      </StatusBadge>
+      <StatusBadge tone="info" className="font-mono">
+        Phys {entry.physicalEngineScore}/100
+      </StatusBadge>
+      <span className="text-slate-600 dark:text-slate-400">
+        Det {entry.determination} · Pac {entry.pace}
+      </span>
     </>
   );
   const renderIntakeEmpty = (message: string) => (
@@ -475,6 +490,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   'px-3 py-1.5',
                   'Clear Stored Snapshot',
                   'Tap Again to Clear Snapshot',
+                  <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />,
                 )}
             </div>
           )}
@@ -515,6 +531,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 'px-3 py-1',
                 'Clear Snapshots',
                 'Confirm Clear?',
+                <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />,
               )}
             </div>
           </div>
@@ -523,45 +540,50 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
           <div className="space-y-4">
             {/* Compact Progression KPI Strip */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                {
-                  label: 'Players Developing',
-                  value: `${netPositivePlayers} / ${totalPlayersChanged}`,
-                  tone: 'text-emerald-700 dark:text-emerald-500',
-                  sub: 'Net positive attribute shift',
-                },
-                {
-                  label: 'Major Shifts (|Δ| ≥ 2)',
-                  value: progressionDiff.majorShiftsCount,
-                  tone: 'text-sky-700 dark:text-sky-400',
-                  sub: 'High-impact growth/decline',
-                },
-                {
-                  label: 'Mentoring Det Jumps',
-                  value: progressionDiff.mentoringDeterminationJumps.length,
-                  tone: 'text-amber-700 dark:text-amber-400',
-                  sub: 'Determination +2 or higher',
-                },
-                {
-                  label: 'Noise Filtered Out',
-                  value: progressionDiff.filteredIrrelevantCount,
-                  tone: 'text-slate-700 dark:text-slate-300',
-                  sub: 'Irrelevant GK/outfield stats',
-                },
-              ].map((kpi) => (
-                <div
-                  key={kpi.label}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3"
-                >
-                  <div className="type-meta text-slate-500 dark:text-slate-400">{kpi.label}</div>
-                  <div className={`text-base font-bold font-mono tabular-nums mt-0.5 ${kpi.tone}`}>
-                    {kpi.value}
-                  </div>
-                  <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
-                    {kpi.sub}
-                  </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+                <div className="type-meta text-slate-500 dark:text-slate-400">
+                  Players Developing
                 </div>
-              ))}
+                <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-emerald-700 dark:text-emerald-500">
+                  {netPositivePlayers} / {totalPlayersChanged}
+                </div>
+                <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
+                  Net positive attribute shift
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+                <div className="type-meta text-slate-500 dark:text-slate-400">
+                  Major Shifts (|Δ| ≥ 2)
+                </div>
+                <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-sky-700 dark:text-sky-400">
+                  {progressionDiff.majorShiftsCount}
+                </div>
+                <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
+                  High-impact growth/decline
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+                <div className="type-meta text-slate-500 dark:text-slate-400">
+                  Mentoring Det Jumps
+                </div>
+                <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-amber-700 dark:text-amber-400">
+                  {progressionDiff.mentoringDeterminationJumps.length}
+                </div>
+                <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
+                  Determination +2 or higher
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+                <div className="type-meta text-slate-500 dark:text-slate-400">
+                  Noise Filtered Out
+                </div>
+                <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-slate-700 dark:text-slate-300">
+                  {progressionDiff.filteredIrrelevantCount}
+                </div>
+                <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">
+                  Irrelevant GK/outfield stats
+                </div>
+              </div>
             </div>
 
             {/* Collapsible Mentoring Determination Jumps & Personality Shifts */}
@@ -1482,19 +1504,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               Meta{' '}
                               {prospect.metaScore !== null ? prospect.metaScore.toFixed(1) : '--'}
                             </StatusBadge>
-                            <StatusBadge tone="positive" className="font-mono">
-                              DNA Fit{' '}
-                              {prospect.clubDnaFitPct !== null
-                                ? `${prospect.clubDnaFitPct}%`
-                                : '--'}{' '}
-                              ({prospect.bestArchetypeShortLabel})
-                            </StatusBadge>
-                            <StatusBadge tone="info" className="font-mono">
-                              Phys {prospect.physicalEngineScore}/100
-                            </StatusBadge>
-                            <span className="text-slate-600 dark:text-slate-400">
-                              Det {prospect.determination} · Pac {prospect.pace}
-                            </span>
+                            {renderIntakeMetrics(prospect)}
                           </div>
                           {showCardActions && (
                             <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
@@ -1640,16 +1650,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         </span>
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2 type-meta font-mono">
-                        <StatusBadge tone="positive" className="font-mono">
-                          DNA Fit {n.clubDnaFitPct !== null ? `${n.clubDnaFitPct}%` : '--'} (
-                          {n.bestArchetypeShortLabel})
-                        </StatusBadge>
-                        <StatusBadge tone="info" className="font-mono">
-                          Phys {n.physicalEngineScore}/100
-                        </StatusBadge>
-                        <span className="text-slate-600 dark:text-slate-400">
-                          Det {n.determination} · Pac {n.pace}
-                        </span>
+                        {renderIntakeMetrics(n)}
                       </div>
                     </>
                   );

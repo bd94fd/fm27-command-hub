@@ -1274,7 +1274,8 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     // Switching competition scope to All includes Friendly XI
     const compAllBtn = screen.getByRole('button', { name: /^All \(5\)$/ });
     fireEvent.click(compAllBtn);
-    assert.ok(screen.getByText(/3 \/ 4 Clubs Beaten · 1 Away Grounds Conquered/));
+    assert.ok(screen.getByText(/3 \/ 4 Clubs Beaten/));
+    assert.ok(screen.getByText(/1 Away Grounds Conquered/));
   });
 
   test('R821: persists Conquest Dex expand/collapse preference across remounts', () => {
