@@ -402,13 +402,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           .filter(Boolean)
           .join('\n');
         const sourceCitations = mergeAnalystCitations(parsed.sourceCitations, debriefProse);
-        const accuracyWarnings = parsed.accuracyWarnings ?? [];
         setAiDebriefByMatchId((prev) => ({
           ...prev,
           [m.id]: {
             ...parsed,
-            sourceCitations: sourceCitations.length > 0 ? sourceCitations : undefined,
-            accuracyWarnings: accuracyWarnings.length > 0 ? accuracyWarnings : undefined,
+            sourceCitations: sourceCitations.length ? sourceCitations : undefined,
+            accuracyWarnings: parsed.accuracyWarnings?.length ? parsed.accuracyWarnings : undefined,
             source: 'Tactical Analyst',
           },
         }));
@@ -459,16 +458,16 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     [upcomingFixtures, leagueStanding],
   );
 
-  const seasonScopedMatches = useMemo(() => {
-    return matches.filter((m) => {
-      const season = getFootballSeasonLabel(m.date);
-      if (activeSeason !== 'ALL' && season !== activeSeason) return false;
-      return true;
-    });
-  }, [matches, activeSeason]);
+  const seasonScopedMatches = useMemo(
+    () =>
+      activeSeason === 'ALL'
+        ? matches
+        : matches.filter((m) => getFootballSeasonLabel(m.date) === activeSeason),
+    [matches, activeSeason],
+  );
 
   const seasonScopeBreakdown = useMemo(
-    () => summarizeMatchesByScope(matches, activeSeason === 'ALL' ? 'ALL' : activeSeason),
+    () => summarizeMatchesByScope(matches, activeSeason),
     [matches, activeSeason],
   );
 
@@ -510,15 +509,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   }, [matches, activeShape]);
 
   const effectiveFormationFilter: MatchFormationFilter =
-    formationFilter === 'all'
+    formationFilter === 'all' ||
+    (formationFilter === UNTAGGED_FORMATION
+      ? !hasUntaggedMatches
+      : !availableFormations.includes(formationFilter))
       ? 'all'
-      : formationFilter === UNTAGGED_FORMATION
-        ? hasUntaggedMatches
-          ? UNTAGGED_FORMATION
-          : 'all'
-        : availableFormations.includes(formationFilter)
-          ? formationFilter
-          : 'all';
+      : formationFilter;
 
   const filteredMatches = useMemo(() => {
     return seasonAndCompMatches.filter(
@@ -541,19 +537,23 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   // thousands of nodes in the DOM and blocks the main thread on a phone.
   const isMobileViewport = useIsMobileViewport('compact');
   const [mobileSection, setMobileSection] = useState<MatchesPanel>(() =>
-    externalViewRequest && externalViewRequest.requestId > 0 ? externalViewRequest.view : 'matches',
+    externalViewRequest?.requestId ? externalViewRequest.view : 'matches',
   );
   const lastHandledViewRequestIdRef = useRef<number>(externalViewRequest?.requestId ?? 0);
   useEffect(() => {
-    if (!externalViewRequest || externalViewRequest.requestId === 0) return;
-    if (externalViewRequest.requestId === lastHandledViewRequestIdRef.current) return;
+    if (
+      !externalViewRequest?.requestId ||
+      externalViewRequest.requestId === lastHandledViewRequestIdRef.current
+    ) {
+      return;
+    }
     lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
     setMobileSection(externalViewRequest.view);
   }, [externalViewRequest]);
   useSubtabTelemetry({
     workspace: 'matches',
     activeSubtab: mobileSection,
-    emitOnMount: Boolean(externalViewRequest && externalViewRequest.requestId > 0),
+    emitOnMount: Boolean(externalViewRequest?.requestId),
   });
   const handleSelectMobileSection = useCallback(
     (next: MatchesPanel) => {
@@ -590,7 +590,6 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     let totalXgFor = 0;
     let totalXgAgainst = 0;
     let xgGoalsFor = 0;
-    let xgGoalsAgainst = 0;
     let goalsFor = 0;
     let goalsAgainst = 0;
     let cleanSheets = 0;
@@ -605,7 +604,6 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         totalXgFor += m.xGFor;
         totalXgAgainst += m.xGAgainst;
         xgGoalsFor += gf;
-        xgGoalsAgainst += ga;
       }
       rec[m.venue === 'H' ? 'H' : 'A'][m.result === 'W' ? 0 : m.result === 'D' ? 1 : 2] += 1;
     }
@@ -615,7 +613,6 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       totalXgFor,
       totalXgAgainst,
       xgGoalsFor,
-      xgGoalsAgainst,
       goalsFor,
       goalsAgainst,
       cleanSheets,
@@ -654,23 +651,15 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     [matches, chronicleScope],
   );
 
-  const activeScopeLabel = useMemo(() => {
-    const parts = [
-      activeSeason === 'ALL' ? 'All Seasons' : activeSeason,
-      formatCompetitionFilterLabel(activeCompFilter),
-      venueFilter === 'H' ? 'Home' : venueFilter === 'A' ? 'Away' : null,
-      effectiveFormationFilter !== 'all' ? effectiveFormationFilter : null,
-      activeOpponentRow ? `vs ${activeOpponentRow.opponent}` : null,
-    ].filter(Boolean);
-    return `${parts.join(' · ')} (${filteredMatches.length} GP)`;
-  }, [
-    activeSeason,
-    activeCompFilter,
-    venueFilter,
-    effectiveFormationFilter,
-    activeOpponentRow,
-    filteredMatches.length,
-  ]);
+  const activeScopeLabel = `${[
+    activeSeason === 'ALL' ? 'All Seasons' : activeSeason,
+    formatCompetitionFilterLabel(activeCompFilter),
+    venueFilter === 'H' ? 'Home' : venueFilter === 'A' ? 'Away' : null,
+    effectiveFormationFilter !== 'all' ? effectiveFormationFilter : null,
+    activeOpponentRow ? `vs ${activeOpponentRow.opponent}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')} (${filteredMatches.length} GP)`;
 
   const mobileSummaryTitle = `${wins}W-${draws}D-${losses}L · ${ppg.toFixed(2)} PPG · ${activeScopeLabel}`;
 

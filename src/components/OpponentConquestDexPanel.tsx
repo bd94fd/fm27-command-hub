@@ -92,6 +92,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
     }
   };
 
+  const nem = summary.nemesis;
   const filterChips: ReadonlyArray<{
     id: OpponentConquestFilter;
     label: string;
@@ -125,10 +126,9 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
           <span className="font-mono type-meta text-emerald-700 dark:text-emerald-400 tabular-nums desktop-shell:shrink-0">
             {summary.beatenCount} / {summary.totalOpponents} Clubs Beaten
           </span>
-          {summary.nemesis && (
+          {nem && (
             <StatusBadge tone="warning" size="sm" className="desktop-shell:shrink-0">
-              Nemesis: {summary.nemesis.opponent} ({summary.nemesis.wins}W-{summary.nemesis.draws}D-
-              {summary.nemesis.losses}L)
+              Nemesis: {nem.opponent} ({nem.wins}W-{nem.draws}D-{nem.losses}L)
             </StatusBadge>
           )}
           <span className="font-mono type-meta tabular-nums text-slate-600 dark:text-slate-400 desktop-shell:shrink-0">
@@ -193,7 +193,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
           {/* Nemesis Spotlight + Streak Chips */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
             <div className="lg:col-span-7">
-              {summary.nemesis ? (
+              {nem ? (
                 <div
                   data-purpose="nemesis-spotlight"
                   className="h-full rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex items-center gap-3"
@@ -207,15 +207,13 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                       Nemesis Spotlight
                     </span>
                     <span className="text-xs text-slate-800 dark:text-slate-100 break-words">
-                      <strong className="font-semibold">{summary.nemesis.opponent}</strong> ·{' '}
+                      <strong className="font-semibold">{nem.opponent}</strong> ·{' '}
                       <span className="font-mono tabular-nums">
-                        {summary.nemesis.wins}W-{summary.nemesis.draws}D-{summary.nemesis.losses}L (
-                        {formatSignedGoalDiff(summary.nemesis.goalDiff)} GD)
+                        {nem.wins}W-{nem.draws}D-{nem.losses}L ({formatSignedGoalDiff(nem.goalDiff)}{' '}
+                        GD)
                       </span>{' '}
-                      · Winless in {summary.nemesis.played} meetings
-                      {summary.nemesis.lastFacedDate
-                        ? ` · Last faced ${summary.nemesis.lastFacedDate}`
-                        : ''}
+                      · Winless in {nem.played} meetings
+                      {nem.lastFacedDate ? ` · Last faced ${nem.lastFacedDate}` : ''}
                     </span>
                   </div>
                 </div>

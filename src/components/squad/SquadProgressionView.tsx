@@ -306,9 +306,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
       : isWorldwide
         ? worldwideRadar
         : (progressionDiff?.newgenRadar ?? []);
-    const matchCount = unavailableWorldwide
-      ? 0
-      : nextPosition === 'ALL'
+    const matchCount =
+      nextPosition === 'ALL'
         ? sourceRadar.length
         : sourceRadar.filter((entry) => matchesIntakePos(entry, nextPosition)).length;
     setIntakeFilterAnnouncement(
@@ -1540,22 +1539,17 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                   }`}
                                 >
                                   {isTracked ? (
-                                    <>
-                                      <BookmarkCheck
-                                        className="w-3.5 h-3.5 shrink-0"
-                                        aria-hidden="true"
-                                      />
-                                      <span>Tracking</span>
-                                    </>
+                                    <BookmarkCheck
+                                      className="w-3.5 h-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
                                   ) : (
-                                    <>
-                                      <BookmarkPlus
-                                        className="w-3.5 h-3.5 shrink-0"
-                                        aria-hidden="true"
-                                      />
-                                      <span>Track</span>
-                                    </>
+                                    <BookmarkPlus
+                                      className="w-3.5 h-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
                                   )}
+                                  <span>{isTracked ? 'Tracking' : 'Track'}</span>
                                 </button>
                               )}
                             </div>
