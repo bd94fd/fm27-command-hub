@@ -119,14 +119,16 @@ export interface FirstTasksStripVisibilityParams {
   hasLoadedSave: boolean;
   dismissedFirstTasks: boolean;
   hasNavigate: boolean;
+  isReturningHydratedSave?: boolean;
 }
 
 export function shouldShowFirstTasksStrip({
   hasLoadedSave,
   dismissedFirstTasks,
   hasNavigate,
+  isReturningHydratedSave = false,
 }: FirstTasksStripVisibilityParams): boolean {
-  return hasLoadedSave && !dismissedFirstTasks && hasNavigate;
+  return hasLoadedSave && !dismissedFirstTasks && hasNavigate && !isReturningHydratedSave;
 }
 
 export function readFirstTasksDismissed(

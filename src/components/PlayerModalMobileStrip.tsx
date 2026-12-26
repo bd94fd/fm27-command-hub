@@ -153,7 +153,7 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
   const bestOopPct = analysis.bestOopRole?.fitPct ?? null;
 
   return (
-    <KpiStrip columns={4} className="sm:grid-cols-4">
+    <KpiStrip columns={4} className="@[36em]:grid-cols-4">
       <KpiTile
         size="compact"
         label="Season Rating"

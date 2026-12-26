@@ -23,7 +23,7 @@ test('Staff tab exposes the 4-tile KPI strip and two clean sub-tabs', () => {
     assert.ok(src.includes(label), `KPI strip is missing ${label}`);
   }
   assert.match(src, /computeStaffKpiSummary/);
-  assert.match(src, /grid grid-cols-2 sm:grid-cols-4/);
+  assert.match(src, /<KpiStrip columns=\{4\} className="@\[36em\]:grid-cols-4">/);
 
   assert.match(src, /label: 'Directory'/);
   assert.match(src, /label: 'Training & Dept Matrix'/);

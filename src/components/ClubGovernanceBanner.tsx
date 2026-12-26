@@ -293,221 +293,250 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       )}
 
       {/* Board Objectives + Club Promises + Board Requests + Contract Talks + Captaincy row (only rendered when extracted from save) */}
-      {(boardObjectives.length > 0 ||
-        clubPromises.length > 0 ||
-        boardRequestsSummary ||
-        pendingRenewalsSummary ||
-        agentDiscussionsSummary ||
-        captaincySummary ||
-        (captaincyAudit && captaincyAudit.topCandidates.length > 0)) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          {(captaincySummary || (captaincyAudit && captaincyAudit.topCandidates.length > 0)) && (
-            <div
-              data-testid="governance-club-leadership-card"
-              className="rounded-lg border surface-recessed p-3 space-y-2"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
-                  Club Leadership
-                </div>
-                {captaincyAudit && captaincyAudit.concerns.length > 0 && (
-                  <StatusBadge
-                    tone={
-                      captaincyAudit.concerns.some((c) => c.severity === 'high')
-                        ? 'critical'
-                        : 'warning'
-                    }
-                  >
-                    {captaincyAudit.concerns.length} succession{' '}
-                    {captaincyAudit.concerns.length === 1 ? 'alert' : 'alerts'}
-                  </StatusBadge>
-                )}
-              </div>
-              {captaincySummary && (
-                <p className="text-slate-200 leading-snug break-words">{captaincySummary}</p>
-              )}
-              {captaincyAudit && (
-                <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-                  {captaincyAudit.concerns
-                    .filter((c) => c.severity === 'high')
-                    .slice(0, 2)
-                    .map((concern) => (
-                      <div
-                        key={concern.id}
-                        className="flex flex-wrap items-center gap-1.5 type-meta text-rose-300"
-                      >
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{concern.title}</span>
-                        {onSelectPlayer && concern.playerId ? (
-                          <button
-                            type="button"
-                            onClick={() => onSelectPlayer(concern.playerId as string)}
-                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-semibold text-white hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
-                          >
-                            ({concern.playerName})
-                          </button>
-                        ) : (
-                          <span>({concern.playerName})</span>
-                        )}
-                      </div>
-                    ))}
-                  {captaincyAudit.topRecommendedSuccessor && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 type-meta text-slate-300">
-                      <span className="inline-flex flex-wrap items-center gap-1">
-                        <span>Top successor:</span>
-                        {onSelectPlayer ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onSelectPlayer(captaincyAudit.topRecommendedSuccessor!.playerId)
-                            }
-                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-semibold text-emerald-300 hover:text-emerald-200 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
-                          >
-                            {captaincyAudit.topRecommendedSuccessor.name}
-                          </button>
-                        ) : (
-                          <strong className="text-emerald-300">
-                            {captaincyAudit.topRecommendedSuccessor.name}
-                          </strong>
-                        )}
-                        <span>
-                          ({captaincyAudit.topRecommendedSuccessor.position} ·{' '}
-                          {captaincyAudit.topRecommendedSuccessor.score}/100)
-                        </span>
-                      </span>
-                    </div>
+      {(() => {
+        const hasLeadershipCard = Boolean(
+          captaincySummary || (captaincyAudit && captaincyAudit.topCandidates.length > 0),
+        );
+        const visibleSubCardIds = [
+          hasLeadershipCard ? 'leadership' : null,
+          boardObjectives.length > 0 ? 'objectives' : null,
+          clubPromises.length > 0 ? 'promises' : null,
+          boardRequestsSummary ? 'boardRequests' : null,
+          pendingRenewalsSummary ? 'pendingRenewals' : null,
+          agentDiscussionsSummary ? 'agentDiscussions' : null,
+        ].filter((id): id is string => id !== null);
+        if (visibleSubCardIds.length === 0) return null;
+        const fullWidthOddCardId =
+          visibleSubCardIds.length % 2 === 1
+            ? visibleSubCardIds[visibleSubCardIds.length - 1]
+            : null;
+        const subCardSpanClass = (id: string) =>
+          fullWidthOddCardId === id ? ' md:col-span-2' : '';
+
+        return (
+          <div
+            data-testid="governance-subcards-grid"
+            className="grid grid-cols-1 md:grid-cols-2 items-start gap-3 text-xs"
+          >
+            {hasLeadershipCard && (
+              <div
+                data-testid="governance-club-leadership-card"
+                className={`rounded-lg border surface-recessed p-3 space-y-2${subCardSpanClass('leadership')}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
+                    Club Leadership
+                  </div>
+                  {captaincyAudit && captaincyAudit.concerns.length > 0 && (
+                    <StatusBadge
+                      tone={
+                        captaincyAudit.concerns.some((c) => c.severity === 'high')
+                          ? 'critical'
+                          : 'warning'
+                      }
+                    >
+                      {captaincyAudit.concerns.length} succession{' '}
+                      {captaincyAudit.concerns.length === 1 ? 'alert' : 'alerts'}
+                    </StatusBadge>
                   )}
                 </div>
-              )}
-            </div>
-          )}
-
-          {boardObjectives.length > 0 && (
-            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="flex items-center gap-1.5 type-label uppercase tracking-wider text-slate-400 font-semibold">
-                <Target className="h-3.5 w-3.5 text-emerald-400" /> Board Targets &amp; Rules (
-                {boardObjectives.length})
+                {captaincySummary && (
+                  <p className="text-slate-200 leading-snug break-words">{captaincySummary}</p>
+                )}
+                {captaincyAudit && (
+                  <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+                    {captaincyAudit.concerns
+                      .filter((c) => c.severity === 'high')
+                      .slice(0, 2)
+                      .map((concern) => (
+                        <div
+                          key={concern.id}
+                          className="flex flex-wrap items-center gap-1.5 type-meta text-rose-300"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{concern.title}</span>
+                          {onSelectPlayer && concern.playerId ? (
+                            <button
+                              type="button"
+                              onClick={() => onSelectPlayer(concern.playerId as string)}
+                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-semibold text-white hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                            >
+                              ({concern.playerName})
+                            </button>
+                          ) : (
+                            <span>({concern.playerName})</span>
+                          )}
+                        </div>
+                      ))}
+                    {captaincyAudit.topRecommendedSuccessor && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 type-meta text-slate-300">
+                        <span className="inline-flex flex-wrap items-center gap-1">
+                          <span>Top successor:</span>
+                          {onSelectPlayer ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSelectPlayer(captaincyAudit.topRecommendedSuccessor!.playerId)
+                              }
+                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-semibold text-emerald-300 hover:text-emerald-200 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                            >
+                              {captaincyAudit.topRecommendedSuccessor.name}
+                            </button>
+                          ) : (
+                            <strong className="text-emerald-300">
+                              {captaincyAudit.topRecommendedSuccessor.name}
+                            </strong>
+                          )}
+                          <span>
+                            ({captaincyAudit.topRecommendedSuccessor.position} ·{' '}
+                            {captaincyAudit.topRecommendedSuccessor.score}/100)
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              <ul id={objectivesPanelId} className="space-y-1.5 text-slate-200">
-                {(showAllObjectives ? boardObjectives : boardObjectives.slice(0, 5)).map(
-                  (obj, idx) => (
+            )}
+
+            {boardObjectives.length > 0 && (
+              <div
+                className={`rounded-lg border surface-recessed p-3 space-y-1.5${subCardSpanClass('objectives')}`}
+              >
+                <div className="flex items-center gap-1.5 type-label uppercase tracking-wider text-slate-400 font-semibold">
+                  <Target className="h-3.5 w-3.5 text-emerald-400" /> Board Targets &amp; Rules (
+                  {boardObjectives.length})
+                </div>
+                <ul id={objectivesPanelId} className="space-y-1.5 text-slate-200">
+                  {(showAllObjectives ? boardObjectives : boardObjectives.slice(0, 5)).map(
+                    (obj, idx) => (
+                      <li
+                        key={`${obj.id}-${idx}`}
+                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2"
+                      >
+                        <span className="leading-snug break-words">
+                          <span className="font-medium text-white">{obj.title}</span>
+                          {obj.target ? (
+                            <span className="text-slate-300"> — {obj.target}</span>
+                          ) : null}
+                        </span>
+                        {obj.importance && (
+                          <span className="type-meta font-mono text-slate-400 shrink-0 self-start sm:self-auto">
+                            {obj.importance}
+                          </span>
+                        )}
+                      </li>
+                    ),
+                  )}
+                </ul>
+                {boardObjectives.length > 5 && (
+                  <DisclosureButton
+                    expanded={showAllObjectives}
+                    controlsId={objectivesPanelId}
+                    onClick={() => setShowAllObjectives((prev) => !prev)}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    {showAllObjectives ? (
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {showAllObjectives
+                        ? 'Show fewer targets'
+                        : `Show all targets (${boardObjectives.length})`}
+                    </span>
+                  </DisclosureButton>
+                )}
+              </div>
+            )}
+
+            {clubPromises.length > 0 && (
+              <div
+                data-testid="governance-active-promises-card"
+                className={`rounded-lg border surface-recessed p-3 space-y-1.5${subCardSpanClass('promises')}`}
+              >
+                <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
+                  Active Promises ({clubPromises.length})
+                </div>
+                <ul id={clubPromisesPanelId} className="space-y-1 text-slate-200">
+                  {(showAllPromises ? clubPromises : clubPromises.slice(0, 5)).map((pr, idx) => (
                     <li
-                      key={`${obj.id}-${idx}`}
-                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2"
+                      key={`${pr.id}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-1.5"
                     >
-                      <span className="leading-snug break-words">
-                        <span className="font-medium text-white">{obj.title}</span>
-                        {obj.target ? (
-                          <span className="text-slate-300"> — {obj.target}</span>
-                        ) : null}
+                      <span className="break-words">
+                        {pr.subject}
+                        {pr.targetName ? ` · ${pr.targetName}` : ''}
+                        {pr.role || pr.position
+                          ? ` (${[pr.role, pr.position].filter(Boolean).join(' · ')})`
+                          : ''}
                       </span>
-                      {obj.importance && (
-                        <span className="type-meta font-mono text-slate-400 shrink-0 self-start sm:self-auto">
-                          {obj.importance}
+                      {pr.dueDate && (
+                        <span className="type-meta font-mono text-amber-300 shrink-0">
+                          {pr.dueDate}
                         </span>
                       )}
                     </li>
-                  ),
-                )}
-              </ul>
-              {boardObjectives.length > 5 && (
-                <DisclosureButton
-                  expanded={showAllObjectives}
-                  controlsId={objectivesPanelId}
-                  onClick={() => setShowAllObjectives((prev) => !prev)}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
-                >
-                  {showAllObjectives ? (
-                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  <span>
-                    {showAllObjectives
-                      ? 'Show fewer targets'
-                      : `Show all targets (${boardObjectives.length})`}
-                  </span>
-                </DisclosureButton>
-              )}
-            </div>
-          )}
-
-          {clubPromises.length > 0 && (
-            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
-                Active Promises ({clubPromises.length})
-              </div>
-              <ul id={clubPromisesPanelId} className="space-y-1 text-slate-200">
-                {(showAllPromises ? clubPromises : clubPromises.slice(0, 5)).map((pr, idx) => (
-                  <li
-                    key={`${pr.id}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-1.5"
+                  ))}
+                </ul>
+                {clubPromises.length > 5 && (
+                  <DisclosureButton
+                    expanded={showAllPromises}
+                    controlsId={clubPromisesPanelId}
+                    onClick={() => setShowAllPromises((prev) => !prev)}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
-                    <span className="break-words">
-                      {pr.subject}
-                      {pr.targetName ? ` · ${pr.targetName}` : ''}
-                      {pr.role || pr.position
-                        ? ` (${[pr.role, pr.position].filter(Boolean).join(' · ')})`
-                        : ''}
-                    </span>
-                    {pr.dueDate && (
-                      <span className="type-meta font-mono text-amber-300 shrink-0">
-                        {pr.dueDate}
-                      </span>
+                    {showAllPromises ? (
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                  </li>
-                ))}
-              </ul>
-              {clubPromises.length > 5 && (
-                <DisclosureButton
-                  expanded={showAllPromises}
-                  controlsId={clubPromisesPanelId}
-                  onClick={() => setShowAllPromises((prev) => !prev)}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
-                >
-                  {showAllPromises ? (
-                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  <span>
-                    {showAllPromises
-                      ? 'Show fewer promises'
-                      : `Show all promises (${clubPromises.length})`}
-                  </span>
-                </DisclosureButton>
-              )}
-            </div>
-          )}
-
-          {boardRequestsSummary && (
-            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
-                Board Requests ({boardRequests.length})
+                    <span>
+                      {showAllPromises
+                        ? 'Show fewer promises'
+                        : `Show all promises (${clubPromises.length})`}
+                    </span>
+                  </DisclosureButton>
+                )}
               </div>
-              <p className="text-slate-200 leading-snug break-words">{boardRequestsSummary}</p>
-            </div>
-          )}
+            )}
 
-          {pendingRenewalsSummary && (
-            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
-                Pending Contract Renewals ({pendingContractRenewals.length})
+            {boardRequestsSummary && (
+              <div
+                className={`rounded-lg border surface-recessed p-3 space-y-1.5${subCardSpanClass('boardRequests')}`}
+              >
+                <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
+                  Board Requests ({boardRequests.length})
+                </div>
+                <p className="text-slate-200 leading-snug break-words">{boardRequestsSummary}</p>
               </div>
-              <p className="text-slate-200 leading-snug break-words">{pendingRenewalsSummary}</p>
-            </div>
-          )}
+            )}
 
-          {agentDiscussionsSummary && (
-            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
-                Agent Contract Talks ({agentContractDiscussions.length})
+            {pendingRenewalsSummary && (
+              <div
+                className={`rounded-lg border surface-recessed p-3 space-y-1.5${subCardSpanClass('pendingRenewals')}`}
+              >
+                <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
+                  Pending Contract Renewals ({pendingContractRenewals.length})
+                </div>
+                <p className="text-slate-200 leading-snug break-words">{pendingRenewalsSummary}</p>
               </div>
-              <p className="text-slate-200 leading-snug break-words">{agentDiscussionsSummary}</p>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+
+            {agentDiscussionsSummary && (
+              <div
+                className={`rounded-lg border surface-recessed p-3 space-y-1.5${subCardSpanClass('agentDiscussions')}`}
+              >
+                <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
+                  Agent Contract Talks ({agentContractDiscussions.length})
+                </div>
+                <p className="text-slate-200 leading-snug break-words">{agentDiscussionsSummary}</p>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Expandable Playing-Time Promise Audit & Extraction Coverage */}
       <div className="flex flex-wrap items-center gap-2 pt-1">

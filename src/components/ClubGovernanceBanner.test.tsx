@@ -752,4 +752,35 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
 
     await harness.flushMicrotasks(5);
   });
+
+  test('R819: top-aligns governance sub-cards and spans odd trailing cards across both md columns', async () => {
+    // 3 sub-cards (Club Leadership, Board Targets & Rules, Active Promises) -> trailing card spans md:col-span-2
+    const oddGovernance = makeGovernance({
+      boardRequests: [],
+      pendingContractRenewals: [],
+      agentContractDiscussions: [],
+    });
+    const { rerender } = render(<ClubGovernanceBanner governance={oddGovernance} />);
+
+    const grid = screen.getByTestId('governance-subcards-grid');
+    assert.ok(grid.classList.contains('items-start'));
+    const leadershipCard = screen.getByTestId('governance-club-leadership-card');
+    assert.equal(leadershipCard.classList.contains('md:col-span-2'), false);
+    const promisesCard = screen.getByTestId('governance-active-promises-card');
+    assert.ok(promisesCard.classList.contains('md:col-span-2'));
+
+    // 2 sub-cards (Club Leadership, Board Targets & Rules) -> even count, no md:col-span-2
+    const evenGovernance = makeGovernance({
+      clubPromises: [],
+      boardRequests: [],
+      pendingContractRenewals: [],
+      agentContractDiscussions: [],
+    });
+    rerender(<ClubGovernanceBanner governance={evenGovernance} />);
+    assert.equal(
+      screen.getByTestId('governance-club-leadership-card').classList.contains('md:col-span-2'),
+      false,
+    );
+    await harness.flushMicrotasks(5);
+  });
 });

@@ -745,7 +745,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   });
   const isDesktopViewport = !useIsMobileViewport('compact');
   const [dismissedFirstTasks, setDismissedFirstTasks] = useState<boolean>(() =>
-    readFirstTasksDismissed(sessionStorage),
+    readFirstTasksDismissed(),
   );
   const [livePreFlightValidation, setLivePreFlightValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
@@ -798,10 +798,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       setLastFailedDispatch(null);
       if (effectiveIsDemoMode || didDemoModeChange) {
         // Demo Mode entry/exit must never wipe real onboarding dismissal in persistent storage;
-        // re-hydrate from the active session storage instead.
-        setDismissedFirstTasks(readFirstTasksDismissed(sessionStorage));
+        // re-hydrate from the active browser storage scope instead.
+        setDismissedFirstTasks(readFirstTasksDismissed());
       } else {
-        clearFirstTasksDismissed(sessionStorage);
+        clearFirstTasksDismissed();
         setDismissedFirstTasks(false);
       }
       return;
@@ -825,7 +825,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         turns: loadClubChatHistory(chatClubKey, sessionStorage),
       }));
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
-      setDismissedFirstTasks(readFirstTasksDismissed(sessionStorage));
+      setDismissedFirstTasks(readFirstTasksDismissed());
       setChatError(null);
       setChatFallbackNotice(null);
       setLastFailedDispatch(null);
@@ -868,6 +868,23 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   const hasHydratedFmSave = Boolean(hydratedFmSave);
   const hasLoadedSave = players.length > 0 || hasHydratedFmSave;
+  const sawEmptyWorkspaceRef = useRef<boolean>(isColdStartHydrated && !hasLoadedSave);
+  const [didImportSaveThisSession, setDidImportSaveThisSession] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isColdStartHydrated) return;
+    if (!hasLoadedSave) {
+      sawEmptyWorkspaceRef.current = true;
+      setDidImportSaveThisSession(false);
+      return;
+    }
+    if (sawEmptyWorkspaceRef.current && !effectiveIsDemoMode) {
+      setDidImportSaveThisSession(true);
+    }
+  }, [isColdStartHydrated, hasLoadedSave, effectiveIsDemoMode]);
+
+  const isReturningHydratedFullSave =
+    Boolean(hydratedFmSave && !hydratedFmSave.fastSync) && !didImportSaveThisSession;
   const importCoverage = resolveImportCoverage({
     hasHydratedFmSave,
     playerCount: players.length,
@@ -2585,6 +2602,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               hasLoadedSave,
               dismissedFirstTasks,
               hasNavigate: Boolean(onNavigate),
+              isReturningHydratedSave: isReturningHydratedFullSave,
             }) && (
               <div className="rounded-xl border surface-recessed p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -2598,7 +2616,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   <IconButton
                     aria-label="Dismiss quick-start tasks"
                     onClick={() => {
-                      persistFirstTasksDismissed(sessionStorage);
+                      persistFirstTasksDismissed();
                       setDismissedFirstTasks(true);
                     }}
                     className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
@@ -2970,35 +2988,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {/* CLUB FINANCES & GOVERNANCE PANEL (Finances sub-tab) */}
         {mobileHubView === 'finances' && (
           <div {...getTabPanelProps('hub', 'finances')} className="p-2 sm:p-5 space-y-4">
-            {hydratedFmSave && liveGovernance && (
-              <LazyBoundary
-                scopeLabel="Club Governance"
-                fallback={
-                  <WorkspaceCardSkeleton
-                    label="Club governance"
-                    heightClass="min-h-[84px]"
-                    compact
-                  />
-                }
-              >
-                <ClubGovernanceBanner
-                  governance={liveGovernance}
-                  players={players}
-                  saveDate={currentSaveDate}
-                  extractionManifest={decodedSavePayload?.extractionManifest ?? null}
-                  onAskAnalyst={handleAskAnalystFromBriefing}
-                  onRequestFullSync={onRequestFullSync}
-                  onSelectPlayer={
-                    onSelectPlayer
-                      ? (playerId) => {
-                          const found = players.find((p) => p.id === playerId);
-                          if (found) onSelectPlayer(found);
-                        }
-                      : undefined
-                  }
-                />
-              </LazyBoundary>
-            )}
             {hydratedFmSave ? (
               <LazyBoundary
                 scopeLabel="Club Finances"
@@ -3060,6 +3049,35 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   importVariant="upload"
                 />
               </section>
+            )}
+            {hydratedFmSave && liveGovernance && (
+              <LazyBoundary
+                scopeLabel="Club Governance"
+                fallback={
+                  <WorkspaceCardSkeleton
+                    label="Club governance"
+                    heightClass="min-h-[84px]"
+                    compact
+                  />
+                }
+              >
+                <ClubGovernanceBanner
+                  governance={liveGovernance}
+                  players={players}
+                  saveDate={currentSaveDate}
+                  extractionManifest={decodedSavePayload?.extractionManifest ?? null}
+                  onAskAnalyst={handleAskAnalystFromBriefing}
+                  onRequestFullSync={onRequestFullSync}
+                  onSelectPlayer={
+                    onSelectPlayer
+                      ? (playerId) => {
+                          const found = players.find((p) => p.id === playerId);
+                          if (found) onSelectPlayer(found);
+                        }
+                      : undefined
+                  }
+                />
+              </LazyBoundary>
             )}
           </div>
         )}
