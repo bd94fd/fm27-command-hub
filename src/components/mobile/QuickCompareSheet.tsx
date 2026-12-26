@@ -19,7 +19,7 @@ import type { ActiveComparison } from '../recruitment/recruitmentTypes';
 import { isScoutTargetTracked } from '../../services/fmStorage';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
-import { formatAge } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/displayValue';
 import {
   MISSING_VALUE,
   formatSignedWeeklyWageDelta,

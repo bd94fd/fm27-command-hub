@@ -884,6 +884,15 @@ test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome
     [],
     'CommandHubApp boot closure must exclude MobileClubHome, error recovery, and rare action runtimes',
   );
+
+  const mobileClubHomeChunk = jsAssets.find((name) => name.startsWith('MobileClubHome-'));
+  assert.ok(mobileClubHomeChunk, 'Expected MobileClubHome lazy chunk in dist/assets');
+  const mobileClubHomeClosure = [...computeStaticImportClosure(distAssetsDir, mobileClubHomeChunk)];
+  assert.deepEqual(
+    mobileClubHomeClosure.filter((name) => /^shared-lazy-ui-/.test(name)),
+    [],
+    'R823: MobileClubHome static import closure must exclude shared-lazy-ui and shared-lazy-ui-primitives',
+  );
 });
 
 test('R360: AutoSyncWorkspace cold-start closure excludes save runtime, core-utils, tactics, squad, and finances chunks', () => {

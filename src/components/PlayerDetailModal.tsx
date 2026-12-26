@@ -35,7 +35,7 @@ import {
   resolveNaturalDefaultRoles,
 } from '../utils/fm27RoleMatcher';
 
-import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
+import { formatAge, formatContractExpiry, formatNation } from '../utils/displayValue';
 import {
   MISSING_VALUE,
   formatCappedMarketValueLabel,

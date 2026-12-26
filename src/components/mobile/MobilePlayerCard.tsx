@@ -11,8 +11,8 @@
 import React, { useMemo } from 'react';
 import { ArrowLeftRight, Search } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
-import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
-import { formatStarRating } from '../../utils/formatting';
+import { formatAge } from '../../utils/displayValue';
+import { formatStarRating, formatWeeklyWage } from '../../utils/formatting';
 import { buildPlayerCardSignals } from '../../utils/mobilePlayerCardSignals';
 import {
   STATUS_PILL_CAPS,

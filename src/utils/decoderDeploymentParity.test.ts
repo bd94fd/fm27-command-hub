@@ -269,8 +269,8 @@ test('R303: parity audit fails when any decoder .py or .js asset is omitted from
     auditDecoderDeploymentParity({
       ...base,
       viteConfigSource: base.viteConfigSource.replace(
-        "globIgnores: ['**/__pycache__/**', '**/*.pyc', '**/*.map'],",
-        "globIgnores: ['**/fm_fmsave_adapter.py', '**/__pycache__/**', '**/*.pyc', '**/*.map'],",
+        /globIgnores:\s*\[/,
+        "globIgnores: ['**/fm_fmsave_adapter.py', ",
       ),
     }).some((err) => err.includes('globIgnores must not exclude fm_fmsave_adapter.py')),
   );

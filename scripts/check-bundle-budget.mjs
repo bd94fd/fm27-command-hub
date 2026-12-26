@@ -415,8 +415,10 @@ if (fs.existsSync(assetsDir)) {
       prefix: 'MobileClubHome-',
       // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
       // R801: +~1.0 KiB from shared 7-domain Manager Action Radar selector + per-save dismissal/restore.
-      maxIncrementalGzipBytes: 68 * 1024,
+      // R823: Decoupled from shared-lazy-ui by moving IconButton to hub-shared-core and onboardingCopy to hub-shared-storage (-35.8 KiB inc).
+      maxIncrementalGzipBytes: 36 * 1024,
       forbidden: [
+        /^shared-lazy-ui-/,
         /^shared-lazy-core-utils-/,
         ...SPLIT_FINANCES_STAFF_PATTERNS,
         /^postDealBudgetLedger-/,
@@ -583,9 +585,14 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: RecruitmentWorkspace',
       prefix: 'RecruitmentWorkspace-',
-      // R820: +0.1 KiB inc for on-demand Club Finances drawer prop and full-width Shortlist layout (+4 KiB CI headroom over 226.1 KiB).
-      maxIncrementalGzipBytes: 230 * 1024,
+      // R820: +0.1 KiB inc for on-demand Club Finances drawer prop and full-width Shortlist layout.
+      // R823: Redirected formatter-only squadViewHelpers imports and contractExpiryCentre staffRatings import (-32.9 KiB inc; ~4.8 KiB CI headroom over 193.2 KiB).
+      maxIncrementalGzipBytes: 198 * 1024,
       forbidden: [
+        /^squadViewHelpers-/,
+        /^fmSyncEngine-/,
+        /^shared-lazy-guidance-/,
+        /^shared-lazy-staff-/,
         /^offlineBriefingEngine-/,
         /^shared-lazy-tactics-data-/,
         /^bestXiSolver-/,
@@ -941,6 +948,9 @@ if (fs.existsSync(assetsDir)) {
       label: 'util: shared-lazy-compare',
       prefix: 'shared-lazy-compare-',
       forbidden: [
+        /^squadViewHelpers-/,
+        /^fmSyncEngine-/,
+        /^shared-lazy-guidance-/,
         /^offlineBriefingEngine-/,
         /^shared-lazy-report-export-/,
         /^shared-lazy-recruitment-engines-/,
@@ -994,8 +1004,11 @@ if (fs.existsSync(assetsDir)) {
       prefix: 'SeasonRecapAwardsCard-',
       // R789: Split from monolithic lazy-hub-journey; dynamic-imports report/chronicle exports and lazy-loads BestXiPitchCard.
       // R799: Adds ManagerReportCardPanel + SeasonDataGraphicsPanel + pure selectors grouped into existing chunks (+~8.4 KiB inc; zero precache increase).
-      maxIncrementalGzipBytes: 82 * 1024,
+      // R823: Lazy-loaded ManagerReportCardPanel & SeasonDataGraphicsPanel and decoupled initial overview from shared-lazy-ui (-31.2 KiB inc).
+      maxIncrementalGzipBytes: 56 * 1024,
       forbidden: [
+        /^shared-lazy-ui-(?!primitives-)/,
+        /^lazy-season-recap-panels-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
         /^shared-lazy-recruitment-engines-/,

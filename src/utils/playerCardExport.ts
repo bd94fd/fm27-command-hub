@@ -4,7 +4,7 @@
  */
 
 import { FM27_ROLES, scorePlayerForFm27Role } from './fm27RoleMatcher';
-import { formatAge, formatContractExpiry, formatNation } from './squadViewHelpers';
+import { formatAge, formatContractExpiry, formatNation } from './displayValue';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,

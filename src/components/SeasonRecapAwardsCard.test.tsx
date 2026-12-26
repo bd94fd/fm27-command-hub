@@ -773,7 +773,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     // Switch to Manager Card tab
     fireEvent.click(screen.getByRole('tab', { name: /Manager Card/ }));
-    assert.ok(screen.getByText(/Overall Manager Grade/));
+    assert.ok(await screen.findByText(/Overall Manager Grade/));
     assert.ok(screen.getByText('Results vs Expectation'));
     assert.ok(screen.getByText('Youth Pathway'));
     assert.ok(screen.getByText('Loanees'));
@@ -793,7 +793,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     // Switch to Data Graphics tab
     fireEvent.click(screen.getByRole('tab', { name: 'Data Graphics' }));
-    assert.ok(screen.getByText('Match-by-Match Goal Margin'));
+    assert.ok(await screen.findByText('Match-by-Match Goal Margin'));
     assert.ok(screen.getByText('Monthly Points Breakdown'));
     assert.ok(screen.getByText('6-Match Rolling PPG Wave'));
     assert.ok(screen.getByText('League Attack vs Defence (GF vs GA)'));
@@ -810,7 +810,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(within(monthGroup).getByText(/Month 2 of 3/));
   });
 
-  test('renders clean Data Graphics fallbacks when fewer than 6 matches and no league rows exist', () => {
+  test('renders clean Data Graphics fallbacks when fewer than 6 matches and no league rows exist', async () => {
     const baseMatch = makeMatches()[0];
     render(
       <SeasonRecapAwardsCard
@@ -834,7 +834,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     );
 
     fireEvent.click(screen.getByRole('tab', { name: 'Data Graphics' }));
-    assert.ok(screen.getByText(/Play at least 6 competitive matches/));
+    assert.ok(await screen.findByText(/Play at least 6 competitive matches/));
     assert.ok(screen.getByText(/Load a save with full league table rows/));
   });
 
@@ -1180,7 +1180,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.equal(document.activeElement, loanedOutTab);
   });
 
-  test('R822: Manager Report Card uses interactive axis rows without pill cluster and stretches desktop columns', () => {
+  test('R822: Manager Report Card uses interactive axis rows without pill cluster and stretches desktop columns', async () => {
     render(
       <SeasonRecapAwardsCard
         clubName="AFC Richmond"
@@ -1194,7 +1194,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Manager Card/ }));
 
-    const aside = screen.getByRole('complementary', { name: 'Manager Style Fingerprint' });
+    const aside = await screen.findByRole('complementary', { name: 'Manager Style Fingerprint' });
     const rootGrid = aside.parentElement;
     assert.ok(rootGrid);
     assert.ok(rootGrid.classList.contains('lg:items-stretch'));
@@ -1224,7 +1224,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.equal(within(aside).queryByRole('status'), null);
   });
 
-  test('R822: Season Data Graphics unifies steppers, deduplicates single-window PPG tick, and labels scatter GA axis', () => {
+  test('R822: Season Data Graphics unifies steppers, deduplicates single-window PPG tick, and labels scatter GA axis', async () => {
     const baseMatch = makeMatches()[0];
     const sixMatches: MatchLogEntry[] = [
       {
@@ -1333,7 +1333,9 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Data Graphics' }));
 
     // 1. Monthly Points Breakdown uses stepper controls and bar click selects month
-    const monthStepper = screen.getByRole('group', { name: 'Step through monthly points totals' });
+    const monthStepper = await screen.findByRole('group', {
+      name: 'Step through monthly points totals',
+    });
     assert.ok(within(monthStepper).getByText('Month 3 of 3'));
     const monthlySvg = screen.getByRole('img', { name: /monthly points bars/i });
     const monthBarGroups = monthlySvg.querySelectorAll('g');
@@ -1435,5 +1437,32 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       playerTitles.some((t) => t.includes('Thierry Zoreaux (GK) — 7.12')),
       `Expected Thierry Zoreaux (GK) — 7.12, got: ${playerTitles.join(' | ')}`,
     );
+  });
+
+  test('R823: lazily loads ManagerReportCardPanel and SeasonDataGraphicsPanel only when their tabs are selected', async () => {
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+      />,
+    );
+
+    // Default overview tab does not mount either lazy panel
+    assert.ok(screen.queryByRole('complementary', { name: 'Manager Style Fingerprint' }) === null);
+    assert.ok(screen.queryByText('Match-by-Match Goal Margin') === null);
+
+    // Switching to Manager Card resolves the lazy ManagerReportCardPanel inside LazyBoundary
+    fireEvent.click(screen.getByRole('tab', { name: /Manager Card/ }));
+    assert.ok(await screen.findByText(/Overall Manager Grade/));
+    assert.ok(screen.getByRole('complementary', { name: 'Manager Style Fingerprint' }));
+
+    // Switching to Data Graphics resolves the lazy SeasonDataGraphicsPanel inside LazyBoundary
+    fireEvent.click(screen.getByRole('tab', { name: 'Data Graphics' }));
+    assert.ok(await screen.findByText('Match-by-Match Goal Margin'));
+    assert.ok(screen.getByText('Monthly Points Breakdown'));
   });
 });

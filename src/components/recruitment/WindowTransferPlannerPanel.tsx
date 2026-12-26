@@ -48,7 +48,7 @@ import {
   MISSING_VALUE,
   type CurrencySymbol,
 } from '../../utils/formatting';
-import { formatAge } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/displayValue';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';

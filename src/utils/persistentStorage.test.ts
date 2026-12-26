@@ -187,11 +187,26 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
     'fm-save-mapper.py',
     'fm_fmsave_adapter.py',
     'fm_layout_patcher.py',
+    'assets/react-',
   ]) {
     assert.equal(
       globIgnoresMatch[1].includes(script),
       false,
       `globIgnores must not exclude ${script}`,
+    );
+  }
+  for (const excluded of [
+    'icons/icon-*.png',
+    'sample-club-fixture.json',
+    'assets/Fm27BinaryCalibrationLab-*.js',
+    'assets/CalibrationGovernanceTab-*.js',
+    'assets/DemoModeBanner-*.js',
+    'assets/sampleClubFixture-*.js',
+    'assets/speed-insights-*.js',
+  ]) {
+    assert.ok(
+      globIgnoresMatch[1].includes(excluded),
+      `R823: globIgnores must exclude non-offline-critical asset ${excluded}`,
     );
   }
 
@@ -206,6 +221,26 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
       /url:["']fm27-starter-squad-template\.csv["']/,
       'dist/sw.js must precache fm27-starter-squad-template.csv for offline onboarding downloads',
     );
+    assert.match(
+      swSrc,
+      /url:["']assets\/react-[^"']+\.js["']/,
+      'dist/sw.js must keep React core precached for offline boot',
+    );
+    for (const omittedPattern of [
+      /url:["']icons\/icon-[^"']+\.png["']/,
+      /url:["']sample-club-fixture\.json["']/,
+      /url:["']assets\/Fm27BinaryCalibrationLab-[^"']+\.js["']/,
+      /url:["']assets\/CalibrationGovernanceTab-[^"']+\.js["']/,
+      /url:["']assets\/DemoModeBanner-[^"']+\.js["']/,
+      /url:["']assets\/sampleClubFixture-[^"']+\.js["']/,
+      /url:["']assets\/speed-insights-[^"']+\.js["']/,
+    ]) {
+      assert.doesNotMatch(
+        swSrc,
+        omittedPattern,
+        `R823: dist/sw.js must omit non-offline-critical asset matching ${omittedPattern}`,
+      );
+    }
     assert.match(
       swSrc,
       /denylist:\[[^\]]*\\\.csv\$\/i[^\]]*\]/,
