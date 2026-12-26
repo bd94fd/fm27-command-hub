@@ -200,4 +200,54 @@ describe('SquadDataTable interactive controls', () => {
     fireEvent.scroll(scrollContainer);
     assert.equal(screen.getByTestId('squad-table-scroll-cue').textContent, '← Swipe back');
   });
+
+  test('R843: exposes native title tooltips on truncated player name, combined IP/OOP role subtitle, and player note while preserving sm:max-w-[240px]', () => {
+    const longName = 'Jean-Baptiste Van Der Linden-Vermeulen';
+    const ipRole = 'Inverted Wing-Back (Support)';
+    const oopRole = 'Pressing Defensive Full-Back';
+    const longNote = 'Monitor contract extension before January window opens';
+    const baseRows = buildEnrichedSquadRows([
+      makePlayer({
+        id: 'p-long',
+        uid: 501,
+        name: longName,
+        ipRole,
+        oopRole,
+        notes: longNote,
+      }),
+    ]);
+    const rows: EnrichedSquadRow[] = [{ ...baseRows[0]!, cleanNote: longNote }];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadDataTable
+            activePreset={SQUAD_VIEW_PRESETS[0]!}
+            activeColumns={['pos', 'age', 'wage']}
+            sortBy="name"
+            sortDir="asc"
+            handleHeaderSortClick={() => {}}
+            visibleRows={rows}
+            onSelectPlayer={() => {}}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    const nameEl = screen.getByText(longName);
+    assert.equal(nameEl.getAttribute('title'), longName);
+    assert.ok(nameEl.className.includes('truncate'));
+
+    const expectedRoleSubline = `${ipRole} / ${oopRole}`;
+    const roleEl = screen.getByText(expectedRoleSubline);
+    assert.equal(roleEl.getAttribute('title'), expectedRoleSubline);
+    assert.ok(roleEl.className.includes('truncate'));
+
+    const noteEl = screen.getByText(longNote);
+    assert.equal(noteEl.getAttribute('title'), longNote);
+    assert.ok(noteEl.className.includes('truncate'));
+
+    const stickyCell = nameEl.closest('td');
+    assert.ok(stickyCell?.className.includes('sm:max-w-[240px]'));
+  });
 });

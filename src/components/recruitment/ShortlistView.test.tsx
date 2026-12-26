@@ -2417,4 +2417,40 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     });
     assert.ok(screen.getByText('Hidden Striker'));
   });
+
+  test('R843: empty-state secondary buttons include min-h-[44px], desktop-shell:min-h-[36px], and rounded-lg', () => {
+    const emptySummary: ShortlistAuditSummary = makeAudit([]);
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={emptySummary}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+          shortlists={[]}
+          players={[makeComponentPlayer({ id: 'sq-1', uid: 1, name: 'Squad Starter' })]}
+          onImportScoutingTargets={() => {}}
+          onRequestImport={() => {}}
+        />
+      </CompareTrayProvider>,
+    );
+
+    const emptyHeading = screen.getByText('No In-Game Shortlist Players Found in This Save');
+    const emptyCard = emptyHeading.parentElement;
+    assert.ok(emptyCard);
+    const scoutingBtn = [...emptyCard.querySelectorAll('button')].find((b) =>
+      /Import Scouting View/i.test(b.textContent || ''),
+    );
+    assert.ok(scoutingBtn, 'Expected Import Scouting View button inside empty-state card');
+    const tokens = scoutingBtn.className.split(/\s+/);
+    assert.ok(tokens.includes('min-h-[44px]'));
+    assert.ok(tokens.includes('desktop-shell:min-h-[36px]'));
+    assert.ok(tokens.includes('rounded-lg'));
+    assert.ok(!tokens.includes('rounded-xl'));
+  });
 });

@@ -666,7 +666,7 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
     'Flattened R236/R364/R538/R646/R704/R770 hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, and 0 ad-hoc inline status pills',
   );
 
-  const HALF_STEP_CAP = 139;
+  const HALF_STEP_CAP = 136;
   const DIRECTIONAL_HALF_STEP_CAP = 17;
   const HALF_STEP_GAP_SPACE_CAP = 65;
   const DARK_BOX_CAP = 85;
@@ -1045,5 +1045,102 @@ test('R819: KpiStrip and tile spans use monotonic @container breakpoints without
         `${file} sets bare multi-column grid-cols-* on KpiStrip (breaks 200% text zoom): ${cls}`,
       );
     }
+  }
+});
+
+test('R843: desktop action row sibling buttons align to 36px height and rounded-lg while preserving 44px mobile touch targets', () => {
+  // 1. AnalystComposer desktop Import & Paste buttons
+  const composerSrc = read('src/components/analyst/AnalystComposer.tsx');
+  const importBtnMatch = composerSrc.match(
+    /aria-label="Import \.fm \/ View \/ Image"[\s\S]{0,400}?className="([^"]+)"/,
+  );
+  const pasteBtnMatch = composerSrc.match(
+    /aria-label="Paste text or screenshot"[\s\S]{0,400}?className="([^"]+)"/,
+  );
+  // Desktop buttons come after the compact attach menu; verify the desktop-shell:inline-flex ones
+  const desktopComposerButtons = [
+    ...composerSrc.matchAll(/className="([^"]*desktop-shell:inline-flex[^"]*)"/g),
+  ].map((m) => m[1]);
+  assert.equal(
+    desktopComposerButtons.length,
+    2,
+    'Expected 2 desktop-shell:inline-flex sibling buttons in AnalystComposer.tsx',
+  );
+  for (const cls of desktopComposerButtons) {
+    assert.ok(cls.includes('min-h-[44px]'), `AnalystComposer button missing min-h-[44px]: ${cls}`);
+    assert.ok(
+      cls.includes('desktop-shell:min-h-[36px]'),
+      `AnalystComposer button missing desktop-shell:min-h-[36px]: ${cls}`,
+    );
+    assert.ok(cls.includes('rounded-lg'), `AnalystComposer button missing rounded-lg: ${cls}`);
+    assert.ok(
+      !cls.includes('rounded-xl'),
+      `AnalystComposer button must not use rounded-xl: ${cls}`,
+    );
+    assert.ok(cls.includes('py-2'), `AnalystComposer button missing py-2: ${cls}`);
+    assert.ok(cls.includes('px-3'), `AnalystComposer button missing px-3: ${cls}`);
+    assert.ok(
+      !cls.includes('py-2.5') && !cls.includes('px-2.5'),
+      `AnalystComposer button must not use legacy half-step padding: ${cls}`,
+    );
+  }
+  assert.ok(importBtnMatch && pasteBtnMatch);
+
+  // 2. SelectionCompareDock desktop Clear button (mobile tray stays min-h-[44px])
+  const dockSrc = read('src/components/recruitment/SelectionCompareDock.tsx');
+  const desktopDockSection = dockSrc.slice(dockSrc.indexOf('Desktop floating compare dock'));
+  const desktopClearMatch = desktopDockSection.match(
+    /onClick=\{\(\) => clearCompareTray\(\)\}\s*className="([^"]+)"/,
+  );
+  assert.ok(desktopClearMatch, 'Expected desktop Clear button in SelectionCompareDock.tsx');
+  const desktopClearCls = desktopClearMatch[1];
+  assert.ok(desktopClearCls.includes('min-h-[44px]'));
+  assert.ok(desktopClearCls.includes('desktop-shell:min-h-[36px]'));
+  assert.ok(desktopClearCls.includes('py-1.5'));
+  assert.ok(desktopClearCls.includes('rounded-lg'));
+  assert.ok(!desktopClearCls.includes('rounded-xl'));
+
+  // 3. ShortlistView secondary empty-state buttons
+  const shortlistSrc = read('src/components/recruitment/ShortlistView.tsx');
+  const emptyStateStart = shortlistSrc.indexOf('Fast Sync skips the full-save market scan');
+  const emptyStateEnd = shortlistSrc.indexOf('filteredItems.length === 0', emptyStateStart);
+  assert.ok(emptyStateStart > 0 && emptyStateEnd > emptyStateStart);
+  const emptyStateSlice = shortlistSrc.slice(emptyStateStart, emptyStateEnd);
+  const rawEmptyButtons = [
+    ...emptyStateSlice.matchAll(/<button\b[\s\S]*?className="([^"]+)"/g),
+  ].map((m) => m[1]);
+  assert.ok(
+    rawEmptyButtons.length >= 6,
+    `Expected >= 6 secondary empty-state buttons in ShortlistView.tsx, found ${rawEmptyButtons.length}`,
+  );
+  for (const cls of rawEmptyButtons) {
+    assert.ok(
+      cls.includes('min-h-[44px]'),
+      `ShortlistView empty-state button missing min-h-[44px]: ${cls}`,
+    );
+    assert.ok(
+      cls.includes('desktop-shell:min-h-[36px]'),
+      `ShortlistView empty-state button missing desktop-shell:min-h-[36px]: ${cls}`,
+    );
+    assert.ok(
+      cls.includes('rounded-lg'),
+      `ShortlistView empty-state button missing rounded-lg: ${cls}`,
+    );
+    assert.ok(
+      !cls.includes('rounded-xl'),
+      `ShortlistView empty-state button must not use rounded-xl: ${cls}`,
+    );
+  }
+
+  // 4. FmUploadProgressCard Pause & Cancel buttons
+  const uploadSrc = read('src/components/FmUploadProgressCard.tsx');
+  const pauseMatch = uploadSrc.match(/onClick=\{onPause\}\s*className="([^"]+)"/);
+  const cancelMatch = uploadSrc.match(/onClick=\{onCancel\}\s*className="([^"]+)"/);
+  assert.ok(pauseMatch, 'Expected Pause button in FmUploadProgressCard.tsx');
+  assert.ok(cancelMatch, 'Expected Cancel button in FmUploadProgressCard.tsx');
+  for (const cls of [pauseMatch[1], cancelMatch[1]]) {
+    assert.ok(cls.includes('min-h-[44px]'));
+    assert.ok(cls.includes('desktop-shell:min-h-[36px]'));
+    assert.ok(cls.includes('rounded-lg'));
   }
 });

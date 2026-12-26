@@ -143,13 +143,17 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
       cellClassName: `bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-200 dark:border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow ${stickyShadowCls}`,
       render: (row) => {
         const p = row.player;
+        const roleSubline = [p.ipRole, p.oopRole].filter(Boolean).join(' / ');
         return (
           <>
             <div className="flex items-center gap-1.5 flex-wrap">
               {row.shirtNumber !== null && (
                 <span className="font-mono type-meta text-slate-400">#{row.shirtNumber}</span>
               )}
-              <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+              <span
+                title={p.name}
+                className="font-semibold text-slate-900 dark:text-slate-100 truncate"
+              >
                 {p.name}
               </span>
               {row.isBanned && (
@@ -208,14 +212,18 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
               )}
               <CompareTrayToggle player={p} iconOnly className="ml-auto" />
             </div>
-            {showRolesSubline && (p.ipRole || p.oopRole) && (
-              <div className="type-meta leading-snug text-slate-500 dark:text-slate-400 truncate mt-0.5 pb-0.5">
-                {p.ipRole}
-                {p.oopRole ? ` / ${p.oopRole}` : ''}
+            {showRolesSubline && roleSubline && (
+              <div
+                title={roleSubline}
+                className="type-meta leading-snug text-slate-500 dark:text-slate-400 truncate mt-0.5 pb-0.5"
+              >
+                {roleSubline}
               </div>
             )}
             {row.cleanNote && (
-              <div className="type-meta leading-snug text-slate-400 truncate">{row.cleanNote}</div>
+              <div title={row.cleanNote} className="type-meta leading-snug text-slate-400 truncate">
+                {row.cleanNote}
+              </div>
             )}
           </>
         );

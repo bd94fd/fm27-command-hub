@@ -1394,6 +1394,28 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     onAskAnalyst(prompt);
   };
 
+  const sectionHeadingText =
+    viewMode === 'projections'
+      ? 'Projections'
+      : viewMode === 'charts'
+        ? 'Season Trajectory'
+        : viewMode === 'bargain_markets'
+          ? 'Bargain Markets'
+          : competitionName;
+
+  const projectionsSubtitle = `${competitionName}${
+    projection?.hasFullSchedule
+      ? ` · ${projection.iterations.toLocaleString()} Monte Carlo runs · ${projection.remainingFixturesCount} remaining fixtures`
+      : normalizedStandings.totalTeams > 0
+        ? ` · ${normalizedStandings.totalTeams} Teams`
+        : ''
+  }`;
+
+  const bargainMarketsSubtitle =
+    hasQualifyingBargainMarkets && crossLeagueValueIndex
+      ? `${crossLeagueValueIndex.totalQualifyingLeagues} qualifying leagues · ${crossLeagueValueIndex.totalPricedPlayers.toLocaleString()} priced players`
+      : 'Cross-league fee & wage efficiency index';
+
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -1403,39 +1425,36 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           data-surface="recessed"
           className="lg:col-span-8 surface-recessed border rounded-xl p-4 space-y-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
+          <div className="space-y-2">
+            <div className="min-w-0">
               <SectionHeading
                 level={2}
                 scale="section"
+                title={sectionHeadingText}
                 className="text-slate-900 dark:text-white truncate"
               >
-                {viewMode === 'projections'
-                  ? 'Projections'
-                  : viewMode === 'charts'
-                    ? 'Season Trajectory'
-                    : viewMode === 'bargain_markets'
-                      ? 'Bargain Markets'
-                      : competitionName}
+                {sectionHeadingText}
               </SectionHeading>
               {viewMode === 'projections' ? (
-                <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5 truncate">
-                  {competitionName}
-                  {projection?.hasFullSchedule
-                    ? ` · ${projection.iterations.toLocaleString()} Monte Carlo runs · ${projection.remainingFixturesCount} remaining fixtures`
-                    : normalizedStandings.totalTeams > 0
-                      ? ` · ${normalizedStandings.totalTeams} Teams`
-                      : ''}
+                <p
+                  title={projectionsSubtitle}
+                  className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5 truncate"
+                >
+                  {projectionsSubtitle}
                 </p>
               ) : viewMode === 'charts' ? (
-                <p className="type-meta text-slate-600 dark:text-slate-400 mt-0.5 truncate">
+                <p
+                  title={competitionName}
+                  className="type-meta text-slate-600 dark:text-slate-400 mt-0.5 truncate"
+                >
                   {competitionName}
                 </p>
               ) : viewMode === 'bargain_markets' ? (
-                <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5 truncate">
-                  {hasQualifyingBargainMarkets && crossLeagueValueIndex
-                    ? `${crossLeagueValueIndex.totalQualifyingLeagues} qualifying leagues · ${crossLeagueValueIndex.totalPricedPlayers.toLocaleString()} priced players`
-                    : 'Cross-league fee & wage efficiency index'}
+                <p
+                  title={bargainMarketsSubtitle}
+                  className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5"
+                >
+                  {bargainMarketsSubtitle}
                 </p>
               ) : normalizedStandings.totalTeams > 0 ? (
                 <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">

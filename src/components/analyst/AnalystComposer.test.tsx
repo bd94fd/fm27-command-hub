@@ -208,4 +208,24 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
       process.off('unhandledRejection', onUnhandled);
     }
   });
+
+  test('R843: desktop Import and Paste buttons use desktop-shell:min-h-[36px], rounded-lg, and py-2 px-3 while keeping min-h-[44px]', () => {
+    render(<AnalystComposer {...buildProps()} />);
+
+    const importBtn = screen.getByRole('button', { name: 'Import .fm / View / Image' });
+    const pasteBtn = screen.getByRole('button', { name: 'Paste text or screenshot' });
+
+    for (const btn of [importBtn, pasteBtn]) {
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'), `Expected min-h-[44px] on ${btn.textContent}`);
+      assert.ok(
+        tokens.includes('desktop-shell:min-h-[36px]'),
+        `Expected desktop-shell:min-h-[36px] on ${btn.textContent}`,
+      );
+      assert.ok(tokens.includes('rounded-lg'), `Expected rounded-lg on ${btn.textContent}`);
+      assert.ok(!tokens.includes('rounded-xl'), `Must not use rounded-xl on ${btn.textContent}`);
+      assert.ok(tokens.includes('py-2'), `Expected py-2 on ${btn.textContent}`);
+      assert.ok(tokens.includes('px-3'), `Expected px-3 on ${btn.textContent}`);
+    }
+  });
 });

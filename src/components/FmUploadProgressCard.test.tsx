@@ -227,4 +227,28 @@ describe('R591 FmUploadProgressCard behavioral DOM suite', () => {
     assert.equal(screen.queryByText(/Slow file read tip:/i), null);
     assert.equal(screen.queryByText(/`\.fm`/), null);
   });
+
+  test('R843: Pause and Cancel buttons include min-h-[44px], desktop-shell:min-h-[36px], and rounded-lg', () => {
+    render(
+      <FmUploadProgressCard
+        stage={makeStage({ paused: false, canPause: true })}
+        elapsedSec={6}
+        clubCoreReady={false}
+        wakeLockActive={false}
+        onPause={() => {}}
+        onResume={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const pauseBtn = screen.getByRole('button', { name: /^Pause$/i });
+    const cancelBtn = screen.getByRole('button', { name: /^Cancel$/i });
+
+    for (const btn of [pauseBtn, cancelBtn]) {
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'));
+      assert.ok(tokens.includes('desktop-shell:min-h-[36px]'));
+      assert.ok(tokens.includes('rounded-lg'));
+    }
+  });
 });
