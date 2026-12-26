@@ -17,7 +17,6 @@ import type {
   ManagerReportCard,
   ManagerSubjectGrade,
 } from '../utils/managerReportCard';
-import { ChartPointInspector, type ChartPointInspectorItem } from './charts/ChartPointInspector';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
@@ -128,18 +127,6 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
   const activeAxisId = pinnedAxisId ?? hoveredAxisId;
   const axes = reportCard.fingerprint.axes;
 
-  const inspectorItems = useMemo<ChartPointInspectorItem[]>(
-    () =>
-      axes.map((axis) => ({
-        id: axis.id,
-        label: axis.shortLabel,
-        valueLabel: `${axis.value}`,
-        ariaDescription: `${axis.label}: ${axis.value} out of 100`,
-        indicatorClassName: 'bg-emerald-500',
-      })),
-    [axes],
-  );
-
   const activeAxis = useMemo(
     () => axes.find((axis) => axis.id === activeAxisId) ?? null,
     [axes, activeAxisId],
@@ -151,9 +138,9 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
   }, [axes, clubName, reportCard.fingerprint.archetype]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">
       {/* Left 8-col area: Overall Grade Banner + 6 Subject Cards */}
-      <div className="lg:col-span-8 space-y-4">
+      <div className="lg:col-span-8 flex flex-col gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <div
@@ -209,7 +196,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid flex-1 grid-cols-1 md:grid-cols-2 gap-3">
           {reportCard.subjects.map((subject) => renderSubjectCard(subject))}
         </div>
       </div>
@@ -217,7 +204,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
       {/* Right 4-col area: Manager Style Fingerprint Radar + Axis Breakdown */}
       <aside
         aria-label="Manager Style Fingerprint"
-        className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-4"
+        className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 flex flex-col justify-between gap-3"
       >
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -240,7 +227,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
         </div>
 
         <ResponsiveChartFrame
-          height={(w) => Math.max(230, Math.min(270, Math.round(w * 0.78)))}
+          height={(w) => Math.max(200, Math.min(220, Math.round(w * 0.72)))}
           fallbackWidth={320}
           minWidth={240}
         >
@@ -371,31 +358,61 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
           </div>
         )}
 
-        <ChartPointInspector
-          mode="discrete"
-          items={inspectorItems}
-          pinnedId={pinnedAxisId}
-          activeId={activeAxisId}
-          onPinChange={setPinnedAxisId}
-          onHoverChange={setHoveredAxisId}
-          groupLabel="Inspect manager style fingerprint axes"
-        />
-
-        <div className="space-y-2 pt-1 border-t border-slate-200 dark:border-slate-800">
+        <div
+          role="group"
+          aria-label="Inspect manager style fingerprint axes"
+          onBlur={(event) => {
+            const nextTarget = event.relatedTarget as Node | null;
+            if (!nextTarget || !event.currentTarget.contains(nextTarget)) {
+              setHoveredAxisId(null);
+            }
+          }}
+          className="flex flex-col gap-1 pt-2 border-t border-slate-200 dark:border-slate-800"
+        >
           {axes.map((axis) => {
+            const isPinned = pinnedAxisId === axis.id;
             const isHighlighted = activeAxisId === axis.id;
             return (
-              <div
+              <button
                 key={axis.id}
-                className={`space-y-1 rounded-md px-2 py-1 transition-colors ${
-                  isHighlighted ? 'bg-emerald-500/10' : ''
+                type="button"
+                aria-pressed={isPinned}
+                onMouseEnter={() => setHoveredAxisId(axis.id)}
+                onMouseLeave={() => setHoveredAxisId(null)}
+                onFocus={() => setHoveredAxisId(axis.id)}
+                onClick={() => setPinnedAxisId((prev) => (prev === axis.id ? null : axis.id))}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && (pinnedAxisId !== null || hoveredAxisId !== null)) {
+                    event.preventDefault();
+                    setPinnedAxisId(null);
+                    setHoveredAxisId(null);
+                  }
+                }}
+                className={`w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border px-2 py-1 text-left flex flex-col justify-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 ${
+                  isPinned
+                    ? 'border-emerald-500/45 bg-emerald-500/10'
+                    : isHighlighted
+                      ? 'border-emerald-500/30 bg-emerald-500/10'
+                      : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-meta font-medium text-slate-700 dark:text-slate-300">
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span
+                    className={`type-meta ${
+                      isHighlighted
+                        ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                        : 'font-medium text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
                     {axis.label}
                   </span>
-                  <span className="font-mono type-meta font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                  <span
+                    className={`font-mono type-meta font-bold tabular-nums ${
+                      isHighlighted
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-slate-900 dark:text-slate-100'
+                    }`}
+                  >
                     {axis.value}
                   </span>
                 </div>
@@ -408,7 +425,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                     style={{ width: `${Math.max(0, Math.min(100, axis.value))}%` }}
                   />
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>

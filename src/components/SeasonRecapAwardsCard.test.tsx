@@ -803,11 +803,11 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     fireEvent.click(prevMatchBtn);
     assert.ok(screen.getByText(/Match 7 of 8/));
 
-    // Inspect monthly bar via discrete inspector
-    const monthGroup = screen.getByRole('group', { name: 'Inspect monthly points totals' });
-    const monthButtons = within(monthGroup).getAllByRole('button');
-    fireEvent.click(monthButtons[0]);
-    assert.equal(monthButtons[0].getAttribute('aria-pressed'), 'true');
+    // Step through monthly points via stepper inspector
+    const monthGroup = screen.getByRole('group', { name: 'Step through monthly points totals' });
+    const prevMonthBtn = within(monthGroup).getByRole('button', { name: 'Previous month' });
+    fireEvent.click(prevMonthBtn);
+    assert.ok(within(monthGroup).getByText(/Month 2 of 3/));
   });
 
   test('renders clean Data Graphics fallbacks when fewer than 6 matches and no league rows exist', () => {
@@ -1178,5 +1178,262 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.equal(loanedOutTab.getAttribute('aria-selected'), 'true');
     assert.equal(loanedOutTab.tabIndex, 0);
     assert.equal(document.activeElement, loanedOutTab);
+  });
+
+  test('R822: Manager Report Card uses interactive axis rows without pill cluster and stretches desktop columns', () => {
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Manager Card/ }));
+
+    const aside = screen.getByRole('complementary', { name: 'Manager Style Fingerprint' });
+    const rootGrid = aside.parentElement;
+    assert.ok(rootGrid);
+    assert.ok(rootGrid.classList.contains('lg:items-stretch'));
+
+    const axisGroup = screen.getByRole('group', { name: 'Inspect manager style fingerprint axes' });
+    const axisButtons = within(axisGroup).getAllByRole('button');
+    assert.equal(axisButtons.length, 6);
+
+    for (const btn of axisButtons) {
+      assert.equal(btn.getAttribute('aria-pressed'), 'false');
+      assert.ok(btn.classList.contains('min-h-[44px]'));
+      assert.ok(btn.classList.contains('desktop-shell:min-h-[36px]'));
+      assert.ok(btn.classList.contains('focus-visible:ring-2'));
+    }
+
+    // Focus highlights axis and renders aria-live status readout
+    fireEvent.focus(axisButtons[1]);
+    const statusBanner = within(aside).getByRole('status');
+    assert.equal(statusBanner.getAttribute('aria-live'), 'polite');
+    assert.match(statusBanner.textContent ?? '', /100/);
+
+    // Click pins and toggles aria-pressed; Escape clears pin and hover
+    fireEvent.click(axisButtons[1]);
+    assert.equal(axisButtons[1].getAttribute('aria-pressed'), 'true');
+    fireEvent.keyDown(axisButtons[1], { key: 'Escape' });
+    assert.equal(axisButtons[1].getAttribute('aria-pressed'), 'false');
+    assert.equal(within(aside).queryByRole('status'), null);
+  });
+
+  test('R822: Season Data Graphics unifies steppers, deduplicates single-window PPG tick, and labels scatter GA axis', () => {
+    const baseMatch = makeMatches()[0];
+    const sixMatches: MatchLogEntry[] = [
+      {
+        ...baseMatch,
+        id: 's-1',
+        eventNumber: 1,
+        date: '15/08/2026',
+        opponent: 'Luton',
+        score: '2-0',
+        result: 'W',
+      },
+      {
+        ...baseMatch,
+        id: 's-2',
+        eventNumber: 2,
+        date: '22/08/2026',
+        opponent: 'West Ham',
+        score: '1-1',
+        result: 'D',
+      },
+      {
+        ...baseMatch,
+        id: 's-3',
+        eventNumber: 3,
+        date: '12/09/2026',
+        opponent: 'Arsenal',
+        score: '0-2',
+        result: 'L',
+      },
+      {
+        ...baseMatch,
+        id: 's-4',
+        eventNumber: 4,
+        date: '19/09/2026',
+        opponent: 'Everton',
+        score: '2-1',
+        result: 'W',
+      },
+      {
+        ...baseMatch,
+        id: 's-5',
+        eventNumber: 5,
+        date: '26/09/2026',
+        opponent: 'Fulham',
+        score: '3-0',
+        result: 'W',
+      },
+      {
+        ...baseMatch,
+        id: 's-6',
+        eventNumber: 6,
+        date: '03/10/2026',
+        opponent: 'Brentford',
+        score: '1-0',
+        result: 'W',
+      },
+    ];
+
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="10/10/2026"
+        players={makeFullSquad()}
+        matches={sixMatches}
+        leagueStanding={{
+          competitionName: 'Premier League',
+          position: 1,
+          totalTeams: 20,
+          played: 6,
+          points: 13,
+          goalDiff: 5,
+          rows: [
+            {
+              position: 1,
+              clubUid: 1,
+              clubName: 'AFC Richmond',
+              played: 6,
+              won: 4,
+              drawn: 1,
+              lost: 1,
+              goalsFor: 9,
+              goalsAgainst: 4,
+              goalDifference: 5,
+              points: 13,
+              form: ['D', 'L', 'W', 'W', 'W'],
+            },
+            {
+              position: 2,
+              clubUid: 2,
+              clubName: 'Arsenal',
+              played: 6,
+              won: 4,
+              drawn: 0,
+              lost: 2,
+              goalsFor: 11,
+              goalsAgainst: 7,
+              goalDifference: 4,
+              points: 12,
+              form: ['W', 'L', 'W', 'W', 'L'],
+            },
+          ],
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Data Graphics' }));
+
+    // 1. Monthly Points Breakdown uses stepper controls and bar click selects month
+    const monthStepper = screen.getByRole('group', { name: 'Step through monthly points totals' });
+    assert.ok(within(monthStepper).getByText('Month 3 of 3'));
+    const monthlySvg = screen.getByRole('img', { name: /monthly points bars/i });
+    const monthBarGroups = monthlySvg.querySelectorAll('g');
+    assert.equal(monthBarGroups.length, 3);
+    fireEvent.click(monthBarGroups[0]);
+    assert.ok(within(monthStepper).getByText('Month 1 of 3'));
+
+    // 2. Single-window 6-Match Rolling PPG Wave renders one centered M6 tick
+    const rollingSvg = screen.getByRole('img', { name: /6-match rolling points per game wave/i });
+    const m6Ticks = Array.from(rollingSvg.querySelectorAll('text')).filter(
+      (el): el is SVGTextElement => el instanceof Element && el.textContent === 'M6',
+    );
+    assert.equal(m6Ticks.length, 1);
+    assert.equal(m6Ticks[0].getAttribute('text-anchor'), 'middle');
+
+    // 3. Scatter chart labels Y-axis with GA prefix and shows lower-is-better direction cue
+    const scatterSvg = screen.getByRole('img', { name: /league attack versus defence scatter/i });
+    const scatterTexts = Array.from(scatterSvg.querySelectorAll('text')).map((el) =>
+      el instanceof Element ? (el.textContent ?? '') : '',
+    );
+    assert.ok(scatterTexts.includes('GA 2'), `Expected GA 2 tick, got: ${scatterTexts.join(', ')}`);
+    assert.ok(scatterTexts.includes('GA 9'), `Expected GA 9 tick, got: ${scatterTexts.join(', ')}`);
+    assert.ok(screen.getByText(/Top-right = high GF, low GA \(lower GA is better\)/i));
+  });
+
+  test('R822: Best XI pitch nodes include SVG title tooltips, Current Nemesis sets title, and shortcut strip collapses to 1 column when no loanees exist', async () => {
+    const baseMatch = makeMatches()[0];
+    const nemesisMatches: MatchLogEntry[] = [
+      {
+        ...baseMatch,
+        id: 'n-1',
+        eventNumber: 1,
+        date: '10/08/2026',
+        opponent: 'Wolverhampton Wanderers',
+        venue: 'H',
+        result: 'L',
+        score: '0-2',
+      },
+      {
+        ...baseMatch,
+        id: 'n-2',
+        eventNumber: 2,
+        date: '14/12/2026',
+        opponent: 'Wolverhampton Wanderers',
+        venue: 'A',
+        result: 'D',
+        score: '1-1',
+      },
+    ];
+
+    const { rerender } = render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={nemesisMatches}
+        loansOut={[]}
+        tacticFormation="4-3-3 DM Wide"
+      />,
+    );
+
+    // 1. Current Nemesis span has native title attribute with full opponent name and W-D-L record
+    const nemesisSpan = screen.getByText('Wolverhampton Wanderers (0W-1D-1L)');
+    assert.equal(nemesisSpan.getAttribute('title'), 'Wolverhampton Wanderers (0W-1D-1L)');
+
+    // 2. Shortcut strip collapses to single column when loansOut is empty
+    const singleShortcuts = screen.getByTestId('season-recap-overview-shortcuts');
+    assert.ok(singleShortcuts.classList.contains('grid-cols-1'));
+    assert.ok(!singleShortcuts.classList.contains('sm:grid-cols-2'));
+
+    // 3. Re-rendering with loanees restores sm:grid-cols-2
+    rerender(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={nemesisMatches}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+      />,
+    );
+    const dualShortcuts = screen.getByTestId('season-recap-overview-shortcuts');
+    assert.ok(dualShortcuts.classList.contains('sm:grid-cols-2'));
+
+    // 4. Best XI Pitch SVG player nodes each contain a <title> with full name, slot label, and rating
+    fireEvent.click(screen.getByRole('tab', { name: 'Best XI Lab (7)' }));
+    const pitchBtn = await screen.findByRole('button', { name: 'Pitch' });
+    fireEvent.click(pitchBtn);
+    const pitchSvg = screen.getByRole('img', { name: /Season Best XI/i });
+    const playerTitles = Array.from(pitchSvg.querySelectorAll('g > title')).map((el) =>
+      el instanceof Element ? (el.textContent ?? '') : '',
+    );
+    assert.equal(playerTitles.length, 11);
+    assert.ok(
+      playerTitles.some((t) => t.includes('Jamie Tartt') && t.includes('7.55')),
+      `Expected Jamie Tartt title with rating, got: ${playerTitles.join(' | ')}`,
+    );
+    assert.ok(
+      playerTitles.some((t) => t.includes('Thierry Zoreaux (GK) — 7.12')),
+      `Expected Thierry Zoreaux (GK) — 7.12, got: ${playerTitles.join(' | ')}`,
+    );
   });
 });

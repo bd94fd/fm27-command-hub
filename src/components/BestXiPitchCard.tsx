@@ -537,6 +537,12 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                         }
                       : undefined;
 
+                    const fullPlayerName = slot.name || slot.shortName;
+                    const nodeTitle =
+                      slot.rating !== null
+                        ? `${fullPlayerName} (${slot.label}) — ${slot.rating.toFixed(2)}`
+                        : `${fullPlayerName} (${slot.label})`;
+
                     return (
                       <g
                         key={`${slot.slotId}-${slot.uid}`}
@@ -549,6 +555,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                           selectable ? 'cursor-pointer focus:outline-none group' : undefined
                         }
                       >
+                        <title>{nodeTitle}</title>
                         {selectable && (
                           <circle
                             cx={cx}
