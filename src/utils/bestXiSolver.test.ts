@@ -1900,3 +1900,60 @@ test('R818: computeDurabilityProfile treats missing physicals + sharpness 0 as U
   assert.equal(dPosLow.label, 'Low Sharpness');
   assert.equal(dPosLow.sharpness, 50);
 });
+
+test('R825: solveBestXiWarRoomAndFullFit reuses single solve on fully fit squad and matches dual solveBestXi when injured/suspended players exist', async () => {
+  const { solveBestXiWarRoomAndFullFit } = await import('./bestXiSolver.ts');
+  const fitSquad = buildFullSquad();
+
+  // 1) Fully fit squad -> single-solve fast path returns exact same object reference
+  const fitRes = solveBestXiWarRoomAndFullFit(fitSquad, { shape: '4-3-3 DM Wide' });
+  assert.equal(fitRes.reusedSingleSolve, true);
+  assert.equal(fitRes.fullFitSolved, fitRes.warRoomSolved);
+  assert.deepEqual(
+    fitRes.warRoomSolved,
+    solveBestXi(fitSquad, { shape: '4-3-3 DM Wide', excludeInjured: true, excludeSuspended: true }),
+  );
+
+  // 2) Squad with injured + suspended stars -> shares PreparedSquadSolveContext and matches dual solveBestXi
+  const injuredStar = makePlayer('r825-inj', 'Injured Ace', 'ST (C)', {
+    status: 'Injured',
+    ability: 4.9,
+  });
+  const suspendedStar = makePlayer('r825-sus', 'Suspended Ace', 'M (C)', {
+    uid: 82599,
+    ability: 4.9,
+  });
+  const mixedSquad = [...fitSquad, injuredStar, suspendedStar];
+  const suspensions = [
+    {
+      playerUid: 82599,
+      playerName: 'Suspended Ace',
+      competitionName: 'Premier League',
+      matchesRemaining: 2,
+      scope: 'all' as const,
+      reason: 'Red Card',
+    },
+  ];
+  const mixedRes = solveBestXiWarRoomAndFullFit(mixedSquad, {
+    shape: '4-3-3 DM Wide',
+    activeSuspensions: suspensions,
+    nextCompetitionName: 'Premier League',
+  });
+  assert.equal(mixedRes.reusedSingleSolve, false);
+  assert.notEqual(mixedRes.fullFitSolved, mixedRes.warRoomSolved);
+
+  const expectedWarRoom = solveBestXi(mixedSquad, {
+    shape: '4-3-3 DM Wide',
+    excludeInjured: true,
+    excludeSuspended: true,
+    activeSuspensions: suspensions,
+    nextCompetitionName: 'Premier League',
+  });
+  const expectedFullFit = solveBestXi(mixedSquad, {
+    shape: '4-3-3 DM Wide',
+    excludeInjured: false,
+    excludeSuspended: false,
+  });
+  assert.deepEqual(mixedRes.warRoomSolved, expectedWarRoom);
+  assert.deepEqual(mixedRes.fullFitSolved, expectedFullFit);
+});

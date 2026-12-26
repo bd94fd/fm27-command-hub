@@ -1778,4 +1778,108 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R825: switching to Projections never flashes league-projections-fallback and rapid tab-switching cancels cleanly', async () => {
+    const { act } = await import('react');
+    const clubNames = [
+      'Arsenal',
+      'Liverpool',
+      'Man City',
+      'Chelsea',
+      'Aston Villa',
+      'Newcastle',
+      'Tottenham',
+      'Brighton',
+      'Fulham',
+      'Brentford',
+      'Everton',
+      'Wolves',
+      'Crystal Palace',
+      'West Ham',
+    ];
+    const uids = clubNames.map((_, i) => 5100 + i);
+    const fixtures = [];
+    for (let h = 0; h < clubNames.length; h += 1) {
+      for (let a = 0; a < clubNames.length; a += 1) {
+        if (h === a) continue;
+        const played = h < a;
+        fixtures.push({
+          homeClubUid: uids[h],
+          awayClubUid: uids[a],
+          homeGoals: played ? 2 : null,
+          awayGoals: played ? 1 : null,
+          dateIso: '2027-04-01',
+          played,
+        });
+      }
+    }
+    const rows = clubNames.map((clubName, idx) => ({
+      position: idx + 1,
+      clubUid: uids[idx],
+      clubName,
+      played: 5,
+      won: 3,
+      drawn: 1,
+      lost: 1,
+      goalsFor: 9,
+      goalsAgainst: 5,
+      goalDifference: 4,
+      points: 10,
+      form: ['W', 'W', 'D', 'W', 'L'],
+    }));
+    const standing: NonNullable<DecodedFmSavePayload['leagueStanding']> = {
+      competitionId: 11,
+      competitionName: 'Premier League',
+      position: 1,
+      totalTeams: clubNames.length,
+      played: 5,
+      won: 3,
+      drawn: 1,
+      lost: 1,
+      goalsFor: 9,
+      goalsAgainst: 5,
+      goalDiff: 4,
+      points: 10,
+      homeSplit: null,
+      awaySplit: null,
+      nextOpponentStanding: null,
+      top5: [],
+      rows,
+      fixtures,
+    };
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Arsenal"
+          players={[makePlayer({ id: 'gk1', name: 'First GK', position: 'GK', wagePw: 22_000 })]}
+          leagueStanding={standing}
+          divisionBenchmarks={null}
+          competitionRules={SAMPLE_RULES}
+          wageBudgetWeekly={250_000}
+          wagePayrollWeekly={180_000}
+          saveDate="2027-04-21"
+          onRequestImport={() => {}}
+          onAskAnalyst={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Rapid switch: Standings -> Projections -> Standings -> Projections
+    fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
+    assert.equal(
+      screen.queryByTestId('league-projections-fallback'),
+      null,
+      'Must never flash league-projections-fallback while projections compute',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Standings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
+    assert.equal(screen.queryByTestId('league-projections-fallback'), null);
+
+    // Wait briefly for async 4,000-iteration refinement to settle inside act(...)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    });
+    assert.ok(screen.getByTestId('league-projections-table'));
+    assert.equal(screen.queryByTestId('league-projections-fallback'), null);
+  });
 });

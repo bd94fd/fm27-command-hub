@@ -105,11 +105,19 @@ export function useOverlayShortlistAudit({
     }
 
     let cancelled = false;
+    const controller = new AbortController();
 
     void loadModules()
       .then(
-        ([transferAuditMod, shortlistMod, dnaMod, quotesMod, roleWeightsMod, bidRealismMod]) => {
-          if (cancelled) return;
+        async ([
+          transferAuditMod,
+          shortlistMod,
+          dnaMod,
+          quotesMod,
+          roleWeightsMod,
+          bidRealismMod,
+        ]) => {
+          if (cancelled || controller.signal.aborted) return;
           const decodedFinances = hydratedFmSave?.decodedPayload?.finances;
           const resolvedCurrency =
             currencySymbol ??
@@ -165,19 +173,23 @@ export function useOverlayShortlistAudit({
             null;
           const gameDateIso = hydratedFmSave?.decodedPayload?.meta?.gameDateIso ?? null;
           const managedClubReputation = hydratedFmSave?.clubReputation ?? null;
-          const baseSummary = shortlistMod.evaluateInGameShortlist({
-            shortlistTargets: effectiveTargets,
-            squadPlayers: players,
-            audit,
-            divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
-            lastMatchTactic: liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null,
-            clubDnaWeights: clubDnaWeights ?? dnaMod.loadPersistedClubDnaWeights(storage),
-            customRoleWeights: activeRoleWeights,
-            transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
-            managedClubReputation,
-            managedClubCountry,
-            gameDateIso,
-          });
+          const baseSummary = await shortlistMod.evaluateInGameShortlistAsync(
+            {
+              shortlistTargets: effectiveTargets,
+              squadPlayers: players,
+              audit,
+              divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
+              lastMatchTactic: liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null,
+              clubDnaWeights: clubDnaWeights ?? dnaMod.loadPersistedClubDnaWeights(storage),
+              customRoleWeights: activeRoleWeights,
+              transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
+              managedClubReputation,
+              managedClubCountry,
+              gameDateIso,
+            },
+            { signal: controller.signal },
+          );
+          if (cancelled || controller.signal.aborted || !baseSummary) return;
           const summary = bidRealismMod
             ? bidRealismMod.attachBidRealismToShortlistAudit(baseSummary, {
                 audit,
@@ -198,6 +210,7 @@ export function useOverlayShortlistAudit({
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [
     enabled,

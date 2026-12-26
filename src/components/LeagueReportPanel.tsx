@@ -7,7 +7,7 @@
  * Strictly read-only with zero raw CA/PA values.
  */
 
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { OverlayBoundary } from './LazyBoundary';
 import { ArrowDown, ArrowUp, BarChart3, FileSignature, Globe, Search, Trophy } from 'lucide-react';
@@ -45,7 +45,10 @@ import {
 import { buildProjectedWageRoomSummary } from '../utils/projectedWageRoom';
 import {
   buildSeasonTrajectory,
+  getCachedLeagueProjections,
   simulateLeagueProjections,
+  simulateLeagueProjectionsAsync,
+  type LeagueProjectionResult,
   type ProjectedClubRow,
 } from '../utils/leagueProjections';
 import { useCurrency } from '../context/CurrencyContext';
@@ -381,32 +384,81 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     [players, divisionBenchmarks, scope, startingXiIds],
   );
 
-  // Defer 4,000-run Monte Carlo projections and season trajectory until Projections or Charts open
+  // Defer 4,000-run Monte Carlo projections and season trajectory until Projections or Charts open.
+  // Small remaining schedules (<= 60 unplayed fixtures) finish in <12ms synchronously with zero
+  // preview flicker; larger cold leagues run chunked async simulation without blocking paint.
+  const LEAGUE_PROJECTION_SYNC_FIXTURE_THRESHOLD = 60;
   const needsProjection = viewMode === 'projections' || viewMode === 'charts';
   const needsTrajectory = viewMode === 'charts';
 
-  const projection = useMemo(
-    () =>
-      needsProjection
-        ? simulateLeagueProjections({
-            leagueStanding,
-            competitionRules,
-            clubName,
-            clubUid,
-            nextOpponentName,
-            saveDate,
-          })
-        : null,
-    [
-      needsProjection,
-      leagueStanding,
-      competitionRules,
-      clubName,
-      clubUid,
-      nextOpponentName,
-      saveDate,
-    ],
+  const unplayedLeagueFixtureCount = useMemo(() => {
+    if (!needsProjection) return 0;
+    const fixtures = leagueStanding?.fixtures;
+    if (!fixtures || fixtures.length === 0) return 0;
+    let count = 0;
+    for (let i = 0; i < fixtures.length; i += 1) {
+      if (!fixtures[i].played) count += 1;
+    }
+    return count;
+  }, [needsProjection, leagueStanding]);
+
+  const projectionInput = useMemo(
+    () => ({ leagueStanding, competitionRules, clubName, clubUid, nextOpponentName, saveDate }),
+    [leagueStanding, competitionRules, clubName, clubUid, nextOpponentName, saveDate],
   );
+
+  const cachedProjection = useMemo(() => {
+    if (!needsProjection) return null;
+    const hit = getCachedLeagueProjections(projectionInput);
+    if (hit !== null) return hit;
+    return unplayedLeagueFixtureCount <= LEAGUE_PROJECTION_SYNC_FIXTURE_THRESHOLD
+      ? simulateLeagueProjections(projectionInput)
+      : null;
+  }, [needsProjection, projectionInput, unplayedLeagueFixtureCount]);
+
+  const [asyncProjectionState, setAsyncProjectionState] = useState<{
+    result: LeagueProjectionResult | null;
+    isRefining: boolean;
+  }>({ result: null, isRefining: false });
+
+  useEffect(() => {
+    if (
+      !needsProjection ||
+      cachedProjection !== null ||
+      unplayedLeagueFixtureCount <= LEAGUE_PROJECTION_SYNC_FIXTURE_THRESHOLD
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    void simulateLeagueProjectionsAsync({
+      ...projectionInput,
+      signal: controller.signal,
+      onProgress: (preview) => {
+        if (!controller.signal.aborted) {
+          setAsyncProjectionState({ result: preview, isRefining: true });
+        }
+      },
+    }).then((finalResult) => {
+      if (!controller.signal.aborted && finalResult) {
+        setAsyncProjectionState({ result: finalResult, isRefining: false });
+      }
+    });
+
+    return () => {
+      controller.abort();
+    };
+  }, [needsProjection, cachedProjection, unplayedLeagueFixtureCount, projectionInput]);
+
+  const projection = needsProjection ? (cachedProjection ?? asyncProjectionState.result) : null;
+  const isComputingProjection =
+    needsProjection &&
+    cachedProjection === null &&
+    projection === null &&
+    unplayedLeagueFixtureCount > LEAGUE_PROJECTION_SYNC_FIXTURE_THRESHOLD &&
+    Boolean(leagueStanding && (leagueStanding.rows?.length ?? 0) >= 2);
+  const isRefiningProjection =
+    needsProjection && cachedProjection === null && asyncProjectionState.isRefining;
 
   const trajectory = useMemo(
     () =>
@@ -1565,6 +1617,16 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                 data-testid="league-projections-table"
                 className="surface-elevated border rounded-xl overflow-hidden"
               >
+                {isRefiningProjection && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    data-testid="league-projections-refining"
+                    className="px-4 py-2 text-xs text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800"
+                  >
+                    Refining 4,000-run projections…
+                  </div>
+                )}
                 <DataTable
                   label={`${competitionName} projected table`}
                   caption={`${competitionName} Monte Carlo projected final table`}
@@ -1584,6 +1646,16 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                     return `${zoneCls} hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors`;
                   }}
                 />
+              </div>
+            ) : isComputingProjection ? (
+              <div
+                role="status"
+                aria-live="polite"
+                data-surface="elevated"
+                data-testid="league-projections-computing"
+                className="surface-elevated border rounded-xl p-6 text-sm text-slate-600 dark:text-slate-400"
+              >
+                Computing 4,000-run Monte Carlo projections…
               </div>
             ) : (
               <PartialSaveNotice

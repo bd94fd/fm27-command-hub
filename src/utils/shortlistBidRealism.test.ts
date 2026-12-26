@@ -817,3 +817,53 @@ test('R706: estimateTargetBid and attachBidRealismToShortlistAudit enforce Engla
   assert.equal(item1m.bidEstimate?.estimatedAskingLow, 0);
   assert.match(itemU18.bidEstimate?.fifaMinorWarning ?? '', /FIFA Art\. 19.*10 Jan 2028/);
 });
+
+test('R825: attachBidRealismToShortlistAudit defines lazy enumerable getters for bidEstimate/willingness/budget/dealStructureAdvice/loanRealism without mutating upstream items', () => {
+  const squad = makeComponentSquad();
+  const audit = buildSquadTransferAudit(squad, '2026-08-15', {
+    balanceNum: 10_000_000,
+    wageBudgetWeekly: 500_000,
+    wagePayrollWeekly: 300_000,
+    transferBudgetRemaining: 5_000_000,
+  });
+  const t1 = makeTarget({ uid: 82511, name: 'Lazy Realism A', transferValue: 1_200_000 });
+  const t2 = makeTarget({
+    uid: 82512,
+    name: 'Lazy Realism B',
+    isLoanCandidate: true,
+    transferValue: 2_000_000,
+  });
+  const baseEval = evaluateInGameShortlist({
+    shortlistTargets: [t1, t2],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 5_000_000,
+    managedClubReputation: 7000,
+  });
+  const enriched = attachBidRealismToShortlistAudit(baseEval, {
+    audit,
+    transferBudgetRemaining: 5_000_000,
+    managedClubReputation: 7000,
+  });
+
+  const item = enriched.items[0];
+  assert.ok(item);
+  // Before accessing bidEstimate, descriptor is a lazy enumerable getter
+  const bidDescBefore = Object.getOwnPropertyDescriptor(item, 'bidEstimate');
+  assert.equal(bidDescBefore?.enumerable, true);
+  assert.equal(typeof bidDescBefore?.get, 'function');
+
+  // Accessing properties returns stable cached values and preserves spread/JSON serialization
+  const bid1 = item.bidEstimate;
+  const bid2 = item.bidEstimate;
+  assert.ok(bid1);
+  assert.equal(bid1, bid2, 'Repeated access to lazy bidEstimate must return cached reference');
+  assert.ok(item.willingness);
+  assert.ok(item.budget);
+  assert.equal(typeof item.dealStructureAdvice, 'string');
+  assert.equal(typeof item.headline, 'string');
+
+  const cloned = { ...item };
+  assert.equal(cloned.bidEstimate, bid1);
+  assert.equal(cloned.headline, item.headline);
+});

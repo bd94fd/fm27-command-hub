@@ -4,7 +4,11 @@ import { measureWithGuardrail } from '../testUtils/timingGuardrail';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { buildSquadTransferAudit } from './transferAudit';
-import { evaluateInGameShortlist, evaluateTargetCharacter } from './shortlistAdviceEngine';
+import {
+  evaluateInGameShortlist,
+  evaluateInGameShortlistAsync,
+  evaluateTargetCharacter,
+} from './shortlistAdviceEngine';
 import { applyAgentQuotesToTargets, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 import { readShortlistWagePw } from './shortlistFilterEngine';
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
@@ -1895,4 +1899,107 @@ test('R816: evaluateBudgetGate blocks unvalued cash_fee targets for indebted and
   assert.match(solventUnvalued.budget.budgetSummary, /unverified/i);
   assert.equal(solventValued.budget.passesBudgetGate, true);
   assert.equal(solventValued.budget.estimatedFee, 100_000);
+});
+
+test('R825: evaluateInGameShortlistAsync matches sync output (including lazy narratives), handles varied position labels, and cancels on AbortSignal', async () => {
+  const squad = [
+    makeSquadPlayer({ id: 'gk1', name: 'Keeper One', position: 'GK', wagePw: 1200 }),
+    makeSquadPlayer({ id: 'cb1', name: 'Centre Back', position: 'D (C)', wagePw: 1400 }),
+    makeSquadPlayer({ id: 'cm1', name: 'Mid One', position: 'M (C)', wagePw: 1600 }),
+    makeSquadPlayer({ id: 'st1', name: 'Striker One', position: 'ST', wagePw: 1800 }),
+  ];
+  const audit = buildSquadTransferAudit(squad, '15/09/2027', {
+    balanceNum: 2_000_000,
+    wagePayrollWeekly: 10_000,
+    wageBudgetWeekly: 30_000,
+    transferBudgetRemaining: 1_500_000,
+  });
+
+  const posVariants = ['D (C)', 'D (RC)', 'D (LC)', 'M (C)', 'DM', 'ST (C)', 'AM (RC)'];
+  const targets = Array.from({ length: 550 }, (_, i) =>
+    makeShortlistTarget({
+      uid: 82500 + i,
+      name: `R825 Target ${i}`,
+      age: 20 + (i % 8),
+      primaryPosition: posVariants[i % posVariants.length],
+      transferValue: 150_000 + i * 25_000,
+      transferValueState: 'ok',
+      demandedWageEur: 1200 + i * 100,
+      isFreeAgent: i % 5 === 0,
+      isLoanCandidate: i % 4 === 0,
+    }),
+  );
+
+  const syncResult = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 1_500_000,
+  });
+
+  // Use fresh target clones to exercise cold async path (>500 threshold)
+  const freshTargets = targets.map((t) => ({ ...t }));
+  let progressCalls = 0;
+  const asyncResult = await evaluateInGameShortlistAsync(
+    {
+      shortlistTargets: freshTargets,
+      squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 1_500_000,
+    },
+    {
+      sliceBudgetMs: 4,
+      onProgress: () => {
+        progressCalls += 1;
+      },
+    },
+  );
+
+  assert.ok(asyncResult, 'Expected non-null async evaluation result');
+  if (!asyncResult) return;
+  assert.ok(progressCalls >= 1, 'Expected at least one chunk progress callback');
+  assert.equal(asyncResult.actionableCount, syncResult.actionableCount);
+  assert.equal(asyncResult.directUpgrades.length, syncResult.directUpgrades.length);
+  assert.equal(asyncResult.gapFillersNow.length, syncResult.gapFillersNow.length);
+  assert.equal(asyncResult.cheaperBackups.length, syncResult.cheaperBackups.length);
+  assert.equal(asyncResult.futureSuccessors.length, syncResult.futureSuccessors.length);
+  assert.equal(asyncResult.budgetBlocked.length, syncResult.budgetBlocked.length);
+  assert.equal(asyncResult.belowLevel.length, syncResult.belowLevel.length);
+  assert.equal(asyncResult.items.length, syncResult.items.length);
+
+  for (let i = 0; i < 20; i += 1) {
+    const syncItem = syncResult.items[i];
+    const asyncItem: (typeof syncResult.items)[number] = asyncResult.items[i];
+    assert.equal(asyncItem.target.uid, syncItem.target.uid);
+    assert.equal(asyncItem.tier, syncItem.tier);
+    assert.equal(asyncItem.priorityScore, syncItem.priorityScore);
+    assert.equal(asyncItem.headline, syncItem.headline);
+    assert.equal(asyncItem.howFitsNow, syncItem.howFitsNow);
+    assert.equal(asyncItem.howFitsFuture, syncItem.howFitsFuture);
+    assert.equal(asyncItem.whyUpgradeOrHold, syncItem.whyUpgradeOrHold);
+    assert.equal(asyncItem.dealStructureAdvice, syncItem.dealStructureAdvice);
+    // Lazy narrative properties must remain own enumerable properties for JSON/spread parity
+    const desc = Object.getOwnPropertyDescriptor(asyncItem, 'headline');
+    assert.equal(desc?.enumerable, true);
+  }
+
+  // Mid-run cancellation returns null cleanly
+  const controller = new AbortController();
+  const cancelledTargets = targets.map((t) => ({ ...t, uid: t.uid + 10000 }));
+  const cancelled = await evaluateInGameShortlistAsync(
+    {
+      shortlistTargets: cancelledTargets,
+      squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 1_500_000,
+    },
+    {
+      sliceBudgetMs: 4,
+      signal: controller.signal,
+      onProgress: () => {
+        controller.abort();
+      },
+    },
+  );
+  assert.equal(cancelled, null, 'Aborted async shortlist evaluation must return null');
 });
