@@ -782,13 +782,17 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     Current Nemesis
                   </div>
                   {conquestSummary.nemesis ? (
-                    <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300 min-w-0">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">
-                        {conquestSummary.nemesis.opponent} ({conquestSummary.nemesis.wins}W-
-                        {conquestSummary.nemesis.draws}D-{conquestSummary.nemesis.losses}L)
-                      </span>
-                    </div>
+                    (() => {
+                      const nemesisText = `${conquestSummary.nemesis.opponent} (${conquestSummary.nemesis.wins}W-${conquestSummary.nemesis.draws}D-${conquestSummary.nemesis.losses}L)`;
+                      return (
+                        <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300 min-w-0">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate" title={nemesisText}>
+                            {nemesisText}
+                          </span>
+                        </div>
+                      );
+                    })()
                   ) : (
                     <div className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
                       None
@@ -813,8 +817,15 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             </div>
           )}
 
-          {(topFormationRank || topLoanedOutPlayer) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {((topFormationRank && formationComparison) || topLoanedOutPlayer) && (
+            <div
+              data-testid="season-recap-overview-shortcuts"
+              className={`grid grid-cols-1 gap-3 ${
+                topFormationRank && formationComparison && topLoanedOutPlayer
+                  ? 'sm:grid-cols-2'
+                  : ''
+              }`.trim()}
+            >
               {topFormationRank && formationComparison && (
                 <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="space-y-1">

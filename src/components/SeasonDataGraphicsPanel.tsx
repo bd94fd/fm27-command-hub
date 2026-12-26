@@ -8,11 +8,11 @@
  * ChartPointInspector keyboard inspection, and canonical CHART_COLORS.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { BarChart3, Crosshair, Flame, TrendingUp } from 'lucide-react';
 import { CHART_COLORS } from '../design/chartTokens';
 import type { SeasonDataGraphics } from '../utils/seasonDataGraphics';
-import { ChartPointInspector, type ChartPointInspectorItem } from './charts/ChartPointInspector';
+import { ChartPointInspector } from './charts/ChartPointInspector';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
@@ -29,8 +29,9 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
   const [goalMarginIdx, setGoalMarginIdx] = useState<number>(() =>
     Math.max(0, graphics.goalMargins.length - 1),
   );
-  const [pinnedMonthId, setPinnedMonthId] = useState<string | null>(null);
-  const [hoveredMonthId, setHoveredMonthId] = useState<string | null>(null);
+  const [monthIdx, setMonthIdx] = useState<number>(() =>
+    Math.max(0, graphics.monthlyPoints.length - 1),
+  );
   const [rollingIdx, setRollingIdx] = useState<number>(() =>
     Math.max(0, graphics.rollingPpg.length - 1),
   );
@@ -43,27 +44,9 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
     graphics.goalMargins.length > 0 ? Math.min(goalMarginIdx, graphics.goalMargins.length - 1) : 0;
   const activeGoalMargin = graphics.goalMargins[safeGoalMarginIdx] ?? null;
 
-  const activeMonthId = pinnedMonthId ?? hoveredMonthId;
-  const activeMonth = useMemo(
-    () =>
-      graphics.monthlyPoints.find((m) => m.monthKey === activeMonthId) ??
-      graphics.monthlyPoints[graphics.monthlyPoints.length - 1] ??
-      null,
-    [graphics.monthlyPoints, activeMonthId],
-  );
-
-  const monthInspectorItems = useMemo<ChartPointInspectorItem[]>(
-    () =>
-      graphics.monthlyPoints.map((bar) => ({
-        id: bar.monthKey,
-        label: bar.label,
-        valueLabel: `${bar.points} pts`,
-        ariaDescription: `${bar.label}: ${bar.points} points across ${bar.played} matches (${bar.ppg.toFixed(2)} PPG)`,
-        indicatorClassName:
-          bar.ppg >= 2 ? 'bg-emerald-500' : bar.ppg >= 1.3 ? 'bg-sky-500' : 'bg-amber-500',
-      })),
-    [graphics.monthlyPoints],
-  );
+  const safeMonthIdx =
+    graphics.monthlyPoints.length > 0 ? Math.min(monthIdx, graphics.monthlyPoints.length - 1) : 0;
+  const activeMonth = graphics.monthlyPoints[safeMonthIdx] ?? null;
 
   const safeRollingIdx =
     graphics.rollingPpg.length > 0 ? Math.min(rollingIdx, graphics.rollingPpg.length - 1) : 0;
@@ -330,7 +313,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                       const cx = padL + idx * step + step / 2;
                       const h = Math.max(4, (bar.points / maxPts) * plotH);
                       const y = padT + plotH - h;
-                      const isActive = activeMonth?.monthKey === bar.monthKey;
+                      const isActive = idx === safeMonthIdx;
                       const fill =
                         bar.ppg >= 2.0
                           ? CHART_COLORS.emerald[500]
@@ -341,13 +324,8 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                       return (
                         <g
                           key={bar.monthKey}
-                          onMouseEnter={() => setHoveredMonthId(bar.monthKey)}
-                          onMouseLeave={() => setHoveredMonthId(null)}
-                          onClick={() =>
-                            setPinnedMonthId((prev) =>
-                              prev === bar.monthKey ? null : bar.monthKey,
-                            )
-                          }
+                          onMouseEnter={() => setMonthIdx(idx)}
+                          onClick={() => setMonthIdx(idx)}
                           className="cursor-pointer"
                         >
                           <rect
@@ -405,13 +383,18 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
             )}
 
             <ChartPointInspector
-              mode="discrete"
-              items={monthInspectorItems}
-              pinnedId={pinnedMonthId}
-              activeId={activeMonthId}
-              onPinChange={setPinnedMonthId}
-              onHoverChange={setHoveredMonthId}
-              groupLabel="Inspect monthly points totals"
+              mode="stepper"
+              count={graphics.monthlyPoints.length}
+              activeIndex={safeMonthIdx}
+              onSelectIndex={setMonthIdx}
+              previousLabel="Previous month"
+              nextLabel="Next month"
+              groupLabel="Step through monthly points totals"
+              statusLabel={
+                activeMonth
+                  ? `Month ${safeMonthIdx + 1} of ${graphics.monthlyPoints.length}`
+                  : undefined
+              }
             />
           </>
         )}
@@ -550,24 +533,38 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                       );
                     })}
 
-                    <text
-                      x={padL}
-                      y={height - 6}
-                      textAnchor="start"
-                      fontSize={12}
-                      fill={CHART_COLORS.slate[400]}
-                    >
-                      M{graphics.rollingPpg[0].matchNumber}
-                    </text>
-                    <text
-                      x={padL + plotW}
-                      y={height - 6}
-                      textAnchor="end"
-                      fontSize={12}
-                      fill={CHART_COLORS.slate[400]}
-                    >
-                      M{graphics.rollingPpg[graphics.rollingPpg.length - 1].matchNumber}
-                    </text>
+                    {graphics.rollingPpg.length === 1 ? (
+                      <text
+                        x={padL + plotW / 2}
+                        y={height - 6}
+                        textAnchor="middle"
+                        fontSize={12}
+                        fill={CHART_COLORS.slate[400]}
+                      >
+                        M{graphics.rollingPpg[0].matchNumber}
+                      </text>
+                    ) : (
+                      <>
+                        <text
+                          x={padL}
+                          y={height - 6}
+                          textAnchor="start"
+                          fontSize={12}
+                          fill={CHART_COLORS.slate[400]}
+                        >
+                          M{graphics.rollingPpg[0].matchNumber}
+                        </text>
+                        <text
+                          x={padL + plotW}
+                          y={height - 6}
+                          textAnchor="end"
+                          fontSize={12}
+                          fill={CHART_COLORS.slate[400]}
+                        >
+                          M{graphics.rollingPpg[graphics.rollingPpg.length - 1].matchNumber}
+                        </text>
+                      </>
+                    )}
                   </svg>
                 );
               }}
@@ -650,7 +647,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
           <>
             <ResponsiveChartFrame height={190} fallbackWidth={460} minWidth={240}>
               {({ width, height }) => {
-                const padL = 38;
+                const padL = 52;
                 const padR = 16;
                 const padT = 18;
                 const padB = 28;
@@ -756,7 +753,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                       fontSize={12}
                       fill={CHART_COLORS.slate[400]}
                     >
-                      {minGa}
+                      GA {minGa}
                     </text>
                     <text
                       x={padL - 6}
@@ -765,7 +762,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                       fontSize={12}
                       fill={CHART_COLORS.slate[400]}
                     >
-                      {maxGa}
+                      GA {maxGa}
                     </text>
                     <text
                       x={padL}
@@ -789,6 +786,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                 );
               }}
             </ResponsiveChartFrame>
+
+            <div className="flex flex-wrap items-center gap-3 font-mono type-meta text-slate-500 dark:text-slate-400">
+              <span>Top-right = high GF, low GA (lower GA is better)</span>
+            </div>
 
             {activeScatterClub && (
               <div
