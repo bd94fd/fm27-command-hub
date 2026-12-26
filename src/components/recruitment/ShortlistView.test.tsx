@@ -704,14 +704,14 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       </CompareTrayProvider>,
     );
 
-    // R786: tier chip group stays on one horizontally scrollable rail (no sm:flex-wrap)
+    // R820: tier chip group scrolls on mobile and wraps cleanly on sm+/desktop without clipping
     const tierGroup = screen.getByRole('group', {
       name: 'Filter shortlist by recommendation tier',
     });
     assert.ok(tierGroup.className.includes('flex-nowrap'));
     assert.ok(tierGroup.className.includes('overflow-x-auto'));
     assert.ok(tierGroup.className.includes('mobile-strip-fade'));
-    assert.equal(tierGroup.className.includes('sm:flex-wrap'), false);
+    assert.ok(tierGroup.className.includes('sm:flex-wrap'));
 
     // Split Deal / Fee cell with primary value, muted qualifier, and full title attribute
     const feeCell = container.querySelector('[title="Val £49.00M (asking price unverified)"]');
@@ -1987,19 +1987,16 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.equal(inGameHeading.textContent?.includes('Budget-Ready Moves'), false);
     assert.ok(screen.getByText('1 Budget-Ready Moves'));
 
-    // 2. Single-row tier rail omits sm:flex-wrap and shows right chevron when overflowing
+    // 2. R820: tier chip strip wraps cleanly on sm+/desktop without horizontal scroll chevrons
     const tierGroup = screen.getByRole('group', {
       name: 'Filter shortlist by recommendation tier',
     }) as HTMLDivElement;
     assert.ok(tierGroup.className.includes('flex-nowrap'));
-    assert.equal(tierGroup.className.includes('sm:flex-wrap'), false);
-    Object.defineProperty(tierGroup, 'clientWidth', { configurable: true, get: () => 720 });
-    Object.defineProperty(tierGroup, 'scrollWidth', { configurable: true, get: () => 1180 });
-    Object.defineProperty(tierGroup, 'scrollLeft', { configurable: true, get: () => 0 });
-    act(() => {
-      harness.window.dispatchEvent(new harness.window.Event('resize'));
-    });
-    assert.ok(screen.getByRole('button', { name: 'Scroll filter chips right' }));
+    assert.ok(tierGroup.className.includes('sm:flex-wrap'));
+    assert.ok(
+      screen.queryByRole('button', { name: 'Scroll filter chips right' }) === null,
+      'Expected wrapping desktop tier strip to omit horizontal scroll chevron',
+    );
 
     // 3. ShortlistTargetCard leads with position, age, and club before dual nationality and exposes full title tooltip
     const davidCard = screen.getByRole('button', { name: 'Jonathan David' }).closest('article');

@@ -319,7 +319,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                         </div>
                         <p
                           title={row.recommendation}
-                          className="hidden desktop-shell:block text-xs text-slate-600 dark:text-slate-300 truncate"
+                          className="hidden desktop-shell:block text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2"
                         >
                           {row.recommendation}
                         </p>

@@ -64,14 +64,14 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
         role="region"
         aria-label="Shortlist switcher"
         className={`flex items-center overflow-x-auto no-scrollbar ${
-          embedded ? 'gap-1.5 pb-0' : 'gap-2 pb-1'
+          embedded ? 'gap-1.5 desktop-shell:gap-1 pb-0' : 'gap-2 pb-1'
         }`}
       >
         <button
           type="button"
           aria-pressed={activeListId === IN_GAME_SHORTLIST_ID}
           onClick={() => onSelectList(IN_GAME_SHORTLIST_ID)}
-          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
+          className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center gap-1.5 px-3 desktop-shell:px-2 py-2 desktop-shell:py-1 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
             activeListId === IN_GAME_SHORTLIST_ID
               ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
@@ -84,7 +84,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
           type="button"
           aria-pressed={activeListId === EXPIRING_MARKET_LIST_ID}
           onClick={() => onSelectList(EXPIRING_MARKET_LIST_ID)}
-          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
+          className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center gap-1.5 px-3 desktop-shell:px-2 py-2 desktop-shell:py-1 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
             activeListId === EXPIRING_MARKET_LIST_ID
               ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
@@ -97,7 +97,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
           type="button"
           aria-pressed={activeListId === RELEASE_CLAUSES_MARKET_LIST_ID}
           onClick={() => onSelectList(RELEASE_CLAUSES_MARKET_LIST_ID)}
-          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
+          className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center gap-1.5 px-3 desktop-shell:px-2 py-2 desktop-shell:py-1 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
             activeListId === RELEASE_CLAUSES_MARKET_LIST_ID
               ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
@@ -110,7 +110,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
           type="button"
           aria-pressed={activeListId === SURPLUS_POOL_MARKET_LIST_ID}
           onClick={() => onSelectList(SURPLUS_POOL_MARKET_LIST_ID)}
-          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
+          className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center gap-1.5 px-3 desktop-shell:px-2 py-2 desktop-shell:py-1 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
             activeListId === SURPLUS_POOL_MARKET_LIST_ID
               ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
@@ -134,7 +134,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onSelectList(list.id)}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 pl-4 pr-2 py-1.5 rounded-l-full text-xs font-medium cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center gap-1.5 pl-4 desktop-shell:pl-3 pr-2 py-1.5 desktop-shell:py-1 rounded-l-full text-xs font-medium cursor-pointer whitespace-nowrap ${
                   isActive ? 'text-emerald-300 font-semibold' : 'text-slate-200 hover:text-white'
                 }`}
               >
@@ -149,7 +149,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
                   aria-label={`Delete ${list.name}`}
                   title={`Delete ${list.name}`}
                   onClick={() => onDeleteShortlist(list.id)}
-                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-r-full text-slate-400 hover:text-rose-300 hover:bg-slate-800/70 transition cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-r-full text-slate-400 hover:text-rose-300 hover:bg-slate-800/70 transition cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -163,7 +163,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             type="button"
             aria-expanded={isCreating}
             onClick={() => setIsCreating((prev) => !prev)}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-slate-800/70 hover:bg-slate-800 border border-dashed border-slate-600 text-slate-200 text-xs font-medium transition cursor-pointer shrink-0 whitespace-nowrap"
+            className="min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center gap-1 px-4 desktop-shell:px-2 py-1.5 desktop-shell:py-1 rounded-full bg-slate-800/70 hover:bg-slate-800 border border-dashed border-slate-600 text-slate-200 text-xs font-medium transition cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>New List</span>

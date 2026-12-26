@@ -76,6 +76,8 @@ interface RecruitmentHeaderProps {
    * 'full' (default) renders both together for backwards-compatible callers/tests.
    */
   layoutMode?: 'full' | 'header' | 'rail';
+  /** When true in 'rail' mode, omits the inner SectionHeading (e.g. inside a labelled drawer shell). */
+  hideRailHeading?: boolean;
 }
 
 export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
@@ -109,6 +111,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   showSubTabs,
   onOpenKnowledgeBase,
   layoutMode = 'full',
+  hideRailHeading = false,
 }) => {
   const { currencySymbol } = useCurrency();
   const { clubProfile } = audit;
@@ -263,7 +266,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
 
   const strategyAndMetricsBlock = (
     <div className="space-y-3">
-      {layoutMode === 'rail' && (
+      {layoutMode === 'rail' && !hideRailHeading && (
         <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80">
           <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
             Club Strategy &amp; Finances

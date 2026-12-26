@@ -583,8 +583,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: RecruitmentWorkspace',
       prefix: 'RecruitmentWorkspace-',
-      // R789: Decoupled analyst grounding (shortlistAnalystContext, knowledgeGrounding) and lazy-loaded collapsed decision accordions (-24.2 KiB inc).
-      maxIncrementalGzipBytes: 226 * 1024,
+      // R820: +0.1 KiB inc for on-demand Club Finances drawer prop and full-width Shortlist layout (+4 KiB CI headroom over 226.1 KiB).
+      maxIncrementalGzipBytes: 230 * 1024,
       forbidden: [
         /^offlineBriefingEngine-/,
         /^shared-lazy-tactics-data-/,

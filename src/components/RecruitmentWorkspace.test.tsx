@@ -1008,4 +1008,63 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
     );
     stretchView.unmount();
   });
+
+  test('R820: omits persistent Club Strategy right rail on Shortlist, opens on-demand Club Finances drawer, and keeps rail on other Transfers views', async () => {
+    const storage = createMemoryStorage();
+    const { container } = renderWorkspace({
+      scoutedTargets: [makeScoutedTarget({ uid: 9911, name: 'R820 Full Width Target' })],
+      storage,
+      externalViewRequest: { view: 'decisions', requestId: 20 },
+    });
+
+    // Decisions tab renders the persistent right rail
+    assert.ok(
+      container.querySelector('aside[aria-label="Club Strategy and Finances"]'),
+      'Expected persistent Club Strategy right rail on Decisions tab',
+    );
+
+    // Switch to Shortlist -> persistent right rail is omitted
+    fireEvent.click(screen.getByRole('tab', { name: /Shortlist/i }));
+    assert.ok(
+      await screen.findByText('R820 Full Width Target'),
+      'Expected ShortlistView to mount on Shortlist tab',
+    );
+    assert.ok(
+      container.querySelector('aside[aria-label="Club Strategy and Finances"]') === null,
+      'Expected persistent Club Strategy right rail to be omitted on Shortlist tab',
+    );
+
+    // Open on-demand Club Strategy & Finances drawer from Shortlist header
+    const clubFinancesBtn = screen.getByRole('button', { name: /Club Finances/i });
+    assert.equal(clubFinancesBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(clubFinancesBtn);
+    assert.equal(clubFinancesBtn.getAttribute('aria-expanded'), 'true');
+    const drawer = screen.getByTestId('shortlist-club-finances-drawer');
+    assert.ok(drawer, 'Expected on-demand Club Strategy & Finances drawer to open');
+    assert.ok(
+      drawer.textContent?.includes('Bank Balance & Wage Cap'),
+      'Expected drawer to render Club Strategy & Finances metrics',
+    );
+
+    // Close the drawer via its close button
+    fireEvent.click(screen.getByRole('button', { name: 'Close Club Strategy & Finances' }));
+    assert.ok(
+      screen.queryByTestId('shortlist-club-finances-drawer') === null,
+      'Expected Club Strategy & Finances drawer to close',
+    );
+    assert.equal(clubFinancesBtn.getAttribute('aria-expanded'), 'false');
+
+    // Switching to Squad Audit and Relegated Raids restores the persistent right rail
+    fireEvent.click(screen.getByRole('tab', { name: /Squad Audit/i }));
+    assert.ok(
+      container.querySelector('aside[aria-label="Club Strategy and Finances"]'),
+      'Expected persistent Club Strategy right rail on Squad Audit tab',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Relegated Raids/i }));
+    assert.ok(
+      container.querySelector('aside[aria-label="Club Strategy and Finances"]'),
+      'Expected persistent Club Strategy right rail on Relegated Raids tab',
+    );
+  });
 });

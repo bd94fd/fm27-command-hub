@@ -158,6 +158,16 @@ function buildLargeShortlistSeed(seedJson) {
 
   parsed.shortlistTargets = targets;
   parsed.recruitmentTargets = targets;
+  // R820: Full-width desktop Shortlist cards (~661px at 1440px viewport) fit ~215 chars in 2 lines.
+  // Extend the synthetic LB incumbent name so top-sorted direct_xi_upgrade cards wrap to 3 lines
+  // and exercise ShortlistDesktopRationale's More/Less ResizeObserver toggle.
+  if (Array.isArray(parsed.players)) {
+    parsed.players = parsed.players.map((p) =>
+      p?.name === 'Myles Lewis-Skelly'
+        ? { ...p, name: 'Myles Anthony Lewis-Skelly (First-Team LB)' }
+        : p,
+    );
+  }
   if (parsed.hydratedFmSave) {
     parsed.hydratedFmSave.shortlistTargets = targets;
     parsed.hydratedFmSave.recruitmentTargets = targets;
