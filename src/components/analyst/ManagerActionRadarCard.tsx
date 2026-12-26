@@ -27,6 +27,7 @@ import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemet
 import { DisclosureButton } from '../DisclosureButton';
 import { IconButton } from '../IconButton';
 import { ToggleButton } from '../ToggleButton';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -199,6 +200,18 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
       ? `All ${radar.dismissedCount} alert${radar.dismissedCount === 1 ? '' : 's'} dismissed for this save.`
       : 'No urgent club risks detected on this save.';
 
+  const radarStatusKey = `${activeFilter}|${filteredAlerts.length}|${radar.counts.all}|${radar.dismissedCount}`;
+  const radarStatusMessage =
+    radar.counts.all === 0
+      ? radar.dismissedCount > 0
+        ? `0 active alerts (${radar.dismissedCount} dismissed).`
+        : '0 active alerts.'
+      : filteredAlerts.length === 0
+        ? `0 ${RADAR_TIER_LABELS[activeFilter as ManagerActionRadarTier]} alerts active of ${radar.counts.all} total.`
+        : activeFilter === 'all'
+          ? `Showing ${filteredAlerts.length} active alert${filteredAlerts.length === 1 ? '' : 's'}${radar.dismissedCount > 0 ? ` (${radar.dismissedCount} dismissed)` : ''}.`
+          : `Showing ${filteredAlerts.length} ${RADAR_TIER_LABELS[activeFilter]} alert${filteredAlerts.length === 1 ? '' : 's'} of ${radar.counts.all} active.`;
+
   const renderRestoreButton = (className = RESTORE_BTN_CLASS) =>
     radar.dismissedCount > 0 ? (
       <button type="button" onClick={handleRestoreDismissed} className={className}>
@@ -229,6 +242,11 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
       data-testid="manager-action-radar-card"
       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 shadow-sm overflow-hidden"
     >
+      <FilterResultsStatus
+        message={radarStatusMessage}
+        changeKey={radarStatusKey}
+        testId="manager-action-radar-status"
+      />
       {/* Header */}
       <div className="px-4 py-3 flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 dark:border-slate-800">
         <div className="min-w-0">
@@ -411,6 +429,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                     {onNavigate && (
                       <button
                         type="button"
+                        aria-label={`${alert.ctaLabel} — ${alert.title}`}
                         onClick={() => handleAlertNavigate(alert)}
                         className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[32px] max-w-full px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-normal sm:whitespace-nowrap text-center leading-snug transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >

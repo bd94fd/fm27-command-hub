@@ -609,7 +609,7 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
 
     // Back to All Players + enable showMinorProgressionShifts -> reveals Current Minor Only alongside departed players
     fireEvent.click(screen.getByRole('button', { name: 'All Players' }));
-    fireEvent.click(screen.getByRole('button', { name: /Meaningful Shifts First/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Include Minor Shifts (±1)' }));
     assert.ok(screen.getByText('Current Minor Only'));
     assert.ok(screen.getByText('Alex Sold'));
     assert.ok(screen.getByText('Carl Released'));
@@ -999,7 +999,7 @@ describe('R798: SquadProgressionView Youth Intake Radar & progression control te
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Meaningful Shifts First/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Include Minor Shifts (±1)' }));
     assert.deepEqual(events[events.length - 1], {
       event: 'squad_progression_controls_changed',
       properties: {
@@ -1195,7 +1195,7 @@ describe('R802: SquadProgressionView Stalled U23 Prospects triage card and filte
     assert.match(container.textContent || '', /Showing 3 stalled U23 prospects\./);
 
     // R821: No-op toggles are hidden in STALLED_U23 mode and replaced by plain-text scope note
-    assert.equal(screen.queryByRole('button', { name: /Meaningful Shifts First/i }), null);
+    assert.equal(screen.queryByRole('button', { name: 'Include Minor Shifts (±1)' }), null);
     assert.equal(screen.queryByRole('button', { name: /Include Departed/i }), null);
     assert.ok(screen.getByText('Visible U23 attributes & minutes only'));
 
@@ -1585,14 +1585,16 @@ describe('R806: SquadProgressionView Worldwide U18 actions, Import Save CTAs, an
         !('potentialAbility' in inspected[1]),
     );
 
-    // Track / Tracking toggles aria-pressed cleanly
+    // Track toggles aria-pressed cleanly while keeping a constant accessible name (WCAG 2.2 SC 4.1.2 / 2.5.3)
     const trackBtn = screen.getByRole('button', { name: 'Track Bram De Vries' });
     assert.equal(trackBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(trackBtn.textContent, 'Track');
     fireEvent.click(trackBtn);
     assert.equal(toggled.length, 1);
     assert.strictEqual(toggled[0], matchedTarget);
-    const trackingBtn = screen.getByRole('button', { name: 'Stop tracking Bram De Vries' });
+    const trackingBtn = screen.getByRole('button', { name: 'Track Bram De Vries' });
     assert.equal(trackingBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(trackingBtn.textContent, 'Track');
   });
 
   test('renders Import Save CTA in < 2 snapshots empty state and Worldwide U18 older-snapshot fallback with zero internal jargon', () => {
@@ -1893,7 +1895,7 @@ describe('R814: SquadProgressionView FilterResultsStatus, grouping, card semanti
 
     // 6. Toggling showMinorProgressionShifts updates FilterResultsStatus
     fireEvent.click(within(dirGroup).getByRole('button', { name: 'All Players' }));
-    fireEvent.click(screen.getByRole('button', { name: /Meaningful Shifts First/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Include Minor Shifts (±1)' }));
     assert.match(filterStatus.textContent ?? '', /Showing 3 of 3 players with progression shifts/i);
 
     // 7. Changing baseline snapshot updates FilterResultsStatus changeKey & message

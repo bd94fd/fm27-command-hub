@@ -776,4 +776,21 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     fireEvent.change(roleSearchInput, { target: { value: 'zzzz-no-such-role' } });
     assert.equal(rolesStatus.textContent, 'No FM27 roles match the current filters.');
   });
+
+  test('R840: Role Catalog Phase and Position Group filter rails expose named role="group" containers', async () => {
+    renderKnowledgeBase();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+    await screen.findByTestId('kb-roles-filter-status');
+
+    const phaseGroup = screen.getByRole('group', { name: 'Filter roles by phase' });
+    const phaseButtons = within(phaseGroup).getAllByRole('button');
+    assert.equal(phaseButtons.length, 3);
+    assert.equal(phaseButtons[0].getAttribute('aria-pressed'), 'true');
+
+    const posGroup = screen.getByRole('group', { name: 'Filter roles by position group' });
+    const posButtons = within(posGroup).getAllByRole('button');
+    assert.ok(posButtons.length >= 6);
+    assert.equal(posButtons[0].getAttribute('aria-pressed'), 'true');
+  });
 });

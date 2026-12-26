@@ -1000,16 +1000,37 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(screen.queryByRole('button', { name: /3-0 vs West Ham/i }) === null);
     assert.ok(screen.getByText(/3-0 vs West Ham/i));
 
-    // 2. Squad Grades row supports mouse click and Enter key
+    // 2. Squad Grades row keeps native <tr> semantics and uses a native <button> in the player cell
     fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
-    const royRow = screen.getByRole('button', { name: /Roy Kent/i });
-    fireEvent.click(royRow);
-    assert.equal(selected.length, 2);
+    const squadFilterStatus = screen.getByTestId('season-recap-squad-filter-status');
+    assert.equal(squadFilterStatus.getAttribute('role'), 'status');
+    assert.equal(squadFilterStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(squadFilterStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(squadFilterStatus.textContent, '');
+
+    const royBtn = screen.getByRole('button', { name: 'Roy Kent' });
+    assert.equal(royBtn.tagName, 'BUTTON');
+    const royTr = royBtn.closest('tr');
+    assert.ok(royTr, 'Expected native <tr> ancestor');
+    assert.equal(royTr.getAttribute('role'), null);
+    assert.equal(royTr.getAttribute('tabindex'), null);
+
+    fireEvent.click(royBtn);
+    assert.equal(selected.length, 2, 'Clicking player button must invoke onSelectPlayer once');
     assert.equal(selected[1].uid, 6);
 
-    fireEvent.keyDown(royRow, { key: 'Enter' });
+    // Pointer click on another cell in the row also selects the player
+    const cells = royTr.querySelectorAll('td');
+    assert.ok(cells.length >= 2);
+    fireEvent.click(cells[1]!);
     assert.equal(selected.length, 3);
     assert.equal(selected[2].uid, 6);
+
+    // Filter change announces count via FilterResultsStatus (Reset filters stays outside)
+    fireEvent.click(screen.getByRole('button', { name: 'GK' }));
+    assert.match(squadFilterStatus.textContent ?? '', /Showing \d+ of 11 active squad players\./);
+    assert.equal(squadFilterStatus.querySelector('button'), null);
+    fireEvent.click(screen.getByRole('button', { name: 'All Positions' }));
 
     // 3. Best XI Lab List view & Pitch view nodes forward player selection
     fireEvent.click(screen.getByRole('tab', { name: 'Best XI Lab (7)' }));
@@ -1221,7 +1242,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.equal(axisButtons[1].getAttribute('aria-pressed'), 'true');
     fireEvent.keyDown(axisButtons[1], { key: 'Escape' });
     assert.equal(axisButtons[1].getAttribute('aria-pressed'), 'false');
-    assert.equal(within(aside).queryByRole('status'), null);
+    assert.equal(within(aside).getByRole('status').textContent, '');
   });
 
   test('R822: Season Data Graphics unifies steppers, deduplicates single-window PPG tick, and labels scatter GA axis', async () => {

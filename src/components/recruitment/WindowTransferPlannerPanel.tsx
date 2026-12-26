@@ -60,6 +60,7 @@ import type { SemanticTone } from '../../design/statusTokens';
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
 import { ArmedConfirmButton } from '../ui/ArmedConfirmButton';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -467,6 +468,12 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
         </div>
       </div>
 
+      <FilterResultsStatus
+        message={`Shared Window Budget ${plan.budgetStatusLabel}: ${plan.includedExitCount} of ${plan.suggestedExits.length} suggested sales included, transfer cash ${formatRemainingCash(cashRemaining, currencySymbol)}, wage room ${formatRemainingWage(wageRemaining, currencySymbol)}.`}
+        changeKey={`${plan.includedExitCount}|${plan.budgetStatus}|${cashRemaining ?? 'na'}|${wageRemaining ?? 'na'}`}
+        testId="window-plan-budget-live-status"
+      />
+
       {/* Collapsed summary bar */}
       {!isPlannerExpanded && (
         <div
@@ -672,7 +679,11 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                       {allExitsIncluded ? 'Clear all' : 'Select all'}
                     </button>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div
+                    role="group"
+                    aria-label="Suggested player sales to include in transfer budget"
+                    className="flex flex-wrap gap-2"
+                  >
                     {plan.suggestedExits.map((exit) => {
                       const feeText =
                         exit.estimatedFeeIn > 0

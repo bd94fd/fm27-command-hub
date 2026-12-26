@@ -29,6 +29,7 @@ import { captureEvent, type ConquestDexFilterSourceValue } from '../utils/teleme
 import { DisclosureButton } from './DisclosureButton';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { ToggleButton } from './ToggleButton';
+import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 
@@ -73,6 +74,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
   onToggleExpanded,
 }) => {
   const dexBodyId = useId();
+  const tableId = useId();
   const [statusFilter, setStatusFilter] = useState<OpponentConquestFilter>('all');
   const [sortBy, setSortBy] = useState<OpponentConquestSortKey>('played');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -149,6 +151,13 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
 
   const nem = summary.nemesis;
   const isNemesisActive = Boolean(nem && activeOpponentKey === nem.normalizedKey);
+  const activeOpponentName = useMemo(
+    () =>
+      activeOpponentKey
+        ? (summary.rows.find((row) => row.normalizedKey === activeOpponentKey)?.opponent ?? null)
+        : null,
+    [summary.rows, activeOpponentKey],
+  );
   const filterChips: ReadonlyArray<{
     id: OpponentConquestFilter;
     label: string;
@@ -160,12 +169,31 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
     { id: 'away_conquered', label: 'Away Conquered', count: summary.awayConqueredCount },
   ];
 
+  const activeFilterLabel = filterChips.find((chip) => chip.id === statusFilter)?.label ?? 'All';
+  const conquestStatusKey = `${statusFilter}|${sortedRows.length}|${summary.rows.length}|${activeOpponentKey ?? ''}`;
+  const conquestStatusMessage = useMemo(() => {
+    const baseText =
+      summary.rows.length === 0
+        ? 'No opponent records in the active competition scope.'
+        : sortedRows.length === 0
+          ? `No opponents match the ${activeFilterLabel} conquest filter.`
+          : `Showing ${sortedRows.length} of ${summary.rows.length} opponents (${activeFilterLabel}).`;
+    return activeOpponentName
+      ? `${baseText} Match Log filtered to ${activeOpponentName}.`
+      : baseText;
+  }, [summary.rows.length, sortedRows.length, activeFilterLabel, activeOpponentName]);
+
   return (
     <section
       aria-label="Opponent Conquest Dex and Nemesis"
       data-purpose="opponent-conquest-dex"
       className="surface-elevated border rounded-xl px-3 py-1.5"
     >
+      <FilterResultsStatus
+        message={conquestStatusMessage}
+        changeKey={conquestStatusKey}
+        testId="conquest-dex-filter-status"
+      />
       {/* Collapsed / Persistent Single-Row Summary Strip */}
       <div
         data-purpose="conquest-dex-summary-strip"
@@ -355,6 +383,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
               className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed"
             >
               <table
+                id={tableId}
                 aria-label="Opponent conquest ledger"
                 className="w-full text-left border-collapse"
               >
@@ -378,7 +407,6 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                         >
                           <button
                             type="button"
-                            aria-pressed={isSorted}
                             onClick={() => handleSort(col.key)}
                             className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-1.5 font-semibold uppercase tracking-wider text-xs transition cursor-pointer hover:text-slate-900 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
                               col.align === 'right' ? 'justify-end ml-auto' : ''
@@ -477,13 +505,15 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
             </p>
 
             {sortedRows.length > DEFAULT_VISIBLE_ROWS && (
-              <button
-                type="button"
+              <DisclosureButton
+                expanded={showAllRows}
+                controlsId={tableId}
+                alwaysMounted
                 onClick={handleToggleShowAllRows}
                 className={SECONDARY_BTN_CLASS}
               >
                 {showAllRows ? 'Show fewer opponents' : `Show all ${sortedRows.length} opponents`}
-              </button>
+              </DisclosureButton>
             )}
           </div>
         </div>

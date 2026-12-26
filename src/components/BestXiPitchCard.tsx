@@ -542,6 +542,16 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                       slot.rating !== null
                         ? `${fullPlayerName} (${slot.label}) — ${slot.rating.toFixed(2)}`
                         : `${fullPlayerName} (${slot.label})`;
+                    const nodeAriaLabelParts = [`${slot.label}: ${fullPlayerName}`];
+                    if (slot.rating !== null) {
+                      nodeAriaLabelParts.push(`rating ${slot.rating.toFixed(2)}`);
+                    }
+                    if (displayLegend) {
+                      nodeAriaLabelParts.push(
+                        slot.isNewArrival ? 'New arrival' : 'Returning starter',
+                      );
+                    }
+                    const nodeAriaLabel = selectable ? nodeAriaLabelParts.join(', ') : undefined;
 
                     return (
                       <g
@@ -549,6 +559,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                         data-arrival={slot.isNewArrival ? 'true' : 'false'}
                         role={selectable ? 'button' : undefined}
                         tabIndex={selectable ? 0 : undefined}
+                        aria-label={nodeAriaLabel}
                         onClick={selectable ? () => onSelectPlayer?.(slot.uid) : undefined}
                         onKeyDown={handleNodeKeyDown}
                         className={
@@ -576,6 +587,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                           strokeWidth={2.2}
                         />
                         <text
+                          aria-hidden={selectable ? 'true' : undefined}
                           x={cx}
                           y={cy + 4}
                           textAnchor="middle"
@@ -597,6 +609,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                           fill="rgba(6, 14, 32, 0.88)"
                         />
                         <text
+                          aria-hidden={selectable ? 'true' : undefined}
                           x={pillCenterX}
                           y={cy + 32}
                           textAnchor="middle"
@@ -608,6 +621,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                         </text>
                         {slot.rating !== null && (
                           <text
+                            aria-hidden={selectable ? 'true' : undefined}
                             x={pillCenterX}
                             y={cy + 49}
                             textAnchor="middle"

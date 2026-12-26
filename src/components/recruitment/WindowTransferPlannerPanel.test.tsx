@@ -1666,4 +1666,122 @@ describe('R804 WindowTransferPlannerPanel deficits, guardrails, inspect, exit ch
     assert.ok(resetBtn.className.split(/\s+/).includes('min-h-[44px]'));
     assert.equal(resetBtn.className.split(/\s+/).includes('whitespace-nowrap'), false);
   });
+
+  test('R840: wraps suggested sales in a named role="group" and announces budget updates via quiet-on-mount FilterResultsStatus when exits are toggled', () => {
+    const memoryStorage = createMemoryStorage();
+    const surplusPlayer = makePlayer({
+      id: 'r840-surplus',
+      name: 'Surplus Midfielder',
+      position: 'MC',
+      wagePw: 18_000,
+      marketValue: 4_200_000,
+      marketValueState: 'ok',
+    });
+    const moveOnAdvice = {
+      player: surplusPlayer,
+      verdict: 'Sell / Transfer List' as const,
+      priority: 'High' as const,
+      monthsLeft: 18,
+      headline: '',
+      rationale: '',
+      recommendedMove: '',
+      tags: [],
+    } as unknown as PlayerTransferAdvice;
+
+    const audit = {
+      clubProfile: {
+        balanceNum: 20_000_000,
+        balanceLabel: '£20M',
+        isInDebt: false,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 140_000,
+        wageHeadroomWeekly: 40_000,
+        wageComplianceSeverity: 'safe',
+        wageComplianceLabel: '£100k/wk / £140k/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 10_000_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      playerAdvice: [moveOnAdvice],
+      tierBenchmarks: {
+        p75PaidWeeklyWage: 25_000,
+        medianPaidWeeklyWage: 15_000,
+        p75AbilityStars: 3.5,
+        top11AvgAbility: 3.5,
+        firstTeamStarterFloor: 3.5,
+        firstTeamRotationFloor: 3.0,
+        squadBestAbility: 4.0,
+        divisionCompared: false,
+        divisionDeficits: [],
+      },
+    } as unknown as SquadAudit;
+
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      ST: [
+        makeTargetAdvice('Primary Striker', 'ST', {
+          uid: 8401,
+          age: 23,
+          dealRoute: 'cash_fee',
+          estimatedFee: 6_000_000,
+          expectedWagePw: 20_000,
+          ipRoleFitPct: 84,
+          dnaFitPct: 80,
+          priorityScore: 90,
+        }),
+      ],
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        clubKey="club:r840-budget-live"
+        storage={memoryStorage}
+        isDemoMode={false}
+        sessionResetNonce={0}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={[moveOnAdvice]}
+            defaultExpanded={true}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // 1. Live region is persistently mounted, quiet on initial mount, and wraps no interactive controls
+    const liveStatus = view.getByTestId('window-plan-budget-live-status');
+    assert.equal(liveStatus.getAttribute('role'), 'status');
+    assert.equal(liveStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(liveStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(liveStatus.textContent, '');
+    assert.equal(liveStatus.querySelector('button'), null);
+
+    // 2. Suggested sales chips are wrapped in a named role="group"
+    const salesGroup = view.getByRole('group', {
+      name: 'Suggested player sales to include in transfer budget',
+    });
+    const exitChip = within(salesGroup).getByRole('button', { name: /Surplus Midfielder/i });
+    assert.equal(exitChip.getAttribute('aria-pressed'), 'false');
+
+    // 3. Toggling suggested exit updates aria-pressed and announces updated cash, wage room, and status
+    fireEvent.click(exitChip);
+    assert.equal(exitChip.getAttribute('aria-pressed'), 'true');
+    assert.match(
+      liveStatus.textContent ?? '',
+      /Shared Window Budget On Track: 1 of 1 suggested sales included, transfer cash £8\.20M left, wage room £38\.0K\/wk left\./i,
+    );
+  });
 });
