@@ -234,6 +234,7 @@ describe('ManagerActionRadarCard interactive component tests', () => {
 
     assert.ok(screen.getByTestId('radar-alert-list'));
     assert.equal(screen.queryByTestId('radar-compact-preview'), null);
+    assert.equal(screen.getByRole('heading', { level: 2, name: /Since Last Save/i }).tagName, 'H2');
   });
 
   test('renders clean empty state when no alerts are active', () => {
@@ -267,6 +268,7 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       />,
     );
 
+    assert.equal(screen.getByRole('heading', { level: 3, name: /Since Last Save/i }).tagName, 'H3');
     assert.ok(screen.getByText('All Clear'));
     assert.ok(screen.getByText('No urgent club risks detected on this save.'));
   });

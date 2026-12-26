@@ -124,7 +124,11 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
       {/* Header */}
       <div className="px-4 py-3 flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 dark:border-slate-800">
         <div className="min-w-0">
-          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+          <SectionHeading
+            level={isCompactViewport ? 2 : 3}
+            scale="card"
+            className="text-slate-900 dark:text-white"
+          >
             Since Last Save · Manager Action Radar
           </SectionHeading>
           <p className="mt-1 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
