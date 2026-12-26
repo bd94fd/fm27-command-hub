@@ -1070,19 +1070,31 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
 
   const hasTransfersSubTabs =
     players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0 || view === 'raids';
+  const clubStrategyPanel =
+    players.length > 0 ? (
+      <RecruitmentHeader
+        {...headerSharedProps}
+        layoutMode="rail"
+        hideRailHeading={view === 'shortlist'}
+      />
+    ) : undefined;
 
   return (
     <div className="space-y-3">
       <WorkspaceViewShell
         header={<RecruitmentHeader {...headerSharedProps} layoutMode="header" />}
-        rail={
-          players.length > 0 ? (
-            <RecruitmentHeader {...headerSharedProps} layoutMode="rail" />
-          ) : undefined
-        }
+        rail={view !== 'shortlist' ? clubStrategyPanel : undefined}
         railLabel="Club Strategy and Finances"
         railClassName="hidden lg:block"
-        contentClassName={players.length === 0 ? 'p-4' : view === 'decisions' ? '' : 'p-3 sm:p-4'}
+        contentClassName={
+          players.length === 0
+            ? 'p-4'
+            : view === 'decisions'
+              ? ''
+              : view === 'shortlist'
+                ? 'p-3 desktop-shell:p-2'
+                : 'p-3 sm:p-4'
+        }
       >
         <div {...(hasTransfersSubTabs ? getTabPanelProps('transfers-views', view) : {})}>
           {players.length === 0 &&
@@ -1204,6 +1216,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     handleToggleTrack={handleToggleTrack}
                     handleToggleCompareTray={handleToggleCompareTray}
                     compareTrayTargets={compareTray.targets}
+                    clubFinancesContent={clubStrategyPanel}
                   />
                 </LazyBoundary>
               )}

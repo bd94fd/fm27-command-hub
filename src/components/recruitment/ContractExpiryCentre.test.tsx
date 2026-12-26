@@ -293,4 +293,52 @@ describe('ContractExpiryCentre staff action controls (R331)', () => {
     );
     assert.ok(screen.getByText('Nobody is inside the warning window in this save.'));
   });
+
+  test('R820: wraps desktop contract recommendation to two lines without truncate while preserving title tooltip', () => {
+    const longRecommendation =
+      'Cash in before Bosman window opens to bank £3.20K/wk in wage relief and fund a younger U23 striker succession target with higher upside.';
+    const summary = buildContractExpiryCentre({
+      players: [
+        {
+          ...makePlayerAdvice(),
+          recommendedMove: longRecommendation,
+        },
+      ],
+      staff: [],
+      saveDate: '01/07/2026',
+      decisions: {},
+    });
+
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <ContractExpiryCentre summary={summary} onSetDecision={() => {}} onClearAll={() => {}} />
+      </CurrencyProvider>,
+    );
+
+    const paragraphs = Array.from(container.querySelectorAll('p'));
+    const desktopRecommendation = paragraphs.find((p) =>
+      p.className.split(/\s+/).includes('desktop-shell:block'),
+    );
+    assert.ok(desktopRecommendation, 'Expected desktop recommendation paragraph');
+    const tokens = desktopRecommendation.className.split(/\s+/);
+    assert.equal(
+      tokens.includes('truncate'),
+      false,
+      'Desktop recommendation paragraph must omit single-line truncate',
+    );
+    assert.ok(
+      tokens.includes('leading-relaxed'),
+      'Desktop recommendation paragraph must include leading-relaxed',
+    );
+    assert.ok(
+      tokens.includes('line-clamp-2'),
+      'Desktop recommendation paragraph must include line-clamp-2',
+    );
+    assert.equal(
+      desktopRecommendation.getAttribute('title'),
+      summary.rows[0].recommendation,
+      'Desktop recommendation paragraph must preserve full recommendation title tooltip',
+    );
+    assert.equal(desktopRecommendation.textContent, summary.rows[0].recommendation);
+  });
 });

@@ -32,6 +32,7 @@ interface CompactListToolbarProps<K extends string, F extends string = string> {
   activeChip?: F;
   onChipChange?: (nextFilter: F) => void;
   chipsAriaLabel?: string;
+  leadingControl?: React.ReactNode;
   extraControl?: React.ReactNode;
   accent?: 'emerald' | 'sky';
   chipLayout?: 'scroll' | 'wrap' | 'single-row';
@@ -84,6 +85,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
   activeChip,
   onChipChange,
   chipsAriaLabel,
+  leadingControl,
   extraControl,
   accent = 'emerald',
   chipLayout = 'scroll',
@@ -99,7 +101,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
       ? 'flex flex-wrap gap-1.5'
       : isSingleRow
         ? 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5'
-        : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
+        : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5 desktop-shell:gap-1';
 
   const chipStripRef = useRef<HTMLDivElement | null>(null);
   const chipButtonRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
@@ -218,7 +220,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
       className={
         inlineChips && hasChips
           ? 'flex flex-col gap-1.5 sm:gap-2 lg:flex-row lg:items-center'
-          : 'space-y-1.5 sm:space-y-2'
+          : 'space-y-1.5 sm:space-y-2 desktop-shell:space-y-1'
       }
     >
       {/* Row 1 (mobile): full-width Search; Row 2 (mobile): optional extra control + Sort + Dir. Inline on sm+. */}
@@ -227,6 +229,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
           inlineChips && hasChips ? 'lg:flex-1 lg:min-w-0' : ''
         }`.trim()}
       >
+        {leadingControl && <div className="min-w-0 desktop-shell:shrink-0">{leadingControl}</div>}
         <div className="relative flex-1 min-w-0">
           <Search
             aria-hidden="true"
@@ -239,7 +242,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className={`w-full min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-9 desktop-shell:pr-7 py-1 text-sm sm:text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`w-full min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-9 desktop-shell:pr-7 py-1 text-sm sm:text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           />
           {search && (
             <button
@@ -259,7 +262,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             aria-label={sortAriaLabel}
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value as K)}
-            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortOptions.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -278,7 +281,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             title={
               sortDir === 'asc' ? 'Ascending (select to reverse)' : 'Descending (select to reverse)'
             }
-            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortDir === 'asc' ? (
               <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
@@ -332,7 +335,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
                   aria-pressed={isActive}
                   onClick={() => onChipChange(chip.id)}
                   onFocus={isSingleRow ? handleChipFocus : undefined}
-                  className={`shrink-0 whitespace-nowrap min-h-[44px] desktop-shell:min-h-[32px] rounded-lg px-2.5 py-1 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
+                  className={`shrink-0 whitespace-nowrap min-h-[44px] desktop-shell:min-h-[28px] rounded-lg px-2.5 desktop-shell:px-1.5 py-1 desktop-shell:py-0.5 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
                     isActive
                       ? ACTIVE_CHIP_CLS[tone]
                       : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'
