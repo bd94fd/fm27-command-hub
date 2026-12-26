@@ -546,11 +546,19 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() =>
-                      onNavigate
-                        ? onNavigate(alert.target)
-                        : onOpenSection(alert.tab, alert.hubPanel)
-                    }
+                    onClick={() => {
+                      captureEvent('action_radar_alert_clicked', {
+                        surface: 'mobile_home',
+                        tier: alert.tier,
+                        domain: alert.domain,
+                        target_tab: alert.target.tab,
+                      });
+                      if (onNavigate) {
+                        onNavigate(alert.target);
+                      } else {
+                        onOpenSection(alert.tab, alert.hubPanel);
+                      }
+                    }}
                     className="flex-1 min-w-0 min-h-[44px] px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-l-lg"
                   >
                     <div className="min-w-0 space-y-1">
@@ -569,7 +577,16 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                   <IconButton
                     aria-label={`Dismiss ${alert.title}`}
                     title="Dismiss for this save"
-                    onClick={() => dismissAlert(alert.id)}
+                    onClick={() => {
+                      const remainingCount = Math.max(0, radar.alerts.length - 1);
+                      dismissAlert(alert.id);
+                      captureEvent('action_radar_alert_dismissed', {
+                        surface: 'mobile_home',
+                        tier: alert.tier,
+                        domain: alert.domain,
+                        remaining_count: remainingCount,
+                      });
+                    }}
                     className="min-h-[44px] min-w-[44px] shrink-0 self-center text-current opacity-75 hover:opacity-100 rounded-r-lg"
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
@@ -593,7 +610,15 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                   expanded={showAllRadarAlerts}
                   controlsId={mobileRadarListId}
                   alwaysMounted
-                  onClick={() => setShowAllRadarAlerts((prev) => !prev)}
+                  onClick={() => {
+                    const nextShowAll = !showAllRadarAlerts;
+                    setShowAllRadarAlerts(nextShowAll);
+                    captureEvent('action_radar_panel_toggled', {
+                      surface: 'mobile_home',
+                      control: 'show_all_rows',
+                      expanded: nextShowAll,
+                    });
+                  }}
                   className="inline-flex items-center gap-1 min-h-[44px] px-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
                 >
                   <span>{showAllRadarAlerts ? 'Show fewer' : `Show ${hiddenRadarCount} more`}</span>
@@ -607,7 +632,14 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               {radar.dismissedCount > 0 && (
                 <button
                   type="button"
-                  onClick={restoreDismissed}
+                  onClick={() => {
+                    const restoredCount = radar.dismissedCount;
+                    restoreDismissed();
+                    captureEvent('action_radar_dismissed_restored', {
+                      surface: 'mobile_home',
+                      restored_count: restoredCount,
+                    });
+                  }}
                   className="inline-flex items-center gap-1 min-h-[44px] px-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

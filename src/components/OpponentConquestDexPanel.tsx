@@ -25,6 +25,7 @@ import {
   type OpponentConquestSortKey,
   type OpponentConquestSummary,
 } from '../utils/opponentConquest';
+import { captureEvent, type ConquestDexFilterSourceValue } from '../utils/telemetry';
 import { DisclosureButton } from './DisclosureButton';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { ToggleButton } from './ToggleButton';
@@ -34,12 +35,17 @@ import { StatusBadge } from './ui/StatusBadge';
 export interface OpponentConquestDexPanelProps {
   summary: OpponentConquestSummary;
   activeOpponentKey: string | null;
-  onToggleOpponentFilter: (normalizedKey: string) => void;
+  onToggleOpponentFilter: (normalizedKey: string, source?: ConquestDexFilterSourceValue) => void;
   expanded: boolean;
   onToggleExpanded: () => void;
 }
 
 const DEFAULT_VISIBLE_ROWS = 8;
+
+const SECONDARY_BTN_CLASS =
+  'min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition';
+const NUM_CELL_CLASS =
+  'px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap';
 
 const SORT_COLUMNS: ReadonlyArray<{
   key: OpponentConquestSortKey;
@@ -83,13 +89,62 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
   );
   const displayedRows = showAllRows ? sortedRows : sortedRows.slice(0, DEFAULT_VISIBLE_ROWS);
 
+  const emitControlsChanged = (
+    props: Parameters<typeof captureEvent<'conquest_dex_controls_changed'>>[1],
+  ) => captureEvent('conquest_dex_controls_changed', props);
+
   const handleSort = (column: OpponentConquestSortKey) => {
-    if (sortBy === column) {
-      setSortDir((curr) => (curr === 'desc' ? 'asc' : 'desc'));
-    } else {
-      setSortBy(column);
-      setSortDir(column === 'opponent' ? 'asc' : 'desc');
-    }
+    const nextDir: 'asc' | 'desc' =
+      sortBy === column
+        ? sortDir === 'desc'
+          ? 'asc'
+          : 'desc'
+        : column === 'opponent'
+          ? 'asc'
+          : 'desc';
+    setSortBy(column);
+    setSortDir(nextDir);
+    emitControlsChanged({
+      control: 'sort',
+      status_filter: statusFilter,
+      sort_key: column,
+      direction: nextDir,
+      visible_count: sortedRows.length,
+    });
+  };
+
+  const handleStatusFilterChange = (nextFilter: OpponentConquestFilter) => {
+    if (nextFilter === statusFilter) return;
+    setStatusFilter(nextFilter);
+    setShowAllRows(false);
+    emitControlsChanged({
+      control: 'status_filter',
+      status_filter: nextFilter,
+      visible_count: filterOpponentConquestRows(summary.rows, nextFilter).length,
+    });
+  };
+
+  const handleResetStatusFilter = () => {
+    setStatusFilter('all');
+    setShowAllRows(false);
+    emitControlsChanged({
+      control: 'filter_reset',
+      status_filter: 'all',
+      visible_count: summary.rows.length,
+    });
+  };
+
+  const handleToggleShowAllRows = () => {
+    const nextShowAll = !showAllRows;
+    setShowAllRows(nextShowAll);
+    emitControlsChanged({
+      control: 'ledger_expand',
+      status_filter: statusFilter,
+      expanded: nextShowAll,
+      visible_count: nextShowAll
+        ? sortedRows.length
+        : Math.min(sortedRows.length, DEFAULT_VISIBLE_ROWS),
+    });
   };
 
   const nem = summary.nemesis;
@@ -174,10 +229,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                   <ToggleButton
                     key={chip.id}
                     pressed={isActive}
-                    onClick={() => {
-                      setStatusFilter(chip.id);
-                      setShowAllRows(false);
-                    }}
+                    onClick={() => handleStatusFilterChange(chip.id)}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-full border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                       isActive
                         ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
@@ -198,7 +250,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                 <ToggleButton
                   pressed={isNemesisActive}
                   data-purpose="nemesis-spotlight"
-                  onClick={() => onToggleOpponentFilter(nem.normalizedKey)}
+                  onClick={() => onToggleOpponentFilter(nem.normalizedKey, 'nemesis_spotlight')}
                   className={`w-full h-full min-h-[44px] desktop-shell:min-h-[32px] text-left rounded-lg border px-3 py-2 flex items-center gap-3 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     isNemesisActive
                       ? 'border-emerald-500/50 bg-emerald-500/15 ring-1 ring-emerald-500/40'
@@ -291,8 +343,8 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
               </p>
               <button
                 type="button"
-                onClick={() => setStatusFilter('all')}
-                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition"
+                onClick={handleResetStatusFilter}
+                className={SECONDARY_BTN_CLASS}
               >
                 Show all opponents
               </button>
@@ -362,7 +414,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                       <tr
                         key={row.normalizedKey}
                         data-opponent-row={row.normalizedKey}
-                        onClick={() => onToggleOpponentFilter(row.normalizedKey)}
+                        onClick={() => onToggleOpponentFilter(row.normalizedKey, 'table_row')}
                         className={`cursor-pointer transition ${
                           isActive
                             ? 'bg-emerald-500/15 text-emerald-900 dark:text-emerald-100'
@@ -375,7 +427,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                             aria-pressed={isActive}
                             onClick={(event) => {
                               event.stopPropagation();
-                              onToggleOpponentFilter(row.normalizedKey);
+                              onToggleOpponentFilter(row.normalizedKey, 'table_row');
                             }}
                             className="w-full min-h-[44px] desktop-shell:min-h-[36px] text-left text-xs sm:text-sm font-semibold text-slate-900 dark:text-white hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
                           >
@@ -393,10 +445,8 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                         <td className="px-3 py-2 type-meta text-slate-600 dark:text-slate-400 whitespace-nowrap">
                           {formatOpponentHomeAwayLabel(row)}
                         </td>
-                        <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                          {row.played}
-                        </td>
-                        <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        <td className={NUM_CELL_CLASS}>{row.played}</td>
+                        <td className={NUM_CELL_CLASS}>
                           {row.wins}-{row.draws}-{row.losses}
                         </td>
                         <td
@@ -410,9 +460,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                         >
                           {formatSignedGoalDiff(row.goalDiff)}
                         </td>
-                        <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                          {row.ppg.toFixed(2)}
-                        </td>
+                        <td className={NUM_CELL_CLASS}>{row.ppg.toFixed(2)}</td>
                       </tr>
                     );
                   })}
@@ -431,8 +479,8 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
             {sortedRows.length > DEFAULT_VISIBLE_ROWS && (
               <button
                 type="button"
-                onClick={() => setShowAllRows((prev) => !prev)}
-                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition"
+                onClick={handleToggleShowAllRows}
+                className={SECONDARY_BTN_CLASS}
               >
                 {showAllRows ? 'Show fewer opponents' : `Show all ${sortedRows.length} opponents`}
               </button>

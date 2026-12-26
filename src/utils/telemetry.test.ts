@@ -3989,7 +3989,15 @@ describe('telemetry', () => {
       ],
       [
         'window_transfer_plan_exits_toggled',
-        { enabled: true, suggested_exit_count: 2, budget_status: 'over_budget', fee: 500_000 },
+        {
+          enabled: true,
+          suggested_exit_count: 2,
+          included_exit_count: 1,
+          action: 'include',
+          scope: 'single',
+          budget_status: 'over_budget',
+          fee: 500_000,
+        },
       ],
       [
         'window_transfer_plan_exported',
@@ -4560,6 +4568,203 @@ describe('telemetry', () => {
         { event: 'save_library_switch_failed', stage: 'load_runtime' },
         { event: 'save_library_load_failed', stage: undefined },
       ],
+    );
+  });
+
+  test('R837: allow-lists Window Transfer Planner exit scope/action/count, Opponent Conquest Dex, and Manager Action Radar events while rejecting invalid enums and stripping PII', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r837_catalog_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    // 1. Window Transfer Planner exit toggle extension
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('window_transfer_plan_exits_toggled', {
+        enabled: true,
+        suggested_exit_count: 3,
+        included_exit_count: 2,
+        action: 'exclude',
+        scope: 'single',
+        budget_status: 'tight',
+        playerName: 'Secret Striker',
+        playerId: 'p-123',
+        fee: 15_000_000,
+      }),
+      {
+        enabled: true,
+        suggested_exit_count: 3,
+        included_exit_count: 2,
+        action: 'exclude',
+        scope: 'single',
+        budget_status: 'tight',
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('window_transfer_plan_exits_toggled', {
+        enabled: false,
+        suggested_exit_count: 3,
+        included_exit_count: -1,
+        action: 'toggle',
+        scope: 'partial',
+        budget_status: 'on_track',
+      }),
+      {
+        enabled: false,
+        suggested_exit_count: 3,
+        budget_status: 'on_track',
+      },
+    );
+
+    // 2. Opponent Conquest Dex events
+    assert.equal(isAllowListedAnalyticsEvent('conquest_dex_controls_changed'), true);
+    assert.equal(isAllowListedAnalyticsEvent('conquest_dex_opponent_filter_changed'), true);
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('conquest_dex_controls_changed', {
+        control: 'sort',
+        status_filter: 'away_conquered',
+        sort_key: 'goalDiff',
+        direction: 'desc',
+        expanded: true,
+        visible_count: 12,
+        opponent: 'Club NXT',
+        clubName: 'KVV Zelzate',
+      }),
+      {
+        control: 'sort',
+        status_filter: 'away_conquered',
+        sort_key: 'goalDiff',
+        direction: 'desc',
+        expanded: true,
+        visible_count: 12,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('conquest_dex_opponent_filter_changed', {
+        action: 'apply',
+        source: 'nemesis_spotlight',
+        is_nemesis: true,
+        opponent_status: 'unbeaten',
+        visible_count: 2,
+        opponentName: 'Club NXT',
+        normalizedKey: 'club nxt',
+        matchDate: '2026-10-12',
+      }),
+      {
+        action: 'apply',
+        source: 'nemesis_spotlight',
+        is_nemesis: true,
+        opponent_status: 'unbeaten',
+        visible_count: 2,
+      },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('conquest_dex_opponent_filter_changed', {
+        action: 'invalid_action',
+        source: 'invalid_source',
+        opponent_status: 'drawn',
+        opponentName: 'Club NXT',
+      }),
+      undefined,
+    );
+
+    // 3. Manager Action Radar events & Analyst prompt_source: 'action_radar'
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('analyst_prompt_submitted', {
+        reasoning_mode: 'deep_high',
+        image_count: 0,
+        fm_file_count: 0,
+        is_fm_save_import: false,
+        is_journey_comparison: false,
+        prompt_source: 'action_radar',
+        prompt: 'Secret prompt text',
+      }),
+      {
+        reasoning_mode: 'deep_high',
+        image_count: 0,
+        fm_file_count: 0,
+        is_fm_save_import: false,
+        is_journey_comparison: false,
+        prompt_source: 'action_radar',
+      },
+    );
+
+    const radarValidCalls: Array<[AnalyticsEventName, Record<string, unknown>]> = [
+      [
+        'action_radar_alert_clicked',
+        {
+          surface: 'desktop_hub',
+          tier: 'act_now',
+          domain: 'promises',
+          target_tab: 'sync',
+          clubName: 'Brighton',
+          title: 'Club Promise Urgent',
+        },
+      ],
+      [
+        'action_radar_analyst_handoff',
+        {
+          surface: 'desktop_hub',
+          tier: 'soon',
+          domain: 'contracts',
+          playerName: 'Star Winger',
+        },
+      ],
+      [
+        'action_radar_alert_dismissed',
+        {
+          surface: 'mobile_home',
+          tier: 'fyi',
+          domain: 'finances',
+          remaining_count: 4,
+          saveDate: '2027-01-15',
+        },
+      ],
+      [
+        'action_radar_dismissed_restored',
+        { surface: 'mobile_home', restored_count: 2, clubKey: 'club:brighton' },
+      ],
+      [
+        'action_radar_filtered',
+        { tier_filter: 'act_now', result_count: 3, detail: 'Secret alert text' },
+      ],
+      [
+        'action_radar_panel_toggled',
+        { surface: 'desktop_hub', control: 'card_collapse', expanded: true, clubName: 'Brighton' },
+      ],
+    ];
+
+    for (const [eventName, payload] of radarValidCalls) {
+      assert.equal(isAllowListedAnalyticsEvent(eventName), true);
+      captureEvent(eventName, payload as never);
+    }
+
+    assert.equal(captured.length, radarValidCalls.length);
+    for (const entry of captured) {
+      const props = entry.properties ?? {};
+      assert.equal(props.clubName, undefined);
+      assert.equal(props.playerName, undefined);
+      assert.equal(props.saveDate, undefined);
+      assert.equal(props.title, undefined);
+      assert.equal(props.detail, undefined);
+      assert.equal(props.clubKey, undefined);
+    }
+
+    assert.equal(
+      sanitizeAnalyticsProperties('action_radar_alert_clicked', {
+        surface: 'tablet',
+        tier: 'critical',
+        domain: 'unknown_domain',
+        target_tab: 'invalid_tab',
+      }),
+      undefined,
     );
   });
 });

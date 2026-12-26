@@ -140,6 +140,7 @@ export type AnalystPromptSourceValue =
   | 'league_report'
   | 'staff_audit'
   | 'mobile_home'
+  | 'action_radar'
   | 'other';
 type JourneySnapshotSelectorValue = 'from' | 'to';
 type JourneyTimelineMetricValue = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
@@ -226,6 +227,8 @@ export type ShortlistRealismFilterValue =
 export type ShortlistRealismSurfaceValue = 'drawer' | 'toolbar';
 export type LoanStrategyDrilldownSourceValue = 'header_cta' | 'position_card';
 export type WindowPlanBudgetStatusValue = 'on_track' | 'tight' | 'over_budget';
+export type WindowPlanExitToggleActionValue = 'include' | 'exclude';
+export type WindowPlanExitToggleScopeValue = 'single' | 'all';
 export type WindowPlanPositionBucketValue =
   'GK' | 'RB' | 'CB' | 'LB' | 'DM' | 'CM' | 'AM' | 'W' | 'ST';
 export type TransferPlanMoveKindValue = 'sign' | 'sell' | 'release' | 'wage';
@@ -280,6 +283,26 @@ export type SeasonRecapGradesControlValue = 'grade' | 'position' | 'sort' | 'res
 export type SeasonRecapGradeFilterValue = 'ALL' | 'S' | 'A' | 'B' | 'C' | 'D-F';
 export type SeasonRecapPositionFilterValue = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 export type SeasonRecapSortKeyValue = 'score' | 'rating' | 'minutes' | 'ga';
+export type ConquestDexControlValue = 'status_filter' | 'sort' | 'filter_reset' | 'ledger_expand';
+export type ConquestDexStatusFilterValue = 'all' | 'beaten' | 'unbeaten' | 'away_conquered';
+export type ConquestDexSortKeyValue =
+  'opponent' | 'status' | 'homeAway' | 'played' | 'wdl' | 'goalDiff' | 'ppg';
+export type ConquestDexFilterActionValue = 'apply' | 'clear';
+export type ConquestDexFilterSourceValue =
+  | 'table_row'
+  | 'nemesis_spotlight'
+  | 'active_filter_bar'
+  | 'empty_state_badge'
+  | 'empty_state_reset';
+export type ConquestDexOpponentStatusValue = 'beaten' | 'unbeaten';
+export type ActionRadarSurfaceValue = 'desktop_hub' | 'mobile_home';
+export type ActionRadarTierValue = 'act_now' | 'soon' | 'fyi';
+export type ActionRadarTierFilterValue = 'all' | 'act_now' | 'soon' | 'fyi';
+export type ActionRadarDomainValue =
+  'promises' | 'mentoring' | 'loans' | 'contracts' | 'finances' | 'shortlist' | 'squad_staff';
+export type ActionRadarTargetTabValue =
+  'sync' | 'tactics' | 'squad' | 'recruitment' | 'staff' | 'setpieces' | 'matches';
+export type ActionRadarPanelControlValue = 'card_collapse' | 'show_all_rows';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -332,7 +355,7 @@ U2:Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest
 HP:analyst|league|finances|journey|quality
 JD:toast|hub_tab|mobile_home_tile
 FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab|club_governance|league_report|loan_watch|match_log_archive|season_recap
-PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|other
+PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|action_radar|other
 JS:from|to
 JM:avgAbility|totalWagePw|xgDiff|leaguePosition
 JT:summary|sell_high|relegated_raids|risers|fallers|stats|contracts|arrivals|departed
@@ -362,6 +385,8 @@ RFV:ALL|LIKELY|LIKELY_OR_POSSIBLE|UNLIKELY|REALISTIC|REALISTIC_OR_STRETCH|HIDE_U
 RFS:drawer|toolbar
 LDS:header_cta|position_card
 WPB:on_track|tight|over_budget
+WPA:include|exclude
+WPS:single|all
 WPP:GK|RB|CB|LB|DM|CM|AM|W|ST
 TPK:sign|sell|release|wage
 TPG:GK|DEF|MID|FWD
@@ -388,7 +413,19 @@ BXA:formation_selected|view_mode_changed
 BXV:pitch|list
 SRC:grade|position|sort|reset
 SRG:ALL|S|A|B|C|D-F
-SRK:score|rating|minutes|ga`;
+SRK:score|rating|minutes|ga
+CDC:status_filter|sort|filter_reset|ledger_expand
+CDF:all|beaten|unbeaten|away_conquered
+CDK:opponent|status|homeAway|played|wdl|goalDiff|ppg
+CDA:apply|clear
+CDS:table_row|nemesis_spotlight|active_filter_bar|empty_state_badge|empty_state_reset
+CDT:beaten|unbeaten
+ARS:desktop_hub|mobile_home
+ART:act_now|soon|fyi
+ARF:all|act_now|soon|fyi
+ARD:promises|mentoring|loans|contracts|finances|shortlist|squad_staff
+ARB:sync|tactics|squad|recruitment|staff|setpieces|matches
+ARC:card_collapse|show_all_rows`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -525,7 +562,7 @@ shortlist_realism_filter_changed:filter_kind=RFK,filter_value=RFV,surface=RFS
 loan_strategy_drilldown_clicked:source=LDS,has_position_filter=b
 window_transfer_plan_auto_built:filled_slot_count=i,total_slot_count=i,budget_status=WPB,had_overrides=b
 window_transfer_plan_alternative_picked:position_bucket=WPP,budget_status=WPB
-window_transfer_plan_exits_toggled:enabled=b,suggested_exit_count=i,budget_status=WPB
+window_transfer_plan_exits_toggled:enabled=b,suggested_exit_count=i,included_exit_count=i,action=WPA,scope=WPS,budget_status=WPB
 window_transfer_plan_exported:move_count=i,filled_slot_count=i,included_exit_count=i,budget_status=WPB,is_demo_mode=b
 transfer_plan_move_added:kind=TPK,position_group=TPG,total_move_count=i
 transfer_plan_move_removed:kind=TPK,remaining_move_count=i
@@ -544,7 +581,15 @@ squad_progression_controls_changed:control=PGC,direction=PGD,enabled=b,snapshot_
 squad_progression_snapshots_cleared:cleared_count=i
 season_recap_tab_changed:tab=SRT,source=SRS
 best_xi_lab_interacted:action=BXA,view_mode=BXV,is_optimal=b,is_active_tactic=b
-season_recap_grades_filtered:control=SRC,grade_filter=SRG,position_filter=YIP,sort_key=SRK`;
+season_recap_grades_filtered:control=SRC,grade_filter=SRG,position_filter=YIP,sort_key=SRK
+conquest_dex_controls_changed:control=CDC,status_filter=CDF,sort_key=CDK,direction=SD,expanded=b,visible_count=i
+conquest_dex_opponent_filter_changed:action=CDA,source=CDS,is_nemesis=b,opponent_status=CDT,visible_count=i
+action_radar_alert_clicked:surface=ARS,tier=ART,domain=ARD,target_tab=ARB
+action_radar_analyst_handoff:surface=ARS,tier=ART,domain=ARD
+action_radar_alert_dismissed:surface=ARS,tier=ART,domain=ARD,remaining_count=i
+action_radar_dismissed_restored:surface=ARS,restored_count=i
+action_radar_filtered:tier_filter=ARF,result_count=i
+action_radar_panel_toggled:surface=ARS,control=ARC,expanded=b`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -879,6 +924,9 @@ export type AnalyticsEventProperties = {
   window_transfer_plan_exits_toggled: {
     enabled: boolean;
     suggested_exit_count: number;
+    included_exit_count: number;
+    action: WindowPlanExitToggleActionValue;
+    scope: WindowPlanExitToggleScopeValue;
     budget_status: WindowPlanBudgetStatusValue;
   };
   window_transfer_plan_exported: {
@@ -943,6 +991,51 @@ export type AnalyticsEventProperties = {
     grade_filter: SeasonRecapGradeFilterValue;
     position_filter: SeasonRecapPositionFilterValue;
     sort_key: SeasonRecapSortKeyValue;
+  };
+  conquest_dex_controls_changed: {
+    control: ConquestDexControlValue;
+    status_filter: ConquestDexStatusFilterValue;
+    sort_key?: ConquestDexSortKeyValue;
+    direction?: SortDirectionValue;
+    expanded?: boolean;
+    visible_count: number;
+  };
+  conquest_dex_opponent_filter_changed: {
+    action: ConquestDexFilterActionValue;
+    source: ConquestDexFilterSourceValue;
+    is_nemesis: boolean;
+    opponent_status?: ConquestDexOpponentStatusValue;
+    visible_count: number;
+  };
+  action_radar_alert_clicked: {
+    surface: ActionRadarSurfaceValue;
+    tier: ActionRadarTierValue;
+    domain: ActionRadarDomainValue;
+    target_tab: ActionRadarTargetTabValue;
+  };
+  action_radar_analyst_handoff: {
+    surface: ActionRadarSurfaceValue;
+    tier: ActionRadarTierValue;
+    domain: ActionRadarDomainValue;
+  };
+  action_radar_alert_dismissed: {
+    surface: ActionRadarSurfaceValue;
+    tier: ActionRadarTierValue;
+    domain: ActionRadarDomainValue;
+    remaining_count: number;
+  };
+  action_radar_dismissed_restored: {
+    surface: ActionRadarSurfaceValue;
+    restored_count: number;
+  };
+  action_radar_filtered: {
+    tier_filter: ActionRadarTierFilterValue;
+    result_count: number;
+  };
+  action_radar_panel_toggled: {
+    surface: ActionRadarSurfaceValue;
+    control: ActionRadarPanelControlValue;
+    expanded: boolean;
   };
 };
 

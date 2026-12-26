@@ -23,6 +23,7 @@ import {
   type ManagerActionRadarTier,
 } from '../../utils/managerActionRadar';
 import type { NavigationDescriptor } from '../../utils/navigationUrl';
+import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
 import { DisclosureButton } from '../DisclosureButton';
 import { IconButton } from '../IconButton';
 import { ToggleButton } from '../ToggleButton';
@@ -40,7 +41,7 @@ export interface ManagerActionRadarCardProps {
   latestJourneyReport?: DeepJourneyReport | null;
   currencySymbol?: CurrencySymbol;
   onNavigate?: (target: NavigationDescriptor) => void;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
 }
 
 const COLLAPSED_VISIBLE_ROW_LIMIT = 5;
@@ -59,6 +60,12 @@ const FILTER_PILL_ACTIVE =
 
 const FILTER_PILL_INACTIVE =
   'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+
+const RESTORE_BTN_CLASS =
+  'inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
+
+const ASK_ANALYST_BTN_CLASS =
+  'min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors';
 
 const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
   clubName,
@@ -104,6 +111,78 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
   const hiddenCount = Math.max(0, filteredAlerts.length - visibleAlerts.length);
   const topUrgentAlert = radar.alerts[0] ?? null;
 
+  const handleToggleCardExpanded = (nextExpanded: boolean) => {
+    setIsExpanded(nextExpanded);
+    captureEvent('action_radar_panel_toggled', {
+      surface: 'desktop_hub',
+      control: 'card_collapse',
+      expanded: nextExpanded,
+    });
+  };
+
+  const handleSelectTierFilter = (nextFilter: RadarTierFilter) => {
+    if (nextFilter === activeFilter) return;
+    const nextResultCount =
+      nextFilter === 'all'
+        ? radar.alerts.length
+        : radar.alerts.filter((alert) => alert.tier === nextFilter).length;
+    setActiveFilter(nextFilter);
+    setShowAllRows(false);
+    captureEvent('action_radar_filtered', {
+      tier_filter: nextFilter,
+      result_count: nextResultCount,
+    });
+  };
+
+  const handleAlertNavigate = (alert: ManagerActionRadarAlert) => {
+    captureEvent('action_radar_alert_clicked', {
+      surface: 'desktop_hub',
+      tier: alert.tier,
+      domain: alert.domain,
+      target_tab: alert.target.tab,
+    });
+    onNavigate?.(alert.target);
+  };
+
+  const handleAlertAskAnalyst = (alert: ManagerActionRadarAlert) => {
+    captureEvent('action_radar_analyst_handoff', {
+      surface: 'desktop_hub',
+      tier: alert.tier,
+      domain: alert.domain,
+    });
+    onAskAnalyst?.(alert.analystPrompt, 'action_radar');
+  };
+
+  const handleDismissAlert = (alert: ManagerActionRadarAlert) => {
+    const remainingCount = Math.max(0, radar.alerts.length - 1);
+    dismissAlert(alert.id);
+    captureEvent('action_radar_alert_dismissed', {
+      surface: 'desktop_hub',
+      tier: alert.tier,
+      domain: alert.domain,
+      remaining_count: remainingCount,
+    });
+  };
+
+  const handleRestoreDismissed = () => {
+    const restoredCount = radar.dismissedCount;
+    restoreDismissed();
+    captureEvent('action_radar_dismissed_restored', {
+      surface: 'desktop_hub',
+      restored_count: restoredCount,
+    });
+  };
+
+  const handleToggleShowAllRows = () => {
+    const nextShowAll = !showAllRows;
+    setShowAllRows(nextShowAll);
+    captureEvent('action_radar_panel_toggled', {
+      surface: 'desktop_hub',
+      control: 'show_all_rows',
+      expanded: nextShowAll,
+    });
+  };
+
   const filterOptions: ReadonlyArray<{
     id: RadarTierFilter;
     label: string;
@@ -113,6 +192,35 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
     { id: 'act_now', label: 'Act Now', count: radar.counts.actNow },
     { id: 'soon', label: 'Soon', count: radar.counts.soon },
     { id: 'fyi', label: 'FYI', count: radar.counts.fyi },
+  ];
+
+  const emptyAllMessage =
+    radar.dismissedCount > 0
+      ? `All ${radar.dismissedCount} alert${radar.dismissedCount === 1 ? '' : 's'} dismissed for this save.`
+      : 'No urgent club risks detected on this save.';
+
+  const renderRestoreButton = (className = RESTORE_BTN_CLASS) =>
+    radar.dismissedCount > 0 ? (
+      <button type="button" onClick={handleRestoreDismissed} className={className}>
+        <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Restore {radar.dismissedCount} dismissed</span>
+      </button>
+    ) : null;
+
+  const collapsedBadges: ReadonlyArray<{
+    count: number;
+    tone: SemanticTone;
+    testId: string;
+    label: string;
+  }> = [
+    {
+      count: radar.counts.actNow,
+      tone: 'critical',
+      testId: 'radar-urgent-badge',
+      label: 'Act Now',
+    },
+    { count: radar.counts.soon, tone: 'warning', testId: 'radar-soon-badge', label: 'Soon' },
+    { count: radar.counts.fyi, tone: 'info', testId: 'radar-fyi-badge', label: 'FYI' },
   ];
 
   return (
@@ -142,35 +250,19 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {!isExpanded && radar.counts.all > 0 ? (
             <>
-              {radar.counts.actNow > 0 && (
-                <StatusBadge
-                  tone="critical"
-                  size="sm"
-                  className="font-mono tabular-nums"
-                  data-testid="radar-urgent-badge"
-                >
-                  {radar.counts.actNow} Act Now
-                </StatusBadge>
-              )}
-              {radar.counts.soon > 0 && (
-                <StatusBadge
-                  tone="warning"
-                  size="sm"
-                  className="font-mono tabular-nums"
-                  data-testid="radar-soon-badge"
-                >
-                  {radar.counts.soon} Soon
-                </StatusBadge>
-              )}
-              {radar.counts.fyi > 0 && (
-                <StatusBadge
-                  tone="info"
-                  size="sm"
-                  className="font-mono tabular-nums"
-                  data-testid="radar-fyi-badge"
-                >
-                  {radar.counts.fyi} FYI
-                </StatusBadge>
+              {collapsedBadges.map(
+                (badge) =>
+                  badge.count > 0 && (
+                    <StatusBadge
+                      key={badge.testId}
+                      tone={badge.tone}
+                      size="sm"
+                      className="font-mono tabular-nums"
+                      data-testid={badge.testId}
+                    >
+                      {badge.count} {badge.label}
+                    </StatusBadge>
+                  ),
               )}
             </>
           ) : radar.urgentCount > 0 ? (
@@ -194,7 +286,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
           <DisclosureButton
             expanded={isExpanded}
             controlsId={panelId}
-            onClick={() => setIsExpanded((prev) => !prev)}
+            onClick={() => handleToggleCardExpanded(!isExpanded)}
             aria-label={
               isExpanded ? 'Collapse Manager Action Radar' : 'Expand Manager Action Radar'
             }
@@ -234,15 +326,15 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                 <IconButton
                   aria-label={`Ask Analyst about ${topUrgentAlert.title}`}
                   title={`Ask Analyst about ${topUrgentAlert.title}`}
-                  onClick={() => onAskAnalyst(topUrgentAlert.analystPrompt)}
-                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors"
+                  onClick={() => handleAlertAskAnalyst(topUrgentAlert)}
+                  className={ASK_ANALYST_BTN_CLASS}
                 >
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 </IconButton>
               )}
               <button
                 type="button"
-                onClick={() => setIsExpanded(true)}
+                onClick={() => handleToggleCardExpanded(true)}
                 className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <span>View all ({radar.counts.all})</span>
@@ -251,21 +343,8 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
           </div>
         ) : (
           <div className="px-4 py-2 surface-strip flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-            <span>
-              {radar.dismissedCount > 0
-                ? `All ${radar.dismissedCount} alert${radar.dismissedCount === 1 ? '' : 's'} dismissed for this save.`
-                : 'No urgent club risks detected on this save.'}
-            </span>
-            {radar.dismissedCount > 0 && (
-              <button
-                type="button"
-                onClick={restoreDismissed}
-                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Restore {radar.dismissedCount} dismissed</span>
-              </button>
-            )}
+            <span>{emptyAllMessage}</span>
+            {renderRestoreButton()}
           </div>
         ))}
 
@@ -285,10 +364,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                     <ToggleButton
                       key={option.id}
                       pressed={pressed}
-                      onClick={() => {
-                        setActiveFilter(option.id);
-                        setShowAllRows(false);
-                      }}
+                      onClick={() => handleSelectTierFilter(option.id)}
                       className={`${FILTER_PILL_BASE} ${
                         pressed ? FILTER_PILL_ACTIVE : FILTER_PILL_INACTIVE
                       }`}
@@ -298,15 +374,8 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                   );
                 })}
               </div>
-              {radar.dismissedCount > 0 && (
-                <button
-                  type="button"
-                  onClick={restoreDismissed}
-                  className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Restore {radar.dismissedCount} dismissed</span>
-                </button>
+              {renderRestoreButton(
+                'inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg',
               )}
             </div>
           )}
@@ -342,7 +411,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                     {onNavigate && (
                       <button
                         type="button"
-                        onClick={() => onNavigate(alert.target)}
+                        onClick={() => handleAlertNavigate(alert)}
                         className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         {alert.ctaLabel}
@@ -352,8 +421,8 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                       <IconButton
                         aria-label={`Ask Analyst about ${alert.title}`}
                         title={`Ask Analyst about ${alert.title}`}
-                        onClick={() => onAskAnalyst(alert.analystPrompt)}
-                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors"
+                        onClick={() => handleAlertAskAnalyst(alert)}
+                        className={ASK_ANALYST_BTN_CLASS}
                       >
                         <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                       </IconButton>
@@ -361,7 +430,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                     <IconButton
                       aria-label={`Dismiss ${alert.title}`}
                       title="Dismiss for this save"
-                      onClick={() => dismissAlert(alert.id)}
+                      onClick={() => handleDismissAlert(alert)}
                       className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
@@ -373,22 +442,11 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
           ) : (
             <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
               <span>
-                {radar.counts.all === 0 && radar.dismissedCount > 0
-                  ? `All ${radar.dismissedCount} alert${radar.dismissedCount === 1 ? '' : 's'} dismissed for this save.`
-                  : radar.counts.all === 0
-                    ? 'No urgent club risks detected on this save.'
-                    : `No ${RADAR_TIER_LABELS[activeFilter as ManagerActionRadarTier]} alerts active right now.`}
+                {radar.counts.all === 0
+                  ? emptyAllMessage
+                  : `No ${RADAR_TIER_LABELS[activeFilter as ManagerActionRadarTier]} alerts active right now.`}
               </span>
-              {radar.counts.all === 0 && radar.dismissedCount > 0 && (
-                <button
-                  type="button"
-                  onClick={restoreDismissed}
-                  className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Restore {radar.dismissedCount} dismissed</span>
-                </button>
-              )}
+              {radar.counts.all === 0 && renderRestoreButton()}
             </div>
           )}
 
@@ -399,7 +457,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                 expanded={showAllRows}
                 controlsId={listId}
                 alwaysMounted
-                onClick={() => setShowAllRows((prev) => !prev)}
+                onClick={handleToggleShowAllRows}
                 className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
               >
                 <span>{showAllRows ? 'Show fewer' : `Show ${hiddenCount} more`}</span>

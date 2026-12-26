@@ -27,8 +27,9 @@ export const PERFORMANCE_BUDGETS = {
     // R821: +~1.0 KB gzip from Stalled U23 6-column table & Mentoring disclosure in SquadProgressionView.tsx and Conquest Dex summary strip / persistent opponent filter bar in MatchLogArchive.tsx & OpponentConquestDexPanel.tsx (totalDist, initial/shell/largest-async/font/precache unchanged).
     // R830: +~4.5 KB gzip (+~5 KB dist) from shared AnalystInlineMarkdown renderer & extended Markdown parser (nested lists, underscore emphasis, strikethrough, safe links, tilde fences), FM27 natural-prose phase conflation & clause-splitting guardrails, and paired CA/PA scrubbing (initial/shell/largest-async/font/precache unchanged).
     // R834: +~1.5 KB gzip (+~7 KB dist) from shared useSeasonRecapReport Fast Sync gating, Manager Report Card / Data Graphics Fast Sync states & HTML/Markdown export notices, /100 fingerprint axis labels, Markdown Attack vs Defence summary, and live scatter axis label/legend/z-order (initial/shell/largest-async/font/precache unchanged).
-    totalDistBytes: 5_220_000,
-    totalJsGzipBytes: 1_187_000,
+    // R837: +~0.5 KB gzip (+~2 KB dist) from allow-listed telemetry catalog schemas and interaction handlers for Window Transfer Planner exit toggles, Opponent Conquest Dex controls & cross-filtering, and desktop/mobile Manager Action Radar events (initial/shell/largest-async/font/precache unchanged).
+    totalDistBytes: 5_225_000,
+    totalJsGzipBytes: 1_188_500,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,
