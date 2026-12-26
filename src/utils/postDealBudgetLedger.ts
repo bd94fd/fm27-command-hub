@@ -140,6 +140,10 @@ function toFiniteOrNull(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
 }
 
+function readValidPlayerUid(uid?: number | null): number | null {
+  return typeof uid === 'number' && Number.isFinite(uid) && uid > 0 ? uid : null;
+}
+
 function formatWageRoomLabel(roomWeekly: number | null, sym: CurrencySymbol): string {
   if (roomWeekly === null || !Number.isFinite(roomWeekly)) return MISSING_VALUE;
   const rounded = Math.round(roomWeekly);
@@ -261,8 +265,9 @@ function buildPlayerLookupMaps(
   const byUid = new Map<number, (typeof players)[number]>();
   const byName = new Map<string, (typeof players)[number]>();
   for (const p of players) {
-    if (typeof p.uid === 'number' && Number.isFinite(p.uid) && p.uid > 0) {
-      byUid.set(p.uid, p);
+    const validUid = readValidPlayerUid(p.uid);
+    if (validUid !== null) {
+      byUid.set(validUid, p);
     }
     const key = normalizeNameKey(p.name);
     if (key) byName.set(key, p);
@@ -278,8 +283,9 @@ function buildPriorSnapshotPlayerSets(priorPlayers: ReadonlyArray<CompactPlayerS
   const names = new Set<string>();
   for (const p of priorPlayers) {
     if (p.onTrial) continue;
-    if (typeof p.uid === 'number' && Number.isFinite(p.uid)) {
-      uids.add(p.uid);
+    const validUid = readValidPlayerUid(p.uid);
+    if (validUid !== null) {
+      uids.add(validUid);
     }
     const key = normalizeNameKey(p.name);
     if (key) names.add(key);
@@ -298,8 +304,9 @@ function resolveTargetEstimatedWage(
     Pick<RecruitmentTarget, 'uid' | 'name' | 'currentWagePw' | 'demandedWageEur'>
   >,
 ): number | null {
+  const validUid = readValidPlayerUid(offer.playerUid);
   const match =
-    (typeof offer.playerUid === 'number' ? shortlistByUid.get(offer.playerUid) : undefined) ??
+    (validUid !== null ? shortlistByUid.get(validUid) : undefined) ??
     shortlistByName.get(normalizeNameKey(offer.playerName));
   return resolveTargetExpectedWagePw(match);
 }
@@ -393,9 +400,11 @@ export function parseActiveTransferOfferCommitment(params: {
   let weeklyWageIsEstimate = false;
   let weeklyWageLabel = MISSING_VALUE;
 
+  const validOfferUid = readValidPlayerUid(offer.playerUid);
+
   if (isOutgoing) {
     const squadMatch =
-      (typeof offer.playerUid === 'number' ? squadByUid.get(offer.playerUid) : undefined) ??
+      (validOfferUid !== null ? squadByUid.get(validOfferUid) : undefined) ??
       squadByName.get(normalizeNameKey(offer.playerName));
     const squadWage = squadMatch ? resolveClubWeeklyWageShare(squadMatch) : null;
     if (squadWage !== null && squadWage > 0) {
@@ -432,11 +441,8 @@ export function parseActiveTransferOfferCommitment(params: {
   }
 
   return {
-    id: `offer:${offer.id}:${offer.direction}:${offer.playerUid ?? normalizeNameKey(offer.playerName)}`,
-    playerUid:
-      typeof offer.playerUid === 'number' && Number.isFinite(offer.playerUid)
-        ? offer.playerUid
-        : null,
+    id: `offer:${offer.id}:${offer.direction}:${validOfferUid ?? normalizeNameKey(offer.playerName)}`,
+    playerUid: validOfferUid,
     playerName: offer.playerName.trim(),
     otherClubName: offer.otherClubName?.trim() || null,
     stage: isOutgoing ? 'outgoing_offer' : 'pending_bid',
@@ -487,7 +493,8 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
   >();
   if (Array.isArray(input.shortlistTargets)) {
     for (const t of input.shortlistTargets) {
-      if (typeof t.uid === 'number' && Number.isFinite(t.uid)) shortlistByUid.set(t.uid, t);
+      const validUid = readValidPlayerUid(t.uid);
+      if (validUid !== null) shortlistByUid.set(validUid, t);
       const key = normalizeNameKey(t.name);
       if (key) shortlistByName.set(key, t);
     }
@@ -511,10 +518,8 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
 
     // Detect post-cutoff squad arrivals
     for (const player of activePlayers) {
-      const matchedByUid =
-        typeof player.uid === 'number' &&
-        Number.isFinite(player.uid) &&
-        priorSets.uids.has(player.uid);
+      const validUid = readValidPlayerUid(player.uid);
+      const matchedByUid = validUid !== null && priorSets.uids.has(validUid);
       const matchedByName = priorSets.names.has(normalizeNameKey(player.name));
       if (matchedByUid || matchedByName) continue;
 
@@ -524,9 +529,8 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
       if (wageDelta !== null) rawPostCutoffWageDelta += wageDelta;
 
       commitments.push({
-        id: `post-cutoff-in:${player.uid ?? player.id}`,
-        playerUid:
-          typeof player.uid === 'number' && Number.isFinite(player.uid) ? player.uid : null,
+        id: `post-cutoff-in:${validUid ?? (player.id || normalizeNameKey(player.name))}`,
+        playerUid: validUid,
         playerName: player.name,
         otherClubName: player.loanDetails?.parentClub || null,
         stage: 'post_cutoff',
@@ -553,10 +557,9 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
     // Detect post-cutoff squad departures
     for (const priorPlayer of priorSnapshot.players) {
       if (priorPlayer.onTrial) continue;
+      const validUid = readValidPlayerUid(priorPlayer.uid);
       const stillInSquad =
-        (typeof priorPlayer.uid === 'number' &&
-          Number.isFinite(priorPlayer.uid) &&
-          squadByUid.has(priorPlayer.uid)) ||
+        (validUid !== null && squadByUid.has(validUid)) ||
         squadByName.has(normalizeNameKey(priorPlayer.name));
       if (stillInSquad) continue;
 
@@ -571,11 +574,8 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
       if (wageDelta !== null) rawPostCutoffWageDelta += wageDelta;
 
       commitments.push({
-        id: `post-cutoff-out:${priorPlayer.uid ?? normalizeNameKey(priorPlayer.name)}`,
-        playerUid:
-          typeof priorPlayer.uid === 'number' && Number.isFinite(priorPlayer.uid)
-            ? priorPlayer.uid
-            : null,
+        id: `post-cutoff-out:${validUid ?? normalizeNameKey(priorPlayer.name)}`,
+        playerUid: validUid,
         playerName: priorPlayer.name,
         otherClubName: null,
         stage: 'post_cutoff',
@@ -627,12 +627,9 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
   for (let idx = 0; idx < pendingAgreedDeals.length; idx += 1) {
     const deal = pendingAgreedDeals[idx];
     const nameKey = normalizeNameKey(deal.playerName);
-    if (
-      typeof deal.playerUid === 'number' &&
-      Number.isFinite(deal.playerUid) &&
-      deal.playerUid > 0
-    ) {
-      agreedDealUids.add(deal.playerUid);
+    const validUid = readValidPlayerUid(deal.playerUid);
+    if (validUid !== null) {
+      agreedDealUids.add(validUid);
     }
     if (nameKey) agreedDealNames.add(nameKey);
 
@@ -643,11 +640,8 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
     agreedWeeklyWageDelta += wage;
 
     commitments.push({
-      id: `agreed:${deal.playerUid ?? `${nameKey}:${idx}`}`,
-      playerUid:
-        typeof deal.playerUid === 'number' && Number.isFinite(deal.playerUid)
-          ? deal.playerUid
-          : null,
+      id: `agreed:${validUid ?? `${nameKey}:${idx}`}`,
+      playerUid: validUid,
       playerName: deal.playerName.trim(),
       otherClubName: deal.fromClub?.trim() || null,
       stage: 'agreed_incoming',
@@ -686,14 +680,10 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
       const nameKey = normalizeNameKey(offer.playerName);
       // Avoid double-counting an incoming offer for a player already in agreedDeals or active squad
       if (offer.direction === 'incoming') {
-        const hasPositiveUid =
-          typeof offer.playerUid === 'number' &&
-          Number.isFinite(offer.playerUid) &&
-          offer.playerUid > 0;
+        const validOfferUid = readValidPlayerUid(offer.playerUid);
         const alreadyAgreedOrSigned =
-          (hasPositiveUid &&
-            (agreedDealUids.has(offer.playerUid as number) ||
-              squadByUid.has(offer.playerUid as number))) ||
+          (validOfferUid !== null &&
+            (agreedDealUids.has(validOfferUid) || squadByUid.has(validOfferUid))) ||
           agreedDealNames.has(nameKey) ||
           squadByName.has(nameKey);
         if (alreadyAgreedOrSigned) continue;
@@ -716,12 +706,9 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
         pendingOutgoingOfferCount += 1;
       }
 
+      const parsedUid = readValidPlayerUid(parsed.playerUid);
       const playerKey =
-        typeof parsed.playerUid === 'number' &&
-        Number.isFinite(parsed.playerUid) &&
-        parsed.playerUid > 0
-          ? `uid:${parsed.playerUid}`
-          : `name:${normalizeNameKey(parsed.playerName)}`;
+        parsedUid !== null ? `uid:${parsedUid}` : `name:${normalizeNameKey(parsed.playerName)}`;
       const groupKey = `${parsed.direction}:${playerKey}`;
       const existingGroup = offerGroups.get(groupKey);
       if (existingGroup) {

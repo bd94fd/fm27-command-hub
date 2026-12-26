@@ -1090,4 +1090,78 @@ describe('windowTransferPlanner (R766)', () => {
     assert.equal(cbSlot.alternatives.length, 2);
     assert.equal(cbSlot.totalAlternativeCount, 2);
   });
+
+  test('R816: excludes unvalued cash_fee targets from auto-pick, keeps them in alternatives, and picks verified alternatives instead', () => {
+    const unvaluedStar = makeCandidate('Unvalued Star', 'ST', {
+      uid: 8161,
+      dealRoute: 'cash_fee',
+      estimatedFee: null,
+      expectedWagePw: 3_000,
+      priorityScore: 96,
+      tier: 'direct_xi_upgrade',
+    });
+    const verifiedFree = makeCandidate('Verified Free ST', 'ST', {
+      uid: 8162,
+      dealRoute: 'free_agent',
+      estimatedFee: 0,
+      expectedWagePw: 3_000,
+      priorityScore: 80,
+    });
+    const valuedOpeningBid = makeCandidate('Valued Via Opening Bid ST', 'CB', {
+      uid: 8163,
+      dealRoute: 'cash_fee',
+      estimatedFee: null,
+      openingBid: 150_000,
+      expectedWagePw: 3_000,
+      priorityScore: 84,
+    });
+
+    // 1) Indebted / £0 transfer cash club with only an unvalued cash_fee target -> unfilled slot with clear blockedReason
+    const indebtedAudit = makeAudit(
+      [makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 })],
+      { transferBudgetRemaining: 0, wageHeadroomWeekly: 10_000 },
+    );
+    const alonePlan = buildWindowTransferPlan({
+      audit: indebtedAudit,
+      shortlistByBucketCode: { ST: [unvaluedStar] },
+    });
+    const aloneSlot = alonePlan.slots[0];
+    assert.equal(aloneSlot.picked, null);
+    assert.equal(aloneSlot.alternatives.length, 1);
+    assert.equal(aloneSlot.alternatives[0].playerName, 'Unvalued Star');
+    assert.equal(aloneSlot.alternatives[0].affordableWithSlotRoom, false);
+    assert.equal(aloneSlot.alternatives[0].eligibleForAutoPick, false);
+    assert.match(aloneSlot.alternatives[0].blockedReason ?? '', /unvalued/i);
+    assert.match(aloneSlot.warning ?? '', /unvalued/i);
+
+    // 2) Solvent club with positive transfer cash -> still blocks unvalued cash_fee from auto-pick, picks verified free agent & keeps unvalued target in alternatives; valued openingBid cash_fee still auto-picks
+    const solventAudit = makeAudit(
+      [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+        makeNeed('CB', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      { transferBudgetRemaining: 500_000, wageHeadroomWeekly: 20_000 },
+    );
+    const mixedPlan = buildWindowTransferPlan({
+      audit: solventAudit,
+      shortlistByBucketCode: {
+        ST: [unvaluedStar, verifiedFree],
+        CB: [valuedOpeningBid],
+      },
+    });
+    const stSlot = mixedPlan.slots.find((s) => s.bucketCode === 'ST');
+    const cbSlot = mixedPlan.slots.find((s) => s.bucketCode === 'CB');
+    assert.ok(stSlot && cbSlot);
+    assert.equal(stSlot.picked?.playerName, 'Verified Free ST');
+    assert.equal(stSlot.picked?.estimatedFee, 0);
+    assert.equal(stSlot.alternatives.length, 1);
+    assert.equal(stSlot.alternatives[0].playerName, 'Unvalued Star');
+    assert.equal(stSlot.alternatives[0].affordableWithSlotRoom, false);
+    assert.equal(stSlot.alternatives[0].eligibleForAutoPick, false);
+    assert.match(stSlot.alternatives[0].blockedReason ?? '', /unvalued/i);
+
+    assert.equal(cbSlot.picked?.playerName, 'Valued Via Opening Bid ST');
+    assert.equal(cbSlot.picked?.estimatedFee, 150_000);
+    assert.equal(cbSlot.picked?.eligibleForAutoPick, true);
+  });
 });

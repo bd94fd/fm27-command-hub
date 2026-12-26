@@ -1492,9 +1492,11 @@ test('R683: shortlistAdviceEngine guards age 0/NaN sentinels, unset valuations, 
   assert.equal(zeroAdvice.comparison?.ageDelta, null);
   assert.equal(nanAdvice.comparison?.ageDelta, null);
 
-  // Unset transfer value placeholder (5M) is ignored and does not fail the fee gate
+  // Unset transfer value placeholder (5M) is ignored (estimatedFee: null) and blocked as unvalued on £0 budget (R816)
   assert.equal(unsetAdvice.budget.estimatedFee, null);
-  assert.equal(unsetAdvice.budget.passesBudgetGate, true);
+  assert.equal(unsetAdvice.budget.passesBudgetGate, false);
+  assert.match(unsetAdvice.budget.budgetSummary, /unvalued/i);
+  assert.doesNotMatch(unsetAdvice.budget.budgetSummary, /5M/);
 
   // Infinity / NaN release clauses are ignored and never yield estimatedFee: Infinity
   assert.equal(infAdvice.budget.estimatedFee, null);
@@ -1763,4 +1765,134 @@ test('R781: evaluateBudgetGate, readShortlistWagePw, and window planner honor de
   // 5) Loan option computes wage share from currentClubWage (35% of 4000 = 1400), not demandedWageEur (20000)
   assert.equal(loanAdvice.budget.dealRoute, 'loan_option');
   assert.ok(loanAdvice.budget.expectedWagePw <= Math.round(4_000 * 0.35));
+});
+
+test('R816: evaluateBudgetGate blocks unvalued cash_fee targets for indebted and zero-budget clubs and cautions solvent clubs', () => {
+  const starterSt = makeSquadPlayer({
+    id: 'st-1',
+    name: 'Starter Striker',
+    position: 'STC',
+    age: 27,
+    wagePw: 500,
+    ability: 3.0,
+    potential: 3.0,
+    attributes: { finishing: 11, offTheBall: 11, pace: 11, composure: 10 },
+  });
+  const squad = [starterSt];
+
+  const unvaluedCashTarget = makeShortlistTarget({
+    uid: 81601,
+    name: 'Unvalued Star',
+    primaryPosition: 'STC',
+    age: 23,
+    currentClub: 'Rival FC',
+    isFreeAgent: false,
+    isLoanCandidate: false,
+    contractExpiryMonths: 24,
+    expires: '30/06/2029',
+    currentWagePw: 350,
+    demandedWageEur: 350,
+    transferValue: 0,
+    transferValueState: 'unset',
+  });
+  const freeAgentTarget = makeShortlistTarget({
+    uid: 81602,
+    name: 'Verified Free ST',
+    primaryPosition: 'STC',
+    age: 23,
+    currentClub: 'Free Agent',
+    isFreeAgent: true,
+    transferValue: 0,
+    transferValueState: 'zero',
+    demandedWageEur: 280,
+  });
+  const valuedCashTarget = makeShortlistTarget({
+    uid: 81603,
+    name: 'Valued Affordable ST',
+    primaryPosition: 'STC',
+    age: 23,
+    currentClub: 'Midtable FC',
+    isFreeAgent: false,
+    isLoanCandidate: false,
+    contractExpiryMonths: 24,
+    expires: '30/06/2029',
+    currentWagePw: 350,
+    demandedWageEur: 350,
+    transferValue: 100_000,
+    transferValueState: 'ok',
+  });
+
+  // 1) Indebted club (-£500k balance, £0 transfer budget) -> unvalued cash_fee is blocked; free agent still passes
+  const indebtedAudit = buildSquadTransferAudit(squad, '15/09/2027', {
+    balanceNum: -500_000,
+    wagePayrollWeekly: 3_000,
+    wageBudgetWeekly: 4_000,
+    transferBudgetRemaining: 0,
+  });
+  const indebtedRes = evaluateInGameShortlist({
+    shortlistTargets: [unvaluedCashTarget, freeAgentTarget],
+    squadPlayers: squad,
+    audit: indebtedAudit,
+    transferBudgetRemaining: 0,
+  });
+  const indebtedUnvalued = indebtedRes.items.find((i) => i.target.uid === 81601);
+  const indebtedFree = indebtedRes.items.find((i) => i.target.uid === 81602);
+  assert.ok(indebtedUnvalued && indebtedFree);
+  assert.equal(indebtedUnvalued.budget.dealRoute, 'cash_fee');
+  assert.equal(indebtedUnvalued.budget.estimatedFee, null);
+  assert.equal(indebtedUnvalued.budget.feeLabel, 'Transfer Fee Required');
+  assert.equal(indebtedUnvalued.budget.passesBudgetGate, false);
+  assert.equal(indebtedUnvalued.isActionable, false);
+  assert.match(indebtedUnvalued.budget.budgetSummary, /unvalued/i);
+  assert.match(indebtedUnvalued.budget.budgetSummary, /debt/i);
+  assert.equal(indebtedFree.budget.dealRoute, 'free_agent');
+  assert.equal(indebtedFree.budget.passesBudgetGate, true);
+  assert.equal(indebtedFree.isActionable, true);
+
+  // 2) Solvent club with £0 transfer budget -> unvalued cash_fee is blocked with zero-budget explanation
+  const zeroCashAudit = buildSquadTransferAudit(squad, '15/09/2027', {
+    balanceNum: 250_000,
+    wagePayrollWeekly: 3_000,
+    wageBudgetWeekly: 4_000,
+    transferBudgetRemaining: 0,
+  });
+  const zeroCashRes = evaluateInGameShortlist({
+    shortlistTargets: [unvaluedCashTarget],
+    squadPlayers: squad,
+    audit: zeroCashAudit,
+    transferBudgetRemaining: 0,
+  });
+  const zeroCashUnvalued = zeroCashRes.items.find((i) => i.target.uid === 81601);
+  assert.ok(zeroCashUnvalued);
+  assert.equal(zeroCashUnvalued.budget.dealRoute, 'cash_fee');
+  assert.equal(zeroCashUnvalued.budget.estimatedFee, null);
+  assert.equal(zeroCashUnvalued.budget.passesBudgetGate, false);
+  assert.equal(zeroCashUnvalued.isActionable, false);
+  assert.match(zeroCashUnvalued.budget.budgetSummary, /unvalued/i);
+  assert.match(zeroCashUnvalued.budget.budgetSummary, /no available transfer budget/i);
+
+  // 3) Solvent club with positive transfer budget -> keeps Transfer Fee Required + unverified-fee caution; valued cash_fee behaves identically
+  const solventAudit = buildSquadTransferAudit(squad, '15/09/2027', {
+    balanceNum: 1_000_000,
+    wagePayrollWeekly: 3_000,
+    wageBudgetWeekly: 4_000,
+    transferBudgetRemaining: 250_000,
+  });
+  const solventRes = evaluateInGameShortlist({
+    shortlistTargets: [unvaluedCashTarget, valuedCashTarget],
+    squadPlayers: squad,
+    audit: solventAudit,
+    transferBudgetRemaining: 250_000,
+  });
+  const solventUnvalued = solventRes.items.find((i) => i.target.uid === 81601);
+  const solventValued = solventRes.items.find((i) => i.target.uid === 81603);
+  assert.ok(solventUnvalued && solventValued);
+  assert.equal(solventUnvalued.budget.dealRoute, 'cash_fee');
+  assert.equal(solventUnvalued.budget.estimatedFee, null);
+  assert.equal(solventUnvalued.budget.feeLabel, 'Transfer Fee Required');
+  assert.equal(solventUnvalued.budget.passesBudgetGate, true);
+  assert.match(solventUnvalued.budget.budgetSummary, /Transfer Fee Required/);
+  assert.match(solventUnvalued.budget.budgetSummary, /unverified/i);
+  assert.equal(solventValued.budget.passesBudgetGate, true);
+  assert.equal(solventValued.budget.estimatedFee, 100_000);
 });

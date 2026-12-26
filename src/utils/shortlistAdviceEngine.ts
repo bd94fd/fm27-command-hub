@@ -557,15 +557,25 @@ function evaluateBudgetGate(
     feePasses = false;
     feeBlockReason = `${target.currentClub || 'His club'} lists him as Not For Sale`;
   } else if (dealRoute === 'cash_fee') {
-    const reqFee = estimatedFee ?? 0;
-    const fundedBySale =
-      !isInDebt && incumbentMarketVal > 0 && incumbentMarketVal + availableTransferCash >= reqFee;
-    if (isInDebt && reqFee > 0) {
-      feePasses = false;
-      feeBlockReason = `Cash fee (${formatClubMoney(reqFee, currencySymbol)}) blocked while club is in ${clubProfile.balanceLabel} debt`;
-    } else if (reqFee > availableTransferCash && !fundedBySale) {
-      feePasses = false;
-      feeBlockReason = `Est. fee (${formatClubMoney(reqFee, currencySymbol)}) exceeds available transfer budget (${formatClubMoney(availableTransferCash, currencySymbol)})`;
+    if (estimatedFee === null) {
+      if (isInDebt) {
+        feePasses = false;
+        feeBlockReason = `Transfer fee is required but unvalued — blocked while club is in ${clubProfile.balanceLabel} debt`;
+      } else if (availableTransferCash <= 0) {
+        feePasses = false;
+        feeBlockReason = `Transfer fee is required but unvalued — no available transfer budget (${zeroFeeLabel}) to fund a cash deal`;
+      }
+    } else {
+      const reqFee = estimatedFee;
+      const fundedBySale =
+        !isInDebt && incumbentMarketVal > 0 && incumbentMarketVal + availableTransferCash >= reqFee;
+      if (isInDebt && reqFee > 0) {
+        feePasses = false;
+        feeBlockReason = `Cash fee (${formatClubMoney(reqFee, currencySymbol)}) blocked while club is in ${clubProfile.balanceLabel} debt`;
+      } else if (reqFee > availableTransferCash && !fundedBySale) {
+        feePasses = false;
+        feeBlockReason = `Est. fee (${formatClubMoney(reqFee, currencySymbol)}) exceeds available transfer budget (${formatClubMoney(availableTransferCash, currencySymbol)})`;
+      }
     }
   }
 
@@ -656,7 +666,10 @@ function evaluateBudgetGate(
         loanReferenceWage > 0
           ? `current club wage ${formatExactWeeklyWage(loanReferenceWage, currencySymbol)}`
           : 'current club wage unlisted';
-      budgetSummary = `${feeLabel} · ${wagePart} (wage demand & interest unverified)`;
+      budgetSummary =
+        estimatedFee === null
+          ? `${feeLabel} (transfer fee unverified — confirm asking price before bidding) · ${wagePart} (wage demand & interest unverified)`
+          : `${feeLabel} · ${wagePart} (wage demand & interest unverified)`;
     }
     if (pendingBidsWarning) {
       budgetSummary = `${budgetSummary} · ${pendingBidsWarning}`;

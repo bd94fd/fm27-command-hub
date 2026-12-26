@@ -1022,3 +1022,159 @@ test('R781: buildPostDealBudgetLedger deduplicates competing incoming and outgoi
   assert.match(incomingRows[2].statusNote ?? '', /Competing bid \(highest cost counted\)/);
   assert.equal(incomingRows[3].statusNote, null);
 });
+
+test('R816: enforces positive UID checks across prior snapshot diffs, shortlist wage lookups, and commitment rows', () => {
+  const existingZeroUid = makePlayer({
+    id: 'p-existing-0',
+    uid: 0,
+    name: 'Existing Zero',
+    wagePw: 1_000,
+  });
+  const arrivalZeroUid = makePlayer({
+    id: 'p-arrival-0',
+    uid: 0,
+    name: 'Post-Cutoff Zero Arrival',
+    wagePw: 2_000,
+  });
+  const arrivalNegUid = makePlayer({
+    id: 'p-arrival-neg',
+    uid: -7,
+    name: 'Negative UID Arrival',
+    wagePw: 500,
+  });
+
+  const priorSnapshot = makeSnapshot({
+    inGameDate: '01/08/2027',
+    wagePayrollWeekly: 1_000,
+    players: [
+      {
+        uid: 0,
+        name: 'Existing Zero',
+        position: 'MC',
+        age: 24,
+        ability: 3.0,
+        potential: 3.0,
+        marketValue: 200_000,
+        wagePw: 1_000,
+      },
+      {
+        uid: 0,
+        name: 'Departed Zero',
+        position: 'ST',
+        age: 26,
+        ability: 3.0,
+        potential: 3.0,
+        marketValue: 200_000,
+        wagePw: 1_200,
+      },
+    ],
+  });
+
+  const shortlistTargets: RecruitmentTarget[] = [
+    {
+      uid: 0,
+      name: 'Unrelated Shortlist Zero',
+      age: 23,
+      nationality: 'BEL',
+      primaryPosition: 'ST',
+      currentClub: 'Other Club',
+      currentWagePw: 4_500,
+      demandedWageEur: 4_500,
+      transferValue: 500_000,
+      isFreeAgent: false,
+      contractExpiryMonths: 24,
+      attributes: {},
+    },
+    {
+      uid: 0,
+      name: 'Target Zero Offer',
+      age: 21,
+      nationality: 'BEL',
+      primaryPosition: 'MC',
+      currentClub: 'Target Club',
+      currentWagePw: 800,
+      demandedWageEur: 800,
+      transferValue: 100_000,
+      isFreeAgent: false,
+      contractExpiryMonths: 24,
+      attributes: {},
+    },
+  ];
+
+  const agreedDeals: AgreedIncomingDeal[] = [
+    {
+      playerUid: 0,
+      playerName: 'Agreed Zero Deal',
+      fromClub: 'Club X',
+      dealType: 'transfer',
+      transferFee: 50_000,
+      weeklyWage: 900,
+      transferDate: '2028-01-01',
+    },
+    {
+      playerUid: -3,
+      playerName: 'Agreed Negative Deal',
+      fromClub: 'Club Y',
+      dealType: 'transfer',
+      transferFee: 25_000,
+      weeklyWage: 600,
+      transferDate: '2028-01-01',
+    },
+  ];
+
+  const activeTransferOffers: ActiveTransferOffer[] = [
+    {
+      id: 101,
+      direction: 'incoming',
+      playerUid: 0,
+      playerName: 'Target Zero Offer',
+      otherClubName: 'Target Club',
+      fee: 100_000,
+      status: 'Pending',
+    },
+    {
+      id: 102,
+      direction: 'outgoing',
+      playerUid: 0,
+      playerName: 'Existing Zero',
+      otherClubName: 'Buyer FC',
+      fee: 150_000,
+      status: 'Pending',
+    },
+  ];
+
+  const ledger = buildPostDealBudgetLedger({
+    clubName: 'Arsenal',
+    saveDate: '15/08/2027',
+    currencySymbol: '£',
+    transferBudgetRemaining: 1_000_000,
+    wagePayrollWeekly: 1_000,
+    wageBudgetWeekly: 5_000,
+    players: [existingZeroUid, arrivalZeroUid, arrivalNegUid],
+    priorSnapshots: [priorSnapshot],
+    shortlistTargets,
+    agreedDeals,
+    activeTransferOffers,
+  });
+
+  // Post-cutoff arrivals (uid: 0 and uid: -7) are NOT masked by uid: 0 prior player
+  assert.equal(ledger.postCutoffArrivalCount, 2);
+  // Post-cutoff departure (uid: 0) is NOT masked by uid: 0 current players
+  assert.equal(ledger.postCutoffDepartureCount, 1);
+  // Raw post-cutoff wage delta: +2000 + 500 - 1200 = +1300; agreed deals: +900 + 600 = +1500 -> +2800
+  assert.equal(ledger.committedWeeklyWageDelta, 2_800);
+
+  // Incoming offer with playerUid: 0 falls back to shortlistByName (800), NOT colliding on uid: 0 (4500)
+  assert.equal(ledger.pendingIncomingWeeklyWageDelta, 800);
+  // Outgoing offer with playerUid: 0 falls back to squadByName (1000)
+  assert.equal(ledger.pendingOutgoingWeeklyWageRelief, 1_000);
+
+  // Every commitment row for 0 / negative UIDs emits playerUid: null and has unique fallback IDs
+  assert.ok(ledger.commitments.length >= 7);
+  const ids = new Set<string>();
+  for (const row of ledger.commitments) {
+    assert.equal(row.playerUid, null, `Expected playerUid: null for ${row.playerName}`);
+    assert.equal(ids.has(row.id), false, `Expected unique commitment id, duplicate: ${row.id}`);
+    ids.add(row.id);
+  }
+});
