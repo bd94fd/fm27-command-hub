@@ -9,6 +9,7 @@ import {
   clearReturnSignals,
   clearTabAnalyticsStorage,
   flushUsageSignals,
+  getCurrentUsageSection,
   hasPrivacyOptOutSignal,
   installUsageSignalLifecycle,
   isUsageEndpointUnavailable,
@@ -36,7 +37,7 @@ import {
   trackFmSaveImported,
   trackSessionStarted,
 } from './returnSignals.ts';
-import type { UsageSignal } from '../types/usageSignals.ts';
+import { isUsageFeature, type UsageSignal } from '../types/usageSignals.ts';
 
 class FakeStorage implements UsageStorage {
   private readonly values = new Map<string, string>();
@@ -684,5 +685,66 @@ describe('usage signals', () => {
     // Opt-out toggled during Demo Mode survives Demo Mode deactivation
     assert.equal(isUsageSignalsEnabled(), false);
     assert.equal(storage.getItem(USAGE_PREFERENCE_STORAGE_KEY), 'off');
+  });
+
+  it('R835: blocks usage signal tracking, sink replay, sending, and flushing during ?share= sessions while keeping currentSection and persisted preference intact', async () => {
+    const mockLocation = { pathname: '/', search: '' };
+    let fetchCalls = 0;
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        localStorage: storage,
+        location: mockLocation,
+        fetch: async () => {
+          fetchCalls += 1;
+          return new Response('{}', { status: 200 });
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    // Queue a signal before entering ?share= mode
+    trackSectionView('hub');
+    assert.equal(getCurrentUsageSection(), 'hub');
+
+    // Enter ?share= mode: persisted preference stays true for Privacy UI, but all tracking/sink/send/flush are blocked
+    mockLocation.search = '?share=readonly_share_token';
+    assert.equal(isUsageSignalsEnabled(), true);
+
+    const forwarded: UsageSignalTelemetryEvent[] = [];
+    const unregister = registerUsageSignalTelemetrySink((event) => {
+      forwarded.push(event);
+    });
+    assert.deepEqual(forwarded, []);
+
+    // trackSectionView still updates currentSection for local error reports, but queues/forwards nothing
+    trackSectionView('squad');
+    assert.equal(getCurrentUsageSection(), 'squad');
+    trackFeatureOpen('share_open', { immediate: true });
+    assert.deepEqual(forwarded, []);
+
+    // sendUsageSignals returns false with zero fetch calls
+    assert.equal(
+      await sendUsageSignals([buildUsageSignal({ name: 'feature_open', feature: 'share_open' })]),
+      false,
+    );
+    assert.equal(fetchCalls, 0);
+
+    // flushUsageSignals clears any previously queued signals and returns false without calling sender
+    let senderCalls = 0;
+    assert.equal(
+      await flushUsageSignals(async () => {
+        senderCalls += 1;
+        return true;
+      }),
+      false,
+    );
+    assert.equal(senderCalls, 0);
+    assert.equal(takeQueuedUsageSignals().length, 0);
+
+    // shared_view_open is no longer in USAGE_FEATURES
+    assert.equal(isUsageFeature('shared_view_open'), false);
+    assert.equal(isUsageFeature('share_open'), true);
+    unregister();
   });
 });

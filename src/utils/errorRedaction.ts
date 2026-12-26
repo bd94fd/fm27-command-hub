@@ -55,6 +55,8 @@ function isSecretValueChar(code: number): boolean {
   );
 }
 
+const MAX_QUOTED_SECRET_VALUE_LENGTH = 512;
+
 /**
  * Linear-time scanner for key[:=]value secret assignments. Scans from each
  * `:` / `=` delimiter so non-secret prefixes (e.g. `Error: GEMINI_API_KEY=...`)
@@ -78,17 +80,45 @@ function redactKeyValueSecrets(text: string): string {
     while (keyEnd > lastEmit && isWhitespaceChar(text.charCodeAt(keyEnd - 1))) {
       keyEnd -= 1;
     }
-    let keyStart = keyEnd;
-    while (keyStart > lastEmit && isKeyChar(text.charCodeAt(keyStart - 1))) {
-      keyStart -= 1;
+
+    let keyQuote = '';
+    let emitKeyStart = keyEnd;
+    let rawKeyEnd = keyEnd;
+    let rawKeyStart = keyEnd;
+
+    if (
+      keyEnd > lastEmit &&
+      (text.charCodeAt(keyEnd - 1) === 34 || text.charCodeAt(keyEnd - 1) === 39)
+    ) {
+      const keyQuoteCode = text.charCodeAt(keyEnd - 1);
+      rawKeyEnd = keyEnd - 1;
+      rawKeyStart = rawKeyEnd;
+      while (rawKeyStart > lastEmit && isKeyChar(text.charCodeAt(rawKeyStart - 1))) {
+        rawKeyStart -= 1;
+      }
+      if (
+        rawKeyStart === rawKeyEnd ||
+        rawKeyStart <= lastEmit ||
+        text.charCodeAt(rawKeyStart - 1) !== keyQuoteCode
+      ) {
+        i += 1;
+        continue;
+      }
+      keyQuote = keyQuoteCode === 34 ? '"' : "'";
+      emitKeyStart = rawKeyStart - 1;
+    } else {
+      while (rawKeyStart > lastEmit && isKeyChar(text.charCodeAt(rawKeyStart - 1))) {
+        rawKeyStart -= 1;
+      }
+      emitKeyStart = rawKeyStart;
     }
 
-    if (keyStart === keyEnd) {
+    if (rawKeyStart === rawKeyEnd) {
       i += 1;
       continue;
     }
 
-    const key = text.slice(keyStart, keyEnd);
+    const key = text.slice(rawKeyStart, rawKeyEnd);
     if (!SECRET_ASSIGNMENT_KEY_PATTERN.test(key)) {
       i += 1;
       continue;
@@ -107,8 +137,31 @@ function redactKeyValueSecrets(text: string): string {
     const quote = firstValCode === 34 ? '"' : firstValCode === 39 ? "'" : '';
     const valStart = quote ? valPos + 1 : valPos;
     let valEnd = valStart;
-    while (valEnd < len && isSecretValueChar(text.charCodeAt(valEnd))) {
-      valEnd += 1;
+
+    if (quote) {
+      const limit = Math.min(len, valStart + MAX_QUOTED_SECRET_VALUE_LENGTH);
+      while (valEnd < limit) {
+        const code = text.charCodeAt(valEnd);
+        if (code === 10 || code === 13) {
+          break;
+        }
+        if (code === 92 && valEnd + 1 < limit) {
+          const nextCode = text.charCodeAt(valEnd + 1);
+          if (nextCode === 10 || nextCode === 13) {
+            break;
+          }
+          valEnd += 2;
+          continue;
+        }
+        if (code === firstValCode) {
+          break;
+        }
+        valEnd += 1;
+      }
+    } else {
+      while (valEnd < len && isSecretValueChar(text.charCodeAt(valEnd))) {
+        valEnd += 1;
+      }
     }
 
     if (valEnd - valStart < 4) {
@@ -125,7 +178,8 @@ function redactKeyValueSecrets(text: string): string {
       matchEnd = valEnd + 1;
     }
 
-    result += `${text.slice(lastEmit, keyStart)}${key}=${quote}[redacted]${quote}`;
+    const sep = keyQuote ? (ch === 58 ? ':' : '=') : '=';
+    result += `${text.slice(lastEmit, emitKeyStart)}${keyQuote}${key}${keyQuote}${sep}${quote}[redacted]${quote}`;
     lastEmit = matchEnd;
     i = matchEnd;
   }
@@ -166,9 +220,29 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
 
   text = text.replace(EMAIL_PATTERN, '[redacted-email]');
 
-  text = text.replace(/\b[\w.'()-]{1,120}\.fm\b/gi, '<save-file>');
+  text = text
+    .replace(/"[^\s"/\\:;,\n\r]{1,80}(?: [^\s"/\\:;,\n\r]{1,40}){1,12}\.fm"/gi, '"<save-file>"')
+    .replace(/'[^\s'/\\:;,\n\r]{1,80}(?: [^\s'/\\:;,\n\r]{1,40}){1,12}\.fm'/gi, "'<save-file>'")
+    .replace(
+      /([/\\])[^\s"'/\\:;,\n\r]{1,80}(?: [^\s"'/\\:;,\n\r]{1,40}){1,12}\.fm\b/gi,
+      '$1<save-file>',
+    )
+    .replace(/\b[\w.'()-]{1,120}\.fm\b/gi, '<save-file>');
 
-  text = text.replace(/\b[\w.'()-]{1,120}\.(?:csv|html|htm|rtf|txt)\b/gi, '<export-file>');
+  text = text
+    .replace(
+      /"[^\s"/\\:;,\n\r]{1,80}(?: [^\s"/\\:;,\n\r]{1,40}){1,12}\.(?:csv|html|htm|rtf|txt)"/gi,
+      '"<export-file>"',
+    )
+    .replace(
+      /'[^\s'/\\:;,\n\r]{1,80}(?: [^\s'/\\:;,\n\r]{1,40}){1,12}\.(?:csv|html|htm|rtf|txt)'/gi,
+      "'<export-file>'",
+    )
+    .replace(
+      /([/\\])[^\s"'/\\:;,\n\r]{1,80}(?: [^\s"'/\\:;,\n\r]{1,40}){1,12}\.(?:csv|html|htm|rtf|txt)\b/gi,
+      '$1<export-file>',
+    )
+    .replace(/\b[\w.'()-]{1,120}\.(?:csv|html|htm|rtf|txt)\b/gi, '<export-file>');
 
   text = text.replace(
     /\b(player|staff|person|manager|target|club|team)\s+["'][^"'\n]{2,80}["']/gi,
@@ -176,11 +250,17 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
   );
 
   text = text.replace(
-    /\b(club[_-]?name|club)\s*[:=]\s*(?:"[^"\n]{1,80}"|'[^'\n]{1,80}'|[^\s,;}\]":=\n]{2,40}(?:[ \t]+(?![A-Za-z0-9_.-]+\s*[:=])[^\s,;}\]":=\n]{2,30}){0,3})/gi,
-    '$1=<redacted>',
+    /(["']?)\b((?:club|team|player|manager|staff)(?:[_-]?name)?)\b\1\s*[:=]\s*(?:"[^"\n]{1,80}"|'[^'\n]{1,80}'|[^\s,;}\]":=\n]{2,40}(?:[ \t]+(?![A-Za-z0-9_.-]+\s*[:=])[^\s,;}\]":=\n]{2,30}){0,3})/gi,
+    (_match, quote: string, key: string) =>
+      quote ? `${quote}${key}${quote}:"<redacted>"` : `${key}=<redacted>`,
   );
 
-  text = text.replace(/\/(?:home|Users)\/[^/\s"']+/g, '/<user>');
+  text = text
+    .replace(/\/(?:home|Users)\/[^/\s"']+/gi, '/<user>')
+    .replace(/(?:[A-Za-z]:)?(\\{1,2})Users\1[^\\/\s"']+/gi, (match, sep: string) => {
+      const prefix = match.charCodeAt(1) === 58 ? match.slice(0, 2) : '';
+      return `${prefix}${sep}<user>`;
+    });
 
   text = text.replace(/(^|[\s"'(=:,[{])\/(?:app|opt|tmp|var)\/[^\s"'),;\]}]+/g, '$1<server-path>');
 

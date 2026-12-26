@@ -326,6 +326,8 @@ describe('telemetry', () => {
   test('R453: PostHog before_send scrubs $referrer and drops events on ?share= links, and captureException never queues or sends in ?share= mode', async () => {
     let capturedPostHogOptions: PostHogInitOptions | undefined;
     const sentryCalls: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+    let sentryLoads = 0;
+    let posthogLoads = 0;
     const mockLocation = { pathname: '/hub', search: '?share=readonly_token_123' };
 
     Object.defineProperty(globalThis, 'window', {
@@ -337,34 +339,48 @@ describe('telemetry', () => {
     // Pre-init crash during ?share= mode must NOT be queued for later flush
     captureException(new Error('pre-init share crash'), { scope: 'SharedView' });
 
-    const result = await initTelemetry(
-      {
-        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
-        posthogKey: 'phc_share_guard_key',
-      },
-      {
-        loadSentry: async () => ({
+    const loaders = {
+      loadSentry: async () => {
+        sentryLoads += 1;
+        return {
           init: () => {},
-          captureException: (exception, context) => {
+          captureException: (exception: unknown, context?: SentryCaptureContext) => {
             sentryCalls.push({ exception, context });
           },
-        }),
-        loadPostHog: async () => ({
-          init: (_key, options) => {
+        };
+      },
+      loadPostHog: async () => {
+        posthogLoads += 1;
+        return {
+          init: (_key: string, options?: PostHogInitOptions) => {
             capturedPostHogOptions = options;
           },
-        }),
+        };
       },
-    );
+    };
+    const config = {
+      sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+      posthogKey: 'phc_share_guard_key',
+    };
 
+    // R835: initTelemetry during ?share= mode skips loading both SDKs
+    const shareInitResult = await initTelemetry(config, loaders);
+    assert.deepEqual(shareInitResult, { sentry: false, posthog: false });
+    assert.equal(sentryLoads, 0);
+    assert.equal(posthogLoads, 0);
+
+    // Leaving ?share= mode allows normal initialization (and never flushes the earlier share crash)
+    mockLocation.search = '';
+    const result = await initTelemetry(config, loaders);
     assert.deepEqual(result, { sentry: true, posthog: true });
     assert.ok(capturedPostHogOptions?.before_send);
+    assert.equal(sentryCalls.length, 0);
 
-    // Post-init crash during ?share= mode must NOT be sent
+    // Re-entering ?share= mode after init: captureException must NOT send and PostHog before_send drops events
+    mockLocation.search = '?share=readonly_token_123';
     captureException(new Error('post-init share crash'), { scope: 'SharedView' });
     assert.equal(sentryCalls.length, 0);
 
-    // PostHog before_send must drop events while ?share= is active
     const shareEvent = {
       event: 'section_viewed',
       properties: {
@@ -1303,7 +1319,7 @@ describe('telemetry', () => {
 
   test('R630: Sentry beforeSend drops events during ?share= sessions, deletes request.query_string, and scrubs breadcrumb URL fields', async () => {
     let capturedOptions: SentryInitOptions | undefined;
-    const mockLocation = { pathname: '/hub', search: '?share=eyJ2IjoxLCJjbHViIjoiQXJzZW5hbCJ9' };
+    const mockLocation = { pathname: '/hub', search: '' };
 
     Object.defineProperty(globalThis, 'window', {
       value: { location: mockLocation },
@@ -1325,6 +1341,7 @@ describe('telemetry', () => {
     assert.ok(capturedOptions?.beforeSend);
 
     // Active ?share= session drops Sentry events even with usage signals enabled
+    mockLocation.search = '?share=eyJ2IjoxLCJjbHViIjoiQXJzZW5hbCJ9';
     assert.equal(
       capturedOptions.beforeSend({
         message: 'Runtime failure on shared view',
@@ -4255,5 +4272,190 @@ describe('telemetry', () => {
       source: 'tablist',
     });
     assert.equal(captured.length, countBeforeOptOut);
+  });
+
+  test('R835: browser Sentry beforeSend strips server_name, request.env, and metadata contexts, redacts sensitive tags and custom contexts, and fails closed', async () => {
+    let capturedOptions: SentryInitOptions | undefined;
+    await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: (options) => {
+            capturedOptions = options;
+          },
+        }),
+      },
+    );
+
+    assert.ok(capturedOptions?.beforeSend);
+    const scrubbed = capturedOptions.beforeSend({
+      message: 'Client crash',
+      server_name: 'edge-host-01',
+      tags: {
+        requestId: 'req-client-1',
+        route: '/squad',
+        status: 500,
+        club_name: 'KVV Zelzate',
+        player_name: 'John Smith',
+        api_token: 'secret-token-value',
+        prompt: 'private prompt',
+      },
+      contexts: {
+        device: { model: 'Pixel 9' },
+        os: { name: 'Android', version: '15' },
+        browser: { name: 'Chrome', version: '132' },
+        culture: { timezone: 'Europe/London' },
+        gpu: { name: 'Adreno' },
+        client_os: { name: 'Android' },
+        trace: {
+          trace_id: 'trace-r835',
+          span_id: 'span-r835',
+          data: { 'http.route': '/squad', 'url.query': 'share=secret' },
+        },
+        custom_save: { club_name: 'KVV Zelzate', stage: 'hydrate' },
+      },
+      request: {
+        url: 'https://hub.example.com/squad?token=secret',
+        method: 'GET',
+        env: { REMOTE_ADDR: '198.51.100.5' },
+      },
+    }) as Record<string, unknown> | null;
+
+    assert.ok(scrubbed);
+    assert.equal('server_name' in scrubbed, false);
+    assert.equal('env' in (scrubbed.request as Record<string, unknown>), false);
+    const tags = scrubbed.tags as Record<string, unknown>;
+    assert.equal(tags.requestId, 'req-client-1');
+    assert.equal(tags.route, '/squad');
+    assert.equal(tags.status, 500);
+    assert.equal(tags.club_name, '[omitted]');
+    assert.equal(tags.player_name, '[omitted]');
+    assert.equal(tags.api_token, '[redacted]');
+    assert.equal(tags.prompt, '[omitted]');
+
+    const contexts = scrubbed.contexts as Record<string, unknown>;
+    for (const key of ['device', 'os', 'browser', 'culture', 'gpu', 'client_os']) {
+      assert.equal(key in contexts, false);
+    }
+    assert.equal((contexts.trace as Record<string, unknown>).trace_id, 'trace-r835');
+    assert.equal((contexts.custom_save as Record<string, unknown>).club_name, '[omitted]');
+    assert.equal((contexts.custom_save as Record<string, unknown>).stage, 'hydrate');
+
+    const poisoned: Record<string, unknown> = { message: 'boom' };
+    Object.defineProperty(poisoned, 'contexts', {
+      enumerable: true,
+      get() {
+        throw new Error('poisoned contexts');
+      },
+    });
+    assert.equal(capturedOptions.beforeSend(poisoned), null);
+  });
+
+  test('R835: ?share= sessions block preference opt-in sync, mid-load init, and queued event/exception draining', async () => {
+    const mockLocation = { pathname: '/', search: '?share=r835_share_token' };
+    Object.defineProperty(globalThis, 'window', {
+      value: { location: mockLocation, localStorage: storage },
+      configurable: true,
+      writable: true,
+    });
+
+    let sentryLoads = 0;
+    let posthogLoads = 0;
+    let sentryOptInCalls = 0;
+    let posthogOptInCalls = 0;
+    let posthogOptOutCalls = 0;
+    const sentryState = { enabled: true };
+    const capturedEvents: string[] = [];
+    const capturedExceptions: unknown[] = [];
+
+    const loaders = {
+      loadSentry: async () => {
+        sentryLoads += 1;
+        return {
+          init: () => {},
+          getClient: () => ({ getOptions: () => sentryState }),
+          captureException: (err: unknown) => {
+            capturedExceptions.push(err);
+          },
+        };
+      },
+      loadPostHog: async () => {
+        posthogLoads += 1;
+        return {
+          init: () => {},
+          capture: (event: string) => {
+            capturedEvents.push(event);
+          },
+          opt_in_capturing: () => {
+            posthogOptInCalls += 1;
+          },
+          opt_out_capturing: () => {
+            posthogOptOutCalls += 1;
+          },
+        };
+      },
+    };
+    const config = {
+      sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+      posthogKey: 'phc_r835_key',
+    };
+
+    // 1. initTelemetry during ?share= defers without loading SDKs; toggling preference ON during ?share= still does NOT load SDKs
+    assert.deepEqual(await initTelemetry(config, loaders), { sentry: false, posthog: false });
+    assert.equal(sentryLoads, 0);
+    assert.equal(posthogLoads, 0);
+
+    setUsageSignalsEnabled(false);
+    setUsageSignalsEnabled(true);
+    await Promise.resolve();
+    assert.equal(sentryLoads, 0);
+    assert.equal(posthogLoads, 0);
+
+    // 2. If ?share= activates mid-load while SDKs are resolving, init aborts before calling sdk.init
+    mockLocation.search = '';
+    let resolveSentry!: () => void;
+    let resolvePostHog!: () => void;
+    const midLoadPromise = initTelemetry(config, {
+      loadSentry: async () => {
+        await new Promise<void>((resolve) => {
+          resolveSentry = resolve;
+        });
+        sentryOptInCalls += 1;
+        return {
+          init: () => {
+            throw new Error('should not init Sentry during ?share=');
+          },
+        };
+      },
+      loadPostHog: async () => {
+        await new Promise<void>((resolve) => {
+          resolvePostHog = resolve;
+        });
+        return {
+          init: () => {
+            throw new Error('should not init PostHog during ?share=');
+          },
+        };
+      },
+    });
+    mockLocation.search = '?share=activated_mid_load';
+    resolveSentry();
+    resolvePostHog();
+    assert.deepEqual(await midLoadPromise, { sentry: false, posthog: false });
+    assert.equal(sentryOptInCalls, 1);
+
+    // 3. Leaving ?share= lets normal init succeed; re-entering ?share= and toggling preference ON disables Sentry & opts out PostHog
+    mockLocation.search = '';
+    assert.deepEqual(await initTelemetry(config, loaders), { sentry: true, posthog: true });
+    assert.equal(sentryLoads, 1);
+    assert.equal(posthogLoads, 1);
+
+    mockLocation.search = '?share=reentered_after_init';
+    setUsageSignalsEnabled(true);
+    assert.equal(sentryState.enabled, false);
+    assert.equal(posthogOptInCalls, 0);
+    assert.equal(posthogOptOutCalls, 1);
+    assert.deepEqual(capturedEvents, []);
+    assert.deepEqual(capturedExceptions, []);
   });
 });

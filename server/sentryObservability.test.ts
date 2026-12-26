@@ -909,3 +909,105 @@ test('R796: createServerSentryRuntime tracesSampler, beforeSend, and beforeSendT
   assert.ok(scrubbedTx);
   assert.equal((scrubbedTx as { request?: { headers?: unknown } }).request?.headers, undefined);
 });
+
+test('R835: scrubServerSentryEventForPrivacy strips server_name, request.env, and metadata contexts, redacts sensitive tags and custom contexts, and fails closed on throwing getters', () => {
+  const rawEvent = {
+    message: 'Server decode failure',
+    server_name: 'render-prod-worker-01.internal',
+    tags: {
+      requestId: 'req-r835',
+      route: '/api/fm27/decode-save',
+      status: 500,
+      club_name: 'KVV Zelzate',
+      player_name: 'John Smith',
+      api_token: 987654321,
+      prompt: 'sell everyone',
+      note: 'failed reading "KVV Zelzate 3.10.27.fm"',
+    },
+    contexts: {
+      device: { model: 'iPhone 16 Pro', family: 'iOS' },
+      OS: { name: 'Linux', version: '6.8.0' },
+      browser: { name: 'Chrome', version: '132.0' },
+      culture: { timezone: 'Europe/Brussels', locale: 'en-GB' },
+      gpu: { name: 'Apple M3' },
+      Client_OS: { name: 'macOS', version: '15.2' },
+      trace: {
+        trace_id: '0123456789abcdef0123456789abcdef',
+        span_id: '0123456789abcdef',
+        op: 'http.server',
+        data: {
+          'http.route': '/api/fm27/decode-save',
+          'user.ip_address': '203.0.113.10',
+        },
+      },
+      custom_save: {
+        club_name: 'KVV Zelzate',
+        api_key: 'secret-key-1234',
+        stage: 'decode',
+        detail: 'C:\\Users\\Alice\\KVV Zelzate 3.10.27.fm',
+      },
+      players: [{ name: 'John Smith' }],
+      auth_token: 'bearer-secret-token',
+    },
+    request: {
+      url: 'https://hub.example.com/api/fm27/decode-save?token=secret',
+      method: 'POST',
+      env: { REMOTE_ADDR: '203.0.113.10', SERVER_NAME: 'internal-host' },
+    },
+  };
+
+  const scrubbed = scrubServerSentryEventForPrivacy(rawEvent) as Record<string, unknown> | null;
+  assert.ok(scrubbed);
+  assert.equal('server_name' in scrubbed, false);
+
+  const request = scrubbed.request as Record<string, unknown>;
+  assert.equal('env' in request, false);
+  assert.equal(request.url, 'https://hub.example.com/api/fm27/decode-save');
+  assert.equal(request.method, 'POST');
+
+  const tags = scrubbed.tags as Record<string, unknown>;
+  assert.equal(tags.requestId, 'req-r835');
+  assert.equal(tags.route, '/api/fm27/decode-save');
+  assert.equal(tags.status, 500);
+  assert.equal(tags.club_name, '[omitted]');
+  assert.equal(tags.player_name, '[omitted]');
+  assert.equal(tags.api_token, '[redacted]');
+  assert.equal(tags.prompt, '[omitted]');
+  assert.equal(tags.note, 'failed reading "<save-file>"');
+
+  const contexts = scrubbed.contexts as Record<string, unknown>;
+  for (const stripped of ['device', 'OS', 'browser', 'culture', 'gpu', 'Client_OS']) {
+    assert.equal(stripped in contexts, false);
+  }
+  const trace = contexts.trace as Record<string, unknown>;
+  assert.equal(trace.trace_id, '0123456789abcdef0123456789abcdef');
+  assert.equal(trace.span_id, '0123456789abcdef');
+  assert.equal((trace.data as Record<string, unknown>)['http.route'], '/api/fm27/decode-save');
+  assert.equal('user.ip_address' in (trace.data as Record<string, unknown>), false);
+
+  const customSave = contexts.custom_save as Record<string, unknown>;
+  assert.equal(customSave.club_name, '[omitted]');
+  assert.equal(customSave.api_key, '[redacted]');
+  assert.equal(customSave.stage, 'decode');
+  assert.equal(customSave.detail, 'C:\\<user>\\<save-file>');
+  assert.equal(contexts.players, '[omitted]');
+  assert.equal(contexts.auth_token, '[redacted]');
+
+  const serialized = JSON.stringify(scrubbed);
+  assert.doesNotMatch(
+    serialized,
+    /render-prod-worker|iPhone 16 Pro|Europe\/Brussels|203\.0\.113\.10|KVV Zelzate|John Smith|987654321|sell everyone|secret-key-1234|bearer-secret-token|Alice/,
+  );
+
+  // Throwing getters on contexts, tags, or request fail closed (return null)
+  for (const field of ['contexts', 'tags', 'request'] as const) {
+    const poisoned: Record<string, unknown> = { message: 'boom' };
+    Object.defineProperty(poisoned, field, {
+      enumerable: true,
+      get() {
+        throw new Error(`poisoned ${field}`);
+      },
+    });
+    assert.equal(scrubServerSentryEventForPrivacy(poisoned), null);
+  }
+});

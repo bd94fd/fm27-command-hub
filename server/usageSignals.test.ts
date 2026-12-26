@@ -55,6 +55,10 @@ describe('server usage signals', () => {
       sanitizeUsageEvent({ v: 1, name: 'feature_open', feature: 'not-a-feature' }),
       null,
     );
+    assert.equal(
+      sanitizeUsageEvent({ v: 1, name: 'feature_open', feature: 'shared_view_open' }),
+      null,
+    );
     assert.equal(sanitizeUsageEvent({ v: 1, name: 'section_view', section: 'secrets' }), null);
     assert.equal(
       sanitizeUsageEvent({

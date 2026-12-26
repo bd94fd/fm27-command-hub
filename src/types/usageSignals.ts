@@ -29,7 +29,6 @@ export const USAGE_FEATURES = [
   'backup_export',
   'backup_restore',
   'share_open',
-  'shared_view_open',
   'knowledge_base_open',
   'command_palette_open',
   'calibration_open',

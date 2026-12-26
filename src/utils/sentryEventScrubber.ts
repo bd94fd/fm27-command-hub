@@ -30,6 +30,14 @@ function scrubStrings(obj: Record<string, unknown>, keys: readonly string[], max
 }
 
 const BREADCRUMB_URL_DATA_KEYS = ['url', 'from', 'to'] as const;
+const STRIPPED_CONTEXT_KEYS: ReadonlySet<string> = new Set([
+  'device',
+  'os',
+  'browser',
+  'culture',
+  'gpu',
+  'client_os',
+]);
 const SPAN_STRIPPED_ATTRIBUTE_KEYS: ReadonlySet<string> = new Set([
   'http.query',
   'http.fragment',
@@ -140,6 +148,7 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
     record.transaction = sanitizeErrorPath(record.transaction, 300, '');
   }
   delete record.user;
+  delete record.server_name;
 
   const exceptionValues = asRecord(record.exception)?.values;
   if (Array.isArray(exceptionValues)) {
@@ -164,7 +173,16 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
 
   const tags = asRecord(record.tags);
   if (tags) {
-    scrubStrings(tags, Object.keys(tags), 200);
+    for (const key of Object.keys(tags)) {
+      const value = tags[key];
+      if (shouldOmitKey(key)) {
+        tags[key] = '[omitted]';
+      } else if (isSensitiveKey(key)) {
+        tags[key] = '[redacted]';
+      } else if (typeof value === 'string') {
+        tags[key] = redactSensitiveText(value, 200);
+      }
+    }
   }
 
   const extra = asRecord(record.extra);
@@ -185,13 +203,34 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
     scrubSpansList(record.spans);
   }
 
-  const traceContext = asRecord(asRecord(record.contexts)?.trace);
-  if (traceContext) {
-    const traceData = asRecord(traceContext.data);
-    if (traceData) {
-      traceContext.data = scrubSpanAttributesRecord(traceData);
-    } else if (traceContext.data && typeof traceContext.data === 'object') {
-      traceContext.data = redactForLog(traceContext.data);
+  const contexts = asRecord(record.contexts);
+  if (contexts) {
+    for (const key of Object.keys(contexts)) {
+      const normalizedKey = key.toLowerCase();
+      if (STRIPPED_CONTEXT_KEYS.has(normalizedKey)) {
+        delete contexts[key];
+        continue;
+      }
+      if (normalizedKey === 'trace') {
+        const traceContext = asRecord(contexts[key]);
+        if (traceContext) {
+          const traceData = asRecord(traceContext.data);
+          if (traceData) {
+            traceContext.data = scrubSpanAttributesRecord(traceData);
+          } else if (traceContext.data && typeof traceContext.data === 'object') {
+            traceContext.data = redactForLog(traceContext.data);
+          }
+        }
+        continue;
+      }
+      const contextValue = contexts[key];
+      if (shouldOmitKey(key)) {
+        contexts[key] = '[omitted]';
+      } else if (isSensitiveKey(key)) {
+        contexts[key] = '[redacted]';
+      } else {
+        contexts[key] = redactForLog(contextValue);
+      }
     }
   }
 
@@ -204,6 +243,7 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
     delete request.cookies;
     delete request.data;
     delete request.query_string;
+    delete request.env;
   }
 }
 
