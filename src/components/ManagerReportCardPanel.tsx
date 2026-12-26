@@ -158,14 +158,17 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                   aria-hidden="true"
                 />
                 <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
-                  {reportCard.overallScore !== null
-                    ? `${reportCard.overallScore} / 100 Overall Manager Grade`
-                    : 'Manager Report Card'}
+                  {reportCard.statsPending
+                    ? 'Manager Report Card — Fast Sync'
+                    : reportCard.overallScore !== null
+                      ? `${reportCard.overallScore} / 100 Overall Manager Grade`
+                      : 'Manager Report Card'}
                 </SectionHeading>
               </div>
               <p className="type-body text-slate-600 dark:text-slate-300">
-                Scored across {reportCard.availableSubjectCount} of {reportCard.totalSubjectCount}{' '}
-                management subjects for {clubName}.
+                {reportCard.statsPending
+                  ? `Overall manager grade and match-based subjects await a Full Sync. ${reportCard.availableSubjectCount} of ${reportCard.totalSubjectCount} subjects available from Fast Sync data for ${clubName}.`
+                  : `Scored across ${reportCard.availableSubjectCount} of ${reportCard.totalSubjectCount} management subjects for ${clubName}.`}
               </p>
             </div>
           </div>
@@ -217,131 +220,156 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                 Style Fingerprint
               </SectionHeading>
             </div>
-            <StatusBadge tone="positive" size="sm">
-              {reportCard.fingerprint.archetype}
-            </StatusBadge>
+            {reportCard.statsPending ? (
+              <StatusBadge tone="warning" size="sm">
+                Fast Sync
+              </StatusBadge>
+            ) : (
+              <StatusBadge tone="positive" size="sm">
+                {reportCard.fingerprint.archetype}
+              </StatusBadge>
+            )}
           </div>
           <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
             {reportCard.fingerprint.summary}
           </p>
         </div>
 
-        <ResponsiveChartFrame
-          height={(w) => Math.max(200, Math.min(220, Math.round(w * 0.72)))}
-          fallbackWidth={320}
-          minWidth={240}
-        >
-          {({ width, height }) => {
-            const cx = width / 2;
-            const cy = height / 2;
-            const radius = Math.max(54, Math.min(width * 0.3, height * 0.34));
-            const count = axes.length;
-            const pointAt = (index: number, fraction: number) => {
-              const angle = -Math.PI / 2 + (index * Math.PI * 2) / count;
-              return {
-                x: cx + Math.cos(angle) * radius * fraction,
-                y: cy + Math.sin(angle) * radius * fraction,
+        {reportCard.statsPending ? (
+          <div
+            data-testid="manager-fingerprint-fast-sync-pending"
+            className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-5 text-center space-y-1"
+          >
+            <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+              Radar chart pending Full Sync
+            </p>
+            <p className="type-meta text-amber-800 dark:text-amber-200">
+              Match-dependent axes (Hit Rate, U21 Minutes, Veteran Minutes) require a Full Sync
+              before plotting your 6-axis fingerprint.
+            </p>
+          </div>
+        ) : (
+          <ResponsiveChartFrame
+            height={(w) => Math.max(200, Math.min(220, Math.round(w * 0.72)))}
+            fallbackWidth={320}
+            minWidth={240}
+          >
+            {({ width, height }) => {
+              const cx = width / 2;
+              const cy = height / 2;
+              const radius = Math.max(54, Math.min(width * 0.3, height * 0.34));
+              const count = axes.length;
+              const pointAt = (index: number, fraction: number) => {
+                const angle = -Math.PI / 2 + (index * Math.PI * 2) / count;
+                return {
+                  x: cx + Math.cos(angle) * radius * fraction,
+                  y: cy + Math.sin(angle) * radius * fraction,
+                };
               };
-            };
 
-            const dataPoints = axes.map((axis, index) => ({
-              axis,
-              ...pointAt(index, Math.max(0, Math.min(100, axis.value)) / 100),
-            }));
-            const polygonPoints = dataPoints
-              .map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
-              .join(' ');
+              const dataPoints = axes.map((axis, index) => ({
+                axis,
+                ...pointAt(index, Math.max(0, Math.min(100, axis.value)) / 100),
+              }));
+              const polygonPoints = dataPoints
+                .map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
+                .join(' ');
 
-            return (
-              <svg
-                width={width}
-                height={height}
-                viewBox={`0 0 ${width} ${height}`}
-                role="img"
-                aria-label={radarSummaryLabel}
-                className="block w-full h-auto overflow-visible"
-              >
-                {[0.25, 0.5, 0.75, 1].map((ring) => {
-                  const ringPts = axes
-                    .map((_, idx) => {
-                      const pt = pointAt(idx, ring);
-                      return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
-                    })
-                    .join(' ');
-                  return (
-                    <polygon
-                      key={ring}
-                      points={ringPts}
-                      fill="none"
-                      stroke={CHART_COLORS.slate[700]}
-                      strokeOpacity={ring === 1 ? 0.6 : 0.35}
-                      strokeWidth={1}
-                    />
-                  );
-                })}
-
-                {axes.map((axis, idx) => {
-                  const end = pointAt(idx, 1);
-                  const labelPos = pointAt(idx, 1.24);
-                  const cos = Math.cos(-Math.PI / 2 + (idx * Math.PI * 2) / count);
-                  const anchor: 'start' | 'middle' | 'end' =
-                    Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end';
-                  const isHighlighted = activeAxisId === axis.id;
-                  return (
-                    <g key={axis.id}>
-                      <line
-                        x1={cx}
-                        y1={cy}
-                        x2={end.x}
-                        y2={end.y}
-                        stroke={isHighlighted ? CHART_COLORS.emerald[400] : CHART_COLORS.slate[600]}
-                        strokeOpacity={isHighlighted ? 0.9 : 0.4}
-                        strokeWidth={isHighlighted ? 1.5 : 1}
+              return (
+                <svg
+                  width={width}
+                  height={height}
+                  viewBox={`0 0 ${width} ${height}`}
+                  role="img"
+                  aria-label={radarSummaryLabel}
+                  className="block w-full h-auto overflow-visible"
+                >
+                  {[0.25, 0.5, 0.75, 1].map((ring) => {
+                    const ringPts = axes
+                      .map((_, idx) => {
+                        const pt = pointAt(idx, ring);
+                        return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+                      })
+                      .join(' ');
+                    return (
+                      <polygon
+                        key={ring}
+                        points={ringPts}
+                        fill="none"
+                        stroke={CHART_COLORS.slate[700]}
+                        strokeOpacity={ring === 1 ? 0.6 : 0.35}
+                        strokeWidth={1}
                       />
-                      <text
-                        x={labelPos.x}
-                        y={labelPos.y + 4}
-                        textAnchor={anchor}
-                        fontSize={12}
-                        fontWeight={isHighlighted ? 700 : 600}
-                        fill={isHighlighted ? CHART_COLORS.emerald[400] : CHART_COLORS.slate[400]}
-                      >
-                        {axis.shortLabel}
-                      </text>
-                    </g>
-                  );
-                })}
+                    );
+                  })}
 
-                <polygon
-                  points={polygonPoints}
-                  fill={CHART_COLORS.emerald[500]}
-                  fillOpacity={0.22}
-                  stroke={CHART_COLORS.emerald[400]}
-                  strokeWidth={2}
-                />
+                  {axes.map((axis, idx) => {
+                    const end = pointAt(idx, 1);
+                    const labelPos = pointAt(idx, 1.24);
+                    const cos = Math.cos(-Math.PI / 2 + (idx * Math.PI * 2) / count);
+                    const anchor: 'start' | 'middle' | 'end' =
+                      Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end';
+                    const isHighlighted = activeAxisId === axis.id;
+                    return (
+                      <g key={axis.id}>
+                        <line
+                          x1={cx}
+                          y1={cy}
+                          x2={end.x}
+                          y2={end.y}
+                          stroke={
+                            isHighlighted ? CHART_COLORS.emerald[400] : CHART_COLORS.slate[600]
+                          }
+                          strokeOpacity={isHighlighted ? 0.9 : 0.4}
+                          strokeWidth={isHighlighted ? 1.5 : 1}
+                        />
+                        <text
+                          x={labelPos.x}
+                          y={labelPos.y + 4}
+                          textAnchor={anchor}
+                          fontSize={12}
+                          fontWeight={isHighlighted ? 700 : 600}
+                          fill={isHighlighted ? CHART_COLORS.emerald[400] : CHART_COLORS.slate[400]}
+                        >
+                          {axis.shortLabel}
+                        </text>
+                      </g>
+                    );
+                  })}
 
-                {dataPoints.map(({ axis, x, y }) => {
-                  const isHighlighted = activeAxisId === axis.id;
-                  return (
-                    <circle
-                      key={axis.id}
-                      cx={x}
-                      cy={y}
-                      r={isHighlighted ? 5.5 : 3.5}
-                      fill={isHighlighted ? CHART_COLORS.emerald[300] : CHART_COLORS.emerald[400]}
-                      stroke={CHART_COLORS.slate[900]}
-                      strokeWidth={1.5}
-                      onMouseEnter={() => setHoveredAxisId(axis.id)}
-                      onMouseLeave={() => setHoveredAxisId(null)}
-                      onClick={() => setPinnedAxisId((prev) => (prev === axis.id ? null : axis.id))}
-                      className="cursor-pointer"
-                    />
-                  );
-                })}
-              </svg>
-            );
-          }}
-        </ResponsiveChartFrame>
+                  <polygon
+                    points={polygonPoints}
+                    fill={CHART_COLORS.emerald[500]}
+                    fillOpacity={0.22}
+                    stroke={CHART_COLORS.emerald[400]}
+                    strokeWidth={2}
+                  />
+
+                  {dataPoints.map(({ axis, x, y }) => {
+                    const isHighlighted = activeAxisId === axis.id;
+                    return (
+                      <circle
+                        key={axis.id}
+                        cx={x}
+                        cy={y}
+                        r={isHighlighted ? 5.5 : 3.5}
+                        fill={isHighlighted ? CHART_COLORS.emerald[300] : CHART_COLORS.emerald[400]}
+                        stroke={CHART_COLORS.slate[900]}
+                        strokeWidth={1.5}
+                        onMouseEnter={() => setHoveredAxisId(axis.id)}
+                        onMouseLeave={() => setHoveredAxisId(null)}
+                        onClick={() =>
+                          setPinnedAxisId((prev) => (prev === axis.id ? null : axis.id))
+                        }
+                        className="cursor-pointer"
+                      />
+                    );
+                  })}
+                </svg>
+              );
+            }}
+          </ResponsiveChartFrame>
+        )}
 
         {activeAxis && (
           <div
@@ -353,7 +381,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
               {activeAxis.label}
             </span>
             <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-              {activeAxis.value} / 100
+              {activeAxis.pending ? 'Pending (Full Sync)' : `${activeAxis.value} / 100`}
             </span>
           </div>
         )}
@@ -408,12 +436,14 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                   </span>
                   <span
                     className={`font-mono type-meta font-bold tabular-nums ${
-                      isHighlighted
-                        ? 'text-emerald-700 dark:text-emerald-300'
-                        : 'text-slate-900 dark:text-slate-100'
+                      axis.pending
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : isHighlighted
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-slate-900 dark:text-slate-100'
                     }`}
                   >
-                    {axis.value}
+                    {axis.pending ? 'Pending' : axis.value}
                   </span>
                 </div>
                 <div
@@ -421,8 +451,10 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                   aria-hidden="true"
                 >
                   <div
-                    className="h-full rounded-full bg-emerald-500"
-                    style={{ width: `${Math.max(0, Math.min(100, axis.value))}%` }}
+                    className={`h-full rounded-full ${axis.pending ? 'bg-amber-400/50' : 'bg-emerald-500'}`}
+                    style={{
+                      width: `${axis.pending ? 0 : Math.max(0, Math.min(100, axis.value))}%`,
+                    }}
                   />
                 </div>
               </button>

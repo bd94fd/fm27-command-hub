@@ -2757,4 +2757,86 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       assert.match(scoreSpan.className, /\btabular-nums\b/);
     }
   });
+
+  test('R834: SaveChroniclePanel forwards isFastSync into recapReport so exported HTML and Markdown include Fast Sync disclaimers and avoid 0W-0D-0L', async () => {
+    const captured: Array<{ filename: string; content: string }> = [];
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    const origCreateElement = harness.document.createElement.bind(harness.document);
+    const blobStore = new Map<string, Blob>();
+    let seq = 0;
+
+    URL.createObjectURL = ((blob: Blob) => {
+      const url = `blob:r834-chronicle-${++seq}`;
+      blobStore.set(url, blob);
+      return url;
+    }) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL;
+    harness.document.createElement = ((tagName: string) => {
+      const el = origCreateElement(tagName);
+      if (tagName.toLowerCase() === 'a') {
+        const anchor = el as HTMLAnchorElement;
+        anchor.click = () => {
+          const blob = blobStore.get(anchor.href);
+          if (blob) {
+            void blob.text().then((content) => {
+              captured.push({ filename: anchor.download, content });
+            });
+          }
+        };
+      }
+      return el;
+    }) as typeof harness.document.createElement;
+
+    try {
+      render(
+        <SaveChroniclePanel
+          clubName="KVV Zelzate"
+          saveDate="18/05/2027"
+          players={[makePlayer({ minutes: 0, rating: null, goals: 0, assists: 0 })]}
+          matches={[]}
+          isFastSync
+          refreshToken="fast-sync-r834"
+        />,
+      );
+
+      await waitFor(() => {
+        const btn = screen.getByRole('button', {
+          name: /Export Chronicle HTML/i,
+        }) as HTMLButtonElement;
+        assert.equal(btn.disabled, false);
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(captured.length, 1);
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(captured.length, 2);
+      });
+
+      assert.ok(captured[0].content.includes('class="fast-sync-notice"'));
+      assert.equal(
+        captured[0].content.includes('0W-0D-0L competitive record across 0 matches'),
+        false,
+      );
+      assert.ok(captured[1].content.includes('> **Fast Sync:**'));
+      assert.equal(
+        captured[1].content.includes('0W-0D-0L competitive record across 0 matches'),
+        false,
+      );
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+      harness.document.createElement = origCreateElement;
+    }
+  });
 });

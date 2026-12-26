@@ -136,6 +136,7 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
             leagueStanding={decodedSavePayload?.leagueStanding ?? null}
             bankBalance={finances?.balance ?? null}
             runwayLabel={runwayLabel}
+            isFastSync={Boolean(hydratedFmSave?.fastSync)}
             refreshToken={refreshToken}
           />
         </LazyBoundary>

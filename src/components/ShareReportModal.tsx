@@ -747,6 +747,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         ? `Runway: ${hydratedFmSave.financialRunway.status}`
         : null,
       currencySymbol: shareCurrency,
+      isFastSync: Boolean(hydratedFmSave?.fastSync),
     }),
     [clubName, saveDate, players, matches, hydratedFmSave, shareCurrency],
   );

@@ -918,3 +918,226 @@ test('R833: Season Recap HTML and Markdown include Opponent Conquest & Nemesis s
   assert.equal(buildSeasonRecapHtml(zeroMatchConquest).includes('Opponent Conquest'), false);
   assert.equal(buildSeasonRecapMarkdown(zeroMatchConquest).includes('Opponent Conquest'), false);
 });
+
+test('R834: HTML and Markdown exports format Manager Style Fingerprint axes as /100, render Markdown Attack vs Defence summary without monthlyPoints, and emit Fast Sync notices', () => {
+  const fullReport = makeRecapReport({
+    statsPending: false,
+    managerReportCard: {
+      statsPending: false,
+      overallScore: 81,
+      overallGrade: 'A',
+      availableSubjectCount: 6,
+      totalSubjectCount: 6,
+      strongest: {
+        id: 'youth_pathway',
+        label: 'Youth Pathway',
+        weight: 0.16,
+        available: true,
+        score: 88,
+        grade: 'S',
+        rationale: '28% U21 minutes share across 4 youth players (7.12 avg rating).',
+      },
+      weakest: null,
+      subjects: [
+        {
+          id: 'youth_pathway',
+          label: 'Youth Pathway',
+          weight: 0.16,
+          available: true,
+          score: 88,
+          grade: 'S',
+          rationale: '28% U21 minutes share across 4 youth players (7.12 avg rating).',
+        },
+      ],
+      fingerprint: {
+        archetype: 'Academy Architect',
+        summary: 'Develops U21 talent while growing long-term squad value.',
+        axes: [
+          {
+            id: 'youth_recruitment',
+            label: 'Youth Recruitment',
+            shortLabel: 'Youth Rec.',
+            value: 74,
+          },
+          { id: 'signing_hit_rate', label: 'Signing Hit Rate', shortLabel: 'Hit Rate', value: 82 },
+          { id: 'squad_growth', label: 'Squad Growth', shortLabel: 'Growth', value: 69 },
+          {
+            id: 'u21_minutes_share',
+            label: 'U21 Minutes Share',
+            shortLabel: 'U21 Mins',
+            value: 91,
+          },
+          { id: 'core_retention', label: 'Core Retention', shortLabel: 'Retention', value: 78 },
+          {
+            id: 'veteran_minutes_share',
+            label: 'Veteran Minutes Share',
+            shortLabel: 'Vet. Mins',
+            value: 34,
+          },
+        ],
+      },
+    },
+    dataGraphics: {
+      clubName: 'KVV Zelzate',
+      competitiveCount: 0,
+      goalMargins: [],
+      maxAbsMargin: 0,
+      monthlyPoints: [],
+      rollingPpg: [],
+      rollingWindowSize: 6,
+      rollingPeakPpg: null,
+      rollingLowPpg: null,
+      leagueAvgPpg: null,
+      leagueLeaderPpg: null,
+      leagueLeaderName: null,
+      attackDefenceScatter: [
+        {
+          id: 'c1',
+          clubName: 'KVV Zelzate',
+          clubUid: 1,
+          position: 2,
+          played: 30,
+          goalsFor: 58,
+          goalsAgainst: 31,
+          points: 60,
+          isManagedClub: true,
+        },
+        {
+          id: 'c2',
+          clubName: 'RWDM',
+          clubUid: 2,
+          position: 1,
+          played: 30,
+          goalsFor: 64,
+          goalsAgainst: 27,
+          points: 66,
+          isManagedClub: false,
+        },
+      ],
+      medianGoalsFor: 61,
+      medianGoalsAgainst: 29,
+    },
+  });
+
+  const fullHtml = buildSeasonRecapHtml(fullReport);
+  assert.equal(fullHtml.includes('class="fast-sync-notice"'), false);
+  for (const axis of fullReport.managerReportCard!.fingerprint.axes) {
+    assert.ok(
+      fullHtml.includes(`<span>${axis.label}</span><span class="num">${axis.value}/100</span>`),
+      `HTML must render ${axis.label} as ${axis.value}/100`,
+    );
+    assert.equal(
+      fullHtml.includes(`<span>${axis.label}</span><span class="num">${axis.value}%</span>`),
+      false,
+      `HTML must not append % to ${axis.label}`,
+    );
+  }
+  // True percentage in Youth Pathway rationale stays intact
+  assert.ok(fullHtml.includes('28% U21 minutes share'));
+
+  const fullMd = buildSeasonRecapMarkdown(fullReport);
+  assert.equal(fullMd.includes('> **Fast Sync:**'), false);
+  for (const axis of fullReport.managerReportCard!.fingerprint.axes) {
+    assert.ok(fullMd.includes(`| ${axis.label} | ${axis.value}/100 |`));
+    assert.equal(fullMd.includes(`| ${axis.label} | ${axis.value}% |`), false);
+  }
+  // Markdown Data Graphics renders even when monthlyPoints is empty because attackDefenceScatter has data
+  assert.ok(fullMd.includes('## Season Data Graphics Summary'));
+  assert.ok(fullMd.includes('### League Attack vs Defence (GF vs GA)'));
+  assert.ok(fullMd.includes('- **Clubs Compared:** 2'));
+  assert.ok(fullMd.includes('- **League Median:** 61 GF / 29 GA'));
+  assert.ok(fullMd.includes('- **KVV Zelzate:** #2 (58 GF / 31 GA, 60 pts)'));
+
+  // Fast Sync report renders disclaimers in Season Recap and Save Chronicle HTML & Markdown without blocking export
+  const fastReport = makeRecapReport({
+    statsPending: true,
+    record: {
+      played: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      cleanSheets: 0,
+      ppg: null,
+    },
+    headline:
+      "Fast Sync loaded KVV Zelzate's squad — run a Full Sync to unlock match records, club awards, and player season grades.",
+    awards: [],
+    squadGrades: [],
+    loanedOutGrades: [],
+    managerReportCard: {
+      statsPending: true,
+      overallScore: null,
+      overallGrade: null,
+      availableSubjectCount: 1,
+      totalSubjectCount: 6,
+      strongest: null,
+      weakest: null,
+      subjects: [
+        {
+          id: 'loanees',
+          label: 'Loanees',
+          weight: 0.12,
+          available: false,
+          score: null,
+          grade: null,
+          rationale: 'Loanee match records and ratings await a Full Sync.',
+        },
+      ],
+      fingerprint: {
+        archetype: 'Balanced Builder',
+        summary: 'Style fingerprint awaits match minutes and ratings from a Full Sync.',
+        statsPending: true,
+        axes: [
+          {
+            id: 'youth_recruitment',
+            label: 'Youth Recruitment',
+            shortLabel: 'Youth Rec.',
+            value: 66,
+          },
+          {
+            id: 'signing_hit_rate',
+            label: 'Signing Hit Rate',
+            shortLabel: 'Hit Rate',
+            value: 0,
+            pending: true,
+          },
+        ],
+      },
+    },
+  });
+
+  const fastHtml = buildSeasonRecapHtml(fastReport);
+  assert.ok(fastHtml.includes('class="fast-sync-notice"'));
+  assert.equal(fastHtml.includes('0W-0D-0L competitive record across 0 matches'), false);
+  assert.equal(
+    fastHtml.includes('<svg class="radar-svg"'),
+    false,
+    'Fast Sync HTML must omit collapsed radar SVG',
+  );
+  assert.ok(fastHtml.includes('<span>Signing Hit Rate</span><span class="num">Pending</span>'));
+  assert.ok(fastHtml.includes('<span>Youth Recruitment</span><span class="num">66/100</span>'));
+
+  const fastMd = buildSeasonRecapMarkdown(fastReport);
+  assert.ok(fastMd.includes('> **Fast Sync:**'));
+  assert.equal(fastMd.includes('0W-0D-0L competitive record across 0 matches'), false);
+  assert.ok(fastMd.includes('| Signing Hit Rate | Pending |'));
+  assert.ok(fastMd.includes('| Youth Recruitment | 66/100 |'));
+
+  const fastChronicleHtml = buildSaveChronicleHtml({
+    clubName: 'KVV Zelzate',
+    saveDate: '15/05/2028',
+    chapters: [makeChapter()],
+    recap: fastReport,
+  });
+  assert.ok(fastChronicleHtml.includes('class="fast-sync-notice"'));
+
+  const fastChronicleMd = buildSaveChronicleMarkdown({
+    clubName: 'KVV Zelzate',
+    saveDate: '15/05/2028',
+    chapters: [makeChapter()],
+    recap: fastReport,
+  });
+  assert.ok(fastChronicleMd.includes('> **Fast Sync:**'));
+});

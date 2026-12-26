@@ -26,8 +26,9 @@ export const PERFORMANCE_BUDGETS = {
     // R815: +~9 KB dist from Python save parser & adapter accuracy helpers in public/fm_fmsave_adapter.py and public/fm-save-mapper.py (zero JS/CSS/shell/precache delta).
     // R821: +~1.0 KB gzip from Stalled U23 6-column table & Mentoring disclosure in SquadProgressionView.tsx and Conquest Dex summary strip / persistent opponent filter bar in MatchLogArchive.tsx & OpponentConquestDexPanel.tsx (totalDist, initial/shell/largest-async/font/precache unchanged).
     // R830: +~4.5 KB gzip (+~5 KB dist) from shared AnalystInlineMarkdown renderer & extended Markdown parser (nested lists, underscore emphasis, strikethrough, safe links, tilde fences), FM27 natural-prose phase conflation & clause-splitting guardrails, and paired CA/PA scrubbing (initial/shell/largest-async/font/precache unchanged).
-    totalDistBytes: 5_210_000,
-    totalJsGzipBytes: 1_185_000,
+    // R834: +~1.5 KB gzip (+~7 KB dist) from shared useSeasonRecapReport Fast Sync gating, Manager Report Card / Data Graphics Fast Sync states & HTML/Markdown export notices, /100 fingerprint axis labels, Markdown Attack vs Defence summary, and live scatter axis label/legend/z-order (initial/shell/largest-async/font/precache unchanged).
+    totalDistBytes: 5_220_000,
+    totalJsGzipBytes: 1_187_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,

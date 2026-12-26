@@ -1554,4 +1554,52 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.match(prompts[0], /1 away grounds conquered/);
     assert.match(prompts[0], /Current Nemesis: Arsenal \(0W-1D-1L, 2 meetings\)/);
   });
+
+  test('R834: Fast Sync renders PartialSaveNotice wired to onRequestFullSync on Manager Card and Data Graphics tabs without false loan or 0-logged copy', async () => {
+    let fullSyncClicks = 0;
+    const zeroStatSquad = makeFullSquad().map((p) => ({
+      ...p,
+      minutes: 0,
+      rating: null,
+      goals: 0,
+      assists: 0,
+    }));
+
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={zeroStatSquad}
+        matches={[]}
+        loansOut={[]}
+        bankBalance={1_200_000}
+        isFastSync
+        onRequestFullSync={() => {
+          fullSyncClicks += 1;
+        }}
+      />,
+    );
+
+    // Manager Card tab shows PartialSaveNotice + honest pending states
+    fireEvent.click(screen.getByRole('tab', { name: 'Manager Card' }));
+    const mgrNotice = await screen.findByTestId('season-recap-manager-card-fast-sync-notice');
+    assert.ok(within(mgrNotice).getByText(/Manager grades pending \(Fast Sync\)/i));
+    fireEvent.click(within(mgrNotice).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncClicks, 1);
+    await waitFor(() => {
+      assert.ok(screen.getByTestId('manager-fingerprint-fast-sync-pending'));
+    });
+    assert.equal(screen.queryByText(/No club-owned players currently out on loan\./i), null);
+
+    // Data Graphics tab shows PartialSaveNotice + Fast Sync pending chart copy (no '0 logged so far')
+    fireEvent.click(screen.getByRole('tab', { name: 'Data Graphics' }));
+    const graphicsNotice = await screen.findByTestId('season-recap-data-graphics-fast-sync-notice');
+    assert.ok(within(graphicsNotice).getByText(/Match charts pending \(Fast Sync\)/i));
+    fireEvent.click(within(graphicsNotice).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncClicks, 2);
+    await waitFor(() => {
+      assert.ok(screen.getByText(/6-match rolling PPG awaits match records from a Full Sync\./i));
+    });
+    assert.equal(screen.queryByText(/0 logged so far/i), null);
+  });
 });

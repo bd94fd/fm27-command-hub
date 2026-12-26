@@ -57,9 +57,13 @@ const DEMO_FOOTER_NOTE = 'Demo Mode sample club data (not from a personal FM27 s
 const DEMO_NOTICE_MARKDOWN =
   '> **Demo Mode:** Sample club data (not from a personal FM27 save file).';
 const DEMO_FOOTER_MARKDOWN = '_Demo Mode sample club data (not from a personal FM27 save file)._';
+const FAST_SYNC_NOTICE_HTML =
+  '<div class="fast-sync-notice">Fast Sync · Partial save data — match records, player season stats, and match-based grades await a Full Sync</div>';
+const FAST_SYNC_NOTICE_MARKDOWN =
+  '> **Fast Sync:** Partial save data — match records, player season stats, and match-based grades await a Full Sync.';
 
 const OFFLINE_MAGAZINE_CSS =
-  '*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;background:#0b1326;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}.wrap{max-width:920px;margin:0 auto}.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:20px 22px;margin-bottom:18px}.eyebrow,.kpi-value,.award-stat,.badge,.stars,.num,.chart-sub{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc}.demo-notice{display:inline-block;margin:10px 0 4px;padding:5px 10px;border-radius:6px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.14);color:#fcd34d;font-size:12px;font-weight:600}h1{margin:6px 0;font-size:26px;color:#f8fafc}h2{margin:0 0 10px;font-size:19px;color:#f8fafc}h3{margin:0 0 6px;font-size:16px;color:#f8fafc}.meta{font-size:13px;color:#94a3b8}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}.kpi,.award,.panel{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px 12px}.award{padding:12px 14px}.kpi-label,.award-title,.panel-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8}.kpi-value{margin-top:4px;font-size:16px;font-weight:700;color:#f8fafc}.awards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}.cols{margin-top:12px}.award-title{color:#fbbf24;font-weight:700}.award-winner{margin-top:4px;font-size:15px;font-weight:700;color:#f8fafc}.award-stat{margin-top:2px;font-size:12px;color:#34d399}.award-note{margin:6px 0 0;font-size:13px;color:#cbd5e1}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #38bdf8;background:#0f172a;color:#cbd5e1;font-style:italic}.badges{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;background:#1e293b;border:1px solid #334155;color:#e2e8f0}.badge-emerald{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}.badge-sky{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.35);color:#7dd3fc}.badge-amber{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#fcd34d}.badge-rose{background:rgba(244,63,94,.14);border-color:rgba(244,63,94,.35);color:#fda4af}.panel-title{margin-bottom:6px}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;border-bottom:1px solid #1e293b}.row:last-child{border-bottom:0}.stars{color:#fbbf24}.narrative p{margin:8px 0;color:#e2e8f0;font-size:14px}.pitch-card{margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px}.pitch-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.pitch-title-wrap{display:flex;align-items:center;gap:8px}.pitch-title{font-size:14px;font-weight:700;color:#f8fafc}.pitch-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#cbd5e1}.pitch-legend-item{display:inline-flex;align-items:center;gap:5px}.pitch-dot{display:inline-block;width:9px;height:9px;border-radius:999px;background:#131b2e}.pitch-dot-ret{border:2px solid #4edea3}.pitch-dot-new{border:2px solid #f59e0b}.pitch-svg{display:block;max-width:440px;margin:0 auto;height:auto}.charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;margin-top:12px}.chart-card{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:12px}.chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}.chart-title{font-size:13px;font-weight:700;color:#f8fafc}.chart-sub{font-size:11px;color:#94a3b8}.chart-svg,.radar-svg{display:block;width:100%;height:auto}.radar-svg{max-width:260px;margin:0 auto}.mgr-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:12px}.tbl-wrap{overflow-x:auto;margin-top:10px}table.data-tbl{width:100%;border-collapse:collapse;font-size:12.5px}table.data-tbl th{text-align:left;padding:8px 10px;border-bottom:1px solid #334155;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;white-space:nowrap}table.data-tbl td{padding:8px 10px;border-bottom:1px solid #1e293b;vertical-align:top;color:#e2e8f0}table.data-tbl tr:last-child td{border-bottom:0}.num{text-align:right;white-space:nowrap}footer{margin-top:24px;text-align:center;font-size:12px;color:#64748b}';
+  '*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;background:#0b1326;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}.wrap{max-width:920px;margin:0 auto}.card{background:#131b2e;border:1px solid #334155;border-radius:14px;padding:20px 22px;margin-bottom:18px}.eyebrow,.kpi-value,.award-stat,.badge,.stars,.num,.chart-sub{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc}.demo-notice,.fast-sync-notice{display:inline-block;margin:10px 6px 4px 0;padding:5px 10px;border-radius:6px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.14);color:#fcd34d;font-size:12px;font-weight:600}h1{margin:6px 0;font-size:26px;color:#f8fafc}h2{margin:0 0 10px;font-size:19px;color:#f8fafc}h3{margin:0 0 6px;font-size:16px;color:#f8fafc}.meta{font-size:13px;color:#94a3b8}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}.kpi,.award,.panel{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px 12px}.award{padding:12px 14px}.kpi-label,.award-title,.panel-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8}.kpi-value{margin-top:4px;font-size:16px;font-weight:700;color:#f8fafc}.awards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}.cols{margin-top:12px}.award-title{color:#fbbf24;font-weight:700}.award-winner{margin-top:4px;font-size:15px;font-weight:700;color:#f8fafc}.award-stat{margin-top:2px;font-size:12px;color:#34d399}.award-note{margin:6px 0 0;font-size:13px;color:#cbd5e1}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #38bdf8;background:#0f172a;color:#cbd5e1;font-style:italic}.badges{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;background:#1e293b;border:1px solid #334155;color:#e2e8f0}.badge-emerald{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}.badge-sky{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.35);color:#7dd3fc}.badge-amber{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#fcd34d}.badge-rose{background:rgba(244,63,94,.14);border-color:rgba(244,63,94,.35);color:#fda4af}.panel-title{margin-bottom:6px}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;border-bottom:1px solid #1e293b}.row:last-child{border-bottom:0}.stars{color:#fbbf24}.narrative p{margin:8px 0;color:#e2e8f0;font-size:14px}.pitch-card{margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px}.pitch-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.pitch-title-wrap{display:flex;align-items:center;gap:8px}.pitch-title{font-size:14px;font-weight:700;color:#f8fafc}.pitch-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#cbd5e1}.pitch-legend-item{display:inline-flex;align-items:center;gap:5px}.pitch-dot{display:inline-block;width:9px;height:9px;border-radius:999px;background:#131b2e}.pitch-dot-ret{border:2px solid #4edea3}.pitch-dot-new{border:2px solid #f59e0b}.pitch-svg{display:block;max-width:440px;margin:0 auto;height:auto}.charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;margin-top:12px}.chart-card{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:12px}.chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}.chart-title{font-size:13px;font-weight:700;color:#f8fafc}.chart-sub{font-size:11px;color:#94a3b8}.chart-svg,.radar-svg{display:block;width:100%;height:auto}.radar-svg{max-width:260px;margin:0 auto}.mgr-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:12px}.tbl-wrap{overflow-x:auto;margin-top:10px}table.data-tbl{width:100%;border-collapse:collapse;font-size:12.5px}table.data-tbl th{text-align:left;padding:8px 10px;border-bottom:1px solid #334155;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;white-space:nowrap}table.data-tbl td{padding:8px 10px;border-bottom:1px solid #1e293b;vertical-align:top;color:#e2e8f0}table.data-tbl tr:last-child td{border-bottom:0}.num{text-align:right;white-space:nowrap}footer{margin-top:24px;text-align:center;font-size:12px;color:#64748b}';
 
 function renderHtmlDoc(title: string, body: string, footerNote: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${OFFLINE_MAGAZINE_CSS}</style></head><body><main class="wrap">${body}<footer>Generated offline by FM27 Command Hub · ${footerNote}</footer></main></body></html>`;
@@ -203,11 +207,18 @@ function renderManagerReportCardHtml(card?: ManagerReportCard | null): string {
   const axisRows = card.fingerprint.axes
     .map(
       (axis) =>
-        `<div class="row"><span>${escapeHtml(axis.label)}</span><span class="num">${axis.value}%</span></div>`,
+        `<div class="row"><span>${escapeHtml(axis.label)}</span><span class="num">${axis.pending ? 'Pending' : `${axis.value}/100`}</span></div>`,
     )
     .join('');
 
-  return `<section class="card"><h2>Manager Report Card &amp; Style Fingerprint</h2><div class="badges">${overallLabel}<span class="badge badge-emerald">${escapeHtml(card.fingerprint.archetype)}</span>${callouts.join('')}</div><p class="meta">${escapeHtml(card.fingerprint.summary)}</p><div class="mgr-split">${renderDataTableHtml('<th>Subject</th><th>Grade</th><th class="num">Score</th><th>Rationale</th>', subjectRows)}<div class="panel"><div class="panel-title">Manager Style Fingerprint</div>${renderManagerFingerprintRadarSvgString(card.fingerprint)}${axisRows}</div></div></section>`;
+  const archetypeBadge = card.statsPending
+    ? '<span class="badge badge-amber">Fast Sync Pending</span>'
+    : `<span class="badge badge-emerald">${escapeHtml(card.fingerprint.archetype)}</span>`;
+  const radarBlock = card.statsPending
+    ? '<p class="meta">Style Fingerprint radar awaits match minutes and ratings from a Full Sync.</p>'
+    : renderManagerFingerprintRadarSvgString(card.fingerprint);
+
+  return `<section class="card"><h2>Manager Report Card &amp; Style Fingerprint</h2><div class="badges">${overallLabel}${archetypeBadge}${callouts.join('')}</div><p class="meta">${escapeHtml(card.fingerprint.summary)}</p><div class="mgr-split">${renderDataTableHtml('<th>Subject</th><th>Grade</th><th class="num">Score</th><th>Rationale</th>', subjectRows)}<div class="panel"><div class="panel-title">Manager Style Fingerprint</div>${radarBlock}${axisRows}</div></div></section>`;
 }
 
 function renderSeasonDataGraphicsHtml(graphics?: SeasonDataGraphics | null): string {
@@ -273,13 +284,14 @@ export function buildSeasonRecapHtml(
     ? 'FM27 Command Hub · DEMO SAMPLE CLUB · Season Recap &amp; Awards'
     : 'FM27 Command Hub · Season Recap &amp; Awards';
   const demoBanner = isDemoMode ? DEMO_NOTICE_HTML : '';
+  const fastSyncBanner = report.statsPending ? FAST_SYNC_NOTICE_HTML : '';
   const footerNote = isDemoMode
     ? `${DEMO_FOOTER_NOTE} Visible match stats, ratings, and star ratings only.`
     : 'Visible match stats, ratings, and star ratings only.';
 
   return renderHtmlDoc(
     `${report.clubName} — Season Recap & Awards`,
-    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${managerCardHtml}${dataGraphicsHtml}${bestXiHtml}${formationComparisonHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>${conquestHtml}${squadGradesHtml}${loanedOutHtml}`,
+    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}${fastSyncBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${managerCardHtml}${dataGraphicsHtml}${bestXiHtml}${formationComparisonHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>${conquestHtml}${squadGradesHtml}${loanedOutHtml}`,
     footerNote,
   );
 }
@@ -292,6 +304,9 @@ export function buildSeasonRecapMarkdown(
   const lines: string[] = [`# ${report.clubName} — Season Recap & Awards`, ''];
   if (isDemoMode) {
     lines.push(DEMO_NOTICE_MARKDOWN, '');
+  }
+  if (report.statsPending) {
+    lines.push(FAST_SYNC_NOTICE_MARKDOWN, '');
   }
   lines.push(`- **Save Date:** ${report.saveDate}`);
   if (report.leagueLine) {
@@ -344,30 +359,49 @@ export function buildSeasonRecapMarkdown(
     }
     lines.push('', '### Manager Style Fingerprint', '', '| Axis | Score |', '| --- | --- |');
     for (const axis of mgr.fingerprint.axes) {
-      lines.push(`| ${axis.label} | ${axis.value}% |`);
+      lines.push(`| ${axis.label} | ${axis.pending ? 'Pending' : `${axis.value}/100`} |`);
     }
     lines.push('');
   }
 
-  if (report.dataGraphics && report.dataGraphics.monthlyPoints.length > 0) {
-    const dg = report.dataGraphics;
+  const dg = report.dataGraphics;
+  const hasMonthlyPoints = Boolean(dg && dg.monthlyPoints.length > 0);
+  const hasRollingPpg = Boolean(dg && dg.rollingPeakPpg !== null && dg.rollingLowPpg !== null);
+  const hasScatter = Boolean(dg && dg.attackDefenceScatter.length > 0);
+  if (dg && (hasMonthlyPoints || hasRollingPpg || hasScatter)) {
     lines.push('## Season Data Graphics Summary', '');
-    if (dg.rollingPeakPpg !== null && dg.rollingLowPpg !== null) {
+    if (hasRollingPpg && dg.rollingPeakPpg !== null && dg.rollingLowPpg !== null) {
       lines.push(
         `- **6-Match Rolling PPG Range:** Peak ${dg.rollingPeakPpg.toFixed(2)} PPG · Low ${dg.rollingLowPpg.toFixed(2)} PPG${dg.leagueAvgPpg !== null ? ` (League Avg: ${dg.leagueAvgPpg.toFixed(2)} PPG` : ''}${dg.leagueLeaderPpg !== null ? `, Leader: ${dg.leagueLeaderPpg.toFixed(2)} PPG)` : dg.leagueAvgPpg !== null ? ')' : ''}`,
         '',
       );
     }
-    lines.push(
-      '| Month | Played | W-D-L | Points | PPG | Goals |',
-      '| --- | --- | --- | --- | --- | --- |',
-    );
-    for (const m of dg.monthlyPoints) {
+    if (hasMonthlyPoints) {
       lines.push(
-        `| ${m.label} | ${m.played} | ${m.wins}-${m.draws}-${m.losses} | ${m.points} | ${m.ppg.toFixed(2)} | ${m.goalsFor}:${m.goalsAgainst} |`,
+        '| Month | Played | W-D-L | Points | PPG | Goals |',
+        '| --- | --- | --- | --- | --- | --- |',
       );
+      for (const m of dg.monthlyPoints) {
+        lines.push(
+          `| ${m.label} | ${m.played} | ${m.wins}-${m.draws}-${m.losses} | ${m.points} | ${m.ppg.toFixed(2)} | ${m.goalsFor}:${m.goalsAgainst} |`,
+        );
+      }
+      lines.push('');
     }
-    lines.push('');
+    if (hasScatter) {
+      const managedClub = dg.attackDefenceScatter.find((c) => c.isManagedClub) ?? null;
+      lines.push('### League Attack vs Defence (GF vs GA)', '');
+      lines.push(`- **Clubs Compared:** ${dg.attackDefenceScatter.length}`);
+      if (dg.medianGoalsFor !== null && dg.medianGoalsAgainst !== null) {
+        lines.push(`- **League Median:** ${dg.medianGoalsFor} GF / ${dg.medianGoalsAgainst} GA`);
+      }
+      if (managedClub) {
+        lines.push(
+          `- **${managedClub.clubName}:** #${managedClub.position} (${managedClub.goalsFor} GF / ${managedClub.goalsAgainst} GA, ${managedClub.points} pts)`,
+        );
+      }
+      lines.push('');
+    }
   }
 
   const featuredBestXi = resolveFeaturedBestXi(report, options?.selectedFormation);
@@ -524,13 +558,14 @@ export function buildSaveChronicleHtml(input: SaveChronicleExportInput): string 
     ? 'FM27 Command Hub · DEMO SAMPLE CLUB · Save Chronicle'
     : 'FM27 Command Hub · Save Chronicle';
   const demoBanner = isDemoMode ? DEMO_NOTICE_HTML : '';
+  const fastSyncBanner = input.recap?.statsPending ? FAST_SYNC_NOTICE_HTML : '';
   const footerNote = isDemoMode
     ? `${DEMO_FOOTER_NOTE} Visible match stats, star ratings, transfers, and finances only.`
     : 'Visible match stats, star ratings, transfers, and finances only.';
 
   return renderHtmlDoc(
     `${input.clubName} — Save Chronicle`,
-    `<header class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(input.clubName)}</h1><div class="meta">As of ${escapeHtml(input.saveDate)} · ${input.chapters.length} ${input.chapters.length === 1 ? 'Chapter' : 'Chapters'}</div>${demoBanner}</header>${recapBannerHtml}${chaptersHtml}`,
+    `<header class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(input.clubName)}</h1><div class="meta">As of ${escapeHtml(input.saveDate)} · ${input.chapters.length} ${input.chapters.length === 1 ? 'Chapter' : 'Chapters'}</div>${demoBanner}${fastSyncBanner}</header>${recapBannerHtml}${chaptersHtml}`,
     footerNote,
   );
 }
@@ -540,6 +575,9 @@ export function buildSaveChronicleMarkdown(input: SaveChronicleExportInput): str
   const lines: string[] = [`# ${input.clubName} — Save Chronicle`, ''];
   if (isDemoMode) {
     lines.push(DEMO_NOTICE_MARKDOWN, '');
+  }
+  if (input.recap?.statsPending) {
+    lines.push(FAST_SYNC_NOTICE_MARKDOWN, '');
   }
   lines.push(`- **As of:** ${input.saveDate}`, `- **Chapters:** ${input.chapters.length}`, '');
 

@@ -31,6 +31,7 @@ import {
   type SaveHistoryPoint,
 } from '../services/saveCache';
 import { useChronicleStorage } from '../hooks/useChronicleStorage';
+import { useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import {
   createDraftChronicleChapter,
   enrichChronicleChapters,
@@ -39,7 +40,7 @@ import {
   type ChronicleMilestoneTone,
   type EnrichedChronicleChapter,
 } from '../utils/saveChronicle';
-import { buildSeasonRecapReport, type SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
+import type { SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
 import { feedback } from '../utils/feedbackBus';
 import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import { MISSING_VALUE } from '../utils/formatting';
@@ -61,6 +62,7 @@ export interface SaveChroniclePanelProps {
   leagueStanding?: SeasonRecapLeagueSnapshot | null;
   bankBalance?: number | null;
   runwayLabel?: string | null;
+  isFastSync?: boolean;
   refreshToken: string;
 }
 
@@ -94,6 +96,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   leagueStanding,
   bankBalance,
   runwayLabel,
+  isFastSync = false,
   refreshToken,
 }) => {
   const { currencySymbol } = useCurrency();
@@ -175,30 +178,18 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     };
   }, [chronicleStorage.isDemoMode, loadData]);
 
-  const recapReport = useMemo(
-    () =>
-      buildSeasonRecapReport({
-        clubName,
-        saveDate,
-        players,
-        matches,
-        leagueStanding,
-        bankBalance,
-        runwayLabel,
-        currencySymbol,
-        includeDetailedGrades: false,
-      }),
-    [
-      clubName,
-      saveDate,
-      players,
-      matches,
-      leagueStanding,
-      bankBalance,
-      runwayLabel,
-      currencySymbol,
-    ],
-  );
+  const recapReport = useSeasonRecapReport({
+    clubName,
+    saveDate,
+    players,
+    matches,
+    leagueStanding,
+    bankBalance,
+    runwayLabel,
+    currencySymbol,
+    includeDetailedGrades: false,
+    isFastSync: Boolean(isFastSync),
+  });
 
   const indexedChronicleData = useMemo(
     () => indexChronicleData(clubName, snapshots, matches),
