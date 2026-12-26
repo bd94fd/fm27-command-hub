@@ -901,3 +901,73 @@ test('R654: foreground visibilitychange while offline does not burn update throt
   });
   assert.equal(reloadCalls, 1);
 });
+
+test('R828: usePwaLifecycle exposes isUpdateDeferred and blocks applyUpdate while busy until idle', async (t) => {
+  const env = createDomTestEnv({ onLine: true });
+  t.after(env.cleanup);
+
+  let reloadCalls = 0;
+  Object.defineProperty(env.window, 'location', {
+    configurable: true,
+    value: {
+      search: '',
+      reload: () => {
+        reloadCalls += 1;
+      },
+    },
+  });
+
+  const postedMessages: unknown[] = [];
+  const activeController = { state: 'activated' } as unknown as ServiceWorker;
+  const waitingWorker = Object.assign(new env.window.EventTarget(), {
+    state: 'installed',
+    postMessage: (msg: unknown) => {
+      postedMessages.push(msg);
+    },
+  }) as unknown as ServiceWorker;
+  const registration = Object.assign(new env.window.EventTarget(), {
+    waiting: waitingWorker,
+    installing: null,
+    update: async () => {},
+  }) as unknown as ServiceWorkerRegistration;
+
+  env.stubServiceWorker({ controller: activeController, registration });
+
+  const hook = renderHook(
+    (isBusy: boolean) =>
+      usePwaLifecycle({
+        isBusy,
+        registerServiceWorker: async () => registration,
+      }),
+    { env, initialProps: true },
+  );
+  t.after(hook.unmount);
+
+  await hook.act(async () => {
+    await env.flushMicrotasks(8);
+  });
+
+  assert.equal(hook.result.current.updateAvailable, true);
+  assert.equal(hook.result.current.isUpdateDeferred, true);
+  assert.equal(hook.result.current.showUpdateBanner, false);
+
+  // Calling applyUpdate while busy must be a safe no-op (no SKIP_WAITING, no reload)
+  await hook.act(async () => {
+    hook.result.current.applyUpdate();
+  });
+  assert.equal(postedMessages.length, 0);
+  assert.equal(reloadCalls, 0);
+
+  // Once idle, isUpdateDeferred clears, banner becomes eligible, and applyUpdate posts SKIP_WAITING
+  await hook.act(async () => {
+    hook.rerender(false);
+  });
+  assert.equal(hook.result.current.isUpdateDeferred, false);
+  assert.equal(hook.result.current.showUpdateBanner, true);
+
+  await hook.act(async () => {
+    hook.result.current.applyUpdate();
+  });
+  assert.deepEqual(postedMessages, [{ type: 'SKIP_WAITING' }]);
+  assert.equal(reloadCalls, 0);
+});

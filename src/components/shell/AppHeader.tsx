@@ -113,19 +113,21 @@ function useHeaderPopover(options: { roleMode?: 'menu'; trapFocus?: boolean }) {
     let cancelled = false;
     let cleanup: (() => void) | undefined;
 
-    void import('../../hooks/usePopoverDialog').then(({ attachPopoverFocusManagement }) => {
-      if (cancelled) return;
-      cleanup = attachPopoverFocusManagement({
-        isNarrow: false,
-        autoFocus: true,
-        roleMode,
-        trapFocus,
-        getPanel: () => panelRef.current,
-        getTrigger: () => triggerRef.current,
-        onClose: () => setOpen(false),
-        shouldRestoreOnCleanup: () => !openRef.current,
-      });
-    });
+    void import('../../hooks/usePopoverDialog')
+      .then(({ attachPopoverFocusManagement }) => {
+        if (cancelled) return;
+        cleanup = attachPopoverFocusManagement({
+          isNarrow: false,
+          autoFocus: true,
+          roleMode,
+          trapFocus,
+          getPanel: () => panelRef.current,
+          getTrigger: () => triggerRef.current,
+          onClose: () => setOpen(false),
+          shouldRestoreOnCleanup: () => !openRef.current,
+        });
+      })
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -164,6 +166,7 @@ interface AppHeaderProps {
   canPromptInstall?: boolean;
   isInstalled?: boolean;
   updateAvailable?: boolean;
+  isUpdateDeferred?: boolean;
   isCheckingForUpdate?: boolean;
   quickFmInputRef: React.RefObject<HTMLInputElement | null>;
   backupInputRef: React.RefObject<HTMLInputElement | null>;
@@ -223,6 +226,7 @@ export function AppHeader({
   canPromptInstall = false,
   isInstalled = false,
   updateAvailable = false,
+  isUpdateDeferred = false,
   isCheckingForUpdate = false,
   quickFmInputRef,
   backupInputRef,
@@ -676,11 +680,16 @@ export function AppHeader({
 
                   {updateAvailable && onApplyUpdate ? (
                     <OverflowItem
+                      disabled={isUpdateDeferred}
                       onClick={runOverflowAction(onApplyUpdate)}
-                      title="Refresh safely to load the newest build"
-                      className={`${OVERFLOW_BASE_CLASS} font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15`}
+                      title={
+                        isUpdateDeferred
+                          ? 'Waiting for active task to finish'
+                          : 'Refresh safely to load the newest build'
+                      }
+                      className={`${OVERFLOW_BASE_CLASS} font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 disabled:opacity-60 disabled:cursor-not-allowed`}
                       icon={<RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-                      label="Apply App Update"
+                      label={isUpdateDeferred ? 'Update Waiting…' : 'Apply App Update'}
                     />
                   ) : onCheckForUpdate ? (
                     <OverflowItem

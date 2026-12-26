@@ -139,3 +139,52 @@ test('R756: local AppErrorBoundary isolates chunk/render failures with headingLe
     harness.cleanup();
   }
 });
+
+test('R828: AppHeader disables Apply App Update with waiting label while isUpdateDeferred is true and re-enables once idle', async () => {
+  const harness = createComponentTestHarness({ width: 1280, height: 800 });
+  try {
+    let applyCalls = 0;
+    const { rerender, unmount } = render(
+      <AppHeader
+        {...makeAppHeaderProps({
+          updateAvailable: true,
+          isUpdateDeferred: true,
+          onApplyUpdate: () => {
+            applyCalls += 1;
+          },
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    const deferredItem = await waitFor(() =>
+      screen.getByRole('menuitem', { name: /Update Waiting/i }),
+    );
+    assert.equal((deferredItem as HTMLButtonElement).disabled, true);
+    fireEvent.click(deferredItem);
+    assert.equal(applyCalls, 0);
+
+    rerender(
+      <AppHeader
+        {...makeAppHeaderProps({
+          updateAvailable: true,
+          isUpdateDeferred: false,
+          onApplyUpdate: () => {
+            applyCalls += 1;
+          },
+        })}
+      />,
+    );
+
+    const readyItem = await waitFor(() =>
+      screen.getByRole('menuitem', { name: /Apply App Update/i }),
+    );
+    assert.equal((readyItem as HTMLButtonElement).disabled, false);
+    fireEvent.click(readyItem);
+    assert.equal(applyCalls, 1);
+
+    unmount();
+  } finally {
+    harness.cleanup();
+  }
+});

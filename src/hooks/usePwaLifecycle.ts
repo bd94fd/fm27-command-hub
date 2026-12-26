@@ -193,6 +193,7 @@ export interface PwaLifecycleState {
   promptInstall: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
   dismissInstallBanner: () => void;
   updateAvailable: boolean;
+  isUpdateDeferred: boolean;
   showUpdateBanner: boolean;
   isCheckingForUpdate: boolean;
   applyUpdate: () => void;
@@ -207,6 +208,8 @@ export function usePwaLifecycle(options?: {
   registerServiceWorker?: () => Promise<ServiceWorkerRegistration | null>;
 }): PwaLifecycleState {
   const isBusy = Boolean(options?.isBusy);
+  const isBusyRef = useRef<boolean>(isBusy);
+  isBusyRef.current = isBusy;
   const registerServiceWorkerRef = useRef(
     options?.registerServiceWorker ?? registerAppServiceWorker,
   );
@@ -456,6 +459,7 @@ export function usePwaLifecycle(options?: {
   }, []);
 
   const applyUpdate = useCallback(() => {
+    if (isBusyRef.current) return;
     const waiting = waitingWorkerRef.current;
     if (waiting && waiting.state === 'installed') {
       updateRequestedRef.current = true;
@@ -518,6 +522,7 @@ export function usePwaLifecycle(options?: {
     setLaunchedFmFile(null);
   }, []);
 
+  const isUpdateDeferred = updateAvailable && isBusy;
   const showUpdateBanner = shouldShowUpdatePrompt(updateAvailable, updateDismissed, isBusy);
   const showInstallBanner = shouldShowInstallBanner({
     isInstalled,
@@ -536,6 +541,7 @@ export function usePwaLifecycle(options?: {
     promptInstall,
     dismissInstallBanner,
     updateAvailable,
+    isUpdateDeferred,
     showUpdateBanner,
     isCheckingForUpdate,
     applyUpdate,

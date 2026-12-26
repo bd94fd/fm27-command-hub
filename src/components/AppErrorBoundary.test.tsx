@@ -486,4 +486,38 @@ describe('AppErrorBoundary interactive component tests', () => {
     assert.ok(screen.getByRole('button', { name: 'Copy Error Report' }));
     assert.ok(screen.getByRole('button', { name: 'Close Overlay' }));
   });
+
+  test('R828: Copy Error Report sets failed state without unhandled rejection when clipboard copy throws', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    Object.defineProperty(harness.window.navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          throw new Error('Clipboard denied');
+        },
+      },
+    });
+    harness.document.execCommand = () => false;
+
+    try {
+      render(
+        <AppErrorBoundary scopeLabel="Journey" mode="inline">
+          <CrashingChild shouldThrow message="Chunk failure" />
+        </AppErrorBoundary>,
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy Error Report' }));
+      await waitFor(() => {
+        assert.ok(screen.getByRole('button', { name: 'Copy Failed — Try Again' }));
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(unhandled.length, 0);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
 });

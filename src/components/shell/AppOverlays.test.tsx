@@ -62,6 +62,7 @@ function makeBaseOverlayProps(overrides: Partial<AppOverlaysProps> = {}): AppOve
       showInstallBanner: false,
       showUpdateBanner: false,
       updateAvailable: false,
+      isUpdateDeferred: false,
       isCheckingForUpdate: false,
       promptInstall: async () => 'accepted',
       applyUpdate: () => {},

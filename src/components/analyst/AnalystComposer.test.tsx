@@ -170,4 +170,42 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
       'true',
     );
   });
+
+  test('R828: local Import .fm click opens file input and guards fmSaveReader warmup with .catch()', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      render(
+        <AnalystComposer
+          {...buildProps({
+            decodeTarget: 'local',
+          })}
+        />,
+      );
+
+      const fileInput = document.getElementById(
+        'chat-multi-file-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(fileInput, 'rendered file input should exist in the DOM');
+      let inputClicks = 0;
+      fileInput.click = () => {
+        inputClicks += 1;
+      };
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Attach .fm save, squad view, image, or paste',
+        }),
+      );
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Import .fm / View / Image' }));
+      assert.equal(inputClicks, 1);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(unhandled.length, 0);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
 });

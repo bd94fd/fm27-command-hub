@@ -164,7 +164,7 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     'SharedReportView in App.tsx must be wrapped in <LazyBoundary onClose={openOwnHub}>',
   );
 
-  // R795: Zero bare <Suspense> tags across the 6 feature components with lazy sub-views
+  // R795/R828: Zero bare <Suspense> tags across feature components with lazy sub-views
   const guardedSubViewFiles = [
     'src/components/AutoSyncWorkspace.tsx',
     'src/components/LeagueReportPanel.tsx',
@@ -172,6 +172,9 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     'src/components/StaffDirectory.tsx',
     'src/components/squad/SquadTrainingView.tsx',
     'src/components/Fm27BinaryCalibrationLab.tsx',
+    'src/components/analyst/HubJourneySubTab.tsx',
+    'src/components/SeasonRecapAwardsCard.tsx',
+    'src/components/SaveChroniclePanel.tsx',
   ];
   for (const relPath of guardedSubViewFiles) {
     const fileSrc = readSrc(relPath);
@@ -202,6 +205,11 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
       component: 'IndividualTrainingAuditPanel',
     },
     { file: 'src/components/Fm27BinaryCalibrationLab.tsx', component: 'CalibrationGovernanceTab' },
+    { file: 'src/components/analyst/HubJourneySubTab.tsx', component: 'SeasonRecapAwardsCard' },
+    { file: 'src/components/analyst/HubJourneySubTab.tsx', component: 'SaveChroniclePanel' },
+    { file: 'src/components/analyst/HubJourneySubTab.tsx', component: 'SaveSnapshotDiffPanel' },
+    { file: 'src/components/SeasonRecapAwardsCard.tsx', component: 'BestXiPitchCard' },
+    { file: 'src/components/SaveChroniclePanel.tsx', component: 'BestXiPitchCard' },
   ];
   for (const { file, component } of lazySubViewAssertions) {
     const fileSrc = readSrc(file);

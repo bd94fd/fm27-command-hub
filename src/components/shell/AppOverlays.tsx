@@ -422,6 +422,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             canPromptInstall={pwa.canPromptInstall}
             isIosSafari={pwa.isIosSafari}
             updateAvailable={pwa.updateAvailable}
+            isUpdateDeferred={pwa.isUpdateDeferred}
             isCheckingForUpdate={pwa.isCheckingForUpdate}
             onPromptInstall={() => {
               void pwa.promptInstall().then((outcome) => {

@@ -352,3 +352,50 @@ test('R671: MobileMoreSheet gates Developer Diagnostics actions and invokes Data
     harness.cleanup();
   }
 });
+
+test('R828: MobileMoreSheet disables Apply App Update with waiting copy when isUpdateDeferred is true and re-enables once idle', () => {
+  const harness = createComponentTestHarness();
+  resetModalStackForTests();
+  try {
+    const calls: string[] = [];
+    const { rerender } = render(
+      <MobileMoreSheet
+        {...makeBaseProps({
+          isOpen: true,
+          updateAvailable: true,
+          isUpdateDeferred: true,
+          onClose: () => calls.push('close'),
+          onApplyUpdate: () => calls.push('apply'),
+        })}
+      />,
+    );
+
+    const deferredBtn = screen.getByRole('button', {
+      name: /Update Waiting/i,
+    }) as HTMLButtonElement;
+    assert.equal(deferredBtn.disabled, true);
+    assert.match(deferredBtn.textContent ?? '', /Waiting for active task to finish/i);
+    fireEvent.click(deferredBtn);
+    assert.equal(calls.length, 0);
+
+    rerender(
+      <MobileMoreSheet
+        {...makeBaseProps({
+          isOpen: true,
+          updateAvailable: true,
+          isUpdateDeferred: false,
+          onClose: () => calls.push('close'),
+          onApplyUpdate: () => calls.push('apply'),
+        })}
+      />,
+    );
+
+    const readyBtn = screen.getByRole('button', { name: /Apply App Update/i }) as HTMLButtonElement;
+    assert.equal(readyBtn.disabled, false);
+    fireEvent.click(readyBtn);
+    assert.deepEqual(calls, ['close', 'apply']);
+  } finally {
+    resetModalStackForTests();
+    harness.cleanup();
+  }
+});

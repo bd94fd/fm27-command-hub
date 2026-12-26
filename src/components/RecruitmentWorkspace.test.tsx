@@ -1147,4 +1147,16 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       'Expected persistent Club Strategy right rail on Relegated Raids tab',
     );
   });
+
+  test('R828: RecruitmentWorkspace guards relegatedClubRaids dynamic import with feedback.error', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/RecruitmentWorkspace.tsx'),
+      'utf8',
+    );
+    assert.match(
+      src,
+      /import\('\.\.\/utils\/relegatedClubRaids'\)[\s\S]*?\.catch\(\(\)\s*=>\s*\{[\s\S]*?feedback\.error\(/,
+      'handleAskAnalystRelegatedClub must attach .catch() calling feedback.error(...)',
+    );
+  });
 });

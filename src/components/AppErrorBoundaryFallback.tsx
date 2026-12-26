@@ -345,7 +345,9 @@ export function AppErrorBoundaryFallback({
         scope: label,
         context: { component: 'AppErrorBoundary' },
       });
-    void copyErrorReport(report).then((copied) => setCopyState(copied ? 'copied' : 'failed'));
+    void copyErrorReport(report)
+      .then((copied) => setCopyState(copied ? 'copied' : 'failed'))
+      .catch(() => setCopyState('failed'));
   };
 
   const handleResetCacheAndReload = () => {
