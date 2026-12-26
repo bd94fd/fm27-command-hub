@@ -48,6 +48,7 @@ const STALLED_U23_MIN_DAYS = 90;
 
 function stalledActionTone(actionTag: StalledU23ActionTag): 'info' | 'warning' | 'critical' {
   if (actionTag === 'Loan Out') return 'info';
+  if (actionTag === 'Recall / Review Loan') return 'warning';
   if (actionTag === 'Sell-High') return 'critical';
   return 'warning';
 }
@@ -255,7 +256,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             ? Math.round(matched.minutes)
             : null;
       const squadUnit = prospect.squadUnit ?? resolveSquadUnitFromPlayer(matched);
-      const onLoan = prospect.onLoan || Boolean(matched.onLoan || isLoanedOutSquadPlayer(matched));
+      const onLoan = prospect.onLoan || isLoanedOutSquadPlayer(matched);
       if (
         minutes === prospect.minutes &&
         squadUnit === prospect.squadUnit &&

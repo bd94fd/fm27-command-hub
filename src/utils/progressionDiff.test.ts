@@ -2538,7 +2538,7 @@ test('R802: computeProgressionDiff detects stalled U23 prospects across >= 90 da
     ...lucasBase,
     attributes: { ...baseAttrs, tackling: 11 },
   };
-  // 4. Stalled 19yo on loan with low minutes & high headroom -> Increase Minutes
+  // 4. Stalled 19yo loaned out with low minutes & high headroom -> Recall / Review Loan
   const samirBase = {
     ...makePlayer(91004, 'Samir Haddad', 19, baseAttrs),
     position: 'ST (C)',
@@ -2659,7 +2659,7 @@ test('R802: computeProgressionDiff detects stalled U23 prospects across >= 90 da
   assert.equal(byUid.get(91003)?.actionTag, 'Sell-High');
   assert.equal(byUid.get(91003)?.netDelta, -1);
 
-  assert.equal(byUid.get(91004)?.actionTag, 'Increase Minutes');
+  assert.equal(byUid.get(91004)?.actionTag, 'Recall / Review Loan');
   assert.equal(byUid.get(91004)?.onLoan, true);
 
   assert.equal(byUid.has(91005), false, 'Growing U20 must not be flagged');
@@ -2689,4 +2689,103 @@ test('R802: computeProgressionDiff detects stalled U23 prospects across >= 90 da
     serialized,
     /"(ca|pa|currentAbility|potentialAbility|professionalism|ambition|consistency|importantMatches)"/i,
   );
+});
+
+test('R817: stalled U23 detector excludes incoming loanees, empty attributes, zero-star sentinels, and reversed date spans while tagging loaned-out prospects Recall / Review Loan', () => {
+  const validAttrs = {
+    pace: 13,
+    acceleration: 13,
+    stamina: 13,
+    passing: 13,
+    firstTouch: 13,
+    decisions: 13,
+  };
+
+  // 1. Borrowed incoming 22yo loanee (onLoan: true, NOT isLoanedOut) -> MUST be excluded
+  const incomingLoanee: PlayerRecord = {
+    ...makePlayer(92101, 'Borrowed Striker', 22, validAttrs),
+    position: 'ST (C)',
+    ability: 2.5,
+    potential: 3.5,
+    minutes: 120,
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Parent United',
+      parentClubUid: 77,
+      loanStart: '2027-07-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 10,
+      parentWagePw: 5000,
+      borrowerWagePw: 2500,
+      wageSharePct: 50,
+    },
+  };
+  // 2. Club-owned outgoing 20yo loanee (isLoanedOut: true) -> Recall / Review Loan
+  const outgoingLoanee = {
+    ...makePlayer(92102, 'Loaned Out Kid', 20, validAttrs),
+    position: 'MC',
+    ability: 2.0,
+    potential: 3.5,
+    minutes: 95,
+    onLoan: true,
+    isLoanedOut: true,
+  };
+  // 3. Player with empty attributes: {} -> MUST be skipped
+  const emptyAttrsPlayer = {
+    ...makePlayer(92103, 'Fast Sync Empty', 19),
+    position: 'DC',
+    ability: 2.0,
+    potential: 4.0,
+    minutes: 0,
+    attributes: {} as PlayerRecord['attributes'],
+  };
+  // 4. Player with undecoded abilityStars: 0 sentinel -> MUST be skipped
+  const zeroStarsPlayer = {
+    ...makePlayer(92104, 'Zero Star Sentinel', 20, validAttrs),
+    position: 'MC',
+    ability: 0,
+    potential: 3.5,
+    minutes: 40,
+  };
+
+  const squad = [incomingLoanee, outgoingLoanee, emptyAttrsPlayer, zeroStarsPlayer];
+  const baseSnap = buildProgressionSnapshot(
+    '15 Aug 2027',
+    'KVV Zelzate',
+    squad,
+    '2027-08-15T10:00:00Z',
+  );
+  const latestSnap = buildProgressionSnapshot(
+    '15 Dec 2027',
+    'KVV Zelzate',
+    squad,
+    '2027-12-15T10:00:00Z',
+  );
+  // Explicitly inject undecoded abilityStars: 0 sentinel on snapshot to verify computeProgressionDiff guard
+  latestSnap.players[92104] = {
+    ...latestSnap.players[92104],
+    abilityStars: 0,
+    potentialStars: 3.5,
+  };
+
+  const forwardDiff = computeProgressionDiff(baseSnap, latestSnap, { players: squad });
+  assert.equal(forwardDiff.elapsedDays, 122);
+  assert.equal(forwardDiff.stalledU23Prospects.length, 1);
+  assert.equal(forwardDiff.stalledU23Prospects[0]?.uid, 92102);
+  assert.equal(forwardDiff.stalledU23Prospects[0]?.actionTag, 'Recall / Review Loan');
+  assert.equal(forwardDiff.stalledU23Prospects[0]?.onLoan, true);
+
+  // Reversed date span (15 Sep 2027 -> 15 Aug 2027) must produce zero stalled prospects
+  const septSnap = buildProgressionSnapshot(
+    '15 Sep 2027',
+    'KVV Zelzate',
+    squad,
+    '2027-09-15T10:00:00Z',
+  );
+  const reversedDiff = computeProgressionDiff(septSnap, baseSnap, {
+    players: squad,
+    snapshotSpanCount: 3,
+  });
+  assert.equal(reversedDiff.elapsedDays, null);
+  assert.deepEqual(reversedDiff.stalledU23Prospects, []);
 });

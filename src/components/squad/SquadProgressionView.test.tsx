@@ -1197,6 +1197,54 @@ describe('R802: SquadProgressionView Stalled U23 Prospects triage card and filte
     );
   });
 
+  test('R817: renders Recall / Review Loan action tag for stalled loaned-out U23 prospects', () => {
+    const baseAttrs = {
+      pace: 13,
+      acceleration: 13,
+      stamina: 13,
+      passing: 13,
+      firstTouch: 13,
+      decisions: 13,
+    };
+    const loanedOut = {
+      ...makePlayer({
+        uid: 92099,
+        name: 'Samir Loaned',
+        position: 'ST (C)',
+        age: 19,
+        ability: 2.0,
+        potential: 3.5,
+        minutes: 110,
+        onLoan: true,
+        attributes: baseAttrs,
+      }),
+      isLoanedOut: true,
+    } as PlayerRecord;
+    const baseSnap = buildProgressionSnapshot('2026-08-01', 'KVV Zelzate', [loanedOut]);
+    const latestSnap = buildProgressionSnapshot('2026-11-15', 'KVV Zelzate', [loanedOut]);
+    const diff = computeProgressionDiff(baseSnap, latestSnap, { players: [loanedOut] });
+
+    render(
+      <SquadProgressionView
+        progressionArchive={[baseSnap, latestSnap]}
+        progressionDiff={diff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="STALLED_U23"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={[loanedOut]}
+      />,
+    );
+
+    assert.ok(screen.getAllByText('Recall / Review Loan').length >= 1);
+  });
+
   test('renders calm < 90 days baseline guard notice when snapshots span fewer than 90 in-game days', () => {
     const prospect = makePlayer({
       uid: 92010,

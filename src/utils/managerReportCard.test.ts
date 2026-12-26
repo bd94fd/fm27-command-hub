@@ -412,4 +412,99 @@ describe('buildManagerReportCard', () => {
 
     assert.ok((strongCard.overallScore ?? 0) > (weakCard.overallScore ?? 0) + 20);
   });
+
+  test('R817: marks results_vs_expectation unavailable on 0-played pre-season standings without board score', () => {
+    const card = buildManagerReportCard(
+      makeRichInput({
+        record: { played: 0, wins: 0, draws: 0, losses: 0, ppg: null },
+        leagueStanding: {
+          competitionName: 'Premier League',
+          position: 1,
+          totalTeams: 20,
+          played: 0,
+          points: 0,
+          goalDiff: 0,
+          rows: makeLeagueRows().map((r) => ({ ...r, played: 0, points: 0 })),
+        },
+        governance: null,
+      }),
+    );
+
+    const results = card.subjects.find((s) => s.id === 'results_vs_expectation');
+    assert.ok(results);
+    assert.equal(results.available, false);
+    assert.equal(results.score, null);
+    assert.equal(results.grade, null);
+  });
+
+  test('R817: marks finances_and_wages unavailable when payroll, balance, and recognized runway state are absent', () => {
+    const card = buildManagerReportCard(
+      makeRichInput({
+        finances: {
+          balance: null,
+          wagePayrollWeekly: null,
+          wageBudgetWeekly: 200_000,
+        },
+        bankBalance: null,
+        runwayLabel: '--',
+      }),
+    );
+
+    const finances = card.subjects.find((s) => s.id === 'finances_and_wages');
+    assert.ok(finances);
+    assert.equal(finances.available, false);
+    assert.equal(finances.score, null);
+    assert.equal(finances.grade, null);
+  });
+
+  test('R817: guards ability === 0, NaN minutes, and undecoded contracts in style fingerprint', () => {
+    const players: PlayerRecord[] = [
+      makePlayer(1, {
+        age: 19,
+        ability: 0,
+        potential: 4.5,
+        minutes: 1200,
+        expires: '30/06/2030',
+        contractExpiryMonths: 0,
+      }),
+      makePlayer(2, {
+        age: 20,
+        ability: 0,
+        potential: 4.0,
+        minutes: Number.NaN,
+        expires: '--',
+        contractExpiryMonths: 0,
+      }),
+      makePlayer(3, {
+        age: 29,
+        ability: 3.5,
+        potential: 3.5,
+        minutes: 1200,
+        expires: '30/06/2030',
+      }),
+      makePlayer(4, {
+        age: 26,
+        ability: 3.0,
+        potential: 3.5,
+        minutes: 1000,
+        expires: '--',
+        contractExpiryMonths: undefined,
+      }),
+    ];
+
+    const card = buildManagerReportCard(
+      makeRichInput({
+        saveDate: '15 Sep 2027',
+        players,
+      }),
+    );
+
+    const byId = Object.fromEntries(card.fingerprint.axes.map((a) => [a.id, a.value]));
+    // Zero-ability players are excluded from withStars, so squad_growth is computed only from valid stars (3.5/3.5 & 3.0/3.5 -> avg headroom 0.25 -> 45), not pinned to 100
+    assert.equal(byId.squad_growth, 45);
+    // NaN minutes on player 2 does not zero out u21_minutes_share (1200 / 3400 * 270 = 95)
+    assert.ok(byId.u21_minutes_share > 90);
+    // Players 1 and 3 have decoded 30/06/2030 (> 18m from 15 Sep 2027), while players 2 and 4 have undecoded '--' contracts and are excluded -> 100% retention
+    assert.equal(byId.core_retention, 100);
+  });
 });

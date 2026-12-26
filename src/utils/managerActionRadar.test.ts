@@ -580,3 +580,183 @@ test('readObservedMentoringGroupsForRadar reads valid snapshots and ignores corr
   storage.setItem('fm27_mentoring_plan_v1', 'not-json');
   assert.deepEqual(readObservedMentoringGroupsForRadar(clubKey, storage), []);
 });
+
+test('R817: production fallback path (useManagerActionRadar shape) filters trialists, loaned-out injuries, zero-contract loanees, capped/same-save/signed shortlist targets, and catches 0m expiries', () => {
+  // Exact production call shape: no precomputed loanWatch, mentoringPlan, or dismissedTargetRecheck
+  const hydrated = makeHydrated(
+    {
+      loansOut: [
+        {
+          uid: 501,
+          name: 'Undecoded Loanee',
+          loanClub: 'Test FC',
+          minutes: 450,
+          rating: 7.0,
+          loanMonthsLeft: 6,
+          parentContractMonthsLeft: 0,
+        },
+        {
+          uid: 502,
+          name: 'Negative Loanee',
+          loanClub: 'Test FC',
+          minutes: 450,
+          rating: 7.0,
+          loanMonthsLeft: -1,
+          parentContractMonthsLeft: 1,
+        },
+      ] as never,
+    },
+    {
+      recruitmentTargets: [
+        {
+          uid: 601,
+          name: 'Capped Target',
+          transferValue: 1_000_000,
+          transferValueState: 'capped',
+          contractExpiryMonths: 24,
+          isFreeAgent: false,
+        },
+        {
+          uid: 602,
+          name: 'Same-Save Target',
+          transferValue: 5_000_000,
+          transferValueState: 'ok',
+          contractExpiryMonths: 3,
+          isFreeAgent: false,
+        },
+        {
+          uid: 603,
+          name: 'Already Signed Target',
+          transferValue: 2_000_000,
+          transferValueState: 'ok',
+          contractExpiryMonths: 2,
+          isFreeAgent: true,
+        },
+        {
+          uid: 604,
+          name: 'Zero-Month Expiry Target',
+          transferValue: 12_000_000,
+          transferValueState: 'ok',
+          contractExpiryMonths: 0,
+          isFreeAgent: false,
+        },
+      ],
+    },
+  );
+
+  const players: PlayerRecord[] = [
+    makePlayer({
+      id: 'p-trial',
+      uid: 701,
+      name: 'Injured Trialist',
+      status: 'Injured',
+      onTrial: true,
+    }),
+    {
+      ...makePlayer({
+        id: 'p-loaned-out',
+        uid: 702,
+        name: 'Injured Loaned Out',
+        status: 'Injured',
+        onLoan: true,
+      }),
+      isLoanedOut: true,
+    } as PlayerRecord,
+    makePlayer({ id: 'p-signed', uid: 603, name: 'Already Signed Target', status: 'Starter' }),
+  ];
+
+  const shortlistAgentQuotes = {
+    601: {
+      targetUid: 601,
+      interest: 'interested' as const,
+      dealType: 'permanent' as const,
+      quotedWagePw: null,
+      dismissReason: 'too_expensive' as const,
+      quotedFee: 20_000_000,
+      dismissedSaveDate: '2027-01-01',
+      updatedAt: '2027-01-01T10:00:00Z',
+    },
+    602: {
+      targetUid: 602,
+      interest: 'interested' as const,
+      dealType: 'permanent' as const,
+      quotedWagePw: null,
+      dismissReason: 'too_expensive' as const,
+      quotedFee: 20_000_000,
+      dismissedSaveDate: '2027-01-15',
+      updatedAt: '2027-01-15T10:00:00Z',
+    },
+    603: {
+      targetUid: 603,
+      interest: 'interested' as const,
+      dealType: 'permanent' as const,
+      quotedWagePw: null,
+      dismissReason: 'too_expensive' as const,
+      quotedFee: 20_000_000,
+      dismissedSaveDate: '2027-01-01',
+      updatedAt: '2027-01-01T10:00:00Z',
+    },
+    604: {
+      targetUid: 604,
+      interest: 'interested' as const,
+      dealType: 'permanent' as const,
+      quotedWagePw: null,
+      dismissReason: 'too_expensive' as const,
+      quotedFee: 12_000_000,
+      dismissedSaveDate: '2027-01-01',
+      updatedAt: '2027-01-01T10:00:00Z',
+    },
+  };
+
+  const radar = buildManagerActionRadar({
+    hydrated,
+    players,
+    staff: [],
+    saveDate: '2027-01-15',
+    shortlistAgentQuotes,
+  });
+
+  // No Squad Availability alert for injured trialist or injured loaned-out player
+  assert.equal(
+    radar.alerts.some((a) => a.id === 'availability'),
+    false,
+  );
+
+  // No Loan Contract Expiry Risk alert for parentContractMonthsLeft === 0 or negative loanMonthsLeft
+  assert.equal(
+    radar.alerts.some((a) => a.id === 'loans-contract-risk'),
+    false,
+  );
+
+  // Only target 604 (contractExpiryMonths: 0 on a newer save) triggers Dismissed Target Reopened
+  const reopened = radar.alerts.find((a) => a.id === 'shortlist-reopened');
+  assert.ok(reopened, 'Expected 0-month expiring dismissed target to reopen alert');
+  assert.match(reopened.detail, /Zero-Month Expiry Target/);
+  assert.match(reopened.detail, /entered final 6m of contract/);
+  assert.doesNotMatch(reopened.detail, /\+\d+ more/);
+
+  // Genuine positive parentContractMonthsLeft <= loanMonthsLeft + 1 still alerts
+  const hydratedWithRealRisk = makeHydrated({
+    loansOut: [
+      {
+        uid: 503,
+        name: 'Expiring Loanee',
+        loanClub: 'Test FC',
+        minutes: 450,
+        rating: 7.0,
+        loanMonthsLeft: 6,
+        parentContractMonthsLeft: 6,
+      },
+    ] as never,
+  });
+  const riskRadar = buildManagerActionRadar({
+    hydrated: hydratedWithRealRisk,
+    players: [],
+    staff: [],
+    saveDate: '2027-01-15',
+  });
+  assert.equal(
+    riskRadar.alerts.some((a) => a.id === 'loans-contract-risk'),
+    true,
+  );
+});

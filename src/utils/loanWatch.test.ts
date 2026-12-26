@@ -334,3 +334,27 @@ test('R783: normalizes zero rating and age sentinels on loansOut and loansIn', (
   assert.equal(fastSyncSummary.loansIn[0]?.verdict, 'Stats Pending');
   assert.equal(fastSyncSummary.loansIn[0]?.statsPending, true);
 });
+
+test('R817: buildLoanWatchSummary rejects undecoded parentContractMonthsLeft <= 0 and negative loanMonthsLeft sentinels', () => {
+  const s = buildLoanWatchSummary({
+    players: [],
+    saveDate: '2027-10-15',
+    loansOut: [
+      out({ uid: 9201, name: 'Zero Parent', parentContractMonthsLeft: 0, loanMonthsLeft: 6 }),
+      out({ uid: 9202, name: 'Negative Parent', parentContractMonthsLeft: -2, loanMonthsLeft: 6 }),
+      out({ uid: 9203, name: 'Negative Loan', parentContractMonthsLeft: 1, loanMonthsLeft: -1 }),
+      out({
+        uid: 9204,
+        name: 'Imminent Real Risk',
+        parentContractMonthsLeft: 1,
+        loanMonthsLeft: 0,
+      }),
+    ],
+  });
+
+  const byName = Object.fromEntries(s.loansOut.map((i) => [i.name, i]));
+  assert.equal(byName['Zero Parent'].contractExpiresWithLoan, false);
+  assert.equal(byName['Negative Parent'].contractExpiresWithLoan, false);
+  assert.equal(byName['Negative Loan'].contractExpiresWithLoan, false);
+  assert.equal(byName['Imminent Real Risk'].contractExpiresWithLoan, true);
+});
