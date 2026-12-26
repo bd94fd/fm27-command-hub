@@ -359,6 +359,17 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
         toastMessages[0],
         new RegExp(`Audited ${expectedCount} routines from afc-ajax-set-pieces-pack\\.fmf`, 'i'),
       );
+
+      // Re-importing a pack resets the selected routine back to index 0
+      fireEvent.change(fileInput, { target: { files: [packFile] } });
+      await waitFor(() => {
+        const refreshedSwitcher = screen.getByRole('group', { name: /Imported pack routines/i });
+        const refreshedButtons = Array.from(
+          refreshedSwitcher.querySelectorAll('button'),
+        ) as HTMLButtonElement[];
+        assert.equal(refreshedButtons[0].getAttribute('aria-pressed'), 'true');
+        assert.equal(toastMessages.length, 2);
+      });
     } finally {
       unsubscribe();
     }
