@@ -769,6 +769,12 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     );
 
     await screen.findByLabelText('Baseline snapshot');
+    await waitFor(() => {
+      assert.ok(
+        harness.animationFrame.pendingCount() > 0,
+        'Expected post-paint requestAnimationFrame callback',
+      );
+    });
     await act(async () => {
       harness.animationFrame.flush();
       await harness.flushMicrotasks(4);
@@ -812,14 +818,16 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     );
 
     await screen.findByLabelText('Baseline snapshot');
+    await waitFor(() => {
+      assert.ok(
+        harness.animationFrame.pendingCount() > 0,
+        'Expected post-paint requestAnimationFrame callback',
+      );
+    });
     assert.equal(
       progressionArchiveGets,
       0,
       'loadProgressionArchive must not run synchronously before post-paint frame fires',
-    );
-    assert.ok(
-      harness.animationFrame.pendingCount() > 0,
-      'Expected post-paint requestAnimationFrame callback',
     );
 
     await act(async () => {
