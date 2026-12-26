@@ -769,28 +769,115 @@ function getOrComputeCachedWillingness(
   return value;
 }
 
-function attachLazyLoanRealism(
-  targetAdvice: ShortlistTargetAdvice,
-  sourceItem: ShortlistTargetAdvice,
+function memoOnce<T>(fn: () => T): () => T {
+  let done = false;
+  let val: T;
+  return () => {
+    if (!done) {
+      done = true;
+      val = fn();
+    }
+    return val;
+  };
+}
+
+function createLazyBidRealismAdvice(
+  item: ShortlistTargetAdvice,
+  bidStaticKey: string,
+  bidOptions: {
+    currencySymbol: CurrencySymbol;
+    availableTransferCash: number;
+    isInDebt: boolean;
+    managedClubCountry: string | null;
+    gameDateIso: string | null;
+    preparedEligibility: PreparedFifaEligibilityContext;
+  },
+  willingnessRepKey: string,
+  managedClubReputation: number | null,
+  pendingCashAfterBids: number | null,
   loanBenchmarks: {
     readonly firstTeamStarterFloor: number;
     readonly firstTeamRotationFloor: number;
   },
 ): ShortlistTargetAdvice {
-  let computed = false;
-  let cached: ShortlistLoanRealismEvaluation | undefined;
-  Object.defineProperty(targetAdvice, 'loanRealism', {
-    configurable: true,
-    enumerable: true,
-    get: () => {
-      if (!computed) {
-        computed = true;
-        cached = evaluateLoanTermsRealism(sourceItem, loanBenchmarks) ?? undefined;
+  const isFreeAgentTarget = item.target.isFreeAgent || item.budget.dealRoute === 'free_agent';
+  const baseBudget = item.budget;
+  const needsLazyBudget =
+    baseBudget.dealRoute === 'loan_option' ||
+    (baseBudget.dealRoute === 'cash_fee' && !baseBudget.feeLabel.startsWith('Clause '));
+  const needsLazyDealAdvice =
+    baseBudget.passesBudgetGate &&
+    (baseBudget.dealRoute === 'pre_contract' || baseBudget.dealRoute === 'cash_fee');
+
+  const resolveBid = memoOnce(() =>
+    getOrComputeCachedTargetBid(item.target, bidStaticKey, bidOptions),
+  );
+  const resolveWillingness = memoOnce(() =>
+    getOrComputeCachedWillingness(item.target, willingnessRepKey, managedClubReputation),
+  );
+  const resolveLoan = memoOnce(() => evaluateLoanTermsRealism(item, loanBenchmarks) ?? undefined);
+  const resolveBudget = memoOnce(() => {
+    let feeLabel = baseBudget.feeLabel;
+    if (baseBudget.dealRoute === 'loan_option') {
+      const loanRealism = isFreeAgentTarget ? undefined : resolveLoan();
+      if (loanRealism) {
+        const range = resolveBid().askingRangeLabel;
+        feeLabel = `Loan Enquiry · 1-Yr Cover (${range ? `${range} · ` : ''}${loanRealism.promiseSummary})`;
       }
-      return cached;
-    },
+    } else if (baseBudget.dealRoute === 'cash_fee' && !feeLabel.startsWith('Clause ')) {
+      feeLabel = resolveBid().askingRangeLabel || feeLabel;
+    }
+    return feeLabel === baseBudget.feeLabel ? baseBudget : { ...baseBudget, feeLabel };
   });
-  return targetAdvice;
+  const resolveDealAdvice = memoOnce(() => {
+    let dealStructureAdvice = item.dealStructureAdvice;
+    if (needsLazyDealAdvice) {
+      const bidEstimate = resolveBid();
+      if (baseBudget.dealRoute === 'pre_contract' && bidEstimate.u24TribunalWarning) {
+        dealStructureAdvice = bidEstimate.u24TribunalWarning;
+      } else if (
+        baseBudget.dealRoute === 'cash_fee' &&
+        bidEstimate.openingBidLabel &&
+        bidEstimate.walkAwayLabel
+      ) {
+        const leverage = bidEstimate.instalmentTip || bidEstimate.sellOnTip;
+        dealStructureAdvice = `Est. opening bid ${bidEstimate.openingBidLabel}, walk-away cap ${bidEstimate.walkAwayLabel}.${leverage ? ` ${leverage}` : ''}`;
+      }
+      if (
+        baseBudget.dealRoute === 'cash_fee' &&
+        pendingCashAfterBids !== null &&
+        typeof bidEstimate.openingBid === 'number' &&
+        bidEstimate.openingBid > pendingCashAfterBids
+      ) {
+        dealStructureAdvice = `${dealStructureAdvice} Warning: open pending bids leave ${formatClubMoney(pendingCashAfterBids, bidOptions.currencySymbol)} remaining if they complete.`;
+      }
+    }
+    return dealStructureAdvice;
+  });
+
+  const enriched = Object.defineProperties(
+    Object.create(Object.prototype),
+    Object.getOwnPropertyDescriptors(item),
+  ) as ShortlistTargetAdvice;
+  const defineLazy = <K extends keyof ShortlistTargetAdvice>(
+    key: K,
+    get: () => ShortlistTargetAdvice[K],
+  ) => {
+    Object.defineProperty(enriched, key, { configurable: true, enumerable: true, get });
+  };
+  defineLazy('dealStructureAdvice', resolveDealAdvice);
+  if (needsLazyBudget) defineLazy('budget', resolveBudget);
+  defineLazy('bidEstimate', resolveBid);
+  defineLazy('willingness', resolveWillingness);
+  if (!isFreeAgentTarget) {
+    if (Boolean(item.target.isLoanCandidate) || baseBudget.dealRoute === 'loan_option') {
+      enriched.loanRealism = resolveLoan();
+    } else {
+      defineLazy('loanRealism', resolveLoan);
+    }
+  }
+
+  return enriched;
 }
 
 export function attachBidRealismToShortlistAudit(
@@ -867,69 +954,15 @@ export function attachBidRealismToShortlistAudit(
     const item = summary.items[i];
     let enriched = getCachedBidRealismEntry(BID_REALISM_ITEM_CACHE, item, contextKey);
     if (!enriched) {
-      const bidEstimate = getOrComputeCachedTargetBid(item.target, bidStaticKey, bidOptions);
-      const willingness = getOrComputeCachedWillingness(
-        item.target,
+      enriched = createLazyBidRealismAdvice(
+        item,
+        bidStaticKey,
+        bidOptions,
         willingnessRepKey,
         managedClubReputation,
+        pendingCashAfterBids,
+        loanBenchmarks,
       );
-      const isFreeAgentTarget = item.target.isFreeAgent || item.budget.dealRoute === 'free_agent';
-      const needsEagerLoanRealism =
-        !isFreeAgentTarget &&
-        (Boolean(item.target.isLoanCandidate) || item.budget.dealRoute === 'loan_option');
-      const eagerLoanRealism = needsEagerLoanRealism
-        ? (evaluateLoanTermsRealism(item, loanBenchmarks) ?? undefined)
-        : undefined;
-
-      let feeLabel = item.budget.feeLabel;
-      if (item.budget.dealRoute === 'loan_option' && eagerLoanRealism) {
-        const rangePrefix = bidEstimate.askingRangeLabel
-          ? `${bidEstimate.askingRangeLabel} · `
-          : '';
-        feeLabel = `Loan Enquiry · 1-Yr Cover (${rangePrefix}${eagerLoanRealism.promiseSummary})`;
-      } else if (
-        item.budget.dealRoute === 'cash_fee' &&
-        !feeLabel.startsWith('Clause ') &&
-        bidEstimate.askingRangeLabel
-      ) {
-        feeLabel = bidEstimate.askingRangeLabel;
-      }
-
-      let dealStructureAdvice = item.dealStructureAdvice;
-      if (item.budget.passesBudgetGate) {
-        if (item.budget.dealRoute === 'pre_contract' && bidEstimate.u24TribunalWarning) {
-          dealStructureAdvice = bidEstimate.u24TribunalWarning;
-        } else if (
-          item.budget.dealRoute === 'cash_fee' &&
-          bidEstimate.openingBidLabel &&
-          bidEstimate.walkAwayLabel
-        ) {
-          const leverageBits = [bidEstimate.instalmentTip, bidEstimate.sellOnTip].filter(Boolean);
-          dealStructureAdvice = `Est. opening bid ${bidEstimate.openingBidLabel}, walk-away cap ${bidEstimate.walkAwayLabel}.${leverageBits.length > 0 ? ` ${leverageBits[0]}` : ''}`;
-        }
-        if (
-          item.budget.dealRoute === 'cash_fee' &&
-          pendingCashAfterBids !== null &&
-          typeof bidEstimate.openingBid === 'number' &&
-          bidEstimate.openingBid > pendingCashAfterBids
-        ) {
-          dealStructureAdvice = `${dealStructureAdvice} Warning: open pending bids leave ${formatClubMoney(pendingCashAfterBids, currencySymbol)} remaining if they complete.`;
-        }
-      }
-
-      const nextBudget =
-        feeLabel === item.budget.feeLabel ? item.budget : { ...item.budget, feeLabel };
-      enriched = {
-        ...item,
-        budget: nextBudget,
-        bidEstimate,
-        willingness,
-        dealStructureAdvice,
-        ...(eagerLoanRealism ? { loanRealism: eagerLoanRealism } : {}),
-      };
-      if (!isFreeAgentTarget && !eagerLoanRealism) {
-        attachLazyLoanRealism(enriched, item, loanBenchmarks);
-      }
       setCachedBidRealismEntry(BID_REALISM_ITEM_CACHE, item, contextKey, enriched);
     }
 

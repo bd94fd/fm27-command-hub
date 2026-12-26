@@ -706,6 +706,7 @@ interface BucketPlayersEntry {
   starters: PlayerRecord[];
   backups: PlayerRecord[];
   exitCandidates: PlayerTransferAdvice[];
+  exitPlayers: PlayerRecord[];
   hasReplaceBeforeSelling: boolean;
   hasLetExpireExit: boolean;
 }
@@ -715,6 +716,7 @@ const EMPTY_BUCKET_PLAYERS_ENTRY: BucketPlayersEntry = {
   starters: [],
   backups: [],
   exitCandidates: [],
+  exitPlayers: [],
   hasReplaceBeforeSelling: false,
   hasLetExpireExit: false,
 };
@@ -736,6 +738,7 @@ function buildBucketPlayersIndex(
         starters: activeSeniors.slice(0, starterSlots),
         backups: activeSeniors.slice(starterSlots),
         exitCandidates: [],
+        exitPlayers: [],
         hasReplaceBeforeSelling: false,
         hasLetExpireExit: false,
       });
@@ -756,12 +759,14 @@ function buildBucketPlayersIndex(
           starters: [],
           backups: [],
           exitCandidates: [],
+          exitPlayers: [],
           hasReplaceBeforeSelling: false,
           hasLetExpireExit: false,
         };
         index.set(advice.primaryBucketCode, entry);
       }
       entry.exitCandidates.push(advice);
+      entry.exitPlayers.push(advice.player);
       if (advice.verdict === 'Replace Before Selling') entry.hasReplaceBeforeSelling = true;
       else if (advice.verdict === 'Let Expire') entry.hasLetExpireExit = true;
     }
@@ -1027,13 +1032,272 @@ function createEmptyByBucket(): Record<PositionBucketCode, ShortlistTargetAdvice
   return { GK: [], RB: [], CB: [], LB: [], DM: [], CM: [], AM: [], W: [], ST: [] };
 }
 
-/**
- * Evaluates every player on the manager's in-game FM27 shortlist against the live squad,
- * positional needs, succession gaps, First-Team starters, personality/traits, and Strict Club Budget Gate.
- */
-export function evaluateInGameShortlist(options: EvaluateShortlistOptions): ShortlistAuditSummary {
+export const SHORTLIST_SYNC_EVAL_THRESHOLD = 500;
+const SHORTLIST_ASYNC_SLICE_BUDGET_MS = 16;
+
+export interface EvaluateShortlistAsyncOptions {
+  signal?: AbortSignal;
+  sliceBudgetMs?: number;
+  onProgress?: (progress: { processed: number; total: number }) => void;
+}
+
+interface ShortlistNarratives {
+  headline: string;
+  howFitsNow: string;
+  howFitsFuture: string;
+  whyUpgradeOrHold: string;
+  dealStructureAdvice: string;
+}
+
+function buildShortlistTargetNarratives(
+  advice: ShortlistTargetAdvice,
+  hasReplaceBeforeSelling: boolean,
+  beatsStarterClearly: boolean,
+  hasKnownTargetWage: boolean,
+  isSuccessionGap: boolean,
+  attrEdgeText: string,
+  charBit: string,
+  formationLabel: string,
+  competitionName: string,
+  currencySymbol: ReturnType<typeof resolveCurrencySymbol>,
+): ShortlistNarratives {
   const {
-    shortlistTargets,
+    target,
+    syntheticPlayer: synthetic,
+    bucketCode,
+    tier,
+    bestIpRole,
+    bestOopRole,
+    ipRoleFitPct,
+    oopRoleFitPct,
+    targetIncumbent,
+    footballDelta,
+    budget,
+    character,
+    matchedNeed: need,
+  } = advice;
+
+  let headline = '';
+  let howFitsNow = '';
+  let howFitsFuture = '';
+  let whyUpgradeOrHold = '';
+  let dealStructureAdvice = '';
+
+  const validTargetAge = readValidAge(target.age);
+  const validIncumbentAge = targetIncumbent ? readValidAge(targetIncumbent.age) : null;
+
+  if (tier === 'direct_xi_upgrade' && targetIncumbent) {
+    const wagePhrase = !hasKnownTargetWage
+      ? 'within budget (wage TBD)'
+      : budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0
+        ? `saving ${formatExactWeeklyWage(Math.abs(budget.netWeeklyWageDelta), currencySymbol)}`
+        : budget.netWeeklyWageDelta === 0
+          ? 'on matching wages'
+          : `for ${formatSignedWeeklyWageDelta(budget.netWeeklyWageDelta ?? 0, currencySymbol)} within budget`;
+    const safeDelta = footballDelta ?? 0;
+    const deltaPhrase =
+      safeDelta > 0
+        ? `Beats ${targetIncumbent.name} by +${safeDelta.toFixed(1)} overall role/DNA score`
+        : `Matches ${targetIncumbent.name} on overall role/DNA score (${safeDelta.toFixed(1)})`;
+    headline = `Direct First-Team Upgrade on ${targetIncumbent.name} (${bucketCode})`;
+    howFitsNow = `Steps straight into your ${formationLabel} starting XI as ${bestIpRole} (IP ${ipRoleFitPct}%) / ${bestOopRole} (OOP ${oopRoleFitPct}%), directly improving on ${targetIncumbent.name}${attrEdgeText} while ${wagePhrase}.`;
+    howFitsFuture =
+      validTargetAge === null
+        ? `Age not decoded — verify his age curve before committing to a long contract.`
+        : validTargetAge <= 23
+          ? `At Age ${validTargetAge} (${character.personalityLabel}), he locks down ${bucketCode} for the next 3+ seasons with strong development and resale upside.`
+          : validTargetAge <= 27
+            ? `Entering his peak years (Age ${validTargetAge}, ${character.personalityLabel}) — gives immediate reliability over the next 2–3 seasons.`
+            : `Experienced bridge (Age ${validTargetAge}) — raises your matchday floor right now while you develop a U23 successor behind him.`;
+    whyUpgradeOrHold = `${deltaPhrase}${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
+  } else if (tier === 'fills_gap_now') {
+    headline =
+      hasReplaceBeforeSelling && targetIncumbent
+        ? `Unlocks Selling ${targetIncumbent.name} & Covers ${bucketCode} Now`
+        : `Plugs Immediate ${bucketCode} Depth Gap (${need?.effectiveReadyCount ?? 0}/${need?.idealMin ?? 2} Ready)`;
+    howFitsNow = `Fills an open first-team ${bucketCode} slot immediately in your ${formationLabel} as ${bestIpRole} (IP ${ipRoleFitPct}%) / ${bestOopRole} (OOP ${oopRoleFitPct}%), meeting your ${competitionName} standard without stretching finances.`;
+    howFitsFuture =
+      validTargetAge === null
+        ? `Age not decoded — verify his age curve before committing to a long contract.`
+        : validTargetAge <= 23
+          ? `Age ${validTargetAge} (${character.personalityLabel}) — can grow from rotation cover into a multi-season starter.`
+          : `Age ${validTargetAge} (${character.personalityLabel}) — stabilises ${bucketCode} depth this season while keeping wage commitments disciplined.`;
+    whyUpgradeOrHold = `Directly resolves your ${bucketCode} shortage${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
+  } else if (tier === 'cheaper_squad_upgrade' && targetIncumbent) {
+    const savedPw = Math.abs(budget.netWeeklyWageDelta ?? 0);
+    headline = `Cheaper ${bucketCode} Upgrade vs ${targetIncumbent.name} (Saves ${formatExactWeeklyWage(savedPw, currencySymbol)})`;
+    howFitsNow = `Replaces ${targetIncumbent.name} (${formatExactWeeklyWage(targetIncumbent.wagePw, currencySymbol)}) in the ${bucketCode} rotation as ${bestIpRole} / ${bestOopRole} (${ipRoleFitPct}% IP fit) while trimming ${formatExactWeeklyWage(savedPw, currencySymbol)} off payroll.`;
+    howFitsFuture =
+      validTargetAge !== null && validIncumbentAge !== null && validTargetAge < validIncumbentAge
+        ? `${validIncumbentAge - validTargetAge} years younger than ${targetIncumbent.name} — lowers squad age and wage bill simultaneously.`
+        : `Keeps matchday cover intact on leaner wages so funds can go toward priority starters.`;
+    whyUpgradeOrHold = `Matches or improves on ${targetIncumbent.name}${attrEdgeText} at lower weekly cost${charBit}. ${budget.budgetSummary}.`;
+  } else if (tier === 'future_succession') {
+    const validDet = readValidAttribute(synthetic.attributes?.determination);
+    const detSuffix = validDet !== null ? `, Det ${validDet}/20` : '';
+    headline = `U23 ${bucketCode} Successor for Next 12–24 Months (Age ${formatAge(target.age)})`;
+    howFitsNow = `Joins as rotational ${bucketCode} cover (${bestIpRole} IP ${ipRoleFitPct}% / ${bestOopRole} OOP ${oopRoleFitPct}%) to learn your ${formationLabel} without blocking your current starter.`;
+    howFitsFuture =
+      budget.dealRoute === 'loan_option'
+        ? `Loan enquiry is strictly a 1-season stopgap (extensions are rare and you do not own the resale asset) unless you negotiate an affordable optional future fee.`
+        : isSuccessionGap
+          ? `Directly fixes your 28+ ${bucketCode} Succession Gap — ready to inherit the starting role within 12–18 months (${character.personalityLabel}${detSuffix}).`
+          : `Potential future ${bucketCode} option when expiring contracts depart — confirm interest and wage demands in FM27 before committing.`;
+    whyUpgradeOrHold = `Strong age-curve & character fit (Age ${formatAge(target.age)}, ${character.personalityLabel}${charBit}). ${budget.budgetSummary}.`;
+  } else if (tier === 'monitor_budget_blocked') {
+    headline =
+      targetIncumbent && beatsStarterClearly
+        ? `Football Upgrade on ${targetIncumbent.name} — Blocked by Club Budget Today`
+        : `Strong ${bucketCode} Fit — Outside Current Club Budget`;
+    howFitsNow = `On the pitch he would ${beatsStarterClearly && targetIncumbent ? `upgrade ${targetIncumbent.name}${attrEdgeText}` : `strengthen ${bucketCode}`} as ${bestIpRole} (${ipRoleFitPct}% IP), but ${budget.budgetSummary}.`;
+    howFitsFuture =
+      budget.whenViableNote ||
+      `Keep on your in-game shortlist and monitor his contract/asking price next window.`;
+    whyUpgradeOrHold =
+      `Blocked by Strict Club Budget Gate: ${budget.budgetSummary}. ${budget.whenViableNote || ''}`.trim();
+  } else {
+    headline =
+      need?.status === 'Promote Internal'
+        ? `Skip — Promote Ready U21 at ${bucketCode} Instead`
+        : `No Clear Upgrade Over Current ${bucketCode} Options`;
+    howFitsNow = targetIncumbent
+      ? `Currently behind ${targetIncumbent.name} for ${bestIpRole} IP / ${bestOopRole} OOP (${ipRoleFitPct}% fit) with ${need?.effectiveReadyCount ?? 0} ready options already at the club.`
+      : `Depth at ${bucketCode} is already covered internally.`;
+    howFitsFuture = character.hasSeriousRedFlag
+      ? `Character/durability flag (${character.riskSignals.join(', ')}) makes him a poor long-term investment — safe to trim from your in-game shortlist.`
+      : `Does not improve your current starter or solve a succession gap — safe to remove from your FM27 shortlist to keep focus sharp.`;
+    whyUpgradeOrHold = `${character.riskSignals.length > 0 ? `Flagged: ${character.riskSignals.join(', ')}. ` : ''}${budget.budgetSummary}.`;
+  }
+
+  // Deal Structure Advice (base guidance; enriched with deterministic bid anchors in shortlistBidRealism.ts)
+  if (!budget.passesBudgetGate) {
+    dealStructureAdvice =
+      budget.whenViableNote ||
+      'Keep on your shortlist — do not pay cash fees or break wage cap right now.';
+  } else if (budget.dealRoute === 'free_agent') {
+    dealStructureAdvice =
+      'Offer a 2-week Free Trial first and Ask Agent About Availability in FM27 to confirm interest, wage demand, signing fee, and any U23 compensation.';
+  } else if (budget.dealRoute === 'pre_contract') {
+    const adviceMonths = resolveTargetContractExpiryMonths(target) ?? 0;
+    dealStructureAdvice = `Check domestic Bosman eligibility (${adviceMonths}m left) and Ask Agent in FM27 for interest & wage demands before offering a pre-contract.`;
+  } else if (budget.dealRoute === 'loan_option') {
+    dealStructureAdvice = `1-season stopgap enquiry only — check Scout Report for interest & Ask Agent / ${target.currentClub || 'parent club'} in FM27 for loan listing, wage %, monthly fees, and playing-time promises.`;
+  } else {
+    dealStructureAdvice = `Check Scout Report for interest & sell-on clauses, then Ask Agent About Availability in FM27 to verify wage demands.`;
+  }
+
+  return {
+    headline,
+    howFitsNow,
+    howFitsFuture,
+    whyUpgradeOrHold,
+    dealStructureAdvice,
+  };
+}
+
+const SHORTLIST_NARRATIVE_KEYS: ReadonlyArray<keyof ShortlistNarratives> = [
+  'headline',
+  'howFitsNow',
+  'howFitsFuture',
+  'whyUpgradeOrHold',
+  'dealStructureAdvice',
+];
+
+function attachLazyShortlistNarratives(
+  advice: ShortlistTargetAdvice,
+  build: () => ShortlistNarratives,
+): ShortlistTargetAdvice {
+  let cached: ShortlistNarratives | null = null;
+  const resolve = (): ShortlistNarratives => (cached ??= build());
+  for (const key of SHORTLIST_NARRATIVE_KEYS) {
+    Object.defineProperty(advice, key, {
+      configurable: true,
+      enumerable: true,
+      get: () => resolve()[key],
+    });
+  }
+  return advice;
+}
+
+function createEmptyShortlistAuditSummary(): ShortlistAuditSummary {
+  return {
+    items: [],
+    directUpgrades: [],
+    gapFillersNow: [],
+    cheaperBackups: [],
+    futureSuccessors: [],
+    budgetBlocked: [],
+    belowLevel: [],
+    actionableCount: 0,
+    bySquadPlayerId: {},
+    byBucketCode: createEmptyByBucket(),
+    loanViableTargets: [],
+  };
+}
+
+function finalizeShortlistAuditSummary(items: ShortlistTargetAdvice[]): ShortlistAuditSummary {
+  items.sort((a, b) => b.priorityScore - a.priorityScore);
+
+  const bySquadPlayerId: Record<string, ShortlistTargetAdvice[]> = {};
+  const byBucketCode = createEmptyByBucket();
+
+  const directUpgrades: ShortlistTargetAdvice[] = [];
+  const gapFillersNow: ShortlistTargetAdvice[] = [];
+  const cheaperBackups: ShortlistTargetAdvice[] = [];
+  const futureSuccessors: ShortlistTargetAdvice[] = [];
+  const budgetBlocked: ShortlistTargetAdvice[] = [];
+  const belowLevel: ShortlistTargetAdvice[] = [];
+  const loanViableTargets: ShortlistTargetAdvice[] = [];
+  const tierBuckets: Record<ShortlistRecommendationTier, ShortlistTargetAdvice[]> = {
+    direct_xi_upgrade: directUpgrades,
+    fills_gap_now: gapFillersNow,
+    cheaper_squad_upgrade: cheaperBackups,
+    future_succession: futureSuccessors,
+    monitor_budget_blocked: budgetBlocked,
+    below_squad_level: belowLevel,
+  };
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    byBucketCode[item.bucketCode].push(item);
+    if (item.isActionable && item.targetIncumbent) {
+      (bySquadPlayerId[item.targetIncumbent.id] ??= []).push(item);
+    }
+    tierBuckets[item.tier].push(item);
+    if (item.budget.passesBudgetGate && item.budget.dealRoute === 'loan_option') {
+      loanViableTargets.push(item);
+    }
+  }
+
+  return {
+    items,
+    directUpgrades,
+    gapFillersNow,
+    cheaperBackups,
+    futureSuccessors,
+    budgetBlocked,
+    belowLevel,
+    actionableCount:
+      directUpgrades.length +
+      gapFillersNow.length +
+      cheaperBackups.length +
+      futureSuccessors.length,
+    bySquadPlayerId,
+    byBucketCode,
+    loanViableTargets,
+  };
+}
+
+function yieldShortlistMacrotask(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+function createShortlistTargetEvaluator(
+  options: EvaluateShortlistOptions,
+): (target: RecruitmentTarget) => ShortlistTargetAdvice {
+  const {
     audit,
     divisionBenchmarks = null,
     lastMatchTactic = null,
@@ -1043,22 +1307,6 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     pendingBidsTransferBudgetRemaining = null,
     managedClubCountry = null,
   } = options;
-
-  if (!shortlistTargets.length) {
-    return {
-      items: [],
-      directUpgrades: [],
-      gapFillersNow: [],
-      cheaperBackups: [],
-      futureSuccessors: [],
-      budgetBlocked: [],
-      belowLevel: [],
-      actionableCount: 0,
-      bySquadPlayerId: {},
-      byBucketCode: createEmptyByBucket(),
-      loanViableTargets: [],
-    };
-  }
 
   const contextCache = getOrCreateShortlistContextCache(options);
   const { currencySymbol, squadStatic, targetAdviceCache } = contextCache;
@@ -1070,6 +1318,9 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     targetProfiles,
     matchCache: targetMatchCache,
   } = squadStatic;
+  const formationLabel = lastMatchTactic?.inPossessionFormation || '4-3-3';
+  const competitionName = audit.leagueLevelCalibration.competitionName;
+
   const getStarterArchetype = (
     starter: PlayerRecord,
     exactSlot: ExactPositionSlot,
@@ -1082,8 +1333,8 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     starterArchetypeCache.set(key, computed);
     return computed;
   };
-  const getSquadPlayerScore = (p: PlayerRecord, posRef: string) => {
-    const key = `${p.id}::${posRef}`;
+  const getSquadPlayerScore = (p: PlayerRecord, exactSlot: ExactPositionSlot, posRef: string) => {
+    const key = `${p.id}::${exactSlot}`;
     const cached = squadScoreCache.get(key);
     if (cached) return cached;
 
@@ -1115,7 +1366,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     return entry;
   };
 
-  const items: ShortlistTargetAdvice[] = shortlistTargets.map((target) => {
+  return (target: RecruitmentTarget): ShortlistTargetAdvice => {
     const cachedAdvice = targetAdviceCache.get(target);
     if (cachedAdvice) return cachedAdvice;
 
@@ -1196,8 +1447,15 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
 
     let squadMatch = targetMatchCache.get(target);
     if (!squadMatch) {
-      const { need, starters, backups, exitCandidates, hasReplaceBeforeSelling, hasLetExpireExit } =
-        bucketPlayersIndex.get(bucketCode) ?? EMPTY_BUCKET_PLAYERS_ENTRY;
+      const {
+        need,
+        starters,
+        backups,
+        exitCandidates,
+        exitPlayers,
+        hasReplaceBeforeSelling,
+        hasLetExpireExit,
+      } = bucketPlayersIndex.get(bucketCode) ?? EMPTY_BUCKET_PLAYERS_ENTRY;
 
       // Find the weakest current starter we could directly upgrade, or an exit/backup candidate
       const targetDualFit = ipRoleFitPct * 0.6 + oopRoleFitPct * 0.4;
@@ -1208,7 +1466,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       } | null = null;
       for (let i = 0; i < starters.length; i++) {
         const st = starters[i];
-        const stEval = getSquadPlayerScore(st, target.primaryPosition);
+        const stEval = getSquadPlayerScore(st, exactSlot, target.primaryPosition);
         const delta = Math.round((targetHolistic - stEval.score) * 10) / 10;
         const stDualFit = stEval.ipFit * 0.6 + stEval.oopFit * 0.4;
         const trailsOnBothFitAndDna =
@@ -1230,17 +1488,15 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
           const p = players[i];
           const delta =
             Math.round(
-              (targetHolistic - getSquadPlayerScore(p, target.primaryPosition).score) * 10,
+              (targetHolistic - getSquadPlayerScore(p, exactSlot, target.primaryPosition).score) *
+                10,
             ) / 10;
           if (!best || delta > best.delta) best = { player: p, delta, isExitSlot };
         }
         return best;
       };
       const bestExitOrBackup =
-        pickBestCandidate(
-          exitCandidates.map((ex) => ex.player),
-          true,
-        ) ?? pickBestCandidate(backups, false);
+        pickBestCandidate(exitPlayers, true) ?? pickBestCandidate(backups, false);
 
       let initialTargetIncumbent: PlayerRecord | null = null;
       let initialIncumbentRoleLabel: ShortlistTargetAdvice['incumbentRoleLabel'] = null;
@@ -1447,118 +1703,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       tier === 'cheaper_squad_upgrade' ||
       tier === 'future_succession';
 
-    // Build crisp plain-English narratives ("Now", "Future", "Why", "Deal")
     const attrEdgeText = comparisonChanged ? formatAttrEdgeText(comparison) : squadMatch.attrEdge;
-    const formationLabel = lastMatchTactic?.inPossessionFormation || '4-3-3';
-
-    let headline = '';
-    let howFitsNow = '';
-    let howFitsFuture = '';
-    let whyUpgradeOrHold = '';
-    let dealStructureAdvice = '';
-
-    const validTargetAge = readValidAge(target.age);
-    const validIncumbentAge = targetIncumbent ? readValidAge(targetIncumbent.age) : null;
-
-    if (tier === 'direct_xi_upgrade' && targetIncumbent) {
-      const wagePhrase = !hasKnownTargetWage
-        ? 'within budget (wage TBD)'
-        : budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0
-          ? `saving ${formatExactWeeklyWage(Math.abs(budget.netWeeklyWageDelta), currencySymbol)}`
-          : budget.netWeeklyWageDelta === 0
-            ? 'on matching wages'
-            : `for ${formatSignedWeeklyWageDelta(budget.netWeeklyWageDelta ?? 0, currencySymbol)} within budget`;
-      const safeDelta = footballDelta ?? 0;
-      const deltaPhrase =
-        safeDelta > 0
-          ? `Beats ${targetIncumbent.name} by +${safeDelta.toFixed(1)} overall role/DNA score`
-          : `Matches ${targetIncumbent.name} on overall role/DNA score (${safeDelta.toFixed(1)})`;
-      headline = `Direct First-Team Upgrade on ${targetIncumbent.name} (${bucketCode})`;
-      howFitsNow = `Steps straight into your ${formationLabel} starting XI as ${bestIpRole} (IP ${ipRoleFitPct}%) / ${bestOopRole} (OOP ${oopRoleFitPct}%), directly improving on ${targetIncumbent.name}${attrEdgeText} while ${wagePhrase}.`;
-      howFitsFuture =
-        validTargetAge === null
-          ? `Age not decoded — verify his age curve before committing to a long contract.`
-          : validTargetAge <= 23
-            ? `At Age ${validTargetAge} (${character.personalityLabel}), he locks down ${bucketCode} for the next 3+ seasons with strong development and resale upside.`
-            : validTargetAge <= 27
-              ? `Entering his peak years (Age ${validTargetAge}, ${character.personalityLabel}) — gives immediate reliability over the next 2–3 seasons.`
-              : `Experienced bridge (Age ${validTargetAge}) — raises your matchday floor right now while you develop a U23 successor behind him.`;
-      whyUpgradeOrHold = `${deltaPhrase}${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
-    } else if (tier === 'fills_gap_now') {
-      headline =
-        hasReplaceBeforeSelling && targetIncumbent
-          ? `Unlocks Selling ${targetIncumbent.name} & Covers ${bucketCode} Now`
-          : `Plugs Immediate ${bucketCode} Depth Gap (${need?.effectiveReadyCount ?? 0}/${need?.idealMin ?? 2} Ready)`;
-      howFitsNow = `Fills an open first-team ${bucketCode} slot immediately in your ${formationLabel} as ${bestIpRole} (IP ${ipRoleFitPct}%) / ${bestOopRole} (OOP ${oopRoleFitPct}%), meeting your ${audit.leagueLevelCalibration.competitionName} standard without stretching finances.`;
-      howFitsFuture =
-        validTargetAge === null
-          ? `Age not decoded — verify his age curve before committing to a long contract.`
-          : validTargetAge <= 23
-            ? `Age ${validTargetAge} (${character.personalityLabel}) — can grow from rotation cover into a multi-season starter.`
-            : `Age ${validTargetAge} (${character.personalityLabel}) — stabilises ${bucketCode} depth this season while keeping wage commitments disciplined.`;
-      whyUpgradeOrHold = `Directly resolves your ${bucketCode} shortage${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
-    } else if (tier === 'cheaper_squad_upgrade' && targetIncumbent) {
-      const savedPw = Math.abs(budget.netWeeklyWageDelta ?? 0);
-      headline = `Cheaper ${bucketCode} Upgrade vs ${targetIncumbent.name} (Saves ${formatExactWeeklyWage(savedPw, currencySymbol)})`;
-      howFitsNow = `Replaces ${targetIncumbent.name} (${formatExactWeeklyWage(targetIncumbent.wagePw, currencySymbol)}) in the ${bucketCode} rotation as ${bestIpRole} / ${bestOopRole} (${ipRoleFitPct}% IP fit) while trimming ${formatExactWeeklyWage(savedPw, currencySymbol)} off payroll.`;
-      howFitsFuture =
-        validTargetAge !== null && validIncumbentAge !== null && validTargetAge < validIncumbentAge
-          ? `${validIncumbentAge - validTargetAge} years younger than ${targetIncumbent.name} — lowers squad age and wage bill simultaneously.`
-          : `Keeps matchday cover intact on leaner wages so funds can go toward priority starters.`;
-      whyUpgradeOrHold = `Matches or improves on ${targetIncumbent.name}${attrEdgeText} at lower weekly cost${charBit}. ${budget.budgetSummary}.`;
-    } else if (tier === 'future_succession') {
-      const validDet = readValidAttribute(synthetic.attributes?.determination);
-      const detSuffix = validDet !== null ? `, Det ${validDet}/20` : '';
-      headline = `U23 ${bucketCode} Successor for Next 12–24 Months (Age ${formatAge(target.age)})`;
-      howFitsNow = `Joins as rotational ${bucketCode} cover (${bestIpRole} IP ${ipRoleFitPct}% / ${bestOopRole} OOP ${oopRoleFitPct}%) to learn your ${formationLabel} without blocking your current starter.`;
-      howFitsFuture =
-        budget.dealRoute === 'loan_option'
-          ? `Loan enquiry is strictly a 1-season stopgap (extensions are rare and you do not own the resale asset) unless you negotiate an affordable optional future fee.`
-          : isSuccessionGap
-            ? `Directly fixes your 28+ ${bucketCode} Succession Gap — ready to inherit the starting role within 12–18 months (${character.personalityLabel}${detSuffix}).`
-            : `Potential future ${bucketCode} option when expiring contracts depart — confirm interest and wage demands in FM27 before committing.`;
-      whyUpgradeOrHold = `Strong age-curve & character fit (Age ${formatAge(target.age)}, ${character.personalityLabel}${charBit}). ${budget.budgetSummary}.`;
-    } else if (tier === 'monitor_budget_blocked') {
-      headline =
-        targetIncumbent && beatsStarterClearly
-          ? `Football Upgrade on ${targetIncumbent.name} — Blocked by Club Budget Today`
-          : `Strong ${bucketCode} Fit — Outside Current Club Budget`;
-      howFitsNow = `On the pitch he would ${beatsStarterClearly && targetIncumbent ? `upgrade ${targetIncumbent.name}${attrEdgeText}` : `strengthen ${bucketCode}`} as ${bestIpRole} (${ipRoleFitPct}% IP), but ${budget.budgetSummary}.`;
-      howFitsFuture =
-        budget.whenViableNote ||
-        `Keep on your in-game shortlist and monitor his contract/asking price next window.`;
-      whyUpgradeOrHold =
-        `Blocked by Strict Club Budget Gate: ${budget.budgetSummary}. ${budget.whenViableNote || ''}`.trim();
-    } else {
-      headline =
-        need?.status === 'Promote Internal'
-          ? `Skip — Promote Ready U21 at ${bucketCode} Instead`
-          : `No Clear Upgrade Over Current ${bucketCode} Options`;
-      howFitsNow = targetIncumbent
-        ? `Currently behind ${targetIncumbent.name} for ${bestIpRole} IP / ${bestOopRole} OOP (${ipRoleFitPct}% fit) with ${need?.effectiveReadyCount ?? 0} ready options already at the club.`
-        : `Depth at ${bucketCode} is already covered internally.`;
-      howFitsFuture = character.hasSeriousRedFlag
-        ? `Character/durability flag (${character.riskSignals.join(', ')}) makes him a poor long-term investment — safe to trim from your in-game shortlist.`
-        : `Does not improve your current starter or solve a succession gap — safe to remove from your FM27 shortlist to keep focus sharp.`;
-      whyUpgradeOrHold = `${character.riskSignals.length > 0 ? `Flagged: ${character.riskSignals.join(', ')}. ` : ''}${budget.budgetSummary}.`;
-    }
-
-    // Deal Structure Advice (base guidance; enriched with deterministic bid anchors in shortlistBidRealism.ts)
-    if (!budget.passesBudgetGate) {
-      dealStructureAdvice =
-        budget.whenViableNote ||
-        'Keep on your shortlist — do not pay cash fees or break wage cap right now.';
-    } else if (budget.dealRoute === 'free_agent') {
-      dealStructureAdvice =
-        'Offer a 2-week Free Trial first and Ask Agent About Availability in FM27 to confirm interest, wage demand, signing fee, and any U23 compensation.';
-    } else if (budget.dealRoute === 'pre_contract') {
-      const adviceMonths = resolveTargetContractExpiryMonths(target) ?? 0;
-      dealStructureAdvice = `Check domestic Bosman eligibility (${adviceMonths}m left) and Ask Agent in FM27 for interest & wage demands before offering a pre-contract.`;
-    } else if (budget.dealRoute === 'loan_option') {
-      dealStructureAdvice = `1-season stopgap enquiry only — check Scout Report for interest & Ask Agent / ${target.currentClub || 'parent club'} in FM27 for loan listing, wage %, monthly fees, and playing-time promises.`;
-    } else {
-      dealStructureAdvice = `Check Scout Report for interest & sell-on clauses, then Ask Agent About Availability in FM27 to verify wage demands.`;
-    }
 
     const priorityScore =
       TIER_BASE_SCORE[tier] +
@@ -1567,7 +1712,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       ipRoleFitPct * 0.4 +
       (budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0 ? 18 : 0);
 
-    const advice: ShortlistTargetAdvice = {
+    const advice = {
       target,
       syntheticPlayer: synthetic,
       bucketCode,
@@ -1591,64 +1736,93 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       budget,
       character,
       matchedNeed: need,
-      headline,
-      howFitsNow,
-      howFitsFuture,
-      whyUpgradeOrHold,
-      dealStructureAdvice,
-    };
+      headline: '',
+      howFitsNow: '',
+      howFitsFuture: '',
+      whyUpgradeOrHold: '',
+      dealStructureAdvice: '',
+    } as ShortlistTargetAdvice;
+
+    attachLazyShortlistNarratives(advice, () =>
+      buildShortlistTargetNarratives(
+        advice,
+        hasReplaceBeforeSelling,
+        beatsStarterClearly,
+        hasKnownTargetWage,
+        isSuccessionGap,
+        attrEdgeText,
+        charBit,
+        formationLabel,
+        competitionName,
+        currencySymbol,
+      ),
+    );
+
     targetAdviceCache.set(target, advice);
     return advice;
-  });
-
-  items.sort((a, b) => b.priorityScore - a.priorityScore);
-
-  const bySquadPlayerId: Record<string, ShortlistTargetAdvice[]> = {};
-  const byBucketCode = createEmptyByBucket();
-
-  const directUpgrades: ShortlistTargetAdvice[] = [];
-  const gapFillersNow: ShortlistTargetAdvice[] = [];
-  const cheaperBackups: ShortlistTargetAdvice[] = [];
-  const futureSuccessors: ShortlistTargetAdvice[] = [];
-  const budgetBlocked: ShortlistTargetAdvice[] = [];
-  const belowLevel: ShortlistTargetAdvice[] = [];
-  const loanViableTargets: ShortlistTargetAdvice[] = [];
-  const tierBuckets: Record<ShortlistRecommendationTier, ShortlistTargetAdvice[]> = {
-    direct_xi_upgrade: directUpgrades,
-    fills_gap_now: gapFillersNow,
-    cheaper_squad_upgrade: cheaperBackups,
-    future_succession: futureSuccessors,
-    monitor_budget_blocked: budgetBlocked,
-    below_squad_level: belowLevel,
   };
+}
 
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    byBucketCode[item.bucketCode].push(item);
-    if (item.isActionable && item.targetIncumbent) {
-      (bySquadPlayerId[item.targetIncumbent.id] ??= []).push(item);
-    }
-    tierBuckets[item.tier].push(item);
-    if (item.budget.passesBudgetGate && item.budget.dealRoute === 'loan_option') {
-      loanViableTargets.push(item);
-    }
+/**
+ * Evaluates every player on the manager's in-game FM27 shortlist against the live squad,
+ * positional needs, succession gaps, First-Team starters, personality/traits, and Strict Club Budget Gate.
+ */
+export function evaluateInGameShortlist(options: EvaluateShortlistOptions): ShortlistAuditSummary {
+  const { shortlistTargets } = options;
+  if (!shortlistTargets.length) {
+    return createEmptyShortlistAuditSummary();
   }
 
-  return {
-    items,
-    directUpgrades,
-    gapFillersNow,
-    cheaperBackups,
-    futureSuccessors,
-    budgetBlocked,
-    belowLevel,
-    actionableCount:
-      directUpgrades.length +
-      gapFillersNow.length +
-      cheaperBackups.length +
-      futureSuccessors.length,
-    bySquadPlayerId,
-    byBucketCode,
-    loanViableTargets,
-  };
+  const evaluateTarget = createShortlistTargetEvaluator(options);
+  const items: ShortlistTargetAdvice[] = new Array(shortlistTargets.length);
+  for (let i = 0; i < shortlistTargets.length; i++) {
+    items[i] = evaluateTarget(shortlistTargets[i]);
+  }
+  return finalizeShortlistAuditSummary(items);
+}
+
+/**
+ * Time-sliced cancellable shortlist evaluator (R825).
+ * Runs synchronously for small/warm shortlists (<= 500 targets) and yields between
+ * 16ms main-thread slices for large cold shortlists so recruitment UI remains responsive.
+ */
+export async function evaluateInGameShortlistAsync(
+  options: EvaluateShortlistOptions,
+  asyncOptions: EvaluateShortlistAsyncOptions = {},
+): Promise<ShortlistAuditSummary | null> {
+  const { shortlistTargets } = options;
+  const { signal, sliceBudgetMs = SHORTLIST_ASYNC_SLICE_BUDGET_MS, onProgress } = asyncOptions;
+  if (signal?.aborted) return null;
+  if (!shortlistTargets.length) {
+    return createEmptyShortlistAuditSummary();
+  }
+  if (
+    shortlistTargets.length <= SHORTLIST_SYNC_EVAL_THRESHOLD ||
+    hasWarmShortlistEvaluationCache(options)
+  ) {
+    return evaluateInGameShortlist(options);
+  }
+
+  const evaluateTarget = createShortlistTargetEvaluator(options);
+  const total = shortlistTargets.length;
+  const items: ShortlistTargetAdvice[] = new Array(total);
+  const budgetMs = Math.max(4, sliceBudgetMs);
+  let sliceStart = performance.now();
+
+  for (let i = 0; i < total; i++) {
+    if ((i & 15) === 0 && i > 0) {
+      if (signal?.aborted) return null;
+      if (performance.now() - sliceStart >= budgetMs) {
+        onProgress?.({ processed: i, total });
+        await yieldShortlistMacrotask();
+        if (signal?.aborted) return null;
+        sliceStart = performance.now();
+      }
+    }
+    items[i] = evaluateTarget(shortlistTargets[i]);
+  }
+
+  if (signal?.aborted) return null;
+  onProgress?.({ processed: total, total });
+  return finalizeShortlistAuditSummary(items);
 }

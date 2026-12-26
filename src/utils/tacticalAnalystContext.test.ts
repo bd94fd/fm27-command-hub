@@ -6391,3 +6391,185 @@ test('R742: buildLiveTacticalAnalystContext merges in-game, pinned, and imported
     'R470 guard: Club DNA storage must not be read when shortlist is empty',
   );
 });
+
+test('R825: buildLiveTacticalAnalystContext caches save-derived snapshot across turns, keeps query/grounding fresh, invalidates on customSlots/playbook/storage changes, isolates Demo Mode & storage:null, and skips lazy P3 blocks over soft cap', async () => {
+  const { createMemoryStorage } = await import('./browserStorage.ts');
+  const { createBlankCustomPlaybook, writePersonalPlaybookStore } =
+    await import('./personalPlaybook.ts');
+  const { hasMentoringBadInfluences } = await import('./mentoringOptimizer.ts');
+
+  // 1) Lazy P3 blocks are NOT invoked when P0+P1+P2 already exceed softMaxChars
+  let lazyP3Evaluated = 0;
+  const overSoftCap = assemblePriorityBudgetedContext(
+    [
+      { id: 'p0', tier: 'P0', fullText: 'A'.repeat(220) },
+      {
+        id: 'p3_lazy',
+        tier: 'P3',
+        fullText: '',
+        resolveLazy: () => {
+          lazyP3Evaluated += 1;
+          return { fullText: 'LAZY-P3-BODY' };
+        },
+      },
+    ],
+    500,
+    200,
+  );
+  assert.equal(
+    lazyP3Evaluated,
+    0,
+    'Lazy P3 builder must not run when non-P3 blocks exceed softMaxChars',
+  );
+  assert.equal(overSoftCap.includes('LAZY-P3-BODY'), false);
+
+  // Under softMaxChars, lazy P3 builder runs and is included
+  const underSoftCap = assemblePriorityBudgetedContext(
+    [
+      { id: 'p0', tier: 'P0', fullText: 'A'.repeat(50) },
+      {
+        id: 'p3_lazy',
+        tier: 'P3',
+        fullText: '',
+        resolveLazy: () => {
+          lazyP3Evaluated += 1;
+          return { fullText: 'LAZY-P3-BODY' };
+        },
+      },
+    ],
+    500,
+    200,
+  );
+  assert.equal(lazyP3Evaluated, 1, 'Lazy P3 builder must run when budget allows');
+  assert.ok(underSoftCap.includes('LAZY-P3-BODY'));
+
+  // 2) Cheap hasMentoringBadInfluences matches senior risk-tier personality check
+  const seniorRiskPlayer: PlayerRecord = {
+    ...samplePlayers[0],
+    id: 'r825-risk',
+    name: 'Risk Senior',
+    age: 27,
+    teamSlot: 0,
+    onTrial: false,
+    personality: 'Slack',
+    attributes: { ...samplePlayers[0].attributes, determination: 4 },
+  };
+  assert.equal(hasMentoringBadInfluences([seniorRiskPlayer]), true);
+  assert.equal(hasMentoringBadInfluences([{ ...seniorRiskPlayer, age: 20 }]), false);
+
+  // 3) Repeat-turn caching keeps userQuery, queriedPlayers, and knowledge grounding fresh
+  const storageA = createMemoryStorage();
+  const extraSquad: PlayerRecord[] = [
+    ...samplePlayers,
+    ...Array.from({ length: 35 }, (_, idx) => ({
+      ...samplePlayers[0],
+      id: `r825-extra-${idx}`,
+      uid: 825000 + idx,
+      name: `Bench Prospect ${idx}`,
+      status: 'Youth' as const,
+      ability: 1.5,
+      potential: 2.0,
+      minutes: 0,
+      apps: '0',
+      teamSlot: 1,
+      squadUnit: 'U21' as const,
+    })),
+  ];
+  const baseState = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '18/09/2027 vs Jong Cercle (Away)',
+    leagueStandingSub: '#3 of 16 (9 Pts)',
+    wageSpend: '£8,200 / £10,000 p/w',
+    balance: '£250K',
+    players: extraSquad,
+    matches: sampleMatches,
+    hydratedFmSave: null,
+    storage: storageA,
+  };
+
+  const turn1 = buildLiveTacticalAnalystContext({
+    ...baseState,
+    userQuery: 'How is our squad balance?',
+  });
+  const turn1Profiles = turn1.split('=== SQUAD PROFILES')[1]?.split('\n=== ')[0] ?? '';
+  assert.equal(turn1Profiles.includes('Bench Prospect 34'), false);
+
+  const turn2 = buildLiveTacticalAnalystContext({
+    ...baseState,
+    userQuery: 'Should we play Bench Prospect 34 in midfield?',
+  });
+  const turn2Profiles = turn2.split('=== SQUAD PROFILES')[1]?.split('\n=== ')[0] ?? '';
+  assert.ok(
+    turn2Profiles.includes('Bench Prospect 34'),
+    'Cached repeat turn must still prioritize newly queried players into squad_profiles',
+  );
+
+  // 4) Editing Personal Playbook invalidates cached snapshot immediately
+  const customPb = {
+    ...createBlankCustomPlaybook('R825 Press Trap Playbook'),
+    philosophy: 'High counter-press with aggressive wing-backs',
+    clubAims: 'Win promotion',
+  };
+  writePersonalPlaybookStore(
+    {
+      activePlaybookId: customPb.id,
+      customPlaybooks: [customPb],
+    },
+    storageA,
+  );
+  const afterPlaybookEdit = buildLiveTacticalAnalystContext({
+    ...baseState,
+    userQuery: 'How is our squad balance?',
+  });
+  assert.ok(
+    afterPlaybookEdit.includes('R825 Press Trap Playbook'),
+    'Personal playbook storage change must invalidate cached analyst snapshot',
+  );
+
+  // 5) Demo Mode storage isolation & storage: null never leak storageA's playbook
+  const demoStorage = createMemoryStorage();
+  const demoCtx = buildLiveTacticalAnalystContext({
+    ...baseState,
+    storage: demoStorage,
+    userQuery: 'How is our squad balance?',
+  });
+  assert.equal(
+    demoCtx.includes('R825 Press Trap Playbook'),
+    false,
+    'Separate Demo Mode storage must never read cached snapshot from storageA',
+  );
+
+  const nullStorageCtx = buildLiveTacticalAnalystContext({
+    ...baseState,
+    storage: null,
+    userQuery: 'How is our squad balance?',
+  });
+  assert.equal(
+    nullStorageCtx.includes('R825 Press Trap Playbook'),
+    false,
+    'storage: null must bypass cache and never leak persisted playbook',
+  );
+
+  // 6) customSlots / activeShape changes invalidate cached War Room XI
+  const withDifferentShape = buildLiveTacticalAnalystContext({
+    ...baseState,
+    activeShape: '3-5-2',
+    userQuery: 'How is our squad balance?',
+  });
+  assert.ok(
+    withDifferentShape.includes('3-5-2') && !afterPlaybookEdit.includes('3-5-2'),
+    'Changing activeShape must invalidate cached analyst snapshot',
+  );
+  const withCustomSlot = buildLiveTacticalAnalystContext({
+    ...baseState,
+    customSlots: [{ slotId: 'ST', playerId: extraSquad[2].id }],
+    userQuery: 'How is our squad balance?',
+  });
+  assert.notEqual(
+    withCustomSlot,
+    afterPlaybookEdit,
+    'Changing customSlots must invalidate cached analyst snapshot',
+  );
+});

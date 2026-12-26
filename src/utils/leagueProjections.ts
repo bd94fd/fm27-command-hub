@@ -635,35 +635,9 @@ function classifyProjectedZone(position: number, zoneConfig: ProjectionZoneConfi
 }
 
 const PROJECTION_CACHE_MAX_ENTRIES = 4;
-const projectionResultCache = new Map<string, LeagueProjectionResult>();
+const DEFAULT_ASYNC_SLICE_ITERATIONS = 500;
 
-function readCachedProjection(key: string): LeagueProjectionResult | undefined {
-  const cached = projectionResultCache.get(key);
-  if (!cached) return undefined;
-  // Refresh LRU recency order
-  projectionResultCache.delete(key);
-  projectionResultCache.set(key, cached);
-  return cached;
-}
-
-function writeCachedProjection(key: string, result: LeagueProjectionResult): void {
-  if (projectionResultCache.has(key)) {
-    projectionResultCache.delete(key);
-  }
-  projectionResultCache.set(key, result);
-  while (projectionResultCache.size > PROJECTION_CACHE_MAX_ENTRIES) {
-    const oldestKey = projectionResultCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    projectionResultCache.delete(oldestKey);
-  }
-}
-
-/**
- * Runs a deterministic 4,000-iteration seeded Monte Carlo simulation of all
- * remaining domestic league fixtures, returning projected points, 10th–90th
- * percentile finish bands, and zone probabilities.
- */
-export function simulateLeagueProjections(params: {
+export interface SimulateLeagueProjectionsParams {
   leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined;
   competitionRules?: CompetitionRegistrationRules | null;
   clubName?: string | null;
@@ -671,7 +645,185 @@ export function simulateLeagueProjections(params: {
   nextOpponentName?: string | null;
   saveDate?: string | null;
   iterations?: number;
-}): LeagueProjectionResult {
+}
+
+export interface SimulateLeagueProjectionsAsyncParams extends SimulateLeagueProjectionsParams {
+  signal?: AbortSignal;
+  sliceSize?: number;
+  onProgress?: (
+    preview: LeagueProjectionResult,
+    completedIterations: number,
+    totalIterations: number,
+  ) => void;
+}
+
+interface RefCacheEntry {
+  readonly rowsRef: LeagueTableRow[] | undefined;
+  readonly fixturesRef: DivisionFixture[] | undefined;
+  readonly rulesRef: CompetitionRegistrationRules | null;
+  readonly cacheKey: string;
+  readonly result: LeagueProjectionResult;
+}
+
+const projectionResultCache = new Map<string, LeagueProjectionResult>();
+const projectionRefCache = new WeakMap<
+  NonNullable<DecodedFmSavePayload['leagueStanding']>,
+  Map<string, RefCacheEntry>
+>();
+
+function buildRefScalarKey(
+  clubName: string | null,
+  clubUid: number | null,
+  nextOpponentName: string | null,
+  saveDate: string | null,
+  runCount: number,
+  competitionRules: CompetitionRegistrationRules | null,
+): string {
+  const rulesSig = competitionRules
+    ? `${competitionRules.promotionPlaces ?? ''}:${competitionRules.playoffPlaces ?? ''}:${competitionRules.relegationPlaces ?? ''}:${competitionRules.fixturesPerClub ?? ''}`
+    : '';
+  return `${clubName ?? ''}|${clubUid ?? ''}|${nextOpponentName ?? ''}|${saveDate ?? ''}|${runCount}|${rulesSig}`;
+}
+
+function readRefCachedProjection(
+  leagueStanding: NonNullable<DecodedFmSavePayload['leagueStanding']>,
+  scalarKey: string,
+  competitionRules: CompetitionRegistrationRules | null,
+): LeagueProjectionResult | undefined {
+  const map = projectionRefCache.get(leagueStanding);
+  if (!map) return undefined;
+  const entry = map.get(scalarKey);
+  if (
+    !entry ||
+    entry.rowsRef !== leagueStanding.rows ||
+    entry.fixturesRef !== leagueStanding.fixtures ||
+    entry.rulesRef !== competitionRules
+  ) {
+    return undefined;
+  }
+  map.delete(scalarKey);
+  map.set(scalarKey, entry);
+  // Keep string LRU recency synchronized with WeakMap hits
+  readCachedProjection(entry.cacheKey);
+  return entry.result;
+}
+
+function lruSet<V>(map: Map<string, V>, key: string, value: V): void {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > PROJECTION_CACHE_MAX_ENTRIES) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+function writeRefCachedProjection(
+  leagueStanding: NonNullable<DecodedFmSavePayload['leagueStanding']>,
+  scalarKey: string,
+  competitionRules: CompetitionRegistrationRules | null,
+  cacheKey: string,
+  result: LeagueProjectionResult,
+): void {
+  let map = projectionRefCache.get(leagueStanding);
+  if (!map) {
+    map = new Map<string, RefCacheEntry>();
+    projectionRefCache.set(leagueStanding, map);
+  }
+  lruSet(map, scalarKey, {
+    rowsRef: leagueStanding.rows,
+    fixturesRef: leagueStanding.fixtures,
+    rulesRef: competitionRules,
+    cacheKey,
+    result,
+  });
+}
+
+function readCachedProjection(key: string): LeagueProjectionResult | undefined {
+  const cached = projectionResultCache.get(key);
+  if (!cached) return undefined;
+  projectionResultCache.delete(key);
+  projectionResultCache.set(key, cached);
+  return cached;
+}
+
+function writeCachedProjection(key: string, result: LeagueProjectionResult): void {
+  lruSet(projectionResultCache, key, result);
+}
+
+/**
+ * Checks the WeakMap reference cache for a previously computed league projection
+ * without building signature strings or running any simulation iterations (R825).
+ */
+export function getCachedLeagueProjections(
+  params: SimulateLeagueProjectionsParams,
+): LeagueProjectionResult | null {
+  const {
+    leagueStanding,
+    competitionRules = null,
+    clubName = null,
+    clubUid = null,
+    nextOpponentName = null,
+    saveDate = null,
+    iterations = DEFAULT_ITERATIONS,
+  } = params;
+  if (!leagueStanding) return null;
+  const runCount = Math.max(1, Math.trunc(iterations));
+  const scalarKey = buildRefScalarKey(
+    clubName,
+    clubUid,
+    nextOpponentName,
+    saveDate,
+    runCount,
+    competitionRules,
+  );
+  return readRefCachedProjection(leagueStanding, scalarKey, competitionRules) ?? null;
+}
+
+interface LeagueProjectionRunner {
+  readonly fixtureCount: number;
+  readonly runCount: number;
+  readonly step: (sliceRuns: number) => number;
+  readonly build: (completedRuns: number) => LeagueProjectionResult;
+  readonly commit: (result: LeagueProjectionResult) => void;
+}
+
+type PreparedProjectionLookup =
+  | { readonly kind: 'immediate'; readonly result: LeagueProjectionResult }
+  | { readonly kind: 'ready'; readonly runner: LeagueProjectionRunner };
+
+function samplePoissonCdfAt(u: number, cdfBuf: Float64Array, off: number): number {
+  if (u <= cdfBuf[off]) return 0;
+  if (u <= cdfBuf[off + 1]) return 1;
+  if (u <= cdfBuf[off + 2]) return 2;
+  for (let k = 3; k < MAX_POISSON_GOALS; k += 1) {
+    if (u <= cdfBuf[off + k]) return k;
+  }
+  return MAX_POISSON_GOALS;
+}
+
+function emptyProjectionResult(
+  iterations: number,
+  zoneConfig: ProjectionZoneConfig,
+  playedFixturesCount = 0,
+): PreparedProjectionLookup {
+  return {
+    kind: 'immediate',
+    result: {
+      hasFullSchedule: false,
+      iterations,
+      remainingFixturesCount: 0,
+      playedFixturesCount,
+      seedKey: '',
+      zoneConfig,
+      rows: [],
+    },
+  };
+}
+
+function prepareLeagueProjectionRunner(
+  params: SimulateLeagueProjectionsParams,
+): PreparedProjectionLookup {
   const {
     leagueStanding,
     competitionRules = null,
@@ -682,25 +834,25 @@ export function simulateLeagueProjections(params: {
     iterations = DEFAULT_ITERATIONS,
   } = params;
 
+  const runCount = Math.max(1, Math.trunc(iterations));
+  const refScalarKey = leagueStanding
+    ? buildRefScalarKey(clubName, clubUid, nextOpponentName, saveDate, runCount, competitionRules)
+    : '';
+  if (leagueStanding) {
+    const refCached = readRefCachedProjection(leagueStanding, refScalarKey, competitionRules);
+    if (refCached) return { kind: 'immediate', result: refCached };
+  }
+
   const rows = leagueStanding?.rows ?? [];
   const totalTeams = rows.length;
   const zoneConfig = resolveProjectionZoneConfig(totalTeams, competitionRules);
-
   const fixtures = leagueStanding?.fixtures ?? [];
-  if (totalTeams < 2 || fixtures.length === 0) {
-    return {
-      hasFullSchedule: false,
-      iterations,
-      remainingFixturesCount: 0,
-      playedFixturesCount: 0,
-      seedKey: '',
-      zoneConfig,
-      rows: [],
-    };
+  if (!leagueStanding || totalTeams < 2 || fixtures.length === 0) {
+    return emptyProjectionResult(iterations, zoneConfig);
   }
 
   const uidToIndex = new Map<number, number>();
-  const resolvedUids: number[] = new Array(totalTeams);
+  const resolvedUids = new Float64Array(totalTeams);
   for (let i = 0; i < totalTeams; i += 1) {
     const uid = resolveRowUid(rows[i], i);
     resolvedUids[i] = uid;
@@ -723,8 +875,6 @@ export function simulateLeagueProjections(params: {
     }
   }
 
-  // Need remaining fixtures, or a genuinely completed season where every club
-  // reached the expected season length, to avoid 100% mid-season certainty.
   if (remainingIndices.length === 0) {
     const expectedFixturesPerClub =
       typeof competitionRules?.fixturesPerClub === 'number' &&
@@ -739,24 +889,14 @@ export function simulateLeagueProjections(params: {
           row.played >= expectedFixturesPerClub && playedByClub[idx] >= expectedFixturesPerClub,
       );
     if (!isCompletedSeason) {
-      return {
-        hasFullSchedule: false,
-        iterations,
-        remainingFixturesCount: 0,
-        playedFixturesCount: playedFixtures.length,
-        seedKey: '',
-        zoneConfig,
-        rows: [],
-      };
+      return emptyProjectionResult(iterations, zoneConfig, playedFixtures.length);
     }
   }
 
   const tableSig = rows
     .map((r) => `${r.clubUid ?? r.position}:${r.played}:${r.points}:${r.goalDifference}`)
     .join('|');
-  const seedKey = `${saveDate ?? 'nodate'}::${leagueStanding?.competitionId ?? 0}::${totalTeams}::${remainingIndices.length}::${tableSig}`;
-  const runCount = Math.max(1, Math.trunc(iterations));
-
+  const seedKey = `${saveDate ?? 'nodate'}::${leagueStanding.competitionId ?? 0}::${totalTeams}::${remainingIndices.length}::${tableSig}`;
   const rowsExtraSig = rows.map((r) => `${r.clubName}:${r.goalsFor}`).join('|');
   const playedSig = playedFixtures
     .map((fx) => `${fx.homeClubUid}-${fx.awayClubUid}:${fx.homeGoals ?? ''}x${fx.awayGoals ?? ''}`)
@@ -767,33 +907,43 @@ export function simulateLeagueProjections(params: {
 
   const cached = readCachedProjection(cacheKey);
   if (cached) {
-    return cached;
+    writeRefCachedProjection(leagueStanding, refScalarKey, competitionRules, cacheKey, cached);
+    return { kind: 'immediate', result: cached };
   }
 
   const model = fitGoalModel(rows, fixtures);
-  const precomputedFixtures = remainingIndices.map(({ homeIdx, awayIdx }) => {
+  const fixtureCount = remainingIndices.length;
+  const homeIdxArr = new Int32Array(fixtureCount);
+  const awayIdxArr = new Int32Array(fixtureCount);
+  const homeCdfBuf = new Float64Array(fixtureCount * MAX_POISSON_GOALS);
+  const awayCdfBuf = new Float64Array(fixtureCount * MAX_POISSON_GOALS);
+
+  for (let f = 0, cdfOff = 0; f < fixtureCount; f += 1, cdfOff += MAX_POISSON_GOALS) {
+    const { homeIdx, awayIdx } = remainingIndices[f];
+    homeIdxArr[f] = homeIdx;
+    awayIdxArr[f] = awayIdx;
     const { homeLambda, awayLambda } = computeFixtureLambdas(
       model,
       resolvedUids[homeIdx],
       resolvedUids[awayIdx],
     );
-    return {
-      homeIdx,
-      awayIdx,
-      homeCdf: buildPoissonCdf(homeLambda),
-      awayCdf: buildPoissonCdf(awayLambda),
-    };
-  });
-
-  let rngState = hashSeedKey(seedKey) >>> 0;
+    const hCdf = buildPoissonCdf(homeLambda);
+    const aCdf = buildPoissonCdf(awayLambda);
+    for (let k = 0; k < MAX_POISSON_GOALS; k += 1) {
+      homeCdfBuf[cdfOff + k] = hCdf[k];
+      awayCdfBuf[cdfOff + k] = aCdf[k];
+    }
+  }
 
   const basePts = new Int32Array(totalTeams);
   const baseGd = new Int32Array(totalTeams);
   const baseGf = new Int32Array(totalTeams);
+  const order = new Int32Array(totalTeams);
   for (let i = 0; i < totalTeams; i += 1) {
     basePts[i] = rows[i].points;
     baseGd[i] = rows[i].goalDifference;
     baseGf[i] = rows[i].goalsFor;
+    order[i] = i;
   }
 
   const totalPointsAcc = new Float64Array(totalTeams);
@@ -802,189 +952,224 @@ export function simulateLeagueProjections(params: {
   const topZoneCounts = new Uint32Array(totalTeams);
   const playoffCounts = new Uint32Array(totalTeams);
   const relegationCounts = new Uint32Array(totalTeams);
-
   const simPts = new Int32Array(totalTeams);
   const simGd = new Int32Array(totalTeams);
   const simGf = new Int32Array(totalTeams);
-  const order = new Int32Array(totalTeams);
-  for (let i = 0; i < totalTeams; i += 1) {
-    order[i] = i;
-  }
-  const fixtureCount = precomputedFixtures.length;
+  const {
+    topZonePlaces,
+    hasPlayoffs,
+    playoffStart,
+    playoffEnd,
+    relegationPlaces,
+    relegationStart,
+  } = zoneConfig;
+  let rngState = hashSeedKey(seedKey) >>> 0;
+  let completedRuns = 0;
 
-  for (let run = 0; run < runCount; run += 1) {
-    simPts.set(basePts);
-    simGd.set(baseGd);
-    simGf.set(baseGf);
+  const step = (sliceRuns: number): number => {
+    for (let run = 0; run < sliceRuns; run += 1) {
+      simPts.set(basePts);
+      simGd.set(baseGd);
+      simGf.set(baseGf);
 
-    for (let f = 0; f < fixtureCount; f += 1) {
-      const fx = precomputedFixtures[f];
-      // Inlined Mulberry32 step 1 (home goals)
-      rngState = (rngState + 0x6d2b79f5) | 0;
-      let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      const uHome = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      const homeCdf = fx.homeCdf;
-      let hg = MAX_POISSON_GOALS;
-      for (let k = 0; k < MAX_POISSON_GOALS; k += 1) {
-        if (uHome <= homeCdf[k]) {
-          hg = k;
-          break;
+      for (let f = 0, cdfOff = 0; f < fixtureCount; f += 1, cdfOff += MAX_POISSON_GOALS) {
+        rngState = (rngState + 0x6d2b79f5) | 0;
+        let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        const hg = samplePoissonCdfAt(((t ^ (t >>> 14)) >>> 0) / 4294967296, homeCdfBuf, cdfOff);
+
+        rngState = (rngState + 0x6d2b79f5) | 0;
+        t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        const ag = samplePoissonCdfAt(((t ^ (t >>> 14)) >>> 0) / 4294967296, awayCdfBuf, cdfOff);
+
+        const h = homeIdxArr[f];
+        const a = awayIdxArr[f];
+        simGf[h] += hg;
+        simGf[a] += ag;
+        simGd[h] += hg - ag;
+        simGd[a] += ag - hg;
+        if (hg > ag) simPts[h] += 3;
+        else if (hg < ag) simPts[a] += 3;
+        else {
+          simPts[h] += 1;
+          simPts[a] += 1;
         }
       }
 
-      // Inlined Mulberry32 step 2 (away goals)
-      rngState = (rngState + 0x6d2b79f5) | 0;
-      t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      const uAway = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      const awayCdf = fx.awayCdf;
-      let ag = MAX_POISSON_GOALS;
-      for (let k = 0; k < MAX_POISSON_GOALS; k += 1) {
-        if (uAway <= awayCdf[k]) {
-          ag = k;
-          break;
-        }
-      }
-
-      const h = fx.homeIdx;
-      const a = fx.awayIdx;
-      simGf[h] += hg;
-      simGf[a] += ag;
-      simGd[h] += hg - ag;
-      simGd[a] += ag - hg;
-      if (hg > ag) {
-        simPts[h] += 3;
-      } else if (hg < ag) {
-        simPts[a] += 3;
-      } else {
-        simPts[h] += 1;
-        simPts[a] += 1;
-      }
-    }
-
-    // Inline insertion sort on small N (<=24 clubs): avoids JS Array.sort overhead
-    for (let i = 1; i < totalTeams; i += 1) {
-      const key = order[i];
-      const keyPts = simPts[key];
-      const keyGd = simGd[key];
-      const keyGf = simGf[key];
-      const keyUid = resolvedUids[key];
-      let j = i - 1;
-      while (j >= 0) {
-        const cur = order[j];
-        const dp = simPts[cur] - keyPts;
-        if (dp > 0) break;
-        if (dp === 0) {
-          const dgd = simGd[cur] - keyGd;
-          if (dgd > 0) break;
-          if (dgd === 0) {
-            const dgf = simGf[cur] - keyGf;
-            if (dgf > 0) break;
-            if (dgf === 0 && resolvedUids[cur] <= keyUid) break;
+      for (let i = 1; i < totalTeams; i += 1) {
+        const key = order[i];
+        const keyPts = simPts[key];
+        const keyGd = simGd[key];
+        const keyGf = simGf[key];
+        const keyUid = resolvedUids[key];
+        let j = i - 1;
+        while (j >= 0) {
+          const cur = order[j];
+          const dp = simPts[cur] - keyPts;
+          if (dp > 0) break;
+          if (dp === 0) {
+            const dgd = simGd[cur] - keyGd;
+            if (dgd > 0) break;
+            if (dgd === 0) {
+              const dgf = simGf[cur] - keyGf;
+              if (dgf > 0) break;
+              if (dgf === 0 && resolvedUids[cur] <= keyUid) break;
+            }
           }
+          order[j + 1] = cur;
+          j -= 1;
         }
-        order[j + 1] = cur;
-        j -= 1;
+        order[j + 1] = key;
       }
-      order[j + 1] = key;
-    }
 
-    for (let rank = 0; rank < totalTeams; rank += 1) {
-      const clubIdx = order[rank];
-      const pos = rank + 1;
-      totalPointsAcc[clubIdx] += simPts[clubIdx];
-      finishCounts[clubIdx * totalTeams + rank] += 1;
-      if (pos === 1) titleCounts[clubIdx] += 1;
-      if (zoneConfig.topZonePlaces > 0 && pos <= zoneConfig.topZonePlaces) {
-        topZoneCounts[clubIdx] += 1;
-      }
-      if (
-        zoneConfig.hasPlayoffs &&
-        pos >= zoneConfig.playoffStart &&
-        pos <= zoneConfig.playoffEnd
-      ) {
-        playoffCounts[clubIdx] += 1;
-      }
-      if (zoneConfig.relegationPlaces > 0 && pos >= zoneConfig.relegationStart) {
-        relegationCounts[clubIdx] += 1;
+      for (let rank = 0; rank < totalTeams; rank += 1) {
+        const clubIdx = order[rank];
+        const pos = rank + 1;
+        totalPointsAcc[clubIdx] += simPts[clubIdx];
+        finishCounts[clubIdx * totalTeams + rank] += 1;
+        if (pos === 1) titleCounts[clubIdx] += 1;
+        if (topZonePlaces > 0 && pos <= topZonePlaces) topZoneCounts[clubIdx] += 1;
+        if (hasPlayoffs && pos >= playoffStart && pos <= playoffEnd) playoffCounts[clubIdx] += 1;
+        if (relegationPlaces > 0 && pos >= relegationStart) relegationCounts[clubIdx] += 1;
       }
     }
-  }
+    completedRuns += sliceRuns;
+    return completedRuns;
+  };
 
-  const managedIdx = findClubRowIndex(rows, clubUid, clubName);
-  const oppIdx = nextOpponentName ? findClubRowIndex(rows, null, nextOpponentName) : -1;
-  const p10Target = Math.ceil(runCount * 0.1);
-  const p90Target = Math.ceil(runCount * 0.9);
+  const build = (runs: number): LeagueProjectionResult => {
+    const managedIdx = findClubRowIndex(rows, clubUid, clubName);
+    const oppIdx = nextOpponentName ? findClubRowIndex(rows, null, nextOpponentName) : -1;
+    const p10Target = Math.ceil(runs * 0.1);
+    const p90Target = Math.ceil(runs * 0.9);
 
-  const projectedRows: ProjectedClubRow[] = rows.map((row, idx) => {
-    let cumulative = 0;
-    let p10 = 1;
-    let p90 = totalTeams;
-    let foundP10 = false;
-    let foundP90 = false;
-    const baseOffset = idx * totalTeams;
-
-    for (let rank = 0; rank < totalTeams; rank += 1) {
-      cumulative += finishCounts[baseOffset + rank];
-      if (!foundP10 && cumulative >= p10Target) {
-        p10 = rank + 1;
-        foundP10 = true;
+    const projectedRows: ProjectedClubRow[] = rows.map((row, idx) => {
+      let cumulative = 0;
+      let p10 = 1;
+      let p90 = totalTeams;
+      let foundP10 = false;
+      const baseOffset = idx * totalTeams;
+      for (let rank = 0; rank < totalTeams; rank += 1) {
+        cumulative += finishCounts[baseOffset + rank];
+        if (!foundP10 && cumulative >= p10Target) {
+          p10 = rank + 1;
+          foundP10 = true;
+        }
+        if (cumulative >= p90Target) {
+          p90 = rank + 1;
+          break;
+        }
       }
-      if (!foundP90 && cumulative >= p90Target) {
-        p90 = rank + 1;
-        foundP90 = true;
-        break;
-      }
-    }
+      return {
+        clubUid: resolvedUids[idx],
+        clubName: row.clubName,
+        currentPosition: row.position,
+        played: row.played,
+        currentPoints: row.points,
+        currentGd: row.goalDifference,
+        projectedPoints: Number((totalPointsAcc[idx] / runs).toFixed(1)),
+        p10Position: p10,
+        p90Position: p90,
+        finishRangeLabel:
+          p10 === p90 ? formatOrdinal(p10) : `${formatOrdinal(p10)}–${formatOrdinal(p90)}`,
+        titlePct: Math.round((titleCounts[idx] / runs) * 100),
+        topZonePct: Math.round((topZoneCounts[idx] / runs) * 100),
+        playoffPct: Math.round((playoffCounts[idx] / runs) * 100),
+        relegationPct: Math.round((relegationCounts[idx] / runs) * 100),
+        isManagedClub: idx === managedIdx,
+        isNextOpponent: idx === oppIdx && idx !== managedIdx,
+        zone: 'none',
+      };
+    });
 
-    const projectedPoints = Number((totalPointsAcc[idx] / runCount).toFixed(1));
-    const finishRangeLabel =
-      p10 === p90 ? formatOrdinal(p10) : `${formatOrdinal(p10)}–${formatOrdinal(p90)}`;
+    const sortedProjectedRows = projectedRows
+      .sort((a, b) =>
+        b.projectedPoints !== a.projectedPoints
+          ? b.projectedPoints - a.projectedPoints
+          : a.currentPosition - b.currentPosition,
+      )
+      .map((row, idx) => ({ ...row, zone: classifyProjectedZone(idx + 1, zoneConfig) }));
 
     return {
-      clubUid: resolvedUids[idx],
-      clubName: row.clubName,
-      currentPosition: row.position,
-      played: row.played,
-      currentPoints: row.points,
-      currentGd: row.goalDifference,
-      projectedPoints,
-      p10Position: p10,
-      p90Position: p90,
-      finishRangeLabel,
-      titlePct: Math.round((titleCounts[idx] / runCount) * 100),
-      topZonePct: Math.round((topZoneCounts[idx] / runCount) * 100),
-      playoffPct: Math.round((playoffCounts[idx] / runCount) * 100),
-      relegationPct: Math.round((relegationCounts[idx] / runCount) * 100),
-      isManagedClub: idx === managedIdx,
-      isNextOpponent: idx === oppIdx && idx !== managedIdx,
-      zone: 'none',
+      hasFullSchedule: true,
+      iterations: runs,
+      remainingFixturesCount: remainingIndices.length,
+      playedFixturesCount: playedFixtures.length,
+      seedKey,
+      zoneConfig,
+      rows: sortedProjectedRows,
     };
-  });
-
-  // Sort default projection view by projected points DESC, then current position ASC,
-  // and classify each club's zone from its projected finish rank rather than current rank.
-  const sortedProjectedRows: ProjectedClubRow[] = projectedRows
-    .sort((a, b) => {
-      if (b.projectedPoints !== a.projectedPoints) return b.projectedPoints - a.projectedPoints;
-      return a.currentPosition - b.currentPosition;
-    })
-    .map((row, idx) => ({
-      ...row,
-      zone: classifyProjectedZone(idx + 1, zoneConfig),
-    }));
-
-  const result: LeagueProjectionResult = {
-    hasFullSchedule: true,
-    iterations: runCount,
-    remainingFixturesCount: remainingIndices.length,
-    playedFixturesCount: playedFixtures.length,
-    seedKey,
-    zoneConfig,
-    rows: sortedProjectedRows,
   };
-  writeCachedProjection(cacheKey, result);
+
+  const commit = (result: LeagueProjectionResult): void => {
+    writeCachedProjection(cacheKey, result);
+    writeRefCachedProjection(leagueStanding, refScalarKey, competitionRules, cacheKey, result);
+  };
+
+  return { kind: 'ready', runner: { fixtureCount, runCount, step, build, commit } };
+}
+
+function yieldProjectionSlice(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Runs a deterministic 4,000-iteration seeded Monte Carlo simulation of all
+ * remaining domestic league fixtures, returning projected points, 10th–90th
+ * percentile finish bands, and zone probabilities.
+ */
+export function simulateLeagueProjections(
+  params: SimulateLeagueProjectionsParams,
+): LeagueProjectionResult {
+  const prepared = prepareLeagueProjectionRunner(params);
+  if (prepared.kind === 'immediate') return prepared.result;
+  const { runner } = prepared;
+  runner.step(runner.runCount);
+  const result = runner.build(runner.runCount);
+  runner.commit(result);
+  return result;
+}
+
+/**
+ * Cancellable, time-sliced async driver for Monte Carlo league projections (R825).
+ * Runs iterations in 250–1,000 run slices, yielding between slices so the league
+ * report panel stays responsive at 60 fps and optionally emits an early preview.
+ */
+export async function simulateLeagueProjectionsAsync(
+  params: SimulateLeagueProjectionsAsyncParams,
+): Promise<LeagueProjectionResult | null> {
+  const { signal, sliceSize, onProgress } = params;
+  if (signal?.aborted) return null;
+
+  const prepared = prepareLeagueProjectionRunner(params);
+  if (prepared.kind === 'immediate') return signal?.aborted ? null : prepared.result;
+
+  const { runner } = prepared;
+  const defaultSlice =
+    runner.fixtureCount > 320
+      ? Math.min(250, DEFAULT_ASYNC_SLICE_ITERATIONS)
+      : DEFAULT_ASYNC_SLICE_ITERATIONS;
+  const safeSliceSize = Math.max(100, Math.min(1000, Math.trunc(sliceSize ?? defaultSlice)));
+  let completed = 0;
+  let previewEmitted = false;
+
+  while (completed < runner.runCount) {
+    if (signal?.aborted) return null;
+    completed = runner.step(Math.min(safeSliceSize, runner.runCount - completed));
+    if (completed < runner.runCount) {
+      if (!previewEmitted && onProgress && !signal?.aborted) {
+        previewEmitted = true;
+        onProgress(runner.build(completed), completed, runner.runCount);
+      }
+      await yieldProjectionSlice();
+      if (signal?.aborted) return null;
+    }
+  }
+
+  if (signal?.aborted) return null;
+  const result = runner.build(runner.runCount);
+  runner.commit(result);
   return result;
 }
 

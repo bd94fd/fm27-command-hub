@@ -29,6 +29,9 @@ import {
 } from '../utils/transferAudit';
 import {
   evaluateInGameShortlist,
+  evaluateInGameShortlistAsync,
+  hasWarmShortlistEvaluationCache,
+  SHORTLIST_SYNC_EVAL_THRESHOLD,
   type ShortlistAuditSummary,
   type ShortlistTargetAdvice,
 } from '../utils/shortlistAdviceEngine';
@@ -894,48 +897,90 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     hasSingleShortlistCompareTarget ||
     (view === 'decisions' && (isGapsQueueOpen || isLoansQueueOpen || isWindowPlannerOpen));
 
-  const shortlistAudit = useMemo(() => {
+  const shortlistEvalOptions = useMemo(
+    () => ({
+      shortlistTargets: targetsWithQuotes,
+      squadPlayers: players,
+      audit,
+      divisionBenchmarks,
+      lastMatchTactic,
+      clubDnaWeights,
+      customRoleWeights: activeRoleWeights,
+      transferBudgetRemaining: reconciledTransferBudgetRemaining,
+      pendingBidsTransferBudgetRemaining,
+      managedClubCountry: clubCountry,
+      gameDateIso,
+    }),
+    [
+      targetsWithQuotes,
+      players,
+      audit,
+      divisionBenchmarks,
+      lastMatchTactic,
+      clubDnaWeights,
+      activeRoleWeights,
+      reconciledTransferBudgetRemaining,
+      pendingBidsTransferBudgetRemaining,
+      clubCountry,
+      gameDateIso,
+    ],
+  );
+
+  const bidRealismOptions = useMemo(
+    () => ({
+      audit,
+      transferBudgetRemaining: reconciledTransferBudgetRemaining,
+      pendingBidsTransferBudgetRemaining,
+      managedClubReputation: clubReputation,
+      managedClubCountry: clubCountry,
+      gameDateIso,
+    }),
+    [
+      audit,
+      reconciledTransferBudgetRemaining,
+      pendingBidsTransferBudgetRemaining,
+      clubReputation,
+      clubCountry,
+      gameDateIso,
+    ],
+  );
+
+  const syncShortlistAudit = useMemo<ShortlistAuditSummary | null>(() => {
     if (!needsShortlistAudit || targetsWithQuotes.length === 0) {
       return EMPTY_SHORTLIST_AUDIT_SUMMARY;
     }
+    if (
+      targetsWithQuotes.length > SHORTLIST_SYNC_EVAL_THRESHOLD &&
+      !hasWarmShortlistEvaluationCache(shortlistEvalOptions)
+    ) {
+      return null;
+    }
     return attachBidRealismToShortlistAudit(
-      evaluateInGameShortlist({
-        shortlistTargets: targetsWithQuotes,
-        squadPlayers: players,
-        audit,
-        divisionBenchmarks,
-        lastMatchTactic,
-        clubDnaWeights,
-        customRoleWeights: activeRoleWeights,
-        transferBudgetRemaining: reconciledTransferBudgetRemaining,
-        pendingBidsTransferBudgetRemaining,
-        managedClubCountry: clubCountry,
-        gameDateIso,
-      }),
-      {
-        audit,
-        transferBudgetRemaining: reconciledTransferBudgetRemaining,
-        pendingBidsTransferBudgetRemaining,
-        managedClubReputation: clubReputation,
-        managedClubCountry: clubCountry,
-        gameDateIso,
+      evaluateInGameShortlist(shortlistEvalOptions),
+      bidRealismOptions,
+    );
+  }, [needsShortlistAudit, targetsWithQuotes.length, shortlistEvalOptions, bidRealismOptions]);
+
+  const [asyncShortlistAudit, setAsyncShortlistAudit] = useState<ShortlistAuditSummary | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (syncShortlistAudit !== null) return;
+    const controller = new AbortController();
+    void evaluateInGameShortlistAsync(shortlistEvalOptions, { signal: controller.signal }).then(
+      (baseSummary) => {
+        if (!controller.signal.aborted && baseSummary) {
+          setAsyncShortlistAudit(attachBidRealismToShortlistAudit(baseSummary, bidRealismOptions));
+        }
       },
     );
-  }, [
-    needsShortlistAudit,
-    targetsWithQuotes,
-    players,
-    audit,
-    divisionBenchmarks,
-    lastMatchTactic,
-    clubDnaWeights,
-    activeRoleWeights,
-    reconciledTransferBudgetRemaining,
-    pendingBidsTransferBudgetRemaining,
-    clubReputation,
-    clubCountry,
-    gameDateIso,
-  ]);
+    return () => {
+      controller.abort();
+    };
+  }, [syncShortlistAudit, shortlistEvalOptions, bidRealismOptions]);
+
+  const shortlistAudit = syncShortlistAudit ?? asyncShortlistAudit ?? EMPTY_SHORTLIST_AUDIT_SUMMARY;
 
   const shortlistAdviceByUid = useMemo<ReadonlyMap<number, ShortlistTargetAdvice>>(() => {
     if (!needsShortlistAudit || shortlistAudit.items.length === 0) {

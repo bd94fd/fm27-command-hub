@@ -844,6 +844,21 @@ function pickBestConstructiveTrio(
   return bestTrio;
 }
 
+/**
+ * Fast O(N) check matching `buildMentoringOptimizationPlan().badInfluences.length > 0`
+ * without building mentoring group recommendations, youth pairings, or analyst text.
+ */
+export function hasMentoringBadInfluences(players: readonly PlayerRecord[]): boolean {
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    if (p.onTrial || !isFirstTeamPool(p) || !isAgeAtLeast(p.age, 24)) continue;
+    if (scoreVisiblePersonality(p.personality, p.attributes?.determination).tier === 'risk') {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function buildMentoringOptimizationPlan(
   players: PlayerRecord[],
   existingGroups: DecodedMentoringGroup[] = [],

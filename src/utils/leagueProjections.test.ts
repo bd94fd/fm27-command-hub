@@ -1077,4 +1077,73 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
       'Recomputed evicted entry must stay deterministically equal',
     );
   });
+
+  test('R825: simulateLeagueProjectionsAsync matches sync bit-for-bit, WeakMap cache hits via getCachedLeagueProjections, and AbortSignal cancels mid-run', async () => {
+    const { simulateLeagueProjectionsAsync, getCachedLeagueProjections } =
+      await import('./leagueProjections.ts');
+    const { standing } = make20ClubLeague();
+    const params = {
+      leagueStanding: standing,
+      clubName: 'Arsenal',
+      saveDate: '2027-04-12',
+      iterations: 600,
+    };
+
+    // Cold async run with small slice size emits preview and resolves to exact sync parity
+    let previewCount = 0;
+    let previewRuns = 0;
+    const asyncResult = await simulateLeagueProjectionsAsync({
+      ...params,
+      sliceSize: 200,
+      onProgress: (_preview, completed) => {
+        previewCount += 1;
+        previewRuns = completed;
+      },
+    });
+    assert.ok(asyncResult, 'Expected completed async projection result');
+    assert.equal(previewCount, 1, 'Expected one early preview callback before completion');
+    assert.equal(previewRuns, 200);
+
+    // WeakMap fast path must now return the exact cached reference
+    const cachedRef = getCachedLeagueProjections(params);
+    assert.equal(cachedRef, asyncResult, 'WeakMap fast path must return exact cached result');
+
+    // Compare against a fresh sync run with a different date that has identical seed parity
+    const syncFresh = simulateLeagueProjections({
+      ...params,
+      saveDate: '2027-04-13',
+    });
+    const asyncFresh = await simulateLeagueProjectionsAsync({
+      ...params,
+      saveDate: '2027-04-13',
+      sliceSize: 150,
+    });
+    assert.deepEqual(
+      asyncFresh,
+      syncFresh,
+      'Async and sync Monte Carlo results must match bit-for-bit',
+    );
+
+    // Mid-run AbortSignal cancels cleanly and returns null without polluting WeakMap cache
+    const controller = new AbortController();
+    const cancelParams = {
+      ...params,
+      saveDate: '2027-04-19',
+      iterations: 1200,
+      sliceSize: 200,
+    };
+    const cancelled = await simulateLeagueProjectionsAsync({
+      ...cancelParams,
+      signal: controller.signal,
+      onProgress: () => {
+        controller.abort();
+      },
+    });
+    assert.equal(cancelled, null, 'Aborted async projection must return null');
+    assert.equal(
+      getCachedLeagueProjections(cancelParams),
+      null,
+      'Aborted projection must not populate WeakMap cache',
+    );
+  });
 });

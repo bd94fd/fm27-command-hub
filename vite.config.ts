@@ -504,7 +504,11 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
-                  if (/[\\/]src[\\/]utils[\\/]mentoringOptimizer\.ts$/.test(moduleId)) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:mentoringOptimizer|mentoringMapAndMarket|captaincyAudit|trainingPlanner)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
                     return 'shared-lazy-mentoring-engine';
                   }
                   return null;
@@ -517,17 +521,6 @@ for arg in sys.argv[1:]:
                 name(moduleId) {
                   if (/[\\/]src[\\/]data[\\/]fm27KnowledgeBase\.ts$/.test(moduleId)) {
                     return 'shared-lazy-knowledge-base';
-                  }
-                  return null;
-                },
-              },
-              {
-                debugName: 'shared-lazy-training-planner',
-                includeDependenciesRecursively: false,
-                minSize: 0,
-                name(moduleId) {
-                  if (/[\\/]src[\\/]utils[\\/]trainingPlanner\.ts$/.test(moduleId)) {
-                    return 'shared-lazy-training-planner';
                   }
                   return null;
                 },
@@ -907,21 +900,6 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'lazy-mentoring-market',
-                includeDependenciesRecursively: false,
-                minSize: 0,
-                name(moduleId) {
-                  if (
-                    /[\\/]src[\\/]utils[\\/](?:mentoringMapAndMarket|captaincyAudit)\.ts$/.test(
-                      moduleId,
-                    )
-                  ) {
-                    return 'lazy-mentoring-market';
-                  }
-                  return null;
-                },
-              },
-              {
                 debugName: 'lazy-player-detail-tabs',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
@@ -1059,7 +1037,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/]recruitment[\\/](?:ContractExpiryCentre|ContractHorizonView|LoanStrategyView|LoanWatchSection|PositionalDepthView)\.tsx$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ContractExpiryCentre|ContractHorizonView|LoanStrategyView|LoanWatchSection|PositionalDepthView)|RelegatedClubRaidsTab)\.tsx|utils[\\/]relegatedClubRaids\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1238,31 +1216,16 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'lazy-settings-modals',
+                debugName: 'BackupRestoreConfirmModal',
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:ClearSavedDataModal|DestructiveConfirmModalShell|shell[\\/]DesktopPrivacyDiagnostics)\.tsx$/.test(
+                    /[\\/]src[\\/]components[\\/](?:BackupRestoreConfirmModal|ClearSavedDataModal|DestructiveConfirmModalShell|shell[\\/]DesktopPrivacyDiagnostics)\.tsx$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'lazy-settings-modals';
-                  }
-                  return null;
-                },
-              },
-              {
-                debugName: 'RelegatedClubRaidsTab',
-                includeDependenciesRecursively: false,
-                minSize: 0,
-                name(moduleId) {
-                  if (
-                    /[\\/]src[\\/](?:components[\\/]RelegatedClubRaidsTab\.tsx|utils[\\/]relegatedClubRaids\.ts)$/.test(
-                      moduleId,
-                    )
-                  ) {
-                    return 'RelegatedClubRaidsTab';
+                    return 'BackupRestoreConfirmModal';
                   }
                   return null;
                 },
