@@ -40,9 +40,7 @@ import {
   type SeasonPositionGroup,
   type SeasonRecapLeagueSnapshot,
 } from '../utils/seasonRecapAwards';
-import { classifyMatchEntryBucket, filterMatchesForActiveSeason } from '../utils/matchScopeHelpers';
 import { isActiveClubPlayer } from '../utils/loanSemantics';
-import { buildOpponentConquestSummary } from '../utils/opponentConquest';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
   captureEvent,
@@ -81,6 +79,7 @@ export interface SeasonRecapAwardsCardProps {
   onRequestFullSync?: () => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
+  onOpenConquestDex?: () => void;
 }
 
 type RecapTabId =
@@ -104,6 +103,13 @@ const POSITION_FILTER_OPTIONS: ReadonlyArray<{ id: PositionFilterValue; label: s
   { id: 'MID', label: 'MID' },
   { id: 'FWD', label: 'FWD' },
 ];
+const SQUAD_SORT_COLUMNS: ReadonlyArray<{ key: SquadSortKey; label: string; alignRight: boolean }> =
+  [
+    { key: 'score', label: 'Score', alignRight: false },
+    { key: 'rating', label: 'Avg Rating', alignRight: true },
+    { key: 'minutes', label: 'Mins', alignRight: true },
+    { key: 'ga', label: 'G / A', alignRight: true },
+  ];
 
 function getGradeBadgeClasses(grade: SeasonGradeLetter): string {
   if (grade === 'S' || grade === 'A') {
@@ -178,6 +184,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   onRequestFullSync,
   onSelectPlayer,
   onAskAnalyst,
+  onOpenConquestDex,
 }) => {
   const { currencySymbol } = useCurrency();
   const [activeTab, setActiveTab] = useState<RecapTabId>('overview');
@@ -315,13 +322,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
     [bestXiPlayerByUid, onSelectPlayer, playerByUid],
   );
 
-  const conquestSummary = useMemo(() => {
-    const activeSeasonMatches = filterMatchesForActiveSeason(matches, saveDate);
-    const competitiveMatches = activeSeasonMatches.filter(
-      (m) => classifyMatchEntryBucket(m, activeSeasonMatches) !== 'friendly',
-    );
-    return buildOpponentConquestSummary(competitiveMatches);
-  }, [matches, saveDate]);
+  const conquestSummary = report.conquestSummary ?? null;
 
   if (!report.hasData) {
     return null;
@@ -732,7 +733,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             </p>
           )}
 
-          {conquestSummary.totalMatches > 0 && (
+          {conquestSummary && conquestSummary.totalMatches > 0 && (
             <div
               data-purpose="season-recap-conquest-summary"
               className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-2"
@@ -751,9 +752,20 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     Opponent Conquest &amp; Nemesis
                   </SectionHeading>
                 </div>
-                <span className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
-                  {conquestSummary.totalOpponents} clubs faced
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
+                    {conquestSummary.totalOpponents} clubs faced
+                  </span>
+                  {onOpenConquestDex && (
+                    <button
+                      type="button"
+                      onClick={onOpenConquestDex}
+                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 font-mono type-meta font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      Open Conquest Dex →
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -1052,86 +1064,29 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       >
                         Grade
                       </th>
-                      <th
-                        scope="col"
-                        aria-sort={
-                          sortBy === 'score'
-                            ? sortDir === 'desc'
-                              ? 'descending'
-                              : 'ascending'
-                            : 'none'
-                        }
-                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleColumnSort('score')}
-                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      {SQUAD_SORT_COLUMNS.map((col) => (
+                        <th
+                          key={col.key}
+                          scope="col"
+                          aria-sort={
+                            sortBy === col.key
+                              ? sortDir === 'desc'
+                                ? 'descending'
+                                : 'ascending'
+                              : 'none'
+                          }
+                          className={`py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400${col.alignRight ? ' text-right' : ''}`}
                         >
-                          <span>Score</span>
-                          <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        </button>
-                      </th>
-                      <th
-                        scope="col"
-                        aria-sort={
-                          sortBy === 'rating'
-                            ? sortDir === 'desc'
-                              ? 'descending'
-                              : 'ascending'
-                            : 'none'
-                        }
-                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleColumnSort('rating')}
-                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center justify-end gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                        >
-                          <span>Avg Rating</span>
-                          <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        </button>
-                      </th>
-                      <th
-                        scope="col"
-                        aria-sort={
-                          sortBy === 'minutes'
-                            ? sortDir === 'desc'
-                              ? 'descending'
-                              : 'ascending'
-                            : 'none'
-                        }
-                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleColumnSort('minutes')}
-                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center justify-end gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                        >
-                          <span>Mins</span>
-                          <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        </button>
-                      </th>
-                      <th
-                        scope="col"
-                        aria-sort={
-                          sortBy === 'ga'
-                            ? sortDir === 'desc'
-                              ? 'descending'
-                              : 'ascending'
-                            : 'none'
-                        }
-                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-right"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleColumnSort('ga')}
-                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center justify-end gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                        >
-                          <span>G / A</span>
-                          <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        </button>
-                      </th>
+                          <button
+                            type="button"
+                            onClick={() => handleColumnSort(col.key)}
+                            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center${col.alignRight ? ' justify-end' : ''} gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer`}
+                          >
+                            <span>{col.label}</span>
+                            <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          </button>
+                        </th>
+                      ))}
                       <th
                         scope="col"
                         className="py-1 desktop-shell:py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"

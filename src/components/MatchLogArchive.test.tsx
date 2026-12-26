@@ -1205,13 +1205,16 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     const unbeatenChip = harness.document.querySelector('[data-purpose="longest-unbeaten-chip"]');
     const winlessChip = harness.document.querySelector('[data-purpose="longest-winless-chip"]');
     assert.ok(unbeatenChip && winlessChip);
+    assert.match(unbeatenChip.textContent ?? '', /Longest Unbeaten/);
     assert.match(unbeatenChip.textContent ?? '', /3 matches/);
     assert.match(winlessChip.textContent ?? '', /2 matches/);
 
-    // Filter chips work
-    fireEvent.click(screen.getByRole('button', { name: 'Unbeaten (1)' }));
+    // Filter chips work (zero-win label uses "Not Yet Beaten" while Longest Unbeaten stays unchanged)
+    fireEvent.click(screen.getByRole('button', { name: 'Not Yet Beaten (1)' }));
     assert.equal(harness.document.querySelectorAll('[data-opponent-row]').length, 1);
-    assert.ok(harness.document.querySelector('[data-opponent-row="club nxt"]'));
+    const clubNxtRow = harness.document.querySelector('[data-opponent-row="club nxt"]');
+    assert.ok(clubNxtRow);
+    assert.match(clubNxtRow.textContent ?? '', /Not Yet Beaten/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Away Conquered (1)' }));
     assert.equal(harness.document.querySelectorAll('[data-opponent-row]').length, 1);
@@ -1429,5 +1432,133 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     assert.match(noticeText, /Server notice: review midfield shape\./);
     assert.match(noticeText, /Mezzala/);
     assert.match(noticeText, /foreign currency symbol "£"/);
+  });
+
+  test('R833: Nemesis Spotlight toggles Match Log filter with aria-pressed even beyond 8-row cap, while neutral state stays non-interactive', () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+
+    // 8 clubs played 3 times each (all beaten) + 1 Nemesis club played 2 times (0W-0D-2L) -> sits at row 9 (below 8-row default cap)
+    const manyMatches: typeof hydrated.updatedMatches = [];
+    let eventCounter = 1;
+    const beatenClubs = [
+      'Alpha FC',
+      'Beta United',
+      'Gamma Town',
+      'Delta City',
+      'Epsilon Rovers',
+      'Zeta Athletic',
+      'Eta Sporting',
+      'Theta Wanderers',
+    ];
+    for (const club of beatenClubs) {
+      for (let i = 0; i < 3; i += 1) {
+        manyMatches.push({
+          ...baseMatch,
+          id: `r833-b-${eventCounter}`,
+          eventNumber: eventCounter,
+          date: `${String(10 + (eventCounter % 18)).padStart(2, '0')}/08/2026`,
+          competition: 'Belgian First Division B',
+          opponent: club,
+          venue: i % 2 === 0 ? ('H' as const) : ('A' as const),
+          result: 'W' as const,
+          score: '2 - 0',
+        });
+        eventCounter += 1;
+      }
+    }
+    // Hidden Nemesis at row 9 (2 meetings, 0 wins)
+    manyMatches.push(
+      {
+        ...baseMatch,
+        id: 'r833-nem-1',
+        eventNumber: eventCounter++,
+        date: '25/09/2026',
+        competition: 'Belgian First Division B',
+        opponent: 'Hidden Nemesis FC',
+        venue: 'H' as const,
+        result: 'L' as const,
+        score: '0 - 2',
+      },
+      {
+        ...baseMatch,
+        id: 'r833-nem-2',
+        eventNumber: eventCounter++,
+        date: '02/10/2026',
+        competition: 'Belgian First Division B',
+        opponent: 'Hidden Nemesis FC',
+        venue: 'A' as const,
+        result: 'L' as const,
+        score: '1 - 3',
+      },
+    );
+
+    const view = render(
+      <CurrencyProvider currencySymbol="€">
+        <MatchLogArchive
+          matches={manyMatches}
+          clubName="KSC Lokeren-Temse"
+          saveDate="15/10/2026"
+          importCoverage="full_save"
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+
+    // Confirm Nemesis is not in the default first 8 table rows
+    assert.equal(harness.document.querySelectorAll('[data-opponent-row]').length, 8);
+    assert.ok(
+      harness.document.querySelector('[data-opponent-row="hidden nemesis fc"]') === null,
+      'Hidden Nemesis FC should sit below the 8-row default cap',
+    );
+
+    const nemesisBtn = harness.document.querySelector(
+      '[data-purpose="nemesis-spotlight"]',
+    ) as HTMLElement | null;
+    assert.ok(nemesisBtn, 'Expected Nemesis Spotlight element');
+    assert.equal(nemesisBtn.tagName, 'BUTTON');
+    assert.equal(nemesisBtn.getAttribute('aria-pressed'), 'false');
+
+    // Clicking Nemesis Spotlight filters Match Log to Hidden Nemesis FC
+    fireEvent.click(nemesisBtn);
+    const activeBar = harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]');
+    assert.ok(activeBar, 'Expected active opponent filter bar after clicking Nemesis Spotlight');
+    assert.match(activeBar.textContent ?? '', /Hidden Nemesis FC/);
+
+    // Re-expand Conquest Dex -> Nemesis Spotlight reflects pressed & active highlight state
+    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    const activeNemesisBtn = harness.document.querySelector(
+      '[data-purpose="nemesis-spotlight"]',
+    ) as HTMLElement | null;
+    assert.ok(activeNemesisBtn);
+    assert.equal(activeNemesisBtn.getAttribute('aria-pressed'), 'true');
+    assert.match(activeNemesisBtn.className, /bg-emerald-500\/15/);
+
+    // Clicking again clears the filter
+    fireEvent.click(activeNemesisBtn);
+    assert.equal(activeNemesisBtn.getAttribute('aria-pressed'), 'false');
+    assert.ok(
+      harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]') === null,
+    );
+
+    // Rerender with no Nemesis -> neutral state is a non-interactive div
+    view.rerender(
+      <CurrencyProvider currencySymbol="€">
+        <MatchLogArchive
+          matches={manyMatches.slice(0, 6)}
+          clubName="KSC Lokeren-Temse"
+          saveDate="15/10/2026"
+          importCoverage="full_save"
+        />
+      </CurrencyProvider>,
+    );
+    const neutralState = harness.document.querySelector(
+      '[data-purpose="nemesis-neutral-state"]',
+    ) as HTMLElement | null;
+    assert.ok(neutralState, 'Expected neutral Nemesis state when no active Nemesis exists');
+    assert.notEqual(neutralState.tagName, 'BUTTON');
+    assert.equal(neutralState.getAttribute('aria-pressed'), null);
   });
 });

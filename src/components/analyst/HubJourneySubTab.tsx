@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { InlineLazyFallback, LazyBoundary } from '../LazyBoundary';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
@@ -88,6 +88,10 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
   const runwayLabel = runwayStatus ? `Runway: ${runwayStatus}` : null;
   const refreshToken = `${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce}-${snapshotHistoryRevision}`;
   const openRecruitment = onNavigate ? () => onNavigate('recruitment') : undefined;
+  const openConquestDex = useMemo(
+    () => (onNavigate ? () => onNavigate('matches', 'matches') : undefined),
+    [onNavigate],
+  );
 
   return (
     <>
@@ -116,6 +120,7 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
           onRequestFullSync={onRequestFullSync}
           onSelectPlayer={onSelectPlayer}
           onAskAnalyst={onAskAnalyst}
+          onOpenConquestDex={openConquestDex}
         />
       </LazyBoundary>
       {hasLoadedSave && (

@@ -44,6 +44,7 @@ import {
   type ManagerReportCard,
 } from './managerReportCard';
 import { buildSeasonDataGraphics, type SeasonDataGraphics } from './seasonDataGraphics';
+import { buildOpponentConquestSummary, type OpponentConquestSummary } from './opponentConquest';
 
 export { mapScoreToSeasonGrade };
 
@@ -170,6 +171,7 @@ export interface SeasonRecapReport {
   loanedOutGrades?: GradedLoanedOutPlayer[];
   managerReportCard?: ManagerReportCard | null;
   dataGraphics?: SeasonDataGraphics | null;
+  conquestSummary?: OpponentConquestSummary | null;
 }
 
 export function classifySeasonPositionGroup(rawPosition: string): SeasonPositionGroup {
@@ -436,6 +438,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
   const competitive = activeSeasonMatches.filter(
     (m) => classifyMatchEntryBucket(m, activeSeasonMatches) !== 'friendly',
   );
+  const conquestSummary = competitive.length > 0 ? buildOpponentConquestSummary(competitive) : null;
 
   const { played, wins, draws, losses, goalsFor, goalsAgainst, cleanSheets, ppg, biggestWin } =
     aggregateCompetitiveMatchRecord(competitive, { preferAwayWinOnMarginTie: true });
@@ -798,6 +801,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     loanedOutGrades,
     managerReportCard,
     dataGraphics,
+    conquestSummary,
   };
 
   if (!byMatches) {
@@ -829,6 +833,14 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
   });
 
   return report;
+}
+
+function formatConquestSummaryLine(conquest?: OpponentConquestSummary | null): string | null {
+  if (!conquest || conquest.totalMatches === 0) return null;
+  const nemesisText = conquest.nemesis
+    ? `${conquest.nemesis.opponent} (${conquest.nemesis.wins}W-${conquest.nemesis.draws}D-${conquest.nemesis.losses}L, ${conquest.nemesis.played} meetings)`
+    : 'None';
+  return `${conquest.beatenCount}/${conquest.totalOpponents} clubs beaten, ${conquest.awayConqueredCount} away grounds conquered, Current Nemesis: ${nemesisText}, Streaks: ${conquest.longestUnbeatenStreak} unbeaten / ${conquest.longestWinlessStreak} winless.`;
 }
 
 export function formatSeasonRecapForAnalyst(report: SeasonRecapReport): string {
@@ -898,6 +910,11 @@ export function formatSeasonRecapForAnalyst(report: SeasonRecapReport): string {
     );
   }
 
+  const conquestLine = formatConquestSummaryLine(report.conquestSummary);
+  if (conquestLine) {
+    sections.push(`OPPONENT CONQUEST & NEMESIS: ${conquestLine}`);
+  }
+
   return sections.join('\n');
 }
 
@@ -947,6 +964,10 @@ export function buildSeasonRecapPrompt(report: SeasonRecapReport): string {
     parts.push(
       `Manager Report Card: ${mgr.overallGrade} (${mgr.overallScore}/100), Style Archetype: ${mgr.fingerprint.archetype}${mgr.strongest ? `, Strongest: ${mgr.strongest.label} (${mgr.strongest.score})` : ''}${mgr.weakest ? `, Weakest: ${mgr.weakest.label} (${mgr.weakest.score})` : ''}.`,
     );
+  }
+  const conquestLine = formatConquestSummaryLine(report.conquestSummary);
+  if (conquestLine) {
+    parts.push(`Opponent Conquest & Nemesis: ${conquestLine}`);
   }
   parts.push(
     'Give me: (1) The Story of the Season so far, (2) Standout Performers & Why They Fit Our System, (3) One Tactical or Recruitment Priority for the Next Window.',
