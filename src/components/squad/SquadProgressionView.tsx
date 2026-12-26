@@ -413,11 +413,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     pace: number;
   }) => (
     <>
-      <StatusBadge tone="positive" className="font-mono">
+      <StatusBadge tone="positive" wrap className="font-mono text-left">
         DNA Fit {entry.clubDnaFitPct !== null ? `${entry.clubDnaFitPct}%` : '--'} (
         {entry.bestArchetypeShortLabel})
       </StatusBadge>
-      <StatusBadge tone="info" className="font-mono">
+      <StatusBadge tone="info" wrap className="font-mono">
         Phys {entry.physicalEngineScore}/100
       </StatusBadge>
       <span className="text-slate-600 dark:text-slate-400">
@@ -1020,7 +1020,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       return (
                         <div
                           key={prospect.uid}
-                          className="px-4 py-2 grid grid-cols-1 lg:grid-cols-12 lg:items-center gap-2 lg:gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+                          className="min-w-0 px-4 py-2 grid grid-cols-1 lg:grid-cols-12 lg:items-center gap-2 lg:gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
                         >
                           <div className="min-w-0 lg:col-span-3">
                             {isSelectable && matchedPlayer ? (
@@ -1045,7 +1045,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               {prospect.potentialStars.toFixed(1)}&#9733;
                             </span>
                             {prospect.onLoan ? (
-                              <StatusBadge tone="info" size="sm">
+                              <StatusBadge tone="info" size="sm" wrap>
                                 On Loan
                               </StatusBadge>
                             ) : prospect.squadUnit ? (
@@ -1055,8 +1055,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                             ) : null}
                           </div>
 
-                          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 lg:contents lg:pt-0 lg:border-0">
-                            <div className="lg:col-span-1 lg:text-right">
+                          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))] gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 lg:contents lg:pt-0 lg:border-0">
+                            <div className="min-w-0 break-words lg:col-span-1 lg:text-right">
                               <span className="block lg:hidden type-meta text-slate-500 dark:text-slate-400">
                                 Attr &Delta;
                               </span>
@@ -1071,7 +1071,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               </span>
                             </div>
 
-                            <div className="lg:col-span-2 lg:text-right">
+                            <div className="min-w-0 break-words lg:col-span-2 lg:text-right">
                               <span className="block lg:hidden type-meta text-slate-500 dark:text-slate-400">
                                 Role Fit &Delta;
                               </span>
@@ -1091,7 +1091,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               </span>
                             </div>
 
-                            <div className="lg:col-span-1 lg:text-right">
+                            <div className="min-w-0 break-words lg:col-span-1 lg:text-right">
                               <span className="block lg:hidden type-meta text-slate-500 dark:text-slate-400">
                                 Minutes
                               </span>
@@ -1103,8 +1103,13 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                             </div>
                           </div>
 
-                          <div className="lg:col-span-2 flex lg:justify-end">
-                            <StatusBadge tone={stalledActionTone(prospect.actionTag)} size="sm">
+                          <div className="min-w-0 lg:col-span-2 flex lg:justify-end">
+                            <StatusBadge
+                              tone={stalledActionTone(prospect.actionTag)}
+                              size="sm"
+                              wrap
+                              className="text-left"
+                            >
                               {prospect.actionTag}
                             </StatusBadge>
                           </div>
@@ -1495,10 +1500,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         <article
                           key={prospect.uid}
                           data-testid={`worldwide-u18-card-${prospect.uid}`}
-                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 flex flex-col justify-between gap-3"
+                          className="min-w-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 flex flex-col justify-between gap-3"
                         >
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between gap-2">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2 min-w-0">
                               <span className="text-sm font-bold text-slate-900 dark:text-white truncate tabular-nums">
                                 #{idx + 1} {prospect.playerName}
                               </span>
@@ -1510,8 +1515,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               {metaParts.join(' · ')}
                             </p>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 type-meta font-mono tabular-nums">
-                            <StatusBadge tone="neutral" className="font-mono">
+                          <div className="min-w-0 flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 type-meta font-mono tabular-nums">
+                            <StatusBadge tone="neutral" wrap className="font-mono">
                               Meta{' '}
                               {prospect.metaScore !== null ? prospect.metaScore.toFixed(1) : '--'}
                             </StatusBadge>
@@ -1655,7 +1660,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                           {n.abilityStars.toFixed(1)}★/{n.potentialStars.toFixed(1)}★
                         </span>
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-2 type-meta font-mono">
+                      <div className="mt-2 min-w-0 flex flex-wrap items-center gap-2 type-meta font-mono">
                         {renderIntakeMetrics(n)}
                       </div>
                     </>
@@ -1666,7 +1671,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         key={n.uid}
                         type="button"
                         onClick={() => onSelectPlayer?.(matchedPlayer)}
-                        className={`text-left rounded-xl p-3 text-xs border transition cursor-pointer ${managedToneClass} ${managedHoverClass}`}
+                        className={`min-w-0 text-left rounded-xl p-3 text-xs border transition cursor-pointer ${managedToneClass} ${managedHoverClass}`}
                       >
                         {managedCardContent}
                       </button>
@@ -1675,7 +1680,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   return (
                     <article
                       key={n.uid}
-                      className={`text-left rounded-xl p-3 text-xs border ${managedToneClass}`}
+                      className={`min-w-0 text-left rounded-xl p-3 text-xs border ${managedToneClass}`}
                     >
                       {managedCardContent}
                     </article>

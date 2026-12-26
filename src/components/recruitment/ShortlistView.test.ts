@@ -349,8 +349,11 @@ test('ShortlistView renders primary and near-miss cards as semantic articles wit
     /<button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Tomasz Zielinski<\/button>/,
   );
 
-  // Near-miss card: actions bar has relative z-10 and both action buttons preserved
-  assert.match(nearMissArticle, /class="relative z-10 flex items-center gap-1\.5 shrink-0"/);
+  // Near-miss card: actions bar has relative z-10, wraps on narrow viewports, and preserves both action buttons
+  assert.match(
+    nearMissArticle,
+    /class="relative z-10 flex flex-wrap items-center gap-1\.5 min-w-0 desktop-shell:shrink-0"/,
+  );
   assert.match(nearMissArticle, />VS Starter<\/span><\/button>/);
   assert.match(nearMissArticle, />All Pos<\/button>/);
 });

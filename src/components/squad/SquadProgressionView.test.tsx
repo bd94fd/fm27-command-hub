@@ -2022,4 +2022,169 @@ describe('R814: SquadProgressionView FilterResultsStatus, grouping, card semanti
     assert.equal(managedToggle.getAttribute('aria-pressed'), 'true');
     assert.equal(document.activeElement, managedToggle);
   });
+
+  test('R838: wraps Stalled U23 and youth intake StatusBadges and uses responsive auto-fit metric grids with min-w-0', () => {
+    const stalledLoaneeBase = {
+      ...makePlayer({
+        uid: 98381,
+        name: 'Aleksandar Petrovic-Kovacevic',
+        position: 'DC',
+        age: 20,
+        ability: 2.5,
+        potential: 4.5,
+        minutes: 145,
+        onLoan: true,
+        attributes: {
+          pace: 13,
+          acceleration: 13,
+          stamina: 13,
+          jumpingReach: 13,
+          determination: 13,
+          passing: 12,
+          finishing: 10,
+          tackling: 13,
+          firstTouch: 12,
+          decisions: 12,
+          workRate: 12,
+          offTheBall: 12,
+        },
+      }),
+      isLoanedOut: true,
+    } as PlayerRecord;
+    const stalledLoaneeLatest = {
+      ...stalledLoaneeBase,
+      attributes: {
+        ...stalledLoaneeBase.attributes,
+        pace: 11,
+        acceleration: 11,
+        stamina: 11,
+        jumpingReach: 11,
+        tackling: 11,
+      },
+    } as PlayerRecord;
+    const managedArrival = makePlayer({
+      uid: 98382,
+      name: 'Bram Academy',
+      position: 'DC',
+      age: 16,
+      ability: 2.0,
+      potential: 4.5,
+    });
+
+    const worldwideTarget = {
+      uid: 98383,
+      name: 'Luka Wonderkid',
+      age: 16,
+      primaryPosition: 'DC',
+      currentClub: 'Club Brugge',
+      nationality: 'Belgium',
+      marketValue: 300_000,
+      isFreeAgent: false,
+      contractExpiryMonths: 24,
+      demandedWageEur: null,
+      attributes: {},
+      metaScore: 14.2,
+      clubDnaFit: 66,
+      determination: 15,
+      physicalScore: 76,
+    } as unknown as RecruitmentTarget;
+
+    const baselineTarget = {
+      uid: 98380,
+      name: 'Existing Youth',
+      age: 17,
+      primaryPosition: 'MC',
+      currentClub: 'Genk',
+      nationality: 'Belgium',
+      marketValue: 200_000,
+      isFreeAgent: false,
+      contractExpiryMonths: 24,
+      demandedWageEur: null,
+      attributes: {},
+      metaScore: 12.0,
+      clubDnaFit: 60,
+      determination: 13,
+      physicalScore: 68,
+    } as unknown as RecruitmentTarget;
+
+    const snap1 = buildProgressionSnapshot(
+      '01 Aug 2027',
+      'KVV Zelzate',
+      [stalledLoaneeBase],
+      '2027-08-01T10:00:00Z',
+      [baselineTarget],
+    );
+    const snap2 = buildProgressionSnapshot(
+      '01 Dec 2027',
+      'KVV Zelzate',
+      [stalledLoaneeLatest, managedArrival],
+      '2027-12-01T10:00:00Z',
+      [baselineTarget, worldwideTarget],
+    );
+    const diff = computeProgressionDiff(snap1, snap2, {
+      players: [stalledLoaneeLatest, managedArrival],
+    });
+
+    render(
+      <SquadProgressionView
+        progressionArchive={[snap1, snap2]}
+        progressionDiff={diff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="STALLED_U23"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={[stalledLoaneeLatest, managedArrival]}
+      />,
+    );
+
+    const stalledTable = screen.getByTestId('stalled-u23-table');
+    const onLoanBadge = within(stalledTable).getByText('On Loan');
+    assert.ok(onLoanBadge.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(onLoanBadge.className.split(/\s+/).includes('max-w-full'));
+
+    const actionBadge = within(stalledTable).getByText('Recall / Review Loan');
+    const actionTokens = actionBadge.className.split(/\s+/);
+    assert.ok(actionTokens.includes('whitespace-normal'));
+    assert.ok(actionTokens.includes('max-w-full'));
+    assert.ok(actionTokens.includes('text-left'));
+
+    const attrValue = within(stalledTable).getByText('-10');
+    const metricCell = attrValue.parentElement;
+    assert.ok(metricCell !== null);
+    assert.ok(metricCell.className.split(/\s+/).includes('min-w-0'));
+    assert.ok(metricCell.className.split(/\s+/).includes('break-words'));
+
+    const metricGrid = metricCell.parentElement;
+    assert.ok(metricGrid !== null);
+    const gridTokens = metricGrid.className.split(/\s+/);
+    assert.ok(gridTokens.includes('grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))]'));
+    assert.equal(gridTokens.includes('grid-cols-3'), false);
+
+    // Managed Club Arrival card has min-w-0 and DNA Fit & Phys badges wrap cleanly
+    const managedCard = screen.getByText(/Bram Academy/i).closest('article');
+    assert.ok(managedCard !== null);
+    assert.ok(managedCard.className.split(/\s+/).includes('min-w-0'));
+    const managedDnaBadge = within(managedCard).getByText(/DNA Fit/i);
+    assert.ok(managedDnaBadge.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(managedDnaBadge.className.split(/\s+/).includes('max-w-full'));
+    const managedPhysBadge = within(managedCard).getByText(/Phys \d+\/100/i);
+    assert.ok(managedPhysBadge.className.split(/\s+/).includes('whitespace-normal'));
+
+    // Switch to Worldwide U18 scope -> card has min-w-0 and Meta/DNA Fit/Phys badges wrap
+    const scopeGroup = screen.getByRole('group', { name: 'Youth intake radar scope' });
+    fireEvent.click(within(scopeGroup).getByRole('button', { name: /Worldwide U18/i }));
+    const worldwideCard = screen.getByTestId('worldwide-u18-card-98383');
+    assert.ok(worldwideCard.className.split(/\s+/).includes('min-w-0'));
+    const metaBadge = within(worldwideCard).getByText(/Meta/i);
+    assert.ok(metaBadge.className.split(/\s+/).includes('whitespace-normal'));
+    const worldwideDnaBadge = within(worldwideCard).getByText(/DNA Fit/i);
+    assert.ok(worldwideDnaBadge.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(worldwideDnaBadge.className.split(/\s+/).includes('max-w-full'));
+  });
 });

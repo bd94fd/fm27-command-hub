@@ -402,4 +402,38 @@ describe('R591 LoanStrategyView behavioral DOM suite', () => {
     fireEvent.click(collapseButtons[0]);
     assert.ok(screen.queryByRole('button', { name: /Surplus Senior 7/i }) === null);
   });
+
+  test('R838: wraps league standing calibration StatusBadge inside a min-w-0 container', () => {
+    const base = makeBaseAudit();
+    const audit: SquadTransferAuditSummary = {
+      ...base,
+      leagueLevelCalibration: {
+        ...base.leagueLevelCalibration,
+        standingContextLabel: 'Domestic Division (Top-Flight Club)',
+      },
+    };
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LoanStrategyView
+          audit={audit}
+          scoutedTargets={[]}
+          onJumpToLoanTargets={() => {}}
+          onSelectPlayer={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    const calibrationBadge = screen.getByText('Domestic Division (Top-Flight Club)');
+    const badgeTokens = calibrationBadge.className.split(/\s+/);
+    assert.ok(badgeTokens.includes('whitespace-normal'));
+    assert.ok(badgeTokens.includes('max-w-full'));
+    assert.ok(badgeTokens.includes('text-left'));
+    const headingRow = calibrationBadge.parentElement;
+    assert.ok(headingRow !== null);
+    assert.ok(headingRow.className.split(/\s+/).includes('min-w-0'));
+    const headerContainer = headingRow.parentElement;
+    assert.ok(headerContainer !== null);
+    assert.ok(headerContainer.className.split(/\s+/).includes('min-w-0'));
+  });
 });

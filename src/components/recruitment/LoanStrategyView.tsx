@@ -77,11 +77,15 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
       {/* 1. Team & League Level Loan Calibration Header */}
       <div className="surface-recessed rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold text-sky-200">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold text-sky-200 min-w-0">
               <Compass className="h-4 w-4 text-sky-400 shrink-0" />
               <span>{loanAdvice.headline}</span>
-              <StatusBadge tone={getLoanContextTone('window_context')} className="font-mono">
+              <StatusBadge
+                tone={getLoanContextTone('window_context')}
+                wrap
+                className="font-mono text-left"
+              >
                 {leagueLevelCalibration.standingContextLabel}
               </StatusBadge>
             </div>

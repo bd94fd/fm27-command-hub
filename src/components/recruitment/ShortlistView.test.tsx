@@ -2303,4 +2303,61 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       assert.ok(tokens.includes('whitespace-normal'));
     }
   });
+
+  test('R838: removes single-line truncation on shortlist card metadata, section headings, and mobile subtitles and wraps badges', () => {
+    harness.matchMedia.setMatches((query) => query.includes('max-width: 1023px'));
+    const target = makeTarget({
+      uid: 8389,
+      name: 'Alejandro Dominguez',
+      primaryPosition: 'AM (C)',
+      age: 22,
+      nationality: 'Argentina',
+      secondNationality: 'Spain',
+      currentClub: 'Club Atletico Independiente',
+    });
+    const audit = makeAudit([
+      makeAdvice(target, {
+        bucketCode: 'AM',
+        targetRoleName: 'Attacking Midfielder',
+        tier: 'ACTIONABLE',
+        tierLabel: 'Direct First-Team Upgrade',
+      }),
+    ]);
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={audit}
+          trackedTargets={[]}
+          clubName="Arsenal"
+          shortlists={[]}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    // Card club & nationality metadata uses break-words rather than truncate
+    const metaParagraph = screen.getByText(/Club Atletico Independiente/i).closest('p');
+    assert.ok(metaParagraph !== null);
+    assert.ok(metaParagraph.className.split(/\s+/).includes('break-words'));
+    assert.equal(metaParagraph.className.split(/\s+/).includes('truncate'), false);
+
+    // Section heading & mobile subtitle wrap instead of truncating item count
+    const headingSpan = screen.getByText(/Your In-Game FM27 Shortlist \(1\)/i);
+    assert.ok(headingSpan.className.split(/\s+/).includes('break-words'));
+    assert.equal(headingSpan.className.split(/\s+/).includes('truncate'), false);
+
+    const mobileSubtitle = screen.getByText(/Pulled strictly from your \.fm save shortlist/i);
+    assert.ok(mobileSubtitle.className.split(/\s+/).includes('break-words'));
+    assert.equal(mobileSubtitle.className.split(/\s+/).includes('truncate'), false);
+
+    const budgetReadyBadge = screen.getByText(/1 Budget-Ready Moves/i);
+    assert.ok(budgetReadyBadge.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(budgetReadyBadge.className.split(/\s+/).includes('max-w-full'));
+  });
 });

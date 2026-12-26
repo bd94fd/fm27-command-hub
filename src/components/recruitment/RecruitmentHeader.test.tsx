@@ -194,5 +194,11 @@ describe('R723 RecruitmentHeader interactions', () => {
     // Stage 2: £5.0M - £1.5M = £3.5M; Stage 3: £3.5M - £2.0M = £1.5M
     assert.ok(screen.getAllByText(/£3\.50?M/).length >= 1);
     assert.ok(screen.getAllByText(/£1\.50?M/).length >= 1);
+
+    // R838: Active Bids StatusBadge wraps cleanly inside a min-w-0 container
+    const activeBidsBadge = screen.getByText(/Active Bids \(1\)/i);
+    assert.ok(activeBidsBadge.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(activeBidsBadge.className.split(/\s+/).includes('max-w-full'));
+    assert.ok(activeBidsBadge.parentElement?.className.split(/\s+/).includes('min-w-0'));
   });
 });

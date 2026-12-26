@@ -364,14 +364,14 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                       )}
                     </div>
 
-                    <div className="lg:col-span-4 flex flex-wrap items-center gap-1.5">
+                    <div className="lg:col-span-4 flex flex-wrap items-center gap-1.5 min-w-0">
                       {visibleSignals.map((sig) => (
-                        <StatusBadge key={sig.id} tone={sig.tone} size="sm">
+                        <StatusBadge key={sig.id} tone={sig.tone} size="sm" wrap>
                           {sig.label}
                         </StatusBadge>
                       ))}
                       {extraSignalCount > 0 && (
-                        <StatusBadge tone="neutral" size="sm">
+                        <StatusBadge tone="neutral" size="sm" wrap>
                           +{extraSignalCount}
                         </StatusBadge>
                       )}
@@ -388,7 +388,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onFindSimilar(candidate.player)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition whitespace-nowrap cursor-pointer"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition whitespace-normal text-center cursor-pointer"
                         >
                           Find Similar
                         </button>
@@ -535,8 +535,8 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                 <div className="flex items-center gap-3 min-w-0">
                   {queue.icon}
                   <div className="min-w-0">
-                    <div className="text-slate-900 dark:text-white truncate">{queue.title}</div>
-                    <div className="type-meta font-sans font-normal tracking-normal text-slate-600 dark:text-slate-400 truncate">
+                    <div className="text-slate-900 dark:text-white break-words">{queue.title}</div>
+                    <div className="type-meta font-sans font-normal tracking-normal text-slate-600 dark:text-slate-400 break-words">
                       {queue.subtitle}
                     </div>
                   </div>

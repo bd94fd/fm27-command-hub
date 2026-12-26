@@ -1531,4 +1531,139 @@ describe('R804 WindowTransferPlannerPanel deficits, guardrails, inspect, exit ch
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
   });
+
+  test('R838: allows wrapping on planner action buttons and budget StatusBadge pills while preserving 44px touch targets', () => {
+    const memoryStorage = createMemoryStorage();
+    savePlanMoves(
+      [
+        {
+          id: 'saved-1',
+          kind: 'sign' as const,
+          playerId: null,
+          playerName: 'Existing Target',
+          position: 'MID' as const,
+          age: 24,
+          wagePw: 5_000,
+          fee: 1_000_000,
+          note: 'Custom move',
+        },
+      ],
+      'club:r838-wrap',
+      memoryStorage,
+    );
+
+    const audit = {
+      clubProfile: {
+        balanceNum: 8_000_000,
+        balanceLabel: '£8.0M',
+        isInDebt: false,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 160_000,
+        wageHeadroomWeekly: 60_000,
+        wageComplianceSeverity: 'healthy',
+        wageComplianceLabel: '£100k/wk / £160k/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 5_000_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      playerAdvice: [],
+      totalPlayers: 1,
+      moveOnCount: 0,
+      keepCount: 1,
+      loanOutCount: 0,
+      contractAlertCount: 0,
+    } as unknown as SquadAudit;
+
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      ST: [
+        makeTargetAdvice('Primary Striker', 'ST', {
+          uid: 8381,
+          age: 23,
+          dealRoute: 'cash_fee',
+          estimatedFee: 2_000_000,
+          expectedWagePw: 12_000,
+          ipRoleFitPct: 84,
+          dnaFitPct: 80,
+          priorityScore: 90,
+        }),
+        makeTargetAdvice('Backup Striker', 'ST', {
+          uid: 8382,
+          age: 22,
+          dealRoute: 'free_agent',
+          estimatedFee: 0,
+          expectedWagePw: 8_000,
+          ipRoleFitPct: 79,
+          dnaFitPct: 76,
+          priorityScore: 84,
+        }),
+      ],
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        clubKey="club:r838-wrap"
+        storage={memoryStorage}
+        isDemoMode={false}
+        sessionResetNonce={0}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={[]}
+            defaultExpanded={false}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // Collapsed view: Auto-build, Expand plan, and collapsed budget StatusBadge wrap cleanly
+    const autoBuildBtn = view.getByTestId('window-plan-auto-build-btn');
+    assert.ok(autoBuildBtn.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(autoBuildBtn.className.split(/\s+/).includes('min-h-[44px]'));
+    assert.equal(autoBuildBtn.className.split(/\s+/).includes('whitespace-nowrap'), false);
+
+    const toggleBtn = view.getByTestId('window-plan-toggle-btn');
+    assert.ok(toggleBtn.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(toggleBtn.className.split(/\s+/).includes('min-h-[44px]'));
+    assert.equal(toggleBtn.className.split(/\s+/).includes('whitespace-nowrap'), false);
+
+    const collapsedBudgetBadge = view.getByTestId('window-plan-budget-status');
+    assert.ok(collapsedBudgetBadge.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(collapsedBudgetBadge.className.split(/\s+/).includes('max-w-full'));
+
+    // Expand plan -> expanded budget badge & Send plan to Finance Sandbox ArmedConfirmButton wrap
+    fireEvent.click(toggleBtn);
+    const expandedBudgetBadge = view.getByTestId('window-plan-budget-status');
+    assert.ok(expandedBudgetBadge.className.split(/\s+/).includes('whitespace-normal'));
+
+    const exportGuard = view.getByTestId('window-plan-export-confirm');
+    const exportBtn = within(exportGuard).getByRole('button', {
+      name: /Send plan to Finance Sandbox/i,
+    });
+    assert.ok(exportBtn.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(exportBtn.className.split(/\s+/).includes('min-h-[44px]'));
+    assert.equal(exportBtn.className.split(/\s+/).includes('whitespace-nowrap'), false);
+
+    // Override a slot -> Reset to Auto-build ArmedConfirmButton wraps
+    fireEvent.click(view.getByTestId('window-plan-swap-btn-ST'));
+    fireEvent.click(view.getByTestId('window-plan-pick-ST-1'));
+    const resetGuard = view.getByTestId('window-plan-reset-confirm');
+    const resetBtn = within(resetGuard).getByRole('button', { name: 'Reset to Auto-build' });
+    assert.ok(resetBtn.className.split(/\s+/).includes('whitespace-normal'));
+    assert.ok(resetBtn.className.split(/\s+/).includes('min-h-[44px]'));
+    assert.equal(resetBtn.className.split(/\s+/).includes('whitespace-nowrap'), false);
+  });
 });

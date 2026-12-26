@@ -315,9 +315,35 @@ describe('R521 Sell-High Timing UI components', () => {
 
     const findSimilarBtn = getByText('Find Similar').closest('button');
     assert.ok(findSimilarBtn !== null);
+    const findSimilarTokens = findSimilarBtn.className.split(/\s+/);
+    assert.ok(findSimilarTokens.includes('whitespace-normal'));
+    assert.ok(findSimilarTokens.includes('text-center'));
+    assert.equal(findSimilarTokens.includes('whitespace-nowrap'), false);
     const actionRow = findSimilarBtn.parentElement;
     assert.ok(actionRow !== null);
     assert.ok(actionRow.className.includes('flex-wrap'));
+
+    // R838: Sell-High signal badges wrap cleanly and queue titles/subtitles use break-words instead of truncate
+    const signalBadges = Array.from(queue.querySelectorAll('span')).filter((el) =>
+      el.className.includes('rounded-md border'),
+    );
+    assert.ok(signalBadges.length > 0, 'Expected at least one Sell-High signal StatusBadge');
+    for (const badge of signalBadges) {
+      const tokens = badge.className.split(/\s+/);
+      assert.ok(
+        tokens.includes('whitespace-normal'),
+        `Expected wrap on badge "${badge.textContent}"`,
+      );
+      assert.ok(tokens.includes('max-w-full'));
+    }
+
+    const sellHighHeading = getByText('Sell-High Timing');
+    assert.ok(sellHighHeading.className.split(/\s+/).includes('break-words'));
+    assert.equal(sellHighHeading.className.split(/\s+/).includes('truncate'), false);
+    const sellHighSubtitle = sellHighHeading.nextElementSibling;
+    assert.ok(sellHighSubtitle !== null);
+    assert.ok(sellHighSubtitle.className.split(/\s+/).includes('break-words'));
+    assert.equal(sellHighSubtitle.className.split(/\s+/).includes('truncate'), false);
   });
 
   test('SaveSnapshotDiffPanel renders Sell-High Timing tab with drawdowns and stalled-growth spikes', async () => {

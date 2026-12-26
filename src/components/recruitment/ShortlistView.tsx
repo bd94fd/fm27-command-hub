@@ -479,7 +479,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                   secondNationality: target.secondNationality,
                 });
                 return (
-                  <p className="type-body text-slate-400 truncate" title={cardMeta.fullText}>
+                  <p className="type-body text-slate-400 break-words" title={cardMeta.fullText}>
                     <span className="font-mono font-semibold text-emerald-300">
                       {cardMeta.position}
                     </span>{' '}
@@ -987,7 +987,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                     secondNationality: target.secondNationality,
                   });
                   return (
-                    <p className="type-body text-slate-400 truncate" title={cardMeta.fullText}>
+                    <p className="type-body text-slate-400 break-words" title={cardMeta.fullText}>
                       <span className="font-mono font-semibold text-emerald-300">
                         {cardMeta.position}
                       </span>{' '}
@@ -1165,7 +1165,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                     nationality: player.nation,
                   });
                   return (
-                    <p className="type-body text-slate-400 truncate" title={cardMeta.fullText}>
+                    <p className="type-body text-slate-400 break-words" title={cardMeta.fullText}>
                       <span className="font-mono font-semibold text-emerald-300">
                         {cardMeta.position}
                       </span>{' '}
@@ -3029,7 +3029,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                 className="text-white flex items-center gap-1.5 min-w-0"
               >
                 <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span className="truncate">
+                <span className="break-words">
                   {activeCustomShortlist.name} ({activeCustomShortlist.playerIds.length})
                 </span>
               </SectionHeading>
@@ -3049,7 +3049,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             </div>
           </div>
           {isMobileViewport && (
-            <p className="desktop-shell:hidden type-meta text-slate-400 truncate mt-0.5">
+            <p className="desktop-shell:hidden type-meta text-slate-400 break-words mt-0.5">
               {activeCustomShortlist.description || 'Custom shortlist saved in your command hub'}
             </p>
           )}
@@ -3064,7 +3064,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                 className="text-white flex items-center gap-1.5 min-w-0"
               >
                 <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span className="truncate">
+                <span className="break-words">
                   {activeMarketCohortLabel} ({activeSourceItems.length})
                 </span>
               </SectionHeading>
@@ -3080,13 +3080,13 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
               )}
             </div>
             {activeTierCounts.actionable > 0 && (
-              <StatusBadge tone="positive" className="font-mono shrink-0">
+              <StatusBadge tone="positive" wrap className="font-mono max-w-full">
                 {activeTierCounts.actionable} Budget-Ready Moves
               </StatusBadge>
             )}
           </div>
           {isMobileViewport && (
-            <p className="desktop-shell:hidden type-meta text-slate-400 truncate mt-0.5">
+            <p className="desktop-shell:hidden type-meta text-slate-400 break-words mt-0.5">
               Scanned from your .fm save · Relative stars &amp; visible attributes only
             </p>
           )}
@@ -3101,7 +3101,9 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                 className="text-white flex items-center gap-1.5 min-w-0"
               >
                 <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span className="truncate">Your In-Game FM27 Shortlist ({inGameItems.length})</span>
+                <span className="break-words">
+                  Your In-Game FM27 Shortlist ({inGameItems.length})
+                </span>
               </SectionHeading>
               {!isMobileViewport && (
                 <span className="hidden desktop-shell:inline-flex shrink-0">
@@ -3121,7 +3123,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             )}
           </div>
           {isMobileViewport && (
-            <p className="desktop-shell:hidden type-meta text-slate-400 truncate mt-0.5">
+            <p className="desktop-shell:hidden type-meta text-slate-400 break-words mt-0.5">
               Pulled strictly from your .fm save shortlist · Strict Club Budget Gate
             </p>
           )}
@@ -3925,14 +3927,16 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                             · {nm.item.ipRoleFitPct}% {nm.item.bestIpRole}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <StatusBadge tone="warning">Missed: {nm.missedReasons[0]}</StatusBadge>
-                          <span className="type-meta text-slate-400 truncate">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <StatusBadge tone="warning" wrap>
+                            Missed: {nm.missedReasons[0]}
+                          </StatusBadge>
+                          <span className="type-meta text-slate-400 break-words">
                             {target.currentClub || 'Free Agent'} · {nm.item.budget.feeLabel}
                           </span>
                         </div>
                       </div>
-                      <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+                      <div className="relative z-10 flex flex-wrap items-center gap-1.5 min-w-0 desktop-shell:shrink-0">
                         <button
                           type="button"
                           onClick={() => setCompareTarget(target)}
