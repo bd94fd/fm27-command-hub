@@ -17,7 +17,10 @@ import {
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
 import { FORMATION_PRESET_KEYS, type FormationPresetKey } from './formationPresetKeys';
-import { normalizeCanonicalPositionCode } from './fmPositionParser';
+import {
+  normalizeCanonicalPositionCode,
+  resolvePositionRatingsWithPrimaryFallback,
+} from './fmPositionParser';
 import { isActiveClubPlayer } from './loanSemantics';
 import type { RoleWeightOverridesMap } from './roleAttributeFit';
 import { classifyCompetitionKind, isSuspensionActiveForCompetition } from './suspensionHelpers';
@@ -48,10 +51,13 @@ export interface PlayerDurabilityProfile {
 export function computeDurabilityProfile(player: PlayerRecord): PlayerDurabilityProfile {
   const stamina = readPlayerAttribute(player, 'stamina');
   const naturalFitness = readPlayerAttribute(player, 'naturalFitness');
-  const sharpness =
+  const rawSharpness =
     typeof player.sharpness === 'number' && Number.isFinite(player.sharpness)
       ? Math.round(player.sharpness)
       : null;
+  // Treat undecoded sharpness === 0 sentinel as absent when physical durability attributes are missing.
+  const sharpness =
+    stamina === null && naturalFitness === null && rawSharpness === 0 ? null : rawSharpness;
   const isInjuryProne = Boolean(
     player.scoutBadges?.some((b) => b.toLowerCase().includes('injury')),
   );
@@ -1334,27 +1340,11 @@ export function resolveNaturalPositionRatingsForSlot(
     candidate.classifiedPrimarySlot ??
     normalizeCanonicalPositionCode(candidate.primaryPosition || '') ??
     'MC';
-  const slotKey = exactSlot === 'STC' ? 'ST' : exactSlot;
   const rawRatings = candidate.positionRatings;
-  const needsSlotFallback = !rawRatings || typeof rawRatings[slotKey] !== 'number';
-  const needsStcFallback =
-    (exactSlot === 'STC' || exactSlot === 'ST') &&
-    (!rawRatings || typeof rawRatings.STC !== 'number');
-
-  let upper: ReadonlyMap<string, number>;
-  const existing = rawRatings ? indexPositionRatingsUpper(rawRatings) : null;
-  if (!needsSlotFallback && !needsStcFallback && existing) {
-    upper = existing;
-  } else {
-    const merged = new Map<string, number>(existing ?? undefined);
-    if (needsSlotFallback) {
-      merged.set(slotKey, 20);
-    }
-    if (needsStcFallback) {
-      merged.set('STC', 20);
-    }
-    upper = merged;
-  }
+  const upper: ReadonlyMap<string, number> = resolvePositionRatingsWithPrimaryFallback(
+    rawRatings,
+    exactSlot,
+  );
 
   const position = candidate.primaryPosition || 'MC';
   const secondaryPositions = candidate.secondaryPositions
@@ -2055,20 +2045,29 @@ export function applyCustomSlotOverrides(
       competentCache: new Map<PlayerRecord, boolean>(),
     }));
 
+  const buildSolveContext = (eligible: readonly PlayerRecord[]): SolveContext => {
+    const playerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
+    for (const p of eligible) {
+      playerMeta.set(p, buildIndexedPlayerMeta(p));
+    }
+    return {
+      playerMeta,
+      customRoleWeights: options.customRoleWeights,
+    };
+  };
+
   const displacedBySlotId = new Map<string, SolvedSlot>();
   if (displacedSlots.length > 0) {
     const remainingEligible = playerList.filter(
       (p) => !lockedPlayerIds.has(p.id) && !keptPlayerIds.has(p.id) && isPlayerEligible(p),
     );
-    const playerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
-    for (const p of remainingEligible) {
-      playerMeta.set(p, buildIndexedPlayerMeta(p));
-    }
     const displacedTemplates = buildTemplatesFromSlots(displacedSlots);
-    const refilled = solveSingleLineup(remainingEligible, displacedTemplates, suspensionLookup, {
-      playerMeta,
-      customRoleWeights: options.customRoleWeights,
-    });
+    const refilled = solveSingleLineup(
+      remainingEligible,
+      displacedTemplates,
+      suspensionLookup,
+      buildSolveContext(remainingEligible),
+    );
     for (const refilledSlot of refilled) {
       displacedBySlotId.set(refilledSlot.slotId, refilledSlot);
     }
@@ -2126,14 +2125,13 @@ export function applyCustomSlotOverrides(
     const remainingForBTeam = playerList.filter(
       (p) => !startingXiIds.has(p.id) && isPlayerEligible(p),
     );
-    const bTeamPlayerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
-    for (const p of remainingForBTeam) {
-      bTeamPlayerMeta.set(p, buildIndexedPlayerMeta(p));
-    }
     const bTeamTemplates = buildTemplatesFromSlots(startingXI);
-    rotatedBTeam = solveSingleLineup(remainingForBTeam, bTeamTemplates, suspensionLookup, {
-      playerMeta: bTeamPlayerMeta,
-    });
+    rotatedBTeam = solveSingleLineup(
+      remainingForBTeam,
+      bTeamTemplates,
+      suspensionLookup,
+      buildSolveContext(remainingForBTeam),
+    );
   }
 
   return {

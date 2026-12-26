@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CLUB_DNA_WEIGHTS, evaluatePlayerClubDna } from './clubDnaEngine.ts';
+import {
+  DEFAULT_CLUB_DNA_WEIGHTS,
+  evaluatePlayerClubDna,
+  evaluatePlayerClubDnaScore,
+} from './clubDnaEngine.ts';
 import { DivisionBenchmarks } from '../types/fmSave.ts';
 
 test('evaluatePlayerClubDna classifies fast pressing winger as HIGH_PRESS_WINGER', () => {
@@ -226,4 +230,99 @@ test('R403: evaluatePlayerClubDna guards key* fallbacks against NaN and 0 and om
   assert.equal(onlyInvalidKeys.overallDnaScore, null);
   assert.equal(onlyInvalidKeys.pillarScores.physicalIntensity, null);
   assert.deepEqual(onlyInvalidKeys.keyAttrChips, []);
+});
+
+test('R818: evaluatePlayerClubDna and evaluatePlayerClubDnaScore match compact and spaced FM27 position strings identically', () => {
+  const cbAttrs = {
+    passing: 11,
+    composure: 11,
+    decisions: 12,
+    positioning: 13,
+    anticipation: 12,
+    tackling: 13,
+    heading: 12,
+    jumpingReach: 12,
+    strength: 12,
+    stamina: 17,
+    workRate: 17,
+    pace: 15,
+    acceleration: 15,
+    teamwork: 16,
+  };
+
+  const compactDc = evaluatePlayerClubDna('DC', cbAttrs);
+  const spacedDc = evaluatePlayerClubDna('D (C)', cbAttrs);
+  assert.equal(spacedDc.bestArchetypeId, compactDc.bestArchetypeId);
+  assert.equal(spacedDc.bestArchetypeLabel, compactDc.bestArchetypeLabel);
+  assert.equal(spacedDc.overallDnaScore, compactDc.overallDnaScore);
+  assert.equal(
+    evaluatePlayerClubDnaScore('D (C)', cbAttrs),
+    evaluatePlayerClubDnaScore('DC', cbAttrs),
+  );
+  assert.ok(
+    spacedDc.bestArchetypeId === 'BALL_PLAYING_REST_CB' ||
+      spacedDc.bestArchetypeId === 'AERIAL_ANCHOR',
+    `Expected CB archetype for D (C), got ${spacedDc.bestArchetypeId}`,
+  );
+
+  const wideMidAttrs = {
+    pace: 14,
+    acceleration: 14,
+    stamina: 15,
+    workRate: 15,
+    dribbling: 13,
+    offTheBall: 13,
+    finishing: 11,
+    passing: 17,
+    decisions: 17,
+    positioning: 16,
+    tackling: 16,
+    teamwork: 17,
+  };
+
+  for (const [compact, spaced] of [
+    ['ML', 'M (L)'],
+    ['MR', 'M (R)'],
+    ['AMC', 'AM (RLC)'],
+    ['ST', 'ST (C)'],
+  ] as const) {
+    const a = evaluatePlayerClubDna(compact, wideMidAttrs);
+    const b = evaluatePlayerClubDna(spaced, wideMidAttrs);
+    assert.equal(b.bestArchetypeId, a.bestArchetypeId, `${spaced} vs ${compact} archetypeId`);
+    assert.equal(
+      b.bestArchetypeLabel,
+      a.bestArchetypeLabel,
+      `${spaced} vs ${compact} archetypeLabel`,
+    );
+    assert.equal(b.overallDnaScore, a.overallDnaScore, `${spaced} vs ${compact} overallDnaScore`);
+    assert.equal(
+      evaluatePlayerClubDnaScore(spaced, wideMidAttrs),
+      evaluatePlayerClubDnaScore(compact, wideMidAttrs),
+      `${spaced} vs ${compact} score-only parity`,
+    );
+  }
+
+  // Compound full-back / wing-back notation falls through cleanly to DEF positionGroups
+  const fbCompact = evaluatePlayerClubDna('DR/DL', cbAttrs);
+  const fbSpaced = evaluatePlayerClubDna('D/WB (RL)', cbAttrs);
+  assert.equal(fbSpaced.bestArchetypeId, fbCompact.bestArchetypeId);
+  assert.equal(fbSpaced.overallDnaScore, fbCompact.overallDnaScore);
+
+  // Compound D/M (C) resolves DC and matches CB archetypes; M/AM (RL) matches winger/finisher
+  const dmcCompound = evaluatePlayerClubDna('D/M (C)', cbAttrs);
+  assert.ok(
+    dmcCompound.bestArchetypeId === 'BALL_PLAYING_REST_CB' ||
+      dmcCompound.bestArchetypeId === 'AERIAL_ANCHOR',
+  );
+  const mamCompound = evaluatePlayerClubDna('M/AM (RL)', wideMidAttrs);
+  assert.ok(
+    mamCompound.bestArchetypeId === 'HIGH_PRESS_WINGER' ||
+      mamCompound.bestArchetypeId === 'HIGH_XG_FINISHER',
+  );
+
+  // Empty / unrecognized strings fall back cleanly without throwing
+  const emptyPos = evaluatePlayerClubDna('', wideMidAttrs);
+  const unknownPos = evaluatePlayerClubDna('UNKNOWN', wideMidAttrs);
+  assert.ok(emptyPos.overallDnaScore !== null);
+  assert.equal(unknownPos.overallDnaScore, emptyPos.overallDnaScore);
 });

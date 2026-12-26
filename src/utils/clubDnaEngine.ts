@@ -12,6 +12,7 @@ import {
   readPersistedClubDnaWeights,
   type ClubDnaPillarWeights,
 } from './clubDnaWeightsSchema';
+import { parseFmPositionSet, type CanonicalFmPositionCode } from './fmPositionParser';
 import { getPositionGroup } from './recruitmentHelpers';
 
 export {
@@ -307,7 +308,7 @@ function computeDivisionCalibrationBonus(
 
 function scoreArchetypeBest(
   posGroup: ReturnType<typeof getPositionGroup>,
-  posUpper: string,
+  posCodes: ReadonlySet<CanonicalFmPositionCode>,
   attrs: ClubDnaAttributeInput | undefined,
 ): {
   bestDef: StrategicDnaArchetypeDefinition | null;
@@ -325,7 +326,7 @@ function scoreArchetypeBest(
     for (let i = 0; i < STRATEGIC_DNA_ARCHETYPES.length; i++) {
       const def = STRATEGIC_DNA_ARCHETYPES[i];
       if (pass === 0) {
-        if (!matchesCandidateArchetype(def, posGroup, posUpper)) continue;
+        if (!matchesCandidateArchetype(def, posGroup, posCodes)) continue;
         if (!matchedAny) fallbackBadgeTone = def.badgeTone;
         matchedAny = true;
       }
@@ -388,10 +389,10 @@ export function evaluatePlayerClubDna(
   divisionBenchmarks?: DivisionBenchmarks | null,
 ): ClubDnaEvaluationResult {
   const posGroup = getPositionGroup(position || 'MC');
-  const posUpper = (position || '').toUpperCase();
+  const posCodes = parseFmPositionSet(position);
   const pillarScores = computePillarScores(posGroup, attrs);
   const customPillarComposite = computePillarComposite(pillarScores, pillarWeights);
-  const { bestDef, bestArchRaw, fallbackBadgeTone } = scoreArchetypeBest(posGroup, posUpper, attrs);
+  const { bestDef, bestArchRaw, fallbackBadgeTone } = scoreArchetypeBest(posGroup, posCodes, attrs);
 
   if (bestArchRaw === null && customPillarComposite === null) {
     return {
@@ -482,17 +483,23 @@ const OUTFIELD_BENCHMARK_KEYS = ['pace', 'stamina', 'passing', 'tackling', 'deci
 function matchesCandidateArchetype(
   a: StrategicDnaArchetypeDefinition,
   posGroup: ReturnType<typeof getPositionGroup>,
-  posUpper: string,
+  posCodes: ReadonlySet<CanonicalFmPositionCode>,
 ): boolean {
   if (posGroup === 'GK') return a.id === 'SWEEPER_KEEPER_WALL';
   if (a.id === 'SWEEPER_KEEPER_WALL') return false;
-  if (posUpper.includes('AM') || posUpper.includes('ML') || posUpper.includes('MR')) {
+  if (
+    posCodes.has('AML') ||
+    posCodes.has('AMC') ||
+    posCodes.has('AMR') ||
+    posCodes.has('ML') ||
+    posCodes.has('MR')
+  ) {
     return a.id === 'HIGH_PRESS_WINGER' || a.id === 'HIGH_XG_FINISHER';
   }
-  if (posUpper.includes('ST') || posUpper.includes('CF')) {
+  if (posCodes.has('ST')) {
     return a.id === 'HIGH_XG_FINISHER' || a.id === 'HIGH_PRESS_WINGER';
   }
-  if (posUpper.includes('DC') || posUpper.includes('CB')) {
+  if (posCodes.has('DC')) {
     return a.id === 'BALL_PLAYING_REST_CB' || a.id === 'AERIAL_ANCHOR';
   }
   return a.positionGroups.includes(posGroup);
@@ -509,12 +516,12 @@ export function evaluatePlayerClubDnaScore(
   divisionBenchmarks?: DivisionBenchmarks | null,
 ): number | null {
   const posGroup = getPositionGroup(position || 'MC');
-  const posUpper = (position || '').toUpperCase();
+  const posCodes = parseFmPositionSet(position);
   const customPillarComposite = computePillarComposite(
     computePillarScores(posGroup, attrs),
     pillarWeights,
   );
-  const { bestArchRaw } = scoreArchetypeBest(posGroup, posUpper, attrs);
+  const { bestArchRaw } = scoreArchetypeBest(posGroup, posCodes, attrs);
   if (bestArchRaw === null && customPillarComposite === null) return null;
   return finalizeDnaVectorAndOverall(
     posGroup,
