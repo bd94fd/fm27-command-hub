@@ -39,7 +39,11 @@ import {
   subscribeTransferPlanUpdates,
 } from '../../services/transferPlan';
 import { emitFeedback, feedback, formatStorageWriteWarning } from '../../utils/feedbackBus';
-import { captureEvent } from '../../utils/telemetry';
+import {
+  captureEvent,
+  type WindowPlanExitToggleActionValue,
+  type WindowPlanExitToggleScopeValue,
+} from '../../utils/telemetry';
 import {
   formatCompactCurrency,
   formatCompactMoney,
@@ -265,32 +269,42 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     });
   };
 
-  const applyIncludedExits = (nextIds: ReadonlySet<string>) => {
+  const applyIncludedExits = (
+    nextIds: ReadonlySet<string>,
+    action: WindowPlanExitToggleActionValue,
+    scope: WindowPlanExitToggleScopeValue,
+  ) => {
     const nextPlan = buildPlan(overrides, nextIds);
     setIncludedExitIds(nextIds);
     setExportStatus(null);
     captureEvent('window_transfer_plan_exits_toggled', {
-      enabled: nextIds.size > 0,
+      enabled: nextPlan.includedExitCount > 0,
       suggested_exit_count: nextPlan.suggestedExits.length,
+      included_exit_count: nextPlan.includedExitCount,
+      action,
+      scope,
       budget_status: nextPlan.budgetStatus,
     });
   };
 
   const handleToggleExit = (playerId: string) => {
     const nextIds = new Set(includedExitIds);
-    if (nextIds.has(playerId)) {
+    const action: WindowPlanExitToggleActionValue = nextIds.has(playerId) ? 'exclude' : 'include';
+    if (action === 'exclude') {
       nextIds.delete(playerId);
     } else {
       nextIds.add(playerId);
     }
-    applyIncludedExits(nextIds);
+    applyIncludedExits(nextIds, action, 'single');
   };
 
   const handleToggleAllExits = () => {
-    const nextIds = allExitsIncluded
-      ? new Set<string>()
-      : new Set(plan.suggestedExits.map((exit) => exit.playerId));
-    applyIncludedExits(nextIds);
+    const action: WindowPlanExitToggleActionValue = allExitsIncluded ? 'exclude' : 'include';
+    const nextIds =
+      action === 'exclude'
+        ? new Set<string>()
+        : new Set(plan.suggestedExits.map((exit) => exit.playerId));
+    applyIncludedExits(nextIds, action, 'all');
   };
 
   const handleExportToSandbox = () => {

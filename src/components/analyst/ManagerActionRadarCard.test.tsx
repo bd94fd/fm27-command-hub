@@ -24,6 +24,12 @@ import { resetCrossTabSyncForTests } from '../../services/crossTabSync';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import { FM27_RADAR_DISMISSALS_KEY } from '../../utils/managerActionRadarDismissalsSchema';
 import type { NavigationDescriptor } from '../../utils/navigationUrl';
+import {
+  initTelemetry,
+  resetTelemetryStateForTests,
+  type AnalystPromptSourceValue,
+} from '../../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 import { ManagerActionRadarCard } from './ManagerActionRadarCard';
 
 function makeRichHydratedSave() {
@@ -480,5 +486,138 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       resetCrossTabSyncForTests();
       win.BroadcastChannel = prevBroadcastChannel;
     }
+  });
+
+  test('R837: emits desktop_hub Action Radar telemetry and passes action_radar prompt source to onAskAnalyst', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r837_desktop_radar' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const askedCalls: Array<{ prompt: string; source?: AnalystPromptSourceValue }> = [];
+    const navigated: NavigationDescriptor[] = [];
+    const hydrated = makeRichHydratedSave();
+    const players = makeComponentSquad().map((p, idx) =>
+      idx === 0 ? { ...p, status: 'Injured' as const, expires: '30/06/2027' } : p,
+    );
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+
+    render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-01-15"
+        onNavigate={(target) => navigated.push(target)}
+        onAskAnalyst={(prompt, source) => askedCalls.push({ prompt, source })}
+      />,
+    );
+
+    // 1. Compact preview Ask Analyst handoff
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Analyst about Club Promise Urgent' }));
+    assert.equal(askedCalls.length, 1);
+    assert.equal(askedCalls[0]?.source, 'action_radar');
+
+    // 2. Expand via View all -> card_collapse expanded: true
+    fireEvent.click(screen.getByRole('button', { name: /^View all \(\d+\)$/ }));
+
+    // 3. Show more / Show fewer -> show_all_rows
+    fireEvent.click(screen.getByRole('button', { name: /Show \d+ more/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+
+    // 4. Filter pill: clicking already-active All is a no-op; clicking FYI emits action_radar_filtered
+    fireEvent.click(screen.getByRole('button', { name: /^All \(\d+\)$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^FYI \(\d+\)$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^All \(\d+\)$/ }));
+
+    // 5. Alert deep-link CTA
+    const clubPromiseRow = screen.getByTestId('radar-row-promises-club');
+    fireEvent.click(clubPromiseRow.querySelector('button')!);
+    assert.deepEqual(navigated[0], { tab: 'sync', panel: 'finances' });
+
+    // 6. Dismiss alert & Restore dismissed
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
+    fireEvent.click(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+
+    // 7. Collapse card via DisclosureButton
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse Manager Action Radar' }));
+
+    assert.deepEqual(
+      captured.map((entry) => entry.event),
+      [
+        'action_radar_analyst_handoff',
+        'action_radar_panel_toggled',
+        'action_radar_panel_toggled',
+        'action_radar_panel_toggled',
+        'action_radar_filtered',
+        'action_radar_filtered',
+        'action_radar_alert_clicked',
+        'action_radar_alert_dismissed',
+        'action_radar_dismissed_restored',
+        'action_radar_panel_toggled',
+      ],
+    );
+    const stripAppVersion = (props?: Record<string, unknown>) => {
+      const { app_version: _appVersion, ...rest } = props ?? {};
+      return rest;
+    };
+    assert.deepEqual(stripAppVersion(captured[0].properties), {
+      surface: 'desktop_hub',
+      tier: 'act_now',
+      domain: 'promises',
+    });
+    assert.deepEqual(stripAppVersion(captured[1].properties), {
+      surface: 'desktop_hub',
+      control: 'card_collapse',
+      expanded: true,
+    });
+    assert.deepEqual(stripAppVersion(captured[2].properties), {
+      surface: 'desktop_hub',
+      control: 'show_all_rows',
+      expanded: true,
+    });
+    assert.deepEqual(stripAppVersion(captured[3].properties), {
+      surface: 'desktop_hub',
+      control: 'show_all_rows',
+      expanded: false,
+    });
+    assert.equal(captured[4].properties?.tier_filter, 'fyi');
+    assert.equal(captured[5].properties?.tier_filter, 'all');
+    assert.deepEqual(stripAppVersion(captured[6].properties), {
+      surface: 'desktop_hub',
+      tier: 'act_now',
+      domain: 'promises',
+      target_tab: 'sync',
+    });
+    assert.equal(captured[7].properties?.surface, 'desktop_hub');
+    assert.equal(captured[7].properties?.tier, 'act_now');
+    assert.equal(captured[7].properties?.domain, 'promises');
+    assert.equal(typeof captured[7].properties?.remaining_count, 'number');
+    assert.deepEqual(stripAppVersion(captured[8].properties), {
+      surface: 'desktop_hub',
+      restored_count: 1,
+    });
+    assert.deepEqual(stripAppVersion(captured[9].properties), {
+      surface: 'desktop_hub',
+      control: 'card_collapse',
+      expanded: false,
+    });
+
+    const serialized = JSON.stringify(captured);
+    assert.equal(serialized.includes('Brighton'), false);
+    assert.equal(serialized.includes('Improve Attacking Coaching'), false);
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
   });
 });

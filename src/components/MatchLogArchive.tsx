@@ -59,7 +59,11 @@ import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShe
 import { MISSING_VALUE } from '../utils/formatting';
 import { mergeAnalystCitations } from '../utils/analystCitations';
 import { mergeFm27AccuracyWarnings } from '../utils/fm27AccuracyCheck';
-import { captureEvent, classifyAiFailure } from '../utils/telemetry';
+import {
+  captureEvent,
+  classifyAiFailure,
+  type ConquestDexFilterSourceValue,
+} from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 
 const MatchXgMomentumChart = createRetryableLazy(() =>
@@ -531,12 +535,65 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     );
   }, [seasonAndCompMatches, venueFilter, effectiveFormationFilter, effectiveOpponentFilter]);
 
-  const handleToggleOpponentFilter = (normalizedKey: string) => {
+  const emitOpponentFilterTelemetry = (
+    action: 'apply' | 'clear',
+    source: ConquestDexFilterSourceValue,
+    targetKey: string | null,
+    visibleCount: number,
+  ) => {
+    const row = targetKey
+      ? opponentConquestSummary.rows.find((entry) => entry.normalizedKey === targetKey)
+      : undefined;
+    captureEvent('conquest_dex_opponent_filter_changed', {
+      action,
+      source,
+      is_nemesis: Boolean(
+        row && opponentConquestSummary.nemesis?.normalizedKey === row.normalizedKey,
+      ),
+      ...(row ? { opponent_status: row.status } : {}),
+      visible_count: visibleCount,
+    });
+  };
+
+  const countMatchesForOpponent = (nextOpponentKey: string | null) =>
+    seasonAndCompMatches.filter(
+      (m) =>
+        matchesVenueFilter(m, venueFilter) &&
+        matchesFormationFilter(m, effectiveFormationFilter) &&
+        matchesOpponentFilter(m, nextOpponentKey),
+    ).length;
+
+  const handleToggleOpponentFilter = (
+    normalizedKey: string,
+    source: ConquestDexFilterSourceValue = 'table_row',
+  ) => {
     const isActivating = opponentFilter !== normalizedKey;
-    setOpponentFilter(isActivating ? normalizedKey : null);
+    const nextKey = isActivating ? normalizedKey : null;
+    setOpponentFilter(nextKey);
     if (isActivating) {
       setShowDesktopConquestDex(false);
     }
+    emitOpponentFilterTelemetry(
+      isActivating ? 'apply' : 'clear',
+      source,
+      normalizedKey,
+      countMatchesForOpponent(nextKey),
+    );
+  };
+
+  const handleClearOpponentFilter = (
+    source: Exclude<ConquestDexFilterSourceValue, 'table_row' | 'nemesis_spotlight'>,
+    visibleCountOverride?: number,
+  ) => {
+    const clearedKey = effectiveOpponentFilter;
+    setOpponentFilter(null);
+    if (!clearedKey) return;
+    emitOpponentFilterTelemetry(
+      'clear',
+      source,
+      clearedKey,
+      visibleCountOverride ?? countMatchesForOpponent(null),
+    );
   };
 
   // A long career holds hundreds of matches. Rendering every card at once puts
@@ -1361,7 +1418,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => setOpponentFilter(null)}
+                onClick={() => handleClearOpponentFilter('active_filter_bar')}
                 className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-white dark:bg-slate-900 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1443,17 +1500,22 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       ? {
                           label: `Opponent: ${activeOpponentRow.opponent}`,
                           tone: 'emerald' as const,
-                          onRemove: () => setOpponentFilter(null),
+                          onRemove: () => handleClearOpponentFilter('empty_state_badge'),
                         }
                       : null,
                   ] as Array<FilteredEmptyStateBadge | null>
                 ).filter((b): b is FilteredEmptyStateBadge => b !== null)}
                 onReset={() => {
+                  const resetVisibleCount =
+                    currentSeason === 'ALL'
+                      ? matches.length
+                      : matches.filter((m) => getFootballSeasonLabel(m.date) === currentSeason)
+                          .length;
                   handleSelectSeason(currentSeason);
                   setCompFilter('all');
                   setVenueFilter('all');
                   setFormationFilter('all');
-                  setOpponentFilter(null);
+                  handleClearOpponentFilter('empty_state_reset', resetVisibleCount);
                 }}
               />
             </div>

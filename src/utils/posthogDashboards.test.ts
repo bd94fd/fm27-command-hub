@@ -706,6 +706,28 @@ describe('PostHog dashboard specification (R494)', () => {
       ['app_version'],
     );
 
+    // R837: Opponent Conquest Dex & Manager Action Radar managed tiles + low-signal unplotted events
+    assertR714TrendsTile('fm27-opponent-conquest-dex-adoption', [
+      'conquest_dex_controls_changed',
+      'conquest_dex_opponent_filter_changed',
+    ]);
+    assertR714TrendsTile('fm27-manager-action-radar-adoption', [
+      'action_radar_alert_clicked',
+      'action_radar_analyst_handoff',
+      'action_radar_alert_dismissed',
+    ]);
+    for (const unplotted of [
+      'action_radar_filtered',
+      'action_radar_panel_toggled',
+      'action_radar_dismissed_restored',
+    ] as const) {
+      assert.ok(
+        typeof spec.unplottedEvents?.[unplotted] === 'string' &&
+          spec.unplottedEvents[unplotted].length > 0,
+        `Expected ${unplotted} to be registered in unplottedEvents`,
+      );
+    }
+
     const aiGenTile = primary.tiles.find(
       (t) => t.slug === 'fm27-server-ai-generation-by-app-version',
     );

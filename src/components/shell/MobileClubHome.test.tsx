@@ -813,4 +813,156 @@ describe('MobileClubHome interactive component tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
     assert.ok(screen.getByRole('button', { name: /Improve Attacking Coaching/i }));
   });
+
+  test('R837: emits mobile_home Action Radar telemetry for alert click, dismiss, restore, and show more/fewer', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r837_mobile_radar' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const base = makeComponentHydratedSave();
+    const richHydrated = {
+      ...base,
+      activeSuspensions: [{ playerName: 'Suspended CM', matchesRemaining: 1 }],
+      loansOut: [
+        {
+          name: 'Loaned Striker',
+          loanClub: 'Coventry',
+          minutes: 10,
+          rating: 6.3,
+          parentContractMonthsLeft: 5,
+          loanMonthsLeft: 5,
+        },
+      ],
+      governance: {
+        clubPromises: [
+          {
+            id: 'cp-1',
+            subject: 'Improve Attacking Coaching',
+            targetName: 'Board',
+            status: 'breached',
+            dueDate: '2027-01-20',
+            source: 'board',
+          },
+        ],
+        playerPromiseAudits: [
+          {
+            playerName: 'Star Winger',
+            promisedPlayingTime: 'Star Player',
+            actualMinutesSharePct: 30,
+            expectedMinMinutesSharePct: 75,
+            status: 'breached',
+          },
+        ],
+        pendingContractRenewals: [{ playerName: 'Midfielder' }],
+        agentContractDiscussions: [],
+      },
+      decodedPayload: {
+        ...base.decodedPayload,
+        meta: { ...base.decodedPayload?.meta, clubName: 'Brighton', saveDate: '2027-01-15' },
+        finances: {
+          ...base.decodedPayload?.finances,
+          wagePayrollWeekly: 1_250_000,
+          wageBudgetWeekly: 1_000_000,
+        },
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+
+    const players = makeComponentSquad().map((p, i) =>
+      i === 0 ? { ...p, status: 'Injured' as const, expires: '30/06/2027' } : p,
+    );
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+
+    render(
+      <MobileClubHome
+        clubName="Brighton"
+        saveDate="2027-01-15"
+        hasSave={true}
+        hydrated={richHydrated}
+        players={players}
+        matches={[makeComponentMatch()]}
+        staff={staff}
+        leagueRecordLabel="12-4-2"
+        leagueStandingSub="2nd · 40 pts"
+        nextFixture="vs Arsenal"
+        balance="€25M"
+        wageSpend="€1.25M"
+        activeShape="4-3-3 DM Wide"
+        onOpenSection={() => {}}
+        onNavigate={() => {}}
+        onSelectPlayer={() => {}}
+        onAskAnalystPrompt={() => {}}
+        onQuickSync={() => {}}
+        onTrySampleClub={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        onOpenShare={() => {}}
+      />,
+    );
+
+    captured.length = 0;
+
+    // 1. Show more & Show fewer
+    fireEvent.click(screen.getByRole('button', { name: /Show \d+ more/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+
+    // 2. Alert click
+    fireEvent.click(screen.getByRole('button', { name: /Improve Attacking Coaching/i }));
+
+    // 3. Dismiss & Restore
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
+    fireEvent.click(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+
+    const radarEvents = captured.filter((entry) => entry.event.startsWith('action_radar_'));
+    assert.deepEqual(
+      radarEvents.map((entry) => entry.event),
+      [
+        'action_radar_panel_toggled',
+        'action_radar_panel_toggled',
+        'action_radar_alert_clicked',
+        'action_radar_alert_dismissed',
+        'action_radar_dismissed_restored',
+      ],
+    );
+    const stripAppVersion = (props?: Record<string, unknown>) => {
+      const { app_version: _appVersion, ...rest } = props ?? {};
+      return rest;
+    };
+    assert.deepEqual(stripAppVersion(radarEvents[0].properties), {
+      surface: 'mobile_home',
+      control: 'show_all_rows',
+      expanded: true,
+    });
+    assert.deepEqual(stripAppVersion(radarEvents[1].properties), {
+      surface: 'mobile_home',
+      control: 'show_all_rows',
+      expanded: false,
+    });
+    assert.deepEqual(stripAppVersion(radarEvents[2].properties), {
+      surface: 'mobile_home',
+      tier: 'act_now',
+      domain: 'promises',
+      target_tab: 'sync',
+    });
+    assert.equal(radarEvents[3].properties?.surface, 'mobile_home');
+    assert.equal(radarEvents[3].properties?.tier, 'act_now');
+    assert.equal(radarEvents[3].properties?.domain, 'promises');
+    assert.equal(typeof radarEvents[3].properties?.remaining_count, 'number');
+    assert.deepEqual(stripAppVersion(radarEvents[4].properties), {
+      surface: 'mobile_home',
+      restored_count: 1,
+    });
+
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  });
 });

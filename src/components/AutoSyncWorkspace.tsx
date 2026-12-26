@@ -1669,9 +1669,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   }, []);
 
   const handleAskAnalystFromBriefing = useCallback(
-    (prompt: string) => {
+    (prompt: string, source: AnalystPromptSourceValue = 'other') => {
       setMobileHubView('chat');
-      void handleSendToAnalystRef.current(undefined, prompt, 'other');
+      void handleSendToAnalystRef.current(undefined, prompt, source);
     },
     [setMobileHubView],
   );

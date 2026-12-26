@@ -1561,4 +1561,221 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     assert.notEqual(neutralState.tagName, 'BUTTON');
     assert.equal(neutralState.getAttribute('aria-pressed'), null);
   });
+
+  test('R837: emits privacy-safe Conquest Dex control and single-fire opponent cross-filter telemetry without opponent names', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r837_conquest_dex' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const hydrated = makeComponentHydratedSave();
+    const base = hydrated.updatedMatches[0];
+    assert.ok(base);
+    // 9 opponents: 8 beaten at home only (never away) + 1 Nemesis ("Club NXT") unbeaten in 2 home games
+    const matches = [
+      ...Array.from({ length: 8 }, (_, idx) => ({
+        ...base,
+        id: `dex-beaten-${idx}`,
+        date: `0${(idx % 9) + 1}/09/2026`,
+        opponent: `Beaten Club ${idx + 1}`,
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '2 - 0',
+      })),
+      {
+        ...base,
+        id: 'dex-nem-1',
+        date: '20/09/2026',
+        opponent: 'Club NXT',
+        venue: 'H' as const,
+        result: 'L' as const,
+        score: '0 - 1',
+      },
+      {
+        ...base,
+        id: 'dex-nem-2',
+        date: '27/09/2026',
+        opponent: 'Club NXT',
+        venue: 'H' as const,
+        result: 'D' as const,
+        score: '1 - 1',
+      },
+    ];
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <MatchLogArchive
+          matches={matches}
+          clubName="KSC Lokeren-Temse"
+          saveDate="30/09/2026"
+          importCoverage="full_save"
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    const dexSection = harness.document.querySelector(
+      '[data-purpose="opponent-conquest-dex"]',
+    ) as HTMLElement;
+    assert.ok(dexSection);
+    const dex = within(dexSection);
+    captured.length = 0;
+
+    // 1. Clicking already-active "All" chip is a no-op (zero events)
+    fireEvent.click(dex.getByRole('button', { name: /^All \(\d+\)$/ }));
+    assert.equal(
+      captured.filter((e) => e.event === 'conquest_dex_controls_changed').length,
+      0,
+      'Clicking the active status filter chip must not emit a duplicate event',
+    );
+
+    // 2. Switching to "Away Conquered" (0 matches) emits status_filter, then empty-filter reset emits filter_reset
+    fireEvent.click(dex.getByRole('button', { name: /^Away Conquered \(0\)$/ }));
+    fireEvent.click(dex.getByRole('button', { name: 'Show all opponents' }));
+
+    // 3. Sorting by Opponent column emits sort with direction 'asc', clicking again flips to 'desc'
+    const opponentSortBtn = dex.getByRole('button', { name: 'Opponent' });
+    fireEvent.click(opponentSortBtn);
+    fireEvent.click(opponentSortBtn);
+
+    // 4. Full-ledger toggle expands from 8 to 9 and collapses back to 8
+    fireEvent.click(dex.getByRole('button', { name: 'Show all 9 opponents' }));
+    fireEvent.click(dex.getByRole('button', { name: 'Show fewer opponents' }));
+
+    const stripAppVersion = (props?: Record<string, unknown>) => {
+      const { app_version: _appVersion, ...rest } = props ?? {};
+      return rest;
+    };
+    const controlEvents = captured.filter((e) => e.event === 'conquest_dex_controls_changed');
+    assert.deepEqual(
+      controlEvents.map((e) => stripAppVersion(e.properties)),
+      [
+        {
+          control: 'status_filter',
+          status_filter: 'away_conquered',
+          visible_count: 0,
+        },
+        {
+          control: 'filter_reset',
+          status_filter: 'all',
+          visible_count: 9,
+        },
+        {
+          control: 'sort',
+          status_filter: 'all',
+          sort_key: 'opponent',
+          direction: 'asc',
+          visible_count: 9,
+        },
+        {
+          control: 'sort',
+          status_filter: 'all',
+          sort_key: 'opponent',
+          direction: 'desc',
+          visible_count: 9,
+        },
+        {
+          control: 'ledger_expand',
+          status_filter: 'all',
+          expanded: true,
+          visible_count: 9,
+        },
+        {
+          control: 'ledger_expand',
+          status_filter: 'all',
+          expanded: false,
+          visible_count: 8,
+        },
+      ],
+    );
+
+    // 5. Cross-filter via table row button (single event, no duplicate from <tr>) + clear via active filter bar
+    captured.length = 0;
+    const rowBtn = dex.getByRole('button', { name: 'Club NXT' });
+    fireEvent.click(rowBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear opponent filter' }));
+
+    // 6. Cross-filter via Nemesis Spotlight apply + clear via empty-state badge when Away venue produces 0 matches
+    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    const nemesisBtn = harness.document.querySelector(
+      '[data-purpose="nemesis-spotlight"]',
+    ) as HTMLElement;
+    fireEvent.click(nemesisBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Away' }));
+    const removeOpponentBadge = screen.getByRole('button', { name: /Remove Opponent: Club NXT/i });
+    fireEvent.click(removeOpponentBadge);
+
+    // 7. Re-apply Nemesis Spotlight with Away venue still active -> clear via empty-state Reset Filters
+    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(
+      harness.document.querySelector('[data-purpose="nemesis-spotlight"]') as HTMLElement,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Reset filters/i }));
+
+    const filterEvents = captured.filter((e) => e.event === 'conquest_dex_opponent_filter_changed');
+    assert.deepEqual(
+      filterEvents.map((e) => stripAppVersion(e.properties)),
+      [
+        {
+          action: 'apply',
+          source: 'table_row',
+          is_nemesis: true,
+          opponent_status: 'unbeaten',
+          visible_count: 2,
+        },
+        {
+          action: 'clear',
+          source: 'active_filter_bar',
+          is_nemesis: true,
+          opponent_status: 'unbeaten',
+          visible_count: 10,
+        },
+        {
+          action: 'apply',
+          source: 'nemesis_spotlight',
+          is_nemesis: true,
+          opponent_status: 'unbeaten',
+          visible_count: 2,
+        },
+        {
+          action: 'clear',
+          source: 'empty_state_badge',
+          is_nemesis: true,
+          opponent_status: 'unbeaten',
+          visible_count: 0,
+        },
+        {
+          action: 'apply',
+          source: 'nemesis_spotlight',
+          is_nemesis: true,
+          opponent_status: 'unbeaten',
+          visible_count: 0,
+        },
+        {
+          action: 'clear',
+          source: 'empty_state_reset',
+          is_nemesis: true,
+          opponent_status: 'unbeaten',
+          visible_count: 10,
+        },
+      ],
+    );
+
+    // Ensure zero opponent club names appear anywhere in captured telemetry payloads
+    const serialized = JSON.stringify(captured);
+    assert.equal(serialized.includes('Club NXT'), false);
+    assert.equal(serialized.includes('Beaten Club'), false);
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  });
 });

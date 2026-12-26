@@ -344,6 +344,9 @@ describe('R797 WindowTransferPlannerPanel telemetry', () => {
 
     assert.equal(capturedEvents[2].properties?.enabled, true);
     assert.equal(capturedEvents[2].properties?.suggested_exit_count, 1);
+    assert.equal(capturedEvents[2].properties?.included_exit_count, 1);
+    assert.equal(capturedEvents[2].properties?.action, 'include');
+    assert.equal(capturedEvents[2].properties?.scope, 'all');
 
     assert.equal(capturedEvents[3].properties?.move_count, 2);
     assert.equal(capturedEvents[3].properties?.filled_slot_count, 1);
@@ -1352,5 +1355,180 @@ describe('R804 WindowTransferPlannerPanel deficits, guardrails, inspect, exit ch
     assert.equal(swapBtn.getAttribute('aria-expanded'), 'false');
     // Keyboard focus lands cleanly on the surviving slot DisclosureButton (not document.body)
     assert.equal(document.activeElement, swapBtn);
+  });
+
+  test('R837: emits window_transfer_plan_exits_toggled with scope, action, and included_exit_count for single and bulk exit toggles', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r837_window_exits' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const memoryStorage = createMemoryStorage();
+    const makeExit = (id: string, name: string, marketValue: number, wagePw: number) =>
+      ({
+        player: makePlayer({
+          id,
+          name,
+          age: 29,
+          position: 'MC',
+          wagePw,
+          marketValue,
+          marketValueState: 'ok',
+        }),
+        verdict: 'Sell / Transfer List' as const,
+        priority: 'High' as const,
+        monthsLeft: 18,
+        headline: '',
+        rationale: 'Surplus',
+        recommendedMove: '',
+        tags: [],
+      }) as unknown as PlayerTransferAdvice;
+
+    const exitA = makeExit('exit-a', 'Exit Alpha', 2_000_000, 10_000);
+    const exitB = makeExit('exit-b', 'Exit Beta', 3_000_000, 12_000);
+    const audit = {
+      clubProfile: {
+        balanceNum: 6_000_000,
+        balanceLabel: '£6M',
+        isInDebt: false,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 140_000,
+        wageHeadroomWeekly: 40_000,
+        wageComplianceSeverity: 'healthy',
+        wageComplianceLabel: '£100k/wk / £140k/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 4_000_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      playerAdvice: [exitA, exitB],
+      tierBenchmarks: {
+        p75PaidWeeklyWage: 25_000,
+        medianPaidWeeklyWage: 15_000,
+        p75AbilityStars: 3.5,
+        top11AvgAbility: 3.5,
+        firstTeamStarterFloor: 3.5,
+        firstTeamRotationFloor: 3.0,
+        squadBestAbility: 4.0,
+        divisionCompared: false,
+        divisionDeficits: [],
+      },
+    } as unknown as SquadAudit;
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      ST: [
+        makeTargetAdvice('Top Striker', 'ST', {
+          uid: 9001,
+          age: 22,
+          dealRoute: 'cash_fee',
+          estimatedFee: 3_000_000,
+          expectedWagePw: 10_000,
+          ipRoleFitPct: 84,
+          dnaFitPct: 80,
+          priorityScore: 88,
+        }),
+      ],
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:r837-exits"
+        sessionResetNonce={0}
+        storage={memoryStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={[exitA, exitB]}
+            defaultExpanded
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // 1. Single include
+    fireEvent.click(view.getByTestId('window-plan-exit-toggle-exit-a'));
+    // 2. Bulk select all (fills remaining exit)
+    fireEvent.click(view.getByTestId('window-plan-sales-toggle'));
+    // 3. Partial single exclude (2 -> 1, enabled stays true)
+    fireEvent.click(view.getByTestId('window-plan-exit-toggle-exit-b'));
+    // 4. Bulk select all again, then bulk clear all (2 -> 0, enabled becomes false)
+    fireEvent.click(view.getByTestId('window-plan-sales-toggle'));
+    fireEvent.click(view.getByTestId('window-plan-sales-toggle'));
+
+    const exitEvents = capturedEvents.filter(
+      (entry) => entry.event === 'window_transfer_plan_exits_toggled',
+    );
+    assert.equal(exitEvents.length, 5);
+    assert.deepEqual(
+      exitEvents.map((entry) => ({
+        enabled: entry.properties?.enabled,
+        suggested_exit_count: entry.properties?.suggested_exit_count,
+        included_exit_count: entry.properties?.included_exit_count,
+        action: entry.properties?.action,
+        scope: entry.properties?.scope,
+      })),
+      [
+        {
+          enabled: true,
+          suggested_exit_count: 2,
+          included_exit_count: 1,
+          action: 'include',
+          scope: 'single',
+        },
+        {
+          enabled: true,
+          suggested_exit_count: 2,
+          included_exit_count: 2,
+          action: 'include',
+          scope: 'all',
+        },
+        {
+          enabled: true,
+          suggested_exit_count: 2,
+          included_exit_count: 1,
+          action: 'exclude',
+          scope: 'single',
+        },
+        {
+          enabled: true,
+          suggested_exit_count: 2,
+          included_exit_count: 2,
+          action: 'include',
+          scope: 'all',
+        },
+        {
+          enabled: false,
+          suggested_exit_count: 2,
+          included_exit_count: 0,
+          action: 'exclude',
+          scope: 'all',
+        },
+      ],
+    );
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
   });
 });

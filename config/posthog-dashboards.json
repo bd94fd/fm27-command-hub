@@ -34,7 +34,10 @@
     "recruitment_targets_bulk_toggled": "Low-signal bulk toggle; recruitment_target_toggled tracks target tracking adoption.",
     "transfer_plan_move_removed": "Destructive Finance Sandbox move removal maintenance event; transfer_plan_move_added tracks sandbox adoption.",
     "transfer_plan_cleared": "Destructive Finance Sandbox clear maintenance event.",
-    "squad_progression_snapshots_cleared": "Destructive bulk Squad Progression snapshot clear maintenance event."
+    "squad_progression_snapshots_cleared": "Destructive bulk Squad Progression snapshot clear maintenance event.",
+    "action_radar_filtered": "Low-signal urgency tier filter micro-interaction; action_radar_alert_clicked, action_radar_analyst_handoff, and action_radar_alert_dismissed are plotted.",
+    "action_radar_panel_toggled": "Low-signal Action Radar expand/collapse micro-interaction; alert clicks, handoffs, and dismissals are plotted.",
+    "action_radar_dismissed_restored": "Low-signal alert restore micro-interaction paired with action_radar_alert_dismissed."
   },
   "dashboards": [
     {
@@ -3682,6 +3685,104 @@
                   }
                 ]
               },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-opponent-conquest-dex-adoption",
+          "name": "Matches workflow: Opponent Conquest Dex & cross-filter adoption",
+          "description": "Tracks conquest_dex_controls_changed and conquest_dex_opponent_filter_changed totals across status filters, 7-column sorting, ledger expansion, and Match Log opponent cross-filtering.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-opponent-conquest-dex-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "conquest_dex_controls_changed",
+                  "name": "Conquest Dex control changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "conquest_dex_opponent_filter_changed",
+                  "name": "Match Log opponent cross-filter changed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-manager-action-radar-adoption",
+          "name": "Hub & Mobile workflow: Manager Action Radar engagement",
+          "description": "Tracks action_radar_alert_clicked, action_radar_analyst_handoff, and action_radar_alert_dismissed totals across Desktop Hub and Mobile Club Home.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-manager-action-radar-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "action_radar_alert_clicked",
+                  "name": "Action Radar alert clicked",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "action_radar_analyst_handoff",
+                  "name": "Action Radar Analyst handoff",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "action_radar_alert_dismissed",
+                  "name": "Action Radar alert dismissed",
+                  "math": "total"
+                }
+              ],
               "trendsFilter": {
                 "display": "ActionsBar",
                 "showLegend": true
