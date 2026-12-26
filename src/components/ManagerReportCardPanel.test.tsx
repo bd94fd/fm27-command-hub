@@ -201,4 +201,73 @@ describe('ManagerReportCardPanel (R834)', () => {
     assert.ok(screen.getByText('Pending (Full Sync)'));
     assert.equal(screen.queryByText('0 / 100')?.textContent ?? null, null);
   });
+
+  test('R839: wraps archetype badge and axis rows and keeps radar labels inside SVG bounds at 200px width', () => {
+    const proto = harness.window.HTMLElement.prototype;
+    const origGetRect = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = function mockNarrowRect() {
+      return {
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        bottom: 200,
+        right: 200,
+        width: 200,
+        height: 200,
+        toJSON() {
+          return this;
+        },
+      } as DOMRect;
+    };
+
+    try {
+      render(<ManagerReportCardPanel reportCard={makeFullReportCard()} clubName="KVV Zelzate" />);
+
+      const archetypeBadge = screen.getByText('Academy Architect');
+      assert.match(archetypeBadge.className, /\bwhitespace-normal\b/);
+      assert.match(archetypeBadge.className, /\bbreak-words\b/);
+      assert.match(archetypeBadge.className, /\bmax-w-full\b/);
+
+      const headerRow = archetypeBadge.parentElement;
+      assert.ok(headerRow);
+      assert.match(headerRow.className, /\bmin-w-0\b/);
+
+      const youthAxisBtn = screen.getByRole('button', { name: /Youth Recruitment/i });
+      const labelSpan = youthAxisBtn.querySelector('span');
+      assert.ok(labelSpan);
+      assert.match(labelSpan.className, /\bmin-w-0\b/);
+      assert.match(labelSpan.className, /\bbreak-words\b/);
+      assert.match(labelSpan.parentElement?.className ?? '', /\bflex-wrap\b/);
+      assert.match(labelSpan.parentElement?.className ?? '', /\bmin-w-0\b/);
+
+      const radarSvg = screen.getByRole('img', { name: /KVV Zelzate Manager Style Fingerprint/i });
+      assert.equal(radarSvg.getAttribute('width'), '200');
+      assert.equal(radarSvg.getAttribute('class')?.includes('overflow-visible') ?? false, false);
+
+      const width = Number(radarSvg.getAttribute('width'));
+      const height = Number(radarSvg.getAttribute('height'));
+      const labels = Array.from(radarSvg.querySelectorAll('text')).filter(
+        (node): node is Element => node instanceof Element,
+      );
+      assert.equal(labels.length, 6);
+      for (const label of labels) {
+        const x = Number(label.getAttribute('x'));
+        const y = Number(label.getAttribute('y'));
+        const anchor = label.getAttribute('text-anchor');
+        assert.ok(x >= 0 && x <= width, `Label ${label.textContent} x=${x} outside 0..${width}`);
+        assert.ok(
+          y >= 12 && y <= height - 4,
+          `Label ${label.textContent} y=${y} outside vertical bounds 12..${height - 4}`,
+        );
+        if (anchor === 'end') {
+          assert.ok(x >= 68, `Left label ${label.textContent} x=${x} lacks left reserve`);
+        } else if (anchor === 'start') {
+          assert.ok(x <= width - 68, `Right label ${label.textContent} x=${x} lacks right reserve`);
+        }
+      }
+    } finally {
+      proto.getBoundingClientRect = origGetRect;
+    }
+  });
 });

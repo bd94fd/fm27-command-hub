@@ -1224,6 +1224,20 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     assert.equal(harness.document.querySelectorAll('[data-opponent-row]').length, 3);
 
     // Sorting by Opponent ascending puts Club NXT first, then toggling puts Royal Knokke FC first
+    const sortLabels = ['Opponent', 'Status', 'Home / Away', 'GP', 'W-D-L', 'GD', 'PPG'];
+    for (const label of sortLabels) {
+      const sortBtn = screen.getByRole('button', { name: label });
+      assert.match(sortBtn.className, /\bmin-h-\[44px\]/);
+      assert.match(sortBtn.className, /\bmin-w-\[44px\]/);
+      assert.match(sortBtn.className, /\bdesktop-shell:min-w-0\b/);
+      assert.match(sortBtn.className, /\bpx-1\.5\b/);
+      const th = sortBtn.closest('th');
+      assert.ok(th, `Expected <th> parent for sort button ${label}`);
+      assert.match(th.className, /\bpx-1\.5\b/);
+      assert.match(th.className, /\bpy-1\b/);
+      assert.match(th.className, /\bdesktop-shell:py-2\b/);
+    }
+
     const oppSortBtn = screen.getByRole('button', { name: 'Opponent' });
     fireEvent.click(oppSortBtn);
     const ascRows = Array.from(harness.document.querySelectorAll('[data-opponent-row]')).map((el) =>

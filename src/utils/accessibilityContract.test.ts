@@ -1131,7 +1131,10 @@ test('R379: WCAG 2.2 SC 2.5.3 Label in Name contract across ChartPointInspector,
   assert.doesNotMatch(inspector, /ariaLabel\?:\s*string/);
   assert.match(inspector, /aria-describedby=\{descriptionId\}/);
   assert.doesNotMatch(inspector, /aria-label=\{item\.ariaLabel\}/);
-  assert.match(inspector, /\{' '\}\s*<span className="font-mono tabular-nums text-emerald-300">/);
+  assert.match(
+    inspector,
+    /\{' '\}\s*<span className="font-mono tabular-nums text-emerald-300(?:\s+[^"]*)?">/,
+  );
 
   const charts = read('src/components/charts/PlayerRadarAndPizzaCharts.tsx');
   assert.match(

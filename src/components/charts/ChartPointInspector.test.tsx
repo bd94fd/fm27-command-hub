@@ -771,4 +771,32 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
       `Expected < 30 mounted row cards in virtualized Ranked List, got ${mountedRows.length}`,
     );
   });
+
+  test('R839: discrete inspector buttons wrap cleanly on narrow and zoomed mobile viewports', () => {
+    render(
+      <ChartPointInspector
+        mode="discrete"
+        groupLabel="Inspect fingerprint axes"
+        pinnedId={null}
+        activeId={null}
+        onPinChange={() => {}}
+        items={[
+          { id: 'youth', label: 'Youth Rec.', valueLabel: '100' },
+          { id: 'retention', label: 'Retention', valueLabel: '71' },
+        ]}
+      />,
+    );
+
+    const buttons = screen.getAllByRole('button');
+    assert.equal(buttons.length, 2);
+    for (const button of buttons) {
+      assert.match(button.className, /\bmax-w-full\b/);
+      assert.match(button.className, /\bflex-wrap\b/);
+      const spans = button.querySelectorAll('span');
+      assert.equal(spans.length, 2);
+      assert.match(spans[0].className, /\bmin-w-0\b/);
+      assert.match(spans[0].className, /\bbreak-words\b/);
+      assert.match(spans[1].className, /\bshrink-0\b/);
+    }
+  });
 });

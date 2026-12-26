@@ -209,9 +209,9 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
         aria-label="Manager Style Fingerprint"
         className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 flex flex-col justify-between gap-3"
       >
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+        <div className="space-y-2 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <Compass
                 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
                 aria-hidden="true"
@@ -225,7 +225,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                 Fast Sync
               </StatusBadge>
             ) : (
-              <StatusBadge tone="positive" size="sm">
+              <StatusBadge tone="positive" size="sm" wrap>
                 {reportCard.fingerprint.archetype}
               </StatusBadge>
             )}
@@ -252,12 +252,18 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
           <ResponsiveChartFrame
             height={(w) => Math.max(200, Math.min(220, Math.round(w * 0.72)))}
             fallbackWidth={320}
-            minWidth={240}
+            minWidth={200}
           >
             {({ width, height }) => {
               const cx = width / 2;
               const cy = height / 2;
-              const radius = Math.max(54, Math.min(width * 0.3, height * 0.34));
+              const labelGap = 10;
+              const horizontalLabelReserve = 70;
+              const verticalLabelReserve = 28;
+              const maxRadiusX = (cx - horizontalLabelReserve) / 0.866 - labelGap;
+              const maxRadiusY = cy - verticalLabelReserve;
+              const radius = Math.max(24, Math.min(maxRadiusX, maxRadiusY));
+              const labelFraction = (radius + labelGap) / radius;
               const count = axes.length;
               const pointAt = (index: number, fraction: number) => {
                 const angle = -Math.PI / 2 + (index * Math.PI * 2) / count;
@@ -282,7 +288,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                   viewBox={`0 0 ${width} ${height}`}
                   role="img"
                   aria-label={radarSummaryLabel}
-                  className="block w-full h-auto overflow-visible"
+                  className="block w-full h-auto"
                 >
                   {[0.25, 0.5, 0.75, 1].map((ring) => {
                     const ringPts = axes
@@ -305,7 +311,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
 
                   {axes.map((axis, idx) => {
                     const end = pointAt(idx, 1);
-                    const labelPos = pointAt(idx, 1.24);
+                    const labelPos = pointAt(idx, labelFraction);
                     const cos = Math.cos(-Math.PI / 2 + (idx * Math.PI * 2) / count);
                     const anchor: 'start' | 'middle' | 'end' =
                       Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end';
@@ -375,12 +381,12 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 flex items-center justify-between gap-2"
+            className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 min-w-0"
           >
-            <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+            <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200 min-w-0 break-words">
               {activeAxis.label}
             </span>
-            <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+            <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
               {activeAxis.pending ? 'Pending (Full Sync)' : `${activeAxis.value} / 100`}
             </span>
           </div>
@@ -424,9 +430,9 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                       : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                <div className="flex w-full items-center justify-between gap-2">
+                <div className="flex flex-wrap w-full min-w-0 items-center justify-between gap-2">
                   <span
-                    className={`type-meta ${
+                    className={`type-meta min-w-0 break-words ${
                       isHighlighted
                         ? 'font-semibold text-emerald-700 dark:text-emerald-300'
                         : 'font-medium text-slate-700 dark:text-slate-300'
@@ -435,7 +441,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                     {axis.label}
                   </span>
                   <span
-                    className={`font-mono type-meta font-bold tabular-nums ${
+                    className={`font-mono type-meta font-bold tabular-nums shrink-0 ${
                       axis.pending
                         ? 'text-amber-700 dark:text-amber-300'
                         : isHighlighted

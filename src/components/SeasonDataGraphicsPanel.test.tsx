@@ -157,4 +157,99 @@ describe('SeasonDataGraphicsPanel (R834)', () => {
     assert.ok(screen.getByText('#1 KVV Zelzate (You)'));
     assert.ok(within(stepper).getByText('Club 1 of 3'));
   });
+
+  test('R839: thins monthly X-axis labels on narrow mobile widths while keeping 1-6 month and wide layouts intact', () => {
+    const months = [
+      { monthKey: '2026-08', label: "Aug '26" },
+      { monthKey: '2026-09', label: "Sep '26" },
+      { monthKey: '2026-10', label: "Oct '26" },
+      { monthKey: '2026-11', label: "Nov '26" },
+      { monthKey: '2026-12', label: "Dec '26" },
+      { monthKey: '2027-01', label: "Jan '27" },
+      { monthKey: '2027-02', label: "Feb '27" },
+      { monthKey: '2027-03', label: "Mar '27" },
+      { monthKey: '2027-04', label: "Apr '27" },
+      { monthKey: '2027-05', label: "May '27" },
+      { monthKey: '2027-06', label: "Jun '27" },
+      { monthKey: '2027-07', label: "Jul '27" },
+    ].map((m, idx) => ({
+      ...m,
+      played: 4,
+      wins: 2,
+      draws: 1,
+      losses: 1,
+      points: 6 + (idx % 5),
+      goalsFor: 7,
+      goalsAgainst: 4,
+      ppg: 1.75,
+    }));
+
+    const makeGraphics = (count: number): SeasonDataGraphics => ({
+      ...makeEmptyGraphics(),
+      monthlyPoints: months.slice(0, count),
+    });
+
+    const getMonthTickTexts = () => {
+      const svg = screen.getByRole('img', { name: /monthly points bars across/i });
+      return Array.from(svg.querySelectorAll('text'))
+        .filter((el): el is Element => el instanceof Element && el.getAttribute('y') === '184')
+        .map((el) => el.textContent ?? '');
+    };
+
+    // Desktop fallback width (460px): all 12 months render without thinning
+    const { rerender, unmount } = render(<SeasonDataGraphicsPanel graphics={makeGraphics(12)} />);
+    assert.deepEqual(getMonthTickTexts(), [
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+    ]);
+    unmount();
+
+    // Narrow 320px-class width (240px chart container)
+    const proto = harness.window.HTMLElement.prototype;
+    const origGetRect = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = function mockNarrowRect() {
+      return {
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        bottom: 190,
+        right: 240,
+        width: 240,
+        height: 190,
+        toJSON() {
+          return this;
+        },
+      } as DOMRect;
+    };
+
+    try {
+      // 6 months at narrow width: keeps every tick (labelStride === 1)
+      const narrow = render(<SeasonDataGraphicsPanel graphics={makeGraphics(6)} />);
+      assert.deepEqual(getMonthTickTexts(), ['Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan']);
+
+      // 10 months at narrow width (step = 19.4px -> stride = 2): skips colliding final label
+      narrow.rerender(<SeasonDataGraphicsPanel graphics={makeGraphics(10)} />);
+      assert.deepEqual(getMonthTickTexts(), ['Aug', 'Oct', 'Dec', 'Feb', 'Apr']);
+
+      // 12 months at narrow width (step = 16.17px -> stride = 3): includes final bar label because 2 * 16.17 >= 32
+      narrow.rerender(<SeasonDataGraphicsPanel graphics={makeGraphics(12)} />);
+      assert.deepEqual(getMonthTickTexts(), ['Aug', 'Nov', 'Feb', 'May', 'Jul']);
+    } finally {
+      proto.getBoundingClientRect = origGetRect;
+    }
+
+    // Keep rerender referenced cleanly
+    void rerender;
+  });
 });

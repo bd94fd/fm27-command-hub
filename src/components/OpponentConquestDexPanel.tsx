@@ -372,7 +372,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                           key={col.key}
                           scope="col"
                           aria-sort={ariaSort}
-                          className={`px-3 py-2 type-label text-slate-600 dark:text-slate-400 whitespace-nowrap ${
+                          className={`px-1.5 py-1 desktop-shell:py-2 type-label text-slate-600 dark:text-slate-400 whitespace-nowrap ${
                             col.align === 'right' ? 'text-right' : 'text-left'
                           }`}
                         >
@@ -380,7 +380,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                             type="button"
                             aria-pressed={isSorted}
                             onClick={() => handleSort(col.key)}
-                            className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[28px] font-semibold uppercase tracking-wider text-xs transition cursor-pointer hover:text-slate-900 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
+                            className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-1.5 font-semibold uppercase tracking-wider text-xs transition cursor-pointer hover:text-slate-900 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
                               col.align === 'right' ? 'justify-end ml-auto' : ''
                             } ${
                               isSorted
