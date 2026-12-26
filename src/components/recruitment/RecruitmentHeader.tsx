@@ -312,11 +312,12 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
 
       {/* Status chips (window, bids, runway) inside rail */}
       {(transferWindows || activeOffersSummary || financialRunway) && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           {transferWindows && typeof transferWindows.isOpen === 'boolean' && (
             <StatusBadge
               tone={transferWindows.isOpen ? 'positive' : 'neutral'}
               size="sm"
+              wrap
               className="font-mono"
             >
               {formatTransferWindowCountdown(transferWindows)}
@@ -327,6 +328,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               title={activeOffersSummary}
               tone={postDealBudgetLedger.pendingBidsExhaustBudget ? 'critical' : 'warning'}
               size="sm"
+              wrap
               className="font-mono tabular-nums"
             >
               Active Bids ({activeTransferOffers.length})
@@ -346,6 +348,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                     : 'positive'
               }
               size="sm"
+              wrap
               className="font-mono tabular-nums"
             >
               Runway: {financialRunway.status} (

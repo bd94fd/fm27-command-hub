@@ -428,7 +428,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               cancelledMessage="Reset to auto-build cancelled."
               confirmedMessage="Manual slot overrides reset to auto-build."
               heightClassName="min-h-[44px] desktop-shell:min-h-[36px]"
-              triggerClassName="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+              triggerClassName="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-normal text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               data-testid="window-plan-reset-confirm"
             />
           ) : (
@@ -436,7 +436,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               type="button"
               onClick={handleAutoBuild}
               data-testid="window-plan-auto-build-btn"
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-normal text-center transition cursor-pointer"
             >
               <Zap
                 aria-hidden="true"
@@ -451,7 +451,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
             controlsId={bodyId}
             onClick={() => setIsPlannerExpanded((prev) => !prev)}
             data-testid="window-plan-toggle-btn"
-            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-normal text-center transition cursor-pointer ${
               isPlannerExpanded
                 ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                 : 'border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100'
@@ -483,6 +483,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
             <StatusBadge
               tone={getBudgetStatusTone(plan.budgetStatus)}
               size="sm"
+              wrap
               data-testid="window-plan-budget-status"
             >
               {plan.budgetStatusLabel}
@@ -554,6 +555,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                 <StatusBadge
                   tone={getBudgetStatusTone(plan.budgetStatus)}
                   size="sm"
+                  wrap
                   data-testid="window-plan-budget-status"
                 >
                   {plan.budgetStatusLabel}
@@ -744,7 +746,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                     cancelledMessage="Export to Finance Sandbox cancelled."
                     confirmedMessage="Replaced Finance Sandbox moves with window plan."
                     heightClassName="min-h-[44px] desktop-shell:min-h-[36px]"
-                    triggerClassName="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200 whitespace-nowrap transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:opacity-45 disabled:cursor-not-allowed"
+                    triggerClassName="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200 whitespace-normal text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:opacity-45 disabled:cursor-not-allowed"
                     data-testid="window-plan-export-confirm"
                   />
                 ) : (
