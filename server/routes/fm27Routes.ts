@@ -19,6 +19,8 @@ import {
   normalizePersona,
   parseOptionalCurrencySymbol,
   resolveDefaultedCurrencySymbol,
+  sanitizeActiveBuild,
+  sanitizeFmsaveVersion,
   sanitizePromptMetadataText,
   sanitizeTargetClubName,
   validateReasoningMode,
@@ -150,11 +152,11 @@ function createRequestAbortController(res: express.Response): {
   };
 }
 
-function sanitizeOptionalBuildField(raw: unknown): string | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 40) return undefined;
-  return trimmed;
+function sanitizeOptionalBuildField(
+  raw: unknown,
+  kind: 'activeBuild' | 'fmsaveVersion' = 'activeBuild',
+): string | undefined {
+  return kind === 'fmsaveVersion' ? sanitizeFmsaveVersion(raw) : sanitizeActiveBuild(raw);
 }
 
 function sanitizeOptionalContextField(raw: unknown, maxChars: number): string | undefined {
@@ -559,7 +561,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           reasoningMode: resolvedReasoningMode,
           liveAppContext: sanitizedLiveAppContext,
           activeBuild: resolvedBuild,
-          fmsaveVersion: sanitizeOptionalBuildField(fmsaveVersion),
+          fmsaveVersion: sanitizeOptionalBuildField(fmsaveVersion, 'fmsaveVersion'),
           currencySymbol: resolvedCurrencySymbol,
         });
 
@@ -858,6 +860,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: explicitCurrencySymbol,
         });
+        if (response.failoverUsed) {
+          payload.failoverUsed = true;
+        }
         return res.json(payload);
       } catch (error: unknown) {
         return respondFailure(req, res, error);
@@ -992,6 +997,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const journeyPayload: Record<string, unknown> = {
           ...normalizedBriefing,
           briefing: normalizedBriefing,
+          ...(response.failoverUsed ? { failoverUsed: true } : {}),
         };
         return res.json(journeyPayload);
       } catch (error: unknown) {

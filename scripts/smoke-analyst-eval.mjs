@@ -25,6 +25,7 @@ import { dump as dumpYaml, load as parseYaml } from 'js-yaml';
 import { register as registerTsx } from 'tsx/esm/api';
 import assertFm27AnalystContract from '../evals/analyst/fm27-contract-assert.mjs';
 import assertFm27AccuracyGuardrails from '../evals/analyst/fm27-guardrail-assert.mjs';
+import { buildZelzateEvalSaveState } from '../evals/analyst/fixtures/zelzate-save-state.mjs';
 import Fm27AnalystProvider, {
   extractJourneyReportResponse,
   extractMatchDebriefResponse,
@@ -643,6 +644,15 @@ async function main() {
                 ),
               };
             }
+            if (stubMode === 'blank_array_items') {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    primaryTacticalFlaws: ['   ', '\t'],
+                  }),
+                ),
+              };
+            }
             if (stubMode === 'debrief_guardrail_leak') {
               return {
                 text: JSON.stringify(
@@ -761,6 +771,15 @@ async function main() {
                   buildJourneyReportPayload({
                     whatWorsened: [],
                     thingsToNote: [],
+                  }),
+                ),
+              };
+            }
+            if (stubMode === 'blank_array_items') {
+              return {
+                text: JSON.stringify(
+                  buildJourneyReportPayload({
+                    thingsToNote: ['   \n  '],
                   }),
                 ),
               };
@@ -990,6 +1009,23 @@ async function main() {
               ),
             };
           }
+          if (stubMode === 'missing_immediate_clicks') {
+            const payload = buildTacticalChatPayload(
+              'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
+            );
+            delete payload.immediateClicks;
+            return { text: JSON.stringify(payload) };
+          }
+          if (stubMode === 'blank_array_items') {
+            return {
+              text: JSON.stringify(
+                buildTacticalChatPayload(
+                  'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
+                  { immediateClicks: ['   ', '\t\n'] },
+                ),
+              ),
+            };
+          }
           if (stubMode === 'missing_markdown') {
             return { text: JSON.stringify({ reply: 'legacy reply without analysisMarkdown' }) };
           }
@@ -1003,6 +1039,7 @@ async function main() {
   });
 
   const originalGenerateContent = geminiService.generateContent.bind(geminiService);
+  let simulateFailover = false;
   geminiService.generateContent = async (request, options = {}) => {
     recordedGenerateOptions.push({
       route: options?.trace?.route ?? '',
@@ -1010,7 +1047,15 @@ async function main() {
       primaryTimeoutCapMs: options?.primaryTimeoutCapMs,
       userPrompt: extractUserText(request?.contents),
     });
-    return originalGenerateContent(request, options);
+    const result = await originalGenerateContent(request, options);
+    if (simulateFailover && result && typeof result === 'object') {
+      Object.defineProperty(result, 'failoverUsed', {
+        value: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+    return result;
   };
 
   const app = await createApp({ config, geminiService, serveFrontend: false });
@@ -1643,15 +1688,12 @@ async function main() {
       'Expected Beerschot deterministic anti-fabrication assertion to reject invented formation and roles',
     );
 
-    // 5. Contract failures across tactical-chat, match-debrief, and journey-report.
+    // 5. Contract failures across tactical-chat that pass server contract (HTTP 200)
+    //    and are caught by Promptfoo's assertFm27AnalystContract.
+    //    (Empty required arrays like empty_immediate_clicks, debrief_contract_failure, and
+    //    journey_contract_failure are now rejected upstream with HTTP 502 and verified in step 6.)
     for (const [modeName, targetRange, expectedCount, expectedPattern] of [
       ['unexpected_player_updates', gkRange, expectedProviderCount, /unexpected playerUpdates/],
-      [
-        'empty_immediate_clicks',
-        gkRange,
-        expectedProviderCount,
-        /immediateClicks must be a non-empty array/,
-      ],
       [
         'numbered_immediate_clicks',
         gkRange,
@@ -1666,13 +1708,6 @@ async function main() {
         expectedProviderCount,
         /metadata\.playerUpdates\[0\]\.name/,
       ],
-      [
-        'debrief_contract_failure',
-        debriefRange,
-        1,
-        /primaryTacticalFlaws must be a non-empty array/,
-      ],
-      ['journey_contract_failure', journeyRange, 1, /whatWorsened must be a non-empty array/],
     ]) {
       stubMode = modeName;
       const outFile = path.join(tmpDir, `${modeName}-results.json`);
@@ -1726,6 +1761,116 @@ async function main() {
       assert.equal('output' in emptyCitationsRes, false);
       assert.match(String(emptyCitationsRes.error), /HTTP 502/);
       assert.match(String(emptyCitationsRes.error), /sourceCitations/);
+
+      // R829: Server-side HTTP 502 enforcement for empty required arrays, blank array items,
+      // and omitted immediateClicks across tactical-chat, match-debrief, and journey-report.
+      stubMode = 'empty_immediate_clicks';
+      const emptyClicks502 = await provider.callApi('Who is my strongest goalkeeper right now?');
+      assert.equal('output' in emptyClicks502, false);
+      assert.match(String(emptyClicks502.error), /HTTP 502/);
+      assert.match(String(emptyClicks502.error), /immediateClicks/);
+
+      stubMode = 'missing_immediate_clicks';
+      const missingClicks502 = await provider.callApi('Who is my strongest goalkeeper right now?');
+      assert.equal('output' in missingClicks502, false);
+      assert.match(String(missingClicks502.error), /HTTP 502/);
+      assert.match(String(missingClicks502.error), /immediateClicks/);
+
+      stubMode = 'blank_array_items';
+      const blankChat502 = await provider.callApi('Who is my strongest goalkeeper right now?');
+      assert.equal('output' in blankChat502, false);
+      assert.match(String(blankChat502.error), /HTTP 502/);
+      assert.match(String(blankChat502.error), /immediateClicks/);
+
+      const blankDebrief502 = await provider.callApi('Debrief this match', {
+        vars: {
+          endpoint: 'match-debrief',
+          matchSummary: { opponent: 'KSK Heist', score: '1 - 1', result: 'D' },
+        },
+      });
+      assert.equal('output' in blankDebrief502, false);
+      assert.match(String(blankDebrief502.error), /HTTP 502/);
+      assert.match(String(blankDebrief502.error), /primaryTacticalFlaws/);
+
+      const blankJourney502 = await provider.callApi('Journey briefing', {
+        vars: {
+          endpoint: 'journey-report',
+          journeySummary: { clubName: 'KVV Zelzate', fromDate: '01/08/2027' },
+        },
+      });
+      assert.equal('output' in blankJourney502, false);
+      assert.match(String(blankJourney502.error), /HTTP 502/);
+      assert.match(String(blankJourney502.error), /thingsToNote/);
+
+      stubMode = 'debrief_contract_failure';
+      const emptyDebrief502 = await provider.callApi('Debrief this match', {
+        vars: {
+          endpoint: 'match-debrief',
+          matchSummary: { opponent: 'KSK Heist', score: '1 - 1', result: 'D' },
+        },
+      });
+      assert.equal('output' in emptyDebrief502, false);
+      assert.match(String(emptyDebrief502.error), /HTTP 502/);
+      assert.match(String(emptyDebrief502.error), /primaryTacticalFlaws/);
+
+      stubMode = 'journey_contract_failure';
+      const emptyJourney502 = await provider.callApi('Journey briefing', {
+        vars: {
+          endpoint: 'journey-report',
+          journeySummary: { clubName: 'KVV Zelzate', fromDate: '01/08/2027' },
+        },
+      });
+      assert.equal('output' in emptyJourney502, false);
+      assert.match(String(emptyJourney502.error), /HTTP 502/);
+      assert.match(String(emptyJourney502.error), /whatWorsened/);
+
+      // R829: failoverUsed propagation across tactical-chat, match-debrief, and journey-report
+      stubMode = 'valid';
+      simulateFailover = true;
+      try {
+        const failoverChat = await provider.callApi('Who is my strongest goalkeeper right now?');
+        assert.equal(failoverChat.error, undefined);
+        assert.equal(failoverChat.metadata?.failoverUsed, true);
+
+        const failoverDebrief = await provider.callApi('Debrief this match', {
+          vars: {
+            endpoint: 'match-debrief',
+            matchSummary: { opponent: 'KSK Heist', score: '1 - 1', result: 'D' },
+          },
+        });
+        assert.equal(failoverDebrief.error, undefined);
+        assert.equal(failoverDebrief.metadata?.failoverUsed, true);
+
+        const failoverJourney = await provider.callApi('Journey briefing', {
+          vars: {
+            endpoint: 'journey-report',
+            journeySummary: { clubName: 'KVV Zelzate', fromDate: '01/08/2027' },
+          },
+        });
+        assert.equal(failoverJourney.error, undefined);
+        assert.equal(failoverJourney.metadata?.failoverUsed, true);
+      } finally {
+        simulateFailover = false;
+      }
+
+      // R829: Non-GBP vars.currencySymbol forwards into buildZelzateEvalSaveState via provider
+      const callsBeforeEurFixture = recordedCalls.length;
+      const eurFixtureRes = await provider.callApi('Who is my strongest goalkeeper right now?', {
+        vars: { currencySymbol: '€' },
+      });
+      assert.equal(eurFixtureRes.error, undefined);
+      const eurFixtureCall = recordedCalls[callsBeforeEurFixture];
+      assert.ok(eurFixtureCall, 'Expected EUR fixture call to be recorded');
+      assert.ok(
+        eurFixtureCall.systemInstruction.includes('€8.66K/wk') ||
+          eurFixtureCall.systemInstruction.includes('-€631K'),
+        'Expected default save context to format balance/wages in € when vars.currencySymbol is €',
+      );
+      assert.equal(
+        eurFixtureCall.systemInstruction.includes('-£631K'),
+        false,
+        'Expected no hardcoded -£631K when vars.currencySymbol is €',
+      );
 
       stubMode = 'valid';
       // 6b. Input CA/PA scrubbing on tactical-chat
@@ -2161,6 +2306,142 @@ async function main() {
         new RegExp(`metadata\\.${fieldName} must be a non-empty string`),
       );
     }
+
+    // R829: Direct negative & positive gates for non-match matchFields, config.endpoint resolution,
+    // default £ currency guardrails, and parameterized buildZelzateEvalSaveState currency.
+    const unexpectedNonMatchFieldsRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          ...validTacticalMetadata,
+          isMatchResult: false,
+          matchFields: {
+            opponent: 'Patro Eisden',
+            score: '2 - 1',
+            venue: 'H',
+            result: 'W',
+          },
+        },
+      },
+    });
+    assert.equal(unexpectedNonMatchFieldsRes.pass, false);
+    assert.match(
+      unexpectedNonMatchFieldsRes.reason,
+      /Unexpected metadata\.matchFields emitted when metadata\.isMatchResult is false/,
+    );
+
+    const malformedNonMatchFieldsRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          ...validTacticalMetadata,
+          isMatchResult: false,
+          matchFields: {
+            opponent: '',
+            score: '2 - 1',
+            venue: 'Home',
+            result: 'Win',
+          },
+        },
+      },
+    });
+    assert.equal(malformedNonMatchFieldsRes.pass, false);
+    assert.match(malformedNonMatchFieldsRes.reason, /Unexpected metadata\.matchFields/);
+    assert.match(malformedNonMatchFieldsRes.reason, /metadata\.matchFields\.opponent/);
+
+    const nonObjectNonMatchFieldsRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          ...validTacticalMetadata,
+          isMatchResult: false,
+          matchFields: 'malformed',
+        },
+      },
+    });
+    assert.equal(nonObjectNonMatchFieldsRes.pass, false);
+    assert.match(nonObjectNonMatchFieldsRes.reason, /metadata\.matchFields must be a valid object/);
+
+    // config.endpoint resolution when vars.endpoint is omitted
+    const configEndpointDebriefPass = assertFm27AnalystContract(validDebriefExtracted.output, {
+      vars: {},
+      config: { endpoint: 'match-debrief' },
+      providerResponse: validDebriefExtracted,
+    });
+    assert.equal(configEndpointDebriefPass.pass, true);
+
+    const configEndpointDebriefFail = assertFm27AnalystContract(validDebriefExtracted.output, {
+      vars: {},
+      provider: { config: { endpoint: 'match-debrief' } },
+      providerResponse: {
+        metadata: {
+          ...validDebriefExtracted.metadata,
+          primaryTacticalFlaws: [],
+        },
+      },
+    });
+    assert.equal(configEndpointDebriefFail.pass, false);
+    assert.match(
+      configEndpointDebriefFail.reason,
+      /FM27 Analyst contract violations \(match-debrief\).*primaryTacticalFlaws/,
+    );
+
+    const configEndpointJourneyPass = assertFm27AnalystContract(validJourneyExtracted.output, {
+      vars: {},
+      provider: { config: { endpoint: 'journey-report' } },
+      providerResponse: validJourneyExtracted,
+    });
+    assert.equal(configEndpointJourneyPass.pass, true);
+
+    // Default £ guardrail enforcement when vars.currencySymbol is omitted
+    const defaultGbpChatFail = assertFm27AccuracyGuardrails(
+      'KVV Zelzate should keep €500K in reserve for winter wages.',
+      { vars: {} },
+    );
+    assert.equal(defaultGbpChatFail.pass, false);
+    assert.match(defaultGbpChatFail.reason, /foreign currency symbol "€"/i);
+
+    const defaultGbpJourneyFail = assertFm27AccuracyGuardrails(
+      'Club balance improved by €500K across the autumn run.',
+      { vars: { endpoint: 'journey-report' } },
+    );
+    assert.equal(defaultGbpJourneyFail.pass, false);
+    assert.match(defaultGbpJourneyFail.reason, /foreign currency symbol "€"/i);
+
+    const explicitOnlyDebriefPass = assertFm27AccuracyGuardrails(
+      'SC Freiburg controlled the match despite a €500K wage rise.',
+      { vars: { endpoint: 'match-debrief' } },
+    );
+    assert.equal(explicitOnlyDebriefPass.pass, true);
+
+    const emptyCurrencyUnloadedPass = assertFm27AccuracyGuardrails(
+      'No save is loaded yet, so €500K is an illustrative example only.',
+      { vars: { currencySymbol: '' } },
+    );
+    assert.equal(emptyCurrencyUnloadedPass.pass, true);
+
+    // Parameterized buildZelzateEvalSaveState currency
+    const defaultGbpFixture = buildZelzateEvalSaveState();
+    assert.equal(defaultGbpFixture.balance, '-£631K');
+    assert.equal(defaultGbpFixture.hydratedFmSave.decodedPayload.meta.currency, 'GBP');
+    assert.equal(defaultGbpFixture.hydratedFmSave.decodedPayload.meta.currencySymbol, '£');
+
+    const eurFixture = buildZelzateEvalSaveState({ currencySymbol: '€' });
+    assert.equal(eurFixture.balance, '-€631K');
+    assert.equal(eurFixture.wageSpend, '€8.66K/wk (Cap €9.50K/wk)');
+    assert.equal(eurFixture.hydratedFmSave.balanceLabel, '-€631K');
+    assert.equal(eurFixture.hydratedFmSave.wageComplianceLabel, '€8.66K/wk / €9.50K/wk');
+    assert.equal(eurFixture.hydratedFmSave.decodedPayload.meta.currency, 'EUR');
+    assert.equal(eurFixture.hydratedFmSave.decodedPayload.meta.currencySymbol, '€');
+    assert.equal(
+      eurFixture.hydratedFmSave.recruitmentTargets.every((t) => !t.value.includes('£')),
+      true,
+    );
+
+    const usdFixture = buildZelzateEvalSaveState({ currencySymbol: '$' });
+    assert.equal(usdFixture.balance, '-$631K');
+    assert.equal(usdFixture.hydratedFmSave.decodedPayload.meta.currency, 'USD');
+    assert.equal(usdFixture.hydratedFmSave.decodedPayload.meta.currencySymbol, '$');
 
     const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
     console.log(

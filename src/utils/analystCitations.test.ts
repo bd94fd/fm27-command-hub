@@ -420,6 +420,7 @@ test('R808: canonical citation helpers and validateAiRouteResponseContract fail 
   // validateAiRouteResponseContract rejects missing, empty, non-array, and non-canonical sourceCitations
   const baseChat = {
     analysisMarkdown: 'Compact 4-3-3 shape.',
+    immediateClicks: ['Keep mid-block compact'],
     followUpQuestions: ['Rotate wingers?'],
   };
   for (const invalidCitations of [undefined, [], 'Hub · Finances', ['Invented · Section'], [123]]) {

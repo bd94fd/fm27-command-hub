@@ -784,12 +784,35 @@ const DEFAULT_ZELZATE_GOVERNANCE = {
   unavailableNotes: [],
 };
 
+const CURRENCY_CODE_BY_SYMBOL = {
+  '£': 'GBP',
+  '€': 'EUR',
+  $: 'USD',
+};
+
+function resolveFixtureCurrency(rawCurrencySymbol, rawCurrency) {
+  const trimmedSymbol = typeof rawCurrencySymbol === 'string' ? rawCurrencySymbol.trim() : '';
+  const currencySymbol =
+    trimmedSymbol === '£' || trimmedSymbol === '€' || trimmedSymbol === '$' ? trimmedSymbol : '£';
+  const trimmedCode = typeof rawCurrency === 'string' ? rawCurrency.trim().toUpperCase() : '';
+  const currency = trimmedCode || CURRENCY_CODE_BY_SYMBOL[currencySymbol];
+  return { currencySymbol, currency };
+}
+
 export function buildZelzateEvalSaveState(options = {}) {
   const clubName = options.clubName ?? 'KVV Zelzate';
   const saveDate = options.saveDate ?? '15/09/2027';
   const activeBuild = options.activeBuild ?? '27.2.1+2536568';
   const fmsaveVersion = options.fmsaveVersion ?? '0.25.0';
   const storage = options.storage ?? createInMemoryStorage();
+  const { currencySymbol, currency } = resolveFixtureCurrency(
+    options.currencySymbol,
+    options.currency,
+  );
+  const recruitmentTargets = DEFAULT_ZELZATE_SHORTLIST.map((target) => ({
+    ...target,
+    value: target.value.replace(/^£/, currencySymbol),
+  }));
 
   return {
     clubName,
@@ -797,8 +820,8 @@ export function buildZelzateEvalSaveState(options = {}) {
     saveDate,
     nextFixture: 'vs KSK Heist (H) — Belgian 1e Nationale VV',
     leagueStandingSub: '6th · 14 pts (8P 4W 2D 2L)',
-    wageSpend: '£8.66K/wk (Cap £9.50K/wk)',
-    balance: '-£631K',
+    wageSpend: `${currencySymbol}8.66K/wk (Cap ${currencySymbol}9.50K/wk)`,
+    balance: `-${currencySymbol}631K`,
     players: DEFAULT_ZELZATE_PLAYERS,
     matches: DEFAULT_ZELZATE_MATCHES,
     trackedTargets: [],
@@ -809,8 +832,8 @@ export function buildZelzateEvalSaveState(options = {}) {
     hydratedFmSave: {
       clubName,
       saveDateLabel: saveDate,
-      balanceLabel: '-£631K',
-      wageComplianceLabel: '£8.66K/wk / £9.50K/wk',
+      balanceLabel: `-${currencySymbol}631K`,
+      wageComplianceLabel: `${currencySymbol}8.66K/wk / ${currencySymbol}9.50K/wk`,
       transferBudgetNumeric: 0,
       balanceNumeric: -631000,
       wageBudgetWeeklyNumeric: 9500,
@@ -820,7 +843,7 @@ export function buildZelzateEvalSaveState(options = {}) {
         runwayMonths: 0,
         monthlyBurnRate: -18500,
       },
-      recruitmentTargets: DEFAULT_ZELZATE_SHORTLIST,
+      recruitmentTargets,
       governance: DEFAULT_ZELZATE_GOVERNANCE,
       decodedPayload: {
         meta: {
@@ -832,8 +855,8 @@ export function buildZelzateEvalSaveState(options = {}) {
           divisionTier: 3,
           clubStatus: 'Semi-Professional',
           clubReputation: 2450,
-          currency: 'GBP',
-          currencySymbol: '£',
+          currency,
+          currencySymbol,
         },
         finances: {
           balance: -631000,
@@ -841,7 +864,7 @@ export function buildZelzateEvalSaveState(options = {}) {
           wageBudgetWeekly: 9500,
           wageSpendWeekly: 8660,
         },
-        recruitmentTargets: DEFAULT_ZELZATE_SHORTLIST,
+        recruitmentTargets,
         upcomingFixtures: [
           {
             dateDmy: '19/09/2027',

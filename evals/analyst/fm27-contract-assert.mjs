@@ -128,6 +128,22 @@ function validatePlayerUpdates(playerUpdates, violations) {
   }
 }
 
+function resolveEndpoint(context) {
+  const varsEndpoint = context?.vars?.endpoint;
+  if (typeof varsEndpoint === 'string' && varsEndpoint.trim().length > 0) {
+    return varsEndpoint.trim();
+  }
+  const providerConfigEndpoint = context?.provider?.config?.endpoint;
+  if (typeof providerConfigEndpoint === 'string' && providerConfigEndpoint.trim().length > 0) {
+    return providerConfigEndpoint.trim();
+  }
+  const configEndpoint = context?.config?.endpoint;
+  if (typeof configEndpoint === 'string' && configEndpoint.trim().length > 0) {
+    return configEndpoint.trim();
+  }
+  return 'tactical-chat';
+}
+
 /**
  * Validates canonical sourceCitations and endpoint-specific structured fields
  * forwarded in `context.providerResponse.metadata`.
@@ -135,7 +151,7 @@ function validatePlayerUpdates(playerUpdates, violations) {
 export default function assertFm27AnalystContract(_output, context) {
   const metadata = context?.providerResponse?.metadata ?? {};
   const vars = context?.vars ?? {};
-  const endpoint = typeof vars.endpoint === 'string' ? vars.endpoint : 'tactical-chat';
+  const endpoint = resolveEndpoint(context);
   const violations = [];
 
   const citations = metadata.sourceCitations;
@@ -187,6 +203,15 @@ export default function assertFm27AnalystContract(_output, context) {
         violations.push(
           'metadata.matchFields must be a valid object when metadata.isMatchResult is true.',
         );
+      } else {
+        validateMatchMetricFields(metadata.matchFields, 'metadata.matchFields', violations);
+      }
+    } else if (metadata.matchFields !== undefined) {
+      violations.push(
+        'Unexpected metadata.matchFields emitted when metadata.isMatchResult is false.',
+      );
+      if (!isPlainObject(metadata.matchFields)) {
+        violations.push('metadata.matchFields must be a valid object when provided.');
       } else {
         validateMatchMetricFields(metadata.matchFields, 'metadata.matchFields', violations);
       }
