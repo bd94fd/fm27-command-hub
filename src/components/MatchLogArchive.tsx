@@ -58,6 +58,7 @@ import { buildOpponentConquestSummary, matchesOpponentFilter } from '../utils/op
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { MISSING_VALUE } from '../utils/formatting';
 import { mergeAnalystCitations } from '../utils/analystCitations';
+import { scrubRawCaPaTokens } from '../utils/caPaPrivacy';
 import { captureEvent, classifyAiFailure } from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 
@@ -94,6 +95,39 @@ export interface PostMatchDebriefData {
   source: 'Tactical Playbook' | 'Tactical Analyst';
 }
 
+function formatSigned2(n: number): string {
+  return `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
+}
+
+function formatSignedInt(n: number): string {
+  return n >= 0 ? `+${n}` : `${n}`;
+}
+
+function parseMatchDebriefPayload(raw: unknown): Omit<PostMatchDebriefData, 'source'> | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const scrubbed = (v: unknown) => (typeof v === 'string' ? scrubRawCaPaTokens(v.trim()) : '');
+  const list = (v: unknown) =>
+    Array.isArray(v)
+      ? v.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : [];
+  const headlineVerdict = scrubbed(rec.headlineVerdict);
+  if (!headlineVerdict || !Array.isArray(rec.primaryTacticalFlaws)) return null;
+  const sourceCitations = list(rec.sourceCitations);
+  const accuracyWarnings = list(rec.accuracyWarnings).map((item) => item.trim());
+  return {
+    headlineVerdict,
+    xgAndExecutionAudit: scrubbed(rec.xgAndExecutionAudit),
+    primaryTacticalFlaws: list(rec.primaryTacticalFlaws).map(scrubRawCaPaTokens),
+    subOptimalRoleCombinations: list(rec.subOptimalRoleCombinations).map(scrubRawCaPaTokens),
+    inGameAdjustmentRecommendations: list(rec.inGameAdjustmentRecommendations).map(
+      scrubRawCaPaTokens,
+    ),
+    sourceCitations,
+    accuracyWarnings,
+  };
+}
+
 export function buildDeterministicPostMatchDebrief(m: MatchLogEntry): PostMatchDebriefData {
   const xgFor = typeof m.xGFor === 'number' ? m.xGFor : null;
   const xgAg = typeof m.xGAgainst === 'number' ? m.xGAgainst : null;
@@ -102,26 +136,27 @@ export function buildDeterministicPostMatchDebrief(m: MatchLogEntry): PostMatchD
 
   const [gf, ga] = parseScoreGoals(m.score);
 
-  const aetTag = m.wentToExtraTime ? ' AET' : '';
+  const scoreTag = `${m.score}${m.wentToExtraTime ? ' AET' : ''}`;
   const cupNote = getCupOutcomeNote(m);
   const xgDiff = xgFor !== null && xgAg !== null ? xgFor - xgAg : gf - ga;
+  const vsTag = `${scoreTag} ${m.result === 'W' ? 'win' : m.result === 'D' ? 'draw' : 'defeat'} vs ${m.opponent}`;
   const headlineVerdict =
     m.result === 'W'
       ? xgDiff >= 0.4
-        ? `Dominant ${m.score}${aetTag} win vs ${m.opponent} (+${xgDiff.toFixed(2)} xG margin).`
-        : `Clinical ${m.score}${aetTag} win vs ${m.opponent} overcoming tight xG margins.`
+        ? `Dominant ${vsTag} (${formatSigned2(xgDiff)} xG margin).`
+        : `Clinical ${vsTag} overcoming tight xG margins.`
       : m.result === 'D'
         ? xgDiff >= 0.5
-          ? `Frustrating ${m.score}${aetTag} draw vs ${m.opponent} despite creating +${xgDiff.toFixed(2)} xG superiority.`
-          : `Hard-fought ${m.score}${aetTag} draw vs ${m.opponent} (${m.venue === 'H' ? 'Home' : 'Away'}).`
+          ? `Frustrating ${vsTag} despite creating ${formatSigned2(xgDiff)} xG superiority.`
+          : `Hard-fought ${vsTag} (${m.venue === 'H' ? 'Home' : 'Away'}).`
         : xgDiff > 0.2
-          ? `Unlucky ${m.score}${aetTag} defeat vs ${m.opponent} despite winning the xG battle (${xgFor?.toFixed(2) ?? gf} vs ${xgAg?.toFixed(2) ?? ga}).`
-          : `Deserved ${m.score}${aetTag} defeat vs ${m.opponent}; defensive transition structure conceded high-quality chances.`;
+          ? `Unlucky ${vsTag} despite winning the xG battle (${xgFor?.toFixed(2) ?? gf} vs ${xgAg?.toFixed(2) ?? ga}).`
+          : `Deserved ${vsTag}; defensive transition structure conceded high-quality chances.`;
 
   const xgAndExecutionAudit = [
     xgFor !== null && xgAg !== null
-      ? `xG: ${xgFor.toFixed(2)} For vs ${xgAg.toFixed(2)} Against (Finishing delta ${(gf - xgFor >= 0 ? '+' : '') + (gf - xgFor).toFixed(2)}G)`
-      : `Scoreline: ${m.score}${aetTag}`,
+      ? `xG: ${xgFor.toFixed(2)} For vs ${xgAg.toFixed(2)} Against (Finishing delta ${formatSigned2(gf - xgFor)}G)`
+      : `Scoreline: ${scoreTag}`,
     cupNote,
     m.shotsFor && m.shotsFor !== '—'
       ? `Shots: ${m.shotsFor} vs ${m.shotsAgainst || MISSING_VALUE}`
@@ -247,10 +282,9 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [matches]);
 
+  const saveSeason = saveDate && saveDate !== '--' ? getFootballSeasonLabel(saveDate) : '';
   const currentSeason =
-    saveDate && saveDate !== '--' && seasons.includes(getFootballSeasonLabel(saveDate))
-      ? getFootballSeasonLabel(saveDate)
-      : seasons[0] || 'ALL';
+    saveSeason && seasons.includes(saveSeason) ? saveSeason : seasons[0] || 'ALL';
 
   const [selectedSeason, setSelectedSeason] = useState<string>(
     () => readViewPreference(browserViewStorage(), 'matchesSeason') ?? '',
@@ -318,18 +352,16 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const handleRequestAiDebrief = async (m: MatchLogEntry) => {
     const setDebriefError = (msg: string) =>
       setAiDebriefErrorByMatchId((prev) => ({ ...prev, [m.id]: msg }));
+    const setFormattedError = (err: unknown) =>
+      setDebriefError(formatAiErrorMessage(err, { surface: 'match-debrief' }));
+    const failDebrief = (reason: string, httpStatus: number | undefined, err: unknown) => {
+      captureEvent('ai_match_debrief_failed', { reason, http_status: httpStatus });
+      setFormattedError(err);
+    };
+    const makeApiErr = (msg: string, status: number, kind: 'network' | 'http', reason: string) =>
+      new ApiResponseError(msg, { status, kind, retryable: true, reason });
     if (isDeviceOffline()) {
-      setDebriefError(
-        formatAiErrorMessage(
-          new ApiResponseError('Device is offline', {
-            status: 0,
-            kind: 'network',
-            retryable: true,
-            reason: 'Device is offline',
-          }),
-          { surface: 'match-debrief' },
-        ),
-      );
+      setFormattedError(makeApiErr('Device is offline', 0, 'network', 'Device is offline'));
       return;
     }
     const { signal, isCurrent, didTimeout, finish } = beginDebriefRequest();
@@ -375,22 +407,15 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       });
       if (!isCurrent()) return;
       if (res.status === 404) {
-        captureEvent('ai_match_debrief_failed', {
-          reason: 'endpoint_not_found',
-          http_status: 404,
-        });
-        setDebriefError(formatAiErrorMessage({ status: 404 }, { surface: 'match-debrief' }));
+        failDebrief('endpoint_not_found', 404, { status: 404 });
         return;
       }
-      const [{ parseMatchDebriefResponse }, rawData] = await Promise.all([
-        import('../utils/analystResponse'),
-        parseJsonApiResponse<unknown>(
-          res,
-          'Live AI Match Debrief could not complete this request.',
-        ),
-      ]);
+      const rawData = await parseJsonApiResponse<unknown>(
+        res,
+        'Live AI Match Debrief could not complete this request.',
+      );
       if (!isCurrent()) return;
-      const parsed = parseMatchDebriefResponse(rawData);
+      const parsed = parseMatchDebriefPayload(rawData);
       if (parsed) {
         const debriefProse = [
           parsed.headlineVerdict,
@@ -427,19 +452,15 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       const timedOut = didTimeout();
       if (!timedOut && (signal.aborted || isAbortError(err))) return;
       const effectiveError = timedOut
-        ? new ApiResponseError('The AI request timed out before finishing.', {
-            status: 408,
-            kind: 'http',
-            retryable: true,
-            reason: 'Client request timeout',
-          })
+        ? makeApiErr(
+            'The AI request timed out before finishing.',
+            408,
+            'http',
+            'Client request timeout',
+          )
         : err;
       const classified = classifyAiFailure(effectiveError);
-      captureEvent('ai_match_debrief_failed', {
-        reason: classified.reason,
-        http_status: classified.httpStatus,
-      });
-      setDebriefError(formatAiErrorMessage(effectiveError, { surface: 'match-debrief' }));
+      failDebrief(classified.reason, classified.httpStatus, effectiveError);
     } finally {
       finish();
       if (isCurrent()) {
@@ -558,7 +579,6 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const handleSelectMobileSection = useCallback(
     (next: MatchesPanel) => {
       setMobileSection(next);
-      setShowMobileSummary(false);
       onViewChange?.(next);
     },
     [onViewChange],
@@ -585,49 +605,109 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   ]);
   const visibleMatches = takeLeadingWindow(filteredMatches, visibleMatchLimit);
 
-  const filteredXgStats = useMemo(() => {
+  const [
+    xgCount,
+    totalXgFor,
+    totalXgAgainst,
+    xgGoalsFor,
+    goalsFor,
+    goalsAgainst,
+    cleanSheets,
+    homeRecord,
+    awayRecord,
+    wins,
+    draws,
+    losses,
+  ] = useMemo(() => {
     let count = 0;
-    let totalXgFor = 0;
-    let totalXgAgainst = 0;
-    let xgGoalsFor = 0;
-    let goalsFor = 0;
-    let goalsAgainst = 0;
-    let cleanSheets = 0;
-    const rec = { H: [0, 0, 0], A: [0, 0, 0] };
+    let xgForSum = 0;
+    let xgAgainstSum = 0;
+    let xgGf = 0;
+    let gfSum = 0;
+    let gaSum = 0;
+    let cs = 0;
+    const rec = [
+      [0, 0, 0],
+      [0, 0, 0],
+    ];
     for (const m of filteredMatches) {
       const [gf, ga] = parseScoreGoals(m.score);
-      goalsFor += gf;
-      goalsAgainst += ga;
-      if (ga === 0) cleanSheets += 1;
+      gfSum += gf;
+      gaSum += ga;
+      if (ga === 0) cs += 1;
       if (typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number') {
         count += 1;
-        totalXgFor += m.xGFor;
-        totalXgAgainst += m.xGAgainst;
-        xgGoalsFor += gf;
+        xgForSum += m.xGFor;
+        xgAgainstSum += m.xGAgainst;
+        xgGf += gf;
       }
-      rec[m.venue === 'H' ? 'H' : 'A'][m.result === 'W' ? 0 : m.result === 'D' ? 1 : 2] += 1;
+      rec[m.venue === 'H' ? 0 : 1][m.result === 'W' ? 0 : m.result === 'D' ? 1 : 2] += 1;
     }
     const fmt = ([w, d, l]: number[]) => `${w}W-${d}D-${l}L`;
-    return {
+    return [
       count,
-      totalXgFor,
-      totalXgAgainst,
-      xgGoalsFor,
-      goalsFor,
-      goalsAgainst,
-      cleanSheets,
-      homeRecord: fmt(rec.H),
-      awayRecord: fmt(rec.A),
-      wins: rec.H[0] + rec.A[0],
-      draws: rec.H[1] + rec.A[1],
-      losses: rec.H[2] + rec.A[2],
-    };
+      xgForSum,
+      xgAgainstSum,
+      xgGf,
+      gfSum,
+      gaSum,
+      cs,
+      fmt(rec[0]),
+      fmt(rec[1]),
+      rec[0][0] + rec[1][0],
+      rec[0][1] + rec[1][1],
+      rec[0][2] + rec[1][2],
+    ] as const;
   }, [filteredMatches]);
 
-  const { wins, draws, losses } = filteredXgStats;
+  const filteredCount = filteredMatches.length;
+  const totalMatches = matches.length;
   const points = wins * 3 + draws;
-  const ppg = filteredMatches.length > 0 ? points / filteredMatches.length : 0;
-  const winPct = filteredMatches.length > 0 ? Math.round((wins / filteredMatches.length) * 100) : 0;
+  const ppg = filteredCount > 0 ? points / filteredCount : 0;
+  const winPct = filteredCount > 0 ? Math.round((wins / filteredCount) * 100) : 0;
+  const goalDiff = goalsFor - goalsAgainst;
+  const remainingMatches = filteredCount - visibleMatches.length;
+  const hasMultipleMatches = totalMatches >= 2;
+  const validClubName = clubName && clubName !== '--' ? clubName : null;
+  const AnalyticsChevron = showDesktopAnalytics ? ChevronUp : ChevronDown;
+  const wdlLabel = `${wins}W-${draws}D-${losses}L`;
+  const ppgLabel = `${ppg.toFixed(2)} PPG`;
+  const xgForStr = totalXgFor.toFixed(2);
+  const xgAgStr = totalXgAgainst.toFixed(2);
+  const dotSep = (
+    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+      ·
+    </span>
+  );
+  const renderFilterChip = (
+    key: string,
+    active: boolean,
+    onClick: () => void,
+    children: React.ReactNode,
+    sizeClass = 'min-h-[44px] desktop-shell:min-h-[30px]',
+  ) => (
+    <ToggleButton
+      key={key}
+      pressed={active}
+      onClick={onClick}
+      className={`${sizeClass} rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+        active
+          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+          : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+      }`}
+    >
+      {children}
+    </ToggleButton>
+  );
+
+  const pipeSep = (
+    <span
+      aria-hidden="true"
+      className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
+    >
+      |
+    </span>
+  );
 
   // Scope chip on the KPI strip: PPG/Win% are only meaningful next to the filter that produced them,
   // and "All" silently includes friendlies (pre-season defaults to All).
@@ -661,10 +741,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     .filter(Boolean)
     .join(' · ')} (${filteredMatches.length} GP)`;
 
-  const mobileSummaryTitle = `${wins}W-${draws}D-${losses}L · ${ppg.toFixed(2)} PPG · ${activeScopeLabel}`;
+  const mobileSummaryTitle = `${wdlLabel} · ${ppgLabel} · ${activeScopeLabel}`;
 
-  const matchesSectionTitle =
-    clubName && clubName !== '--' ? `${clubName} · Matches & Analytics` : 'Matches & Analytics';
+  const matchesSectionTitle = validClubName
+    ? `${validClubName} · Matches & Analytics`
+    : 'Matches & Analytics';
 
   const matchesHeader = (
     <WorkspaceHeaderRow
@@ -685,7 +766,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         </>
       }
       trailing={
-        matches.length >= 2 ? (
+        hasMultipleMatches ? (
           <MobileSubTabBar
             idPrefix="matches-views"
             ariaLabel="Matches views"
@@ -703,7 +784,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     />
   );
 
-  const desktopXgDiff = filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst;
+  const desktopXgDiff = totalXgFor - totalXgAgainst;
   const desktopAnalyticsPanelClass = `space-y-2 sm:space-y-3 ${
     showMobileSummary
       ? `rounded-xl border surface-recessed p-3 ${showDesktopAnalytics ? 'desktop-shell:p-0 desktop-shell:border-0 desktop-shell:bg-transparent' : 'desktop-shell:hidden'}`
@@ -727,11 +808,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         summaryContent={
           <>
             <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
-              {wins}W-{draws}D-{losses}L
+              {wdlLabel}
             </span>
             <span className="text-slate-400 dark:text-slate-400 shrink-0">·</span>
             <span className="truncate text-slate-700 dark:text-slate-300">
-              {ppg.toFixed(2)} PPG · {activeScopeLabel}
+              {ppgLabel} · {activeScopeLabel}
             </span>
           </>
         }
@@ -746,40 +827,30 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           <span className="font-semibold text-slate-900 dark:text-white shrink-0">
             Match Analytics
           </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
-            ·
-          </span>
+          {dotSep}
           <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
-            {wins}W-{draws}D-{losses}L
+            {wdlLabel}
           </span>
           <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
-            {ppg.toFixed(2)} PPG
+            {ppgLabel}
           </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
-            ·
-          </span>
+          {dotSep}
           <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
-            Goals {filteredXgStats.goalsFor}:{filteredXgStats.goalsAgainst}
+            Goals {goalsFor}:{goalsAgainst}
           </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
-            ·
-          </span>
+          {dotSep}
           <span
             className={`font-mono tabular-nums font-semibold shrink-0 ${
-              filteredXgStats.count > 0
+              xgCount > 0
                 ? desktopXgDiff >= 0
                   ? 'text-emerald-700 dark:text-emerald-300'
                   : 'text-rose-700 dark:text-rose-300'
                 : 'text-slate-600 dark:text-slate-400'
             }`}
           >
-            {filteredXgStats.count > 0
-              ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)}`
-              : 'No xG'}
+            {xgCount > 0 ? `xGD ${formatSigned2(desktopXgDiff)}` : 'No xG'}
           </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
-            ·
-          </span>
+          {dotSep}
           <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
             {activeScopeLabel}
           </span>
@@ -792,11 +863,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           className="inline-flex items-center gap-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <span>{showDesktopAnalytics ? 'Hide Analytics' : 'Expand Analytics'}</span>
-          {showDesktopAnalytics ? (
-            <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          ) : (
-            <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          )}
+          <AnalyticsChevron aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
         </button>
       </div>
 
@@ -827,66 +894,57 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-xs">
           {(
             [
-              {
-                id: 'league' as const,
-                label: 'League',
-                rec: seasonScopeBreakdown.league,
-                activeCls:
-                  'border-emerald-600 bg-emerald-50 dark:border-emerald-500/60 dark:bg-emerald-950/35',
-                idleCls:
-                  'surface-elevated hover:border-emerald-500/50 dark:hover:border-emerald-500/35',
-                accent: 'text-emerald-700 dark:text-emerald-300',
-              },
-              {
-                id: 'cup' as const,
-                label: 'Cup',
-                rec: seasonScopeBreakdown.cup,
-                activeCls: 'border-sky-600 bg-sky-50 dark:border-sky-500/60 dark:bg-sky-950/35',
-                idleCls: 'surface-elevated hover:border-sky-500/50 dark:hover:border-sky-500/35',
-                accent: 'text-sky-700 dark:text-sky-300',
-              },
-              {
-                id: 'friendly' as const,
-                label: 'Friendlies',
-                rec: seasonScopeBreakdown.friendly,
-                activeCls:
-                  'border-amber-600 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-950/25',
-                idleCls:
-                  'surface-elevated hover:border-amber-500/50 dark:hover:border-amber-500/35',
-                accent: 'text-amber-700 dark:text-amber-300',
-              },
+              [
+                'league',
+                'League',
+                seasonScopeBreakdown.league,
+                'border-emerald-600 bg-emerald-50 dark:border-emerald-500/60 dark:bg-emerald-950/35',
+                'surface-elevated hover:border-emerald-500/50 dark:hover:border-emerald-500/35',
+                'text-emerald-700 dark:text-emerald-300',
+              ],
+              [
+                'cup',
+                'Cup',
+                seasonScopeBreakdown.cup,
+                'border-sky-600 bg-sky-50 dark:border-sky-500/60 dark:bg-sky-950/35',
+                'surface-elevated hover:border-sky-500/50 dark:hover:border-sky-500/35',
+                'text-sky-700 dark:text-sky-300',
+              ],
+              [
+                'friendly',
+                'Friendlies',
+                seasonScopeBreakdown.friendly,
+                'border-amber-600 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-950/25',
+                'surface-elevated hover:border-amber-500/50 dark:hover:border-amber-500/35',
+                'text-amber-700 dark:text-amber-300',
+              ],
             ] as const
-          ).map((card) => {
-            const isActive = activeCompFilter === card.id;
+          ).map(([cardId, cardLabel, rec, activeCls, idleCls, accent]) => {
+            const isActive = activeCompFilter === cardId;
             return (
               <ToggleButton
-                key={card.id}
+                key={cardId}
                 pressed={isActive}
-                onClick={() =>
-                  setCompFilter((curr) => (curr === card.id ? 'competitive' : card.id))
-                }
+                onClick={() => setCompFilter((curr) => (curr === cardId ? 'competitive' : cardId))}
                 className={`min-h-[44px] rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
-                  isActive ? card.activeCls : card.idleCls
+                  isActive ? activeCls : idleCls
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 type-label">
-                  <span className={`truncate ${card.accent}`}>{card.label}</span>
+                  <span className={`truncate ${accent}`}>{cardLabel}</span>
                   <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-200 shrink-0">
-                    {card.rec.played}
+                    {rec.played}
                   </span>
                 </div>
-                {card.rec.played === 0 ? (
+                {rec.played === 0 ? (
                   <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">0 GP</div>
                 ) : (
                   <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums text-xs sm:text-sm">
                     <span className="text-slate-900 dark:text-white font-semibold">
-                      {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:
-                      {card.rec.goalsAgainst})
+                      {rec.won}W-{rec.drawn}D-{rec.lost}L ({rec.goalsFor}:{rec.goalsAgainst})
                     </span>
                     <span className="type-meta text-slate-600 dark:text-slate-300">
-                      {card.rec.xgDiff !== null
-                        ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
-                        : 'No xG'}
+                      {rec.xgDiff !== null ? `xGD ${formatSigned2(rec.xgDiff)}` : 'No xG'}
                     </span>
                   </div>
                 )}
@@ -900,41 +958,34 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           <KpiStrip columns={4}>
             <KpiTile
               label="Record & Pace"
-              value={`${wins}W-${draws}D-${losses}L`}
-              sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
+              value={wdlLabel}
+              sublabel={`${ppgLabel} · ${winPct}% Win · ${ppgScopeLabel}`}
               sublabelClassName="font-mono tabular-nums text-emerald-700 dark:text-emerald-300"
             />
             <KpiTile
               label="Goals & Clean Sheets"
               value={
                 <>
-                  {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
+                  {goalsFor} : {goalsAgainst}{' '}
                   <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-                    ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
-                    {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
+                    ({formatSignedInt(goalDiff)})
                   </span>
                 </>
               }
-              sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
+              sublabel={`${cleanSheets} Clean Sheet${cleanSheets === 1 ? '' : 's'}`}
               sublabelClassName="font-mono tabular-nums text-sky-700 dark:text-sky-300"
             />
             <KpiTile
               label="xG & Finishing"
-              value={
-                filteredXgStats.count > 0
-                  ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
-                  : '--'
-              }
-              valueClassName={
-                filteredXgStats.count > 0 ? undefined : 'text-slate-500 dark:text-slate-400'
-              }
+              value={xgCount > 0 ? `${xgForStr} – ${xgAgStr}` : '--'}
+              valueClassName={xgCount > 0 ? undefined : 'text-slate-500 dark:text-slate-400'}
               sublabel={
-                filteredXgStats.count > 0
-                  ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
+                xgCount > 0
+                  ? `xGD ${formatSigned2(desktopXgDiff)} · Fin ${formatSigned2(xgGoalsFor - totalXgFor)}`
                   : 'No xG tracked'
               }
               sublabelClassName={
-                filteredXgStats.count > 0
+                xgCount > 0
                   ? `font-mono tabular-nums ${
                       desktopXgDiff >= 0
                         ? 'text-emerald-700 dark:text-emerald-300'
@@ -945,8 +996,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             />
             <KpiTile
               label="Home vs Away"
-              value={`H: ${filteredXgStats.homeRecord}`}
-              sublabel={`A: ${filteredXgStats.awayRecord}`}
+              value={`H: ${homeRecord}`}
+              sublabel={`A: ${awayRecord}`}
               sublabelClassName="font-mono tabular-nums text-slate-600 dark:text-slate-300"
             />
           </KpiStrip>
@@ -973,7 +1024,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         {matchAnalyticsOverview}
         {shouldMountTrends && (
           <div
-            {...(matches.length >= 2 ? getTabPanelProps('matches-views', 'trends') : {})}
+            {...(hasMultipleMatches ? getTabPanelProps('matches-views', 'trends') : {})}
             className="space-y-4"
           >
             <LazyBoundary
@@ -981,7 +1032,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               fallback={
                 <ChartStackSkeleton
                   label="Match xG charts"
-                  cards={matches.length >= 2 ? 2 : 1}
+                  cards={hasMultipleMatches ? 2 : 1}
                   showRibbon
                 />
               }
@@ -998,7 +1049,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 includeFriendlies={activeCompFilter === 'friendly' || activeCompFilter === 'all'}
                 scopeLabel={activeScopeLabel}
               />
-              {matches.length >= 2 && (
+              {hasMultipleMatches && (
                 <MatchXgMomentumChart
                   matches={matches}
                   saveDate={saveDate}
@@ -1028,8 +1079,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                     </div>
                     <span className="type-meta font-mono tabular-nums text-slate-500 dark:text-slate-400">
                       {momentumSummary.actualPoints} pts vs {momentumSummary.expectedPoints} xPts (
-                      {momentumSummary.pointsDelta >= 0 ? '+' : ''}
-                      {momentumSummary.pointsDelta})
+                      {formatSignedInt(momentumSummary.pointsDelta)})
                     </span>
                   </div>
                   <div className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -1042,8 +1092,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                     <div className="flex flex-wrap gap-2 pt-1 type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300">
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
                         Goals vs xG: {momentumSummary.goalsFor} vs {momentumSummary.xGFor} (
-                        {momentumSummary.finishingDelta >= 0 ? '+' : ''}
-                        {momentumSummary.finishingDelta})
+                        {formatSignedInt(momentumSummary.finishingDelta)})
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
                         Conceded vs xGA: {momentumSummary.goalsAgainst} vs{' '}
@@ -1070,24 +1119,24 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       <div className="inline-flex flex-wrap items-center rounded-lg surface-recessed border border-slate-300 dark:border-slate-800 p-0.5 type-meta font-semibold">
                         {(
                           [
-                            { id: 'competitive', label: 'Comp' },
-                            { id: 'league', label: 'League' },
-                            { id: 'cup', label: 'Cup' },
-                            { id: 'friendly', label: 'Friendlies' },
-                            { id: 'all', label: 'All' },
+                            ['competitive', 'Comp'],
+                            ['league', 'League'],
+                            ['cup', 'Cup'],
+                            ['friendly', 'Friendlies'],
+                            ['all', 'All'],
                           ] as const
-                        ).map((opt) => (
+                        ).map(([optId, optLabel]) => (
                           <ToggleButton
-                            key={opt.id}
-                            pressed={chronicleScope === opt.id}
-                            onClick={() => setChronicleScope(opt.id)}
+                            key={optId}
+                            pressed={chronicleScope === optId}
+                            onClick={() => setChronicleScope(optId)}
                             className={`inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 px-3 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
-                              chronicleScope === opt.id
+                              chronicleScope === optId
                                 ? 'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
                                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                             }`}
                           >
-                            {opt.label}
+                            {optLabel}
                           </ToggleButton>
                         ))}
                       </div>
@@ -1122,9 +1171,9 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           </div>
         )}
         <div
-          {...(matches.length >= 2 ? getTabPanelProps('matches-views', 'matches') : {})}
+          {...(hasMultipleMatches ? getTabPanelProps('matches-views', 'matches') : {})}
           data-surface="elevated"
-          className={`${matches.length < 2 || mobileSection === 'matches' ? 'block' : 'hidden'} min-w-0 overflow-x-clip p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4`}
+          className={`${!hasMultipleMatches || mobileSection === 'matches' ? 'block' : 'hidden'} min-w-0 overflow-x-clip p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4`}
         >
           <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div className="min-w-0">
@@ -1133,8 +1182,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 scale="section"
                 className="text-slate-900 dark:text-slate-100"
               >
-                {clubName && clubName !== '--'
-                  ? `${clubName} · Match Log by Season & Competition`
+                {validClubName
+                  ? `${validClubName} · Match Log by Season & Competition`
                   : 'Match Log by Season & Competition'}
               </SectionHeading>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
@@ -1143,7 +1192,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       liveSaveFileName
                         ? `Synced from ${liveSaveFileName}`
                         : isDemoMode
-                          ? `${clubName && clubName !== '--' ? `${clubName} sample` : 'Sample Club'} match log`
+                          ? `${validClubName ? `${validClubName} sample` : 'Sample Club'} match log`
                           : `${matches.length} loaded ${matches.length === 1 ? 'match' : 'matches'}`
                     } · Separated by season (Jul–Jun) and competition`
                   : importCoverage === 'squad_view'
@@ -1157,23 +1206,21 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   League Table Only: {liveLeagueRecord}
                 </span>
               )}
-              {filteredMatches.length > 0 && (
+              {filteredCount > 0 && (
                 <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-200">
-                  {`${formatCompetitionFilterLabel(activeCompFilter)} (${filteredMatches.length} GP${
+                  {`${formatCompetitionFilterLabel(activeCompFilter)} (${filteredCount} GP${
                     activeCompFilter === 'all' &&
                     seasonScopeBreakdown.league.played > 0 &&
-                    seasonScopeBreakdown.league.played !== filteredMatches.length
+                    seasonScopeBreakdown.league.played !== filteredCount
                       ? ` · ${seasonScopeBreakdown.league.played} League`
                       : ''
-                  })`}
-                  {`: ${wins}W-${draws}D-${losses}L`}
-                  {filteredXgStats.count > 0
-                    ? ` · xG ${filteredXgStats.totalXgFor.toFixed(2)}-${filteredXgStats.totalXgAgainst.toFixed(2)}${
-                        filteredXgStats.count < filteredMatches.length
-                          ? ` (${filteredXgStats.count}/${filteredMatches.length} tracked)`
-                          : ''
-                      }`
-                    : ''}
+                  }): ${wdlLabel}${
+                    xgCount > 0
+                      ? ` · xG ${xgForStr}-${xgAgStr}${
+                          xgCount < filteredCount ? ` (${xgCount}/${filteredCount} tracked)` : ''
+                        }`
+                      : ''
+                  }`}
                 </span>
               )}
             </div>
@@ -1191,28 +1238,17 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                   <Calendar className="w-3.5 h-3.5" /> Season:
                 </span>
-                {[...seasons, ...(seasons.length > 1 ? ['ALL'] : [])].map((s) => (
-                  <ToggleButton
-                    key={s}
-                    pressed={activeSeason === s}
-                    onClick={() => handleSelectSeason(s)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                      activeSeason === s
-                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {s === 'ALL' ? 'All Seasons' : `${s}${s === currentSeason ? ' (Current)' : ''}`}
-                  </ToggleButton>
-                ))}
+                {[...seasons, ...(seasons.length > 1 ? ['ALL'] : [])].map((s) =>
+                  renderFilterChip(
+                    s,
+                    activeSeason === s,
+                    () => handleSelectSeason(s),
+                    s === 'ALL' ? 'All Seasons' : `${s}${s === currentSeason ? ' (Current)' : ''}`,
+                  ),
+                )}
               </div>
 
-              <span
-                aria-hidden="true"
-                className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
-              >
-                |
-              </span>
+              {pipeSep}
 
               <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
                 <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
@@ -1220,42 +1256,25 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 </span>
                 {(
                   [
-                    {
-                      id: 'competitive',
-                      label: 'Competitive',
-                      count: seasonScopeBreakdown.competitive.played,
-                    },
-                    { id: 'league', label: 'League', count: seasonScopeBreakdown.league.played },
-                    { id: 'cup', label: 'Cup', count: seasonScopeBreakdown.cup.played },
-                    {
-                      id: 'friendly',
-                      label: 'Friendlies',
-                      count: seasonScopeBreakdown.friendly.played,
-                    },
-                    { id: 'all', label: 'All', count: seasonScopeBreakdown.all.played },
+                    ['competitive', 'Competitive', seasonScopeBreakdown.competitive.played],
+                    ['league', 'League', seasonScopeBreakdown.league.played],
+                    ['cup', 'Cup', seasonScopeBreakdown.cup.played],
+                    ['friendly', 'Friendlies', seasonScopeBreakdown.friendly.played],
+                    ['all', 'All', seasonScopeBreakdown.all.played],
                   ] as const
-                ).map((c) => (
-                  <ToggleButton
-                    key={c.id}
-                    pressed={activeCompFilter === c.id}
-                    onClick={() => setCompFilter(c.id)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                      activeCompFilter === c.id
-                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {c.label} <span className="font-mono type-meta opacity-75">({c.count})</span>
-                  </ToggleButton>
-                ))}
+                ).map(([cId, cLabel, cCount]) =>
+                  renderFilterChip(
+                    cId,
+                    activeCompFilter === cId,
+                    () => setCompFilter(cId),
+                    <>
+                      {cLabel} <span className="font-mono type-meta opacity-75">({cCount})</span>
+                    </>,
+                  ),
+                )}
               </div>
 
-              <span
-                aria-hidden="true"
-                className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
-              >
-                |
-              </span>
+              {pipeSep}
 
               <div
                 className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
@@ -1266,34 +1285,24 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 </span>
                 {(
                   [
-                    { id: 'all', label: 'All' },
-                    { id: 'H', label: 'Home' },
-                    { id: 'A', label: 'Away' },
+                    ['all', 'All'],
+                    ['H', 'Home'],
+                    ['A', 'Away'],
                   ] as const
-                ).map((v) => (
-                  <ToggleButton
-                    key={v.id}
-                    pressed={venueFilter === v.id}
-                    onClick={() => setVenueFilter(v.id)}
-                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                      venueFilter === v.id
-                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {v.label}
-                  </ToggleButton>
-                ))}
+                ).map(([vId, vLabel]) =>
+                  renderFilterChip(
+                    vId,
+                    venueFilter === vId,
+                    () => setVenueFilter(vId),
+                    vLabel,
+                    'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center',
+                  ),
+                )}
               </div>
 
               {(availableFormations.length > 0 || hasUntaggedMatches) && (
                 <>
-                  <span
-                    aria-hidden="true"
-                    className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
-                  >
-                    |
-                  </span>
+                  {pipeSep}
 
                   <div
                     className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
@@ -1303,29 +1312,20 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       Formation:
                     </span>
                     {[
-                      { id: 'all', label: 'All', minW: true },
-                      ...availableFormations.map((f) => ({ id: f, label: f, minW: false })),
-                      ...(hasUntaggedMatches
-                        ? [{ id: UNTAGGED_FORMATION, label: UNTAGGED_FORMATION, minW: false }]
-                        : []),
-                    ].map((opt) => (
-                      <ToggleButton
-                        key={opt.id}
-                        pressed={effectiveFormationFilter === opt.id}
-                        onClick={() => setFormationFilter(opt.id)}
-                        className={`${
-                          opt.minW
-                            ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center'
-                            : 'min-h-[44px] desktop-shell:min-h-[36px]'
-                        } rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                          effectiveFormationFilter === opt.id
-                            ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                            : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {opt.label}
-                      </ToggleButton>
-                    ))}
+                      'all',
+                      ...availableFormations,
+                      ...(hasUntaggedMatches ? [UNTAGGED_FORMATION] : []),
+                    ].map((optId) =>
+                      renderFilterChip(
+                        optId,
+                        effectiveFormationFilter === optId,
+                        () => setFormationFilter(optId),
+                        optId === 'all' ? 'All' : optId,
+                        optId === 'all'
+                          ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center'
+                          : 'min-h-[44px] desktop-shell:min-h-[36px]',
+                      ),
+                    )}
                   </div>
                 </>
               )}
@@ -1400,48 +1400,46 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               <FilteredEmptyState
                 title="No matches match these filters"
                 description="Try clearing one of the active filters or reset all filters to view your loaded matches."
-                activeFilters={(
-                  [
-                    activeSeason && activeSeason !== 'ALL'
-                      ? {
-                          label: `Season: ${activeSeason}`,
-                          tone: 'sky' as const,
-                          onRemove:
-                            seasons.length > 1 && activeSeason !== currentSeason
-                              ? () => handleSelectSeason(currentSeason)
-                              : undefined,
-                        }
-                      : null,
-                    activeCompFilter !== 'all'
-                      ? {
-                          label: `Competition: ${formatCompetitionFilterLabel(activeCompFilter)}`,
-                          tone: 'emerald' as const,
-                          onRemove: () => setCompFilter('all'),
-                        }
-                      : null,
-                    venueFilter !== 'all'
-                      ? {
-                          label: `Venue: ${venueFilter === 'H' ? 'Home' : 'Away'}`,
-                          tone: 'amber' as const,
-                          onRemove: () => setVenueFilter('all'),
-                        }
-                      : null,
-                    effectiveFormationFilter !== 'all'
-                      ? {
-                          label: `Formation: ${effectiveFormationFilter}`,
-                          tone: 'slate' as const,
-                          onRemove: () => setFormationFilter('all'),
-                        }
-                      : null,
-                    activeOpponentRow
-                      ? {
-                          label: `Opponent: ${activeOpponentRow.opponent}`,
-                          tone: 'emerald' as const,
-                          onRemove: () => setOpponentFilter(null),
-                        }
-                      : null,
-                  ] as Array<FilteredEmptyStateBadge | null>
-                ).filter((b): b is FilteredEmptyStateBadge => b !== null)}
+                activeFilters={(() => {
+                  const list: FilteredEmptyStateBadge[] = [];
+                  const add = (
+                    label: string,
+                    tone: FilteredEmptyStateBadge['tone'],
+                    onRemove?: () => void,
+                  ) => list.push({ label, tone, onRemove });
+                  if (activeSeason && activeSeason !== 'ALL') {
+                    add(
+                      `Season: ${activeSeason}`,
+                      'sky',
+                      seasons.length > 1 && activeSeason !== currentSeason
+                        ? () => handleSelectSeason(currentSeason)
+                        : undefined,
+                    );
+                  }
+                  if (activeCompFilter !== 'all') {
+                    add(
+                      `Competition: ${formatCompetitionFilterLabel(activeCompFilter)}`,
+                      'emerald',
+                      () => setCompFilter('all'),
+                    );
+                  }
+                  if (venueFilter !== 'all') {
+                    add(`Venue: ${venueFilter === 'H' ? 'Home' : 'Away'}`, 'amber', () =>
+                      setVenueFilter('all'),
+                    );
+                  }
+                  if (effectiveFormationFilter !== 'all') {
+                    add(`Formation: ${effectiveFormationFilter}`, 'slate', () =>
+                      setFormationFilter('all'),
+                    );
+                  }
+                  if (activeOpponentRow) {
+                    add(`Opponent: ${activeOpponentRow.opponent}`, 'emerald', () =>
+                      setOpponentFilter(null),
+                    );
+                  }
+                  return list;
+                })()}
                 onReset={() => {
                   handleSelectSeason(currentSeason);
                   setCompFilter('all');
@@ -1483,7 +1481,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   />
                 );
               })}
-              {filteredMatches.length > visibleMatches.length && (
+              {remainingMatches > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                   <span className="type-meta text-slate-500 dark:text-slate-400">
                     Showing {visibleMatches.length} of {filteredMatches.length} matches
@@ -1498,14 +1496,9 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       }
                       className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
                     >
-                      Show{' '}
-                      {Math.min(
-                        MATCH_ROW_PAGE_SIZE,
-                        filteredMatches.length - visibleMatches.length,
-                      )}{' '}
-                      More
+                      Show {Math.min(MATCH_ROW_PAGE_SIZE, remainingMatches)} More
                     </button>
-                    {filteredMatches.length - visibleMatches.length > MATCH_ROW_PAGE_SIZE && (
+                    {remainingMatches > MATCH_ROW_PAGE_SIZE && (
                       <button
                         type="button"
                         onClick={() => setVisibleMatchLimit(filteredMatches.length)}

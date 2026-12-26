@@ -41,18 +41,14 @@ export interface OpponentConquestDexPanelProps {
 
 const DEFAULT_VISIBLE_ROWS = 8;
 
-const SORT_COLUMNS: ReadonlyArray<{
-  key: OpponentConquestSortKey;
-  label: string;
-  align: 'left' | 'right';
-}> = [
-  { key: 'opponent', label: 'Opponent', align: 'left' },
-  { key: 'status', label: 'Status', align: 'left' },
-  { key: 'homeAway', label: 'Home / Away', align: 'left' },
-  { key: 'played', label: 'GP', align: 'right' },
-  { key: 'wdl', label: 'W-D-L', align: 'right' },
-  { key: 'goalDiff', label: 'GD', align: 'right' },
-  { key: 'ppg', label: 'PPG', align: 'right' },
+const SORT_COLUMNS: ReadonlyArray<readonly [OpponentConquestSortKey, string, boolean]> = [
+  ['opponent', 'Opponent', false],
+  ['status', 'Status', false],
+  ['homeAway', 'Home / Away', false],
+  ['played', 'GP', true],
+  ['wdl', 'W-D-L', true],
+  ['goalDiff', 'GD', true],
+  ['ppg', 'PPG', true],
 ];
 
 function formatSignedGoalDiff(goalDiff: number): string {
@@ -93,16 +89,14 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
   };
 
   const nem = summary.nemesis;
-  const filterChips: ReadonlyArray<{
-    id: OpponentConquestFilter;
-    label: string;
-    count: number;
-  }> = [
-    { id: 'all', label: 'All', count: summary.totalOpponents },
-    { id: 'beaten', label: 'Beaten', count: summary.beatenCount },
-    { id: 'unbeaten', label: 'Unbeaten', count: summary.unbeatenCount },
-    { id: 'away_conquered', label: 'Away Conquered', count: summary.awayConqueredCount },
+  const filterChips: ReadonlyArray<readonly [OpponentConquestFilter, string, number]> = [
+    ['all', 'All', summary.totalOpponents],
+    ['beaten', 'Beaten', summary.beatenCount],
+    ['unbeaten', 'Unbeaten', summary.unbeatenCount],
+    ['away_conquered', 'Away Conquered', summary.awayConqueredCount],
   ];
+  const ToggleChevron = expanded ? ChevronUp : ChevronDown;
+  const NemesisIcon = nem ? AlertTriangle : ShieldCheck;
 
   return (
     <section
@@ -143,11 +137,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
           className="target-min desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer desktop-shell:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <span>{expanded ? 'Hide Conquest Dex' : 'Expand Conquest Dex'}</span>
-          {expanded ? (
-            <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-          ) : (
-            <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-          )}
+          <ToggleChevron aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
         </DisclosureButton>
       </div>
 
@@ -167,14 +157,14 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
               aria-label="Opponent conquest status filter"
               className="flex flex-wrap items-center gap-2"
             >
-              {filterChips.map((chip) => {
-                const isActive = statusFilter === chip.id;
+              {filterChips.map(([chipId, chipLabel, chipCount]) => {
+                const isActive = statusFilter === chipId;
                 return (
                   <ToggleButton
-                    key={chip.id}
+                    key={chipId}
                     pressed={isActive}
                     onClick={() => {
-                      setStatusFilter(chip.id);
+                      setStatusFilter(chipId);
                       setShowAllRows(false);
                     }}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-full border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
@@ -183,7 +173,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                         : 'surface-recessed text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    {chip.label} ({chip.count})
+                    {chipLabel} ({chipCount})
                   </ToggleButton>
                 );
               })}
@@ -193,19 +183,33 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
           {/* Nemesis Spotlight + Streak Chips */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
             <div className="lg:col-span-7">
-              {nem ? (
-                <div
-                  data-purpose="nemesis-spotlight"
-                  className="h-full rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex items-center gap-3"
-                >
-                  <AlertTriangle
-                    className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                    <span className="type-label text-amber-700 dark:text-amber-300">
-                      Nemesis Spotlight
-                    </span>
+              <div
+                data-purpose={nem ? 'nemesis-spotlight' : 'nemesis-neutral-state'}
+                className={`h-full rounded-lg border px-3 py-2 flex items-center gap-3 ${
+                  nem
+                    ? 'border-amber-500/40 bg-amber-500/10'
+                    : 'border-slate-200 dark:border-slate-800 surface-recessed'
+                }`}
+              >
+                <NemesisIcon
+                  className={`w-4 h-4 shrink-0 ${
+                    nem
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                  <span
+                    className={`type-label ${
+                      nem
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Nemesis Spotlight
+                  </span>
+                  {nem ? (
                     <span className="text-xs text-slate-800 dark:text-slate-100 break-words">
                       <strong className="font-semibold">{nem.opponent}</strong> ·{' '}
                       <span className="font-mono tabular-nums">
@@ -215,58 +219,50 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                       · Winless in {nem.played} meetings
                       {nem.lastFacedDate ? ` · Last faced ${nem.lastFacedDate}` : ''}
                     </span>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  data-purpose="nemesis-neutral-state"
-                  className="h-full rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 flex items-center gap-3"
-                >
-                  <ShieldCheck
-                    className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                    <span className="type-label text-slate-600 dark:text-slate-300">
-                      Nemesis Spotlight
-                    </span>
+                  ) : (
                     <span className="type-meta text-slate-600 dark:text-slate-400">
                       {summary.totalMatches < NEMESIS_MIN_MEETINGS
                         ? 'Play at least 2 matches in this scope to track Nemesis clubs and streaks.'
                         : 'No active Nemesis: no opponent has held you winless across 2+ meetings in this scope.'}
                     </span>
-                  </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
 
             <div className="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-2">
-              <div
-                data-purpose="longest-unbeaten-chip"
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold"
-              >
-                <TrendingUp className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>
-                  Longest Unbeaten:{' '}
-                  <span className="font-mono tabular-nums">
-                    {summary.longestUnbeatenStreak}{' '}
-                    {summary.longestUnbeatenStreak === 1 ? 'match' : 'matches'}
+              {(
+                [
+                  [
+                    'longest-unbeaten-chip',
+                    'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+                    TrendingUp,
+                    'Longest Unbeaten',
+                    summary.longestUnbeatenStreak,
+                  ],
+                  [
+                    'longest-winless-chip',
+                    'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+                    TrendingDown,
+                    'Longest Winless',
+                    summary.longestWinlessStreak,
+                  ],
+                ] as const
+              ).map(([purpose, tone, Icon, label, count]) => (
+                <div
+                  key={purpose}
+                  data-purpose={purpose}
+                  className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold ${tone}`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {label}:{' '}
+                    <span className="font-mono tabular-nums">
+                      {count} {count === 1 ? 'match' : 'matches'}
+                    </span>
                   </span>
-                </span>
-              </div>
-              <div
-                data-purpose="longest-winless-chip"
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-semibold"
-              >
-                <TrendingDown className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>
-                  Longest Winless:{' '}
-                  <span className="font-mono tabular-nums">
-                    {summary.longestWinlessStreak}{' '}
-                    {summary.longestWinlessStreak === 1 ? 'match' : 'matches'}
-                  </span>
-                </span>
-              </div>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -301,47 +297,44 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
               >
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/70">
-                    {SORT_COLUMNS.map((col) => {
-                      const isSorted = sortBy === col.key;
+                    {SORT_COLUMNS.map(([colKey, colLabel, isRight]) => {
+                      const isSorted = sortBy === colKey;
                       const ariaSort: 'ascending' | 'descending' | 'none' = isSorted
                         ? sortDir === 'asc'
                           ? 'ascending'
                           : 'descending'
                         : 'none';
+                      const SortIcon = isSorted
+                        ? sortDir === 'asc'
+                          ? ArrowUp
+                          : ArrowDown
+                        : ArrowUpDown;
                       return (
                         <th
-                          key={col.key}
+                          key={colKey}
                           scope="col"
                           aria-sort={ariaSort}
                           className={`px-3 py-2 type-label text-slate-600 dark:text-slate-400 whitespace-nowrap ${
-                            col.align === 'right' ? 'text-right' : 'text-left'
+                            isRight ? 'text-right' : 'text-left'
                           }`}
                         >
                           <button
                             type="button"
                             aria-pressed={isSorted}
-                            onClick={() => handleSort(col.key)}
+                            onClick={() => handleSort(colKey)}
                             className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[28px] font-semibold uppercase tracking-wider text-xs transition cursor-pointer hover:text-slate-900 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
-                              col.align === 'right' ? 'justify-end ml-auto' : ''
+                              isRight ? 'justify-end ml-auto' : ''
                             } ${
                               isSorted
                                 ? 'text-emerald-700 dark:text-emerald-300'
                                 : 'text-slate-600 dark:text-slate-400'
                             }`}
                           >
-                            <span>{col.label}</span>
-                            {isSorted ? (
-                              sortDir === 'asc' ? (
-                                <ArrowUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              ) : (
-                                <ArrowDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              )
-                            ) : (
-                              <ArrowUpDown
-                                className="w-3 h-3 opacity-60 shrink-0"
-                                aria-hidden="true"
-                              />
-                            )}
+                            <span>{colLabel}</span>
+                            <SortIcon
+                              className={`${isSorted ? 'w-3.5 h-3.5' : 'w-3 h-3 opacity-60'} shrink-0`}
+                              aria-hidden="true"
+                            />
                           </button>
                         </th>
                       );

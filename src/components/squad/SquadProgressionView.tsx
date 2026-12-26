@@ -62,6 +62,18 @@ function formatSignedFixed(value: number): string {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
 }
 
+function pluralCount(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+function formatMetaScore(value: number | null): string {
+  return value !== null ? value.toFixed(1) : '--';
+}
+
+function formatDnaPct(value: number | null): string {
+  return value !== null ? `${value}%` : '--';
+}
+
 function indexByUid<T extends { uid?: number }>(items: readonly T[]): Map<number, T> {
   const map = new Map<number, T>();
   for (const item of items) {
@@ -77,13 +89,6 @@ const INTAKE_POSITION_FILTERS: ReadonlyArray<PositionGroupFilter> = [
   'MID',
   'FWD',
 ];
-
-const EMPTY_WORLDWIDE_WAVE = {
-  available: false,
-  totalNewArrivals: 0,
-  clubCount: 0,
-  topProspect: null,
-} as const;
 
 const DEFAULT_CLEAR_STATUS_REGION_PROPS: InlineConfirmStatusRegionProps = {
   role: 'status',
@@ -119,28 +124,6 @@ interface SquadProgressionViewProps {
 
 const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
 
-function buildFallbackRadarTarget(prospect: WorldwideNewgenRadarEntry): RecruitmentTarget {
-  return {
-    uid: prospect.uid,
-    name: prospect.playerName,
-    age: prospect.age,
-    nationality: prospect.nationality ?? '',
-    primaryPosition: prospect.position,
-    currentClub: prospect.currentClub ?? undefined,
-    shortlistOrigin: 'save_market_scan',
-    transferValue: prospect.transferValue,
-    transferValueState: prospect.transferValueState,
-    isFreeAgent: !prospect.currentClub,
-    contractExpiryMonths: -1,
-    demandedWageEur: 0,
-    attributes: {
-      determination: prospect.determination,
-      pace: prospect.pace,
-      keyPace: prospect.pace,
-    },
-  };
-}
-
 export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   progressionArchive,
   progressionDiff,
@@ -174,42 +157,55 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   const [intakePositionFilter, setIntakePositionFilter] = useState<PositionGroupFilter>('ALL');
   const [intakeFilterAnnouncement, setIntakeFilterAnnouncement] = useState('');
   const { registerTarget, requestFocus } = useInlineFocusHandoff();
-  const [worldwideWindowState, setWorldwideWindowState] = useState<{
-    diff: ProgressionDiffReport | null;
-    limit: number;
-  }>(() => ({
-    diff: progressionDiff,
-    limit: WORLDWIDE_U18_PAGE_SIZE,
-  }));
+  const [worldwideWindowState, setWorldwideWindowState] = useState<
+    readonly [ProgressionDiffReport | null, number]
+  >(() => [progressionDiff, WORLDWIDE_U18_PAGE_SIZE]);
 
+  const setWorldwideLimit = (limit: number) => setWorldwideWindowState([progressionDiff, limit]);
   const visibleWorldwideLimit =
-    worldwideWindowState.diff === progressionDiff
-      ? worldwideWindowState.limit
-      : WORLDWIDE_U18_PAGE_SIZE;
+    worldwideWindowState[0] === progressionDiff ? worldwideWindowState[1] : WORLDWIDE_U18_PAGE_SIZE;
 
   const worldwideRadar = progressionDiff?.worldwideNewgenRadar ?? [];
-  const worldwideWave = progressionDiff?.worldwideIntakeWave ?? EMPTY_WORLDWIDE_WAVE;
+  const newgenRadar = progressionDiff?.newgenRadar ?? [];
+  const baselineDate = progressionDiff?.baselineSaveDate ?? '';
+  const worldwideWave = progressionDiff?.worldwideIntakeWave;
+  const worldwideAvailable = Boolean(worldwideWave?.available);
+  const topProspect = worldwideWave?.topProspect ?? null;
+  const isWorldwideScope = intakeScope === 'WORLDWIDE_U18';
+  const isStalledView = progressionDirection === 'STALLED_U23';
   const matchesIntakePos = (entry: { position: string }, pos = intakePositionFilter) =>
     matchesPositionGroup(entry.position, pos, { multiPosition: true });
-  const filteredManagedRadar = progressionDiff
-    ? progressionDiff.newgenRadar.filter((entry) => matchesIntakePos(entry))
-    : [];
+  const filteredManagedRadar = newgenRadar.filter((entry) => matchesIntakePos(entry));
   const filteredWorldwideRadar = worldwideRadar.filter((entry) => matchesIntakePos(entry));
   const visibleWorldwideRadar = takeLeadingWindow(filteredWorldwideRadar, visibleWorldwideLimit);
+  const remainingWorldwide = filteredWorldwideRadar.length - visibleWorldwideRadar.length;
   const playerByUid = useMemo(() => indexByUid(players), [players]);
   const recruitmentTargetByUid = useMemo(
     () => indexByUid(recruitmentTargets),
     [recruitmentTargets],
   );
-
-  const trackedUidSet = useMemo(
-    () =>
-      new Set(trackedTargets.map((t) => t.uid).filter((u): u is number => typeof u === 'number')),
-    [trackedTargets],
-  );
+  const trackedTargetByUid = useMemo(() => indexByUid(trackedTargets), [trackedTargets]);
 
   const resolveWorldwideProspectTarget = (prospect: WorldwideNewgenRadarEntry): RecruitmentTarget =>
-    recruitmentTargetByUid.get(prospect.uid) ?? buildFallbackRadarTarget(prospect);
+    recruitmentTargetByUid.get(prospect.uid) ?? {
+      uid: prospect.uid,
+      name: prospect.playerName,
+      age: prospect.age,
+      nationality: prospect.nationality ?? '',
+      primaryPosition: prospect.position,
+      currentClub: prospect.currentClub ?? undefined,
+      shortlistOrigin: 'save_market_scan',
+      transferValue: prospect.transferValue,
+      transferValueState: prospect.transferValueState,
+      isFreeAgent: !prospect.currentClub,
+      contractExpiryMonths: -1,
+      demandedWageEur: 0,
+      attributes: {
+        determination: prospect.determination,
+        pace: prospect.pace,
+        keyPace: prospect.pace,
+      },
+    };
 
   const elapsedDays = progressionDiff?.elapsedDays ?? null;
   const isShortStalledWindow = elapsedDays !== null && elapsedDays < STALLED_U23_MIN_DAYS;
@@ -221,12 +217,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
       (progressionDiff?.stalledU23Prospects ?? []).map((prospect) => {
         const matched = playerByUid.get(prospect.uid);
         if (!matched) return prospect;
+        const mins = matched.minutes;
         const minutes =
           prospect.minutes ??
-          (typeof matched.minutes === 'number' &&
-          Number.isFinite(matched.minutes) &&
-          matched.minutes >= 0
-            ? Math.round(matched.minutes)
+          (typeof mins === 'number' && Number.isFinite(mins) && mins >= 0
+            ? Math.round(mins)
             : null);
         const squadUnit = prospect.squadUnit ?? resolveSquadUnitFromPlayer(matched);
         const onLoan = prospect.onLoan || isLoanedOutSquadPlayer(matched);
@@ -239,22 +234,14 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     [progressionDiff, playerByUid],
   );
 
-  const {
+  const [
     departedSummaries,
     totalPlayersChanged,
     netPositivePlayers,
     filteredSummaries,
     hiddenMinorOnlyPlayers,
-  } = useMemo(() => {
-    if (!progressionDiff) {
-      return {
-        departedSummaries: [],
-        totalPlayersChanged: 0,
-        netPositivePlayers: 0,
-        filteredSummaries: [],
-        hiddenMinorOnlyPlayers: 0,
-      };
-    }
+  ] = useMemo(() => {
+    if (!progressionDiff) return [[], 0, 0, [], 0] as const;
     const departed = progressionDiff.departedPlayerSummaries ?? [];
     const active = includeDeparted
       ? [...progressionDiff.playerSummaries, ...departed]
@@ -275,13 +262,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
         filtered.push(s);
       }
     }
-    return {
-      departedSummaries: departed,
-      totalPlayersChanged: active.length,
-      netPositivePlayers: netPositive,
-      filteredSummaries: filtered,
-      hiddenMinorOnlyPlayers: hiddenMinor,
-    };
+    return [departed, active.length, netPositive, filtered, hiddenMinor] as const;
   }, [progressionDiff, includeDeparted, progressionDirection, showMinorProgressionShifts]);
 
   const updateIntakeFilter = (
@@ -295,17 +276,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     const scopeChanged = nextScope !== intakeScope;
     setIntakeScope(nextScope);
     setIntakePositionFilter(nextPosition);
-    setWorldwideWindowState({
-      diff: progressionDiff,
-      limit: WORLDWIDE_U18_PAGE_SIZE,
-    });
+    setWorldwideLimit(WORLDWIDE_U18_PAGE_SIZE);
     const isWorldwide = nextScope === 'WORLDWIDE_U18';
-    const unavailableWorldwide = isWorldwide && !worldwideWave.available;
-    const sourceRadar = unavailableWorldwide
-      ? []
-      : isWorldwide
-        ? worldwideRadar
-        : (progressionDiff?.newgenRadar ?? []);
+    const unavailableWorldwide = isWorldwide && !worldwideAvailable;
+    const sourceRadar = unavailableWorldwide ? [] : isWorldwide ? worldwideRadar : newgenRadar;
     const matchCount =
       nextPosition === 'ALL'
         ? sourceRadar.length
@@ -321,7 +295,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
       captureEvent('youth_intake_radar_scope_changed', {
         scope: nextScope,
         trigger,
-        worldwide_available: worldwideWave.available,
+        worldwide_available: worldwideAvailable,
         prospect_count: sourceRadar.length,
       });
     } else {
@@ -343,32 +317,16 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
       snapshot_count: progressionArchive.length,
     });
   };
-  const handleBaselineChange = (nextIdx: number) => {
-    if (nextIdx === effectiveBaselineIdx) return;
-    setBaselineIdx(nextIdx);
-    emitProgressionControl('baseline');
-  };
   const handleDirectionChange = (nextDirection: ProgressionDirectionFilter) => {
     if (nextDirection === progressionDirection) return;
     setProgressionDirection(nextDirection);
     emitProgressionControl('direction', { direction: nextDirection });
-  };
-  const handleToggleDeparted = () => {
-    const nextEnabled = !includeDeparted;
-    setIncludeDeparted(nextEnabled);
-    emitProgressionControl('departed', { enabled: nextEnabled });
   };
   const handleSetMinorShifts = (nextEnabled: boolean) => {
     if (nextEnabled === showMinorProgressionShifts) return;
     setShowMinorProgressionShifts(nextEnabled);
     emitProgressionControl('minor_shifts', { enabled: nextEnabled });
   };
-  const clearButtonClass = (idleSurface: string, padding: string) =>
-    `target-min inline-flex items-center justify-center gap-1.5 rounded-lg border ${padding} text-xs font-semibold transition-colors cursor-pointer ${
-      confirmClearProgression
-        ? 'border-rose-500/60 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:bg-rose-950/80 dark:text-rose-200 dark:hover:bg-rose-900/80'
-        : `border-slate-300 dark:border-slate-700 ${idleSurface} text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-400`
-    }`;
   const renderClearControls = (
     surface: string,
     padding: string,
@@ -381,7 +339,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
         ref={clearTriggerRef}
         type="button"
         onClick={() => void handleClearProgressionSnapshots()}
-        className={clearButtonClass(surface, padding)}
+        className={`target-min inline-flex items-center justify-center gap-1.5 rounded-lg border ${padding} text-xs font-semibold transition-colors cursor-pointer ${
+          confirmClearProgression
+            ? 'border-rose-500/60 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:bg-rose-950/80 dark:text-rose-200 dark:hover:bg-rose-900/80'
+            : `border-slate-300 dark:border-slate-700 ${surface} text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-400`
+        }`}
       >
         {icon}
         {confirmClearProgression ? confirmLabel : idleLabel}
@@ -406,8 +368,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   }) => (
     <>
       <StatusBadge tone="positive" className="font-mono">
-        DNA Fit {entry.clubDnaFitPct !== null ? `${entry.clubDnaFitPct}%` : '--'} (
-        {entry.bestArchetypeShortLabel})
+        DNA Fit {formatDnaPct(entry.clubDnaFitPct)} ({entry.bestArchetypeShortLabel})
       </StatusBadge>
       <StatusBadge tone="info" className="font-mono">
         Phys {entry.physicalEngineScore}/100
@@ -417,9 +378,13 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
       </span>
     </>
   );
-  const renderIntakeEmpty = (message: string) => (
+  const renderIntakeEmpty = (sourceEmpty: boolean, emptyPhrase: string, filterNoun: string) => (
     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-      <span>{message}</span>
+      <span>
+        {sourceEmpty
+          ? `No new ${emptyPhrase} since ${baselineDate}.`
+          : `No ${filterNoun} match the ${intakePositionFilter} filter.`}
+      </span>
       {intakePositionFilter !== 'ALL' && (
         <button
           type="button"
@@ -436,17 +401,17 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   );
   const progressionStatusMessage = !progressionDiff
     ? ''
-    : progressionDirection === 'STALLED_U23'
+    : isStalledView
       ? stalledProspects.length === 0
         ? isShortStalledWindow
           ? `Baseline interval is ${elapsedDays} days (under ${STALLED_U23_MIN_DAYS} days). Pick an older baseline snapshot to inspect stalled U23 prospects.`
           : 'No stalled U23 prospects detected across this comparison window.'
-        : `Showing ${stalledProspects.length} stalled U23 prospect${stalledProspects.length === 1 ? '' : 's'}.`
+        : `Showing ${pluralCount(stalledProspects.length, 'stalled U23 prospect')}.`
       : filteredSummaries.length === 0
         ? totalPlayersChanged === 0
           ? 'No relevant attribute changes recorded between these two saves.'
           : 'No players match this filter with meaningful shifts (|Δ| ≥ 2 or key role attributes).'
-        : `Showing ${filteredSummaries.length} of ${totalPlayersChanged} player${totalPlayersChanged === 1 ? '' : 's'} with progression shifts${
+        : `Showing ${filteredSummaries.length} of ${pluralCount(totalPlayersChanged, 'player')} with progression shifts${
             progressionDirection === 'RISERS'
               ? ' (Net Risers)'
               : progressionDirection === 'FALLERS'
@@ -456,8 +421,22 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   const detJumps = progressionDiff?.mentoringDeterminationJumps ?? [];
   const mp = progressionDiff?.mentoringProgress;
   const mentoredAvgDet = mp?.mentored.avgDeterminationDelta ?? null;
+  const formatAvgDet = (v: number | null) =>
+    v === null ? 'No Det delta' : `${formatSignedFixed(v)} avg Det`;
+  const MentoringChevron = showMentoringDetails ? ChevronUp : ChevronDown;
+  const stalledHeading = (
+    <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-slate-100">
+      Stalled U23 Prospects
+    </SectionHeading>
+  );
+  const u18Badge = (
+    <StatusBadge tone="info" className="font-mono shrink-0">
+      U18 INTAKE
+    </StatusBadge>
+  );
+  const uploadIcon = <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />;
   const progressionStatusKey = progressionDiff
-    ? `${progressionDiff.baselineSaveDate}|${progressionDirection}|${includeDeparted ? '1' : '0'}|${showMinorProgressionShifts ? '1' : '0'}|${filteredSummaries.length}|${totalPlayersChanged}|${stalledProspects.length}`
+    ? `${baselineDate}|${progressionDirection}|${includeDeparted ? '1' : '0'}|${showMinorProgressionShifts ? '1' : '0'}|${filteredSummaries.length}|${totalPlayersChanged}|${stalledProspects.length}`
     : '';
   return (
     <div className="pt-4 space-y-5">
@@ -479,7 +458,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             <div className="flex flex-wrap items-center justify-center gap-2">
               {onRequestImport && (
                 <PrimaryButton onClick={onRequestImport} className="gap-2">
-                  <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  {uploadIcon}
                   <span>Import Save</span>
                 </PrimaryButton>
               )}
@@ -515,7 +494,12 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 <select
                   aria-label="Baseline snapshot"
                   value={effectiveBaselineIdx}
-                  onChange={(e) => handleBaselineChange(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextIdx = Number(e.target.value);
+                    if (nextIdx === effectiveBaselineIdx) return;
+                    setBaselineIdx(nextIdx);
+                    emitProgressionControl('baseline');
+                  }}
                   className="target-min w-full sm:w-auto max-w-full min-w-0 flex-1 sm:flex-none px-3 py-1 text-xs font-mono surface-recessed border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
                 >
                   {progressionArchive.slice(0, -1).map((snap, idx) => (
@@ -605,14 +589,12 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       Mentoring &amp; Personality Shifts
                     </SectionHeading>
                     <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                      {detJumps.length} Det jump{detJumps.length === 1 ? '' : 's'}
+                      {pluralCount(detJumps.length, 'Det jump')}
                       {mp?.hasMentoringData && (
                         <>
                           {' · '}
                           <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                            {mentoredAvgDet === null
-                              ? 'No Det delta'
-                              : `${formatSignedFixed(mentoredAvgDet)} avg Det`}
+                            {formatAvgDet(mentoredAvgDet)}
                           </span>{' '}
                           (mentored U22)
                           {' · '}
@@ -631,11 +613,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     className="target-min desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                   >
                     <span>{showMentoringDetails ? 'Hide' : 'Expand'}</span>
-                    {showMentoringDetails ? (
-                      <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                    )}
+                    <MentoringChevron aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                   </DisclosureButton>
                 </div>
 
@@ -690,50 +668,45 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {[
-                            {
-                              label: 'Mentored Youngsters (U22)',
-                              metrics: mp.mentored,
-                              accent: 'border-emerald-500/35 bg-emerald-500/10',
-                              valueTone: 'text-emerald-800 dark:text-emerald-300',
-                            },
-                            {
-                              label: 'Unmentored Youngsters (U22)',
-                              metrics: mp.unmentored,
-                              accent: 'border-slate-200 dark:border-slate-800 surface-recessed',
-                              valueTone: 'text-slate-800 dark:text-slate-200',
-                            },
-                          ].map((cohort) => {
-                            const avg = cohort.metrics.avgDeterminationDelta;
-                            return (
-                              <div
-                                key={cohort.label}
-                                className={`rounded-lg border p-3 space-y-1 ${cohort.accent}`}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                                    {cohort.label}
-                                  </span>
-                                  <span className="type-meta font-mono text-slate-600 dark:text-slate-400">
-                                    {cohort.metrics.youngsterCount} tracked
-                                  </span>
-                                </div>
-                                <div
-                                  className={`text-sm font-bold font-mono tabular-nums ${cohort.valueTone}`}
-                                >
-                                  {avg === null
-                                    ? 'No Det delta'
-                                    : `${formatSignedFixed(avg)} avg Det`}
-                                </div>
-                                <div className="type-meta text-slate-600 dark:text-slate-400">
-                                  {cohort.metrics.improvedCount} rose ·{' '}
-                                  {cohort.metrics.declinedCount} slipped ·{' '}
-                                  {cohort.metrics.personalityShiftCount} personality shift
-                                  {cohort.metrics.personalityShiftCount === 1 ? '' : 's'}
-                                </div>
+                          {(
+                            [
+                              [
+                                'Mentored Youngsters (U22)',
+                                mp.mentored,
+                                'border-emerald-500/35 bg-emerald-500/10',
+                                'text-emerald-800 dark:text-emerald-300',
+                              ],
+                              [
+                                'Unmentored Youngsters (U22)',
+                                mp.unmentored,
+                                'border-slate-200 dark:border-slate-800 surface-recessed',
+                                'text-slate-800 dark:text-slate-200',
+                              ],
+                            ] as const
+                          ).map(([label, metrics, accent, valueTone]) => (
+                            <div
+                              key={label}
+                              className={`rounded-lg border p-3 space-y-1 ${accent}`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                  {label}
+                                </span>
+                                <span className="type-meta font-mono text-slate-600 dark:text-slate-400">
+                                  {metrics.youngsterCount} tracked
+                                </span>
                               </div>
-                            );
-                          })}
+                              <div
+                                className={`text-sm font-bold font-mono tabular-nums ${valueTone}`}
+                              >
+                                {formatAvgDet(metrics.avgDeterminationDelta)}
+                              </div>
+                              <div className="type-meta text-slate-600 dark:text-slate-400">
+                                {metrics.improvedCount} rose · {metrics.declinedCount} slipped ·{' '}
+                                {pluralCount(metrics.personalityShiftCount, 'personality shift')}
+                              </div>
+                            </div>
+                          ))}
                         </div>
 
                         {mp.byGroup.length > 0 && (
@@ -800,29 +773,23 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             )}
 
             {/* R821: Compact Stalled U23 Alert Strip / Short-Window / Zero Summary */}
-            {(isShortStalledWindow ||
-              stalledProspects.length === 0 ||
-              progressionDirection !== 'STALLED_U23') && (
+            {(isShortStalledWindow || stalledProspects.length === 0 || !isStalledView) && (
               <section
                 aria-label="Stalled U23 Prospects"
                 className={`rounded-xl border px-3 py-2 ${
                   !isShortStalledWindow && stalledProspects.length > 0
                     ? 'border-amber-500/35 bg-amber-500/5 flex flex-wrap items-center justify-between gap-2'
-                    : isShortStalledWindow
-                      ? 'border-slate-200 dark:border-slate-800 surface-recessed space-y-1'
-                      : 'border-slate-200 dark:border-slate-800 surface-recessed flex flex-wrap items-center justify-between gap-2'
+                    : `border-slate-200 dark:border-slate-800 surface-recessed ${
+                        isShortStalledWindow
+                          ? 'space-y-1'
+                          : 'flex flex-wrap items-center justify-between gap-2'
+                      }`
                 }`}
               >
                 {isShortStalledWindow ? (
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <SectionHeading
-                        level={2}
-                        scale="section"
-                        className="text-slate-900 dark:text-slate-100"
-                      >
-                        Stalled U23 Prospects
-                      </SectionHeading>
+                      {stalledHeading}
                       <StatusBadge tone="neutral" size="sm" className="font-mono tabular-nums">
                         {elapsedDays}d window
                       </StatusBadge>
@@ -842,13 +809,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         aria-hidden="true"
                         className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0"
                       />
-                      <SectionHeading
-                        level={2}
-                        scale="section"
-                        className="text-slate-900 dark:text-slate-100"
-                      >
-                        Stalled U23 Prospects
-                      </SectionHeading>
+                      {stalledHeading}
                       <StatusBadge tone="warning" size="sm" className="font-mono tabular-nums">
                         {stalledProspects.length}
                       </StatusBadge>
@@ -869,13 +830,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   </>
                 ) : (
                   <>
-                    <SectionHeading
-                      level={2}
-                      scale="section"
-                      className="text-slate-900 dark:text-slate-100"
-                    >
-                      Stalled U23 Prospects
-                    </SectionHeading>
+                    {stalledHeading}
                     <span className="text-xs text-slate-600 dark:text-slate-400">
                       0 stalled U23 prospects across {elapsedWindowLabel}.
                     </span>
@@ -893,39 +848,38 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               >
                 {(
                   [
-                    { id: 'ALL', label: 'All Players' },
-                    { id: 'RISERS', label: 'Net Risers' },
-                    { id: 'FALLERS', label: 'Net Decliners' },
-                    {
-                      id: 'STALLED_U23',
-                      label:
-                        stalledProspects.length > 0
-                          ? `Stalled U23 (${stalledProspects.length})`
-                          : 'Stalled U23',
-                    },
+                    ['ALL', 'All Players'],
+                    ['RISERS', 'Net Risers'],
+                    ['FALLERS', 'Net Decliners'],
+                    [
+                      'STALLED_U23',
+                      stalledProspects.length > 0
+                        ? `Stalled U23 (${stalledProspects.length})`
+                        : 'Stalled U23',
+                    ],
                   ] as const
-                ).map((opt) => (
+                ).map(([optId, optLabel]) => (
                   <ToggleButton
-                    key={opt.id}
+                    key={optId}
                     ref={
-                      opt.id === 'STALLED_U23'
+                      optId === 'STALLED_U23'
                         ? registerTarget('progression-direction-stalled')
                         : undefined
                     }
-                    pressed={progressionDirection === opt.id}
-                    onClick={() => handleDirectionChange(opt.id)}
+                    pressed={progressionDirection === optId}
+                    onClick={() => handleDirectionChange(optId)}
                     className={`target-min desktop-shell:min-h-[32px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer ${
-                      progressionDirection === opt.id
+                      progressionDirection === optId
                         ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                         : 'bg-white dark:bg-slate-900/70 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
-                    {opt.label}
+                    {optLabel}
                   </ToggleButton>
                 ))}
               </div>
 
-              {progressionDirection === 'STALLED_U23' ? (
+              {isStalledView ? (
                 <span className="type-meta text-slate-600 dark:text-slate-400">
                   Visible U23 attributes &amp; minutes only
                 </span>
@@ -934,7 +888,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   {departedSummaries.length > 0 && (
                     <ToggleButton
                       pressed={includeDeparted}
-                      onClick={handleToggleDeparted}
+                      onClick={() => {
+                        const nextEnabled = !includeDeparted;
+                        setIncludeDeparted(nextEnabled);
+                        emitProgressionControl('departed', { enabled: nextEnabled });
+                      }}
                       className={`target-min desktop-shell:min-h-[32px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer ${
                         includeDeparted
                           ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40'
@@ -968,7 +926,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             />
 
             {/* Player-Grouped Impact Cards / Aligned Stalled U23 Grid Table */}
-            {progressionDirection === 'STALLED_U23' ? (
+            {isStalledView ? (
               stalledProspects.length === 0 ? (
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2">
                   <p className="text-xs text-slate-600 dark:text-slate-400">
@@ -993,8 +951,9 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   </div>
                   <div className="divide-y divide-slate-200 dark:divide-slate-800">
                     {stalledProspects.map((prospect) => {
-                      const matchedPlayer = playerByUid.get(prospect.uid);
-                      const isSelectable = Boolean(matchedPlayer && onSelectPlayer);
+                      const matchedPlayer = onSelectPlayer
+                        ? playerByUid.get(prospect.uid)
+                        : undefined;
                       const playerIdentity = (
                         <>
                           <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
@@ -1011,10 +970,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                           className="px-4 py-2 grid grid-cols-1 lg:grid-cols-12 lg:items-center gap-2 lg:gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
                         >
                           <div className="min-w-0 lg:col-span-3">
-                            {isSelectable && matchedPlayer ? (
+                            {matchedPlayer ? (
                               <button
                                 type="button"
-                                onClick={() => onSelectPlayer?.(matchedPlayer)}
+                                onClick={() => onSelectPlayer!(matchedPlayer)}
                                 className="target-min text-left min-w-0 w-full cursor-pointer group"
                               >
                                 {playerIdentity}
@@ -1105,9 +1064,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             ) : filteredSummaries.length === 0 ? (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2">
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {totalPlayersChanged === 0
-                    ? 'No relevant attribute changes recorded between these two saves.'
-                    : 'No players match this filter with meaningful shifts (|Δ| ≥ 2 or key role attributes).'}
+                  {progressionStatusMessage}
                 </p>
                 {!showMinorProgressionShifts && totalPlayersChanged > 0 && (
                   <button
@@ -1122,8 +1079,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {filteredSummaries.map((summary) => {
-                  const matchedPlayer = playerByUid.get(summary.uid);
-                  const isSelectable = Boolean(matchedPlayer && onSelectPlayer);
+                  const matchedPlayer = onSelectPlayer ? playerByUid.get(summary.uid) : undefined;
                   const isExpanded = Boolean(expandedMinorUids[summary.uid]);
                   const visibleDeltas =
                     showMinorProgressionShifts || isExpanded
@@ -1156,7 +1112,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                             }`
                           : ''}
                         {summary.majorCount > 0
-                          ? ` · ${summary.majorCount} major shift${summary.majorCount === 1 ? '' : 's'}`
+                          ? ` · ${pluralCount(summary.majorCount, 'major shift')}`
                           : ''}
                       </div>
                     </>
@@ -1168,10 +1124,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-4 space-y-3"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        {isSelectable && matchedPlayer ? (
+                        {matchedPlayer ? (
                           <button
                             type="button"
-                            onClick={() => onSelectPlayer?.(matchedPlayer)}
+                            onClick={() => onSelectPlayer!(matchedPlayer)}
                             className="target-min flex flex-col justify-center text-left min-w-0 flex-1 cursor-pointer group"
                           >
                             {playerCardHeaderContent}
@@ -1215,8 +1171,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               >
                                 <span>{d.attributeLabel}</span>
                                 <span className="font-mono tabular-nums font-bold">
-                                  {d.fromValue}&rarr;{d.toValue} (
-                                  {d.delta > 0 ? `+${d.delta}` : d.delta})
+                                  {d.fromValue}&rarr;{d.toValue} ({formatSignedDelta(d.delta)})
                                 </span>
                               </StatusBadge>
                             );
@@ -1273,9 +1228,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   Youth Intake &amp; Newgen Radar
                 </SectionHeading>
                 <p className="type-body text-slate-500 dark:text-slate-400">
-                  {intakeScope === 'WORLDWIDE_U18'
-                    ? `New U18 arrivals across all scouted clubs since ${progressionDiff.baselineSaveDate} — visible scouting data only.`
-                    : `New club arrivals and academy intakes since ${progressionDiff.baselineSaveDate} — visible scouting data only.`}
+                  {`New ${
+                    isWorldwideScope
+                      ? 'U18 arrivals across all scouted clubs'
+                      : 'club arrivals and academy intakes'
+                  } since ${baselineDate} — visible scouting data only.`}
                 </p>
               </div>
               <div
@@ -1283,36 +1240,39 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 aria-label="Youth intake radar scope"
                 className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 surface-recessed p-1"
               >
-                <ToggleButton
-                  ref={registerTarget('intake-scope-managed')}
-                  pressed={intakeScope === 'MANAGED_CLUB'}
-                  onClick={() => updateIntakeFilter('MANAGED_CLUB', intakePositionFilter)}
-                  className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
-                    intakeScope === 'MANAGED_CLUB'
-                      ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
-                      : 'border border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  Managed Club ({progressionDiff.newgenRadar.length})
-                </ToggleButton>
-                <ToggleButton
-                  ref={registerTarget('intake-scope-worldwide')}
-                  pressed={intakeScope === 'WORLDWIDE_U18'}
-                  onClick={() => updateIntakeFilter('WORLDWIDE_U18', intakePositionFilter)}
-                  className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
-                    intakeScope === 'WORLDWIDE_U18'
-                      ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
-                      : 'border border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  Worldwide U18 (
-                  {worldwideWave.available ? worldwideWave.totalNewArrivals : 'Needs newer save'})
-                </ToggleButton>
+                {(
+                  [
+                    [
+                      'MANAGED_CLUB',
+                      'intake-scope-managed',
+                      `Managed Club (${newgenRadar.length})`,
+                    ],
+                    [
+                      'WORLDWIDE_U18',
+                      'intake-scope-worldwide',
+                      `Worldwide U18 (${worldwideAvailable ? worldwideWave!.totalNewArrivals : 'Needs newer save'})`,
+                    ],
+                  ] as const
+                ).map(([scopeId, targetId, scopeLabel]) => (
+                  <ToggleButton
+                    key={scopeId}
+                    ref={registerTarget(targetId)}
+                    pressed={intakeScope === scopeId}
+                    onClick={() => updateIntakeFilter(scopeId, intakePositionFilter)}
+                    className={`target-min px-3 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
+                      intakeScope === scopeId
+                        ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
+                        : 'border border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {scopeLabel}
+                  </ToggleButton>
+                ))}
               </div>
             </div>
 
             {/* Slim Sky-Tinted Intake Wave Alert Strip */}
-            {worldwideWave.available && worldwideWave.totalNewArrivals > 0 && (
+            {worldwideAvailable && worldwideWave!.totalNewArrivals > 0 && (
               <div
                 data-testid="worldwide-intake-wave-strip"
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-300 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-500/10 px-3 py-2"
@@ -1325,42 +1285,27 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   <span className="tabular-nums break-words">
                     Intake wave detected:{' '}
                     <strong className="font-semibold text-sky-800 dark:text-sky-300">
-                      {worldwideWave.totalNewArrivals} new U18 prospect
-                      {worldwideWave.totalNewArrivals === 1 ? '' : 's'}
+                      {pluralCount(worldwideWave!.totalNewArrivals, 'new U18 prospect')}
                     </strong>
-                    {worldwideWave.clubCount > 0 && (
-                      <>
-                        {' '}
-                        across {worldwideWave.clubCount} club
-                        {worldwideWave.clubCount === 1 ? '' : 's'}
-                      </>
+                    {worldwideWave!.clubCount > 0 && (
+                      <> across {pluralCount(worldwideWave!.clubCount, 'club')}</>
                     )}
-                    {worldwideWave.topProspect && (
+                    {topProspect && (
                       <>
                         {' '}
                         &middot; Top prospect:{' '}
                         <strong className="font-semibold text-slate-900 dark:text-white">
-                          {worldwideWave.topProspect.playerName}
+                          {topProspect.playerName}
                         </strong>{' '}
-                        ({worldwideWave.topProspect.position},{' '}
-                        {formatAge(worldwideWave.topProspect.age)}
-                        {worldwideWave.topProspect.currentClub
-                          ? `, ${worldwideWave.topProspect.currentClub}`
-                          : ''}{' '}
-                        &middot; Meta{' '}
-                        {worldwideWave.topProspect.metaScore !== null
-                          ? worldwideWave.topProspect.metaScore.toFixed(1)
-                          : '--'}{' '}
-                        &middot; DNA Fit{' '}
-                        {worldwideWave.topProspect.clubDnaFitPct !== null
-                          ? `${worldwideWave.topProspect.clubDnaFitPct}%`
-                          : '--'}
-                        )
+                        ({topProspect.position}, {formatAge(topProspect.age)}
+                        {topProspect.currentClub ? `, ${topProspect.currentClub}` : ''} &middot;
+                        Meta {formatMetaScore(topProspect.metaScore)} &middot; DNA Fit{' '}
+                        {formatDnaPct(topProspect.clubDnaFitPct)})
                       </>
                     )}
                   </span>
                 </div>
-                {intakeScope !== 'WORLDWIDE_U18' ? (
+                {!isWorldwideScope ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -1406,14 +1351,14 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 })}
               </div>
               <span className="type-meta font-mono text-slate-600 dark:text-slate-400">
-                {intakeScope === 'WORLDWIDE_U18'
+                {isWorldwideScope
                   ? 'Sort: Meta Score → DNA Fit → Det'
-                  : `Sort: Stars → DNA Fit → Phys (${progressionDiff.youthIntakeHighlights.length} U18 / ${progressionDiff.newgenRadar.length} total)`}
+                  : `Sort: Stars → DNA Fit → Phys (${progressionDiff.youthIntakeHighlights.length} U18 / ${newgenRadar.length} total)`}
               </span>
             </div>
 
-            {intakeScope === 'WORLDWIDE_U18' ? (
-              !worldwideWave.available ? (
+            {isWorldwideScope ? (
+              !worldwideAvailable ? (
                 <div
                   data-testid="worldwide-intake-legacy-fallback"
                   className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-2"
@@ -1429,7 +1374,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     {onRequestImport && (
                       <PrimaryButton size="sm" onClick={onRequestImport} className="gap-2">
-                        <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                        {uploadIcon}
                         <span>Import Save</span>
                       </PrimaryButton>
                     )}
@@ -1445,15 +1390,15 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       }}
                       className="target-min inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                     >
-                      Back to Managed Club ({progressionDiff.newgenRadar.length})
+                      Back to Managed Club ({newgenRadar.length})
                     </button>
                   </div>
                 </div>
               ) : filteredWorldwideRadar.length === 0 ? (
                 renderIntakeEmpty(
-                  worldwideRadar.length === 0
-                    ? `No new worldwide U18 prospects detected since ${progressionDiff.baselineSaveDate}.`
-                    : `No worldwide U18 prospects match the ${intakePositionFilter} filter.`,
+                  worldwideRadar.length === 0,
+                  'worldwide U18 prospects detected',
+                  'worldwide U18 prospects',
                 )
               ) : (
                 <div className="space-y-3">
@@ -1476,7 +1421,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         `Age ${formatAge(prospect.age)}`,
                         formattedValue,
                       ].filter((part): part is string => Boolean(part));
-                      const isTracked = trackedUidSet.has(prospect.uid);
+                      const isTracked = trackedTargetByUid.has(prospect.uid);
+                      const TrackIcon = isTracked ? BookmarkCheck : BookmarkPlus;
                       const showCardActions = Boolean(onOpenShortlistTarget || onToggleTrackTarget);
 
                       return (
@@ -1490,9 +1436,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               <span className="text-sm font-bold text-slate-900 dark:text-white truncate tabular-nums">
                                 #{idx + 1} {prospect.playerName}
                               </span>
-                              <StatusBadge tone="info" className="font-mono shrink-0">
-                                U18 INTAKE
-                              </StatusBadge>
+                              {u18Badge}
                             </div>
                             <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300 break-words">
                               {metaParts.join(' · ')}
@@ -1500,8 +1444,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                           </div>
                           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 type-meta font-mono tabular-nums">
                             <StatusBadge tone="neutral" className="font-mono">
-                              Meta{' '}
-                              {prospect.metaScore !== null ? prospect.metaScore.toFixed(1) : '--'}
+                              Meta {formatMetaScore(prospect.metaScore)}
                             </StatusBadge>
                             {renderIntakeMetrics(prospect)}
                           </div>
@@ -1538,17 +1481,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                       : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300'
                                   }`}
                                 >
-                                  {isTracked ? (
-                                    <BookmarkCheck
-                                      className="w-3.5 h-3.5 shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                  ) : (
-                                    <BookmarkPlus
-                                      className="w-3.5 h-3.5 shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                  )}
+                                  <TrackIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                   <span>{isTracked ? 'Tracking' : 'Track'}</span>
                                 </button>
                               )}
@@ -1558,7 +1491,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       );
                     })}
                   </div>
-                  {filteredWorldwideRadar.length > visibleWorldwideRadar.length && (
+                  {remainingWorldwide > 0 && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                       <span className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400">
                         Showing {visibleWorldwideRadar.length} of {filteredWorldwideRadar.length}{' '}
@@ -1568,34 +1501,22 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         <button
                           type="button"
                           onClick={() =>
-                            setWorldwideWindowState({
-                              diff: progressionDiff,
-                              limit: nextWindowLimit(
+                            setWorldwideLimit(
+                              nextWindowLimit(
                                 visibleWorldwideLimit,
                                 WORLDWIDE_U18_PAGE_SIZE,
                                 filteredWorldwideRadar.length,
                               ),
-                            })
+                            )
                           }
                           className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
                         >
-                          Show{' '}
-                          {Math.min(
-                            WORLDWIDE_U18_PAGE_SIZE,
-                            filteredWorldwideRadar.length - visibleWorldwideRadar.length,
-                          )}{' '}
-                          More
+                          Show {Math.min(WORLDWIDE_U18_PAGE_SIZE, remainingWorldwide)} More
                         </button>
-                        {filteredWorldwideRadar.length - visibleWorldwideRadar.length >
-                          WORLDWIDE_U18_PAGE_SIZE && (
+                        {remainingWorldwide > WORLDWIDE_U18_PAGE_SIZE && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setWorldwideWindowState({
-                                diff: progressionDiff,
-                                limit: filteredWorldwideRadar.length,
-                              })
-                            }
+                            onClick={() => setWorldwideLimit(filteredWorldwideRadar.length)}
                             className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 cursor-pointer transition"
                           >
                             Show All ({filteredWorldwideRadar.length})
@@ -1608,15 +1529,14 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               )
             ) : filteredManagedRadar.length === 0 ? (
               renderIntakeEmpty(
-                progressionDiff.newgenRadar.length === 0
-                  ? `No new club arrivals added since ${progressionDiff.baselineSaveDate}.`
-                  : `No managed club arrivals match the ${intakePositionFilter} filter.`,
+                newgenRadar.length === 0,
+                'club arrivals added',
+                'managed club arrivals',
               )
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {filteredManagedRadar.map((n, idx) => {
-                  const matchedPlayer = playerByUid.get(n.uid);
-                  const isSelectable = Boolean(matchedPlayer && onSelectPlayer);
+                  const matchedPlayer = onSelectPlayer ? playerByUid.get(n.uid) : undefined;
                   const managedToneClass = n.isYouthIntakeHighlight
                     ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40'
                     : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
@@ -1629,11 +1549,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         <span className="font-bold text-slate-900 dark:text-white truncate">
                           #{idx + 1} {n.playerName}
                         </span>
-                        {n.isYouthIntakeHighlight && (
-                          <StatusBadge tone="info" className="font-mono shrink-0">
-                            U18 INTAKE
-                          </StatusBadge>
-                        )}
+                        {n.isYouthIntakeHighlight && u18Badge}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-2 type-meta font-mono">
                         <span className="text-slate-600 dark:text-slate-300">
@@ -1648,12 +1564,12 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       </div>
                     </>
                   );
-                  if (isSelectable && matchedPlayer) {
+                  if (matchedPlayer) {
                     return (
                       <button
                         key={n.uid}
                         type="button"
-                        onClick={() => onSelectPlayer?.(matchedPlayer)}
+                        onClick={() => onSelectPlayer!(matchedPlayer)}
                         className={`text-left rounded-xl p-3 text-xs border transition cursor-pointer ${managedToneClass} ${managedHoverClass}`}
                       >
                         {managedCardContent}
