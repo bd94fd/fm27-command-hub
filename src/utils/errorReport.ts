@@ -214,7 +214,7 @@ export function installGlobalErrorReporting(
     rememberLastErrorReport(report);
     console.warn(`[FM27 ${scope}]`, report.error.message);
     void sendErrorReport(report);
-    if (isUsageSignalsEnabled()) {
+    if (!isShareLinkSession() && isUsageSignalsEnabled()) {
       void loadTelemetry()
         .then(({ captureException }) => {
           captureException(error, { scope });

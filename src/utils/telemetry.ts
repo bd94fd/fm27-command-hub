@@ -274,7 +274,7 @@ function buildSanitizedSentryPayload(
 
 function drainQueue<T>(items: T[], send: (item: T) => void, onOptOut: () => void): void {
   for (const item of items) {
-    if (!isUsageSignalsEnabled()) {
+    if (isTelemetryBlocked()) {
       onOptOut();
       return;
     }
@@ -329,7 +329,7 @@ function setActiveSentryClientEnabled(enabled: boolean): void {
 }
 
 function syncPrivacyPreference(): void {
-  if (!isUsageSignalsEnabled()) {
+  if (isTelemetryBlocked()) {
     queuedEvents = [];
     queuedExceptions = [];
     setActiveSentryClientEnabled(false);
@@ -525,14 +525,14 @@ async function initSentryIfConfigured(
     pendingSentryInit = () => void initSentryIfConfigured(config, loadSentry);
     return false;
   };
-  if (!isUsageSignalsEnabled()) return defer();
+  if (isTelemetryBlocked()) return defer();
   sentryInitializing = true;
   try {
     const [{ scrubSentryEventForPrivacy, scrubSentrySpanForPrivacy }, sentry] = await Promise.all([
       import('./sentryScrubber'),
       loadSentry(),
     ]);
-    if (!isUsageSignalsEnabled()) return defer();
+    if (isTelemetryBlocked()) return defer();
     const environment = normalizeEnvValue(config.sentryEnvironment);
     const release = normalizeSentryRelease(config.sentryRelease);
     const initResult = sentry.init({
@@ -583,7 +583,7 @@ async function initPostHogIfConfigured(
     pendingPostHogInit = () => void initPostHogIfConfigured(config, loadPostHog);
     return false;
   };
-  if (!isUsageSignalsEnabled()) return defer();
+  if (isTelemetryBlocked()) return defer();
   posthogInitializing = true;
   try {
     const [
@@ -595,7 +595,7 @@ async function initPostHogIfConfigured(
       import('./telemetryCatalog'),
       loadPostHog(),
     ]);
-    if (!isUsageSignalsEnabled()) return defer();
+    if (isTelemetryBlocked()) return defer();
     const apiHost = normalizeEnvValue(config.posthogHost) ?? DEFAULT_POSTHOG_HOST;
     posthog.init(key, {
       api_host: apiHost,

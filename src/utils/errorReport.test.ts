@@ -887,4 +887,192 @@ describe('error report redaction', () => {
       }
     }
   });
+
+  it('R835: closes JSON secret, spaced filename, Windows user path, and entity key-value redaction bypasses in linear time without over-redacting safe fields', () => {
+    const bypassPayload = [
+      '{"api_key": "json-secret-key-1234", "token": "Bearer space separated \\"quoted\\" secret"}',
+      "{'private_key': 'single quoted secret value'}",
+      'Failed reading "KVV Zelzate 3.10.27.fm" and \'First Team Squad 2027.csv\'',
+      'Windows single C:\\Users\\Alice\\Documents\\KVV Zelzate 3.10.27.fm',
+      '{"path": "C:\\\\Users\\\\Bob\\\\Documents\\\\Squad View 2027.html"}',
+      'Forward slash C:/Users/Charlie/Exports/Club Report 2027.txt',
+      '{"club_name": "KVV Zelzate", "teamName": "Arsenal FC", "player_name": "John Smith", "manager": "Pep Guardiola", "staff-name": "Jane Coach"}',
+      'player=Erling Haaland manager_name: Mikel Arteta staffName="Carlos Cuesta" team_name=Liverpool FC',
+      'Safe fields: playerCount=25 "teamId": 42 club_id=10 staff_count=14 normal prose stays readable',
+    ].join('\n');
+
+    const redacted = redactSensitiveText(bypassPayload, 4000);
+
+    assert.doesNotMatch(redacted, /json-secret-key-1234/);
+    assert.doesNotMatch(redacted, /space separated/);
+    assert.doesNotMatch(redacted, /single quoted secret value/);
+    assert.doesNotMatch(redacted, /KVV Zelzate/);
+    assert.doesNotMatch(redacted, /First Team Squad 2027\.csv/);
+    assert.doesNotMatch(redacted, /Squad View 2027\.html/);
+    assert.doesNotMatch(redacted, /Club Report 2027\.txt/);
+    assert.doesNotMatch(redacted, /\\Alice\\/);
+    assert.doesNotMatch(redacted, /\\\\Bob\\\\/);
+    assert.doesNotMatch(redacted, /\/Charlie\//);
+    assert.doesNotMatch(redacted, /Arsenal FC/);
+    assert.doesNotMatch(redacted, /John Smith/);
+    assert.doesNotMatch(redacted, /Pep Guardiola/);
+    assert.doesNotMatch(redacted, /Jane Coach/);
+    assert.doesNotMatch(redacted, /Erling Haaland/);
+    assert.doesNotMatch(redacted, /Mikel Arteta/);
+    assert.doesNotMatch(redacted, /Carlos Cuesta/);
+    assert.doesNotMatch(redacted, /Liverpool FC/);
+
+    assert.match(redacted, /"api_key":"\[redacted\]"/);
+    assert.match(redacted, /"token":"\[redacted\]"/);
+    assert.match(redacted, /'private_key':'\[redacted\]'/);
+    assert.match(redacted, /"<save-file>"/);
+    assert.match(redacted, /'<export-file>'/);
+    assert.match(redacted, /C:\\<user>\\Documents\\<save-file>/);
+    assert.match(redacted, /C:\\\\<user>\\\\Documents\\\\<export-file>/);
+    assert.match(redacted, /C:\/<user>\/Exports\/<export-file>/);
+    assert.match(redacted, /"club_name":"<redacted>"/);
+    assert.match(redacted, /"teamName":"<redacted>"/);
+    assert.match(redacted, /"player_name":"<redacted>"/);
+    assert.match(redacted, /"manager":"<redacted>"/);
+    assert.match(redacted, /"staff-name":"<redacted>"/);
+
+    // Safe telemetry fields and non-matching prose must remain intact
+    assert.match(redacted, /playerCount=25/);
+    assert.match(redacted, /"teamId": 42/);
+    assert.match(redacted, /club_id=10/);
+    assert.match(redacted, /staff_count=14/);
+    assert.match(redacted, /normal prose stays readable/);
+
+    // Unclosed quoted secrets with spaces or newlines remain unchanged in linear time
+    assert.equal(
+      redactSensitiveText('token="unclosed value with spaces\nnext=ok', 400),
+      'token="unclosed value with spaces\nnext=ok',
+    );
+    assert.equal(
+      redactSensitiveText(`"token": "${'a '.repeat(400)}still-unclosed`, 2000),
+      `"token": "${'a '.repeat(400)}still-unclosed`,
+    );
+
+    const adversarialQuoted =
+      '"api_key": "' + 'word '.repeat(2000) + ' "file name '.repeat(500) + '"';
+    const { result: adversarialOut } = measureWithGuardrail({
+      label: 'R835 linear-time quoted secret and filename redaction',
+      budgetMs: 2000,
+      run: () => redactSensitiveText(adversarialQuoted, 4000),
+    });
+    assert.equal(adversarialOut.length, 4000);
+  });
+
+  it('R835: installGlobalErrorReporting skips loadTelemetry during ?share= sessions while keeping rememberLastErrorReport intact', async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const originalWarn = console.warn;
+
+    const listeners = new Map<string, Set<(event: unknown) => void>>();
+    const values = new Map<string, string>();
+    const storage: UsageStorage = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+      removeItem: (key) => {
+        values.delete(key);
+      },
+    };
+    const mockLocation = { pathname: '/', search: '?share=readonly_token_r835' };
+    let loadTelemetryCalls = 0;
+    let captureExceptionCalls = 0;
+    let fetchCalls = 0;
+
+    try {
+      console.warn = () => {};
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: storage,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {},
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: storage,
+          location: mockLocation,
+          fetch: async () => {
+            fetchCalls += 1;
+            return new Response('{}', { status: 200 });
+          },
+          addEventListener: (type: string, fn: (event: unknown) => void) => {
+            const set = listeners.get(type) ?? new Set();
+            set.add(fn);
+            listeners.set(type, set);
+          },
+          removeEventListener: (type: string, fn: (event: unknown) => void) => {
+            listeners.get(type)?.delete(fn);
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      resetUsageSignalStateForTests();
+      resetErrorReportStateForTests();
+
+      const uninstall = installGlobalErrorReporting({
+        loadTelemetry: async () => {
+          loadTelemetryCalls += 1;
+          return {
+            captureException: () => {
+              captureExceptionCalls += 1;
+            },
+          };
+        },
+      });
+
+      for (const fn of listeners.get('error') ?? []) {
+        fn({ error: new Error('share view local crash'), message: 'share view local crash' });
+      }
+      await Promise.resolve();
+
+      // Local report is still remembered for manual copy, but zero network or telemetry module loads occur
+      assert.equal(getLastErrorReport()?.error.message, 'share view local crash');
+      assert.equal(loadTelemetryCalls, 0);
+      assert.equal(captureExceptionCalls, 0);
+      assert.equal(fetchCalls, 0);
+
+      // Leaving ?share= mode allows subsequent errors to load telemetry normally
+      mockLocation.search = '';
+      for (const fn of listeners.get('error') ?? []) {
+        fn({ error: new Error('normal hub crash'), message: 'normal hub crash' });
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(loadTelemetryCalls, 1);
+      assert.equal(captureExceptionCalls, 1);
+      assert.equal(fetchCalls, 1);
+
+      uninstall();
+    } finally {
+      console.warn = originalWarn;
+      resetUsageSignalStateForTests();
+      resetErrorReportStateForTests();
+      if (originalWindow) {
+        Object.defineProperty(globalThis, 'window', originalWindow);
+      } else {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+      if (originalLocalStorage) {
+        Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage');
+      }
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator');
+      }
+    }
+  });
 });

@@ -8,6 +8,7 @@
  * player, save, prompt or file name. Events are batched in memory only.
  */
 
+import { isShareLinkSession } from '../hooks/useShareSummary';
 import {
   removeStorageKeysByPrefix,
   resolveDevicePreferenceStorage,
@@ -194,19 +195,23 @@ function bufferPendingTelemetrySignal(signal: UsageSignal): void {
   }
 }
 
+function isUsageTrackingBlocked(): boolean {
+  return !isUsageSignalsEnabled() || isShareLinkSession();
+}
+
 export function registerUsageSignalTelemetrySink(
   sink: UsageSignalTelemetrySink | null,
 ): () => void {
   telemetrySink = sink;
   if (sink) {
-    if (!isUsageSignalsEnabled()) {
+    if (isUsageTrackingBlocked()) {
       pendingTelemetrySignals = [];
     } else if (pendingTelemetrySignals.length > 0) {
       const pending = pendingTelemetrySignals;
       pendingTelemetrySignals = [];
       for (const signal of pending) {
-        if (!isUsageSignalsEnabled() || telemetrySink !== sink) {
-          if (!isUsageSignalsEnabled()) pendingTelemetrySignals = [];
+        if (isUsageTrackingBlocked() || telemetrySink !== sink) {
+          if (isUsageTrackingBlocked()) pendingTelemetrySignals = [];
           break;
         }
         forwardSignalToTelemetrySink(signal);
@@ -221,7 +226,7 @@ export function registerUsageSignalTelemetrySink(
 }
 
 function forwardSignalToTelemetrySink(signal: UsageSignal): void {
-  if (!isUsageSignalsEnabled()) return;
+  if (isUsageTrackingBlocked()) return;
   if (!telemetrySink) {
     bufferPendingTelemetrySignal(signal);
     return;
@@ -251,7 +256,7 @@ function forwardSignalToTelemetrySink(signal: UsageSignal): void {
 
 export function trackSectionView(section: UsageSection, options: { force?: boolean } = {}): void {
   currentSection = section;
-  if (!isUsageSignalsEnabled()) return;
+  if (isUsageTrackingBlocked()) return;
   if (!options.force && lastTrackedSection === section) return;
   lastTrackedSection = section;
   const signal = buildUsageSignal({ name: 'section_view', section });
@@ -263,7 +268,7 @@ export function trackFeatureOpen(
   feature: UsageFeature,
   options: { transport?: UsageTransport; immediate?: boolean } = {},
 ): void {
-  if (!isUsageSignalsEnabled()) return;
+  if (isUsageTrackingBlocked()) return;
   const signal = buildUsageSignal({ name: 'feature_open', feature, transport: options.transport });
   enqueue(signal);
   forwardSignalToTelemetrySink(signal);
@@ -292,6 +297,7 @@ export function clearUsageSignalQueue(): void {
 export async function sendUsageSignals(events: UsageSignal[]): Promise<boolean> {
   if (
     usageEndpointUnavailable ||
+    isUsageTrackingBlocked() ||
     events.length === 0 ||
     typeof window === 'undefined' ||
     typeof window.fetch !== 'function'
@@ -320,7 +326,7 @@ export async function sendUsageSignals(events: UsageSignal[]): Promise<boolean> 
 }
 
 export async function flushUsageSignals(sender: UsageSender = sendUsageSignals): Promise<boolean> {
-  if (!isUsageSignalsEnabled()) {
+  if (isUsageTrackingBlocked()) {
     clearUsageSignalQueue();
     return false;
   }
