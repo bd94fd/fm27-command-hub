@@ -90,6 +90,7 @@ interface MobileMoreSheetProps {
   canPromptInstall: boolean;
   isIosSafari: boolean;
   updateAvailable: boolean;
+  isUpdateDeferred?: boolean;
   isCheckingForUpdate?: boolean;
   onPromptInstall: () => void;
   onApplyUpdate: () => void;
@@ -153,6 +154,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   canPromptInstall,
   isIosSafari,
   updateAvailable,
+  isUpdateDeferred = false,
   isCheckingForUpdate = false,
   onPromptInstall,
   onApplyUpdate,
@@ -471,19 +473,22 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               {updateAvailable ? (
                 <button
                   type="button"
+                  disabled={isUpdateDeferred}
                   onClick={() => {
                     onClose();
                     onApplyUpdate();
                   }}
-                  className="col-span-full min-w-0 min-h-[48px] px-3 py-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                  className="col-span-full min-w-0 min-h-[48px] px-3 py-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 flex items-center gap-2.5 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <RefreshCw className="w-4 h-4 text-emerald-300 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold whitespace-normal break-words">
-                      Apply App Update
+                      {isUpdateDeferred ? 'Update Waiting…' : 'Apply App Update'}
                     </div>
                     <div className="text-2xs text-emerald-200 whitespace-normal break-words">
-                      Refresh safely to load the newest build
+                      {isUpdateDeferred
+                        ? 'Waiting for active task to finish'
+                        : 'Refresh safely to load the newest build'}
                     </div>
                   </div>
                 </button>

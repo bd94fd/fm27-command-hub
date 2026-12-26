@@ -1049,16 +1049,20 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     (club: RelegatedClubRaidEntry) => {
       if (!onAskAnalyst) return;
       captureEvent('journey_analyst_handoff', { kind: 'relegated_raid' });
-      void import('../utils/relegatedClubRaids').then(({ buildRelegatedClubRaidAnalystPrompt }) => {
-        onAskAnalyst(
-          buildRelegatedClubRaidAnalystPrompt({
-            managedClubName: relegatedRaidsState.toClubName || clubName || 'Your Club',
-            club,
-            divisionName: relegatedRaidsState.report?.fromDivisionName ?? null,
-            currencySymbol,
-          }),
-        );
-      });
+      void import('../utils/relegatedClubRaids')
+        .then(({ buildRelegatedClubRaidAnalystPrompt }) => {
+          onAskAnalyst(
+            buildRelegatedClubRaidAnalystPrompt({
+              managedClubName: relegatedRaidsState.toClubName || clubName || 'Your Club',
+              club,
+              divisionName: relegatedRaidsState.report?.fromDivisionName ?? null,
+              currencySymbol,
+            }),
+          );
+        })
+        .catch(() => {
+          feedback.error('Could not open relegated club briefing. Reload and try again.');
+        });
     },
     [
       clubName,

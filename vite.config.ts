@@ -561,7 +561,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:data[\\/]fm27GuidanceRegistry|utils[\\/]fm27AccuracyCheck)\.ts$/.test(
+                    /[\\/]src[\\/](?:data[\\/]fm27GuidanceRegistry|utils[\\/](?:fm27AccuracyCheck|fixtureRunIn))\.ts$/.test(
                       moduleId,
                     )
                   ) {

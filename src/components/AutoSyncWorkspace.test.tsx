@@ -18,7 +18,11 @@ import {
 import { makeComponentHydratedSave, makeComponentSquad } from '../test/componentFixtures';
 import { measureAsyncWithGuardrail } from '../testUtils/timingGuardrail';
 import { DECODE_TARGET_STORAGE_KEY } from '../utils/decodeTarget';
-import { FM27_CHAT_STORAGE_KEY } from '../services/chatStorage';
+import {
+  FM27_CHAT_STORAGE_KEY,
+  resolveChatClubKey,
+  saveClubChatHistory,
+} from '../services/chatStorage';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { createMemoryStorage } from '../utils/browserStorage';
 import type { HubPanel } from '../utils/navigationUrl';
@@ -3485,5 +3489,60 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         'Incrementing snapshotResetNonce must clear stale attachedFmFiles',
       );
     });
+  });
+
+  test('R828: handleCopyText surfaces composer notice without unhandled rejection when clipboard fails and openImportPicker guards local warmup', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+
+    Object.defineProperty(harness.window.navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          throw new Error('Clipboard unavailable');
+        },
+      },
+    });
+    harness.document.execCommand = () => false;
+
+    saveClubChatHistory(
+      resolveChatClubKey('Arsenal FC'),
+      [
+        {
+          id: 'turn-1',
+          role: 'assistant',
+          analysisMarkdown: 'Press high on the right flank.',
+        },
+      ],
+      harness.window.localStorage,
+    );
+
+    try {
+      render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={makeComponentSquad()}
+          clubName="Arsenal FC"
+          currentSaveDate="14/03/2027"
+          onAddMatch={() => {}}
+        />,
+      );
+
+      const copyChatBtn = await waitFor(() =>
+        screen.getByRole('button', { name: /Copy (full )?chat/i }),
+      );
+      fireEvent.click(copyChatBtn);
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Could not copy to clipboard in this browser/i));
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(unhandled.length, 0);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });

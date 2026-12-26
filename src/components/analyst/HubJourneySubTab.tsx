@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
+import { InlineLazyFallback, LazyBoundary } from '../LazyBoundary';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -90,52 +91,64 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
 
   return (
     <>
-      <SeasonRecapAwardsCard
+      <LazyBoundary
         key={snapshotResetNonce}
-        clubName={resolvedClubName}
-        saveDate={saveDate}
-        players={players}
-        matches={matches}
-        loansOut={hydratedFmSave?.loansOut ?? null}
-        leagueStanding={decodedSavePayload?.leagueStanding ?? null}
-        bankBalance={finances?.balance ?? null}
-        finances={finances}
-        governance={liveGovernance ?? decodedSavePayload?.governance ?? null}
-        divisionBenchmarks={
-          hydratedFmSave?.divisionBenchmarks ?? decodedSavePayload?.divisionBenchmarks ?? null
-        }
-        runwayLabel={runwayLabel}
-        tacticFormation={hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null}
-        isDemoMode={effectiveIsDemoMode}
-        isFastSync={Boolean(hydratedFmSave?.fastSync)}
-        onRequestFullSync={onRequestFullSync}
-        onSelectPlayer={onSelectPlayer}
-        onAskAnalyst={onAskAnalyst}
-      />
-      {hasLoadedSave && (
-        <SaveChroniclePanel
+        scopeLabel="Season Recap"
+        fallback={<InlineLazyFallback label="Season Recap" tall />}
+      >
+        <SeasonRecapAwardsCard
           clubName={resolvedClubName}
           saveDate={saveDate}
           players={players}
           matches={matches}
+          loansOut={hydratedFmSave?.loansOut ?? null}
           leagueStanding={decodedSavePayload?.leagueStanding ?? null}
           bankBalance={finances?.balance ?? null}
+          finances={finances}
+          governance={liveGovernance ?? decodedSavePayload?.governance ?? null}
+          divisionBenchmarks={
+            hydratedFmSave?.divisionBenchmarks ?? decodedSavePayload?.divisionBenchmarks ?? null
+          }
           runwayLabel={runwayLabel}
-          refreshToken={refreshToken}
+          tacticFormation={hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null}
+          isDemoMode={effectiveIsDemoMode}
+          isFastSync={Boolean(hydratedFmSave?.fastSync)}
+          onRequestFullSync={onRequestFullSync}
+          onSelectPlayer={onSelectPlayer}
+          onAskAnalyst={onAskAnalyst}
         />
+      </LazyBoundary>
+      {hasLoadedSave && (
+        <LazyBoundary
+          scopeLabel="Save Chronicle"
+          fallback={<InlineLazyFallback label="Save Chronicle" tall />}
+        >
+          <SaveChroniclePanel
+            clubName={resolvedClubName}
+            saveDate={saveDate}
+            players={players}
+            matches={matches}
+            leagueStanding={decodedSavePayload?.leagueStanding ?? null}
+            bankBalance={finances?.balance ?? null}
+            runwayLabel={runwayLabel}
+            refreshToken={refreshToken}
+          />
+        </LazyBoundary>
       )}
-      <SaveSnapshotDiffPanel
-        refreshToken={refreshToken}
-        liveMatches={matches}
-        activeBuild={meta?.patchCompatibility?.detectedBuild ?? meta?.build ?? null}
-        onJourneyReportChange={onJourneyReportChange}
-        onSnapshotHistoryMutated={onSnapshotHistoryMutated}
-        onAskAnalyst={(prompt) => onAskAnalyst(prompt, true)}
-        onOpenShortlist={onOpenShortlist ?? openRecruitment}
-        onRequestImport={onRequestImport}
-        onTrySampleClub={onTrySampleClub}
-        isLoadingSampleClub={isLoadingSampleClub}
-      />
+      <LazyBoundary scopeLabel="Save Diff" fallback={<InlineLazyFallback label="Save Diff" tall />}>
+        <SaveSnapshotDiffPanel
+          refreshToken={refreshToken}
+          liveMatches={matches}
+          activeBuild={meta?.patchCompatibility?.detectedBuild ?? meta?.build ?? null}
+          onJourneyReportChange={onJourneyReportChange}
+          onSnapshotHistoryMutated={onSnapshotHistoryMutated}
+          onAskAnalyst={(prompt) => onAskAnalyst(prompt, true)}
+          onOpenShortlist={onOpenShortlist ?? openRecruitment}
+          onRequestImport={onRequestImport}
+          onTrySampleClub={onTrySampleClub}
+          isLoadingSampleClub={isLoadingSampleClub}
+        />
+      </LazyBoundary>
     </>
   );
 };

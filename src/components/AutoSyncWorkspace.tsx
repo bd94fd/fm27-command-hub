@@ -1324,7 +1324,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const openImportPicker = (entryPoint: ImportEntryPoint, inputEl: HTMLInputElement | null) => {
     pendingImportRef.current = { entryPoint, isRetry: false };
     if (decodeTarget === 'local') {
-      void import('../services/fmSaveReader').then((mod) => mod.warmBrowserDecoder());
+      void import('../services/fmSaveReader')
+        .then((mod) => mod.warmBrowserDecoder())
+        .catch(() => {});
     }
     inputEl?.click();
   };
@@ -1413,8 +1415,13 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const handleCopyText = useCallback(
     async (id: string, text: string) => {
       if (!text.trim()) return;
-      const { copyTextToClipboard } = await import('../utils/reportDelivery');
-      const copied = await copyTextToClipboard(text);
+      let copied = false;
+      try {
+        const { copyTextToClipboard } = await import('../utils/reportDelivery');
+        copied = await copyTextToClipboard(text);
+      } catch {
+        copied = false;
+      }
       if (copied) {
         setCopiedId(id);
         feedback.success(
@@ -1465,7 +1472,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         return `[${speaker}]\n${formatTurnForCopy(t)}`;
       })
       .join('\n\n---\n\n');
-    handleCopyText('full-chat', transcript);
+    void handleCopyText('full-chat', transcript);
   };
 
   const disarmClearChat = () => {

@@ -9,7 +9,7 @@
  * HTML or Markdown chronicles.
  */
 
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -47,7 +47,7 @@ import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
-import { InlineLazyFallback } from './LazyBoundary';
+import { InlineLazyFallback, LazyBoundary } from './LazyBoundary';
 
 const BestXiPitchCard = createRetryableLazy(() =>
   import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
@@ -1003,13 +1003,16 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
                 {/* Chapter Best XI Pitch (gold markers for new arrivals) */}
                 {selectedEnriched.bestXi && (
-                  <Suspense fallback={<InlineLazyFallback label="Chapter Best XI pitch" tall />}>
+                  <LazyBoundary
+                    scopeLabel="Chapter Best XI"
+                    fallback={<InlineLazyFallback label="Chapter Best XI pitch" tall />}
+                  >
                     <BestXiPitchCard
                       lineup={selectedEnriched.bestXi}
                       title="Chapter Best XI"
                       testId="chronicle-chapter-best-xi-pitch"
                     />
-                  </Suspense>
+                  </LazyBoundary>
                 )}
 
                 {/* Key Arrivals & Departures (Star ratings only, zero raw CA/PA) */}

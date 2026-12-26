@@ -161,7 +161,9 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
 
   const handleImportClick = () => {
     if (decodeTarget === 'local') {
-      void import('../../services/fmSaveReader').then((mod) => mod.warmBrowserDecoder());
+      void import('../../services/fmSaveReader')
+        .then((mod) => mod.warmBrowserDecoder())
+        .catch(() => {});
     }
     fileInputRef.current?.click();
   };

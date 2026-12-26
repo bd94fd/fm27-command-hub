@@ -441,11 +441,7 @@ export function CommandHubApp({
   );
   const pendingQuickPickRetryRef = useRef<boolean>(false);
   const pendingQuickPickEntryPointRef = useRef<ImportEntryPoint | null>(null);
-  const pwa = usePwaLifecycle({
-    isBusy: workspaceBusy || isBackgroundSyncActive,
-  });
-  const pwaIsInstalledRef = useRef<boolean>(pwa.isInstalled);
-  pwaIsInstalledRef.current = pwa.isInstalled;
+  const pwaIsInstalledRef = useRef<boolean>(false);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickFmFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -551,14 +547,6 @@ export function CommandHubApp({
       showGlobalToast('Ready to sync — tap Import .fm to pick your save file.');
     }
   }, [showGlobalToast]);
-
-  // Switch straight to Hub Analyst when a .fm save is opened via PWA file_handlers
-  useEffect(() => {
-    if (pwa.launchedFmFile) {
-      setMobileHomeOpen(false);
-      selectTab('sync', 'analyst');
-    }
-  }, [pwa.launchedFmFile, selectTab, setMobileHomeOpen]);
 
   const handleOpenRecentView = openRecentView;
 
@@ -1489,20 +1477,6 @@ export function CommandHubApp({
   const handleBulkMergePlayers = bulkMergePlayers;
   const handleApplyPlayerUpdates = applyPlayerUpdates;
 
-  const handlePromptInstall = useCallback(() => {
-    void pwa.promptInstall().then((outcome) => {
-      if (outcome === 'accepted') {
-        showGlobalToast('FM27 Hub installed to your home screen.');
-      }
-    });
-  }, [pwa, showGlobalToast]);
-
-  const handleCheckForUpdate = useCallback(() => {
-    void pwa.checkForUpdate().then((outcome) => {
-      showGlobalToast(formatManualUpdateCheckToast(outcome));
-    });
-  }, [pwa, showGlobalToast]);
-
   const handleToggleMenu = useCallback(() => setShowMoreSheet((prev) => !prev), [setShowMoreSheet]);
   const handleOpenSearch = useCallback(
     () => handleSetCommandPaletteOpen(true),
@@ -1514,13 +1488,6 @@ export function CommandHubApp({
   );
   const handleOpenShare = useCallback(() => openTrackedShare('squad'), [openTrackedShare]);
   const handleDismissStorageWarning = useCallback(() => setStorageWarningOpen(false), []);
-  const handleClearExternalFmFile = useCallback(() => {
-    if (externalFmFileRequest) {
-      setExternalFmFileRequest(null);
-    } else {
-      pwa.clearLaunchedFmFile();
-    }
-  }, [externalFmFileRequest, pwa]);
   const handleCloseFindSimilar = useCallback(
     () => setFindSimilarPlayer(null),
     [setFindSimilarPlayer],
@@ -1558,6 +1525,46 @@ export function CommandHubApp({
     refreshIfLoaded: saveLibrary.refreshIfLoaded,
     clearEntries: saveLibrary.clearEntries,
   };
+
+  const isPwaBusy =
+    workspaceBusy ||
+    isBackgroundSyncActive ||
+    isClearing ||
+    isExporting ||
+    isImporting ||
+    Boolean(saveLibrary.busyKey);
+  const pwa = usePwaLifecycle({ isBusy: isPwaBusy });
+  pwaIsInstalledRef.current = pwa.isInstalled;
+
+  // Switch straight to Hub Analyst when a .fm save is opened via PWA file_handlers
+  useEffect(() => {
+    if (pwa.launchedFmFile) {
+      setMobileHomeOpen(false);
+      selectTab('sync', 'analyst');
+    }
+  }, [pwa.launchedFmFile, selectTab, setMobileHomeOpen]);
+
+  const handlePromptInstall = useCallback(() => {
+    void pwa.promptInstall().then((outcome) => {
+      if (outcome === 'accepted') {
+        showGlobalToast('FM27 Hub installed to your home screen.');
+      }
+    });
+  }, [pwa, showGlobalToast]);
+
+  const handleCheckForUpdate = useCallback(() => {
+    void pwa.checkForUpdate().then((outcome) => {
+      showGlobalToast(formatManualUpdateCheckToast(outcome));
+    });
+  }, [pwa, showGlobalToast]);
+
+  const handleClearExternalFmFile = useCallback(() => {
+    if (externalFmFileRequest) {
+      setExternalFmFileRequest(null);
+    } else {
+      pwa.clearLaunchedFmFile();
+    }
+  }, [externalFmFileRequest, pwa]);
 
   const visibleRecoveryPreview = isBackgroundSyncActive ? null : recoveryPreview;
   const hasHeaderData = players.length > 0 || recruitmentCases.length > 0;
@@ -1632,6 +1639,7 @@ export function CommandHubApp({
                 canPromptInstall={pwa.canPromptInstall}
                 isInstalled={pwa.isInstalled}
                 updateAvailable={pwa.updateAvailable}
+                isUpdateDeferred={pwa.isUpdateDeferred}
                 isCheckingForUpdate={pwa.isCheckingForUpdate}
                 quickFmInputRef={quickFmFileInputRef}
                 backupInputRef={backupFileInputRef}

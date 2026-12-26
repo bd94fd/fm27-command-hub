@@ -3,15 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, {
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -915,7 +907,10 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {activeTab === 'best_xi' && (
         <div {...tablist.getPanelProps('best_xi')} className="space-y-3">
           {activeBestXiLineup ? (
-            <Suspense fallback={<InlineLazyFallback label="Season Best XI pitch" tall />}>
+            <LazyBoundary
+              scopeLabel="Season Best XI"
+              fallback={<InlineLazyFallback label="Season Best XI pitch" tall />}
+            >
               <BestXiPitchCard
                 lineup={activeBestXiLineup}
                 title="Season Best XI"
@@ -926,7 +921,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 onSelectPlayer={onSelectPlayer ? handleSelectBestXiPlayer : undefined}
                 selectablePlayerUids={onSelectPlayer ? selectableBestXiUids : undefined}
               />
-            </Suspense>
+            </LazyBoundary>
           ) : (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-1">
               <Users className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
