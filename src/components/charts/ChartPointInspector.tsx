@@ -163,7 +163,7 @@ const DiscreteInspector: React.FC<DiscreteChartPointInspectorProps> = ({
               onMouseLeave={() => onHoverChange?.(null)}
               onClick={() => togglePin(item.id)}
               onKeyDown={(event) => handleKeyDown(item.id, index, event)}
-              className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 type-meta font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 ${
+              className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 max-w-full inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 type-meta font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 ${
                 isPinned
                   ? 'border-emerald-400 bg-emerald-500/20 text-white'
                   : isActive
@@ -179,11 +179,13 @@ const DiscreteInspector: React.FC<DiscreteChartPointInspectorProps> = ({
                   className={`h-2 w-2 rounded-full shrink-0 ${item.indicatorClassName}`}
                 />
               )}
-              <span>{item.label}</span>
+              <span className="min-w-0 break-words">{item.label}</span>
               {item.valueLabel && (
                 <>
                   {' '}
-                  <span className="font-mono tabular-nums text-emerald-300">{item.valueLabel}</span>
+                  <span className="font-mono tabular-nums text-emerald-300 shrink-0">
+                    {item.valueLabel}
+                  </span>
                 </>
               )}
             </button>

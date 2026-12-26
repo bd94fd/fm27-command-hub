@@ -282,8 +282,18 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                 const plotW = Math.max(80, width - padL - padR);
                 const plotH = Math.max(80, height - padT - padB);
                 const maxPts = Math.max(3, ...graphics.monthlyPoints.map((bar) => bar.points));
-                const step = plotW / Math.max(1, graphics.monthlyPoints.length);
+                const monthCount = graphics.monthlyPoints.length;
+                const step = plotW / Math.max(1, monthCount);
                 const barW = Math.max(12, Math.min(38, step * 0.62));
+                const labelStride =
+                  monthCount <= 6 ? 1 : Math.max(1, Math.ceil(34 / Math.max(1, step)));
+                const lastIdx = monthCount - 1;
+                const lastStrideIdx =
+                  lastIdx > 0 ? Math.floor((lastIdx - 1) / labelStride) * labelStride : 0;
+                const showLastLabel =
+                  lastIdx > 0 &&
+                  lastIdx % labelStride !== 0 &&
+                  (lastIdx - lastStrideIdx) * step >= 32;
 
                 return (
                   <svg
@@ -333,6 +343,9 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                             ? CHART_COLORS.sky[500]
                             : CHART_COLORS.amber[500];
 
+                      const showMonthLabel =
+                        idx % labelStride === 0 || (idx === lastIdx && showLastLabel);
+
                       return (
                         <g
                           key={bar.monthKey}
@@ -361,15 +374,17 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                           >
                             {bar.points}
                           </text>
-                          <text
-                            x={cx}
-                            y={height - 6}
-                            textAnchor="middle"
-                            fontSize={12}
-                            fill={CHART_COLORS.slate[400]}
-                          >
-                            {bar.label.split(' ')[0]}
-                          </text>
+                          {showMonthLabel && (
+                            <text
+                              x={cx}
+                              y={height - 6}
+                              textAnchor="middle"
+                              fontSize={12}
+                              fill={CHART_COLORS.slate[400]}
+                            >
+                              {bar.label.split(' ')[0]}
+                            </text>
+                          )}
                         </g>
                       );
                     })}

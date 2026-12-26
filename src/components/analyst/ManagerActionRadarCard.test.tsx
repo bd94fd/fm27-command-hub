@@ -620,4 +620,50 @@ describe('ManagerActionRadarCard interactive component tests', () => {
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
   });
+
+  test('R839: alert action group and navigation CTA wrap cleanly for 200% mobile zoom while keeping 44px touch targets', () => {
+    const hydrated = makeRichHydratedSave();
+    const players = makeComponentSquad().map((p, idx) =>
+      idx === 0 ? { ...p, status: 'Injured' as const, expires: '30/06/2027' } : p,
+    );
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+
+    render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-01-15"
+        onNavigate={() => {}}
+        onAskAnalyst={() => {}}
+      />,
+    );
+
+    const expandBtn = screen.getByRole('button', { name: /Expand Manager Action Radar/i });
+    fireEvent.click(expandBtn);
+
+    const alertList = screen.getByTestId('radar-alert-list');
+    const ctaButtons = Array.from(alertList.querySelectorAll('button')).filter(
+      (btn): btn is HTMLButtonElement =>
+        btn instanceof HTMLElement && /^Open\s+/.test((btn.textContent ?? '').trim()),
+    );
+    assert.ok(ctaButtons.length > 0, 'Expected at least one navigation CTA button');
+
+    for (const cta of ctaButtons) {
+      assert.match(cta.className, /\bmax-w-full\b/);
+      assert.match(cta.className, /\bwhitespace-normal\b/);
+      assert.match(cta.className, /\bsm:whitespace-nowrap\b/);
+      assert.match(cta.className, /\bmin-h-\[44px\]/);
+
+      const actionGroup = cta.parentElement;
+      assert.ok(actionGroup, 'Expected action group wrapper around CTA button');
+      assert.match(actionGroup.className, /\bflex-wrap\b/);
+      assert.match(actionGroup.className, /\bw-full\b/);
+      assert.match(actionGroup.className, /\bmin-w-0\b/);
+      assert.match(actionGroup.className, /\bsm:w-auto\b/);
+      assert.match(actionGroup.className, /\bsm:flex-nowrap\b/);
+      assert.match(actionGroup.className, /\bsm:shrink-0\b/);
+    }
+  });
 });

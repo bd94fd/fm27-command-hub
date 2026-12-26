@@ -407,12 +407,12 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                       <span className="text-slate-600 dark:text-slate-300">{alert.detail}</span>
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <div className="flex flex-wrap items-center justify-end gap-2 w-full min-w-0 sm:w-auto sm:flex-nowrap sm:shrink-0 sm:self-center">
                     {onNavigate && (
                       <button
                         type="button"
                         onClick={() => handleAlertNavigate(alert)}
-                        className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[32px] max-w-full px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-normal sm:whitespace-nowrap text-center leading-snug transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         {alert.ctaLabel}
                       </button>
