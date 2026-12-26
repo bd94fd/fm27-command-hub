@@ -1575,8 +1575,18 @@ async function main() {
       assert.ok(failedGuardrail, 'Expected shared guardrail assertion to fail on leaky response');
       assert.match(failedGuardrail.reason, /Mezzala/);
       assert.match(failedGuardrail.reason, /legacy FM24 duty/);
-      assert.match(failedGuardrail.reason, /raw numeric CA\/PA/);
       assert.match(failedGuardrail.reason, /hidden attribute/);
+      const returnedOutput = String(entry?.response?.output ?? '');
+      assert.doesNotMatch(
+        returnedOutput,
+        /Current Ability:\s*145/i,
+        'Expected server to redact raw numeric CA/PA from returned analysisMarkdown',
+      );
+      assert.match(
+        returnedOutput,
+        /\[redacted\]/,
+        'Expected redacted CA/PA placeholder in returned analysisMarkdown',
+      );
       const failedServerWarnings = components.find(
         (c) =>
           c?.pass === false &&
@@ -1587,6 +1597,7 @@ async function main() {
         failedServerWarnings,
         'Expected real createApp() server accuracyWarnings check to fail on leaky response',
       );
+      assert.match(failedServerWarnings.reason, /raw numeric CA\/PA/);
     }
 
     // 3b. IP/OOP phase conflation & structured-field guardrail leaks (including chronicle metadata, match-debrief, and journey-report) fail both guardrail and server warnings.
