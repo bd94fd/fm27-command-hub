@@ -33,9 +33,17 @@ export function usePriorSnapshots(
     overrideSnapshots,
   } = options;
   const { isDemoMode, sessionResetNonce, storage } = useWorkspaceSession();
+  const trimmedClub = typeof clubName === 'string' && clubName.trim() ? clubName.trim() : undefined;
   const [snapshots, setSnapshots] = useState<ReadonlyArray<SaveHistoryPoint>>(EMPTY_SNAPSHOTS);
   const [crossTabRevision, setCrossTabRevision] = useState(0);
   const requestIdRef = useRef(0);
+  const lastSourceRef = useRef<readonly unknown[]>([
+    trimmedClub,
+    isDemoMode,
+    storage,
+    sessionResetNonce,
+    snapshotResetNonce,
+  ]);
 
   useEffect(() => {
     if (!enabled || isDemoMode || overrideSnapshots !== undefined) return;
@@ -59,10 +67,24 @@ export function usePriorSnapshots(
   }, [enabled, isDemoMode, overrideSnapshots]);
 
   useEffect(() => {
+    const nextSource = [
+      trimmedClub,
+      isDemoMode,
+      storage,
+      sessionResetNonce,
+      snapshotResetNonce,
+    ] as const;
+    const sourceChanged = nextSource.some((val, idx) => val !== lastSourceRef.current[idx]);
+    lastSourceRef.current = nextSource;
+
     if (overrideSnapshots !== undefined) return;
     if (!enabled) {
-      setSnapshots(EMPTY_SNAPSHOTS);
+      setSnapshots((prev) => (prev.length === 0 ? prev : EMPTY_SNAPSHOTS));
       return;
+    }
+
+    if (sourceChanged) {
+      setSnapshots((prev) => (prev.length === 0 ? prev : EMPTY_SNAPSHOTS));
     }
 
     const requestId = ++requestIdRef.current;
@@ -78,8 +100,6 @@ export function usePriorSnapshots(
           storage,
           sessionResetNonce,
         });
-        const trimmedClub =
-          typeof clubName === 'string' && clubName.trim() ? clubName.trim() : undefined;
         const rows = await adapter.listLatestSaveHistoryPoints(12, trimmedClub);
         if (cancelled || requestId !== requestIdRef.current) return;
         setSnapshots(rows);
@@ -94,7 +114,7 @@ export function usePriorSnapshots(
       cancelled = true;
     };
   }, [
-    clubName,
+    trimmedClub,
     crossTabRevision,
     enabled,
     isDemoMode,

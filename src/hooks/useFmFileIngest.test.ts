@@ -4757,3 +4757,321 @@ test('R793: useFmFileIngest emits non-undo success confirmation when replace mer
     __resetFeedbackBusForTests();
   }
 });
+
+test('R827: mid-decode import epoch change blocks checkpoints, IndexedDB cache/library writes, onApplyDecodedFmSave, and Analyst dispatch', async () => {
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+  let importEpoch = 10;
+  let putCachedCalls = 0;
+  let putLibraryCalls = 0;
+  let applyCalls = 0;
+  let dispatchCalls = 0;
+  let buildRunCalls = 0;
+  const checkpointEpochs: Array<number | undefined> = [];
+
+  let releaseDecode!: (payload: DecodedFmSavePayload) => void;
+  const decodePromise = new Promise<DecodedFmSavePayload>((resolve) => {
+    releaseDecode = resolve;
+  });
+
+  const makePayload = (clubName: string): DecodedFmSavePayload =>
+    ({
+      meta: {
+        game: 'FM27',
+        build: '27.2.1',
+        knownBuild: true,
+        saveName: 'stale_save.fm',
+        clubUid: 4165,
+        clubName,
+        managerName: 'Coach Test',
+        balance: 250_000,
+        gameDateDmy: '14/09/2027',
+        gameDateIso: '2027-09-14',
+        fmsaveVersion: '0.25.0',
+        fastSync: false,
+      },
+      players: [{ uid: 101, name: 'Test Midfielder', position: 'MC', attributes: { passing: 15 } }],
+      playedMatches: [],
+      upcomingFixtures: [],
+      tactics: [],
+      activeInjuries: [],
+      mentoring: [],
+      warnings: [],
+      extractionWarnings: ['Old save warning'],
+      stepTimingsMs: { decode: 42 },
+    }) as unknown as DecodedFmSavePayload;
+
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const fmImportStateRef = {
+    current: {
+      latestRunId: 0,
+      activeRunId: null as number | null,
+      preserveNoticesEpoch: null as number | null,
+    },
+  };
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      getImportEpoch: () => importEpoch,
+      fmImportStateRef,
+      onApplyDecodedFmSave: async (decoded, opts) => {
+        if (opts?.isInterimCheckpoint) {
+          checkpointEpochs.push(opts.expectedImportEpoch);
+        } else {
+          applyCalls += 1;
+        }
+        return {
+          clubName: decoded.meta.clubName,
+          updatedSquad: [],
+          updatedStaff: [],
+          updatedMatches: [],
+          analystPromptContext: 'context',
+          decodedPayload: decoded,
+        } as unknown as ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>;
+      },
+      dispatchToAnalyst: async () => {
+        dispatchCalls += 1;
+        return { status: 'completed' };
+      },
+      deps: {
+        fmSaveReader: {
+          decodeFmSaveFile: async (_file, _onStage, opts) => {
+            const onCheckpoint = typeof opts === 'object' && opts ? opts.onCheckpoint : undefined;
+            // Checkpoint 1 arrives while epoch is still valid (10) -> allowed with expectedImportEpoch=10
+            onCheckpoint?.({
+              stage: 'stage_1_squad',
+              payload: makePayload('Pre-Switch Club'),
+            });
+            // Simulate workspace switch (e.g. Demo Mode / Clear Data / Save Library) bumping import epoch
+            importEpoch = 11;
+            // Checkpoint 2 arrives after epoch bump -> must be dropped
+            onCheckpoint?.({
+              stage: 'stage_2_staff_finances',
+              payload: makePayload('Stale Checkpoint Club'),
+            });
+            return decodePromise;
+          },
+          cancelFmSaveDecode: () => {},
+          createUploadController,
+          warmBrowserDecoder: () => {},
+          prevalidateFmSaveFile: async () => {},
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r827-stale',
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => {
+            putCachedCalls += 1;
+            return true;
+          },
+          putSaveLibraryEntry: async () => {
+            putLibraryCalls += 1;
+            return true;
+          },
+          buildFingerprintSaveCacheKey: (fp) => `key:${fp}`,
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => {
+            buildRunCalls += 1;
+            return null;
+          },
+        },
+      },
+    }),
+  );
+
+  const runPromise = ingest([makeFile('stale_save.fm')]);
+  releaseDecode(makePayload('Stale Final Club'));
+  await runPromise;
+
+  assert.deepEqual(
+    checkpointEpochs,
+    [10],
+    'Only the pre-switch checkpoint should apply, receiving expectedImportEpoch=10',
+  );
+  assert.equal(putCachedCalls, 0, 'Stale decode must not write decoded payload to IndexedDB');
+  assert.equal(putLibraryCalls, 0, 'Stale decode must not write Save Library entry to IndexedDB');
+  assert.equal(applyCalls, 0, 'Stale decode must not call final onApplyDecodedFmSave');
+  assert.equal(buildRunCalls, 0, 'Stale decode must not record build memory');
+  assert.equal(dispatchCalls, 0, 'Stale decode must not dispatch to Analyst');
+  assert.equal(fmImportStateRef.current.activeRunId, null);
+});
+
+test('R827: valid Demo Mode .fm import commits, clears activeRunId, and dispatches to Analyst without self-cancelling, while post-commit switch aborts dispatch', async () => {
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+  // Part A: valid Demo Mode import where onApplyDecodedFmSave bumps importEpoch on commit
+  let importEpoch = 5;
+  let capturedExpectedEpoch: number | undefined;
+  let activeRunIdDuringJourney: number | null = -1;
+  let buildRunCalls = 0;
+  let dispatchCalls = 0;
+  const fmImportStateRef = {
+    current: {
+      latestRunId: 0,
+      activeRunId: null as number | null,
+      preserveNoticesEpoch: null as number | null,
+    },
+  };
+
+  const makePayload = (clubName: string): DecodedFmSavePayload =>
+    ({
+      meta: {
+        game: 'FM27',
+        build: '27.2.1',
+        knownBuild: true,
+        saveName: 'real_career.fm',
+        clubUid: 4165,
+        clubName,
+        managerName: 'Coach Test',
+        balance: 250_000,
+        gameDateDmy: '20/09/2027',
+        gameDateIso: '2027-09-20',
+        fmsaveVersion: '0.25.0',
+        fastSync: false,
+      },
+      players: [
+        { uid: 202, name: 'Real Striker', position: 'ST (C)', attributes: { finishing: 16 } },
+      ],
+      playedMatches: [],
+      upcomingFixtures: [],
+      tactics: [],
+      activeInjuries: [],
+      mentoring: [],
+      warnings: [],
+      extractionWarnings: ['Minor notice'],
+      stepTimingsMs: { decode: 15 },
+    }) as unknown as DecodedFmSavePayload;
+
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const ingestDemoToReal = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      isDemoMode: true,
+      getImportEpoch: () => importEpoch,
+      fmImportStateRef,
+      onApplyDecodedFmSave: async (decoded, opts) => {
+        capturedExpectedEpoch = opts?.expectedImportEpoch;
+        // Mirror fmSaveImportRuntime incrementing importEpochRef on final commit + exiting Demo Mode
+        importEpoch += 1;
+        return {
+          clubName: decoded.meta.clubName,
+          updatedSquad: [],
+          updatedStaff: [],
+          updatedMatches: [],
+          analystPromptContext: 'real-save-context',
+          decodedPayload: decoded,
+        } as unknown as ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>;
+      },
+      getLatestJourneyReportAsync: async () => {
+        activeRunIdDuringJourney = fmImportStateRef.current.activeRunId;
+        return null;
+      },
+      runAnalystDispatch: async () => {
+        dispatchCalls += 1;
+        return { status: 'completed' };
+      },
+      deps: {
+        fmSaveReader: {
+          decodeFmSaveFile: async () => makePayload('KVV Zelzate'),
+          cancelFmSaveDecode: () => {},
+          createUploadController,
+          warmBrowserDecoder: () => {},
+          prevalidateFmSaveFile: async () => {},
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r827-demo-to-real',
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => true,
+          putSaveLibraryEntry: async () => true,
+          buildFingerprintSaveCacheKey: (fp) => `key:${fp}`,
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => {
+            buildRunCalls += 1;
+            return null;
+          },
+        },
+      },
+    }),
+  );
+
+  await ingestDemoToReal([makeFile('real_career.fm')]);
+
+  assert.equal(
+    capturedExpectedEpoch,
+    5,
+    'Final onApplyDecodedFmSave must receive expectedImportEpoch=5',
+  );
+  assert.equal(
+    activeRunIdDuringJourney,
+    null,
+    'activeRunId must be cleared right after final onApplyDecodedFmSave finishes committing',
+  );
+  assert.equal(
+    fmImportStateRef.current.preserveNoticesEpoch,
+    6,
+    'preserveNoticesEpoch must capture postCommitEpoch=6',
+  );
+  assert.equal(buildRunCalls, 1, 'Valid Demo-to-real import must record build memory');
+  assert.equal(dispatchCalls, 1, 'Valid Demo-to-real import must dispatch to Analyst');
+
+  // Part B: another workspace switch during getLatestJourneyReportAsync aborts Analyst dispatch
+  let postCommitDispatchCalls = 0;
+  let postCommitEpoch = 20;
+  const ingestPostCommitSwitch = useFmFileIngest(
+    makeOptions(captured, {
+      decodeTarget: 'local',
+      getImportEpoch: () => postCommitEpoch,
+      onApplyDecodedFmSave: async (decoded) => {
+        postCommitEpoch += 1; // 21 (postCommitEpoch)
+        return {
+          clubName: decoded.meta.clubName,
+          updatedSquad: [],
+          updatedStaff: [],
+          updatedMatches: [],
+          analystPromptContext: 'context',
+          decodedPayload: decoded,
+        } as unknown as ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>;
+      },
+      getLatestJourneyReportAsync: async () => {
+        // Simulate another workspace switch after commit
+        postCommitEpoch += 1; // 22 !== 21
+        return null;
+      },
+      runAnalystDispatch: async () => {
+        postCommitDispatchCalls += 1;
+        return { status: 'completed' };
+      },
+      deps: {
+        fmSaveReader: {
+          decodeFmSaveFile: async () => makePayload('Post Commit Switch FC'),
+          cancelFmSaveDecode: () => {},
+          createUploadController,
+          warmBrowserDecoder: () => {},
+          prevalidateFmSaveFile: async () => {},
+        },
+        saveFileFingerprint: {
+          computeSaveFileFingerprint: async () => 'fp-r827-post-commit',
+        },
+        saveCache: {
+          getCachedDecodedSavePayload: async () => null,
+          putCachedDecodedSavePayload: async () => true,
+          putSaveLibraryEntry: async () => true,
+          buildFingerprintSaveCacheKey: (fp) => `key:${fp}`,
+        },
+        fm27BuildMemory: {
+          recordFm27BuildRun: () => null,
+        },
+      },
+    }),
+  );
+
+  await ingestPostCommitSwitch([makeFile('post_commit_switch.fm')]);
+  assert.equal(
+    postCommitDispatchCalls,
+    0,
+    'Workspace switch after commit must abort triggerAnalystDispatch via postCommitEpoch',
+  );
+});

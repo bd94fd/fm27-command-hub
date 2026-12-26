@@ -191,13 +191,11 @@ const SaveCompatibilityPanel = createRetryableLazy(() =>
     default: m.SaveCompatibilityPanel,
   })),
 );
-
 const HubJourneySubTab = createRetryableLazy(() =>
   import('./analyst/HubJourneySubTab').then((m) => ({
     default: m.HubJourneySubTab,
   })),
 );
-
 const FmUploadProgressCard = createRetryableLazy(() =>
   import('./FmUploadProgressCard').then((m) => ({
     default: m.FmUploadProgressCard,
@@ -311,6 +309,7 @@ interface AutoSyncWorkspaceProps {
     options?: ApplyDecodedSaveOptions,
   ) => Promise<HydratedSaveState> | HydratedSaveState;
   onRollbackInterimSave?: (reason?: InterimRollbackReason) => boolean | void;
+  getImportEpoch?: () => number;
   onBackgroundSyncStatusChange?: (
     status: {
       label: string;
@@ -456,6 +455,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   onImportBackupFile,
   onApplyDecodedFmSave,
   onRollbackInterimSave,
+  getImportEpoch,
   onBackgroundSyncStatusChange,
   pendingPrompt = null,
   pendingPromptSource = null,
@@ -498,6 +498,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const runAnalystDispatchRef = useRef<AnalystDispatch | null>(null);
   const sessionResetNonceRef = useRef<number>(sessionResetNonce);
   sessionResetNonceRef.current = sessionResetNonce;
+  const getImportEpochRef = useRef(getImportEpoch);
+  getImportEpochRef.current = getImportEpoch;
   const analystAbortRef = useRef<AbortController | null>(null);
   const activeDispatchClubKeyRef = useRef<string | null>(null);
   const activeDispatchSessionRef = useRef<{
@@ -665,9 +667,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       'Confirm clearing chat history. Activate Confirm Clear to remove messages, or press Escape or Cancel.',
     cancelledMessage: 'Clear chat cancelled.',
     confirmedMessage: 'Chat history cleared.',
-    focusConfirmOnArm: true,
-    restoreFocusOnCancel: true,
-    escapeEnabled: true,
   });
   const clearChatArmed = clearChatConfirm.armed;
   const [importScope] = useState<FmImportScope>('club_and_division');
@@ -739,7 +738,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const welcomeFileInputRef = useRef<HTMLInputElement | null>(null);
   const financesFileInputRef = useRef<HTMLInputElement | null>(null);
   const cancelDecodeRef = useRef<(() => void) | null>(null);
-  const fmImportStateRef = useRef<{ latestRunId: number; activeRunId: number | null }>({
+  const fmImportStateRef = useRef<{
+    latestRunId: number;
+    activeRunId: number | null;
+    isCommitting?: boolean;
+    preserveNoticesEpoch?: number | null;
+  }>({
     latestRunId: 0,
     activeRunId: null,
   });
@@ -754,6 +758,37 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const lastSessionStorageRef = useRef(sessionStorage);
   const lastDemoModeRef = useRef<boolean>(effectiveIsDemoMode);
 
+  const cancelActiveFmDecode = (manual = false) => {
+    const state = fmImportStateRef.current;
+    if (!manual && state.activeRunId === null && uploadControlRef.current === null) return;
+    state.latestRunId += 1;
+    state.activeRunId = null;
+    state.preserveNoticesEpoch = null;
+    uploadControlRef.current = null;
+    try {
+      cancelDecodeRef.current?.();
+    } catch {
+      // Best-effort cancellation
+    }
+    setFmDecodeStage(null);
+    setClubCoreReadyDuringDecode(false);
+    if (manual) onRollbackInterimSave?.('cancel');
+    onBackgroundSyncStatusChange?.(null);
+  };
+  const cancelActiveFmDecodeRef = useRef(cancelActiveFmDecode);
+  cancelActiveFmDecodeRef.current = cancelActiveFmDecode;
+
+  const clearChatDispatchNotices = () => {
+    setChatError(null);
+    setChatFallbackNotice(null);
+    setLastFailedDispatch(null);
+  };
+
+  const clearCacheHitNotice = () => {
+    setCacheHitNotice(null);
+    setCacheHitFile(null);
+  };
+
   // Hydrate club-specific chat history when switching clubs, toggling Demo Mode, or resetting memory.
   // Mutations persist directly via updateTurnsForClub and handleConfirmClearChat.
   useEffect(() => {
@@ -767,11 +802,38 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       controller.abort();
     };
 
+    const resetTransientImportState = () => {
+      clearChatDispatchNotices();
+      setUploadedImages([]);
+      setAttachedFmFiles([]);
+      setPreFlightDispatchValidation(null);
+      setDismissedPreFlightSignature(null);
+      const state = fmImportStateRef.current;
+      const isFreshCommit =
+        state.isCommitting ||
+        (state.preserveNoticesEpoch != null &&
+          getImportEpochRef.current?.() === state.preserveNoticesEpoch);
+      state.preserveNoticesEpoch = null;
+      if (!isFreshCommit && state.activeRunId === null) {
+        setExtractionWarnings([]);
+        clearCacheHitNotice();
+        setLastStepTimingsMs({});
+      }
+    };
+
     const nextSessionKey = `${effectiveIsDemoMode}::${sessionResetNonce}`;
     const didDemoModeChange = lastDemoModeRef.current !== effectiveIsDemoMode;
     const didSessionChange =
       lastSessionHydrationKeyRef.current !== nextSessionKey ||
       lastSessionStorageRef.current !== sessionStorage;
+    const syncSessionState = () => {
+      cancelActiveFmDecodeRef.current(false);
+      resetTransientImportState();
+      lastSessionHydrationKeyRef.current = nextSessionKey;
+      lastSessionStorageRef.current = sessionStorage;
+      lastDemoModeRef.current = effectiveIsDemoMode;
+      setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
+    };
     const { nextState, didResetSnapshot } = resolveClubChatHydration({
       currentClubKey: chatState.clubKey,
       chatClubKey,
@@ -782,20 +844,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     if (didResetSnapshot) {
       abortActiveDispatchForContextSwitch();
       lastSnapshotResetNonceRef.current = snapshotResetNonce;
-      lastSessionHydrationKeyRef.current = nextSessionKey;
-      lastSessionStorageRef.current = sessionStorage;
-      lastDemoModeRef.current = effectiveIsDemoMode;
-      if (nextState) {
-        const targetClubKey = nextState.clubKey;
-        setChatState(() => ({
-          clubKey: targetClubKey,
-          turns: loadClubChatHistory(targetClubKey, sessionStorage),
-        }));
-      }
-      setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
+      syncSessionState();
+      if (nextState) setChatState(nextState);
       setChatError(null);
       setChatFallbackNotice(null);
-      setLastFailedDispatch(null);
       if (effectiveIsDemoMode || didDemoModeChange) {
         // Demo Mode entry/exit must never wipe real onboarding dismissal in persistent storage;
         // re-hydrate from the active browser storage scope instead.
@@ -817,18 +869,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       if (!isDispatchAlreadyForNextSession) {
         abortActiveDispatchForContextSwitch();
       }
-      lastSessionHydrationKeyRef.current = nextSessionKey;
-      lastSessionStorageRef.current = sessionStorage;
-      lastDemoModeRef.current = effectiveIsDemoMode;
-      setChatState(() => ({
+      syncSessionState();
+      setChatState({
         clubKey: chatClubKey,
         turns: loadClubChatHistory(chatClubKey, sessionStorage),
-      }));
-      setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
+      });
       setDismissedFirstTasks(readFirstTasksDismissed());
-      setChatError(null);
-      setChatFallbackNotice(null);
-      setLastFailedDispatch(null);
       if (typeof window !== 'undefined') {
         const resolved = resolveDecodeTargetState(
           readStoredDecodeTarget(sessionStorage),
@@ -843,14 +889,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       if (activeDispatchClubKeyRef.current !== chatClubKey) {
         abortActiveDispatchForContextSwitch();
       }
-      const targetClubKey = nextState.clubKey;
-      setChatState(() => ({
-        clubKey: targetClubKey,
-        turns: loadClubChatHistory(targetClubKey, sessionStorage),
-      }));
-      setChatError(null);
-      setChatFallbackNotice(null);
-      setLastFailedDispatch(null);
+      resetTransientImportState();
+      setChatState(nextState);
     }
   }, [
     chatClubKey,
@@ -1026,23 +1066,15 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
           // A failed warmup is harmless; the real import retries the boot.
         });
     };
-    let cancel = () => {
+    const hasIdle = typeof window.requestIdleCallback === 'function';
+    const id = hasIdle
+      ? window.requestIdleCallback(start, { timeout: 3000 })
+      : window.setTimeout(start, 2000);
+    return () => {
       cancelled = true;
+      if (hasIdle) window.cancelIdleCallback?.(id);
+      else window.clearTimeout(id);
     };
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(start, { timeout: 3000 });
-      cancel = () => {
-        cancelled = true;
-        window.cancelIdleCallback?.(id);
-      };
-    } else {
-      const id = window.setTimeout(start, 2000);
-      cancel = () => {
-        cancelled = true;
-        window.clearTimeout(id);
-      };
-    }
-    return cancel;
   }, [decodeTarget, isDeviceOnline]);
 
   useEffect(() => {
@@ -1127,16 +1159,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   const formatRestoredDraftNotice = (baseError: string, draft: AnalystDispatchParams): string => {
     const hasText = draft.promptText.trim().length > 0;
-    const attachmentCount = draft.imagesToSend.length + draft.fmFilesToSend.length;
-    if (!hasText && attachmentCount === 0) return baseError;
-    const attachmentWord = attachmentCount === 1 ? 'attachment' : 'attachments';
-    const restoredNote =
-      hasText && attachmentCount > 0
-        ? `Your prompt and ${attachmentWord} were restored below.`
-        : hasText
-          ? 'Your prompt was restored below.'
-          : `Your ${attachmentWord} ${attachmentCount === 1 ? 'was' : 'were'} restored below.`;
-    return `${baseError} ${restoredNote}`;
+    const count = draft.imagesToSend.length + draft.fmFilesToSend.length;
+    if (!hasText && count === 0) return baseError;
+    const noun = `attachment${count === 1 ? '' : 's'}`;
+    const subject = hasText && count > 0 ? `prompt and ${noun}` : hasText ? 'prompt' : noun;
+    const verb = count > 1 || (hasText && count > 0) ? 'were' : 'was';
+    return `${baseError} Your ${subject} ${verb} restored below.`;
   };
 
   const runAnalystDispatch = async (
@@ -1240,6 +1268,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     getMessageInput: getComposerInput,
     onApplyDecodedFmSave,
     onRollbackInterimSave,
+    getImportEpoch,
     onBackgroundSyncStatusChange,
     onBulkMergePlayers,
     onImportScoutingTargets,
@@ -1318,8 +1347,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       entryPoint,
       financesFileInputRef.current ?? welcomeFileInputRef.current ?? getChatFileInput(),
     );
-
-  const handleFinancesImportClick = () => handleHubEmptyStateImportClick('finances_empty_state');
 
   useEffect(() => {
     onBusyStateChange?.(Boolean(fmDecodeStage) || isSending);
@@ -1441,13 +1468,13 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     handleCopyText('full-chat', transcript);
   };
 
-  const disarmClearChat = useCallback(() => {
-    clearChatConfirm.cancel({ restoreFocus: true });
-  }, [clearChatConfirm]);
+  const disarmClearChat = () => {
+    clearChatConfirm.cancel();
+  };
 
-  const armClearChat = useCallback(() => {
+  const armClearChat = () => {
     clearChatConfirm.arm();
-  }, [clearChatConfirm]);
+  };
 
   useEffect(() => {
     if (turns.length === 0 && clearChatArmed) {
@@ -1461,10 +1488,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       clearClubChatHistory(chatClubKey, activeStorage);
     }
     setTurns([]);
-    setChatError(null);
-    setChatFallbackNotice(null);
-    setLastFailedDispatch(null);
-    clearChatConfirm.complete('Chat history cleared.');
+    clearChatDispatchNotices();
+    clearChatConfirm.complete();
   }, [chatClubKey, setTurns, clearChatConfirm]);
 
   const decodedSavePayload = hydratedFmSave?.decodedPayload ?? null;
@@ -1510,6 +1535,13 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   };
 
   const handlePasteButtonClick = async () => {
+    const appendPastedText = (text: string) => {
+      if (text.trim()) {
+        composerRef.current?.setValue((prev) =>
+          prev.trim() ? `${prev.trimEnd()}\n${text}` : text,
+        );
+      }
+    };
     try {
       if (navigator.clipboard?.read) {
         const clipboardItems = await navigator.clipboard.read();
@@ -1529,20 +1561,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         if (pastedFiles.length > 0) {
           await processIncomingFiles(pastedFiles, { entryPoint: 'paste' });
         }
-        if (pastedText.trim()) {
-          composerRef.current?.setValue((prev) =>
-            prev.trim() ? `${prev.trimEnd()}\n${pastedText}` : pastedText,
-          );
-        }
+        appendPastedText(pastedText);
         return;
       }
       if (navigator.clipboard?.readText) {
-        const text = await navigator.clipboard.readText();
-        if (text.trim()) {
-          composerRef.current?.setValue((prev) =>
-            prev.trim() ? `${prev.trimEnd()}\n${text}` : text,
-          );
-        }
+        appendPastedText(await navigator.clipboard.readText());
       }
     } catch {
       setComposerNotice(
@@ -1558,9 +1581,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       return;
     }
     const { payload: payloadToRetry, replaceTurnIds } = lastFailedDispatch;
-    setChatError(null);
-    setChatFallbackNotice(null);
-    setLastFailedDispatch(null);
+    clearChatDispatchNotices();
     if (
       payloadToRetry.promptText &&
       getComposerInput().trim() === payloadToRetry.promptText.trim()
@@ -1607,9 +1628,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       pendingPromptSourceRef.current = null;
     }
 
-    setChatError(null);
-    setChatFallbackNotice(null);
-    setLastFailedDispatch(null);
+    clearChatDispatchNotices();
     const currentImages = [...uploadedImages];
     const currentFmFiles = [...attachedFmFiles];
     if (!quickPrompt) composerRef.current?.clear();
@@ -1808,11 +1827,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     lastFailedDispatch.source === 'offline_fallback' &&
     lastFailedDispatch.clubKey === chatClubKey,
   );
-  const hasWarningAttachedFmExport = attachedFmFiles.some(
-    (item) =>
-      item.isWarning ||
-      (item.kind === 'FM_EXPORT' && (item.parsedExport?.parsedPlayers.length ?? 0) === 0),
-  );
+  const isWarningFmFile = (item: AttachedFmFile) =>
+    Boolean(item.isWarning) ||
+    (item.kind === 'FM_EXPORT' && (item.parsedExport?.parsedPlayers.length ?? 0) === 0);
+  const hasWarningAttachedFmExport = attachedFmFiles.some(isWarningFmFile);
   const alertBannerConfig = resolveWorkspaceAlertBannerConfig(chatError, {
     isDeviceOnline,
     canRetryFailedDispatch,
@@ -2061,10 +2079,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 importError={
                   !isCompactShell || mobileOnboardingExpanded ? activeImportErrorProps : null
                 }
-                onToggleFastSync={(checked) => {
-                  fastSyncManuallyToggledRef.current = true;
-                  setFastSync(checked);
-                }}
+                onToggleFastSync={handleFastSyncToggle}
               />
             </div>
           </>
@@ -2089,10 +2104,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         />
                       }
                     >
-                      <AnalystLevelPicker
-                        value={reasoningMode}
-                        onChange={(next) => setReasoningMode(next)}
-                      />
+                      <AnalystLevelPicker value={reasoningMode} onChange={setReasoningMode} />
                     </LazyBoundary>
                     {(showSyncStatusControl || turns.length > 0) && (
                       <button
@@ -2103,7 +2115,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
                       >
                         <MoreHorizontal className="w-4 h-4" />
-                        {activePreFlightValidation && !activePreFlightValidation.valid && (
+                        {hasPreFlightFailure && (
                           <span
                             aria-hidden="true"
                             className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"
@@ -2150,10 +2162,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     />
                   }
                 >
-                  <AnalystLevelPicker
-                    value={reasoningMode}
-                    onChange={(next) => setReasoningMode(next)}
-                  />
+                  <AnalystLevelPicker value={reasoningMode} onChange={setReasoningMode} />
                 </LazyBoundary>
               </div>
 
@@ -2164,12 +2173,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     controlsId={syncStatusPanelId}
                     onClick={() => setShowSyncDetails((v) => !v)}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 md:px-2 py-1 type-meta font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
-                      activePreFlightValidation && !activePreFlightValidation.valid
+                      hasPreFlightFailure
                         ? 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 bg-amber-500/15 border-amber-500/40'
                         : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-slate-100 bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800'
                     }`}
                   >
-                    {activePreFlightValidation && !activePreFlightValidation.valid ? (
+                    {hasPreFlightFailure ? (
                       <AlertTriangle className="w-3 h-3 text-amber-500 dark:text-amber-400 shrink-0" />
                     ) : activePreFlightValidation?.valid ? (
                       <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -2177,8 +2186,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       <Clock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     )}
                     <span>
-                      {activePreFlightValidation && !activePreFlightValidation.valid
-                        ? `Sync Status · ${activePreFlightValidation.missingFields.length} Missing`
+                      {hasPreFlightFailure
+                        ? `Sync Status · ${activePreFlightValidation!.missingFields.length} Missing`
                         : activePreFlightValidation?.valid
                           ? `Sync Status · OK${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`
                           : `Sync Status${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`}
@@ -2283,12 +2292,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   type="button"
                   variant="warning"
                   size="sm"
-                  onClick={() =>
-                    openImportPicker(
-                      'quick_sync',
-                      document.getElementById('chat-multi-file-upload') as HTMLInputElement | null,
-                    )
-                  }
+                  onClick={() => openImportPicker('quick_sync', getChatFileInput())}
                   className="desktop-shell:min-h-[32px] gap-1 py-1 whitespace-nowrap"
                 >
                   <Upload className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -2362,14 +2366,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       type="button"
                       variant="warning"
                       size="sm"
-                      onClick={() =>
-                        openImportPicker(
-                          'quick_sync',
-                          document.getElementById(
-                            'chat-multi-file-upload',
-                          ) as HTMLInputElement | null,
-                        )
-                      }
+                      onClick={() => openImportPicker('quick_sync', getChatFileInput())}
                       className="desktop-shell:min-h-[32px] gap-1 py-1 whitespace-nowrap"
                     >
                       <Upload className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -2450,14 +2447,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 onPause={() => uploadControlRef.current?.pause('manual')}
                 onResume={() => uploadControlRef.current?.resume()}
                 onDecodeOnPhone={() => uploadControlRef.current?.requestLocalFallback()}
-                onCancel={() => {
-                  uploadControlRef.current = null;
-                  cancelDecodeRef.current?.();
-                  setFmDecodeStage(null);
-                  setClubCoreReadyDuringDecode(false);
-                  onRollbackInterimSave?.('cancel');
-                  onBackgroundSyncStatusChange?.(null);
-                }}
+                onCancel={() => cancelActiveFmDecode(true)}
               />
             </LazyBoundary>
           </div>
@@ -2486,8 +2476,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       type="button"
                       onClick={() => {
                         const fileToRefresh = cacheHitFile;
-                        setCacheHitNotice(null);
-                        setCacheHitFile(null);
+                        clearCacheHitNotice();
                         retryImport(fileToRefresh, { forceRefresh: true });
                       }}
                       className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
@@ -2498,10 +2487,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   )}
                   <button
                     type="button"
-                    onClick={() => {
-                      setCacheHitNotice(null);
-                      setCacheHitFile(null);
-                    }}
+                    onClick={clearCacheHitNotice}
                     className="inline-flex min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] items-center justify-center rounded-md text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     aria-label="Dismiss cache notice"
                   >
@@ -2801,10 +2787,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {attachedFmFiles.map((fmFile) => {
-                  const isWarningChip =
-                    Boolean(fmFile.isWarning) ||
-                    (fmFile.kind === 'FM_EXPORT' &&
-                      (fmFile.parsedExport?.parsedPlayers.length ?? 0) === 0);
+                  const isWarningChip = isWarningFmFile(fmFile);
                   return (
                     <div
                       key={fmFile.id}
@@ -3043,7 +3026,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   className="hidden"
                 />
                 <EmptyStateActionButtons
-                  onRequestImport={handleFinancesImportClick}
+                  onRequestImport={() => handleHubEmptyStateImportClick('finances_empty_state')}
                   onTrySampleClub={onTrySampleClub}
                   isLoadingSampleClub={isLoadingSampleClub}
                   importVariant="upload"

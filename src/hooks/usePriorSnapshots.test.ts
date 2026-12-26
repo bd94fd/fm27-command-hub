@@ -285,3 +285,204 @@ test('R794: usePriorSnapshots skips cross-tab snapshotHistory subscription in De
   // Ensure unused import lint stays clean by touching putSaveHistoryPoint type check
   assert.equal(typeof putSaveHistoryPoint, 'function');
 });
+
+test('R827: usePriorSnapshots synchronously clears stale snapshots on club/session/nonce switches while retaining them during same-session revision refreshes', async (t) => {
+  resetCrossTabSyncForTests('tab-prior-snaps-r827');
+  t.after(() => resetCrossTabSyncForTests());
+
+  let deferReads = false;
+  const pendingReads: Array<() => void> = [];
+  const store = new Map<string, SaveHistoryPoint>([
+    ['alpha-1', makeSnapshot('alpha-1', 'FC Alpha')],
+    ['beta-1', makeSnapshot('beta-1', 'FC Beta')],
+  ]);
+
+  const originalIndexedDb = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const fakeDb = {
+    objectStoreNames: {
+      contains: (name: string) => name === 'snapshot_history',
+    },
+    transaction: () => ({
+      oncomplete: null as (() => void) | null,
+      onerror: null as (() => void) | null,
+      objectStore: () => ({
+        getAll: () => {
+          const req: { result: SaveHistoryPoint[]; onsuccess: (() => void) | null } = {
+            result: [...store.values()],
+            onsuccess: null,
+          };
+          if (deferReads) {
+            pendingReads.push(() => req.onsuccess?.());
+          } else {
+            queueMicrotask(() => req.onsuccess?.());
+          }
+          return req;
+        },
+      }),
+    }),
+    close: () => {},
+  };
+
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    value: {
+      open: () => {
+        const req: {
+          result: unknown;
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+        } = {
+          result: fakeDb,
+          onsuccess: null,
+          onerror: null,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    },
+  });
+  t.after(() => {
+    if (originalIndexedDb) {
+      Object.defineProperty(globalThis, 'indexedDB', originalIndexedDb);
+    } else {
+      Reflect.deleteProperty(globalThis, 'indexedDB');
+    }
+  });
+
+  await Promise.all([
+    import('../services/crossTabSync.ts'),
+    import('../services/snapshotHistoryStorage.ts'),
+  ]);
+
+  const env = createDomTestEnv();
+  const container = env.document.createElement('div');
+  env.document.body.appendChild(container);
+  const snapshotsHistory: Array<readonly SaveHistoryPoint[]> = [];
+  const result: { current: readonly SaveHistoryPoint[] } = { current: [] };
+
+  let hookProps: UsePriorSnapshotsOptions = {
+    clubName: 'FC Alpha',
+    enabled: true,
+    snapshotResetNonce: 0,
+    snapshotHistoryRevision: 0,
+  };
+  let sessionProps: Omit<WorkspaceSessionProviderProps, 'children'> = {
+    isDemoMode: false,
+    clubKey: 'club:fc-alpha',
+    sessionResetNonce: 0,
+  };
+
+  function Harness() {
+    const snaps = usePriorSnapshots(hookProps);
+    result.current = snaps;
+    snapshotsHistory.push(snaps);
+    return null;
+  }
+
+  let root: Root | null = null;
+  const renderCurrent = () => {
+    act(() => {
+      if (!root) root = createRoot(container);
+      root.render(
+        React.createElement(WorkspaceSessionProvider, {
+          ...sessionProps,
+          children: React.createElement(Harness),
+        }),
+      );
+    });
+  };
+  t.after(() => {
+    try {
+      act(() => {
+        root?.unmount();
+      });
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  renderCurrent();
+  await act(async () => {
+    await env.flushMicrotasks(20);
+  });
+  assert.deepEqual(
+    result.current.map((s) => s.cacheKey),
+    ['alpha-1'],
+  );
+
+  // Defer IndexedDB reads to inspect state WHILE async reload is in flight
+  deferReads = true;
+
+  // 1. Same-session snapshotHistoryRevision bump must NOT flash empty state
+  hookProps = { ...hookProps, snapshotHistoryRevision: 1 };
+  renderCurrent();
+  assert.deepEqual(
+    result.current.map((s) => s.cacheKey),
+    ['alpha-1'],
+    'snapshotHistoryRevision refresh must retain existing snapshots until async reload finishes',
+  );
+  await act(async () => {
+    await env.flushMicrotasks(8);
+    while (pendingReads.length > 0) pendingReads.shift()?.();
+    await env.flushMicrotasks(12);
+  });
+  assert.deepEqual(
+    result.current.map((s) => s.cacheKey),
+    ['alpha-1'],
+  );
+
+  // 2. Club switch must synchronously clear stale FC Alpha snapshots before FC Beta loads
+  hookProps = { ...hookProps, clubName: 'FC Beta' };
+  renderCurrent();
+  assert.equal(
+    result.current.length,
+    0,
+    'Switching clubName must synchronously clear stale snapshots before async load resolves',
+  );
+  await act(async () => {
+    await env.flushMicrotasks(8);
+    while (pendingReads.length > 0) pendingReads.shift()?.();
+    await env.flushMicrotasks(12);
+  });
+  assert.deepEqual(
+    result.current.map((s) => s.cacheKey),
+    ['beta-1'],
+  );
+
+  // 3. snapshotResetNonce switch must synchronously clear stale snapshots
+  hookProps = { ...hookProps, snapshotResetNonce: 1 };
+  renderCurrent();
+  assert.equal(
+    result.current.length,
+    0,
+    'Incrementing snapshotResetNonce must synchronously clear stale snapshots',
+  );
+  await act(async () => {
+    await env.flushMicrotasks(8);
+    while (pendingReads.length > 0) pendingReads.shift()?.();
+    await env.flushMicrotasks(12);
+  });
+  assert.deepEqual(
+    result.current.map((s) => s.cacheKey),
+    ['beta-1'],
+  );
+
+  // 4. Demo Mode / sessionResetNonce switch must synchronously clear stale snapshots
+  sessionProps = {
+    isDemoMode: true,
+    clubKey: 'club:fc-northbridge',
+    sessionResetNonce: 1,
+    storage: createMemoryStorage(),
+  };
+  renderCurrent();
+  assert.equal(
+    result.current.length,
+    0,
+    'Switching into Demo Mode must synchronously clear stale snapshots',
+  );
+  await act(async () => {
+    await env.flushMicrotasks(16);
+    while (pendingReads.length > 0) pendingReads.shift()?.();
+    await env.flushMicrotasks(16);
+  });
+});

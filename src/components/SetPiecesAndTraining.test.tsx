@@ -350,8 +350,17 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       );
       assert.ok(targetBtn, 'Expected Attacking Throw-ins routine button in pack switcher');
       fireEvent.click(targetBtn);
-      assert.equal(targetBtn.getAttribute('aria-pressed'), 'true');
-      assert.ok(dialog.textContent?.includes('Attacking Throw-ins'));
+      await waitFor(() => {
+        const updatedButtons = Array.from(
+          screen.getByRole('group', { name: /Imported pack routines/i }).querySelectorAll('button'),
+        ) as HTMLButtonElement[];
+        const activeBtn = updatedButtons.find((btn) =>
+          btn.textContent?.includes('Attacking Throw-ins'),
+        );
+        assert.ok(activeBtn);
+        assert.equal(activeBtn.getAttribute('aria-pressed'), 'true');
+        assert.ok(dialog.textContent?.includes('Attacking Throw-ins'));
+      });
 
       // Toast summarizes total routines audited for pack imports
       assert.equal(toastMessages.length, 1);
@@ -359,6 +368,17 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
         toastMessages[0],
         new RegExp(`Audited ${expectedCount} routines from afc-ajax-set-pieces-pack\\.fmf`, 'i'),
       );
+
+      // Re-importing a pack resets the selected routine back to index 0
+      fireEvent.change(fileInput, { target: { files: [packFile] } });
+      await waitFor(() => {
+        const refreshedSwitcher = screen.getByRole('group', { name: /Imported pack routines/i });
+        const refreshedButtons = Array.from(
+          refreshedSwitcher.querySelectorAll('button'),
+        ) as HTMLButtonElement[];
+        assert.equal(refreshedButtons[0].getAttribute('aria-pressed'), 'true');
+        assert.equal(toastMessages.length, 2);
+      });
     } finally {
       unsubscribe();
     }

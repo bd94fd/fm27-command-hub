@@ -73,21 +73,6 @@ export type SquadViewFileFormat = SquadViewFormat;
 export type SquadViewFailureReason =
   'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
 
-async function readTextFromFile(file: File): Promise<string> {
-  if (typeof file.text === 'function') {
-    return file.text();
-  }
-  if (typeof FileReader !== 'undefined') {
-    return new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Could not read file text'));
-      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-      reader.readAsText(file);
-    });
-  }
-  return '';
-}
-
 const makeAttachmentId = (prefix: string) =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -177,6 +162,7 @@ export interface FmFileIngestOptions {
     options?: ApplyDecodedSaveOptions,
   ) => Promise<HydratedSaveState> | HydratedSaveState;
   onRollbackInterimSave?: (reason?: InterimRollbackReason) => boolean | void;
+  getImportEpoch?: () => number;
   onBulkMergePlayers?: (
     parsedPlayers: ParsedPlayerDelta[],
   ) => Promise<SquadMergeResult> | SquadMergeResult;
@@ -203,7 +189,12 @@ export interface FmFileIngestOptions {
   setOfflineServerRouteFile?: React.Dispatch<React.SetStateAction<File | null>>;
   setUploadedImages: React.Dispatch<React.SetStateAction<UploadedImage[]>>;
   uploadControlRef: React.RefObject<UploadController | null>;
-  fmImportStateRef?: React.RefObject<{ latestRunId: number; activeRunId: number | null }>;
+  fmImportStateRef?: React.RefObject<{
+    latestRunId: number;
+    activeRunId: number | null;
+    isCommitting?: boolean;
+    preserveNoticesEpoch?: number | null;
+  }>;
 }
 
 export interface ExternalFmFileOptions {
@@ -248,6 +239,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     getMessageInput,
     onApplyDecodedFmSave,
     onRollbackInterimSave,
+    getImportEpoch,
     onBackgroundSyncStatusChange,
     onBulkMergePlayers,
     onImportScoutingTargets,
@@ -272,7 +264,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     fmImportStateRef,
   } = options;
 
-  const importRunStateRef = fmImportStateRef ?? { current: { latestRunId: 0, activeRunId: null } };
+  const importRunStateRef = fmImportStateRef ?? {
+    current: { latestRunId: 0, activeRunId: null },
+  };
 
   return async (
     files: File[],
@@ -317,9 +311,13 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     const routeTarget: DecodeTarget = options.forceLocal ? 'local' : decodeTarget;
     const effectiveDestination: StructuredExportDestination =
       options.exportDestination ?? exportDestination;
-    const effectiveFastSync =
-      typeof options.fastSyncOverride === 'boolean' ? options.fastSyncOverride : fastSync;
+    const effectiveFastSync = options.fastSyncOverride ?? fastSync;
     const forceRefresh = Boolean(options.forceRefresh);
+
+    const loadSaveCache = () => import('../services/saveCache');
+    const loadSaveFileFingerprint = () =>
+      deps?.saveFileFingerprint ?? import('../utils/saveFileFingerprint');
+    const loadReturnSignals = () => import('../utils/returnSignals');
 
     const failNonFm = (state: FailedNonFmImportState, chatMsg: string, toastMsg = chatMsg) => {
       emitNonFmImportFailure(state, chatMsg);
@@ -369,10 +367,16 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           });
           continue;
         }
-        const hadActiveImport = importRunStateRef.current.activeRunId !== null;
-        const runId = ++importRunStateRef.current.latestRunId;
-        importRunStateRef.current.activeRunId = runId;
-        const isSuperseded = () => importRunStateRef.current.latestRunId !== runId;
+        const runState = importRunStateRef.current;
+        const hadActiveImport = runState.activeRunId !== null;
+        const runId = ++runState.latestRunId;
+        runState.activeRunId = runId;
+        runState.preserveNoticesEpoch = null;
+        const expectedImportEpoch = getImportEpoch?.();
+        let activeEpoch = expectedImportEpoch;
+        const isRunStale = () => runState.latestRunId !== runId;
+        const isSuperseded = () =>
+          isRunStale() || (activeEpoch !== undefined && getImportEpoch?.() !== activeEpoch);
         if (hadActiveImport) {
           try {
             cancelDecodeRef.current?.();
@@ -459,7 +463,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 deps?.saveCache?.putSaveLibraryEntry &&
                 deps?.saveCache?.buildFingerprintSaveCacheKey
                   ? null
-                  : await import('../services/saveCache');
+                  : await loadSaveCache();
               const buildKey =
                 deps?.saveCache?.buildFingerprintSaveCacheKey ??
                 saveCacheMod!.buildFingerprintSaveCacheKey;
@@ -468,13 +472,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               const cacheKey = buildKey(resolvedFingerprint, importScope, resolvedFastSync);
               const nowIso = new Date().toISOString();
               const resolvedSizeBytes =
-                typeof file.size === 'number' && Number.isFinite(file.size) && file.size > 0
+                file.size > 0
                   ? file.size
-                  : typeof decodedPayload.meta.fileSizeMb === 'number' &&
-                      Number.isFinite(decodedPayload.meta.fileSizeMb) &&
-                      decodedPayload.meta.fileSizeMb > 0
+                  : decodedPayload.meta.fileSizeMb && decodedPayload.meta.fileSizeMb > 0
                     ? Math.round(decodedPayload.meta.fileSizeMb * 1024 * 1024)
                     : 0;
+              if (isSuperseded()) return undefined;
               await putEntry({
                 id: cacheKey,
                 cacheKey,
@@ -501,10 +504,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             const fingerprintStartedAt = performance.now();
             try {
               const [{ computeSaveFileFingerprint }, saveCacheMod] = await Promise.all([
-                deps?.saveFileFingerprint ?? import('../utils/saveFileFingerprint'),
-                deps?.saveCache?.getCachedDecodedSavePayload
-                  ? null
-                  : import('../services/saveCache'),
+                loadSaveFileFingerprint(),
+                deps?.saveCache?.getCachedDecodedSavePayload ? null : loadSaveCache(),
               ]);
               const getCachedDecodedSavePayload =
                 deps?.saveCache?.getCachedDecodedSavePayload ??
@@ -525,8 +526,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 if (
                   cached &&
                   !isPartialDecodedCheckpoint(cached) &&
-                  isDecodedCacheSyncModeCompatible(cachedFastSync, effectiveFastSync) &&
-                  (effectiveFastSync || cachedFastSync !== true)
+                  isDecodedCacheSyncModeCompatible(cachedFastSync, effectiveFastSync)
                 ) {
                   decoded = assertValidDecodedFmSavePayload(cached, {
                     allowPartialCheckpoint: false,
@@ -572,9 +572,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           } else {
             // R228: On forceRefresh, start decoding immediately and compute the
             // sampled fingerprint concurrently so the cache entry still updates.
-            fingerprintPromise = Promise.resolve(
-              deps?.saveFileFingerprint ?? import('../utils/saveFileFingerprint'),
-            )
+            fingerprintPromise = Promise.resolve(loadSaveFileFingerprint())
               .then(({ computeSaveFileFingerprint }) => computeSaveFileFingerprint(file))
               .catch(() => null);
           }
@@ -586,9 +584,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               try {
                 const collectUids =
                   deps?.saveCache?.collectHistoricalClubPlayerUids ??
-                  (await import('../services/saveCache')).collectHistoricalClubPlayerUids;
+                  (await loadSaveCache()).collectHistoricalClubPlayerUids;
                 const collected = await collectUids(latestJourneyReport?.clubName || undefined);
-                if (Array.isArray(collected) && collected.length > 0) {
+                if (collected?.length) {
                   historicalPlayerUids = collected;
                 }
               } catch {
@@ -608,8 +606,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                     stage.transport === 'server_decode' ||
                     stage.transport === 'browser_worker' ||
                     (stage.transport === 'server_upload' &&
-                      Boolean(stage.totalBytes) &&
-                      Number(stage.bytesUploaded || 0) >= Number(stage.totalBytes));
+                      (stage.totalBytes || 0) > 0 &&
+                      (stage.bytesUploaded || 0) >= (stage.totalBytes || 0));
                   if (!markedDecodeStart && uploadFinished) {
                     markedDecodeStart = true;
                     markSaveLoadStage(benchmarkId, 'upload_complete');
@@ -640,12 +638,14 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                     } catch {
                       return;
                     }
+                    if (isSuperseded()) return;
                     if (onApplyDecodedFmSave && checkpointPayload.players.length > 0) {
                       interimHydrated = true;
                       setClubCoreReadyDuringDecode(true);
                       void onApplyDecodedFmSave(checkpointPayload, {
                         isInterimCheckpoint: true,
                         benchmarkId,
+                        expectedImportEpoch,
                       });
                       onBackgroundSyncStatusChange?.({
                         label:
@@ -676,7 +676,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               try {
                 const putCached =
                   deps?.saveCache?.putCachedDecodedSavePayload ??
-                  (await import('../services/saveCache')).putCachedDecodedSavePayload;
+                  (await loadSaveCache()).putCachedDecodedSavePayload;
                 if (isSuperseded()) return;
                 const cachedOk = await putCached(
                   resolvedFingerprint,
@@ -704,24 +704,20 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           setFmDecodeStage(null);
           setClubCoreReadyDuringDecode(false);
 
-          const nonFatalWarnings = Array.from(
-            new Set([
-              ...(Array.isArray(decoded.extractionWarnings) ? decoded.extractionWarnings : []),
-              ...(Array.isArray(decoded.warnings) ? decoded.warnings : []),
-            ]),
-          );
+          const nonFatalWarnings = [
+            ...new Set([...(decoded.extractionWarnings ?? []), ...(decoded.warnings ?? [])]),
+          ];
           setExtractionWarnings(nonFatalWarnings);
-          setLastStepTimingsMs(
-            decoded.stepTimingsMs && typeof decoded.stepTimingsMs === 'object'
-              ? decoded.stepTimingsMs
-              : {},
-          );
+          setLastStepTimingsMs(decoded.stepTimingsMs ?? {});
 
           ingestStage = 'hydrate';
           markSaveLoadStage(benchmarkId, 'hydrate_start');
           const isPartialRecovery = isPartialDecodedCheckpoint(decoded);
           const effectiveTransport =
             routeTarget === 'server' && !fallbackLocalRan ? 'server' : 'phone';
+          if (isSuperseded()) return;
+          if (runState.activeRunId === runId) runState.activeRunId = null;
+          runState.isCommitting = true;
           const hydrated = onApplyDecodedFmSave
             ? await onApplyDecodedFmSave(decoded, {
                 isInterimCheckpoint: isPartialRecovery,
@@ -729,6 +725,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 saveLibraryKey: resolvedSaveLibraryKey,
                 sourceFile: file,
                 benchmarkId,
+                expectedImportEpoch,
                 deferredTelemetry: isPartialRecovery
                   ? {
                       transport: effectiveTransport,
@@ -740,14 +737,17 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   : undefined,
               })
             : undefined;
-          if (isSuperseded()) return;
+          runState.isCommitting = false;
+          if (isRunStale()) return;
+          activeEpoch = getImportEpoch?.();
+          runState.preserveNoticesEpoch = activeEpoch ?? null;
           markSaveLoadStage(benchmarkId, 'hydrate_complete');
           if (isPartialRecovery) {
             captureEvent('partial_recovery_previewed');
           } else {
             const [{ recordFm27BuildRun }, { trackFmSaveImported }] = await Promise.all([
               deps?.fm27BuildMemory ?? import('../utils/fm27BuildMemory'),
-              import('../utils/returnSignals'),
+              loadReturnSignals(),
             ]);
             if (isSuperseded()) return;
             recordFm27BuildRun(decoded, fromDemo ? resolvePersistentBrowserStorage() : undefined);
@@ -781,9 +781,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
 
             const currentMessageInput = getMessageInput ? getMessageInput() : (messageInput ?? '');
             if (!currentMessageInput.trim()) {
+              const intro = `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}).`;
               const syncPrompt = freshJourney
-                ? `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
-                : `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
+                ? `${intro} Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
+                : `${intro} Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
               pendingDispatch = {
                 syncPrompt,
                 decodedEntry,
@@ -815,13 +816,11 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             return;
           }
           const rawMessage = err instanceof Error ? err.message : '';
-          const rawTechnicalDetail =
-            err &&
-            typeof err === 'object' &&
-            'technicalDetail' in err &&
-            typeof (err as { technicalDetail?: unknown }).technicalDetail === 'string'
-              ? (err as { technicalDetail: string }).technicalDetail
+          const maybeTech =
+            err && typeof err === 'object'
+              ? (err as { technicalDetail?: unknown }).technicalDetail
               : undefined;
+          const rawTechnicalDetail = typeof maybeTech === 'string' ? maybeTech : undefined;
           const resolved = resolveSaveImportErrorCopy(rawMessage, rawTechnicalDetail);
           captureEvent('fm_save_import_failed', {
             transport: effectiveTransport,
@@ -851,9 +850,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             text: resolved.message,
           });
         } finally {
-          if (importRunStateRef.current.activeRunId === runId) {
-            importRunStateRef.current.activeRunId = null;
-          }
+          runState.isCommitting = false;
+          if (runState.activeRunId === runId) runState.activeRunId = null;
         }
         if (pendingDispatch && !isSuperseded()) {
           const triggerAnalystDispatch = runAnalystDispatch ?? dispatchToAnalyst;
@@ -884,7 +882,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           ] = await Promise.all([
             file.text(),
             import('../utils/fmFileImporter'),
-            import('../utils/returnSignals'),
+            loadReturnSignals(),
           ]);
           const parsed = parseFmStructuredExport(text, file.name);
 
@@ -942,7 +940,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             });
             const persistFailed =
               importResult === false ||
-              (typeof importResult === 'object' && importResult !== null && !importResult.ok);
+              Boolean(importResult && typeof importResult === 'object' && !importResult.ok);
             if (persistFailed) {
               captureEvent('squad_view_import_failed', {
                 file_format: fileFormat,
@@ -972,10 +970,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             parsed.parsedPlayers.length > 0 && onBulkMergePlayers
               ? await onBulkMergePlayers(parsed.parsedPlayers)
               : undefined;
-          const validDetectedDate =
-            typeof parsed.detectedDate === 'string' && parsed.detectedDate.trim().length > 0
-              ? parsed.detectedDate.trim()
-              : null;
+          const validDetectedDate = parsed.detectedDate?.trim() || null;
           const didUpdateSquad =
             parsed.parsedPlayers.length > 0 &&
             (!onBulkMergePlayers ||
@@ -988,10 +983,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             const sumWages = (list: ReadonlyArray<{ wagePw?: number }>) =>
               list.reduce(
                 (sum, p) =>
-                  sum +
-                  (typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) && p.wagePw > 0
-                    ? p.wagePw
-                    : 0),
+                  sum + (p.wagePw && Number.isFinite(p.wagePw) && p.wagePw > 0 ? p.wagePw : 0),
                 0,
               );
             const total =
@@ -1001,9 +993,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               detectedDate: validDetectedDate,
               weeklyWageTotal: total > 0 ? total : null,
             });
-            if (typeof rollback === 'function') {
-              undoMetadata = rollback;
-            }
+            if (rollback) undoMetadata = rollback;
           }
           if (didUpdateSquad && validDetectedDate && onUpdateSaveDate) {
             onUpdateSaveDate(validDetectedDate);
@@ -1029,38 +1019,27 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             const countDesc = `${playerLabel} · ${detail}`;
             const attachedId = makeAttachmentId('exp');
 
-            if (initialMergeResult?.mode === 'replace') {
+            const suffix = `from ${file.name} (${detail}).`;
+            if (initialMergeResult?.mode === 'replace' && initialMergeResult.undo) {
               const importedCount = initialMergeResult.addedCount || parsed.parsedPlayers.length;
-              if (initialMergeResult.undo) {
-                feedback.undo(
-                  `Replaced ${plural(initialMergeResult.replacedCount, 'player')} with ${plural(importedCount, 'player')} from ${file.name} (${detail}).`,
-                  () => {
-                    initialMergeResult.undo?.();
-                    undoMetadata?.();
-                    setAttachedFmFiles((prev) => prev.filter((item) => item.id !== attachedId));
-                  },
-                );
-              } else {
-                emitFeedback({
-                  tone: 'success',
-                  text: `Imported ${plural(importedCount, 'player')} from ${file.name} (${detail}).`,
-                });
-              }
-            } else if (initialMergeResult?.mode === 'merge') {
-              const updatedCount = initialMergeResult.matchedCount;
-              const addedCount = initialMergeResult.addedCount;
-              emitFeedback({
-                tone: 'success',
-                text:
-                  addedCount > 0
-                    ? `Squad updated from ${file.name}: ${updatedCount} updated, ${addedCount} added (${detail}).`
-                    : `Updated ${plural(updatedCount, 'player')} from ${file.name} (${detail}).`,
-              });
+              feedback.undo(
+                `Replaced ${plural(initialMergeResult.replacedCount, 'player')} with ${plural(importedCount, 'player')} ${suffix}`,
+                () => {
+                  initialMergeResult.undo?.();
+                  undoMetadata?.();
+                  setAttachedFmFiles((prev) => prev.filter((item) => item.id !== attachedId));
+                },
+              );
             } else {
-              emitFeedback({
-                tone: 'success',
-                text: `Imported ${playerLabel} from ${file.name} (${detail}).`,
-              });
+              const text =
+                initialMergeResult?.mode === 'replace'
+                  ? `Imported ${plural(initialMergeResult.addedCount || parsed.parsedPlayers.length, 'player')} ${suffix}`
+                  : initialMergeResult?.mode === 'merge'
+                    ? initialMergeResult.addedCount > 0
+                      ? `Squad updated from ${file.name}: ${initialMergeResult.matchedCount} updated, ${initialMergeResult.addedCount} added (${detail}).`
+                      : `Updated ${plural(initialMergeResult.matchedCount, 'player')} ${suffix}`
+                    : `Imported ${playerLabel} ${suffix}`;
+              emitFeedback({ tone: 'success', text });
             }
 
             setAttachedFmFiles((prev) => [
@@ -1104,8 +1083,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           showExportGuide: false,
           canRetrySameFile: false,
         };
+        const dropSaveOrView = 'or drop a .fm save or squad view (.html, .rtf, .csv)';
+        const chooseBackupHint = `Choose a backup exported from Command Hub, ${dropSaveOrView}.`;
         try {
-          const text = await readTextFromFile(file);
+          const text = await file.text();
           if (!text.trim()) {
             rejectImport(
               'backup_json',
@@ -1123,8 +1104,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               parsedBackup.error === 'invalid_json' ? 'invalid_json' : 'invalid_schema';
             const detail =
               parsedBackup.error === 'invalid_json'
-                ? `"${file.name}" could not be read as valid JSON. Choose a backup exported from Command Hub, or drop a .fm save or squad view (.html, .rtf, .csv).`
-                : `"${file.name}" is not a Command Hub backup file. Export a backup from Command Hub's More menu, or drop a .fm save or squad view (.html, .rtf, .csv) instead.`;
+                ? `"${file.name}" could not be read as valid JSON. ${chooseBackupHint}`
+                : `"${file.name}" is not a Command Hub backup file. Export a backup from Command Hub's More menu, ${dropSaveOrView} instead.`;
             rejectImport('backup_json', invalidBackupState, detail, failureReason);
             continue;
           }
@@ -1148,57 +1129,46 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           rejectImport(
             'backup_json',
             invalidBackupState,
-            `Could not read "${file.name}". Choose a backup exported from Command Hub, or drop a .fm save or squad view (.html, .rtf, .csv).`,
+            `Could not read "${file.name}". ${chooseBackupHint}`,
             'file_read_error',
           );
         }
       } else if (fileKind === 'fmf_archive') {
         rejectImport(
           'fmf_archive',
-          {
-            kind: 'fmf_file',
-            file,
-            showExportGuide: true,
-            canRetrySameFile: false,
-          },
+          { kind: 'fmf_file', file, showExportGuide: true, canRetrySameFile: false },
           `"${file.name}" is a Football Manager .fmf archive (tactics, views, or shortlists) and cannot be loaded directly. Load your save in FM27 and import the .fm file, or export a squad view (.html, .rtf, .csv) using the export guide.`,
         );
-      } else if (fileKind === 'image') {
-        try {
-          const { compressImageFile } =
-            deps?.imageCompression ?? (await import('../utils/imageCompression'));
-          const compressed = await compressImageFile(file);
-          if (compressed.base64) {
-            setUploadedImages((prev) => [...prev, compressed]);
+      } else {
+        const unsupportedState: FailedNonFmImportState = {
+          kind: 'unsupported_file',
+          file,
+          showExportGuide: false,
+          canRetrySameFile: false,
+        };
+        if (fileKind === 'image') {
+          try {
+            const { compressImageFile } =
+              deps?.imageCompression ?? (await import('../utils/imageCompression'));
+            const compressed = await compressImageFile(file);
+            if (compressed.base64) {
+              setUploadedImages((prev) => [...prev, compressed]);
+            }
+          } catch (err: unknown) {
+            captureException(err, {
+              transport: 'local',
+              stage: 'image_import',
+              fileType: 'image',
+            });
+            rejectImport('image', unsupportedState, `Could not read image ${file.name}.`);
           }
-        } catch (err: unknown) {
-          captureException(err, {
-            transport: 'local',
-            stage: 'image_import',
-            fileType: 'image',
-          });
+        } else {
           rejectImport(
-            'image',
-            {
-              kind: 'unsupported_file',
-              file,
-              showExportGuide: false,
-              canRetrySameFile: false,
-            },
-            `Could not read image ${file.name}.`,
+            'unsupported',
+            unsupportedState,
+            `Unsupported file "${file.name}". Drop a .fm save, exported squad view (.html, .rtf, .csv), or screenshot image.`,
           );
         }
-      } else {
-        rejectImport(
-          'unsupported',
-          {
-            kind: 'unsupported_file',
-            file,
-            showExportGuide: false,
-            canRetrySameFile: false,
-          },
-          `Unsupported file "${file.name}". Drop a .fm save, exported squad view (.html, .rtf, .csv), or screenshot image.`,
-        );
       }
     }
   };

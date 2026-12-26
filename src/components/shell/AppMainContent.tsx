@@ -182,6 +182,7 @@ export interface AppMainContentProps {
   onBulkMergePlayers: ComponentProps<typeof AutoSyncWorkspace>['onBulkMergePlayers'];
   onApplyDecodedFmSave: ComponentProps<typeof AutoSyncWorkspace>['onApplyDecodedFmSave'];
   onRollbackInterimSave?: ComponentProps<typeof AutoSyncWorkspace>['onRollbackInterimSave'];
+  getImportEpoch?: () => number;
   onBackgroundSyncStatusChange: ComponentProps<
     typeof AutoSyncWorkspace
   >['onBackgroundSyncStatusChange'];
@@ -311,6 +312,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     onBulkMergePlayers,
     onApplyDecodedFmSave,
     onRollbackInterimSave,
+    getImportEpoch,
     onBackgroundSyncStatusChange,
     onChangeShape,
     onChangeCustomSlots,
@@ -887,6 +889,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                   onImportBackupFile={onImportBackupFile}
                   onApplyDecodedFmSave={onApplyDecodedFmSave}
                   onRollbackInterimSave={onRollbackInterimSave}
+                  getImportEpoch={getImportEpoch}
                   onBackgroundSyncStatusChange={onBackgroundSyncStatusChange}
                   pendingPrompt={pendingAnalystPrompt}
                   pendingPromptSource={pendingAnalystPromptSource}
