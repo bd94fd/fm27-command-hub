@@ -28,6 +28,40 @@ import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { InlineAiErrorBanner } from '../InlineAiErrorBanner';
 
+export const SquadViewExportGuideBody: React.FC<{ inline?: boolean }> = ({ inline = false }) => (
+  <div
+    className={
+      inline
+        ? 'space-y-3 type-body text-slate-600 dark:text-slate-400'
+        : 'space-y-3 px-4 pb-4 type-body text-slate-400'
+    }
+  >
+    <ol className="list-decimal pl-4 space-y-1.5">
+      {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
+        <li key={step}>{step}</li>
+      ))}
+    </ol>
+    <p>{SQUAD_VIEW_EXPORT_TIP}</p>
+    <div className="pt-1">
+      <a
+        href={STARTER_CSV_TEMPLATE_HREF}
+        download={STARTER_CSV_TEMPLATE_FILENAME}
+        className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 ${
+          inline
+            ? 'desktop-shell:min-h-[36px] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100 focus-visible:ring-emerald-500'
+            : 'border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-slate-500 text-slate-100 focus-visible:ring-emerald-400'
+        }`}
+      >
+        <Download
+          className={`w-4 h-4 shrink-0 ${inline ? 'text-emerald-600 dark:text-emerald-400' : 'text-emerald-400'}`}
+          aria-hidden="true"
+        />
+        <span>Download Starter CSV Template</span>
+      </a>
+    </div>
+  </div>
+);
+
 export interface HubOnboardingImportError {
   message: string;
   technicalDetail?: string;
@@ -224,24 +258,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
               <span>How to export a squad view</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
-            <div className="space-y-3 px-4 pb-4 type-body text-slate-400">
-              <ol className="list-decimal pl-4 space-y-1.5">
-                {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-              <p>{SQUAD_VIEW_EXPORT_TIP}</p>
-              <div className="pt-1">
-                <a
-                  href={STARTER_CSV_TEMPLATE_HREF}
-                  download={STARTER_CSV_TEMPLATE_FILENAME}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-slate-500 px-3 py-2 text-xs font-semibold text-slate-100 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                >
-                  <Download className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
-                  <span>Download Starter CSV Template</span>
-                </a>
-              </div>
-            </div>
+            <SquadViewExportGuideBody />
           </details>
         </div>
 
@@ -289,32 +306,27 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
               aria-label="Where to decode the save"
               className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-700 surface-recessed p-1"
             >
-              <button
-                type="button"
-                aria-pressed={decodeTarget === 'local'}
-                onClick={() => onChangeDecodeTarget('local')}
-                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-semibold rounded-lg border transition cursor-pointer ${
-                  decodeTarget === 'local'
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                    : 'border-transparent text-slate-300 hover:text-white'
-                }`}
-              >
-                {decodeTarget === 'local' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                {localDecodeLabel}
-              </button>
-              <button
-                type="button"
-                aria-pressed={decodeTarget === 'server'}
-                onClick={() => onChangeDecodeTarget('server')}
-                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-semibold rounded-lg border transition cursor-pointer ${
-                  decodeTarget === 'server'
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                    : 'border-transparent text-slate-300 hover:text-white'
-                }`}
-              >
-                {decodeTarget === 'server' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                Server decoder
-              </button>
+              {(
+                [
+                  ['local', localDecodeLabel],
+                  ['server', 'Server decoder'],
+                ] as const
+              ).map(([target, label]) => (
+                <button
+                  key={target}
+                  type="button"
+                  aria-pressed={decodeTarget === target}
+                  onClick={() => onChangeDecodeTarget(target)}
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-semibold rounded-lg border transition cursor-pointer ${
+                    decodeTarget === target
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : 'border-transparent text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {decodeTarget === target && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  {label}
+                </button>
+              ))}
             </div>
             <p className="type-body leading-relaxed text-slate-400">
               {decodeTarget === 'local' ? DECODE_HELP.local : DECODE_HELP.server}

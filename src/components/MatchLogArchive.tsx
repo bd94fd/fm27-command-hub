@@ -13,6 +13,7 @@ import {
   parseJsonApiResponse,
 } from '../utils/apiResponse';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { isAbortError, useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
@@ -581,11 +582,17 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     );
   };
 
+  const {
+    registerTarget: registerOpponentFilterFocusTarget,
+    requestFocus: requestOpponentFilterFocus,
+  } = useInlineFocusHandoff();
+
   const handleClearOpponentFilter = (
     source: Exclude<ConquestDexFilterSourceValue, 'table_row' | 'nemesis_spotlight'>,
     visibleCountOverride?: number,
   ) => {
     const clearedKey = effectiveOpponentFilter;
+    requestOpponentFilterFocus('conquest-dex-toggle');
     setOpponentFilter(null);
     if (!clearedKey) return;
     emitOpponentFilterTelemetry(
@@ -1403,6 +1410,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               onToggleOpponentFilter={handleToggleOpponentFilter}
               expanded={showDesktopConquestDex}
               onToggleExpanded={handleToggleDesktopConquestDex}
+              toggleButtonRef={registerOpponentFilterFocusTarget('conquest-dex-toggle')}
             />
           )}
 

@@ -16,6 +16,7 @@ import {
   within,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
@@ -1198,7 +1199,14 @@ describe('R804 WindowTransferPlannerPanel deficits, guardrails, inspect, exit ch
     fireEvent.click(within(resetGuard).getByRole('button', { name: 'Reset to Auto-build' }));
     // Still Target ST 2 until confirmed
     assert.ok(view.getByText(/Picked: Target ST 2/));
-    fireEvent.click(within(resetGuard).getByRole('button', { name: 'Confirm reset' }));
+    activateAndAssertFocusPreserved(
+      within(resetGuard).getByRole('button', { name: 'Confirm reset' }),
+      {
+        label: 'WindowTransferPlannerPanel Confirm reset',
+        expectTarget: (el) => el.getAttribute('data-testid') === 'window-plan-auto-build-btn',
+        expectedDescription: 'Auto-build window plan button',
+      },
+    );
     assert.ok(view.getByText(/Picked: Target ST 1/));
 
     const resetUndoMsg = feedbackMessages[feedbackMessages.length - 1];
@@ -1235,7 +1243,14 @@ describe('R804 WindowTransferPlannerPanel deficits, guardrails, inspect, exit ch
       loadPlanMoves('club:r804', memoryStorage).map((m) => m.playerName),
       ['Existing Sandbox Signing'],
     );
-    fireEvent.click(within(exportGuard).getByRole('button', { name: 'Replace 1 saved move' }));
+    activateAndAssertFocusPreserved(
+      within(exportGuard).getByRole('button', { name: 'Replace 1 saved move' }),
+      {
+        label: 'WindowTransferPlannerPanel Confirm Replace',
+        expectTarget: (el) => /Send plan to Finance Sandbox/i.test(el.textContent ?? ''),
+        expectedDescription: 'Send plan to Finance Sandbox trigger button',
+      },
+    );
 
     // Exported moves include picked Target ST 2 + only selected Alpha Exit
     const exportedMoves = loadPlanMoves('club:r804', memoryStorage);

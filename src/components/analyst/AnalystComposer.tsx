@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ClipboardPaste, Plus, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
 import { getStatusTextClass } from '../../design/statusTokens';
+import { assignRef } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { DECODE_HELP } from '../../utils/onboardingCopy';
@@ -52,6 +53,8 @@ export interface AnalystComposerHandle {
 
 export interface AnalystComposerProps {
   composerRef?: React.Ref<AnalystComposerHandle>;
+  /** Optional ref attached to the composer textarea for inline focus handoff (R841). */
+  textareaRef?: React.Ref<HTMLTextAreaElement>;
   initialMessageInput?: string;
   messageInput?: string;
   onMessageInputChange?: (value: string) => void;
@@ -75,6 +78,7 @@ export interface AnalystComposerProps {
 /** Message box plus the attach, paste and decode-target controls under it. */
 const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
   composerRef,
+  textareaRef: externalTextareaRef,
   initialMessageInput = '',
   messageInput: controlledMessageInput,
   onMessageInputChange,
@@ -305,7 +309,10 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
         </button>
 
         <textarea
-          ref={textareaRef}
+          ref={(node) => {
+            textareaRef.current = node;
+            assignRef(externalTextareaRef, node);
+          }}
           id="analyst-chat-input"
           name="analystMessage"
           rows={2}

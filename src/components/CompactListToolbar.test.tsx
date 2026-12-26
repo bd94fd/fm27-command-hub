@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import React from 'react';
 import {
   act,
   createComponentTestHarness,
@@ -13,6 +14,7 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import { CompactListToolbar, type ToolbarFilterChip } from './CompactListToolbar';
 
 const CHIPS: readonly ToolbarFilterChip<string>[] = [
@@ -259,5 +261,78 @@ describe('CompactListToolbar R595 single-row desktop chip scroll controls', () =
     for (const chip of CHIPS) {
       assert.ok(screen.getByRole('button', { name: chip.label }));
     }
+  });
+
+  test('R841: hands focus to search input when Clear search unmounts and preserves focus when scroll chevrons reach edges', () => {
+    function ControlledToolbar() {
+      const [search, setSearch] = React.useState('haaland');
+      return (
+        <CompactListToolbar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search..."
+          searchAriaLabel="Search targets"
+          sortBy="score"
+          sortDir="desc"
+          sortOptions={SORT_OPTIONS}
+          sortAriaLabel="Sort targets"
+          onSortChange={() => {}}
+          onToggleSortDir={() => {}}
+          chips={CHIPS}
+          activeChip="all"
+          onChipChange={() => {}}
+          chipsAriaLabel="Filter shortlist by recommendation tier"
+          chipLayout="single-row"
+        />
+      );
+    }
+
+    render(<ControlledToolbar />);
+
+    const clearBtn = screen.getByRole('button', { name: 'Clear search' });
+    const activeAfterClear = activateAndAssertFocusPreserved(clearBtn, {
+      label: 'CompactListToolbar Clear search',
+      expectTarget: (el) => el.tagName === 'INPUT',
+      expectedDescription: 'search input',
+    });
+    assert.equal(activeAfterClear.getAttribute('aria-label'), 'Search targets');
+
+    // Simulate horizontal overflow and scroll to right edge then left edge
+    const group = screen.getByRole('group', {
+      name: 'Filter shortlist by recommendation tier',
+    }) as HTMLDivElement;
+    let scrollLeftValue = 0;
+    Object.defineProperty(group, 'clientWidth', { configurable: true, get: () => 850 });
+    Object.defineProperty(group, 'scrollWidth', { configurable: true, get: () => 1050 });
+    Object.defineProperty(group, 'scrollLeft', {
+      configurable: true,
+      get: () => scrollLeftValue,
+      set: (v: number) => {
+        scrollLeftValue = Math.max(0, Math.min(200, v));
+      },
+    });
+    group.scrollBy = ((options?: ScrollToOptions | number) => {
+      const delta = typeof options === 'number' ? options : (options?.left ?? 0);
+      scrollLeftValue = Math.max(0, Math.min(200, scrollLeftValue + delta));
+      fireEvent.scroll(group);
+    }) as typeof group.scrollBy;
+
+    act(() => {
+      harness.window.dispatchEvent(new harness.window.Event('resize'));
+    });
+
+    const scrollRightBtn = screen.getByRole('button', { name: 'Scroll filter chips right' });
+    activateAndAssertFocusPreserved(scrollRightBtn, {
+      label: 'CompactListToolbar scroll right to edge',
+      expectTarget: (el) => el.getAttribute('aria-label') === 'Scroll filter chips left',
+      expectedDescription: 'Scroll filter chips left button',
+    });
+
+    const scrollLeftBtn = screen.getByRole('button', { name: 'Scroll filter chips left' });
+    activateAndAssertFocusPreserved(scrollLeftBtn, {
+      label: 'CompactListToolbar scroll left to edge',
+      expectTarget: (el) => el.getAttribute('aria-label') === 'Scroll filter chips right',
+      expectedDescription: 'Scroll filter chips right button',
+    });
   });
 });

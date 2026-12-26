@@ -32,6 +32,17 @@ export interface InlineFocusHandoff {
 }
 
 /**
+ * Assigns a DOM node to either a callback ref or a mutable ref object.
+ */
+export function assignRef<T>(ref: React.Ref<T> | undefined, node: T | null): void {
+  if (typeof ref === 'function') {
+    ref(node);
+  } else if (ref) {
+    ref.current = node;
+  }
+}
+
+/**
  * Checks whether an element is currently mounted, enabled, and visible enough to
  * accept keyboard focus without dropping to `document.body`.
  */

@@ -331,6 +331,7 @@ import { emitStorageQuotaWarning, feedback } from '../../utils/feedbackBus';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { useRoleWeightProfiles } from '../../hooks/useRoleWeightProfiles';
+import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import type { StorageWriteResult } from '../../utils/browserStorage';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import {
@@ -1520,6 +1521,8 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
   const [clubFinancesOpen, setClubFinancesOpen] = useState(false);
   const clubFinancesDrawerId = useId();
   const clubFinancesTitleId = useId();
+  const { registerTarget: registerShortlistFocusTarget, requestFocus: requestShortlistFocus } =
+    useInlineFocusHandoff();
   const [activeListId, setActiveListId] = useState<string>(IN_GAME_SHORTLIST_ID);
   const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(
     drilldown?.tier ?? initialFilter,
@@ -2999,6 +3002,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         <button
           type="button"
           onClick={() => {
+            requestShortlistFocus('shortlist-search');
             setShowUnavailableTargets(true);
             setHideAgreedFutureTransfers(false);
           }}
@@ -3455,6 +3459,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
               <CompactListToolbar
                 search={search}
                 onSearchChange={setSearch}
+                searchInputRef={registerShortlistFocusTarget('shortlist-search')}
                 searchPlaceholder="Search custom shortlist players…"
                 searchAriaLabel="Search custom shortlist targets"
                 sortBy={sortBy}
@@ -3621,6 +3626,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                 leadingControl={activeListHeadingBlock}
                 search={search}
                 onSearchChange={setSearch}
+                searchInputRef={registerShortlistFocusTarget('shortlist-search')}
                 searchPlaceholder="Search player, club, personality, position…"
                 searchAriaLabel="Search shortlist targets"
                 sortBy={sortBy}

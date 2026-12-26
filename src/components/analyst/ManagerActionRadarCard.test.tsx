@@ -13,6 +13,7 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import {
   makeComponentHydratedSave,
   makeComponentSquad,
@@ -716,5 +717,39 @@ describe('ManagerActionRadarCard interactive component tests', () => {
     // Restoring dismissed alert announces updated active count
     fireEvent.click(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
     assert.match(liveStatus.textContent ?? '', /Showing 1 FYI alert of \d+ active\./);
+  });
+
+  test('R841: hands focus across Dismiss alert and Restore N dismissed without dropping to document.body', () => {
+    const hydrated = makeRichHydratedSave();
+    const players = makeComponentSquad();
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+
+    render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-01-15"
+        onNavigate={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^View all \(\d+\)$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^FYI \(1\)$/ }));
+
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss Contract Negotiations' });
+    activateAndAssertFocusPreserved(dismissBtn, {
+      label: 'ManagerActionRadarCard Dismiss last visible alert',
+      expectTarget: (el) => el.textContent?.includes('Restore 1 dismissed') ?? false,
+      expectedDescription: 'Restore 1 dismissed button',
+    });
+
+    const restoreBtn = screen.getByRole('button', { name: /Restore 1 dismissed/i });
+    activateAndAssertFocusPreserved(restoreBtn, {
+      label: 'ManagerActionRadarCard Restore 1 dismissed',
+      expectTarget: (el) => el.tagName === 'BUTTON',
+      expectedDescription: 'first restored alert button',
+    });
   });
 });

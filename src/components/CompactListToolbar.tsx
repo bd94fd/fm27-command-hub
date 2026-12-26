@@ -9,6 +9,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { assignRef, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import type { SortDirection, SortOption } from '../utils/listSortHelpers';
 
 export interface ToolbarFilterChip<F extends string = string> {
@@ -37,6 +38,8 @@ interface CompactListToolbarProps<K extends string, F extends string = string> {
   accent?: 'emerald' | 'sky';
   chipLayout?: 'scroll' | 'wrap' | 'single-row';
   inlineChips?: boolean;
+  /** Optional ref attached to the search input for external inline focus handoff (R841). */
+  searchInputRef?: React.Ref<HTMLInputElement>;
 }
 
 const ACTIVE_CHIP_CLS: Record<'emerald' | 'sky' | 'amber', string> = {
@@ -56,17 +59,12 @@ const buildSingleRowFadeStyle = (
   canScrollRight: boolean,
 ): React.CSSProperties | undefined => {
   if (!hasMeasured) return undefined;
-  let mask: string;
-  if (canScrollLeft && canScrollRight) {
-    mask =
-      'linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%)';
-  } else if (canScrollLeft) {
-    mask = 'linear-gradient(to right, transparent 0, #000 16px, #000 100%)';
-  } else if (canScrollRight) {
-    mask = 'linear-gradient(to right, #000 0, #000 calc(100% - 16px), transparent 100%)';
-  } else {
-    mask = 'none';
-  }
+  const mask =
+    canScrollLeft || canScrollRight
+      ? `linear-gradient(to right, ${canScrollLeft ? 'transparent 0, #000 16px' : '#000 0'}, ${
+          canScrollRight ? '#000 calc(100% - 16px), transparent 100%' : '#000 100%'
+        })`
+      : 'none';
   return { WebkitMaskImage: mask, maskImage: mask };
 };
 
@@ -90,6 +88,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
   accent = 'emerald',
   chipLayout = 'scroll',
   inlineChips = false,
+  searchInputRef,
 }: CompactListToolbarProps<K, F>) {
   const ringClass =
     accent === 'sky' ? 'focus-visible:ring-sky-500' : 'focus-visible:ring-emerald-500';
@@ -105,27 +104,50 @@ export function CompactListToolbar<K extends string, F extends string = string>(
 
   const chipStripRef = useRef<HTMLDivElement | null>(null);
   const chipButtonRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+  const scrollBtnRefs = useRef<{ left: HTMLButtonElement | null; right: HTMLButtonElement | null }>(
+    { left: null, right: null },
+  );
+  const { registerTarget, requestFocus } = useInlineFocusHandoff();
   const [scrollState, setScrollState] = useState({
     hasMeasured: false,
     canScrollLeft: false,
     canScrollRight: false,
   });
 
-  const updateChipOverflow = useCallback(() => {
-    const el = chipStripRef.current;
-    if (!el || !isSingleRow) return;
-    const { scrollLeft, clientWidth, scrollWidth } = el;
-    if (clientWidth <= 0 && scrollWidth <= 0) return;
-    const canScrollLeft = scrollLeft > 1;
-    const canScrollRight = scrollLeft + clientWidth < scrollWidth - 1;
-    setScrollState((prev) =>
-      prev.hasMeasured &&
-      prev.canScrollLeft === canScrollLeft &&
-      prev.canScrollRight === canScrollRight
-        ? prev
-        : { hasMeasured: true, canScrollLeft, canScrollRight },
-    );
-  }, [isSingleRow]);
+  const updateChipOverflow = useCallback(
+    (activatedSide?: 'left' | 'right') => {
+      const el = chipStripRef.current;
+      if (!el || !isSingleRow) return;
+      const { scrollLeft, clientWidth, scrollWidth } = el;
+      if (clientWidth <= 0 && scrollWidth <= 0) return;
+      const canScrollLeft = scrollLeft > 1;
+      const canScrollRight = scrollLeft + clientWidth < scrollWidth - 1;
+      for (const side of ['left', 'right'] as const) {
+        const canScroll = side === 'left' ? canScrollLeft : canScrollRight;
+        if (
+          !canScroll &&
+          (activatedSide === side ||
+            (scrollBtnRefs.current[side] && document.activeElement === scrollBtnRefs.current[side]))
+        ) {
+          const chipKeys = (chips ?? []).map((chip) => `chip:${chip.id}`);
+          requestFocus([
+            side === 'left' ? 'scroll-right' : 'scroll-left',
+            ...(side === 'left' ? chipKeys : chipKeys.reverse()),
+            'search-input',
+          ]);
+          break;
+        }
+      }
+      setScrollState((prev) =>
+        prev.hasMeasured &&
+        prev.canScrollLeft === canScrollLeft &&
+        prev.canScrollRight === canScrollRight
+          ? prev
+          : { hasMeasured: true, canScrollLeft, canScrollRight },
+      );
+    },
+    [chips, isSingleRow, requestFocus],
+  );
 
   useEffect(() => {
     if (!isSingleRow || !hasChips) return;
@@ -188,7 +210,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
       } else {
         el.scrollLeft += delta;
       }
-      updateChipOverflow();
+      updateChipOverflow(direction === -1 ? 'left' : 'right');
     },
     [updateChipOverflow],
   );
@@ -215,6 +237,25 @@ export function CompactListToolbar<K extends string, F extends string = string>(
       )
     : undefined;
 
+  const renderScrollButton = (side: 'left' | 'right') => {
+    const isLeft = side === 'left';
+    const Icon = isLeft ? ChevronLeft : ChevronRight;
+    return (
+      <button
+        ref={(node) => {
+          scrollBtnRefs.current[side] = node;
+          registerTarget(`scroll-${side}`)(node);
+        }}
+        type="button"
+        aria-label={`Scroll filter chips ${side}`}
+        onClick={() => handleScrollChips(isLeft ? -1 : 1)}
+        className={`hidden desktop-shell:inline-flex shrink-0 items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+      >
+        <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+      </button>
+    );
+  };
+
   return (
     <div
       className={
@@ -236,6 +277,10 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
           />
           <input
+            ref={(node) => {
+              registerTarget('search-input')(node);
+              assignRef(searchInputRef, node);
+            }}
             type="text"
             autoComplete="off"
             aria-label={searchAriaLabel}
@@ -248,7 +293,10 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             <button
               type="button"
               aria-label="Clear search"
-              onClick={() => onSearchChange('')}
+              onClick={() => {
+                requestFocus('search-input');
+                onSearchChange('');
+              }}
               className="absolute right-0.5 desktop-shell:right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] desktop-shell:min-w-[26px] desktop-shell:min-h-[26px] inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
             >
               <X aria-hidden="true" className="h-3.5 w-3.5" />
@@ -295,16 +343,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
       {/* Optional single-row horizontal scrollable filter chips on mobile, wrapping cleanly on sm+ */}
       {chips && chips.length > 0 && onChipChange && (
         <div className={isSingleRow ? 'flex items-center gap-1.5 min-w-0' : undefined}>
-          {isSingleRow && scrollState.canScrollLeft && (
-            <button
-              type="button"
-              aria-label="Scroll filter chips left"
-              onClick={() => handleScrollChips(-1)}
-              className={`hidden desktop-shell:inline-flex shrink-0 items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
-            >
-              <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
-            </button>
-          )}
+          {isSingleRow && scrollState.canScrollLeft && renderScrollButton('left')}
           <div
             ref={isSingleRow ? chipStripRef : undefined}
             role="group"
@@ -328,6 +367,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
                           } else {
                             chipButtonRefs.current.delete(chip.id);
                           }
+                          registerTarget(`chip:${chip.id}`)(node);
                         }
                       : undefined
                   }
@@ -346,16 +386,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
               );
             })}
           </div>
-          {isSingleRow && scrollState.canScrollRight && (
-            <button
-              type="button"
-              aria-label="Scroll filter chips right"
-              onClick={() => handleScrollChips(1)}
-              className={`hidden desktop-shell:inline-flex shrink-0 items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
-            >
-              <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
-            </button>
-          )}
+          {isSingleRow && scrollState.canScrollRight && renderScrollButton('right')}
         </div>
       )}
     </div>

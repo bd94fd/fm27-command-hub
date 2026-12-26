@@ -16,6 +16,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
+import { assignRef, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import {
   filterOpponentConquestRows,
   formatOpponentHomeAwayLabel,
@@ -39,6 +40,8 @@ export interface OpponentConquestDexPanelProps {
   onToggleOpponentFilter: (normalizedKey: string, source?: ConquestDexFilterSourceValue) => void;
   expanded: boolean;
   onToggleExpanded: () => void;
+  /** Optional ref attached to the Conquest Dex toggle button for external inline focus handoff (R841). */
+  toggleButtonRef?: React.Ref<HTMLButtonElement>;
 }
 
 const DEFAULT_VISIBLE_ROWS = 8;
@@ -72,9 +75,11 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
   onToggleOpponentFilter,
   expanded,
   onToggleExpanded,
+  toggleButtonRef,
 }) => {
   const dexBodyId = useId();
   const tableId = useId();
+  const { registerTarget, requestFocus } = useInlineFocusHandoff();
   const [statusFilter, setStatusFilter] = useState<OpponentConquestFilter>('all');
   const [sortBy, setSortBy] = useState<OpponentConquestSortKey>('played');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -127,6 +132,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
   };
 
   const handleResetStatusFilter = () => {
+    requestFocus(['status-filter:all', 'table-first-sort', 'dex-toggle']);
     setStatusFilter('all');
     setShowAllRows(false);
     emitControlsChanged({
@@ -221,6 +227,10 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
         </div>
 
         <DisclosureButton
+          ref={(node) => {
+            registerTarget('dex-toggle')(node);
+            assignRef(toggleButtonRef, node);
+          }}
           expanded={expanded}
           controlsId={dexBodyId}
           onClick={onToggleExpanded}
@@ -256,6 +266,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                 return (
                   <ToggleButton
                     key={chip.id}
+                    ref={registerTarget(`status-filter:${chip.id}`)}
                     pressed={isActive}
                     onClick={() => handleStatusFilterChange(chip.id)}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-full border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
@@ -389,7 +400,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
               >
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/70">
-                    {SORT_COLUMNS.map((col) => {
+                    {SORT_COLUMNS.map((col, colIdx) => {
                       const isSorted = sortBy === col.key;
                       const ariaSort: 'ascending' | 'descending' | 'none' = isSorted
                         ? sortDir === 'asc'
@@ -406,6 +417,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                           }`}
                         >
                           <button
+                            ref={colIdx === 0 ? registerTarget('table-first-sort') : undefined}
                             type="button"
                             onClick={() => handleSort(col.key)}
                             className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-1.5 font-semibold uppercase tracking-wider text-xs transition cursor-pointer hover:text-slate-900 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${

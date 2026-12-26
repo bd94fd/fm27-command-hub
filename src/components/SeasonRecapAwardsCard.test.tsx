@@ -15,6 +15,7 @@ import {
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { DecodedLoanedOutPlayer } from '../types/fmSave';
 import {
@@ -1718,5 +1719,31 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R841: hands focus to All grade filter when Reset filters unmounts', () => {
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-20"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        loansOut={[]}
+        bankBalance={1_200_000}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Squad Grades/i }));
+    const gradeGroup = screen.getByRole('group', { name: 'Filter by grade tier' });
+    const posGroup = screen.getByRole('group', { name: 'Filter by position group' });
+    fireEvent.click(within(gradeGroup).getByRole('button', { name: /^D-F/ }));
+    fireEvent.click(within(posGroup).getByRole('button', { name: 'GK' }));
+
+    const resetBtn = screen.getByRole('button', { name: 'Reset filters' });
+    activateAndAssertFocusPreserved(resetBtn, {
+      label: 'SeasonRecapAwardsCard Reset filters',
+      expectTarget: (el) => el.textContent?.trim() === 'All',
+      expectedDescription: 'All grade filter button',
+    });
   });
 });
