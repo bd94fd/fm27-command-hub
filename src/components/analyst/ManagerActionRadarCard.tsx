@@ -11,6 +11,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { SemanticTone } from '../../design/statusTokens';
+import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useManagerActionRadar } from '../../hooks/useManagerActionRadar';
 import type { DeepJourneyReport } from '../../services/saveCache';
@@ -86,6 +87,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
 
   const panelId = useId();
   const listId = useId();
+  const { registerTarget, requestFocus } = useInlineFocusHandoff();
 
   const hasSaveContext = Boolean(hydrated || players.length > 0 || staff.length > 0);
   const { radar, dismissAlert, restoreDismissed } = useManagerActionRadar({
@@ -156,6 +158,18 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
 
   const handleDismissAlert = (alert: ManagerActionRadarAlert) => {
     const remainingCount = Math.max(0, radar.alerts.length - 1);
+    const neighborKeys = resolveNeighborFocusKeys(
+      filteredAlerts.map((item) => item.id),
+      alert.id,
+      'dismiss:',
+    );
+    requestFocus([
+      ...neighborKeys,
+      'restore-dismissed',
+      `filter:${activeFilter}`,
+      'filter:all',
+      'radar-toggle',
+    ]);
     dismissAlert(alert.id);
     captureEvent('action_radar_alert_dismissed', {
       surface: 'desktop_hub',
@@ -167,6 +181,14 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
 
   const handleRestoreDismissed = () => {
     const restoredCount = radar.dismissedCount;
+    requestFocus([
+      'first-alert-action',
+      'first-alert-dismiss',
+      `filter:${activeFilter}`,
+      'filter:all',
+      'view-all',
+      'radar-toggle',
+    ]);
     restoreDismissed();
     captureEvent('action_radar_dismissed_restored', {
       surface: 'desktop_hub',
@@ -214,7 +236,12 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
 
   const renderRestoreButton = (className = RESTORE_BTN_CLASS) =>
     radar.dismissedCount > 0 ? (
-      <button type="button" onClick={handleRestoreDismissed} className={className}>
+      <button
+        ref={registerTarget('restore-dismissed')}
+        type="button"
+        onClick={handleRestoreDismissed}
+        className={className}
+      >
         <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         <span>Restore {radar.dismissedCount} dismissed</span>
       </button>
@@ -302,6 +329,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
             </StatusBadge>
           )}
           <DisclosureButton
+            ref={registerTarget('radar-toggle')}
             expanded={isExpanded}
             controlsId={panelId}
             onClick={() => handleToggleCardExpanded(!isExpanded)}
@@ -351,6 +379,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                 </IconButton>
               )}
               <button
+                ref={registerTarget('view-all')}
                 type="button"
                 onClick={() => handleToggleCardExpanded(true)}
                 className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -381,6 +410,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                   return (
                     <ToggleButton
                       key={option.id}
+                      ref={registerTarget(`filter:${option.id}`)}
                       pressed={pressed}
                       onClick={() => handleSelectTierFilter(option.id)}
                       className={`${FILTER_PILL_BASE} ${
@@ -405,7 +435,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
               className="divide-y divide-slate-200 dark:divide-slate-800"
               data-testid="radar-alert-list"
             >
-              {visibleAlerts.map((alert) => (
+              {visibleAlerts.map((alert, idx) => (
                 <div
                   key={alert.id}
                   data-testid={`radar-row-${alert.id}`}
@@ -428,6 +458,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                   <div className="flex flex-wrap items-center justify-end gap-2 w-full min-w-0 sm:w-auto sm:flex-nowrap sm:shrink-0 sm:self-center">
                     {onNavigate && (
                       <button
+                        ref={idx === 0 ? registerTarget('first-alert-action') : undefined}
                         type="button"
                         aria-label={`${alert.ctaLabel} — ${alert.title}`}
                         onClick={() => handleAlertNavigate(alert)}
@@ -438,6 +469,11 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                     )}
                     {onAskAnalyst && (
                       <IconButton
+                        ref={
+                          idx === 0 && !onNavigate
+                            ? registerTarget('first-alert-action')
+                            : undefined
+                        }
                         aria-label={`Ask Analyst about ${alert.title}`}
                         title={`Ask Analyst about ${alert.title}`}
                         onClick={() => handleAlertAskAnalyst(alert)}
@@ -447,6 +483,12 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                       </IconButton>
                     )}
                     <IconButton
+                      ref={(node) => {
+                        registerTarget(`dismiss:${alert.id}`)(node);
+                        if (idx === 0) {
+                          registerTarget('first-alert-dismiss')(node);
+                        }
+                      }}
                       aria-label={`Dismiss ${alert.title}`}
                       title="Dismiss for this save"
                       onClick={() => handleDismissAlert(alert)}

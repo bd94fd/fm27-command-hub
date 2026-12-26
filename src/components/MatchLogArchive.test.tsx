@@ -15,6 +15,7 @@ import {
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import { makeComponentHydratedSave } from '../test/componentFixtures';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
@@ -1717,7 +1718,11 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     captured.length = 0;
     const rowBtn = dex.getByRole('button', { name: 'Club NXT' });
     fireEvent.click(rowBtn);
-    fireEvent.click(screen.getByRole('button', { name: 'Clear opponent filter' }));
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Clear opponent filter' }), {
+      label: 'MatchLogArchive Clear opponent filter',
+      expectTarget: (el) => /Conquest Dex/i.test(el.textContent ?? ''),
+      expectedDescription: 'Conquest Dex toggle button',
+    });
 
     // 6. Cross-filter via Nemesis Spotlight apply + clear via empty-state badge when Away venue produces 0 matches
     fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));

@@ -14,6 +14,7 @@ import {
 import type { ApplyDecodedSaveOptions, InterimRollbackReason } from '../hooks/useFmSaveImport';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
@@ -43,17 +44,17 @@ import {
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT } from '../utils/sectionLabels';
 import { resolveCurrencySymbol } from '../utils/formatting';
 import { resolveImportCoverage } from '../utils/emptyStateCopy';
-import { HubOnboardingCard, type HubOnboardingImportError } from './analyst/HubOnboardingCard';
+import {
+  HubOnboardingCard,
+  SquadViewExportGuideBody,
+  type HubOnboardingImportError,
+} from './analyst/HubOnboardingCard';
 import {
   clearFirstTasksDismissed,
   FIRST_TASKS,
   persistFirstTasksDismissed,
   readFirstTasksDismissed,
   shouldShowFirstTasksStrip,
-  SQUAD_VIEW_EXPORT_STEPS,
-  SQUAD_VIEW_EXPORT_TIP,
-  STARTER_CSV_TEMPLATE_FILENAME,
-  STARTER_CSV_TEMPLATE_HREF,
 } from '../utils/onboardingCopy';
 import {
   getActivePlaybookMeta as getActivePlaybook,
@@ -79,7 +80,6 @@ import {
   Clock,
   Copy,
   Check,
-  Download,
   MoreHorizontal,
   RefreshCw,
   Sliders,
@@ -708,6 +708,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     DEFAULT_CHAT_REASONING_MODE,
   );
   const composerRef = useRef<AnalystComposerHandle | null>(null);
+  const { registerTarget: registerNoticeFocusTarget, requestFocus: requestNoticeFocus } =
+    useInlineFocusHandoff();
   const getComposerInput = useCallback(() => composerRef.current?.getValue() ?? '', []);
   const [uploadedImages, setUploadedImages] = useState<
     Array<{ base64: string; mimeType: string; name: string }>
@@ -1871,6 +1873,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         retryDisabled: isSending || Boolean(fmDecodeStage),
         secondaryAction: secondary ? (
           <button
+            ref={
+              secondary.kind === 'view_export_guide'
+                ? registerNoticeFocusTarget('export-guide-trigger')
+                : undefined
+            }
             type="button"
             disabled={secondary.kind !== 'view_export_guide' && Boolean(fmDecodeStage)}
             aria-expanded={
@@ -1888,12 +1895,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               else if (secondary.kind === 'try_fast_sync') {
                 fastSyncManuallyToggledRef.current = true;
                 setFastSync(true);
-                if (!isDeviceOnline) {
-                  handleChangeDecodeTarget('local');
-                  retryImport(secondary.file, { fastSyncOverride: true, forceLocal: true });
-                } else {
-                  retryImport(secondary.file, { fastSyncOverride: true });
-                }
+                if (!isDeviceOnline) handleChangeDecodeTarget('local');
+                retryImport(secondary.file, {
+                  fastSyncOverride: true,
+                  ...(!isDeviceOnline ? { forceLocal: true } : {}),
+                });
               } else if (secondary.kind === 'choose_another_file') openChooseAnotherFile();
               else {
                 setMobileOnboardingExpanded(true);
@@ -1957,6 +1963,61 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         />
       }
     />
+  );
+
+  const dismissToComposer = (onDismiss: () => void) => () => {
+    requestNoticeFocus('composer-input');
+    onDismiss();
+  };
+
+  const renderPreFlightFieldIcon = (
+    field: { informational?: boolean; present: boolean },
+    sizeCls: string,
+    useAlertCircle = false,
+  ) => {
+    const [Icon, tone] = field.informational
+      ? [Clock, 'text-slate-500 dark:text-slate-400']
+      : field.present
+        ? [CheckCircle2, 'text-emerald-600 dark:text-emerald-400']
+        : useAlertCircle
+          ? [AlertCircle, 'text-amber-700 dark:text-amber-400']
+          : [AlertTriangle, 'text-amber-600 dark:text-amber-400'];
+    return <Icon className={`${sizeCls} ${tone} shrink-0`} />;
+  };
+
+  const lazyCard = (
+    scopeLabel: string,
+    label: string,
+    heightClass: string,
+    children: React.ReactNode,
+    opts?: { rows?: number; compact?: boolean },
+  ) => (
+    <LazyBoundary
+      scopeLabel={scopeLabel}
+      fallback={
+        <WorkspaceCardSkeleton
+          label={label}
+          heightClass={heightClass}
+          rows={opts?.rows}
+          compact={opts?.compact}
+        />
+      }
+    >
+      {children}
+    </LazyBoundary>
+  );
+
+  const renderReimportSaveButton = () => (
+    <ActionButton
+      type="button"
+      variant="warning"
+      size="sm"
+      onClick={() => openImportPicker('quick_sync', getChatFileInput())}
+      className="desktop-shell:min-h-[32px] gap-1 py-1 whitespace-nowrap"
+    >
+      <Upload className="w-3 h-3 shrink-0" aria-hidden="true" />
+      <span>Re-import .fm Save</span>
+    </ActionButton>
   );
 
   return (
@@ -2200,9 +2261,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     <span>
                       {hasPreFlightFailure
                         ? `Sync Status · ${activePreFlightValidation!.missingFields.length} Missing`
-                        : activePreFlightValidation?.valid
-                          ? `Sync Status · OK${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`
-                          : `Sync Status${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`}
+                        : `Sync Status${activePreFlightValidation?.valid ? ' · OK' : ''}${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`}
                     </span>
                     {showSyncDetails ? (
                       <ChevronUp className="w-3 h-3 shrink-0" />
@@ -2300,20 +2359,13 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <ActionButton
-                  type="button"
-                  variant="warning"
-                  size="sm"
-                  onClick={() => openImportPicker('quick_sync', getChatFileInput())}
-                  className="desktop-shell:min-h-[32px] gap-1 py-1 whitespace-nowrap"
-                >
-                  <Upload className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span>Re-import .fm Save</span>
-                </ActionButton>
+                {renderReimportSaveButton()}
                 <button
                   type="button"
                   aria-label="Dismiss sync status warning"
-                  onClick={() => setDismissedPreFlightSignature(preFlightSignature)}
+                  onClick={dismissToComposer(() =>
+                    setDismissedPreFlightSignature(preFlightSignature),
+                  )}
                   className="min-w-[44px] min-h-[44px] desktop-shell:min-w-[32px] desktop-shell:min-h-[32px] inline-flex items-center justify-center p-1 text-amber-800 hover:text-amber-950 dark:text-amber-300/80 dark:hover:text-amber-100 rounded-lg cursor-pointer"
                 >
                   <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
@@ -2334,13 +2386,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         : 'bg-amber-100/80 dark:bg-amber-950/60 border-amber-400 dark:border-amber-500/45 text-amber-900 dark:text-amber-200 font-semibold'
                   }`}
                 >
-                  {field.informational ? (
-                    <Clock className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />
-                  ) : field.present ? (
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  ) : (
-                    <AlertCircle className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
-                  )}
+                  {renderPreFlightFieldIcon(field, 'w-3 h-3', true)}
                   <span className="truncate">
                     {field.informational && !field.present
                       ? `${field.label} · None active`
@@ -2373,18 +2419,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       ? 'All club details loaded'
                       : 'Some club details could not be read from your save'}
                   </span>
-                  {activePreFlightValidation.needsReimport && (
-                    <ActionButton
-                      type="button"
-                      variant="warning"
-                      size="sm"
-                      onClick={() => openImportPicker('quick_sync', getChatFileInput())}
-                      className="desktop-shell:min-h-[32px] gap-1 py-1 whitespace-nowrap"
-                    >
-                      <Upload className="w-3 h-3 shrink-0" aria-hidden="true" />
-                      <span>Re-import .fm Save</span>
-                    </ActionButton>
-                  )}
+                  {activePreFlightValidation.needsReimport && renderReimportSaveButton()}
                 </div>
                 {developerDiagnosticsEnabled && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -2401,13 +2436,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         }`}
                       >
                         <span className="inline-flex items-center gap-1.5 font-medium shrink-0">
-                          {field.informational ? (
-                            <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                          ) : field.present ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          ) : (
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                          )}
+                          {renderPreFlightFieldIcon(field, 'w-3.5 h-3.5')}
                           {field.label}
                         </span>
                         <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
@@ -2499,7 +2528,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   )}
                   <button
                     type="button"
-                    onClick={clearCacheHitNotice}
+                    onClick={dismissToComposer(clearCacheHitNotice)}
                     className="inline-flex min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] items-center justify-center rounded-md text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     aria-label="Dismiss cache notice"
                   >
@@ -2535,34 +2564,17 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   </SectionHeading>
                   <button
                     type="button"
-                    onClick={() => setShowInlineExportGuide(false)}
+                    onClick={() => {
+                      requestNoticeFocus(['export-guide-trigger', 'composer-input']);
+                      setShowInlineExportGuide(false);
+                    }}
                     aria-label="Hide export guide"
                     className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg px-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     Hide
                   </button>
                 </div>
-                <div className="space-y-3 type-body text-slate-600 dark:text-slate-400">
-                  <ol className="list-decimal pl-4 space-y-1.5">
-                    {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
-                      <li key={step}>{step}</li>
-                    ))}
-                  </ol>
-                  <p>{SQUAD_VIEW_EXPORT_TIP}</p>
-                  <div className="pt-1">
-                    <a
-                      href={STARTER_CSV_TEMPLATE_HREF}
-                      download={STARTER_CSV_TEMPLATE_FILENAME}
-                      className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-500 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                    >
-                      <Download
-                        className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                        aria-hidden="true"
-                      />
-                      <span>Download Starter CSV Template</span>
-                    </a>
-                  </div>
-                </div>
+                <SquadViewExportGuideBody inline />
               </div>
             )}
           </div>
@@ -2673,36 +2685,46 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 turns.length > 0 ? 'hidden desktop-shell:flex' : 'flex'
               } flex-wrap items-center gap-2`}
             >
-              {[
-                {
-                  label: players.length > 0 ? 'Next Match Plan' : 'Dual-Phase 4-3-3',
-                  prompt:
-                    players.length > 0
-                      ? `Give me our Pre-Match Tactical Gameplan for ${clubName || 'our club'} (${nextFixture !== '--' ? nextFixture : 'next fixture'}), including our Starting XI, Tracking Winger OOP roles, and 62m/75m substitution windows.`
-                      : `Explain how ${activePlaybookName} Dual-Phase 4-3-3 and 62m/75m substitution script work.`,
-                },
-                {
-                  label: players.length > 0 ? 'Squad & Wage Audit' : 'Countering 3-5-2',
-                  prompt:
-                    players.length > 0
-                      ? `Audit our squad at ${clubName || 'our club'}: wage budget compliance, top earners vs minutes played, youth prospects to promote, and mentoring groups.`
-                      : 'How do we counter a 3-5-2 wing-back system or a high-pressing 4-2-3-1 in FM27?',
-                },
-                {
-                  label: players.length > 0 ? 'Set-Piece Leaders' : 'Corner Routines',
-                  prompt:
-                    players.length > 0
-                      ? `Who should be our top corner aerial threats, left/right corner takers, and fast recovery defenders?`
-                      : 'How should I set up Attacking and Defending Corners in FM27?',
-                },
-                {
-                  label: '62m / 75m Subs Script',
-                  prompt:
-                    players.length > 0
-                      ? `Walk me through our 62m and 75m touchline script for ${nextFixture !== '--' ? nextFixture : 'our next match'}: chasing 0-1 vs protecting 1-0.`
-                      : 'What is the exact 62m / 75m touchline script when chasing vs protecting a lead in FM27?',
-                },
-              ].map((qp) => (
+              {(players.length > 0
+                ? [
+                    {
+                      label: 'Next Match Plan',
+                      prompt: `Give me our Pre-Match Tactical Gameplan for ${clubName || 'our club'} (${nextFixture !== '--' ? nextFixture : 'next fixture'}), including our Starting XI, Tracking Winger OOP roles, and 62m/75m substitution windows.`,
+                    },
+                    {
+                      label: 'Squad & Wage Audit',
+                      prompt: `Audit our squad at ${clubName || 'our club'}: wage budget compliance, top earners vs minutes played, youth prospects to promote, and mentoring groups.`,
+                    },
+                    {
+                      label: 'Set-Piece Leaders',
+                      prompt: `Who should be our top corner aerial threats, left/right corner takers, and fast recovery defenders?`,
+                    },
+                    {
+                      label: '62m / 75m Subs Script',
+                      prompt: `Walk me through our 62m and 75m touchline script for ${nextFixture !== '--' ? nextFixture : 'our next match'}: chasing 0-1 vs protecting 1-0.`,
+                    },
+                  ]
+                : [
+                    {
+                      label: 'Dual-Phase 4-3-3',
+                      prompt: `Explain how ${activePlaybookName} Dual-Phase 4-3-3 and 62m/75m substitution script work.`,
+                    },
+                    {
+                      label: 'Countering 3-5-2',
+                      prompt:
+                        'How do we counter a 3-5-2 wing-back system or a high-pressing 4-2-3-1 in FM27?',
+                    },
+                    {
+                      label: 'Corner Routines',
+                      prompt: 'How should I set up Attacking and Defending Corners in FM27?',
+                    },
+                    {
+                      label: '62m / 75m Subs Script',
+                      prompt:
+                        'What is the exact 62m / 75m touchline script when chasing vs protecting a lead in FM27?',
+                    },
+                  ]
+              ).map((qp) => (
                 <button
                   key={qp.label}
                   type="button"
@@ -2715,17 +2737,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               ))}
             </div>
 
-            {(turns.length > 0 || isSending) && (
-              <LazyBoundary
-                scopeLabel="Analyst Chat Feed"
-                fallback={
-                  <WorkspaceCardSkeleton
-                    label="Analyst conversation"
-                    heightClass="min-h-[220px]"
-                    rows={3}
-                  />
-                }
-              >
+            {(turns.length > 0 || isSending) &&
+              lazyCard(
+                'Analyst Chat Feed',
+                'Analyst conversation',
+                'min-h-[220px]',
                 <AnalystChatFeed
                   turns={turns}
                   isSending={isSending}
@@ -2745,9 +2761,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   onCopyTurn={handleCopyTurn}
                   onAsk={handleAskFromFeed}
                   onCancel={handleCancelAnalyst}
-                />
-              </LazyBoundary>
-            )}
+                />,
+                { rows: 3 },
+              )}
 
             {chatFallbackNotice && (
               <StatusBanner
@@ -2783,10 +2799,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     <button
                       type="button"
                       aria-label="Dismiss fallback notice"
-                      onClick={() => {
+                      onClick={dismissToComposer(() => {
                         setChatFallbackNotice(null);
                         setLastFailedDispatch(null);
-                      }}
+                      })}
                       className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-500/15 dark:hover:bg-amber-900/50 hover:text-amber-950 dark:hover:text-amber-100 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
@@ -2855,16 +2871,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     : 'hidden desktop-shell:block desktop-shell:pt-0'
                 }
               >
-                <LazyBoundary
-                  scopeLabel="Manager Action Radar"
-                  fallback={
-                    <WorkspaceCardSkeleton
-                      label="Manager action radar"
-                      heightClass="min-h-[160px]"
-                      rows={3}
-                    />
-                  }
-                >
+                {lazyCard(
+                  'Manager Action Radar',
+                  'Manager action radar',
+                  'min-h-[160px]',
                   <ManagerActionRadarCard
                     clubName={clubName}
                     hydrated={hydratedFmSave ?? null}
@@ -2888,8 +2898,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         : undefined
                     }
                     onAskAnalyst={handleAskAnalystFromBriefing}
-                  />
-                </LazyBoundary>
+                  />,
+                  { rows: 3 },
+                )}
               </div>
             )}
 
@@ -2902,21 +2913,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     : 'hidden desktop-shell:block desktop-shell:pt-0'
                 }
               >
-                <LazyBoundary
-                  scopeLabel="Next Match Briefing"
-                  fallback={
-                    <WorkspaceCardSkeleton
-                      label="Next match briefing"
-                      heightClass="min-h-[160px]"
-                      rows={2}
-                    />
-                  }
-                >
+                {lazyCard(
+                  'Next Match Briefing',
+                  'Next match briefing',
+                  'min-h-[160px]',
                   <NextMatchBriefingCard
                     decodedPayload={decodedSavePayload}
                     onAskAnalyst={handleAskAnalystFromBriefing}
-                  />
-                </LazyBoundary>
+                  />,
+                  { rows: 2 },
+                )}
               </div>
             )}
           </div>
@@ -2925,6 +2931,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
           <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 desktop-shell:border-t-0">
             <AnalystComposer
               composerRef={composerRef}
+              textareaRef={registerNoticeFocusTarget('composer-input')}
               onSubmit={handleComposerSubmit}
               isSending={isSending}
               isDecoding={Boolean(fmDecodeStage)}
@@ -2947,12 +2954,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {/* LEAGUE REPORT PANEL (League sub-tab) */}
         {mobileHubView === 'league' && (
           <div {...getTabPanelProps('hub', 'league')} className="p-4 sm:p-5 space-y-4">
-            <LazyBoundary
-              scopeLabel="League Report"
-              fallback={
-                <WorkspaceCardSkeleton label="League report" heightClass="min-h-[320px]" rows={5} />
-              }
-            >
+            {lazyCard(
+              'League Report',
+              'League report',
+              'min-h-[320px]',
               <HubLeagueSubTab
                 clubName={clubName}
                 decodedSavePayload={decodedSavePayload}
@@ -2975,8 +2980,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 shortlistOverlayTargets={shortlistOverlayTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
                 onOpenShortlistTarget={onOpenShortlistTarget}
-              />
-            </LazyBoundary>
+              />,
+              { rows: 5 },
+            )}
           </div>
         )}
 
@@ -2984,16 +2990,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {mobileHubView === 'finances' && (
           <div {...getTabPanelProps('hub', 'finances')} className="p-2 sm:p-5 space-y-4">
             {hydratedFmSave ? (
-              <LazyBoundary
-                scopeLabel="Club Finances"
-                fallback={
-                  <WorkspaceCardSkeleton
-                    label="Club finances"
-                    heightClass="min-h-[220px]"
-                    rows={3}
-                  />
-                }
-              >
+              lazyCard(
+                'Club Finances',
+                'Club finances',
+                'min-h-[220px]',
                 <HubFinancesPanel
                   hydratedSave={hydratedFmSave}
                   players={players}
@@ -3005,8 +3005,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   snapshotHistoryRevision={snapshotHistoryRevision}
                   isFastSync={Boolean(hydratedFmSave?.fastSync)}
                   onRequestFullSync={onRequestFullSync}
-                />
-              </LazyBoundary>
+                />,
+                { rows: 3 },
+              )
             ) : (
               <section
                 aria-label="Club Finances"
@@ -3045,17 +3046,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 />
               </section>
             )}
-            {hydratedFmSave && liveGovernance && (
-              <LazyBoundary
-                scopeLabel="Club Governance"
-                fallback={
-                  <WorkspaceCardSkeleton
-                    label="Club governance"
-                    heightClass="min-h-[84px]"
-                    compact
-                  />
-                }
-              >
+            {hydratedFmSave &&
+              liveGovernance &&
+              lazyCard(
+                'Club Governance',
+                'Club governance',
+                'min-h-[84px]',
                 <ClubGovernanceBanner
                   governance={liveGovernance}
                   players={players}
@@ -3071,44 +3067,37 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         }
                       : undefined
                   }
-                />
-              </LazyBoundary>
-            )}
+                />,
+                { compact: true },
+              )}
           </div>
         )}
 
         {/* SAVE DIAGNOSTICS PANEL (Save Proof, Data Quality, Save Compatibility & Binary Calibration Lab) */}
         {developerDiagnosticsEnabled && mobileHubView === 'data' && (
           <div {...getTabPanelProps('hub', 'quality')} className="p-4 sm:p-5 space-y-3">
-            {hydratedFmSave && (
-              <LazyBoundary
-                scopeLabel="Save Verification"
-                fallback={
-                  <WorkspaceCardSkeleton
-                    label="Save verification"
-                    heightClass="min-h-[84px]"
-                    compact
-                  />
-                }
-              >
-                <LiveFmSaveProofCard hydrated={hydratedFmSave} />
-              </LazyBoundary>
-            )}
+            {hydratedFmSave &&
+              lazyCard(
+                'Save Verification',
+                'Save verification',
+                'min-h-[84px]',
+                <LiveFmSaveProofCard hydrated={hydratedFmSave} />,
+                { compact: true },
+              )}
 
             {decodedSavePayload ? (
-              <LazyBoundary
-                scopeLabel="Save Diagnostics"
-                fallback={
-                  <WorkspaceCardSkeleton
-                    label="Save diagnostics"
-                    heightClass="min-h-[200px]"
-                    rows={3}
-                  />
-                }
-              >
-                <DataQualityPanel decodedSave={decodedSavePayload} />
-                {saveCompatibility && <SaveCompatibilityPanel compatibility={saveCompatibility} />}
-              </LazyBoundary>
+              lazyCard(
+                'Save Diagnostics',
+                'Save diagnostics',
+                'min-h-[200px]',
+                <>
+                  <DataQualityPanel decodedSave={decodedSavePayload} />
+                  {saveCompatibility && (
+                    <SaveCompatibilityPanel compatibility={saveCompatibility} />
+                  )}
+                </>,
+                { rows: 3 },
+              )
             ) : (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3">
                 <div className="space-y-1.5">

@@ -13,6 +13,7 @@ import {
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import type { OpponentConquestRow, OpponentConquestSummary } from '../utils/opponentConquest';
 import { OpponentConquestDexPanel } from './OpponentConquestDexPanel';
 
@@ -198,5 +199,12 @@ describe('OpponentConquestDexPanel (R840 WCAG semantics)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Not Yet Beaten \(0\)/i }));
     assert.equal(liveStatus.textContent, 'No opponents match the Not Yet Beaten conquest filter.');
+
+    const showAllBtn = screen.getByRole('button', { name: 'Show all opponents' });
+    activateAndAssertFocusPreserved(showAllBtn, {
+      label: 'OpponentConquestDexPanel Show all opponents',
+      expectTarget: (el) => el.textContent?.trim().startsWith('All') ?? false,
+      expectedDescription: 'All status filter button',
+    });
   });
 });

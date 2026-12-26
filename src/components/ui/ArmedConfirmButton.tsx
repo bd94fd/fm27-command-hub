@@ -9,6 +9,7 @@ import {
   useArmedConfirm,
   type UseArmedConfirmOptions,
 } from '../../hooks/useArmedConfirm';
+import { assignRef } from '../../hooks/useInlineFocusHandoff';
 import { ActionButton } from './PrimaryButton';
 
 export interface ArmedConfirmButtonProps extends UseArmedConfirmOptions {
@@ -30,6 +31,8 @@ export interface ArmedConfirmButtonProps extends UseArmedConfirmOptions {
   triggerClassName?: string;
   /** Optional height classes applied to buttons (default `min-h-[44px]`). */
   heightClassName?: string;
+  /** Optional ref attached to the unarmed trigger button for inline focus handoff (R841). */
+  triggerRef?: React.Ref<HTMLButtonElement>;
   /** Optional test ID prefix for the guardrail container. */
   'data-testid'?: string;
 }
@@ -65,6 +68,7 @@ export function ArmedConfirmButton({
   focusConfirmOnArm,
   restoreFocusOnCancel,
   escapeEnabled,
+  triggerRef: externalTriggerRef,
   'data-testid': dataTestId,
 }: ArmedConfirmButtonProps) {
   const armedConfirm = useArmedConfirm({
@@ -122,7 +126,10 @@ export function ArmedConfirmButton({
         </>
       ) : (
         <button
-          ref={triggerRef}
+          ref={(node) => {
+            triggerRef.current = node;
+            assignRef(externalTriggerRef, node);
+          }}
           type="button"
           disabled={disabled}
           onClick={arm}

@@ -29,6 +29,7 @@ import type {
   DivisionBenchmarks,
 } from '../types/fmSave';
 import { useCurrency } from '../context/CurrencyContext';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import { feedback } from '../utils/feedbackBus';
@@ -194,6 +195,8 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   const [positionFilter, setPositionFilter] = useState<PositionFilterValue>('ALL');
   const [sortBy, setSortBy] = useState<SquadSortKey>('score');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+  const { registerTarget: registerGradeFocusTarget, requestFocus: requestGradeFocus } =
+    useInlineFocusHandoff();
   const [exportingFormat, setExportingFormat] = useState<'html' | 'markdown' | null>(null);
   const exportInFlightRef = useRef(false);
   const pendingFocusTabRef = useRef<RecapTabId | null>(null);
@@ -360,6 +363,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
 
   const handleResetGradeFilters = () => {
     if (gradeFilter === 'ALL' && positionFilter === 'ALL') return;
+    requestGradeFocus(['grade-filter:ALL', 'grade-sort']);
     setGradeFilter('ALL');
     setPositionFilter('ALL');
     emitGradesFilter('reset', { grade_filter: 'ALL', position_filter: 'ALL' });
@@ -969,6 +973,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 return (
                   <ToggleButton
                     key={opt.id}
+                    ref={registerGradeFocusTarget(`grade-filter:${opt.id}`)}
                     pressed={isActive}
                     onClick={() => handleGradeFilterChange(opt.id)}
                     className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
@@ -1012,6 +1017,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 Sort squad grades by
               </label>
               <select
+                ref={registerGradeFocusTarget('grade-sort')}
                 id="season-recap-grade-sort"
                 value={sortBy}
                 onChange={(e) => handleSortSelectChange(e.target.value as SquadSortKey)}

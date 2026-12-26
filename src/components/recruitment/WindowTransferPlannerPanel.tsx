@@ -236,6 +236,9 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     const priorOverrides = { ...overrides };
     const overrideCount = Object.keys(priorOverrides).length;
     const hadOverrides = overrideCount > 0;
+    if (hadOverrides) {
+      requestFocus(['auto-build-run', 'auto-build-reset']);
+    }
     setOverrides({});
     setExpandedSlot(null);
     setExportStatus(null);
@@ -327,6 +330,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
       return;
     }
 
+    requestFocus(['export-sandbox-confirm', 'export-sandbox-btn']);
     setSavedMoveCount(moves.length);
     captureEvent('window_transfer_plan_exported', {
       move_count: moves.length,
@@ -414,6 +418,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
           {hasManualOverrides ? (
             <ArmedConfirmButton
+              triggerRef={registerTarget('auto-build-reset')}
               triggerLabel="Reset to Auto-build"
               confirmLabel="Confirm reset"
               cancelLabel="Cancel"
@@ -434,6 +439,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
             />
           ) : (
             <button
+              ref={registerTarget('auto-build-run')}
               type="button"
               onClick={handleAutoBuild}
               data-testid="window-plan-auto-build-btn"
@@ -746,6 +752,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {savedMoveCount > 0 ? (
                   <ArmedConfirmButton
+                    triggerRef={registerTarget('export-sandbox-confirm')}
                     triggerLabel="Send plan to Finance Sandbox"
                     confirmLabel={`Replace ${savedMoveCount} saved ${savedMoveCount === 1 ? 'move' : 'moves'}`}
                     cancelLabel="Cancel"
@@ -762,6 +769,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                   />
                 ) : (
                   <PrimaryButton
+                    ref={registerTarget('export-sandbox-btn')}
                     variant="warning"
                     size="md"
                     disabled={exportableMoveCount === 0}

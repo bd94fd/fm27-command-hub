@@ -14,6 +14,7 @@ import {
   within,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import type { PlayerRecord } from '../../types/fm27';
 import type { FormerPlayerRecord, RecruitmentTarget } from '../../types/fmSave';
 import { buildProgressionSnapshot, computeProgressionDiff } from '../../utils/progressionDiff';
@@ -708,8 +709,14 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
     assert.ok(screen.getByRole('button', { name: 'Show 36 More' }));
     assert.ok(screen.getByRole('button', { name: 'Show All (500)' }));
 
-    // Click Show 36 More -> 72 cards with aligned rank labels
-    fireEvent.click(screen.getByRole('button', { name: 'Show 36 More' }));
+    // Click Show 36 More -> 72 cards with aligned rank labels + R841 focus handoff to newly revealed card #37
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 36 More' }), {
+      label: 'SquadProgressionView Show 36 More',
+      expectTarget: (el) =>
+        el.getAttribute('data-testid')?.startsWith('worldwide-u18-card-') ||
+        Boolean(el.closest('[data-testid^="worldwide-u18-card-"]')),
+      expectedDescription: 'first newly revealed Worldwide U18 card',
+    });
     const expandedCards = document.querySelectorAll('[data-testid^="worldwide-u18-card-"]');
     assert.equal(expandedCards.length, 72);
     assert.match(expandedCards[0].textContent || '', /^#1\b/);
@@ -737,8 +744,14 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
     assert.equal(commits.length, 1);
     assert.equal(document.querySelectorAll('[data-testid^="worldwide-u18-card-"]').length, 36);
 
-    // Show All (500) expands all 500 cards
-    fireEvent.click(screen.getByRole('button', { name: 'Show All (500)' }));
+    // Show All (500) expands all 500 cards + R841 focus handoff to newly revealed card #37
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show All (500)' }), {
+      label: 'SquadProgressionView Show All (500)',
+      expectTarget: (el) =>
+        el.getAttribute('data-testid')?.startsWith('worldwide-u18-card-') ||
+        Boolean(el.closest('[data-testid^="worldwide-u18-card-"]')),
+      expectedDescription: 'first newly revealed Worldwide U18 card',
+    });
     assert.equal(document.querySelectorAll('[data-testid^="worldwide-u18-card-"]').length, 500);
     assert.equal(screen.queryByRole('button', { name: /Show .* More/i }), null);
 

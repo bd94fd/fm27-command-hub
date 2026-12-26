@@ -197,6 +197,19 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     : [];
   const filteredWorldwideRadar = worldwideRadar.filter((entry) => matchesIntakePos(entry));
   const visibleWorldwideRadar = takeLeadingWindow(filteredWorldwideRadar, visibleWorldwideLimit);
+  const expandWorldwideRadar = (limit: number) => {
+    const firstRevealed = filteredWorldwideRadar[visibleWorldwideRadar.length];
+    requestFocus(
+      firstRevealed
+        ? [
+            `worldwide-u18-action:${firstRevealed.uid}`,
+            `worldwide-u18-card:${firstRevealed.uid}`,
+            'intake-position-all',
+          ]
+        : ['intake-position-all'],
+    );
+    setWorldwideWindowState({ diff: progressionDiff, limit });
+  };
   const playerByUid = useMemo(() => indexByUid(players), [players]);
   const recruitmentTargetByUid = useMemo(
     () => indexByUid(recruitmentTargets),
@@ -957,6 +970,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     </ToggleButton>
                   )}
                   <ToggleButton
+                    ref={registerTarget('minor-shifts-toggle')}
                     pressed={showMinorProgressionShifts}
                     onClick={() => handleSetMinorShifts(!showMinorProgressionShifts)}
                     className={`target-min desktop-shell:min-h-[32px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer ${
@@ -1132,7 +1146,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 {!showMinorProgressionShifts && totalPlayersChanged > 0 && (
                   <button
                     type="button"
-                    onClick={() => handleSetMinorShifts(true)}
+                    onClick={() => {
+                      requestFocus('minor-shifts-toggle');
+                      handleSetMinorShifts(true);
+                    }}
                     className="target-min px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-slate-300 dark:border-slate-700 cursor-pointer"
                   >
                     Show All {totalPlayersChanged} Players (Including Minor ±1 Shifts)
@@ -1502,8 +1519,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       return (
                         <article
                           key={prospect.uid}
+                          ref={registerTarget(`worldwide-u18-card:${prospect.uid}`)}
+                          tabIndex={-1}
                           data-testid={`worldwide-u18-card-${prospect.uid}`}
-                          className="min-w-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 flex flex-col justify-between gap-3"
+                          className="min-w-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 flex flex-col justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                         >
                           <div className="space-y-1 min-w-0">
                             <div className="flex items-center justify-between gap-2 min-w-0">
@@ -1529,6 +1548,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                             <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
                               {onOpenShortlistTarget && (
                                 <button
+                                  ref={registerTarget(`worldwide-u18-action:${prospect.uid}`)}
                                   type="button"
                                   onClick={() =>
                                     onOpenShortlistTarget(resolveWorldwideProspectTarget(prospect))
@@ -1542,6 +1562,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               )}
                               {onToggleTrackTarget && (
                                 <ToggleButton
+                                  ref={
+                                    !onOpenShortlistTarget
+                                      ? registerTarget(`worldwide-u18-action:${prospect.uid}`)
+                                      : undefined
+                                  }
                                   pressed={isTracked}
                                   aria-label={`Track ${prospect.playerName}`}
                                   onClick={() =>
@@ -1583,14 +1608,13 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         <button
                           type="button"
                           onClick={() =>
-                            setWorldwideWindowState({
-                              diff: progressionDiff,
-                              limit: nextWindowLimit(
+                            expandWorldwideRadar(
+                              nextWindowLimit(
                                 visibleWorldwideLimit,
                                 WORLDWIDE_U18_PAGE_SIZE,
                                 filteredWorldwideRadar.length,
                               ),
-                            })
+                            )
                           }
                           className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
                         >
@@ -1605,12 +1629,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                           WORLDWIDE_U18_PAGE_SIZE && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setWorldwideWindowState({
-                                diff: progressionDiff,
-                                limit: filteredWorldwideRadar.length,
-                              })
-                            }
+                            onClick={() => expandWorldwideRadar(filteredWorldwideRadar.length)}
                             className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 cursor-pointer transition"
                           >
                             Show All ({filteredWorldwideRadar.length})

@@ -14,6 +14,7 @@ import {
   waitFor,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import { resetActivationFunnelStateForTests } from '../../utils/activationFunnel';
 import {
   RETURN_SIGNAL_STORAGE_KEY,
@@ -2359,5 +2360,61 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     const budgetReadyBadge = screen.getByText(/1 Budget-Ready Moves/i);
     assert.ok(budgetReadyBadge.className.split(/\s+/).includes('whitespace-normal'));
     assert.ok(budgetReadyBadge.className.split(/\s+/).includes('max-w-full'));
+  });
+
+  test('R841: hands focus to shortlist search input when Show them unmounts', () => {
+    const agreedTarget = makeTarget({
+      uid: 84101,
+      name: 'Hidden Striker',
+      currentClub: 'Gent',
+      primaryPosition: 'ST',
+      hasAgreedFutureTransfer: true,
+      agreedTransferClub: 'Club Brugge',
+      agreedTransferDate: '01/07/2027',
+      agreedTransferType: 'transfer',
+    });
+    const visibleTarget = makeTarget({
+      uid: 84102,
+      name: 'Open Midfielder',
+      currentClub: 'Genk',
+      primaryPosition: 'MC',
+    });
+    const summary: ShortlistAuditSummary = makeAudit([
+      makeAdvice(agreedTarget),
+      makeAdvice(visibleTarget),
+    ]);
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={summary}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          initialFiltersOpen={true}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+          shortlists={[]}
+          players={[makeComponentPlayer({ id: 'sq-1', uid: 1, name: 'Squad Starter' })]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: /Hide Future Contract Entries/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Close/i }));
+
+    const searchInput = screen.getByLabelText('Search shortlist targets') as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: 'Hidden Striker' } });
+
+    const showThemBtn = screen.getByRole('button', { name: 'Show them' });
+    activateAndAssertFocusPreserved(showThemBtn, {
+      label: 'ShortlistView Show them',
+      expectTarget: (el) => el === searchInput,
+      expectedDescription: 'shortlist search input',
+    });
+    assert.ok(screen.getByText('Hidden Striker'));
   });
 });

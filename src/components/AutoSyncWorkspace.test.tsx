@@ -15,6 +15,7 @@ import {
   waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import { makeComponentHydratedSave, makeComponentSquad } from '../test/componentFixtures';
 import { measureAsyncWithGuardrail } from '../testUtils/timingGuardrail';
 import { DECODE_TARGET_STORAGE_KEY } from '../utils/decodeTarget';
@@ -1486,7 +1487,11 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       const dismissBtn = await screen.findByRole('button', { name: 'Dismiss fallback notice' });
       assert.equal(screen.queryByRole('button', { name: /Retry Live AI/i }), null);
 
-      fireEvent.click(dismissBtn);
+      activateAndAssertFocusPreserved(dismissBtn, {
+        label: 'AutoSyncWorkspace Dismiss fallback notice',
+        expectTarget: (el) => el === textarea,
+        expectedDescription: 'AnalystComposer textarea',
+      });
       await waitFor(() => {
         assert.equal(screen.queryByRole('button', { name: 'Dismiss fallback notice' }), null);
       });

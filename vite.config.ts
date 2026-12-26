@@ -575,7 +575,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:fmPositionParser|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|playerFilterPredicates)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:fmPositionParser|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|playerFilterPredicates)|hooks[\\/]useRoleWeightProfiles)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -773,7 +773,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:seasonRecapAwards|bestXiPitch|managerReportCard|seasonDataGraphics|opponentConquest)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:seasonRecapAwards|bestXiPitch|managerReportCard|seasonDataGraphics|opponentConquest)|hooks[\\/]useSeasonRecapReport)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -788,7 +788,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|usePopoverDialog|useRovingTablist|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRovingTablist|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -839,22 +839,11 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'shared-lazy-fixture-runin',
-                includeDependenciesRecursively: false,
-                minSize: 0,
-                name(moduleId) {
-                  if (/[\\/]src[\\/]components[\\/]FixtureRunInStrip\.tsx$/.test(moduleId)) {
-                    return 'shared-lazy-fixture-runin';
-                  }
-                  return null;
-                },
-              },
-              {
                 debugName: 'shared-lazy-ui',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|StatusPillOverflow|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useCancellableAiRequest|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useCancellableAiRequest|useDeveloperDiagnostics|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -878,27 +867,12 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'lazy-squad-compare-progression',
-                includeDependenciesRecursively: false,
-                minSize: 0,
-                name(moduleId) {
-                  if (
-                    /[\\/]src[\\/]components[\\/]squad[\\/](?:SquadCompareView|SquadProgressionView)\.tsx$/.test(
-                      moduleId,
-                    )
-                  ) {
-                    return 'lazy-squad-compare-progression';
-                  }
-                  return null;
-                },
-              },
-              {
                 debugName: 'shared-lazy-squad-controls',
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:filters[\\/]PlayerFilterControls|mobile[\\/]MobilePlayerCard)\.tsx|utils[\\/]mobilePlayerCardSignals\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:StatusPillOverflow|filters[\\/]PlayerFilterControls|mobile[\\/]MobilePlayerCard)\.tsx|utils[\\/]mobilePlayerCardSignals\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -927,7 +901,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]squad[\\/](?:SquadTrainingView|IndividualTrainingAuditPanel)\.tsx|components[\\/](?:MentoringOptimizerCard|MentoringInfluenceMap|MentoringMarketFinder|CaptaincyAuditPanel)\.tsx)$/.test(
+                    /[\\/]src[\\/]components[\\/](?:squad[\\/](?:SquadCompareView|SquadProgressionView|SquadTrainingView|IndividualTrainingAuditPanel)\.tsx|(?:MentoringOptimizerCard|MentoringInfluenceMap|MentoringMarketFinder|CaptaincyAuditPanel)\.tsx)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1161,7 +1135,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/]leagueProjections\.ts|components[\\/]PoissonMatchOddsBlock\.tsx)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/]leagueProjections\.ts|components[\\/](?:PoissonMatchOddsBlock|FixtureRunInStrip)\.tsx)$/.test(
                       moduleId,
                     )
                   ) {
