@@ -7,9 +7,11 @@ import {
   buildLiveTacticalAnalystContext,
   formatCompactPositionRatings,
   incrementPlayerApps,
+  LIVE_ANALYST_SOFT_MAX_CHARS,
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
   type PriorityContextBlock,
 } from './tacticalAnalystContext';
+import { isSeasonRecapQuery } from './seasonRecapAwards';
 import { PERSONAL_PLAYBOOK_STORAGE_KEY } from './personalPlaybook';
 import { SHORTLIST_AGENT_QUOTES_KEY } from './shortlistAgentQuotes';
 import { PlayerRecord, MatchLogEntry } from '../types/fm27';
@@ -4594,7 +4596,7 @@ test('R588: assemblePriorityBudgetedContext exercises all six compaction steps a
       },
     },
     {
-      name: 'Step 5 + Step 6: P1 drops before P0 renderToFit dynamically resizes to fit budget (R664)',
+      name: 'Step 5 + Step 6: P0 renderToFit dynamically resizes before dropping P1 blocks (R831)',
       maxChars: 70,
       blocks: [
         { id: 'p0-static', tier: 'P0', fullText: 'P0-STATIC' },
@@ -4604,13 +4606,33 @@ test('R588: assemblePriorityBudgetedContext exercises all six compaction steps a
           fullText: 'P0-DYN-' + 'G'.repeat(120),
           renderToFit: (avail) => `P0-FIT(${avail})`,
         },
-        { id: 'p1-drop', tier: 'P1', fullText: 'P1-DROP' },
+        { id: 'p1-keep', tier: 'P1', fullText: 'P1-KEEP' },
       ],
       verify: (out) => {
         assert.ok(out.includes('P0-STATIC'));
         assert.match(out, /P0-FIT\(\d+\)/);
-        assert.ok(!out.includes('P1-DROP'));
+        assert.ok(out.includes('P1-KEEP'));
         assert.ok(out.length <= 70);
+      },
+    },
+    {
+      name: 'Step 6 fallback: P1 drops if still over budget after P0 renderToFit hits floor (R831)',
+      maxChars: 35,
+      blocks: [
+        { id: 'p0-static', tier: 'P0', fullText: 'P0-STATIC' },
+        {
+          id: 'p0-dyn',
+          tier: 'P0',
+          fullText: 'P0-DYN-' + 'G'.repeat(60),
+          renderToFit: () => 'P0-MIN-FLOOR-LINE',
+        },
+        { id: 'p1-drop', tier: 'P1', fullText: 'P1-DROP-WHEN-OVER' },
+      ],
+      verify: (out) => {
+        assert.ok(out.includes('P0-STATIC'));
+        assert.ok(out.includes('P0-MIN-FLOOR-LINE'));
+        assert.ok(!out.includes('P1-DROP-WHEN-OVER'));
+        assert.ok(out.length <= 35);
       },
     },
     {
@@ -5419,14 +5441,14 @@ test('R661: scrubRawCaPaTokens and detectRawCaPaTokens preserve decimal star rat
   }
 });
 
-test('R664: assemblePriorityBudgetedContext compacts P0 details and drops P1 blocks before shrinking dynamic P0 squad_profiles', () => {
+test('R664/R831: assemblePriorityBudgetedContext compacts P0 details and trims dynamic P0 squad_profiles before dropping P1 blocks', () => {
   const squadFull = `=== SQUAD PROFILES ===\n${Array.from({ length: 12 }, (_, i) => `Player ${i + 1} | ST | 10/900m 5G(4.50xG)`).join('\n')}`;
   const p0OptionalFull = `=== P0 OPTIONAL ===\n${'D'.repeat(220)}`;
   const p0OptionalCompact = '=== P0 OPTIONAL ===\nCompact';
-  const p1Block = `=== P1 SECONDARY ===\n${'S'.repeat(260)}`;
+  const p1Block = `=== P1 SECONDARY ===\n${'S'.repeat(120)}`;
 
-  // Budget fits squadFull + p0OptionalCompact (no P1), so P0 compacts and P1 drops without shrinking squadFull
-  const maxChars = squadFull.length + 2 + p0OptionalCompact.length + 10;
+  // Budget fits trimmed squad_profiles + p0OptionalCompact + p1Block, so refitDynamicP0 trims tail rows to preserve P1
+  const maxChars = 220 + 2 + p0OptionalCompact.length + 2 + p1Block.length;
   let refitCalled = false;
   const out = assemblePriorityBudgetedContext(
     [
@@ -5455,10 +5477,13 @@ test('R664: assemblePriorityBudgetedContext compacts P0 details and drops P1 blo
   );
 
   assert.ok(out.length <= maxChars);
-  assert.equal(refitCalled, false, 'refitDynamicP0 must not run when P0 compact + P1 drop suffice');
-  assert.ok(out.includes(squadFull), 'P0 squad_profiles must stay intact');
+  assert.equal(refitCalled, true, 'refitDynamicP0 must run before dropping P1 blocks');
   assert.ok(out.includes(p0OptionalCompact), 'P0 optional detail must compact first');
-  assert.ok(!out.includes('=== P1 SECONDARY ==='), 'P1 block must drop before shrinking P0');
+  assert.ok(
+    out.includes('=== P1 SECONDARY ==='),
+    'P1 block must survive when dynamic P0 refit fits',
+  );
+  assert.ok(out.length < squadFull.length + p0OptionalFull.length + p1Block.length);
 });
 
 test('R664: buildLiveTacticalAnalystContext omits missing/zero job budgets, invalid divisionBenchmarks, and fabricated xG/xA/undefined stats while preserving R470', () => {
@@ -6571,5 +6596,314 @@ test('R825: buildLiveTacticalAnalystContext caches save-derived snapshot across 
     withCustomSlot,
     afterPlaybookEdit,
     'Changing customSlots must invalidate cached analyst snapshot',
+  );
+});
+
+test('R831: isSeasonRecapQuery matches season recap, awards, POTS, and loanee review prompts deterministically', () => {
+  assert.equal(isSeasonRecapQuery(''), false);
+  assert.equal(isSeasonRecapQuery(null), false);
+  assert.equal(isSeasonRecapQuery('Who should start at right-back next match?'), false);
+  assert.equal(isSeasonRecapQuery('Give me our season recap and awards summary'), true);
+  assert.equal(isSeasonRecapQuery('Who won Player of the Season?'), true);
+  assert.equal(isSeasonRecapQuery('Review our loaned-out performers and grades'), true);
+  assert.equal(isSeasonRecapQuery('Show the Manager Report Card and Golden Boot winner'), true);
+  assert.equal(
+    isSeasonRecapQuery('Write a sharp, magazine-style FM27 Season Review for Arsenal'),
+    true,
+  );
+});
+
+test('R831: rich 28-player shortlist prompt retains Personal Playbook, FM27 grounding, agent quotes, and recent matches without [Context trimmed]; season recap promotes to P1 and aligns isFastSync', () => {
+  const positions = [
+    'GK',
+    'GK',
+    'DR',
+    'DR',
+    'DL',
+    'DL',
+    'DC',
+    'DC',
+    'DC',
+    'DC',
+    'DM',
+    'DM',
+    'MC',
+    'MC',
+    'MC',
+    'MC',
+    'AMC',
+    'AMC',
+    'AMR',
+    'AMR',
+    'AML',
+    'AML',
+    'ST',
+    'ST',
+    'ST',
+    'ST',
+    'MC',
+    'DC',
+  ];
+  const richSquad: PlayerRecord[] = positions.map((pos, idx) => ({
+    ...samplePlayers[idx % samplePlayers.length],
+    id: `r831-p-${idx + 1}`,
+    uid: 83100 + idx,
+    number: idx + 1,
+    name: `Premier Player ${idx + 1}`,
+    position: pos,
+    apps: idx < 18 ? '28' : '4',
+    minutes: idx < 18 ? 2400 - idx * 45 : 180,
+    rating: idx < 18 ? Number((7.55 - idx * 0.03).toFixed(2)) : 6.55,
+    goals: pos === 'ST' ? 14 - (idx % 4) * 2 : idx < 10 ? 2 : 5,
+    xG: pos === 'ST' ? 12.1 : 3.2,
+    assists: pos === 'MC' || pos === 'AMR' ? 8 : 2,
+    xA: 4.1,
+    age: 20 + (idx % 12),
+    ability: idx < 14 ? 4.0 : 3.0,
+    potential: 4.5,
+    wagePw: 45_000 + idx * 2500,
+    expires: idx % 5 === 0 ? '2027-06-30' : '2029-06-30',
+    status: idx < 11 ? 'Starter' : 'Rotation',
+  }));
+
+  const richMatches: MatchLogEntry[] = Array.from({ length: 8 }, (_, idx) => ({
+    id: `r831-m-${idx + 1}`,
+    eventNumber: idx + 1,
+    date: `2027-02-${String(10 + idx * 2).padStart(2, '0')}`,
+    competition: 'Premier League',
+    opponent: `Opponent Club ${idx + 1}`,
+    venue: idx % 2 === 0 ? 'H' : 'A',
+    result: idx % 3 === 0 ? 'W' : idx % 3 === 1 ? 'D' : 'L',
+    score: idx % 3 === 0 ? '2-0' : idx % 3 === 1 ? '1-1' : '0-1',
+    xGFor: 1.85,
+    xGAgainst: 0.92,
+    possession: 57,
+    shotsFor: '15 (6)',
+    shotsAgainst: '8 (3)',
+    cccFor: 3,
+    cccAgainst: 1,
+    passCompletion: 86,
+    goalTimeline: "22' Premier Player 23",
+    potm: 'Premier Player 23',
+    defensiveWatchpoints: 'Compact mid-block',
+    tacticalAudit: 'Controlled transitions',
+  }));
+
+  const shortlistTargets = Array.from({ length: 14 }, (_, idx) => ({
+    uid: 99000 + idx,
+    name: `Shortlist Target ${idx + 1}`,
+    primaryPosition: idx % 2 === 0 ? 'ST' : 'MC',
+    currentClub: `Selling Club ${idx + 1}`,
+    age: 21 + (idx % 6),
+    wagePw: 28_000 + idx * 2000,
+    estimatedValue: 8_000_000 + idx * 1_500_000,
+    isFreeAgent: idx === 0,
+    isLoanListed: idx === 1,
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      stamina: 15,
+      finishing: 15,
+      passing: 14,
+      decisions: 14,
+      workRate: 15,
+      jumpingReach: 13,
+      tackling: 12,
+    },
+  }));
+
+  const storageMap = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => storageMap.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      storageMap.set(k, v);
+    },
+    removeItem: (k: string) => {
+      storageMap.delete(k);
+    },
+  };
+  storage.setItem(
+    PERSONAL_PLAYBOOK_STORAGE_KEY,
+    JSON.stringify({
+      activePlaybookId: 'r831-pb',
+      customPlaybooks: [
+        {
+          id: 'r831-pb',
+          name: 'R831 High-Press Recruitment Rulebook',
+          preferredShape: '4-3-3 DM Wide',
+          philosophy: 'Aggressive counter-press with mobile channel strikers',
+          clubAims: 'Qualify for Champions League while keeping wage ratio disciplined',
+          nonNegotiables: [
+            'Never sign outfield players under 14 Stamina',
+            'Always keep two natural left-footed centre-backs',
+          ],
+          substitutionScript: ['62m: Refresh pressing wingers', '75m: Lock midfield'],
+          transferRules: ['Prioritise U24 resale value'],
+          tacticalNotes: 'Pin opponent full-backs wide',
+          updatedAt: '2027-03-01T00:00:00Z',
+        },
+      ],
+    }),
+  );
+  storage.setItem(
+    SHORTLIST_AGENT_QUOTES_KEY,
+    JSON.stringify({
+      '99000': {
+        targetUid: 99000,
+        interest: 'interested',
+        dealType: 'free',
+        quotedFee: 0,
+        quotedWagePw: 32_000,
+        notes: 'Agent confirms summer move open',
+        updatedAt: '2027-03-01',
+      },
+    }),
+  );
+
+  const hydratedBase = {
+    clubName: 'Arsenal FC',
+    saveDateLabel: '14/03/2027',
+    balanceLabel: '£82.5M',
+    wageComplianceLabel: '£1.95M/wk / £2.40M/wk',
+    canonicalBalanceNum: 82_500_000,
+    clubCountry: 'England',
+    clubReputation: 8800,
+    loansOut: [
+      {
+        uid: 88101,
+        name: 'Loanee Starlet',
+        position: 'AM',
+        age: 19,
+        loanClub: 'Championship Town',
+        loanEnd: '2027-05-31',
+        apps: '24',
+        minutes: 1950,
+        rating: 7.28,
+        goals: 7,
+        assists: 6,
+      },
+    ],
+    decodedPayload: {
+      meta: {
+        clubName: 'Arsenal FC',
+        gameDateIso: '2027-03-14',
+        clubCountry: 'England',
+        clubReputation: 8800,
+      },
+      finances: {
+        balance: 82_500_000,
+        wagePayrollWeekly: 1_950_000,
+        wageBudgetWeekly: 2_400_000,
+        transferBudgetRemaining: 45_000_000,
+      },
+      leagueStanding: {
+        competitionName: 'Premier League',
+        position: 2,
+        totalTeams: 20,
+        played: 28,
+        points: 63,
+        goalDiff: 31,
+      },
+      recruitmentTargets: shortlistTargets,
+    },
+  } as unknown as Parameters<typeof buildLiveTacticalAnalystContext>[0]['hydratedFmSave'];
+
+  // 1) Rich 28-player shortlist query keeps P1 blocks intact within 15,500 chars without [Context trimmed]
+  const shortlistContext = buildLiveTacticalAnalystContext({
+    clubName: 'Arsenal FC',
+    managerName: 'Mikel Arteta',
+    saveDate: '14/03/2027',
+    nextFixture: 'Chelsea (H)',
+    leagueStandingSub: '#2 · 63 pts',
+    wageSpend: '£1.95M/wk / £2.40M/wk',
+    balance: '£82.5M',
+    players: richSquad,
+    matches: richMatches,
+    hydratedFmSave: hydratedBase,
+    storage,
+    userQuery: 'Which shortlisted striker targets should we sign for our dual-phase 4-3-3?',
+  });
+  assert.ok(
+    shortlistContext.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS,
+    `Expected <= ${MAX_LIVE_ANALYST_CONTEXT_CHARS}, got ${shortlistContext.length}`,
+  );
+  assert.equal(shortlistContext.includes('[Context trimmed]'), false);
+  assert.ok(
+    shortlistContext.includes('R831 High-Press Recruitment Rulebook'),
+    'personal_playbook must survive on rich 28-player save',
+  );
+  assert.ok(
+    shortlistContext.includes('VERIFIED FM27 KNOWLEDGE BASE (LIVE GROUNDING'),
+    'fm27_knowledge_grounding must survive on rich 28-player save',
+  );
+  assert.ok(
+    shortlistContext.includes('[VERIFIED FM27 AGENT QUOTES LOGGED BY MANAGER]'),
+    'shortlist_agent_quotes must survive on rich 28-player save',
+  );
+  assert.ok(
+    shortlistContext.includes('RECENT MATCHES'),
+    'recent_matches must survive on rich 28-player save',
+  );
+  // Non-recap query above 10,000 chars keeps season_recap_awards at P3 and trims/drops it
+  assert.ok(shortlistContext.length > LIVE_ANALYST_SOFT_MAX_CHARS);
+  assert.equal(
+    shortlistContext.includes('SEASON RECAP & AWARDS'),
+    false,
+    'season_recap_awards must remain P3 and drop on non-recap queries above soft cap',
+  );
+
+  // 2) Explicit season recap query promotes season_recap_awards from P3 to P1 and retains it above 10,000 chars
+  const recapContext = buildLiveTacticalAnalystContext({
+    clubName: 'Arsenal FC',
+    managerName: 'Mikel Arteta',
+    saveDate: '14/03/2027',
+    nextFixture: 'Chelsea (H)',
+    leagueStandingSub: '#2 · 63 pts',
+    wageSpend: '£1.95M/wk / £2.40M/wk',
+    balance: '£82.5M',
+    players: richSquad,
+    matches: richMatches,
+    hydratedFmSave: hydratedBase,
+    storage,
+    userQuery: 'Give me our season recap and Player of the Season awards summary',
+  });
+  assert.ok(recapContext.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS);
+  assert.equal(recapContext.includes('[Context trimmed]'), false);
+  assert.ok(
+    recapContext.includes('SEASON RECAP & AWARDS'),
+    'season_recap_awards must be promoted to P1 and retained on explicit recap queries',
+  );
+
+  // 3) isFastSync fallback chain: decoded.meta.fastSync propagates to buildSeasonRecapReport
+  const fastSyncMetaSave = {
+    ...hydratedBase,
+    fastSync: undefined,
+    decodedPayload: {
+      ...hydratedBase!.decodedPayload!,
+      fastSync: undefined,
+      meta: {
+        ...hydratedBase!.decodedPayload!.meta,
+        fastSync: true,
+      },
+    },
+  } as unknown as Parameters<typeof buildLiveTacticalAnalystContext>[0]['hydratedFmSave'];
+
+  const fastSyncRecapContext = buildLiveTacticalAnalystContext({
+    clubName: 'Arsenal FC',
+    managerName: 'Mikel Arteta',
+    saveDate: '14/03/2027',
+    nextFixture: 'Chelsea (H)',
+    leagueStandingSub: '#2 · 63 pts',
+    wageSpend: '£1.95M/wk / £2.40M/wk',
+    balance: '£82.5M',
+    players: richSquad,
+    matches: richMatches,
+    hydratedFmSave: fastSyncMetaSave,
+    storage: null,
+    userQuery: 'Show my season recap awards',
+  });
+  assert.ok(
+    fastSyncRecapContext.includes('SEASON STATS PENDING (Fast Sync)'),
+    'decoded.meta.fastSync must propagate isFastSync: true into buildSeasonRecapReport',
   );
 });

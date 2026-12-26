@@ -3976,3 +3976,99 @@ test('R809: appendOfflineBriefing forwards importedScoutingTargets and priorSnap
     }
   }
 });
+
+test('R831: offline dispatch lazily computes season_recap via seasonRecapAwards without static import', async () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { onLine: false },
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    const turns: ChatTurnPayload[] = [];
+    const squadPlayer = {
+      id: 'r831-dispatch-p1',
+      number: 9,
+      name: 'Koen Striker',
+      position: 'ST',
+      apps: '20',
+      minutes: 1720,
+      rating: 7.42,
+      goals: 15,
+      xG: 12.4,
+      xGPer90: 0.65,
+      assists: 4,
+      xA: 3.1,
+      xAPer90: 0.16,
+      drbPer90: 1.8,
+      prPassesPer90: 2.1,
+      hdrPct: 60,
+      intPer90: 0.4,
+      tckPct: 50,
+      personality: 'Professional',
+      age: 23,
+      ability: 4.0,
+      potential: 4.5,
+      expires: '2028-06-30',
+      nation: 'BEL',
+      wagePw: 1800,
+      status: 'Starter' as const,
+      ipRole: 'Channel Forward',
+      oopRole: 'Tracking Centre Forward',
+      notes: '',
+      attributes: { pace: 15, finishing: 15, stamina: 14 },
+    };
+    const seasonMatch = {
+      id: 'r831-dispatch-m1',
+      eventNumber: 1,
+      date: '2027-02-15',
+      competition: 'Challenger Pro League',
+      opponent: 'Lommel SK',
+      venue: 'H' as const,
+      result: 'W' as const,
+      score: '3-1',
+      xGFor: 2.4,
+      xGAgainst: 0.8,
+      possession: 58,
+      shotsFor: '16 (7)',
+      shotsAgainst: '7 (2)',
+      cccFor: 3,
+      cccAgainst: 1,
+      passCompletion: 85,
+      goalTimeline: "15' Koen Striker",
+      potm: 'Koen Striker',
+      defensiveWatchpoints: '',
+      tacticalAudit: '',
+    };
+
+    const dispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'KVV Zelzate',
+        players: [squadPlayer],
+        matches: [seasonMatch],
+        hydratedFmSave: makeHydratedSave(),
+        isDemoMode: true,
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Give me our season awards and Player of the Season recap',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'offline_fallback');
+    const assistant = turns.find((t) => t.role === 'assistant');
+    assert.ok(assistant);
+    assert.equal(assistant.screenDetected, 'Local Briefing — Season Recap & Awards');
+    assert.match(assistant.analysisMarkdown ?? '', /SEASON RECAP & AWARDS/);
+    assert.match(assistant.analysisMarkdown ?? '', /Koen Striker/);
+  } finally {
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  }
+});

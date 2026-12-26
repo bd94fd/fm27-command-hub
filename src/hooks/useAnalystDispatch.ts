@@ -581,10 +581,51 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       if (requestAbort?.signal.aborted) {
         return null;
       }
-      const [{ buildOfflineTacticalBriefing }, priorSnapshots] = await Promise.all([
-        import('../utils/offlineBriefingEngine'),
-        loadPriorSnapshotsForDispatch(),
-      ]);
+      const [{ buildOfflineTacticalBriefing, resolveOfflineBriefingIntent }, priorSnapshots] =
+        await Promise.all([
+          import('../utils/offlineBriefingEngine'),
+          loadPriorSnapshotsForDispatch(),
+        ]);
+      if (requestAbort?.signal.aborted) {
+        return null;
+      }
+      const resolvedIntent = resolveOfflineBriefingIntent(
+        baseAnalystContext.userQuery,
+        priorTurnsForHistory,
+        null,
+        baseAnalystContext.players,
+      );
+      const hydrated = baseAnalystContext.hydratedFmSave ?? null;
+      const decoded = hydrated?.decodedPayload ?? null;
+      const precomputedSeasonRecap =
+        resolvedIntent === 'season_recap' && baseAnalystContext.players.length > 0
+          ? await import('../utils/seasonRecapAwards')
+              .then(({ buildSeasonRecapReport, formatSeasonRecapForAnalyst }) => {
+                const report = buildSeasonRecapReport({
+                  clubName: decoded?.meta?.clubName || baseAnalystContext.clubName,
+                  saveDate: hydrated?.saveDateLabel || baseAnalystContext.saveDate,
+                  players: baseAnalystContext.players,
+                  matches: baseAnalystContext.matches,
+                  loansOut: hydrated?.loansOut ?? decoded?.loansOut ?? null,
+                  leagueStanding: decoded?.leagueStanding ?? null,
+                  bankBalance: decoded?.finances?.balance ?? null,
+                  runwayLabel: hydrated?.financialRunway?.status
+                    ? `Runway: ${hydrated.financialRunway.status}`
+                    : null,
+                  tacticFormation: hydrated?.lastMatchTactic?.inPossessionFormation ?? null,
+                  isFastSync: Boolean(
+                    hydrated?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync,
+                  ),
+                });
+                return {
+                  hasData: report.hasData,
+                  headline: report.headline,
+                  formattedText: formatSeasonRecapForAnalyst(report),
+                  statsPending: report.statsPending,
+                };
+              })
+              .catch(() => null)
+          : null;
       if (requestAbort?.signal.aborted) {
         return null;
       }
@@ -596,6 +637,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         priorTurnsForHistory,
         storage: dispatchContextSnapshot.storage,
         developerDiagnosticsEnabled: isDeveloperDiagnosticsEnabled(),
+        precomputedSeasonRecap,
       });
       if (requestAbort?.signal.aborted) {
         return null;

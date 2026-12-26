@@ -42,7 +42,11 @@ import {
   hasMentoringBadInfluences,
 } from './mentoringOptimizer';
 import { buildCaptaincyAudit, formatCaptaincyAuditForAnalyst } from './captaincyAudit';
-import { buildSeasonRecapReport, formatSeasonRecapForAnalyst } from './seasonRecapAwards';
+import {
+  buildSeasonRecapReport,
+  formatSeasonRecapForAnalyst,
+  isSeasonRecapQuery,
+} from './seasonRecapAwards';
 import {
   buildProjectedWageRoomSummary,
   formatProjectedWageRoomForAnalyst,
@@ -81,6 +85,7 @@ import {
   formatPlayerTrainingPlanBadge,
   formatStaffScoutingKnowledgeSummary,
 } from './clubGovernanceAndTactics';
+import { formatAgreedDealsSummary } from './activeTransferOffersSummary';
 import { FM27_DICTIONARY_STORAGE_KEY, loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 import { resolveActiveSavedTacticIndex } from './pitchTacticHelpers';
@@ -473,14 +478,8 @@ export function assemblePriorityBudgetedContext(
     activeText.set(b.id, validCompact);
   }
 
-  // Step 5: Drop lowest-priority P1 blocks before shrinking P0 dynamic blocks (e.g. Squad Profiles)
-  for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
-    const b = nonEmpty[i];
-    if (b.tier !== 'P1') continue;
-    activeText.set(b.id, null);
-  }
-
-  // Step 6: Dynamically size any P0 renderToFit block (e.g. Squad Profiles) only if still over budget
+  // Step 5: Dynamically size any P0 renderToFit block (e.g. Squad Profiles tail rows) before
+  // deleting compacted P1 blocks (Personal Playbook, FM27 grounding, agent quotes, recent matches)
   const refitDynamicP0 = () => {
     for (const b of nonEmpty) {
       if (b.tier !== 'P0' || !b.renderToFit) continue;
@@ -494,6 +493,16 @@ export function assemblePriorityBudgetedContext(
     }
   };
   refitDynamicP0();
+
+  // Step 6: Fallback — drop lowest-priority P1 blocks only if still over budget after refitDynamicP0
+  for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
+    const b = nonEmpty[i];
+    if (b.tier !== 'P1') continue;
+    activeText.set(b.id, null);
+  }
+  if (measureCurrent() > maxChars) {
+    refitDynamicP0();
+  }
 
   const assembled = finalize();
   if (assembled.length <= maxChars) {
@@ -1432,19 +1441,8 @@ function createCachedAnalystAssembler(
     `Loans: In[${inLoanCodes}] · OutDev[${outDevNames} — Regular Starter + Recall] · WageRelief50-100%[${reliefNames}]`,
     scopeLine,
   ];
-  if (hasDecodedAgreedDeals) {
-    const dealSummary = agreedDeals
-      .slice(0, 5)
-      .map((d) => {
-        const wagePart =
-          typeof d.weeklyWage === 'number' && d.weeklyWage > 0
-            ? formatWeeklyWage(d.weeklyWage, currencySymbol)
-            : 'wage tbd';
-        const fromPart = d.fromClub ? ` from ${d.fromClub}` : '';
-        const datePart = d.transferDate ? ` (${d.transferDate})` : '';
-        return `${d.playerName} [${d.dealType}${fromPart}, ${wagePart}${datePart}]`;
-      })
-      .join(' | ');
+  const dealSummary = formatAgreedDealsSummary(agreedDeals, currencySymbol);
+  if (dealSummary) {
     calibrationLines.push(
       `Future Incoming Contract Records (unconfirmed — contract.chain can include unaccepted offers): ${dealSummary}`,
     );
@@ -2060,7 +2058,9 @@ function createCachedAnalystAssembler(
             : null,
           tacticFormation: hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null,
           currencySymbol,
-          isFastSync: Boolean(hydratedFmSave?.fastSync),
+          isFastSync: Boolean(
+            hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync,
+          ),
         });
         if (!seasonRecap.hasData) return null;
         return {
@@ -2495,7 +2495,21 @@ function createCachedAnalystAssembler(
       });
     }
 
-    perTurnBlocks.push(...blocksBetweenMatchPrepAndSquad);
+    const promoteSeasonRecap = isSeasonRecapQuery(queryState.userQuery);
+    for (const block of blocksBetweenMatchPrepAndSquad) {
+      if (block.id === 'season_recap_awards' && promoteSeasonRecap && block.resolveLazy) {
+        const resolved = block.resolveLazy();
+        if (resolved && resolved.fullText.trim().length > 0) {
+          perTurnBlocks.push({
+            id: block.id,
+            tier: 'P1',
+            ...resolved,
+          });
+        }
+        continue;
+      }
+      perTurnBlocks.push(block);
+    }
 
     const queryLower = (queryState.userQuery || '').trim().toLowerCase();
     if (!queryLower) {

@@ -27,6 +27,10 @@ import {
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
 import {
+  formatActiveTransferOffersSummary,
+  formatAgreedDealsSummary,
+} from './activeTransferOffersSummary';
+import {
   buildClubGovernanceState,
   buildLastMatchTacticBlueprint,
   formatPlayerMoraleLabel,
@@ -50,7 +54,6 @@ import {
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { checkFm27ResponseWarnings } from './fm27AccuracyCheck';
 import {
-  formatCompactCurrency,
   formatCompactMoney,
   formatCompactWeeklyWage,
   formatCompactWeeklyWageOrZero,
@@ -66,8 +69,11 @@ import { VERIFICATION_TIER_META } from './metricExplainers';
 import { hasWarmShortlistEvaluationCache, mapExactSlotToBucketCode } from './shortlistAdviceEngine';
 import { classifyExactPositionSlot } from './recruitmentHelpers';
 import {
+  countRealisticLoanCandidates,
   detectShortlistQueryContext,
+  formatShortlistRealismTokens,
   formatShortlistTargetAttributes,
+  formatWindowTransferPlanLines,
   isRawTargetExcludedByAgentQuote,
   readShortlistTargetAttribute,
 } from './shortlistAnalystContext';
@@ -77,16 +83,11 @@ import {
   resolveAnalystBudgetLedger,
   resolveAnalystShortlistPool,
 } from './analystRecruitmentHelpers';
-import { isShortlistLoanCandidate } from './shortlistBidRealism';
 import { normalizePositiveClubReputation } from './jobVacancies';
 import { buildStaffActionPlan } from './staffActionPlan';
 import { formatStars } from './staffRatings';
 import type { ChatTurnPayload } from '../services/chatStorage';
-import {
-  getActivePlaybook,
-  readPersonalPlaybookStore,
-  type PersonalPlaybook,
-} from './personalPlaybook';
+import { getActivePlaybookMeta, readPersonalPlaybookStore } from './personalPlaybookMeta';
 import {
   applyAgentQuotesToTargets,
   formatAgentQuoteBadge,
@@ -106,6 +107,7 @@ import {
   isIncomingLoanPlayer,
   resolveClubWeeklyWageShare,
 } from './loanSemantics';
+import { buildLoanWatchSummary, formatLoanWatchForAnalyst } from './loanWatch';
 
 export type OfflineBriefingIntent =
   | 'player_evaluation'
@@ -119,8 +121,17 @@ export type OfflineBriefingIntent =
   | 'morale_and_promises'
   | 'set_pieces'
   | 'form_and_finances'
+  | 'loan_watch'
+  | 'season_recap'
   | 'playbook_guide'
   | 'full_briefing';
+
+export interface PrecomputedSeasonRecapPayload {
+  hasData: boolean;
+  headline: string;
+  formattedText: string;
+  statsPending?: boolean;
+}
 
 export interface OfflineBriefingInput {
   clubName: string;
@@ -153,6 +164,8 @@ export interface OfflineBriefingInput {
   storage?: StorageLike | null;
   /** When true, include KB verification tier labels and build numbers in set-piece tips. */
   developerDiagnosticsEnabled?: boolean;
+  /** Optional precomputed Season Recap payload lazily loaded by useAnalystDispatch.ts. */
+  precomputedSeasonRecap?: PrecomputedSeasonRecapPayload | null;
 }
 
 export interface OfflineBriefingResponse {
@@ -187,6 +200,13 @@ const PLAYER_SURNAME_STOPWORDS = new Set(
     ' ',
   ),
 );
+
+const BUILT_IN_PLAYBOOK_SHAPES: Readonly<Record<string, string>> = {
+  'bobby-playbook-v2': '4-3-3 DM Wide',
+  'high-press-youth': '4-2-3-1 DM AM Wide',
+  'pragmatic-counter': '4-4-2',
+  'possession-control': '4-3-3 DM Wide',
+};
 
 const FOLLOW_UP_BEST_XI = 'Show my strongest IP/OOP lineup without injured or suspended players';
 const FOLLOW_UP_CONTRACTS = 'Which expiring contracts should I renew vs. release?';
@@ -313,6 +333,15 @@ const EMPTY_SAVE_PLAYBOOK_MECHANICS_PATTERN =
 const EXPLICIT_SHORTLIST_AFFORDABILITY_PATTERN =
   /\b(shortlist(?:ed|s)?|transfer\s*targets?|recruitment|scouted|free\s*agents?|loan\s*(?:targets?|realism|strategy|options?)|realistic\s*loans?|window\s*(?:transfer\s*)?plan|transfer\s*plan|bid\s*realism|opening\s*bid|walk-?away(?:\s*cap)?|willingness|who\s+(?:should|can|could)\s+(?:i|we)\s+(?:sign|loan)|bring\s+in|targets?\s+(?:on|in|for))\b/i;
 
+const EXPLICIT_WINDOW_PLAN_PATTERN =
+  /\b(?:(?:window|transfer)\s*(?:(?:transfer|window)\s*)?|(?:multi[- ]?position|full)\s*(?:window|shortlist)?\s*)plan\b/i;
+
+const SEASON_RECAP_OFFLINE_PATTERN =
+  /\b(?:season\s*(?:recap|review|summary|awards?|grades?|report\s*card)|end[- ]of[- ]season|(?:young\s+)?player\s+of\s+the\s+(?:season|year)|golden\s+boot|club\s+awards?|awards?\s+(?:summary|review|list|winners?)|manager\s+report\s+card)\b/;
+
+const LOAN_WATCH_OFFLINE_PATTERN =
+  /\b(?:loan\s*watch|loaned[- ]?out|loanees?|players?\s+(?:out\s+)?on\s+loan|recall(?:ing)?\s+(?:(?:a|our|any)\s+)?(?:loan(?:ee|ed)?|players?)|(?:check|review|how\s+are)\s+(?:(?:our|my)\s+)?(?:loans?|loanees?)|active\s+loans?|loans?\s+(?:out|in)\s+(?:report|summary|verdicts?|performance|minutes))\b/;
+
 const PRE_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingIntent]> = [
   [OPPONENT_ABSENCE_PATTERN, 'fixture_run_in_and_opponent'],
   [
@@ -327,6 +356,8 @@ const PRE_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingIn
 
 const POST_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingIntent]> = [
   [OPPONENT_SCOUTING_PATTERN, 'fixture_run_in_and_opponent'],
+  [SEASON_RECAP_OFFLINE_PATTERN, 'season_recap'],
+  [LOAN_WATCH_OFFLINE_PATTERN, 'loan_watch'],
   [
     /\b(weekly\s+training|training\s+(?:focus|schedule|plan|calendar|sessions?|intensity|load|priorit(?:y|ies))|what\s+should\s+(?:we|i)\s+train|how\s+should\s+(?:we|i)\s+set\s+(?:up\s+)?training|training\s+this\s+week)\b/,
     'training_focus',
@@ -336,7 +367,7 @@ const POST_PLAYER_INTENT_RULES: ReadonlyArray<readonly [RegExp, OfflineBriefingI
     'morale_and_promises',
   ],
   [
-    /\b(contracts?|expir(?:ing|es|y)|renew(?:al|s)?|release|sell|surplus|transfers?|loans?|promote\s+youth)\b/,
+    /\b(contracts?|expir(?:ing|es|y)|renew(?:al|s)?|release|sell|surplus|transfers?|loans?|promote\s+youth|(?:agreed|incoming|future)\s+deals?|(?:pending|active)\s+(?:bids?|offers?))\b/,
     'contracts_and_transfers',
   ],
   [
@@ -454,8 +485,23 @@ const ASSISTANT_SCREEN_INTENTS: ReadonlyArray<readonly [RegExp, OfflineBriefingI
   [/set pieces/, 'set_pieces'],
   [/tactics & xi/, 'tactics_and_xi'],
   [/player evaluation/, 'player_evaluation'],
+  [/loan watch|loaned-out/, 'loan_watch'],
+  [/season recap|season awards/, 'season_recap'],
   [/playbook|dual-phase|tactical effectiveness/, 'playbook_guide'],
 ];
+
+/**
+ * Resolves the effective offline intent including short follow-up turns
+ * so lazy dispatchers (e.g. `useAnalystDispatch.ts`) can prefetch optional modules.
+ */
+export function resolveOfflineBriefingIntent(
+  userQuery?: string,
+  priorTurnsForHistory?: readonly ChatTurnPayload[],
+  activeBuild: string | null = null,
+  players?: readonly PlayerRecord[],
+): OfflineBriefingIntent {
+  return resolveEffectiveOfflineIntent(userQuery, priorTurnsForHistory, activeBuild, players)[0];
+}
 
 function resolveEffectiveOfflineIntent(
   userQuery: string | undefined,
@@ -551,20 +597,22 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   const hydrated = input.hydratedFmSave ?? null;
   const decoded = hydrated?.decodedPayload ?? null;
   const activeBuild = decoded?.meta ? resolveSaveCompatibility(decoded.meta).build : null;
-  const activePlaybook = tryRead<PersonalPlaybook | null>(
-    () => getActivePlaybook(readPersonalPlaybookStore(input.storage)),
-    null,
-  );
-  const playbookSummaryLines: string[] = activePlaybook
-    ? [
-        `- **Active Playbook (${activePlaybook.name}):** Preferred Shape ${activePlaybook.preferredShape}`,
-        ...(activePlaybook.nonNegotiables.length > 0
-          ? [
-              `- **Playbook Non-Negotiables:** ${activePlaybook.nonNegotiables.slice(0, 3).join(' | ')}`,
-            ]
+  const playbookSummaryLines: string[] = tryRead(() => {
+    const store = readPersonalPlaybookStore(input.storage);
+    const custom = store.customPlaybooks.find((p) => p.id === store.activePlaybookId);
+    if (custom) {
+      return [
+        `- **Active Playbook (${custom.name}):** Preferred Shape ${custom.preferredShape}`,
+        ...(custom.nonNegotiables.length > 0
+          ? [`- **Playbook Non-Negotiables:** ${custom.nonNegotiables.slice(0, 3).join(' | ')}`]
           : []),
-      ]
-    : [];
+      ];
+    }
+    const meta = getActivePlaybookMeta(store);
+    return [
+      `- **Active Playbook (${meta.name}):** Preferred Shape ${BUILT_IN_PLAYBOOK_SHAPES[meta.id] ?? '4-3-3 DM Wide'}`,
+    ];
+  }, []);
   const attachedImageCount =
     typeof input.attachedImageCount === 'number' && input.attachedImageCount > 0
       ? Math.floor(input.attachedImageCount)
@@ -608,26 +656,22 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     trim = false,
   ): OfflineBriefingResponse => {
     const md = lines.join('\n');
-    const analysisMarkdown = scrubRawCaPaTokens(trim ? md.trim() : md);
-    const safeScreenDetected = scrubRawCaPaTokens(screenDetected);
-    const safeImmediateClicks = immediateClicks.map((click) => scrubRawCaPaTokens(click));
-    const safeFollowUpQuestions = followUpQuestions.map((question) => scrubRawCaPaTokens(question));
-    const safeChronicleTitle = scrubRawCaPaTokens(chronicleTitle);
-    const safeChronicleOutcomeMetric = scrubRawCaPaTokens(chronicleOutcomeMetric);
+    const scrub = scrubRawCaPaTokens;
+    const analysisMarkdown = scrub(trim ? md.trim() : md);
     const check = checkFm27ResponseWarnings(
       analysisMarkdown,
       hasLoadedSave ? { expectedCurrencySymbol: currencySymbol } : undefined,
     );
     const citations = normalizeAnalystCitations(sourceCitations) as AnalystCitationSection[];
     return {
-      screenDetected: safeScreenDetected,
+      screenDetected: scrub(screenDetected),
       inGameDate: saveDate,
       analysisMarkdown,
-      immediateClicks: safeImmediateClicks,
-      followUpQuestions: safeFollowUpQuestions,
+      immediateClicks: immediateClicks.map(scrub),
+      followUpQuestions: followUpQuestions.map(scrub),
       sourceCitations: citations.length > 0 ? citations : [CITE_SNAPSHOT],
-      chronicleTitle: safeChronicleTitle,
-      chronicleOutcomeMetric: safeChronicleOutcomeMetric,
+      chronicleTitle: scrub(chronicleTitle),
+      chronicleOutcomeMetric: scrub(chronicleOutcomeMetric),
       ...(check.warnings.length > 0 ? { accuracyWarnings: check.warnings } : {}),
     };
   };
@@ -1042,14 +1086,53 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     return tacticsLines;
   };
 
+  const isFastSync = Boolean(hydrated?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync);
+  const agreedDeals = decoded?.agreedDeals ?? hydrated?.agreedDeals ?? null;
+  const activeOffersSummary = formatActiveTransferOffersSummary(
+    decoded?.activeTransferOffers,
+    currencySymbol,
+  );
+  const appendDealsAndOffers = (target: string[], showEmpty: boolean): void => {
+    const deals = formatAgreedDealsSummary(agreedDeals, currencySymbol);
+    if (deals || showEmpty) {
+      target.push(
+        `- **Agreed / Future Incoming Deals${deals ? ` (${agreedDeals!.length}, unconfirmed contract.chain)` : ''}:** ${deals || 'None recorded.'}`,
+      );
+    }
+    if (activeOffersSummary || showEmpty) {
+      target.push(`- **Active Transfer Offers:** ${activeOffersSummary || 'None pending.'}`);
+    }
+  };
+  const pushFormattedRows = (target: string[], text: string): void => {
+    for (const row of text.split('\n')) {
+      if (row.trim()) target.push(row.startsWith('- ') ? row : `- **${row}**`);
+    }
+  };
+  const getComp = createLazy(() => computeCompetitiveSummary(input.matches));
+  const getLoanWatch = createLazy(() =>
+    buildLoanWatchSummary({
+      players: input.players,
+      loansOut: hydrated?.loansOut ?? decoded?.loansOut ?? null,
+      saveDate: hydrated?.saveDateLabel || saveDate,
+      clubMatchesPlayed: getComp().played || null,
+      fastSync: isFastSync,
+      currencySymbol,
+    }),
+  );
+
   const getContractLines = (): string[] => {
     const [audit, sellCandidates, promoteYouth, keepCount] = getAuditBundle();
     const expiringSoon = getExpiringSoon();
+    const loanWatch = getLoanWatch();
     const contractLines: string[] = [
       `- **Club & League Level Standard:** ${audit.leagueLevelCalibration.clubTierLabel} · Starter Floor ${audit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Key Attrs ≥ ${audit.leagueLevelCalibration.starterAttrBaseline}/20)`,
       `- **Squad Health:** ${keepCount} Core/Renew | ${sellCandidates.length} Sell/Release Candidates | ${audit.loanAdvice.developmentLoansOut.length} Dev Loans Out | ${expiringSoon.length} Expiring ≤ 6 Months`,
       ...audit.loanAdvice.strategyNotes.slice(0, 2).map((n) => `- **Loan Strategy:** ${n}`),
+      loanWatch.totalActive > 0
+        ? `- **Loan Watch:** ${loanWatch.headline}${isFastSync ? ' (Fast Sync — stats pending)' : ''}`
+        : '- **Loan Watch:** No active loans recorded.',
     ];
+    appendDealsAndOffers(contractLines, intent === 'contracts_and_transfers');
     if (expiringSoon.length > 0) {
       contractLines.push(
         `- **Expiring Soon:** ${joinTop(expiringSoon, 5, ({ player, monthsLeft }) => `${player.name} (${player.position}, ${formatStarRating(player.ability)}, ${monthsLeft}m left)`)}`,
@@ -1100,46 +1183,38 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   };
 
   const getExpandedSetPieceLines = (): string[] => {
-    const setPiecePlan = getSetPiecePlan();
+    const sp = getSetPiecePlan();
     const mv = (v: number | null | undefined) => (isFiniteNum(v) ? String(v) : MISSING_VALUE);
-    const lines: string[] = [];
-    if (setPiecePlan.penaltyTakers.length > 0) {
-      lines.push(
-        `- **Penalty Takers:** ${joinTop(
-          setPiecePlan.penaltyTakers,
-          3,
-          (t) => `${t.name} (Pen ${mv(t.penalties)}, Cmp ${mv(t.composure)})`,
-        )}`,
-      );
-    }
-    if (setPiecePlan.directFreeKickTakers.length > 0) {
-      lines.push(
-        `- **Direct Free-Kick Takers:** ${joinTop(
-          setPiecePlan.directFreeKickTakers,
-          3,
-          (t) => `${t.name} (FK ${mv(t.freeKicks)}, Tec ${mv(t.technique)})`,
-        )}`,
-      );
-    }
-    if (setPiecePlan.wideFreeKickTakers.length > 0) {
-      lines.push(
-        `- **Wide Free-Kick Takers:** ${joinTop(
-          setPiecePlan.wideFreeKickTakers,
-          3,
-          (t) => `${t.name} (FK ${mv(t.freeKicks)}, Cro ${mv(t.crossing)})`,
-        )}`,
-      );
-    }
-    if (setPiecePlan.longThrowTakers.length > 0) {
-      lines.push(
-        `- **Long-Throw Takers:** ${joinTop(
-          setPiecePlan.longThrowTakers,
-          3,
-          (t) => `${t.name} (LTh ${mv(t.longThrows)}, Str ${mv(t.strength)})`,
-        )}`,
-      );
-    }
-    return lines;
+    const fmt = <T extends { name: string }>(
+      label: string,
+      list: readonly T[],
+      stats: (t: T) => string,
+    ) =>
+      list.length > 0
+        ? [`- **${label}:** ${joinTop(list, 3, (t) => `${t.name} (${stats(t)})`)}`]
+        : [];
+    return [
+      ...fmt(
+        'Penalty Takers',
+        sp.penaltyTakers,
+        (t) => `Pen ${mv(t.penalties)}, Cmp ${mv(t.composure)}`,
+      ),
+      ...fmt(
+        'Direct Free-Kick Takers',
+        sp.directFreeKickTakers,
+        (t) => `FK ${mv(t.freeKicks)}, Tec ${mv(t.technique)}`,
+      ),
+      ...fmt(
+        'Wide Free-Kick Takers',
+        sp.wideFreeKickTakers,
+        (t) => `FK ${mv(t.freeKicks)}, Cro ${mv(t.crossing)}`,
+      ),
+      ...fmt(
+        'Long-Throw Takers',
+        sp.longThrowTakers,
+        (t) => `LTh ${mv(t.longThrows)}, Str ${mv(t.strength)}`,
+      ),
+    ];
   };
 
   const getExpandedFinanceLines = (): string[] => {
@@ -1231,20 +1306,14 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         for (const player of matchedPlayers) {
           const advice = audit.playerAdvice.find((a) => a.player.id === player.id);
           if (player === primary) primaryAdvice = advice;
-          const hasGoals = isFiniteNum(player.goals);
-          const hasXg = isFiniteNum(player.xG);
-          const finishingDelta = hasGoals && hasXg ? player.goals - player.xG : null;
+          const fmtN = (v: unknown, d?: number) =>
+            isFiniteNum(v) ? (d !== undefined ? v.toFixed(d) : String(v)) : MISSING_VALUE;
+          const finishingDelta =
+            isFiniteNum(player.goals) && isFiniteNum(player.xG) ? player.goals - player.xG : null;
           const finishingDeltaLabel =
             finishingDelta !== null
               ? `${finishingDelta >= 0 ? '+' : ''}${finishingDelta.toFixed(2)}`
               : MISSING_VALUE;
-          const ageLabel = isFiniteNum(player.age) ? String(player.age) : MISSING_VALUE;
-          const minutesLabel = isFiniteNum(player.minutes) ? String(player.minutes) : MISSING_VALUE;
-          const goalsLabel = hasGoals ? String(player.goals) : MISSING_VALUE;
-          const xgLabel = hasXg ? player.xG.toFixed(2) : MISSING_VALUE;
-          const assistsLabel = isFiniteNum(player.assists) ? String(player.assists) : MISSING_VALUE;
-          const xaLabel = isFiniteNum(player.xA) ? player.xA.toFixed(2) : MISSING_VALUE;
-          const ratingLabel = isFiniteNum(player.rating) ? player.rating.toFixed(2) : MISSING_VALUE;
           const resolvedMonthsLeft = resolvePlayerContractMonthsLeft(player, saveDate);
           const sortedRatings = player.positionRatings
             ? Object.entries(player.positionRatings)
@@ -1253,7 +1322,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
                 .slice(0, 4)
             : [];
           if (matchedPlayers.length > 1) {
-            lines.push(`#### ${player.name} (${player.position}, Age ${ageLabel})`);
+            lines.push(`#### ${player.name} (${player.position}, Age ${fmtN(player.age)})`);
           }
           const clubWageShare = resolveClubWeeklyWageShare(player);
           const contractStatusLine =
@@ -1283,7 +1352,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
                 ? sortedRatings.map(([pos, score]) => `${pos} (${Math.round(score)}/20)`).join(', ')
                 : `${player.position}${player.secondaryPositions?.length ? ` (secondary: ${player.secondaryPositions.join(', ')})` : ''}`
             }`,
-            `- **Season Production:** Apps ${player.apps || '0'} (${minutesLabel} mins) · Goals ${goalsLabel} vs ${xgLabel} xG (${finishingDeltaLabel}) · Assists ${assistsLabel} vs ${xaLabel} xA · Avg Rating ${ratingLabel}`,
+            `- **Season Production:** Apps ${player.apps || '0'} (${fmtN(player.minutes)} mins) · Goals ${fmtN(player.goals)} vs ${fmtN(player.xG, 2)} xG (${finishingDeltaLabel}) · Assists ${fmtN(player.assists)} vs ${fmtN(player.xA, 2)} xA · Avg Rating ${fmtN(player.rating, 2)}`,
             contractStatusLine,
           );
           if (advice) {
@@ -1370,9 +1439,10 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       const managedClubCountry = hydrated?.clubCountry ?? decoded?.meta?.clubCountry ?? null;
       const gameDateIso = decoded?.meta?.gameDateIso ?? null;
 
+      const wantsFullWindowPlan = EXPLICIT_WINDOW_PLAN_PATTERN.test(effectiveQuery);
       let targetsToEvaluate = resolvedShortlistTargets;
       let usedBucketPreFilter = false;
-      if (requestedBucket && resolvedShortlistTargets.length > 0) {
+      if (requestedBucket && resolvedShortlistTargets.length > 0 && !wantsFullWindowPlan) {
         const isWarmFullPool = hasWarmShortlistEvaluationCache({
           shortlistTargets: resolvedShortlistTargets,
           squadPlayers: input.players,
@@ -1424,12 +1494,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       const totalActiveCount = usedBucketPreFilter
         ? resolvedShortlistTargets.filter((target) => !isRawExcludedTarget(target)).length
         : activeItems.length;
-      const loanCandidateCount = activeItems.filter((item) =>
-        isShortlistLoanCandidate(item),
-      ).length;
-      const realisticLoanCount = activeItems.filter(
-        (item) => isShortlistLoanCandidate(item) && item.loanRealism?.verdict === 'Realistic',
-      ).length;
+      const { loanCandidateCount, realisticLoanCount } = countRealisticLoanCandidates(activeItems);
       const realisticLoanOverviewSuffix =
         loanCandidateCount > 0
           ? `, ${realisticLoanCount} realistic loan${realisticLoanCount === 1 ? '' : 's'}`
@@ -1486,28 +1551,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           const requestedAttrVal = primaryRequestedAttr
             ? readShortlistTargetAttribute(target, primaryRequestedAttr.key)
             : null;
-          const realismParts: string[] = [];
-          if (
-            (isShortlistLoanCandidate(item) || budget.dealRoute === 'loan_option') &&
-            item.loanRealism
-          ) {
-            realismParts.push(`Loan: **${item.loanRealism.verdict}**`);
-          }
-          if (item.willingness && item.willingness.verdict !== 'Unknown') {
-            realismParts.push(`Willingness: ${item.willingness.verdict}`);
-          }
-          if (
-            budget.dealRoute === 'cash_fee' &&
-            item.bidEstimate?.openingBidLabel &&
-            item.bidEstimate?.walkAwayLabel
-          ) {
-            realismParts.push(
-              `Est. Bid ${item.bidEstimate.openingBidLabel} (walk-away ${item.bidEstimate.walkAwayLabel})`,
-            );
-          } else if (item.bidEstimate?.u24TribunalWarning) {
-            realismParts.push(`U24 Tribunal Warning`);
-          }
-          const realismSuffix = realismParts.length > 0 ? ` · ${realismParts.join(' · ')}` : '';
+          const realismSuffix = formatShortlistRealismTokens(item, '|', true);
           lines.push(
             `- **${target.name}** (${target.primaryPosition}, ${target.currentClub || (target.isFreeAgent ? 'Free Agent' : 'Unknown Club')}) — ${item.tierLabel} · ${item.bestIpRole} / ${item.bestOopRole} (${item.ipRoleFitPct}% fit) · ${budget.feeLabel}, ${
               budget.expectedWagePw > 0
@@ -1523,42 +1567,20 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           );
         }
 
-        const windowTransferPlan = buildAnalystWindowTransferPlan({
-          audit,
-          shortlistAudit,
-          postDealBudgetLedger: budgetLedger.postDealBudgetLedger,
-          agentQuotes,
-          currencySymbol,
-        });
-        if (windowTransferPlan && windowTransferPlan.slots.length > 0) {
-          const planCs = windowTransferPlan.currencySymbol;
-          const remCash =
-            windowTransferPlan.remainingRoom.transferCash !== null
-              ? formatCompactCurrency(windowTransferPlan.remainingRoom.transferCash, planCs)
-              : MISSING_VALUE;
-          const remWage =
-            windowTransferPlan.remainingRoom.weeklyWageRoom !== null
-              ? formatCompactWeeklyWageOrZero(
-                  windowTransferPlan.remainingRoom.weeklyWageRoom,
-                  planCs,
-                )
-              : MISSING_VALUE;
-          const slotPicks = windowTransferPlan.slots
-            .map((slot) =>
-              slot.picked
-                ? `${slot.bucketCode}: ${slot.picked.playerName} (${slot.picked.dealRouteLabel})`
-                : `${slot.bucketCode}: Unfilled (${slot.primaryIssueLabel})`,
-            )
-            .join(' | ');
+        if (usedBucketPreFilter && !wantsFullWindowPlan) {
           lines.push(
-            `- **Window Transfer Plan (${windowTransferPlan.budgetStatusLabel} · ${windowTransferPlan.filledSlotCount}/${windowTransferPlan.slots.length} slots · Rem Cash ${remCash} · Rem Wage ${remWage}):** ${slotPicks}`,
+            `- **Window Transfer Plan:** Skipped for single-position **${requestedBucket}** shortlist — ask for an unfiltered shortlist or **window transfer plan** for a full plan.`,
           );
-          const planWarnings = windowTransferPlan.slots
-            .filter((slot): slot is typeof slot & { warning: string } => Boolean(slot.warning))
-            .slice(0, 3)
-            .map((slot) => `${slot.bucketCode}: ${slot.warning}`);
-          if (planWarnings.length > 0) {
-            lines.push(`- **Window Plan Warnings:** ${planWarnings.join(' | ')}`);
+        } else {
+          const windowTransferPlan = buildAnalystWindowTransferPlan({
+            audit,
+            shortlistAudit,
+            postDealBudgetLedger: budgetLedger.postDealBudgetLedger,
+            agentQuotes,
+            currencySymbol,
+          });
+          if (windowTransferPlan) {
+            lines.push(...formatWindowTransferPlanLines(windowTransferPlan, true, true));
           }
         }
 
@@ -1567,19 +1589,17 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         );
       }
 
+      appendDealsAndOffers(lines, false);
+
       if (resolvedRecruitmentCases.length > 0) {
         lines.push(
           `- **Active Recruitment Cases (${resolvedRecruitmentCases.length}):** ${joinTop(
             resolvedRecruitmentCases,
             4,
             (c) => {
-              const position = c.position?.trim() || MISSING_VALUE;
-              const stage = c.stage?.trim() || MISSING_VALUE;
-              const interest = c.interest?.trim() || MISSING_VALUE;
-              const targetIpRole = c.targetIpRole?.trim() || MISSING_VALUE;
-              const targetOopRole = c.targetOopRole?.trim() || MISSING_VALUE;
-              const estimatedFee = c.estimatedFee?.trim();
-              return `${c.playerName} (${position}, ${stage}, Interest: ${interest}, Target: ${targetIpRole} / ${targetOopRole}${estimatedFee ? `, Est. ${estimatedFee}` : ''})`;
+              const tr = (v?: string) => v?.trim() || MISSING_VALUE;
+              const est = c.estimatedFee?.trim();
+              return `${c.playerName} (${tr(c.position)}, ${tr(c.stage)}, Interest: ${tr(c.interest)}, Target: ${tr(c.targetIpRole)} / ${tr(c.targetOopRole)}${est ? `, Est. ${est}` : ''})`;
             },
             '; ',
           )}`,
@@ -2155,6 +2175,55 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         [CITE_SNAPSHOT, 'Hub · Finances', 'Matches · Match Log'],
         localTitle('Form & Finances'),
         input.leagueStandingSub || 'Updated',
+      );
+    }
+
+    case 'loan_watch': {
+      const lw = getLoanWatch();
+      const lines = startLines(`### ${club} — Loan Watch`);
+      if (lw.totalActive === 0) {
+        lines.push('- **Loan Watch:** No active loaned-out or loaned-in players.');
+      } else {
+        if (isFastSync) lines.push('- **Fast Sync:** Loanee stats await a Full Sync.');
+        pushFormattedRows(lines, formatLoanWatchForAnalyst(lw));
+      }
+      return respond(
+        lines,
+        localScreen('Loan Watch'),
+        [
+          `Transfers -> Decisions -> Loans -> ${lw.urgentCount > 0 ? 'Review Recalls' : 'Monitor Loanees'}`,
+        ],
+        [FOLLOW_UP_CONTRACTS, FOLLOW_UP_FINANCES],
+        ['Transfers · Positional Depth', CITE_ROSTER],
+        localTitle('Loan Watch'),
+        lw.totalActive > 0 ? lw.headline : 'No Active Loans',
+      );
+    }
+
+    case 'season_recap': {
+      const recap = input.precomputedSeasonRecap ?? null;
+      const lines = startLines(`### ${club} — Season Recap & Awards`);
+      if (recap?.hasData) {
+        pushFormattedRows(lines, recap.formattedText);
+      } else {
+        if (isFastSync || recap?.statsPending) {
+          lines.push('- **Fast Sync:** Match stats & awards await a Full Sync.');
+        }
+        const c = getComp();
+        lines.push(
+          c.played > 0
+            ? `- **Season Record:** ${c.played} GP (${c.wins}W-${c.draws}D-${c.losses}L, ${c.points} pts).`
+            : '- **Season Recap & Awards:** No competitive matches logged yet.',
+        );
+      }
+      return respond(
+        lines,
+        localScreen('Season Recap & Awards'),
+        ['Matches -> Season Recap -> Inspect Awards'],
+        [FOLLOW_UP_BEST_XI, FOLLOW_UP_CONTRACTS],
+        ['Matches · Match Log', CITE_SNAPSHOT, CITE_ROSTER],
+        localTitle('Season Recap'),
+        recap?.hasData ? recap.headline : isFastSync ? 'Stats Pending' : 'Season Recap',
       );
     }
 
