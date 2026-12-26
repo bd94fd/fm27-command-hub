@@ -209,7 +209,7 @@ test('R707: landscape phones stay on compact mobile layouts via desktop-shell: a
   assert.doesNotMatch(warRoomSrc, /\bmd:hidden\b/);
   assert.doesNotMatch(warRoomSrc, /min-h-\[40px\]/);
   assert.match(warRoomSrc, /hidden desktop-shell:flex desktop-shell:flex-wrap gap-1\.5/);
-  assert.match(warRoomSrc, /showMobileLastMatch \? 'block' : 'hidden desktop-shell:block'/);
+  assert.match(warRoomSrc, /showLastMatchBlueprint \? 'block' : 'hidden'/);
   assert.match(warRoomSrc, /showMobilePlayCheck \? 'block' : 'hidden desktop-shell:block'/);
 
   // RecruitmentHeader: MobileSummaryBar and expanded header blocks use desktop-shell: in both modes

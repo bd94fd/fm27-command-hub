@@ -381,6 +381,9 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     );
     assert.ok(strip, 'Expected desktop Match Analytics summary strip');
     assert.equal(strip.className.includes('desktop-shell:flex'), true);
+    const stripHeading = strip.querySelector('h2');
+    assert.ok(stripHeading, 'Expected desktop Match Analytics summary strip to use semantic h2');
+    assert.equal(stripHeading.textContent?.trim(), 'Match Analytics');
     assert.match(strip.textContent ?? '', /1W-1D-0L/);
     assert.match(strip.textContent ?? '', /2\.00 PPG/);
     assert.match(strip.textContent ?? '', /Goals 3:2/);
@@ -395,6 +398,14 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     const detailsPanel = harness.document.getElementById('match-analytics-desktop-panel');
     assert.ok(detailsPanel);
     assert.equal(detailsPanel.className.includes('desktop-shell:block'), false);
+    const innerHeading = detailsPanel.querySelector('h2');
+    assert.ok(innerHeading, 'Expected inner Match Analytics h2 for mobile viewports');
+    assert.equal(innerHeading.textContent?.trim(), 'Match Analytics');
+    assert.equal(
+      innerHeading.className.includes('desktop-shell:hidden'),
+      true,
+      'Inner Match Analytics heading must hide on desktop to avoid duplicating the desktop strip h2',
+    );
 
     // Sample Club subtitle does not say "No save loaded yet"
     assert.doesNotMatch(firstRender.container.textContent ?? '', /No save loaded yet/i);

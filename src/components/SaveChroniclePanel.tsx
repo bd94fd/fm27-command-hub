@@ -674,7 +674,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {renderAddBtn('Add Chapter', addChapterButtonRef)}
+          {enrichedChapters.length > 0 && renderAddBtn('Add Chapter', addChapterButtonRef)}
           {renderExportBtn(
             'html',
             'Export Chronicle HTML',
@@ -710,7 +710,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                 : `You have ${snapshots.length} saved checkpoints ready to track milestones and transfers.`}
             </p>
           </div>
-          {renderAddBtn('Start First Chapter', undefined, 'shrink-0 ')}
+          {renderAddBtn('Start First Chapter', addChapterButtonRef, 'shrink-0 ')}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">

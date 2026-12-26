@@ -813,9 +813,13 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         className="hidden desktop-shell:flex items-center justify-between gap-3 text-xs"
       >
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <span className="font-semibold text-slate-900 dark:text-white shrink-0">
+          <SectionHeading
+            level={2}
+            scale="section"
+            className="text-slate-900 dark:text-white shrink-0"
+          >
             Match Analytics
-          </span>
+          </SectionHeading>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
             ·
           </span>
@@ -874,7 +878,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+              <SectionHeading
+                level={2}
+                scale="section"
+                className="desktop-shell:hidden text-slate-900 dark:text-white"
+              >
                 Match Analytics
               </SectionHeading>
               <span className="desktop-shell:hidden rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">

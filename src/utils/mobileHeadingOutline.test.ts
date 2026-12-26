@@ -36,10 +36,7 @@ test('TacticalWarRoom renders a visible desktop SectionHeading h1 driven by subT
     tacticalWarRoomSource,
     /<SectionHeading level=\{1\} scale="page" className="sr-only">/,
   );
-  assert.match(
-    tacticalWarRoomSource,
-    /className=\{\s*showMobileLastMatch \? 'block' : 'hidden desktop-shell:block'\s*\}/,
-  );
+  assert.match(tacticalWarRoomSource, /className=\{showLastMatchBlueprint \? 'block' : 'hidden'\}/);
 });
 
 test('RecruitmentHeader exposes a mobile sr-only h1 via SectionHeading only when showMobileStrategy is false using a shared title', () => {
