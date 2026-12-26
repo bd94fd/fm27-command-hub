@@ -122,6 +122,20 @@ describe('ManagerActionRadarCard interactive component tests', () => {
     assert.ok(screen.getByText(/Manager Action Radar/i));
     assert.ok(screen.getByText('Compared with 2026-12-01'));
     assert.ok(screen.getByTestId('radar-urgent-badge').textContent?.includes('Act Now'));
+    assert.ok(screen.getByTestId('radar-soon-badge').textContent?.includes('Soon'));
+    assert.ok(screen.getByTestId('radar-fyi-badge').textContent?.includes('FYI'));
+
+    // R819: Desktop defaults to compact summary strip with single-row preview & one-click Ask Analyst / expand
+    assert.equal(screen.queryByTestId('radar-alert-list'), null);
+    const compactPreview = screen.getByTestId('radar-compact-preview');
+    assert.ok(compactPreview.textContent?.includes('Club Promise Urgent'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Analyst about Club Promise Urgent' }));
+    assert.equal(askedPrompts.length, 1);
+    assert.ok(askedPrompts[0]?.includes('Improve Attacking Coaching'));
+
+    // One-click expand opens full filterable list
+    fireEvent.click(screen.getByRole('button', { name: /^View all \(\d+\)$/ }));
+    assert.ok(screen.getByTestId('radar-alert-list'));
 
     // Default top-5 cap with Show N more toggle
     const initialRows = screen.getAllByTestId(/^radar-row-/);
@@ -146,8 +160,8 @@ describe('ManagerActionRadarCard interactive component tests', () => {
     assert.deepEqual(navigated[0], { tab: 'sync', panel: 'journey' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Ask Analyst about Club Promise Urgent' }));
-    assert.equal(askedPrompts.length, 1);
-    assert.ok(askedPrompts[0]?.includes('Improve Attacking Coaching'));
+    assert.equal(askedPrompts.length, 2);
+    assert.ok(askedPrompts[1]?.includes('Improve Attacking Coaching'));
 
     // Dismiss one alert and verify Restore button appears
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
@@ -176,6 +190,7 @@ describe('ManagerActionRadarCard interactive component tests', () => {
         latestJourneyReport={journey}
       />,
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Manager Action Radar' }));
     assert.equal(screen.queryByTestId('radar-row-promises-club'), null);
 
     // Restore dismissed alert
@@ -196,6 +211,30 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       />,
     );
     assert.ok(screen.getByTestId('radar-row-promises-club'));
+  });
+
+  test('R819: preserves expanded default on mobile viewports', () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({
+      width: 390,
+      height: 844,
+      matchMedia: (query) => query.includes('max-width: 1023px'),
+    });
+    const hydrated = makeRichHydratedSave();
+
+    render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={makeComponentSquad()}
+        staff={[makeComponentStaff({ expires: '30/05/2027' })]}
+        saveDate="2027-01-15"
+      />,
+    );
+
+    assert.ok(screen.getByTestId('radar-alert-list'));
+    assert.equal(screen.queryByTestId('radar-compact-preview'), null);
+    assert.equal(screen.getByRole('heading', { level: 2, name: /Since Last Save/i }).tagName, 'H2');
   });
 
   test('renders clean empty state when no alerts are active', () => {
@@ -229,6 +268,7 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       />,
     );
 
+    assert.equal(screen.getByRole('heading', { level: 3, name: /Since Last Save/i }).tagName, 'H3');
     assert.ok(screen.getByText('All Clear'));
     assert.ok(screen.getByText('No urgent club risks detected on this save.'));
   });

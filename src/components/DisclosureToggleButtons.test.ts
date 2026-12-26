@@ -1603,15 +1603,14 @@ test('R813: HubFinancesPanel uses DisclosureButton for commitments and monthly l
       );
     });
 
-    // Initial state: commitments expanded, monthly ledger collapsed
+    // Initial state: commitments collapsed, monthly ledger collapsed
     assertNoDanglingAriaControls(container.innerHTML, 'HubFinancesPanel initial');
-    const commitmentsBtnInitial = findButton(/Hide commitments/i);
-    assert.equal(commitmentsBtnInitial.getAttribute('aria-expanded'), 'true');
-    const commitmentsControlsId = commitmentsBtnInitial.getAttribute('aria-controls');
-    assert.ok(commitmentsControlsId, 'Expanded commitments toggle must expose aria-controls');
-    assert.ok(
-      container.querySelector(`[id="${commitmentsControlsId}"]`),
-      'Commitments aria-controls must match a mounted panel',
+    const commitmentsBtnInitial = findButton(/Show commitments/i);
+    assert.equal(commitmentsBtnInitial.getAttribute('aria-expanded'), 'false');
+    assert.equal(
+      commitmentsBtnInitial.getAttribute('aria-controls'),
+      null,
+      'Collapsed commitments toggle must omit aria-controls',
     );
 
     const ledgerBtnInitial = findButton(/Show 2-month ledger/i);
@@ -1622,9 +1621,23 @@ test('R813: HubFinancesPanel uses DisclosureButton for commitments and monthly l
       'Collapsed monthly ledger toggle must omit aria-controls',
     );
 
-    // Collapse commitments -> aria-controls must disappear immediately
+    // Expand commitments -> aria-controls must appear and resolve to mounted panel
     act(() => {
       commitmentsBtnInitial.click();
+    });
+    assertNoDanglingAriaControls(container.innerHTML, 'HubFinancesPanel commitments expanded');
+    const commitmentsBtnExpanded = findButton(/Hide commitments/i);
+    assert.equal(commitmentsBtnExpanded.getAttribute('aria-expanded'), 'true');
+    const commitmentsControlsId = commitmentsBtnExpanded.getAttribute('aria-controls');
+    assert.ok(commitmentsControlsId, 'Expanded commitments toggle must expose aria-controls');
+    assert.ok(
+      container.querySelector(`[id="${commitmentsControlsId}"]`),
+      'Commitments aria-controls must match a mounted panel',
+    );
+
+    // Collapse commitments -> aria-controls must disappear immediately
+    act(() => {
+      commitmentsBtnExpanded.click();
     });
     assertNoDanglingAriaControls(container.innerHTML, 'HubFinancesPanel commitments collapsed');
     const commitmentsBtnCollapsed = findButton(/Show commitments/i);

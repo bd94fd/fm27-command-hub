@@ -228,6 +228,15 @@ test('shouldShowFirstTasksStrip keeps the strip visible after save load regardle
     }),
     false,
   );
+  assert.equal(
+    shouldShowFirstTasksStrip({
+      hasLoadedSave: true,
+      dismissedFirstTasks: false,
+      hasNavigate: true,
+      isReturningHydratedSave: true,
+    }),
+    false,
+  );
 });
 
 test('first-tasks dismissal helpers persist, read, and clear via StorageLike', () => {

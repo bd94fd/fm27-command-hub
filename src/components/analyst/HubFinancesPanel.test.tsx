@@ -13,7 +13,11 @@ import {
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import { makeComponentSquad } from '../../test/componentFixtures';
-import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../../utils/clubFinances';
+import {
+  buildClubFinancesPanel,
+  buildFinancesPanelFromSave,
+  type ClubFinancesPanelData,
+} from '../../utils/clubFinances';
 import { buildPostDealBudgetLedger } from '../../utils/postDealBudgetLedger';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import { HubFinancesPanel } from './HubFinancesPanel';
@@ -527,10 +531,75 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
     const runwayTile = screen.getByText('Financial Runway').closest('[class*="rounded-xl"]');
     assert.ok(runwayTile);
     assert.ok(runwayTile.classList.contains('@[15em]:col-span-2'));
+    assert.ok(runwayTile.classList.contains('@[36em]:col-span-1'));
     assert.equal(runwayTile.classList.contains('col-span-2'), false);
+    assert.equal(runwayTile.classList.contains('sm:col-span-1'), false);
+
+    assert.ok(kpiStrip.classList.contains('@[36em]:grid-cols-3'));
+    assert.equal(kpiStrip.classList.contains('sm:grid-cols-3'), false);
 
     const commitmentsHeading = screen.getByText(/Active & Post-Cutoff Commitments \(1\)/);
     assert.ok(commitmentsHeading.classList.contains('min-w-0'));
     assert.ok(commitmentsHeading.classList.contains('break-words'));
+  });
+
+  test('R819: defaults commitments collapsed and standardizes ledger and commitments disclosure buttons', () => {
+    const squad = makeComponentSquad();
+    const ledger = buildPostDealBudgetLedger({
+      transferBudgetRemaining: 14_000_000,
+      wagePayrollWeekly: 100_000,
+      wageBudgetWeekly: 142_000,
+      players: squad,
+      saveDate: '15/08/2027',
+      agreedDeals: [
+        {
+          playerUid: 901,
+          playerName: 'Agreed Winger',
+          position: 'AML',
+          age: 22,
+          fromClub: 'PSV',
+          dealType: 'transfer',
+          transferDate: '2028-01-01',
+          weeklyWage: 20_000,
+          transferFee: 3_300_000,
+        },
+      ],
+      activeTransferOffers: [],
+      priorSnapshots: [],
+      currencySymbol: '£',
+    });
+    const fullData: ClubFinancesPanelData = {
+      ...buildClubFinancesPanel({
+        financesBalance: 22_000_000,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 142_000,
+        currencySymbol: '£',
+        monthlyFinances: [
+          { month: '2027-07', balance: 21_500_000, wageSpend: 420_000, netCashflow: -100_000 },
+          { month: '2027-08', balance: 22_000_000, wageSpend: 430_000, netCashflow: 500_000 },
+        ],
+      }),
+      postDealBudgetLedger: ledger,
+    };
+
+    render(<HubFinancesPanel data={fullData} players={squad} saveDate="15/08/2027" />);
+
+    const commitmentsBtn = screen.getByRole('button', { name: /Show commitments/i });
+    assert.equal(commitmentsBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByText('Agreed Winger'), null);
+
+    const ledgerBtn = screen.getByRole('button', { name: /Show 2-month ledger/i });
+    assert.equal(ledgerBtn.getAttribute('aria-expanded'), 'false');
+
+    for (const btn of [commitmentsBtn, ledgerBtn]) {
+      assert.ok(btn.classList.contains('py-1.5'));
+      assert.ok(btn.classList.contains('min-h-11'));
+      assert.ok(btn.classList.contains('desktop-shell:min-h-[36px]'));
+      assert.ok(btn.classList.contains('focus-visible:ring-emerald-500'));
+    }
+
+    fireEvent.click(commitmentsBtn);
+    assert.equal(commitmentsBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(screen.getByText('Agreed Winger'));
   });
 });

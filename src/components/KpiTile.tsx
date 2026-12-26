@@ -15,8 +15,8 @@ export interface KpiStripProps {
 
 const STRIP_COLS: Record<2 | 3 | 4, string> = {
   2: 'grid-cols-1 @[15em]:grid-cols-2',
-  3: 'grid-cols-1 @[15em]:grid-cols-2 sm:grid-cols-3',
-  4: 'grid-cols-1 @[15em]:grid-cols-2 lg:grid-cols-4',
+  3: 'grid-cols-1 @[15em]:grid-cols-2 @[36em]:grid-cols-3',
+  4: 'grid-cols-1 @[15em]:grid-cols-2 @[48em]:grid-cols-4',
 };
 
 export const KpiStrip: React.FC<KpiStripProps> = ({ columns = 4, className = '', children }) => (

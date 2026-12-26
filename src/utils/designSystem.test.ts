@@ -1018,3 +1018,32 @@ test('R645 static currency literal guard: zero hardcoded £, €, or $ monetary 
     [],
   );
 });
+
+test('R819: KpiStrip and tile spans use monotonic @container breakpoints without mixing @media grid-cols or col-span rules', () => {
+  const kpiTileSrc = read('src/components/KpiTile.tsx');
+  assert.match(kpiTileSrc, /2:\s*'grid-cols-1 @\[15em\]:grid-cols-2'/);
+  assert.match(kpiTileSrc, /3:\s*'grid-cols-1 @\[15em\]:grid-cols-2 @\[36em\]:grid-cols-3'/);
+  assert.match(kpiTileSrc, /4:\s*'grid-cols-1 @\[15em\]:grid-cols-2 @\[48em\]:grid-cols-4'/);
+  assert.doesNotMatch(kpiTileSrc, /\b(?:sm|md|lg|xl):grid-cols-/);
+
+  const hubFinancesSrc = read('src/components/analyst/HubFinancesPanel.tsx');
+  assert.match(hubFinancesSrc, /@\[15em\]:col-span-2 @\[36em\]:col-span-1/);
+  assert.doesNotMatch(hubFinancesSrc, /@\[15em\]:col-span-\d+\s+(?:sm|md|lg|xl):col-span-/);
+
+  // Guard all KpiStrip callers against mixing viewport grid-cols-* with STRIP_COLS @container rules
+  for (const { file, text } of sources()) {
+    for (const match of text.matchAll(/<KpiStrip\b[^>]*className="([^"]+)"/g)) {
+      const cls = match[1];
+      assert.doesNotMatch(
+        cls,
+        /\b(?:sm|md|lg|xl):grid-cols-/,
+        `${file} mixes viewport grid-cols-* with KpiStrip @container columns: ${cls}`,
+      );
+      assert.doesNotMatch(
+        cls,
+        /(?:^|\s)grid-cols-[2-9]\b/,
+        `${file} sets bare multi-column grid-cols-* on KpiStrip (breaks 200% text zoom): ${cls}`,
+      );
+    }
+  }
+});

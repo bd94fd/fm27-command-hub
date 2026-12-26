@@ -176,7 +176,7 @@ const StaffMetrics: React.FC<{ kpi: StaffKpiSummary; inline?: boolean }> = ({ kp
     );
   }
   return (
-    <KpiStrip columns={4} className="grid grid-cols-2 sm:grid-cols-4">
+    <KpiStrip columns={4} className="@[36em]:grid-cols-4">
       {items.map(({ label, Icon, iconCls, value, valueTitle, cls, sub }) => (
         <KpiTile
           key={label}

@@ -90,7 +90,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 }) => {
   const { currencySymbol: contextCurrencySymbol } = useCurrency();
   const [showFullLedger, setShowFullLedger] = useState(false);
-  const [showCommitments, setShowCommitments] = useState(true);
+  const [showCommitments, setShowCommitments] = useState(false);
   const commitmentsPanelId = useId();
   const ledgerPanelId = useId();
   const clubName = hydratedSave?.decodedPayload?.meta?.clubName ?? null;
@@ -349,7 +349,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           <FinancesStat
             label="Financial Runway"
             value={financesPanel.cash.runwayLabel}
-            className={runwaySpansMobileRow ? '@[15em]:col-span-2 sm:col-span-1' : undefined}
+            className={runwaySpansMobileRow ? '@[15em]:col-span-2 @[36em]:col-span-1' : undefined}
             valueClassName={
               financesPanel.cash.runwayStatus === null || financesPanel.cash.runwayLabel === '--'
                 ? NEUTRAL_VALUE_CLASS
@@ -364,7 +364,9 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             <FinancesStat
               label="Scouting Budget"
               value={financesPanel.cash.scoutingBudgetLabel!}
-              className={scoutingSpansMobileRow ? '@[15em]:col-span-2 sm:col-span-1' : undefined}
+              className={
+                scoutingSpansMobileRow ? '@[15em]:col-span-2 @[36em]:col-span-1' : undefined
+              }
             />
           )}
         </KpiStrip>
@@ -658,7 +660,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 expanded={showFullLedger}
                 controlsId={ledgerPanelId}
                 onClick={() => setShowFullLedger((open) => !open)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 min-h-11 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 min-h-11 desktop-shell:min-h-[36px] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 {showFullLedger ? (
                   <>

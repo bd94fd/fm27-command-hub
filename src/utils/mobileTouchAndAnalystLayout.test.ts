@@ -203,7 +203,7 @@ test('R330: HubFinancesPanel suppresses duplicate mobile h2, spans odd mobile KP
   const financesSrc = readSrc('src/components/analyst/HubFinancesPanel.tsx');
   assert.match(financesSrc, /aria-label="Club Finances"/);
   assert.match(financesSrc, /id="hub-finances-heading"[\s\S]{0,120}hidden md:flex/);
-  assert.match(financesSrc, /@\[15em\]:col-span-2 sm:col-span-1/);
+  assert.match(financesSrc, /@\[15em\]:col-span-2 @\[36em\]:col-span-1/);
 
   const kpiSrc = readSrc('src/components/KpiTile.tsx');
   assert.match(kpiSrc, /whitespace-normal break-words sm:truncate/);
@@ -226,7 +226,10 @@ test('R330: HubFinancesPanel suppresses duplicate mobile h2, spans odd mobile KP
   );
   assert.match(threeTileHtml, /<section aria-label="Club Finances"/);
   assert.match(threeTileHtml, /<h2 id="hub-finances-heading"[^>]*hidden md:flex/);
-  assert.match(threeTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Financial Runway/);
+  assert.match(
+    threeTileHtml,
+    /@\[15em\]:col-span-2 @\[36em\]:col-span-1[\s\S]{0,400}Financial Runway/,
+  );
 
   // 4-tile Cash & Runway state (with Scouting Budget): balanced 2x2 grid with no col-span-2
   const fourTileData = buildClubFinancesPanel({
@@ -238,8 +241,14 @@ test('R330: HubFinancesPanel suppresses duplicate mobile h2, spans odd mobile KP
   const fourTileHtml = renderToStaticMarkup(
     React.createElement(HubFinancesPanel, { data: fourTileData, players: [] }),
   );
-  assert.doesNotMatch(fourTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Financial Runway/);
-  assert.doesNotMatch(fourTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Scouting Budget/);
+  assert.doesNotMatch(
+    fourTileHtml,
+    /@\[15em\]:col-span-2 @\[36em\]:col-span-1[\s\S]{0,400}Financial Runway/,
+  );
+  assert.doesNotMatch(
+    fourTileHtml,
+    /@\[15em\]:col-span-2 @\[36em\]:col-span-1[\s\S]{0,400}Scouting Budget/,
+  );
 
   // 5-tile Cash & Runway state (multi-month ledger + Scouting Budget): Scouting Budget spans 2 columns on mobile
   const fiveTileData = buildClubFinancesPanel({
@@ -255,8 +264,14 @@ test('R330: HubFinancesPanel suppresses duplicate mobile h2, spans odd mobile KP
   const fiveTileHtml = renderToStaticMarkup(
     React.createElement(HubFinancesPanel, { data: fiveTileData, players: [] }),
   );
-  assert.doesNotMatch(fiveTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Financial Runway/);
-  assert.match(fiveTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Scouting Budget/);
+  assert.doesNotMatch(
+    fiveTileHtml,
+    /@\[15em\]:col-span-2 @\[36em\]:col-span-1[\s\S]{0,400}Financial Runway/,
+  );
+  assert.match(
+    fiveTileHtml,
+    /@\[15em\]:col-span-2 @\[36em\]:col-span-1[\s\S]{0,400}Scouting Budget/,
+  );
 });
 
 test('R531: AutoSyncWorkspace aligns Hub secondary banners, Analyst chat scroll regions, and desktop AnalystLevelPicker to desktop-shell while popovers clamp maxHeight', () => {
