@@ -1526,7 +1526,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
         <div className="space-y-3 pt-3 border-t border-slate-800">
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
             <div>
-              <div className="text-xs font-semibold text-white">
+              <div className="heading-card text-white">
                 In-Game FM27 Squad Planner
                 <span className="ml-2 type-meta font-mono font-normal text-slate-400">
                   ({visiblePlannerSlots.length} {effectiveScope === 'xi' ? 'tactic' : 'pitch'}{' '}

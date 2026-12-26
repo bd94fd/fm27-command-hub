@@ -281,6 +281,53 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
   );
   assert.deepEqual(pitchBenchSvgText.violations, []);
 
+  // R844: AST title-smaller-than-body inversion guard rejects text-xs bold/semibold titles above type-body
+  const invertedDirectTitle = scanSourceTypography(
+    'src/components/FakeInvertedCard.tsx',
+    `export const Card = () => (
+      <div className="space-y-1">
+        <p className="text-xs font-semibold text-white">Empty state</p>
+        <p className="type-body text-slate-400">Explanation copy.</p>
+      </div>
+    );`,
+  );
+  assert.equal(invertedDirectTitle.violations.length, 1);
+  assert.match(
+    invertedDirectTitle.violations[0],
+    /<p> uses text-xs bold\/semibold title above type-body prose \(use heading-card instead\)/,
+  );
+
+  const invertedFlexHeaderTitle = scanSourceTypography(
+    'src/components/FakeFlexCard.tsx',
+    `export const Card = () => (
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-white">Card subject</span>
+          <StatusBadge tone="info">Tag</StatusBadge>
+        </div>
+        <p className="type-body text-slate-400">Body rationale.</p>
+      </div>
+    );`,
+  );
+  assert.equal(invertedFlexHeaderTitle.violations.length, 1);
+  assert.match(
+    invertedFlexHeaderTitle.violations[0],
+    /<span> uses text-xs bold\/semibold title above type-body prose/,
+  );
+
+  const validHeadingCardAndEyebrows = scanSourceTypography(
+    'src/components/FakeValidCard.tsx',
+    `export const Card = () => (
+      <div className="space-y-1">
+        <div className="type-label text-xs font-bold uppercase text-amber-400">Kicker</div>
+        <div className="font-mono text-xs font-semibold text-emerald-300">7.64 avg</div>
+        <div className="heading-card text-white">Bukayo Saka</div>
+        <p className="type-body text-slate-400">Leads the squad on match rating.</p>
+      </div>
+    );`,
+  );
+  assert.deepEqual(validHeadingCardAndEyebrows.violations, []);
+
   // Verify baseline-freshness check fails when a baseline cap exceeds actual count or references a missing file
   const baseline = JSON.parse(read('scripts/typography-baseline.json')) as {
     files: Record<string, number>;
@@ -584,17 +631,24 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
   // R646 expanded dark-surface guard: bare bg-slate-950 containers (excluding dark: prefix and /opacity scrims).
   const bareSlate950Re = /(?<![:\w-])bg-slate-950(?![/\w-])/g;
   const spanTagRe = /<span\b[^>]*className=\{?(?:`[^`]*`|"[^"]*")\}?[^>]*>/gs;
+  const divTagRe = /<div\b[^>]*className=\{?(?:`[^`]*`|"[^"]*")\}?[^>]*>/gs;
+
+  const isStatusPillClass = (tag: string): boolean =>
+    /\brounded-(?:md|lg|full)\b/.test(tag) &&
+    /\bborder\b/.test(tag) &&
+    /\bbg-(?:emerald|sky|amber|rose)-/.test(tag) &&
+    /\bpy-(?:0\.5|1)\b/.test(tag);
 
   const countInlineStatusPills = (text: string): number => {
     let count = 0;
     for (const match of text.matchAll(spanTagRe)) {
+      if (isStatusPillClass(match[0])) {
+        count += 1;
+      }
+    }
+    for (const match of text.matchAll(divTagRe)) {
       const tag = match[0];
-      if (
-        /\brounded-(?:md|lg|full)\b/.test(tag) &&
-        /\bborder\b/.test(tag) &&
-        /\bbg-(?:emerald|sky|amber|rose)-/.test(tag) &&
-        /\bpy-(?:0\.5|1)\b/.test(tag)
-      ) {
+      if (/\binline-(?:flex|block)\b/.test(tag) && isStatusPillClass(tag)) {
         count += 1;
       }
     }
@@ -637,7 +691,7 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
       }
       if (inlinePills > 0) {
         hotspotViolations.push(
-          `${rel}: ${inlinePills} ad-hoc inline status pill <span>(s) outside <StatusBadge>`,
+          `${rel}: ${inlinePills} ad-hoc inline status pill <span>/<div>(s) outside <StatusBadge>`,
         );
       }
     }
@@ -671,7 +725,7 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
   const HALF_STEP_GAP_SPACE_CAP = 65;
   const DARK_BOX_CAP = 85;
   const BARE_SLATE_950_CAP = 18;
-  const INLINE_PILL_CAP = 18;
+  const INLINE_PILL_CAP = 19;
 
   assert.ok(
     totalHalfStepPaddings <= HALF_STEP_CAP,
@@ -767,6 +821,25 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
   assert.equal(
     countInlineStatusPills(
       '<StatusBadge tone="positive">Canonical</StatusBadge><span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1">Neutral</span>',
+    ),
+    0,
+  );
+  // Synthetic positive/negative checks for R844 inline <div> status-pill detection
+  assert.equal(
+    countInlineStatusPills(
+      '<div className="inline-flex rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 font-mono type-meta font-semibold text-sky-300">4-3-3</div>',
+    ),
+    1,
+  );
+  assert.equal(
+    countInlineStatusPills(
+      '<div className="inline-block rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-xs">Active</div>',
+    ),
+    1,
+  );
+  assert.equal(
+    countInlineStatusPills(
+      '<div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1">Block-level alert banner</div>',
     ),
     0,
   );

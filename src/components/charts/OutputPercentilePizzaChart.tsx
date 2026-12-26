@@ -154,7 +154,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
 
         {!model.hasEnoughMinutes || model.cohortSize < 2 ? (
           <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900 px-4 py-6 text-center space-y-1">
-            <div className="text-xs font-semibold text-slate-200">Not enough match minutes yet</div>
+            <div className="heading-card text-slate-200">Not enough match minutes yet</div>
             <p className="type-body text-slate-400 max-w-sm mx-auto">{model.verdict}</p>
           </div>
         ) : (

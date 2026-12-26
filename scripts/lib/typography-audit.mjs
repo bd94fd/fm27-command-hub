@@ -53,6 +53,52 @@ const VARIANT_PREFIX_PATTERN =
   '(?:(?:sm|md|lg|xl|2xl|dark|hover|focus|focus-visible|group-hover|desktop-shell|compact-shell|short-viewport):)*';
 const SUB12_TOKEN_RX = new RegExp(`\\b${VARIANT_PREFIX_PATTERN}text-(?:3xs|2xs|micro)\\b`, 'g');
 const TEXT_3XS_RX = new RegExp(`\\b${VARIANT_PREFIX_PATTERN}text-3xs\\b`, 'g');
+const TITLE_INVERSION_TAGS = new Set(['div', 'p', 'span', 'button']);
+const TEXT_XS_RX = /\btext-xs\b/;
+const BOLD_OR_SEMIBOLD_RX = /\bfont-(?:bold|semibold)\b/;
+const TYPE_BODY_RX = /\btype-body\b/;
+const EXEMPT_TITLE_CLASS_RX =
+  /\b(?:uppercase|type-label|font-mono|heading-card|heading-section|heading-page|heading-eyebrow|type-kpi-value|rounded-(?:md|lg|full)|border|bg-(?:emerald|sky|amber|rose|slate|white)-)\b/;
+
+function getJsxClassNameText(opening, bindings) {
+  for (const attr of opening?.attributes ?? []) {
+    if (attr.type !== 'JSXAttribute' || !attr.value) continue;
+    const propName = attr.name?.type === 'JSXIdentifier' ? attr.name.name : '';
+    if (propName !== 'className') continue;
+    const segments = [];
+    collectStringSegments(attr.value, segments, bindings, new Set(), { skipNonComputedKeys: true });
+    return segments.map((seg) => seg.text).join(' ');
+  }
+  return '';
+}
+
+function isSmallBoldCardTitle(tagName, classText) {
+  if (!TITLE_INVERSION_TAGS.has(tagName)) return false;
+  if (!TEXT_XS_RX.test(classText) || !BOLD_OR_SEMIBOLD_RX.test(classText)) return false;
+  if (EXEMPT_TITLE_CLASS_RX.test(classText)) return false;
+  return true;
+}
+
+function findInvertedTitleInSibling(sibling, bindings) {
+  const opening = sibling.openingElement;
+  const tagName = opening?.name?.type === 'JSXIdentifier' ? opening.name.name : '';
+  const classText = getJsxClassNameText(opening, bindings);
+  if (isSmallBoldCardTitle(tagName, classText)) {
+    return { tagName, start: opening.start ?? 0 };
+  }
+  if (tagName === 'div' && /\bflex\b/.test(classText) && !TYPE_BODY_RX.test(classText)) {
+    for (const kid of sibling.children ?? []) {
+      if (kid.type !== 'JSXElement') continue;
+      const kidOpening = kid.openingElement;
+      const kidTag = kidOpening?.name?.type === 'JSXIdentifier' ? kidOpening.name.name : '';
+      const kidClass = getJsxClassNameText(kidOpening, bindings);
+      if (isSmallBoldCardTitle(kidTag, kidClass)) {
+        return { tagName: kidTag, start: kidOpening.start ?? 0 };
+      }
+    }
+  }
+  return null;
+}
 
 function countRegexMatches(text, regex) {
   const rx = new RegExp(regex.source, regex.flags);
@@ -113,6 +159,7 @@ export function scanSourceTypography(relPath, sourceText) {
   }
 
   const localBindings = collectLocalStringBindings(parsed.program);
+  const reportedTitleInversions = new Set();
   let sub12Count = 0;
   let text3xsCount = 0;
 
@@ -150,6 +197,27 @@ export function scanSourceTypography(relPath, sourceText) {
         }
       }
       return;
+    }
+
+    if (enforceSvgFontSizeFloor && (node.type === 'JSXElement' || node.type === 'JSXFragment')) {
+      const jsxChildren = (node.children ?? []).filter((child) => child.type === 'JSXElement');
+      for (let i = 0; i < jsxChildren.length; i += 1) {
+        const child = jsxChildren[i];
+        const childClass = getJsxClassNameText(child.openingElement, localBindings);
+        if (!TYPE_BODY_RX.test(childClass)) continue;
+        for (let j = i - 1; j >= 0; j -= 1) {
+          const inverted = findInvertedTitleInSibling(jsxChildren[j], localBindings);
+          if (!inverted) continue;
+          if (!reportedTitleInversions.has(inverted.start)) {
+            reportedTitleInversions.add(inverted.start);
+            const titleLine = getLineNumber(lineStarts, inverted.start);
+            violations.push(
+              `${normalizedRel}:${titleLine}: <${inverted.tagName}> uses text-xs bold/semibold title above type-body prose (use heading-card instead)`,
+            );
+          }
+          break;
+        }
+      }
     }
 
     if (node.type === 'JSXElement') {

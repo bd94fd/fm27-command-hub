@@ -112,7 +112,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
           {...dumbbellTablist.getPanelProps(mode)}
           className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1"
         >
-          <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+          <p className="heading-card text-slate-700 dark:text-slate-300">
             No {mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet
           </p>
           <p className="type-body text-slate-500 dark:text-slate-400">

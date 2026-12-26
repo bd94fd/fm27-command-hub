@@ -402,9 +402,7 @@ export function OverviewTab({
               {analysis.physical.durability.tier}
             </span>
           </div>
-          <div className="text-xs font-semibold text-white">
-            {analysis.physical.durability.headline}
-          </div>
+          <div className="heading-card text-white">{analysis.physical.durability.headline}</div>
           <p className="type-body text-slate-400 leading-relaxed">
             {analysis.physical.durability.advice}
           </p>
@@ -417,7 +415,7 @@ export function OverviewTab({
               {analysis.development.stage}
             </StatusBadge>
           </div>
-          <div className="text-xs font-semibold text-white">{analysis.development.headline}</div>
+          <div className="heading-card text-white">{analysis.development.headline}</div>
           <div className="type-meta text-slate-300">
             Focus:{' '}
             <span className="text-emerald-300">
@@ -434,9 +432,9 @@ export function OverviewTab({
                 analysis.development.audit.intensity.livePlanLabel ??
                 formatPlayerTrainingPlanBadge(player);
               return livePlan ? (
-                <div className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 type-meta font-medium text-emerald-300">
+                <StatusBadge tone="positive" size="xs" className="font-medium">
                   Live Plan: {livePlan}
-                </div>
+                </StatusBadge>
               ) : null;
             })()}
             {analysis.development.audit.intensity.isMismatch && (

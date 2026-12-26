@@ -117,7 +117,7 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
 
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-bold text-xs text-white">
+              <span className="heading-card text-white">
                 {isOfflinePaused
                   ? 'Upload Paused — Waiting for Signal'
                   : isPaused

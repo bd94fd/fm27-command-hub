@@ -495,7 +495,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                         {step.minute}
                       </span>
                       <span
-                        className={`text-xs font-bold ${
+                        className={`heading-card ${
                           done ? 'line-through text-slate-400' : 'text-white'
                         }`}
                       >

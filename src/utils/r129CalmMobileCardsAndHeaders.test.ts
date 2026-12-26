@@ -95,8 +95,8 @@ test('R129: fixes Home Wage Bill wrap, Shortlist filter pills, Compare Player B 
 
   // Season Recap uses 2x2 mobile grid + full Clean Sheets label (never Clean Sh.)
   assert.match(seasonRecap, /grid grid-cols-2 sm:grid-cols-4/);
-  assert.match(seasonRecap, />Clean Sheets</);
-  assert.doesNotMatch(seasonRecap, />Clean Sh\.</);
+  assert.match(seasonRecap, />\s*Clean Sheets\s*</);
+  assert.doesNotMatch(seasonRecap, />\s*Clean Sh\.\s*</);
 
   // 3-Tier Depth uses 1-col full-width rows on mobile so surnames never clip
   assert.match(depthCard, /grid grid-cols-1 sm:grid-cols-3/);

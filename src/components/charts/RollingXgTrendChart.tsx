@@ -164,7 +164,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
 
       {!model.hasEnoughData ? (
         <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1">
-          <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+          <div className="heading-card text-slate-700 dark:text-slate-200">
             {scopeLabel
               ? `Waiting for more xG data in ${scopeLabel}`
               : 'Waiting for more competitive xG data'}
