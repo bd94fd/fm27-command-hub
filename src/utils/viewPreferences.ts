@@ -28,7 +28,8 @@ export type ViewPreferenceKey =
   | 'recruitmentView'
   | 'matchesSeason'
   | 'matchesCompetition'
-  | 'matchesDesktopAnalytics';
+  | 'matchesDesktopAnalytics'
+  | 'matchesDesktopConquestDex';
 
 const PREFERENCE_KEYS: ViewPreferenceKey[] = [
   'squadView',
@@ -36,6 +37,7 @@ const PREFERENCE_KEYS: ViewPreferenceKey[] = [
   'matchesSeason',
   'matchesCompetition',
   'matchesDesktopAnalytics',
+  'matchesDesktopConquestDex',
 ];
 
 export type ViewPreferences = Partial<Record<ViewPreferenceKey, string>>;

@@ -1168,8 +1168,31 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     const dexSection = harness.document.querySelector('[data-purpose="opponent-conquest-dex"]');
     assert.ok(dexSection, 'Expected Opponent Conquest Dex panel to render');
 
+    // R821: Starts collapsed by default as a single-row summary strip with key stats and disclosure button
+    const summaryStrip = harness.document.querySelector(
+      '[data-purpose="conquest-dex-summary-strip"]',
+    );
+    assert.ok(summaryStrip, 'Expected collapsed Conquest Dex summary strip');
+    assert.match(summaryStrip.textContent ?? '', /2 \/ 3 Clubs Beaten/);
+    assert.match(summaryStrip.textContent ?? '', /Nemesis: Club NXT/);
+    assert.match(summaryStrip.textContent ?? '', /Unbeaten 3 · Winless 2/);
+    assert.equal(
+      harness.document.querySelector('[data-purpose="nemesis-spotlight"]'),
+      null,
+      'Expanded Conquest Dex body should be hidden while collapsed',
+    );
+
+    const expandDexBtn = screen.getByRole('button', { name: /Expand Conquest Dex/i });
+    assert.equal(expandDexBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(expandDexBtn);
+
+    const hideDexBtn = screen.getByRole('button', { name: /Hide Conquest Dex/i });
+    assert.equal(hideDexBtn.getAttribute('aria-expanded'), 'true');
+    const dexBodyId = hideDexBtn.getAttribute('aria-controls');
+    assert.ok(dexBodyId && harness.document.getElementById(dexBodyId));
+
     // Default competitive scope excludes Friendly XI -> 3 opponents (2 beaten, 1 unbeaten, 1 away conquered)
-    assert.ok(screen.getByText(/2 \/ 3 Clubs Beaten · 1 Away Grounds Conquered/));
+    assert.ok(screen.getByText(/1 Away Grounds Conquered/));
 
     // Nemesis spotlight shows Club NXT (0W-1D-1L, -2 GD, 2 meetings)
     const nemesisCard = harness.document.querySelector('[data-purpose="nemesis-spotlight"]');
@@ -1211,33 +1234,107 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     );
     assert.deepEqual(descRows, ['royal knokke fc', 'kvk tienen', 'club nxt']);
 
-    // Clicking an opponent row filters the match list and displays the clear filter bar
+    // R821: Clicking an opponent row filters the match list, auto-collapses Conquest Dex,
+    // and displays the active filter bar outside the collapsed panel body
     const clubNxtBtn = screen.getByRole('button', { name: 'Club NXT' });
     fireEvent.click(clubNxtBtn);
-    assert.equal(clubNxtBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(
+      screen.getByRole('button', { name: /Expand Conquest Dex/i }).getAttribute('aria-expanded'),
+      'false',
+      'Conquest Dex should auto-collapse after selecting an opponent filter',
+    );
     const activeBar = harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]');
-    assert.ok(activeBar, 'Expected active opponent filter bar');
+    assert.ok(activeBar, 'Expected active opponent filter bar outside collapsed panel');
     assert.match(activeBar.textContent ?? '', /Club NXT/);
 
-    // Toggling the same row again clears the filter
-    fireEvent.click(clubNxtBtn);
-    assert.equal(clubNxtBtn.getAttribute('aria-pressed'), 'false');
-    assert.ok(
-      harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]') === null,
-      'Expected opponent filter bar to clear on second click',
-    );
-
-    // Clicking row and clearing via Clear opponent filter button also works
-    fireEvent.click(clubNxtBtn);
+    // Clearing via Clear opponent filter button clears the filter while keeping Conquest Dex collapsed
     fireEvent.click(screen.getByRole('button', { name: /Clear opponent filter/i }));
     assert.ok(
       harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]') === null,
+    );
+    assert.equal(
+      screen.getByRole('button', { name: /Expand Conquest Dex/i }).getAttribute('aria-expanded'),
+      'false',
+      'Clearing opponent filter should keep Conquest Dex collapsed',
+    );
+
+    // Re-expanding Conquest Dex, toggling an opponent row on and then off clears the filter
+    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Club NXT' }));
+    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    const clubNxtBtn2 = screen.getByRole('button', { name: 'Club NXT' });
+    assert.equal(clubNxtBtn2.getAttribute('aria-pressed'), 'true');
+    fireEvent.click(clubNxtBtn2);
+    assert.equal(clubNxtBtn2.getAttribute('aria-pressed'), 'false');
+    assert.ok(
+      harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]') === null,
+      'Expected opponent filter bar to clear on second click',
     );
 
     // Switching competition scope to All includes Friendly XI
     const compAllBtn = screen.getByRole('button', { name: /^All \(5\)$/ });
     fireEvent.click(compAllBtn);
     assert.ok(screen.getByText(/3 \/ 4 Clubs Beaten · 1 Away Grounds Conquered/));
+  });
+
+  test('R821: persists Conquest Dex expand/collapse preference across remounts', () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+    const fixture = [
+      {
+        ...baseMatch,
+        id: 'persist-1',
+        eventNumber: 1,
+        date: '10/08/2026',
+        opponent: 'KVK Tienen',
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '2 - 0',
+      },
+    ];
+
+    const first = render(
+      <CurrencyProvider currencySymbol="€">
+        <MatchLogArchive
+          matches={fixture}
+          clubName="KSC Lokeren-Temse"
+          saveDate="15/08/2026"
+          importCoverage="full_save"
+        />
+      </CurrencyProvider>,
+    );
+
+    assert.equal(
+      screen.getByRole('button', { name: /Expand Conquest Dex/i }).getAttribute('aria-expanded'),
+      'false',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    assert.equal(
+      screen.getByRole('button', { name: /Hide Conquest Dex/i }).getAttribute('aria-expanded'),
+      'true',
+    );
+    first.unmount();
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <MatchLogArchive
+          matches={fixture}
+          clubName="KSC Lokeren-Temse"
+          saveDate="15/08/2026"
+          importCoverage="full_save"
+        />
+      </CurrencyProvider>,
+    );
+
+    const persistedHideBtn = screen.getByRole('button', { name: /Hide Conquest Dex/i });
+    assert.equal(
+      persistedHideBtn.getAttribute('aria-expanded'),
+      'true',
+      'Expected expanded Conquest Dex preference to persist across remount',
+    );
+    const persistedBodyId = persistedHideBtn.getAttribute('aria-controls');
+    assert.ok(persistedBodyId && harness.document.getElementById(persistedBodyId));
   });
 
   test('R800: renders neutral Nemesis state when no opponent meets the 2-meeting winless threshold', () => {
@@ -1266,6 +1363,8 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
         />
       </CurrencyProvider>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
 
     assert.ok(
       harness.document.querySelector('[data-purpose="nemesis-spotlight"]') === null,
