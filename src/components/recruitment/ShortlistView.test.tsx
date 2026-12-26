@@ -2253,7 +2253,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
           shortlistAudit={audit}
           trackedTargets={[]}
           clubName="Arsenal"
-          clubCountry="England"
+          managedClubCountry="England"
           saveDate="15/08/2026"
           shortlists={[customList]}
           onRemoveFromShortlist={() => {}}

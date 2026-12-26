@@ -210,12 +210,16 @@ function toFiniteNullable(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
 }
 
-function resolveCandidateFeeCost(advice: ShortlistTargetAdvice): number {
+function resolveCandidateFeeCost(advice: ShortlistTargetAdvice): number | null {
   const route = advice.budget.dealRoute;
   if (route === 'free_agent' || route === 'pre_contract' || route === 'loan_option') {
     return 0;
   }
-  return toFiniteMoney(advice.budget.estimatedFee ?? advice.bidEstimate?.openingBid ?? 0);
+  const budgetFee = toFiniteMoney(advice.budget.estimatedFee);
+  if (budgetFee > 0) return budgetFee;
+  const openingBidFee = toFiniteMoney(advice.bidEstimate?.openingBid);
+  if (openingBidFee > 0) return openingBidFee;
+  return route === 'cash_fee' ? null : 0;
 }
 
 function resolveCandidateWageCost(advice: ShortlistTargetAdvice): number {
@@ -299,7 +303,9 @@ function evaluateCandidateAgainstRoom(
 ): WindowPlanCandidate {
   const candidateKey = getWindowPlanCandidateKey(advice);
   const dealRoute = advice.budget.dealRoute;
-  const estimatedFee = resolveCandidateFeeCost(advice);
+  const resolvedFee = resolveCandidateFeeCost(advice);
+  const isUnvaluedCashFee = dealRoute === 'cash_fee' && resolvedFee === null;
+  const estimatedFee = resolvedFee ?? 0;
   const expectedWagePw = resolveCandidateWageCost(advice);
 
   let willing = true;
@@ -319,7 +325,13 @@ function evaluateCandidateAgainstRoom(
       advice.loanRealism.reasons[0] || 'Parent club is unwilling to loan out this player';
   }
 
-  if (estimatedFee > 0) {
+  if (isUnvaluedCashFee) {
+    affordableWithSlotRoom = false;
+    if (!blockedReason) {
+      blockedReason =
+        'Cash transfer fee is unvalued and cannot be verified against remaining transfer cash';
+    }
+  } else if (estimatedFee > 0) {
     const availableCash = room.transferCash;
     if (availableCash === null) {
       affordableWithSlotRoom = false;

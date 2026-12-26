@@ -409,18 +409,15 @@ export function evaluateTargetEligibility(
   let mayMoveAsEuMinor = false;
   let mayMoveWithinUk = false;
 
-  if (isMinor) {
+  if (isMinor && normClubCountry.length > 0) {
     const normOriginClub = normalizeNationName(target.clubCountry);
     const hasOriginClubCountry = normOriginClub.length > 0;
-    const isDomesticTransfer = hasOriginClubCountry
-      ? normClubCountry.length > 0 && normOriginClub === normClubCountry
-      : isDomestic;
-
     isForeignMinor = hasOriginClubCountry
-      ? !isDomesticTransfer
+      ? normOriginClub !== normClubCountry
       : nationalities.length > 0 && !isDomestic;
     if (isForeignMinor && effectiveAge >= EU_MINOR_AGE) {
-      mayMoveAsEuMinor = euPassport && clubIsEuEea && EU_EEA_NATIONS.has(normOriginClub);
+      mayMoveAsEuMinor =
+        euPassport && clubIsEuEea && (!hasOriginClubCountry || EU_EEA_NATIONS.has(normOriginClub));
       mayMoveWithinUk = clubIsUkHomeNation && UK_HOME_NATIONS.has(normOriginClub);
     }
   }

@@ -158,12 +158,13 @@ test('evaluateTargetEligibility handles foreign U18 with exact birthDate, fallba
   assert.equal(domesticMinor.isBlockedForeignU18, false);
   assert.equal(domesticMinor.isDomestic, true);
 
-  // 7. Unknown managedClubCountry -> minor cannot be confirmed domestic, conservatively flagged
+  // 7. Unknown managedClubCountry -> cannot confirm international transfer, so not blocked
   const noClubCountry = evaluateTargetEligibility(
     { age: 17, nationality: 'Brazil', birthDate: '2009-10-05' },
     { managedClubCountry: null, gameDateIso: '2026-08-15' },
   );
-  assert.equal(noClubCountry.isBlockedForeignU18, true);
+  assert.equal(noClubCountry.isForeignMinor, false);
+  assert.equal(noClubCountry.isBlockedForeignU18, false);
 
   // 8. Already 18 on gameDateIso -> NOT blocked
   const adult = evaluateTargetEligibility(
@@ -348,13 +349,13 @@ test('R706: evaluateTargetEligibility enforces FIFA Art. 19(1), 19(2)(b), and 19
   assert.equal(missingClubDomestic.isBlockedForeignU18, false);
   assert.equal(missingClubDomestic.isDomestic, true);
 
-  // - EU/EEA minor with unknown origin club is conservatively denied Art. 19(2)(b) exemption
+  // - Unattached EU/EEA minor aged 16+ moving to an EU/EEA club is allowed under Art. 19(2)(b)
   const missingClubEu = evaluateTargetEligibility(
     { age: 16, birthDate: '2010-04-01', nationality: 'France', clubCountry: undefined },
     { managedClubCountry: 'Spain', gameDateIso },
   );
-  assert.equal(missingClubEu.mayMoveAsEuMinor, false);
-  assert.equal(missingClubEu.isBlockedForeignU18, true);
+  assert.equal(missingClubEu.mayMoveAsEuMinor, true);
+  assert.equal(missingClubEu.isBlockedForeignU18, false);
 
   // - UK Home Nation minor with unknown origin club is conservatively denied Art. 19(2)(e) exemption
   const missingClubUk = evaluateTargetEligibility(
@@ -362,4 +363,56 @@ test('R706: evaluateTargetEligibility enforces FIFA Art. 19(1), 19(2)(b), and 19
     { managedClubCountry: 'England', gameDateIso },
   );
   assert.equal(missingClubUk.isBlockedForeignU18, true);
+});
+
+test('R816: evaluateTargetEligibility guards missing managedClubCountry and allows 16-17yo EU/EEA free agents while preserving hard blocks', () => {
+  const gameDateIso = '2026-08-15';
+
+  // 1) Domestic 17yo with empty managedClubCountry -> NOT blocked
+  const domesticEmptyClub = evaluateTargetEligibility(
+    { age: 17, birthDate: '2009-04-01', nationality: 'Belgium', clubCountry: 'Belgium' },
+    { managedClubCountry: '', gameDateIso },
+  );
+  assert.equal(domesticEmptyClub.isForeignMinor, false);
+  assert.equal(domesticEmptyClub.isBlockedForeignU18, false);
+  assert.equal(domesticEmptyClub.shortBadgeLabel, null);
+  assert.equal(domesticEmptyClub.fifaMinorWarning, null);
+
+  // 2) 17yo EU free agent (empty clubCountry) moving to EU club -> allowed under Art. 19(2)(b)
+  const eu17FreeAgent = evaluateTargetEligibility(
+    { age: 17, birthDate: '2009-04-01', nationality: 'France', clubCountry: '' },
+    { managedClubCountry: 'Spain', gameDateIso },
+  );
+  assert.equal(eu17FreeAgent.isForeignMinor, true);
+  assert.equal(eu17FreeAgent.mayMoveAsEuMinor, true);
+  assert.equal(eu17FreeAgent.isBlockedForeignU18, false);
+  assert.equal(eu17FreeAgent.shortBadgeLabel, null);
+  assert.equal(eu17FreeAgent.fifaMinorWarning, null);
+
+  // 3) 15yo EU free agent moving to EU club -> still blocked (under EU_MINOR_AGE 16)
+  const eu15FreeAgent = evaluateTargetEligibility(
+    { age: 15, birthDate: '2011-04-01', nationality: 'France', clubCountry: '' },
+    { managedClubCountry: 'Spain', gameDateIso },
+  );
+  assert.equal(eu15FreeAgent.isForeignMinor, true);
+  assert.equal(eu15FreeAgent.mayMoveAsEuMinor, false);
+  assert.equal(eu15FreeAgent.isBlockedForeignU18, true);
+
+  // 4) 17yo non-EU free agent moving to EU club -> still blocked
+  const nonEu17FreeAgent = evaluateTargetEligibility(
+    { age: 17, birthDate: '2009-04-01', nationality: 'Brazil', clubCountry: '' },
+    { managedClubCountry: 'Spain', gameDateIso },
+  );
+  assert.equal(nonEu17FreeAgent.isForeignMinor, true);
+  assert.equal(nonEu17FreeAgent.mayMoveAsEuMinor, false);
+  assert.equal(nonEu17FreeAgent.isBlockedForeignU18, true);
+
+  // 5) 17yo EU player registered at a non-EU club moving to EU club -> still blocked
+  const eu17AtNonEuClub = evaluateTargetEligibility(
+    { age: 17, birthDate: '2009-04-01', nationality: 'France', clubCountry: 'Brazil' },
+    { managedClubCountry: 'Spain', gameDateIso },
+  );
+  assert.equal(eu17AtNonEuClub.isForeignMinor, true);
+  assert.equal(eu17AtNonEuClub.mayMoveAsEuMinor, false);
+  assert.equal(eu17AtNonEuClub.isBlockedForeignU18, true);
 });
