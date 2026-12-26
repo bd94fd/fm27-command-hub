@@ -172,9 +172,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
           {FM27_SAVE_COMPATIBILITY_MATRIX.map((row) => (
             <div key={row.id} className="px-3 py-2 space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                  {row.label}
-                </span>
+                <span className="heading-card text-slate-900 dark:text-white">{row.label}</span>
                 <StatusBadge tone={levelStatusTone(row.level)} size="xs" className="font-mono">
                   {LEVEL_LABEL[row.level]}
                 </StatusBadge>
@@ -190,9 +188,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
           ))}
           <div className="px-3 py-2 space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                Any other build
-              </span>
+              <span className="heading-card text-slate-900 dark:text-white">Any other build</span>
               <StatusBadge tone={levelStatusTone('unsupported')} size="xs" className="font-mono">
                 Unsupported
               </StatusBadge>

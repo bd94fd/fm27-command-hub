@@ -137,7 +137,7 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
               className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-1.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <span className="heading-card text-slate-900 dark:text-slate-100">
                   {check.title}
                 </span>
                 <span

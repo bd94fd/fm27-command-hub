@@ -363,7 +363,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 className="mt-0.5 accent-amber-500 w-4 h-4 cursor-pointer"
               />
               <span className="min-w-0">
-                <span className="flex items-center gap-1 text-xs font-bold text-slate-100">
+                <span className="flex items-center gap-1 heading-card text-slate-100">
                   <Zap className="w-3.5 h-3.5 shrink-0 text-amber-400" />
                   Fast Sync
                 </span>

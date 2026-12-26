@@ -605,7 +605,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                           className="rounded-lg border surface-elevated p-3 space-y-1"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <div className="text-xs font-bold text-white">{item.title}</div>
+                            <div className="heading-card text-white">{item.title}</div>
                             {developerDiagnosticsEnabled && item.verificationTier && itemTier && (
                               <StatusBadge
                                 tone={getVerificationTierTone(item.verificationTier)}

@@ -205,7 +205,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             {loanAdvice.incomingLoanPriorities.map((item) => (
               <div key={item.bucketCode} className="surface-recessed rounded-xl p-3 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-sky-200">
+                  <span className="heading-card text-sky-200">
                     {item.bucketCode} · {item.bucketLabel}
                   </span>
                   <StatusBadge tone={getLoanContextTone('incoming')} className="font-mono">
@@ -266,10 +266,10 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectPlayer(item.player)}
-                    className="target-min inline-flex items-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-0 flex-wrap gap-x-1 text-left text-xs font-bold text-white hover:text-emerald-300 transition cursor-pointer"
+                    className="target-min inline-flex items-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-0 flex-wrap gap-x-1 text-left heading-card text-white hover:text-emerald-300 transition cursor-pointer"
                   >
                     {item.player.name}{' '}
-                    <span className="font-mono text-slate-400">
+                    <span className="type-meta font-mono font-normal text-slate-400">
                       ({item.player.position}, {formatAge(item.player.age)}y)
                     </span>
                   </button>

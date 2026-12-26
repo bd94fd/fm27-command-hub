@@ -1455,7 +1455,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   data-testid="worldwide-intake-legacy-fallback"
                   className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-2"
                 >
-                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  <p className="heading-card text-slate-800 dark:text-slate-200">
                     Worldwide U18 tracking starts on your next save import
                   </p>
                   <p className="type-body text-slate-600 dark:text-slate-400">

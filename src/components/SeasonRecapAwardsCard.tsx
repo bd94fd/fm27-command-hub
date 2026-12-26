@@ -471,9 +471,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               Best XI Formation Leader
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 font-mono type-meta font-semibold text-sky-700 dark:text-sky-300">
+              <StatusBadge tone="info" size="sm" className="font-mono">
                 {topFormationRank.formation}
-              </div>
+              </StatusBadge>
               <div className="font-mono text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                 {topFormationRank.totalScore} pts
               </div>
@@ -602,25 +602,27 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
             <div className="type-label uppercase text-slate-500 dark:text-slate-400">Record</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-0.5 type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
               {report.record.wins}-{report.record.draws}-{report.record.losses}
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
             <div className="type-label uppercase text-slate-500 dark:text-slate-400">PPG</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+            <div className="mt-0.5 type-kpi-value text-emerald-700 dark:text-emerald-300 tabular-nums">
               {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'}
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
             <div className="type-label uppercase text-slate-500 dark:text-slate-400">Goals</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-0.5 type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
               {report.record.goalsFor}:{report.record.goalsAgainst}
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
-            <div className="type-label text-slate-500 dark:text-slate-400">Clean Sheets</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-sky-700 dark:text-sky-300 tabular-nums">
+            <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+              Clean Sheets
+            </div>
+            <div className="mt-0.5 type-kpi-value text-sky-700 dark:text-sky-300 tabular-nums">
               {report.record.cleanSheets}
             </div>
           </div>
@@ -666,7 +668,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{award.title}</span>
                     </div>
-                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 text-xs font-bold text-slate-900 dark:text-slate-100">
+                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 heading-card text-slate-900 dark:text-slate-100">
                       <span className="break-words">{award.winnerName}</span>
                       {award.position ? (
                         <span className="font-mono type-meta font-normal text-slate-500 dark:text-slate-400 break-words">
@@ -830,7 +832,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     <div className="type-label uppercase text-slate-500 dark:text-slate-400">
                       Top Best XI Formation
                     </div>
-                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="heading-card text-slate-900 dark:text-slate-100">
                       {topFormationRank.formation}{' '}
                       <span className="font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
                         ({topFormationRank.totalScore} pts)
@@ -853,7 +855,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     <div className="type-label uppercase text-slate-500 dark:text-slate-400">
                       Loaned-Out Leader
                     </div>
-                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="heading-card text-slate-900 dark:text-slate-100">
                       {topLoanedOutPlayer.name}{' '}
                       <span className="font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
                         ({topLoanedOutPlayer.grade} · {topLoanedOutPlayer.score})
@@ -1242,7 +1244,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-1"
               >
                 <PlaneTakeoff className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                <p className="heading-card text-slate-800 dark:text-slate-100">
                   No loaned-out players recorded in this save.
                 </p>
                 <p className="type-body text-slate-500 dark:text-slate-400">

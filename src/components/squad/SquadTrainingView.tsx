@@ -680,7 +680,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                     key={item.pillar}
                     className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1.5"
                   >
-                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="heading-card text-slate-900 dark:text-slate-100">
                       {item.pillar}
                     </div>
                     <div className="type-meta font-medium text-emerald-700 dark:text-emerald-400">
