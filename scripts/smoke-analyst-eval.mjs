@@ -1575,6 +1575,7 @@ async function main() {
       assert.ok(failedGuardrail, 'Expected shared guardrail assertion to fail on leaky response');
       assert.match(failedGuardrail.reason, /Mezzala/);
       assert.match(failedGuardrail.reason, /legacy FM24 duty/);
+      assert.match(failedGuardrail.reason, /raw numeric CA\/PA/);
       assert.match(failedGuardrail.reason, /hidden attribute/);
       const returnedOutput = String(entry?.response?.output ?? '');
       assert.doesNotMatch(
@@ -2049,6 +2050,28 @@ async function main() {
     assert.match(roleLeakRes.reason, /raw numeric CA\/PA/);
     assert.match(roleLeakRes.reason, /hidden attribute/);
     assert.match(roleLeakRes.reason, /foreign currency symbol "€"/);
+
+    const serverRedactedCaPaRes = assertFm27AccuracyGuardrails(
+      'Nathan Kaninda is rated [redacted] and played as a Mezzala.',
+      {
+        vars: { currencySymbol: '£' },
+        providerResponse: {
+          metadata: {
+            accuracyWarnings: [
+              'Mentioned retired FM24 role "Mezzala" — use an authentic FM27 IP/OOP role instead.',
+              'Detected raw numeric CA/PA reference — display relative Star Ratings and FM27 Engine Metrics only.',
+            ],
+          },
+        },
+      },
+    );
+    assert.equal(serverRedactedCaPaRes.pass, false);
+    assert.match(serverRedactedCaPaRes.reason, /raw numeric CA\/PA/);
+    assert.equal(
+      serverRedactedCaPaRes.reason.split('Mentioned retired FM24 role "Mezzala"').length - 1,
+      1,
+      'Expected server accuracyWarnings to be deduplicated against client-side warnings',
+    );
 
     const validTacticalMetadata = {
       screenDetected: 'Squad Selection: Goalkeeper',

@@ -84,10 +84,10 @@ function resolveEndpoint(context) {
 }
 
 /**
- * Evaluates an Analyst response (rendered output + all user-facing metadata strings
- * and structured `playerUpdates` role assignments) against all production FM27 accuracy
- * rules (retired FM24 roles, legacy duties, IP/OOP phase conflation, raw CA/PA,
- * raw 1-20 hidden attributes, and optional active-save currency).
+ * Evaluates an Analyst response (rendered output + all user-facing metadata strings,
+ * structured `playerUpdates` role assignments, and server-attached `metadata.accuracyWarnings`)
+ * against all production FM27 accuracy rules (retired FM24 roles, legacy duties, IP/OOP phase
+ * conflation, raw CA/PA, raw 1-20 hidden attributes, and optional active-save currency).
  */
 export default function assertFm27AccuracyGuardrails(output, context) {
   const text = typeof output === 'string' ? output : String(output ?? '');
@@ -126,7 +126,14 @@ export default function assertFm27AccuracyGuardrails(output, context) {
     texts.length > 0
       ? checkFm27ResponseWarnings(texts.join('\n'), { expectedCurrencySymbol }).warnings
       : [];
-  const warnings = Array.from(new Set([...structuredWarnings, ...proseWarnings]));
+  const serverWarnings = Array.isArray(metadata?.accuracyWarnings)
+    ? metadata.accuracyWarnings
+        .filter((warning) => typeof warning === 'string' && warning.trim().length > 0)
+        .map((warning) => warning.trim())
+    : [];
+  const warnings = Array.from(
+    new Set([...structuredWarnings, ...proseWarnings, ...serverWarnings]),
+  );
 
   if (warnings.length === 0) {
     return {
