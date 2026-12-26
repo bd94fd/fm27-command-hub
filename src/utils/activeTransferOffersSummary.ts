@@ -3,8 +3,35 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { ActiveTransferOffer } from '../types/fmSave';
-import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
+import type { ActiveTransferOffer, AgreedIncomingDeal } from '../types/fmSave';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
+
+/**
+ * Shared agreed / future incoming deals summary for live Analyst context and offline briefings.
+ */
+export function formatAgreedDealsSummary(
+  agreedDeals: ReadonlyArray<AgreedIncomingDeal> | null | undefined,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): string | null {
+  if (!Array.isArray(agreedDeals) || agreedDeals.length === 0) return null;
+  return agreedDeals
+    .slice(0, 5)
+    .map((d) => {
+      const wagePart =
+        typeof d.weeklyWage === 'number' && d.weeklyWage > 0
+          ? formatWeeklyWage(d.weeklyWage, currencySymbol)
+          : 'wage tbd';
+      const fromPart = d.fromClub ? ` from ${d.fromClub}` : '';
+      const datePart = d.transferDate ? ` (${d.transferDate})` : '';
+      return `${d.playerName} [${d.dealType}${fromPart}, ${wagePart}${datePart}]`;
+    })
+    .join(' | ');
+}
 
 /**
  * Shared active transfer & loan offers summary for Recruitment UI and live Analyst context (R110, R112, R121).

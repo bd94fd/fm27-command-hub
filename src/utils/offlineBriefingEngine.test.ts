@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildOfflineTacticalBriefing,
   classifyOfflineBriefingIntent,
+  resolveOfflineBriefingIntent,
   type OfflineBriefingIntent,
 } from './offlineBriefingEngine.ts';
 import { ANALYST_CITATION_SECTIONS } from './analystCitations.ts';
@@ -2073,6 +2074,8 @@ describe('offlineBriefingEngine', () => {
       morale_and_promises: 'How is squad morale and playing-time promises?',
       set_pieces: 'Who should take our corners and set pieces?',
       form_and_finances: 'How are our finances and league standing?',
+      loan_watch: 'How are our loaned-out players performing?',
+      season_recap: 'Give me our season awards recap',
       playbook_guide: 'How does Tactical Effectiveness work in FM27?',
       full_briefing: '',
     };
@@ -5818,5 +5821,250 @@ describe('offlineBriefingEngine', () => {
     );
     assert.doesNotMatch(emptyAttrRes.analysisMarkdown, /\b(NaN|undefined|null)\b/);
     assert.equal(emptyAttrRes.accuracyWarnings, undefined);
+  });
+
+  it('R831: guards cold-cache single-bucket window plans, bypasses pre-filter on explicit window plan queries, and surfaces season_recap, loan_watch, agreedDeals, and activeTransferOffers', () => {
+    // 1) Intent classification & follow-up resolution for season_recap, loan_watch, agreedDeals, activeTransferOffers
+    assert.equal(
+      classifyOfflineBriefingIntent('Give me our season awards and Player of the Season recap'),
+      'season_recap',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent(
+        'How are our loaned-out players doing? Should we recall anyone?',
+      ),
+      'loan_watch',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('What agreed deals or pending bids do we have?'),
+      'contracts_and_transfers',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Should we hire a new loan manager?'),
+      'staff_review',
+    );
+    assert.equal(
+      resolveOfflineBriefingIntent('Tell me more', [
+        {
+          id: 't1',
+          role: 'assistant',
+          screenDetected: 'Local Briefing — Season Recap & Awards',
+          inGameDate: '14/03/2027',
+          analysisMarkdown: '### KVV Zelzate — Season Recap & Awards',
+          immediateClicks: [],
+          followUpQuestions: [],
+          sourceCitations: [],
+          chronicleTitle: 'Season Recap',
+          chronicleOutcomeMetric: 'Season Recap',
+          eventNumber: 1,
+          playerUpdatesApplied: [],
+        },
+      ]),
+      'season_recap',
+    );
+
+    // 2) Cold-cache 90-target shortlist: single-position striker query skips partial window plan; explicit window plan bypasses pre-filter
+    const squadPositions = ['GK', 'DR', 'DL', 'DC', 'DC', 'DM', 'MC', 'MC', 'AMR', 'AML', 'ST'];
+    const squad = squadPositions.map((pos, idx) =>
+      makePlayer({
+        id: `r831-sq-${idx}`,
+        name: `Squad Member ${idx + 1}`,
+        position: pos,
+        ability: idx < 4 ? 3.5 : 2.5,
+        age: 26,
+        wagePw: 1500,
+      }),
+    );
+    const targetPositions = ['GK', 'DR', 'DL', 'DC', 'DM', 'MC', 'AMC', 'AMR', 'ST'];
+    const targets = Array.from({ length: 90 }, (_, idx) => ({
+      uid: 77000 + idx,
+      name: `Target ${targetPositions[idx % targetPositions.length]} ${idx + 1}`,
+      primaryPosition: targetPositions[idx % targetPositions.length],
+      currentClub: `Club ${idx + 1}`,
+      age: 22,
+      wagePw: 1100,
+      estimatedValue: 80_000,
+      isFreeAgent: idx % 3 === 0,
+      attributes: {
+        pace: 14,
+        acceleration: 14,
+        stamina: 14,
+        finishing: 14,
+        passing: 14,
+        decisions: 14,
+        workRate: 14,
+        jumpingReach: 13,
+        tackling: 13,
+      },
+    }));
+
+    const richSave = {
+      clubName: 'KVV Zelzate',
+      saveDateLabel: '14/03/2027',
+      balanceLabel: '€1.8M',
+      wageComplianceLabel: '€18K/wk / €26K/wk',
+      canonicalBalanceNum: 1_800_000,
+      clubCountry: 'Belgium',
+      clubReputation: 4200,
+      loansOut: [
+        {
+          uid: 91001,
+          name: 'Bram Loanee',
+          position: 'MC',
+          age: 19,
+          loanClub: 'KVK Tienen',
+          loanEnd: '2027-06-30',
+          apps: '2',
+          minutes: 110,
+          rating: 6.4,
+          goals: 0,
+          assists: 0,
+          wageSharePct: 50,
+        },
+      ],
+      agreedDeals: [
+        {
+          playerUid: 92001,
+          playerName: 'Jonas Future',
+          dealType: 'Free Transfer',
+          fromClub: 'Lierse',
+          weeklyWage: 1400,
+          transferDate: '2027-07-01',
+        },
+      ],
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          gameDateIso: '2027-03-14',
+          clubCountry: 'Belgium',
+          clubReputation: 4200,
+        },
+        finances: {
+          balance: 1_800_000,
+          wagePayrollWeekly: 18_000,
+          wageBudgetWeekly: 26_000,
+          transferBudgetRemaining: 650_000,
+        },
+        leagueStanding: {
+          competitionName: 'Challenger Pro League',
+          position: 3,
+          totalTeams: 16,
+          played: 22,
+          points: 41,
+          goalDiff: 14,
+        },
+        recruitmentTargets: targets,
+        agreedDeals: [
+          {
+            playerUid: 92001,
+            playerName: 'Jonas Future',
+            dealType: 'Free Transfer',
+            fromClub: 'Lierse',
+            weeklyWage: 1400,
+            transferDate: '2027-07-01',
+          },
+        ],
+        activeTransferOffers: [
+          {
+            direction: 'incoming' as const,
+            playerName: 'Squad Member 10',
+            otherClubName: 'KVC Westerlo',
+            fee: 450_000,
+            status: 'Pending',
+          },
+        ],
+      },
+    } as unknown as Parameters<typeof buildOfflineTacticalBriefing>[0]['hydratedFmSave'];
+
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '14/03/2027',
+      nextFixture: 'Lommel SK (H)',
+      leagueStandingSub: '#3 · 41 pts',
+      wageSpend: '€18K/wk / €26K/wk',
+      balance: '€1.8M',
+      players: squad,
+      matches: [],
+      hydratedFmSave: richSave,
+    };
+
+    const coldStrikerRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Show me the best strikers on my shortlist',
+    });
+    assert.match(coldStrikerRes.analysisMarkdown, /Filtered for \*\*ST\*\*/);
+    assert.match(
+      coldStrikerRes.analysisMarkdown,
+      /Skipped for single-position \*\*ST\*\* shortlist/,
+    );
+    assert.doesNotMatch(coldStrikerRes.analysisMarkdown, /CB: Unfilled|CM: Unfilled|W: Unfilled/);
+    assert.match(coldStrikerRes.analysisMarkdown, /Jonas Future/);
+    assert.match(coldStrikerRes.analysisMarkdown, /KVC Westerlo/);
+
+    const explicitPlanRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Build a full window transfer plan for my shortlist including a striker',
+    });
+    assert.match(explicitPlanRes.analysisMarkdown, /Window Transfer Plan \(/);
+    assert.doesNotMatch(explicitPlanRes.analysisMarkdown, /Skipped for single-position/);
+
+    // 3) contracts_and_transfers surfaces Loan Watch, Agreed Deals, and Active Transfer Offers (plus empty-state when absent)
+    const contractsRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'What agreed deals and pending transfer bids do we have?',
+    });
+    assert.match(contractsRes.analysisMarkdown, /Loan Watch:.*1 out/);
+    assert.match(contractsRes.analysisMarkdown, /Jonas Future/);
+    assert.match(contractsRes.analysisMarkdown, /KVC Westerlo/);
+
+    const emptyContractsRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      hydratedFmSave: undefined,
+      userQuery: 'What agreed deals and pending transfer bids do we have?',
+    });
+    assert.match(emptyContractsRes.analysisMarkdown, /No active loans recorded/);
+    assert.match(emptyContractsRes.analysisMarkdown, /Agreed \/ Future Incoming Deals:\*\* None/);
+    assert.match(emptyContractsRes.analysisMarkdown, /Active Transfer Offers:\*\* None/);
+
+    // 4) loan_watch intent (populated, empty, and Fast Sync)
+    const loanWatchRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Review our loaned-out players and whether to recall anyone',
+    });
+    assert.equal(loanWatchRes.screenDetected, 'Local Briefing — Loan Watch');
+    assert.match(loanWatchRes.analysisMarkdown, /Bram Loanee/);
+    assert.match(loanWatchRes.analysisMarkdown, /KVK Tienen/);
+
+    const emptyLoanWatchRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      hydratedFmSave: undefined,
+      userQuery: 'Check our loaned-out players',
+    });
+    assert.match(emptyLoanWatchRes.analysisMarkdown, /No active loaned-out or loaned-in players/);
+
+    // 5) season_recap intent (with precomputed payload + CA/PA scrubbing, and fallback without payload / Fast Sync)
+    const precomputedRecapRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Give me our season awards recap',
+      precomputedSeasonRecap: {
+        hasData: true,
+        headline: '3rd · 22 GP · 41 pts',
+        formattedText:
+          'SEASON RECAP & AWARDS (3rd · 22 GP · 41 pts):\n- Player of the Season: Squad Member 10 (ST) — 7.45 avg (CA 135 / PA 150)',
+      },
+    });
+    assert.equal(precomputedRecapRes.screenDetected, 'Local Briefing — Season Recap & Awards');
+    assert.match(precomputedRecapRes.analysisMarkdown, /Player of the Season: Squad Member 10/);
+    assert.doesNotMatch(precomputedRecapRes.analysisMarkdown, /CA 135|PA 150/);
+
+    const fastSyncRecapRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      hydratedFmSave: {
+        ...richSave,
+        fastSync: true,
+      } as unknown as Parameters<typeof buildOfflineTacticalBriefing>[0]['hydratedFmSave'],
+      userQuery: 'Give me our season recap and awards',
+    });
+    assert.match(fastSyncRecapRes.analysisMarkdown, /Fast Sync:/);
   });
 });

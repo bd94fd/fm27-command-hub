@@ -296,33 +296,36 @@ function formatEligibilityAnalystSuffix(
   return parts.length > 0 ? `${separator}${parts.join(',')}` : '';
 }
 
-function formatShortlistRealismTokens(
+export function formatShortlistRealismTokens(
   item: ShortlistTargetAdvice,
   separator: '|' | ',' = '|',
+  md = false,
 ): string {
   const parts: string[] = [];
   if (
     (isShortlistLoanCandidate(item) || item.budget.dealRoute === 'loan_option') &&
     item.loanRealism
   ) {
-    parts.push(`Loan:${item.loanRealism.verdict}`);
+    parts.push(md ? `Loan: **${item.loanRealism.verdict}**` : `Loan:${item.loanRealism.verdict}`);
   }
   if (item.willingness && item.willingness.verdict !== 'Unknown') {
-    parts.push(`Will:${item.willingness.verdict}`);
+    parts.push(`${md ? 'Willingness: ' : 'Will:'}${item.willingness.verdict}`);
   }
-  if (
-    item.budget.dealRoute === 'cash_fee' &&
-    item.bidEstimate?.openingBidLabel &&
-    item.bidEstimate?.walkAwayLabel
-  ) {
-    parts.push(`Bid:${item.bidEstimate.openingBidLabel}-${item.bidEstimate.walkAwayLabel}`);
-  } else if (item.bidEstimate?.u24TribunalWarning) {
-    parts.push('U24Tribunal');
+  const bid = item.bidEstimate;
+  if (item.budget.dealRoute === 'cash_fee' && bid?.openingBidLabel && bid?.walkAwayLabel) {
+    parts.push(
+      md
+        ? `Est. Bid ${bid.openingBidLabel} (walk-away ${bid.walkAwayLabel})`
+        : `Bid:${bid.openingBidLabel}-${bid.walkAwayLabel}`,
+    );
+  } else if (bid?.u24TribunalWarning) {
+    parts.push(md ? 'U24 Tribunal Warning' : 'U24Tribunal');
   }
-  return parts.length > 0 ? `${separator}${parts.join(separator)}` : '';
+  const sep = md ? ' · ' : separator;
+  return parts.length > 0 ? `${sep}${parts.join(sep)}` : '';
 }
 
-function countRealisticLoanCandidates(items: readonly ShortlistTargetAdvice[]): {
+export function countRealisticLoanCandidates(items: readonly ShortlistTargetAdvice[]): {
   loanCandidateCount: number;
   realisticLoanCount: number;
   hasLoanRealism: boolean;
@@ -345,7 +348,11 @@ function countRealisticLoanCandidates(items: readonly ShortlistTargetAdvice[]): 
   return { loanCandidateCount, realisticLoanCount, hasLoanRealism };
 }
 
-function formatWindowTransferPlanLines(plan: WindowTransferPlan, focused: boolean): string[] {
+export function formatWindowTransferPlanLines(
+  plan: WindowTransferPlan,
+  focused: boolean,
+  offlineMarkdown = false,
+): string[] {
   if (plan.slots.length === 0) return [];
   const cs = plan.currencySymbol;
   const remCash =
@@ -369,6 +376,11 @@ function formatWindowTransferPlanLines(plan: WindowTransferPlan, focused: boolea
   }
 
   const slotSummaries = plan.slots.map((slot) => {
+    if (offlineMarkdown) {
+      return slot.picked
+        ? `${slot.bucketCode}: ${slot.picked.playerName} (${slot.picked.dealRouteLabel})`
+        : `${slot.bucketCode}: Unfilled (${slot.primaryIssueLabel})`;
+    }
     if (!slot.picked) {
       return `${slot.bucketCode}:Unfilled(${slot.primaryIssueLabel})`;
     }
@@ -381,8 +393,11 @@ function formatWindowTransferPlanLines(plan: WindowTransferPlan, focused: boolea
     return `${slot.bucketCode}:${slot.picked.playerName}(${slot.picked.dealRouteLabel},${feeStr},${wageStr})`;
   });
 
+  const header = `Window Transfer Plan (${plan.budgetStatusLabel} · ${plan.filledSlotCount}/${plan.slots.length} slots · Rem Cash ${remCash} · Rem Wage ${remWage})`;
   const lines: string[] = [
-    `Window Transfer Plan (${plan.budgetStatusLabel} · ${plan.filledSlotCount}/${plan.slots.length} slots · Rem Cash ${remCash} · Rem Wage ${remWage}): ${slotSummaries.join(' | ')}`,
+    offlineMarkdown
+      ? `- **${header}:** ${slotSummaries.join(' | ')}`
+      : `${header}: ${slotSummaries.join(' | ')}`,
   ];
 
   const warnings = plan.slots
@@ -390,7 +405,11 @@ function formatWindowTransferPlanLines(plan: WindowTransferPlan, focused: boolea
     .slice(0, 3)
     .map((slot) => `${slot.bucketCode}: ${slot.warning}`);
   if (warnings.length > 0) {
-    lines.push(`Window Plan Warnings: ${warnings.join(' | ')}`);
+    lines.push(
+      offlineMarkdown
+        ? `- **Window Plan Warnings:** ${warnings.join(' | ')}`
+        : `Window Plan Warnings: ${warnings.join(' | ')}`,
+    );
   }
 
   return lines;

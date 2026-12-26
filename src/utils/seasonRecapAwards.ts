@@ -47,6 +47,19 @@ import { buildSeasonDataGraphics, type SeasonDataGraphics } from './seasonDataGr
 
 export { mapScoreToSeasonGrade };
 
+const SEASON_RECAP_QUERY_PATTERN =
+  /\b(season\s*(?:recap|review|summary|awards?|grades?|report\s*card)|end[- ]of[- ]season|player\s+of\s+the\s+(?:season|year)|young\s+player\s+of\s+the\s+(?:season|year)|golden\s+boot|top\s+(?:performers?|graded)|manager\s+report\s+card|club\s+awards?|awards?\s+(?:summary|review|list|winners?)|loanee\s+(?:review|grades?|recap|summary|standouts?)|loaned[- ]out\s+(?:review|grades?|performers?|standouts?))\b/i;
+
+/**
+ * Returns true when the manager's query explicitly targets the Season Recap,
+ * end-of-season awards, Player of the Season, or loanee performance grades.
+ */
+export function isSeasonRecapQuery(userQuery?: string | null): boolean {
+  const trimmed = (userQuery || '').trim();
+  if (!trimmed) return false;
+  return SEASON_RECAP_QUERY_PATTERN.test(trimmed);
+}
+
 export interface SeasonRecapLeagueSnapshot {
   competitionName: string;
   position: number;
