@@ -424,8 +424,8 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
           <FlakyTab />
         </LazyBoundary>,
       );
-      const reloadBtn = await screen.findByRole('button', { name: /Reload View/i });
-      fireEvent.click(reloadBtn);
+      await screen.findByRole('button', { name: /Copy Error Report/i });
+      fireEvent.click(screen.getByRole('button', { name: /Reload View/i }));
       assert.equal(resetCalls, 1);
       assert.ok(screen.getByText('Recovered tab'));
     } finally {
