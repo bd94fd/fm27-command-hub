@@ -41,7 +41,7 @@ function statusLabel(status: InstructionCheckStatus | 'insufficient_sample'): st
   return 'Need 3+ Matches';
 }
 
-export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
+const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
   matches,
   tactic,
   players,
@@ -165,3 +165,5 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
     </section>
   );
 };
+
+export const PlayVsInstructionsCard = React.memo(PlayVsInstructionsCardInner);

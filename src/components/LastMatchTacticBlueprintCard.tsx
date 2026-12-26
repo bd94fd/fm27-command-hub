@@ -93,7 +93,7 @@ function formatRoleSourceBadge(
   };
 }
 
-export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCardProps> = ({
+const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardProps> = ({
   decodedPayload = null,
   defaultBlueprint = null,
   players,
@@ -982,3 +982,5 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
     </section>
   );
 };
+
+export const LastMatchTacticBlueprintCard = React.memo(LastMatchTacticBlueprintCardInner);

@@ -123,10 +123,10 @@ describe('TacticalWarRoom interactive component tests', () => {
       const checkboxes = screen.getAllByRole('checkbox');
       assert.ok(checkboxes.length > 0);
     });
-    const firstChecklistBox = screen.getAllByRole('checkbox')[0] as HTMLInputElement;
-    const wasChecked = firstChecklistBox.checked;
+    const firstChecklistBox = screen.getAllByRole('checkbox')[0];
+    const wasChecked = firstChecklistBox.getAttribute('aria-checked') === 'true';
     fireEvent.click(firstChecklistBox);
-    assert.equal(firstChecklistBox.checked, !wasChecked);
+    assert.equal(firstChecklistBox.getAttribute('aria-checked'), String(!wasChecked));
 
     // Switch to Set Pieces sub-tab and wait for lazy panel to settle
     fireEvent.click(screen.getByRole('tab', { name: 'Set Pieces' }));
@@ -416,5 +416,121 @@ describe('TacticalWarRoom interactive component tests', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R824: conditionally mounts pitch panel, skips solveBestXi on setpieces, and isolates companion interactions from TacticalWarRoom', async () => {
+    const squad = makeComponentSquad();
+    let warRoomRenderCount = 0;
+    const spiedCustomSlot = {
+      slotId: 'ST_0',
+      ipRole: 'Advanced Forward',
+      oopRole: 'Pressing Forward',
+      playerId: squad[0]?.id,
+    };
+    Object.defineProperty(spiedCustomSlot, 'slotId', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        warRoomRenderCount += 1;
+        return 'ST_0';
+      },
+    });
+
+    let suspensionReads = 0;
+    const spiedSuspension = {
+      playerUid: squad[0]?.uid ?? 1,
+      playerName: squad[0]?.name ?? 'Player',
+      competitionName: 'League',
+      matchesRemaining: 1,
+      reason: 'Yellow card accumulation',
+      scope: 'league' as const,
+    };
+    Object.defineProperty(spiedSuspension, 'matchesRemaining', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        suspensionReads += 1;
+        return 1;
+      },
+    });
+
+    // 1. Opening on setpieces skips pitch panel mount AND skips solveBestXi
+    const setPiecesView = render(
+      <TacticalWarRoom
+        players={squad}
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        initialSubTab="setpieces"
+        customSlots={[spiedCustomSlot]}
+        activeSuspensions={[spiedSuspension]}
+      />,
+    );
+    assert.ok(
+      screen.queryByLabelText('Formation preset shape') === null,
+      'Pitch panel must not mount when initialSubTab is setpieces',
+    );
+    assert.equal(
+      suspensionReads,
+      0,
+      'Opening on setpieces must skip solveBestXi until switching to pitch or prep',
+    );
+    await waitFor(() => {
+      assert.ok(screen.getAllByText(/Set Pieces|Corner|Free Kick/i).length > 0);
+    });
+    setPiecesView.unmount();
+
+    // 2. Opening on prep does not mount pitch panel, and companion toggles/checklist clicks trigger 0 TacticalWarRoom re-renders
+    warRoomRenderCount = 0;
+    suspensionReads = 0;
+    render(
+      <TacticalWarRoom
+        players={squad}
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        initialSubTab="prep"
+        customSlots={[spiedCustomSlot]}
+        activeSuspensions={[spiedSuspension]}
+      />,
+    );
+
+    assert.ok(
+      screen.queryByLabelText('Formation preset shape') === null,
+      'Pitch panel must not mount when initialSubTab is prep',
+    );
+    assert.ok(suspensionReads > 0, 'Opening on prep should run solveBestXi for Match Prep');
+
+    const rendersAfterMount = warRoomRenderCount;
+    assert.ok(rendersAfterMount >= 1);
+
+    // Toggle Touchline View ON
+    fireEvent.click(screen.getByRole('button', { name: 'Touchline View' }));
+    assert.ok(screen.getByRole('button', { name: 'Back to Matchday Prep' }));
+    assert.equal(
+      warRoomRenderCount,
+      rendersAfterMount,
+      'Toggling Touchline View must not re-render TacticalWarRoom',
+    );
+
+    // Wait for MatchdayCompanionView checklist and toggle an item
+    await waitFor(() => {
+      assert.ok(screen.getAllByRole('checkbox').length > 0);
+    });
+    const firstBox = screen.getAllByRole('checkbox')[0];
+    assert.equal(firstBox.getAttribute('aria-checked'), 'false');
+    fireEvent.click(firstBox);
+    assert.equal(firstBox.getAttribute('aria-checked'), 'true');
+    assert.equal(
+      warRoomRenderCount,
+      rendersAfterMount,
+      'Checklist click in MatchdayCompanionView must not re-render TacticalWarRoom',
+    );
+
+    // Switching to pitch and back to prep preserves companion checklist state
+    fireEvent.click(screen.getByRole('tab', { name: 'Pitch XI' }));
+    assert.ok(screen.getAllByLabelText('Formation preset shape').length > 0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Match Prep' }));
+    assert.equal(screen.getAllByRole('checkbox')[0].getAttribute('aria-checked'), 'true');
   });
 });

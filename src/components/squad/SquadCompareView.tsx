@@ -17,7 +17,10 @@ import { COMPARE_ROWS, GK_COMPARE_ROWS } from './squadTableConfig';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { useCurrency } from '../../context/CurrencyContext';
-import { useOptionalCompareTray } from '../../context/CompareTrayContext';
+import {
+  useOptionalCompareTrayActions,
+  useOptionalCompareTrayTargets,
+} from '../../context/CompareTrayContext';
 import { removeCompareTrayIndex, replaceCompareTraySlot } from '../../utils/compareTray';
 import {
   buildHeadToHeadComparison,
@@ -84,7 +87,9 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   onAskAnalyst,
 }) => {
   const { currencySymbol } = useCurrency();
-  const compareTray = useOptionalCompareTray();
+  const compareTrayTargets = useOptionalCompareTrayTargets();
+  const compareTrayActions = useOptionalCompareTrayActions();
+  const hasCompareTray = compareTrayTargets !== null && compareTrayActions !== null;
   const [activeTab, setActiveTab] = useState<UnifiedCompareTab>('h2h');
   const compareTablist = useRovingTablist<UnifiedCompareTab>({
     items: COMPARE_TABS.map((tab) => tab.id),
@@ -98,9 +103,9 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   const [pickerQuery, setPickerQuery] = useState<string>('');
 
   const trayEntries = useMemo<ComparablePlayer[]>(() => {
-    if (!compareTray || compareTray.targets.length === 0) return [];
-    return compareTray.targets.map((entry) => resolveCompareTrayComparable(entry, players));
-  }, [compareTray, players]);
+    if (!compareTrayTargets || compareTrayTargets.length === 0) return [];
+    return compareTrayTargets.map((entry) => resolveCompareTrayComparable(entry, players));
+  }, [compareTrayTargets, players]);
 
   const defaultPlayerA = useMemo(
     () => fallbackPlayerA ?? players[0] ?? null,
@@ -139,7 +144,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   }, [trayEntries, players, defaultPlayerB]);
 
   const comparePlayerC: ComparablePlayer | null =
-    trayEntries.length >= 3 ? trayEntries[2] : compareTray ? null : localComparePlayerC;
+    trayEntries.length >= 3 ? trayEntries[2] : hasCompareTray ? null : localComparePlayerC;
 
   const selectedPlayers = useMemo(() => {
     const list: ComparablePlayer[] = [];
@@ -224,7 +229,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
   const handleSelectPickerPlayer = (playerId: string) => {
     const picked = players.find((p) => p.id === playerId);
-    if (compareTray && picked && pickerSlot) {
+    if (compareTrayActions && picked && pickerSlot) {
       const slotIndex = pickerSlot === 'a' ? 0 : pickerSlot === 'b' ? 1 : 2;
       const baseTargets = buildDisplayedTrayTargets();
       const nextTargets = replaceCompareTraySlot(
@@ -232,11 +237,11 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
         slotIndex,
         buildCompareTargetFromSquadPlayer(picked, clubName),
       );
-      compareTray.setTargets(nextTargets);
+      compareTrayActions.setTargets(nextTargets);
     }
     if (pickerSlot === 'a') setCompareAId?.(playerId);
     else if (pickerSlot === 'b') setCompareBId?.(playerId);
-    else if (pickerSlot === 'c' && !compareTray) setCompareCId(playerId);
+    else if (pickerSlot === 'c' && !hasCompareTray) setCompareCId(playerId);
     setPickerSlot(null);
     setPickerQuery('');
   };
@@ -246,24 +251,24 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
       (p) => !isSameComparable(p, comparePlayerA) && !isSameComparable(p, comparePlayerB),
     );
     if (!candidate) return;
-    if (compareTray) {
+    if (compareTrayActions) {
       const baseTargets = buildDisplayedTrayTargets();
       const nextTargets = replaceCompareTraySlot(
         baseTargets,
         2,
         buildCompareTargetFromSquadPlayer(candidate, clubName),
       );
-      compareTray.setTargets(nextTargets);
+      compareTrayActions.setTargets(nextTargets);
     } else {
       setCompareCId(candidate.id);
     }
   };
 
   const handleRemoveThirdPlayer = () => {
-    if (compareTray) {
+    if (compareTrayActions && compareTrayTargets) {
       const baseTargets =
-        compareTray.targets.length >= 3 ? compareTray.targets : buildDisplayedTrayTargets();
-      compareTray.setTargets(removeCompareTrayIndex(baseTargets, 2));
+        compareTrayTargets.length >= 3 ? compareTrayTargets : buildDisplayedTrayTargets();
+      compareTrayActions.setTargets(removeCompareTrayIndex(baseTargets, 2));
     } else {
       setCompareCId('');
     }
@@ -353,15 +358,15 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
             ref={vsHeaderRef}
             className="sticky top-[var(--app-header-offset,0px)] desktop-shell:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2 shadow-sm"
           >
-            {compareTray && compareTray.targets.length > 0 && (
+            {compareTrayTargets && compareTrayActions && compareTrayTargets.length > 0 && (
               <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-800/80">
                 <span className="type-label font-semibold uppercase tracking-wider text-emerald-400">
-                  Compare Tray Synced ({compareTray.targets.length}/3)
+                  Compare Tray Synced ({compareTrayTargets.length}/3)
                 </span>
                 <button
                   type="button"
                   onClick={() => {
-                    compareTray.clear();
+                    compareTrayActions.clear();
                     setH2hPairKey('ab');
                   }}
                   className="min-h-[44px] desktop-shell:min-h-[28px] px-3 rounded-lg border border-slate-700 bg-slate-800 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"

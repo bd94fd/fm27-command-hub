@@ -573,7 +573,7 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
     );
   });
 
-  test('R698/R785: evaluates shortlistAudit on Decisions mount for WindowTransferPlannerPanel while gating Raids until CompareTray or subtabs activate', async () => {
+  test('R698/R785/R824: defers shortlistAudit on cold Decisions mount until planner or queues open and gates Raids until CompareTray or subtabs activate', async () => {
     const players = makeComponentSquad();
     let shortlistEvalReads = 0;
     const baseTarget = makeScoutedTarget({ uid: 9901, name: 'Gated Target' });
@@ -590,8 +590,8 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
 
     const storage = createMemoryStorage();
 
-    // 1. Cold Decisions mount with lower queues collapsed immediately evaluates shortlist
-    //    and populates WindowTransferPlannerPanel.
+    // 1. Cold Decisions mount with lower queues and planner collapsed defers shortlist evaluation
+    //    and shows squad gap count in collapsed WindowTransferPlannerPanel summary bar.
     const view = render(
       <CurrencyProvider currencySymbol="£">
         <WorkspaceSessionProvider
@@ -627,19 +627,32 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       </CurrencyProvider>,
     );
 
-    assert.ok(
-      shortlistEvalReads > 0,
-      'Cold Decisions mount must evaluate shortlisted targets immediately for WindowTransferPlannerPanel',
+    assert.equal(
+      shortlistEvalReads,
+      0,
+      'Cold Decisions mount with collapsed queues and planner must defer evaluateInGameShortlist',
     );
     assert.ok(
       view.getByTestId('window-plan-summary-bar'),
       'WindowTransferPlannerPanel should render its collapsed summary bar on initial load',
     );
-    // Expanding the planner shows the populated pick without opening lower queues
+    const collapsedFilledText = view.getByTestId('window-plan-filled-summary').textContent ?? '';
+    assert.match(
+      collapsedFilledText,
+      /squad gap/i,
+      'Collapsed summary bar should show squad gap count rather than 0/N slots filled before audit runs',
+    );
+    assert.doesNotMatch(collapsedFilledText, /0\/\d+\s+slot/i);
+
+    // Expanding the planner immediately evaluates shortlist and shows the populated pick
     fireEvent.click(view.getByTestId('window-plan-toggle-btn'));
     assert.ok(
+      shortlistEvalReads > 0,
+      'Expanding WindowTransferPlannerPanel must evaluate shortlisted targets immediately',
+    );
+    assert.ok(
       view.getByText(/Picked: Gated Target/),
-      'WindowTransferPlannerPanel must receive populated shortlist picks on Decisions mount',
+      'WindowTransferPlannerPanel must receive populated shortlist picks on expand',
     );
 
     view.unmount();
@@ -877,8 +890,14 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       </CurrencyProvider>,
     );
 
+    assert.equal(
+      budgetGateReads,
+      0,
+      'Cold Decisions mount with collapsed planner must defer shortlist evaluation',
+    );
+    fireEvent.click(view.getByTestId('window-plan-toggle-btn'));
     const initialReads = budgetGateReads;
-    assert.ok(initialReads > 0, 'Initial Decisions mount should evaluate shortlist');
+    assert.ok(initialReads > 0, 'Expanding planner on Decisions should evaluate shortlist');
 
     // Re-render with an active incoming bid (same transferBudgetRemaining & stableTargets, different pendingBidsTransferBudgetRemaining)
     view.rerender(
@@ -925,6 +944,67 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       budgetGateReads > initialReads,
       'Changing activeTransferOffers must invalidate shortlistAudit memo via pendingBidsTransferBudgetRemaining',
     );
+  });
+
+  test('R824: gates useRelegatedClubRaids until raids tab is active and evaluates shortlist on Auto-build from collapsed planner', async () => {
+    const players = makeComponentSquad();
+    const storage = createMemoryStorage();
+    const older = createSaveHistoryPoint({
+      saveName: 'season1.fm',
+      inGameDate: '2026-05-20',
+      clubName: 'KVV Zelzate',
+      capturedAt: '2026-05-20T10:00:00Z',
+      players,
+      divisionName: 'Premier Division',
+      divisionClubs: [
+        { clubUid: 101, clubName: 'KVV Zelzate', position: 4, reputation: 6200 },
+        { clubUid: 102, clubName: 'Thornton United', position: 15, reputation: 5800 },
+      ],
+    });
+    const newer = createSaveHistoryPoint({
+      saveName: 'season2.fm',
+      inGameDate: '2026-08-12',
+      clubName: 'KVV Zelzate',
+      capturedAt: '2026-08-12T10:00:00Z',
+      players,
+      divisionName: 'Premier Division',
+      divisionClubs: [
+        { clubUid: 101, clubName: 'KVV Zelzate', position: 2, reputation: 6400 },
+        { clubUid: 201, clubName: 'Newcomer Athletic', position: 9, reputation: 5100 },
+      ],
+    });
+    storage.setItem(`${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::0`, JSON.stringify([newer, older]));
+
+    const target = makeScoutedTarget({ uid: 9920, name: 'Auto Build Pick' });
+
+    renderWorkspace({
+      players,
+      scoutedTargets: [target],
+      storage,
+      isDemoMode: true,
+    });
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+    const raidsTabBefore = screen.getByRole('tab', { name: /Relegated Raids/i });
+    assert.doesNotMatch(
+      raidsTabBefore.textContent ?? '',
+      /\(1\)/,
+      'useRelegatedClubRaids must stay idle while viewing Decisions so no relegated count is computed eagerly',
+    );
+
+    // Clicking Auto-build while collapsed expands planner and populates the evaluated pick
+    fireEvent.click(screen.getByTestId('window-plan-auto-build-btn'));
+    assert.ok(
+      screen.getByText(/Picked: Auto Build Pick/),
+      'Auto-build from collapsed planner must evaluate shortlist and render populated pick',
+    );
+
+    // Switching to Relegated Raids activates the loader and surfaces Thornton United
+    fireEvent.click(raidsTabBefore);
+    assert.ok(await screen.findByText('Thornton United'));
+    assert.ok(screen.getByRole('tab', { name: /Relegated Raids \(1\)/ }));
   });
 
   test('R805: Loan Strategy drilldown matches healthy-budget loan candidates and falls back to ALL on Fast Sync or zero realistic matches', async () => {

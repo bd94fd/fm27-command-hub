@@ -15,7 +15,14 @@ import {
 } from '../test/domTestHarness';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { WorkspaceSessionProvider } from './WorkspaceSessionContext';
-import { CompareTrayProvider, useCompareTray } from './CompareTrayContext';
+import React from 'react';
+import {
+  CompareTrayProvider,
+  useCompareTray,
+  useCompareTrayActions,
+  useCompareTrayOpen,
+  useCompareTrayTargets,
+} from './CompareTrayContext';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
@@ -150,5 +157,88 @@ describe('CompareTrayContext R440 telemetry', () => {
     // Zero player or club identifiers in any emitted event
     const serialized = JSON.stringify(events);
     assert.doesNotMatch(serialized, /101|102|Joris|Milan|Kobe|Brobbey|zelzate|ajax/i);
+  });
+
+  test('R824: narrow hooks isolate renders across action-only, targets-only, and open-only consumers', () => {
+    let actionOnlyRenders = 0;
+    let targetsOnlyRenders = 0;
+    let openOnlyRenders = 0;
+    let latestIsInTrayResult = false;
+
+    const ActionOnlyConsumer = React.memo(() => {
+      actionOnlyRenders += 1;
+      const actions = useCompareTrayActions();
+      return (
+        <div>
+          <button type="button" onClick={() => actions.setOpen(true)}>
+            Open Drawer
+          </button>
+          <button type="button" onClick={() => actions.setOpen(false)}>
+            Close Drawer
+          </button>
+          <button type="button" onClick={() => actions.toggle(TARGETS[0]!)}>
+            Toggle Target 101
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              latestIsInTrayResult = actions.isInTray(101);
+            }}
+          >
+            Check 101
+          </button>
+        </div>
+      );
+    });
+
+    const TargetsOnlyConsumer = React.memo(() => {
+      targetsOnlyRenders += 1;
+      const targets = useCompareTrayTargets();
+      return <span data-testid="targets-count">{targets.length}</span>;
+    });
+
+    const OpenOnlyConsumer = React.memo(() => {
+      openOnlyRenders += 1;
+      const isOpen = useCompareTrayOpen();
+      return <span data-testid="open-state">{String(isOpen)}</span>;
+    });
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:kvv-zelzate" sessionResetNonce={1}>
+        <CompareTrayProvider>
+          <ActionOnlyConsumer />
+          <TargetsOnlyConsumer />
+          <OpenOnlyConsumer />
+        </CompareTrayProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(actionOnlyRenders, 1);
+    assert.equal(targetsOnlyRenders, 1);
+    assert.equal(openOnlyRenders, 1);
+
+    // setOpen(true) and setOpen(false): 0 extra renders on action-only & targets-only consumers
+    fireEvent.click(screen.getByRole('button', { name: 'Open Drawer' }));
+    assert.equal(screen.getByTestId('open-state').textContent, 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Close Drawer' }));
+    assert.equal(screen.getByTestId('open-state').textContent, 'false');
+
+    assert.equal(actionOnlyRenders, 1, 'setOpen must not re-render action-only consumers');
+    assert.equal(targetsOnlyRenders, 1, 'setOpen must not re-render targets-only consumers');
+    assert.equal(openOnlyRenders, 3);
+
+    // toggle(add) and toggle(remove): 0 extra renders on action-only consumers, ref-backed isInTray stays accurate
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle Target 101' }));
+    assert.equal(screen.getByTestId('targets-count').textContent, '1');
+    fireEvent.click(screen.getByRole('button', { name: 'Check 101' }));
+    assert.equal(latestIsInTrayResult, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle Target 101' }));
+    assert.equal(screen.getByTestId('targets-count').textContent, '0');
+    fireEvent.click(screen.getByRole('button', { name: 'Check 101' }));
+    assert.equal(latestIsInTrayResult, false);
+
+    assert.equal(actionOnlyRenders, 1, 'toggle must not re-render action-only consumers');
+    assert.equal(targetsOnlyRenders, 3);
   });
 });

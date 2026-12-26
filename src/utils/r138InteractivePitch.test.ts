@@ -278,7 +278,7 @@ test('R151: Tactics & Corners collapses LastMatchTacticBlueprint and PlayVsInstr
   // Desktop renders inline transparently via hidden desktop-shell:block
   assert.match(
     warRoom,
-    /className=\{showMobileLastMatch \? 'block' : 'hidden desktop-shell:block'\}/,
+    /className=\{\s*showMobileLastMatch \? 'block' : 'hidden desktop-shell:block'\s*\}/,
   );
   assert.match(
     warRoom,

@@ -66,6 +66,9 @@ export interface WindowTransferPlannerPanelProps {
   moveOnItems: readonly PlayerAdviceItem[];
   postDealBudgetLedger?: PostDealBudgetLedger | null;
   defaultExpanded?: boolean;
+  isExpanded?: boolean;
+  onExpandedChange?: (expanded: boolean) => void;
+  shortlistAuditReady?: boolean;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
 }
@@ -109,23 +112,17 @@ function computeUsagePercent(used: number, total: number | null): number {
 }
 
 function formatRemainingCash(value: number | null, currencySymbol: CurrencySymbol): string {
-  if (value === null || !Number.isFinite(value)) {
-    return MISSING_VALUE;
-  }
-  if (value < 0) {
-    return `${formatCompactCurrency(Math.abs(value), currencySymbol)} over`;
-  }
-  return `${formatCompactCurrency(value, currencySymbol)} left`;
+  if (value === null || !Number.isFinite(value)) return MISSING_VALUE;
+  return value < 0
+    ? `${formatCompactCurrency(Math.abs(value), currencySymbol)} over`
+    : `${formatCompactCurrency(value, currencySymbol)} left`;
 }
 
 function formatRemainingWage(value: number | null, currencySymbol: CurrencySymbol): string {
-  if (value === null || !Number.isFinite(value)) {
-    return MISSING_VALUE;
-  }
-  if (value < 0) {
-    return `${formatCompactWeeklyWageOrZero(Math.abs(value), currencySymbol)} over`;
-  }
-  return `${formatCompactWeeklyWageOrZero(value, currencySymbol)} left`;
+  if (value === null || !Number.isFinite(value)) return MISSING_VALUE;
+  return value < 0
+    ? `${formatCompactWeeklyWageOrZero(Math.abs(value), currencySymbol)} over`
+    : `${formatCompactWeeklyWageOrZero(value, currencySymbol)} left`;
 }
 
 export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProps> = ({
@@ -134,6 +131,9 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   moveOnItems,
   postDealBudgetLedger = null,
   defaultExpanded = false,
+  isExpanded: controlledExpanded,
+  onExpandedChange,
+  shortlistAuditReady = true,
   onOpenShortlistTarget,
   onSelectPlayer,
 }) => {
@@ -144,6 +144,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   const clubKeyRef = useRef(clubKey);
   const storageRef = useRef(storage);
   const plannerToggleRef = useRef<HTMLButtonElement | null>(null);
+  const pendingAutoBuildRef = useRef<{ hadOverrides: boolean } | null>(null);
   const { registerTarget, requestFocus } = useInlineFocusHandoff({
     fallbackRef: plannerToggleRef,
   });
@@ -152,7 +153,15 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     storageRef.current = storage;
   }, [clubKey, storage]);
 
-  const [isPlannerExpanded, setIsPlannerExpanded] = useState(defaultExpanded);
+  const [uncontrolledExpanded, setUncontrolledExpanded] = useState(defaultExpanded);
+  const isPlannerExpanded = controlledExpanded ?? uncontrolledExpanded;
+  const setIsPlannerExpanded = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(isPlannerExpanded) : next;
+    if (controlledExpanded === undefined) {
+      setUncontrolledExpanded(resolved);
+    }
+    onExpandedChange?.(resolved);
+  };
   const [overrides, setOverrides] = useState<Partial<Record<PositionBucketCode, string | null>>>(
     {},
   );
@@ -173,17 +182,20 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     }, storage);
   }, [clubKey, storage, sessionResetNonce]);
 
+  const buildPlan = (nextOverrides = overrides, nextIncludedExitIds = includedExitIds) =>
+    buildWindowTransferPlan({
+      audit,
+      shortlistByBucketCode,
+      moveOnItems,
+      postDealBudgetLedger,
+      overrides: nextOverrides,
+      includedExitIds: nextIncludedExitIds,
+      currencySymbol,
+    });
+
   const plan = useMemo(
-    () =>
-      buildWindowTransferPlan({
-        audit,
-        shortlistByBucketCode,
-        moveOnItems,
-        postDealBudgetLedger,
-        overrides,
-        includedExitIds,
-        currencySymbol,
-      }),
+    () => buildPlan(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- inputs match buildPlan closure
     [
       audit,
       shortlistByBucketCode,
@@ -199,31 +211,35 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     plan.suggestedExits.length > 0 && plan.includedExitCount === plan.suggestedExits.length;
   const confirmResetKey = `${clubKey}::${sessionResetNonce}`;
 
+  const captureAutoBuild = (targetPlan: typeof plan, hadOverrides: boolean) => {
+    captureEvent('window_transfer_plan_auto_built', {
+      filled_slot_count: targetPlan.filledSlotCount,
+      total_slot_count: targetPlan.slots.length,
+      budget_status: targetPlan.budgetStatus,
+      had_overrides: hadOverrides,
+    });
+  };
+
+  useEffect(() => {
+    if (!shortlistAuditReady || !pendingAutoBuildRef.current) return;
+    const pending = pendingAutoBuildRef.current;
+    pendingAutoBuildRef.current = null;
+    captureAutoBuild(plan, pending.hadOverrides);
+  }, [shortlistAuditReady, plan]);
+
   const handleAutoBuild = () => {
     const priorOverrides = { ...overrides };
     const overrideCount = Object.keys(priorOverrides).length;
     const hadOverrides = overrideCount > 0;
-    const nextPlan = hadOverrides
-      ? buildWindowTransferPlan({
-          audit,
-          shortlistByBucketCode,
-          moveOnItems,
-          postDealBudgetLedger,
-          overrides: {},
-          includedExitIds,
-          currencySymbol,
-        })
-      : plan;
     setOverrides({});
     setExpandedSlot(null);
     setExportStatus(null);
     setIsPlannerExpanded(true);
-    captureEvent('window_transfer_plan_auto_built', {
-      filled_slot_count: nextPlan.filledSlotCount,
-      total_slot_count: nextPlan.slots.length,
-      budget_status: nextPlan.budgetStatus,
-      had_overrides: hadOverrides,
-    });
+    if (!shortlistAuditReady) {
+      pendingAutoBuildRef.current = { hadOverrides };
+    } else {
+      captureAutoBuild(hadOverrides ? buildPlan({}) : plan, hadOverrides);
+    }
     if (hadOverrides) {
       let undone = false;
       const overrideWord = overrideCount === 1 ? 'override' : 'overrides';
@@ -238,15 +254,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
 
   const handlePickAlternative = (bucketCode: PositionBucketCode, candidateKey: string) => {
     const nextOverrides = { ...overrides, [bucketCode]: candidateKey };
-    const nextPlan = buildWindowTransferPlan({
-      audit,
-      shortlistByBucketCode,
-      moveOnItems,
-      postDealBudgetLedger,
-      overrides: nextOverrides,
-      includedExitIds,
-      currencySymbol,
-    });
+    const nextPlan = buildPlan(nextOverrides);
     requestFocus(`slot-swap-${bucketCode}`);
     setOverrides(nextOverrides);
     setExpandedSlot(null);
@@ -258,15 +266,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   };
 
   const applyIncludedExits = (nextIds: ReadonlySet<string>) => {
-    const nextPlan = buildWindowTransferPlan({
-      audit,
-      shortlistByBucketCode,
-      moveOnItems,
-      postDealBudgetLedger,
-      overrides,
-      includedExitIds: nextIds,
-      currencySymbol,
-    });
+    const nextPlan = buildPlan(overrides, nextIds);
     setIncludedExitIds(nextIds);
     setExportStatus(null);
     captureEvent('window_transfer_plan_exits_toggled', {
@@ -368,9 +368,11 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   const filledSlotsSummary =
     plan.slots.length === 0
       ? '0 squad gaps flagged'
-      : `${plan.filledSlotCount}/${plan.slots.length} ${
-          plan.slots.length === 1 ? 'slot' : 'slots'
-        } filled`;
+      : !shortlistAuditReady
+        ? `${plan.slots.length} squad ${plan.slots.length === 1 ? 'gap' : 'gaps'} flagged`
+        : `${plan.filledSlotCount}/${plan.slots.length} ${
+            plan.slots.length === 1 ? 'slot' : 'slots'
+          } filled`;
 
   return (
     <section

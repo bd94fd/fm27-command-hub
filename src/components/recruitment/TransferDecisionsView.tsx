@@ -92,10 +92,13 @@ export interface TransferDecisionsViewProps {
   onGapsQueueOpenChange?: (isOpen: boolean) => void;
   loansQueueOpen?: boolean;
   onLoansQueueOpenChange?: (isOpen: boolean) => void;
+  windowPlannerOpen?: boolean;
+  onWindowPlannerOpenChange?: (isOpen: boolean) => void;
+  shortlistAuditReady?: boolean;
   postDealBudgetLedger?: PostDealBudgetLedger | null;
 }
 
-export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
+const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
   decisions,
   audit,
   contractCentre,
@@ -127,48 +130,41 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   onGapsQueueOpenChange,
   loansQueueOpen,
   onLoansQueueOpenChange,
+  windowPlannerOpen,
+  onWindowPlannerOpenChange,
+  shortlistAuditReady = true,
   postDealBudgetLedger = null,
 }) => {
   const { currencySymbol } = useCurrency();
   const [sellHighFilter, setSellHighFilter] = useState<'all' | 'multi'>('all');
-  const [openQueues, setOpenQueues] = useState<Record<DecisionQueueId, boolean>>(() => ({
-    expiring: decisions.defaultOpenQueue === 'expiring',
-    sell_high: decisions.defaultOpenQueue === 'sell_high',
-    move_on: decisions.defaultOpenQueue === 'move_on',
-    loans: decisions.defaultOpenQueue === 'loans',
-    gaps: decisions.defaultOpenQueue === 'gaps',
-  }));
+  const buildDefaultQueues = (defaultQueue: DecisionQueueId): Record<DecisionQueueId, boolean> => ({
+    expiring: defaultQueue === 'expiring',
+    sell_high: defaultQueue === 'sell_high',
+    move_on: defaultQueue === 'move_on',
+    loans: defaultQueue === 'loans',
+    gaps: defaultQueue === 'gaps',
+  });
+  const [openQueues, setOpenQueues] = useState<Record<DecisionQueueId, boolean>>(() =>
+    buildDefaultQueues(decisions.defaultOpenQueue),
+  );
 
   useEffect(() => {
-    setOpenQueues({
-      expiring: decisions.defaultOpenQueue === 'expiring',
-      sell_high: decisions.defaultOpenQueue === 'sell_high',
-      move_on: decisions.defaultOpenQueue === 'move_on',
-      loans: decisions.defaultOpenQueue === 'loans',
-      gaps: decisions.defaultOpenQueue === 'gaps',
-    });
+    setOpenQueues(buildDefaultQueues(decisions.defaultOpenQueue));
   }, [decisions.defaultOpenQueue]);
 
   const toggleQueue = (id: DecisionQueueId) => {
-    if (id === 'gaps' && gapsQueueOpen !== undefined) {
-      const nextOpen = !gapsQueueOpen;
-      setOpenQueues((prev) => ({ ...prev, gaps: nextOpen }));
-      onGapsQueueOpenChange?.(nextOpen);
-      return;
-    }
-    if (id === 'loans' && loansQueueOpen !== undefined) {
-      const nextOpen = !loansQueueOpen;
-      setOpenQueues((prev) => ({ ...prev, loans: nextOpen }));
-      onLoansQueueOpenChange?.(nextOpen);
+    const controlled = id === 'gaps' ? gapsQueueOpen : id === 'loans' ? loansQueueOpen : undefined;
+    const notify =
+      id === 'gaps' ? onGapsQueueOpenChange : id === 'loans' ? onLoansQueueOpenChange : undefined;
+    if (controlled !== undefined) {
+      const nextOpen = !controlled;
+      setOpenQueues((prev) => ({ ...prev, [id]: nextOpen }));
+      notify?.(nextOpen);
       return;
     }
     setOpenQueues((prev) => {
       const nextOpen = !prev[id];
-      if (id === 'gaps') {
-        onGapsQueueOpenChange?.(nextOpen);
-      } else if (id === 'loans') {
-        onLoansQueueOpenChange?.(nextOpen);
-      }
+      notify?.(nextOpen);
       return { ...prev, [id]: nextOpen };
     });
   };
@@ -514,6 +510,9 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
         shortlistByBucketCode={shortlistByBucketCode}
         moveOnItems={decisions.moveOnItems}
         postDealBudgetLedger={postDealBudgetLedger}
+        isExpanded={windowPlannerOpen}
+        onExpandedChange={onWindowPlannerOpenChange}
+        shortlistAuditReady={shortlistAuditReady}
         onOpenShortlistTarget={onOpenShortlistTarget}
         onSelectPlayer={onSelectPlayer}
       />
@@ -566,3 +565,5 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
     </div>
   );
 };
+
+export const TransferDecisionsView = React.memo(TransferDecisionsViewInner);

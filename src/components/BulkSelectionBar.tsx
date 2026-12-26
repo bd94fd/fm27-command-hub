@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Download, GitCompare, ListPlus, Plus, Star, Trash2 } from 'lucide-react';
 import type { ShortlistRecord } from '../types/fm27';
-import { useCompareTray } from '../context/CompareTrayContext';
+import { useOptionalCompareTrayTargets } from '../context/CompareTrayContext';
 import { useBottomOverlayOffset } from '../hooks/useViewportScrollOffset';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { PrimaryButton } from './ui/PrimaryButton';
@@ -61,12 +61,8 @@ export interface BulkSelectionBarProps {
 }
 
 function useSafeCompareDockVisible(override?: boolean): boolean {
-  try {
-    const tray = useCompareTray();
-    return override ?? tray.targets.length > 0;
-  } catch {
-    return override ?? false;
-  }
+  const targets = useOptionalCompareTrayTargets();
+  return override ?? (targets !== null && targets.length > 0);
 }
 
 export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
