@@ -20,7 +20,7 @@ import {
   RecruitmentTarget,
   TransferWindowInfo,
 } from '../types/fmSave';
-import { formatAge, formatNation } from '../utils/squadViewHelpers';
+import { formatAge, formatNation } from '../utils/displayValue';
 import {
   buildSquadTransferAudit,
   ClubFinancialInput,
@@ -36,7 +36,6 @@ import {
   attachBidRealismToShortlistAudit,
   isShortlistLoanCandidate,
 } from '../utils/shortlistBidRealism';
-import { formatWeeklyWage } from '../utils/squadViewHelpers';
 import { computeTargetBestRoleFit } from '../utils/recruitmentHelpers';
 import { loadTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/fmStorage';
 import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
@@ -103,7 +102,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { usePriorSnapshots } from '../hooks/usePriorSnapshots';
 import { buildPostDealBudgetLedger } from '../utils/postDealBudgetLedger';
 import type { MonthlyFinance } from '../types/fmSave';
-import { MISSING_VALUE } from '../utils/formatting';
+import { MISSING_VALUE, formatWeeklyWage } from '../utils/formatting';
 import type { AuditView, ShortlistDrilldownState } from './recruitment/recruitmentTypes';
 import { AUDIT_VIEWS, coerceAuditView } from './recruitment/recruitmentTypes';
 

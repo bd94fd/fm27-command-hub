@@ -57,10 +57,14 @@ import {
   reportWorkflowFailure,
   type SeasonRecapTabSourceValue,
 } from '../utils/telemetry';
-import { InlineLazyFallback } from './LazyBoundary';
-import { ManagerReportCardPanel } from './ManagerReportCardPanel';
-import { SeasonDataGraphicsPanel } from './SeasonDataGraphicsPanel';
+import { InlineLazyFallback, LazyBoundary } from './LazyBoundary';
 
+const ManagerReportCardPanel = createRetryableLazy(() =>
+  import('./ManagerReportCardPanel').then((m) => ({ default: m.ManagerReportCardPanel })),
+);
+const SeasonDataGraphicsPanel = createRetryableLazy(() =>
+  import('./SeasonDataGraphicsPanel').then((m) => ({ default: m.SeasonDataGraphicsPanel })),
+);
 const BestXiPitchCard = createRetryableLazy(() =>
   import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
 );
@@ -880,10 +884,15 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {activeTab === 'manager_card' && (
         <div {...tablist.getPanelProps('manager_card')} className="space-y-3">
           {report.managerReportCard ? (
-            <ManagerReportCardPanel
-              reportCard={report.managerReportCard}
-              clubName={report.clubName}
-            />
+            <LazyBoundary
+              scopeLabel="Manager Report Card"
+              fallback={<InlineLazyFallback label="Manager Report Card" tall />}
+            >
+              <ManagerReportCardPanel
+                reportCard={report.managerReportCard}
+                clubName={report.clubName}
+              />
+            </LazyBoundary>
           ) : null}
         </div>
       )}
@@ -891,7 +900,14 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {/* Tab 3: Season Data Graphics */}
       {activeTab === 'data_graphics' && (
         <div {...tablist.getPanelProps('data_graphics')} className="space-y-3">
-          {report.dataGraphics ? <SeasonDataGraphicsPanel graphics={report.dataGraphics} /> : null}
+          {report.dataGraphics ? (
+            <LazyBoundary
+              scopeLabel="Season Data Graphics"
+              fallback={<InlineLazyFallback label="Season Data Graphics" tall />}
+            >
+              <SeasonDataGraphicsPanel graphics={report.dataGraphics} />
+            </LazyBoundary>
+          ) : null}
         </div>
       )}
 

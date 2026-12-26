@@ -240,9 +240,22 @@ for arg in sys.argv[1:]:
           // runs on the welcome screen downloads Pyodide outside Cache Storage.
           clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,svg,png,woff2,json,py,csv}'],
-          // Keep Python bytecode and hidden source maps out of the precache while
-          // precaching the worker and Python decoder scripts for atomic offline PWA updates (R484).
-          globIgnores: ['**/__pycache__/**', '**/*.pyc', '**/*.map'],
+          // Keep Python bytecode, hidden source maps, and non-offline-critical assets
+          // (dev calibration labs, demo fixtures, telemetry, and manifest icons) out of
+          // the precache while keeping the worker, Python decoder scripts, starter CSV,
+          // and React core precached for atomic offline PWA updates (R484, R823).
+          globIgnores: [
+            '**/__pycache__/**',
+            '**/*.pyc',
+            '**/*.map',
+            'icons/icon-*.png',
+            'sample-club-fixture.json',
+            'assets/Fm27BinaryCalibrationLab-*.js',
+            'assets/CalibrationGovernanceTab-*.js',
+            'assets/DemoModeBanner-*.js',
+            'assets/sampleClubFixture-*.js',
+            'assets/speed-insights-*.js',
+          ],
           ignoreURLParametersMatching: [/^v$/],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//, /\.csv$/i],
@@ -347,6 +360,17 @@ for arg in sys.argv[1:]:
             minSize: 8192,
             groups: [
               {
+                debugName: 'speed-insights',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]node_modules[\\/]@vercel[\\/]speed-insights[\\/]/.test(moduleId)) {
+                    return 'speed-insights';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'lucide-boot-icons',
                 includeDependenciesRecursively: false,
                 minSize: 0,
@@ -379,7 +403,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:ui[\\/](?:SectionHeading|PrimaryButton|StatusBadge)|DisclosureButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|design[\\/]statusTokens\.ts|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|browserStorage|checkpointStageLabel|clubKey|feedbackBus|fmDate|formationCoords|dateFormat|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:ui[\\/](?:SectionHeading|PrimaryButton|StatusBadge)|DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|design[\\/]statusTokens\.ts|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|browserStorage|checkpointStageLabel|clubKey|feedbackBus|fmDate|formationCoords|dateFormat|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -393,7 +417,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:fmStorage|indexedDbConnection)\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|sessionSignals|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]ui[\\/]PartialSaveNotice\.tsx|services[\\/](?:fmStorage|indexedDbConnection)\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|onboardingCopy|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|sessionSignals|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -422,7 +446,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|governanceStoreSync)|services[\\/]crossTabSync)\.ts$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:FeedbackToast\.tsx|recruitment[\\/]recruitmentTypes\.ts)|context[\\/]RecruitmentDossierContext\.tsx|hooks[\\/]useRecruitmentDossierState\.ts|utils[\\/](?:storeSchemaGuards|personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|governanceStoreSync|recruitmentLists|recruitmentTargetMerge)\.ts|services[\\/]crossTabSync\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -432,16 +456,31 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'hub-shell-context',
+                debugName: 'SaveLibraryDrawer',
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:FeedbackToast\.tsx|recruitment[\\/]recruitmentTypes\.ts)|context[\\/]RecruitmentDossierContext\.tsx|hooks[\\/]useRecruitmentDossierState\.ts|utils[\\/](?:recruitmentLists|recruitmentTargetMerge)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]shell[\\/]SaveLibraryDrawer\.tsx|hooks[\\/]saveLibraryRuntime\.ts)$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'hub-shell-context';
+                    return 'SaveLibraryDrawer';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'DemoModeBanner',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]shell[\\/]DemoModeBanner\.tsx|data[\\/]sampleClubFixture\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'DemoModeBanner';
                   }
                   return null;
                 },
@@ -756,7 +795,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar|StatusBanner)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|usePopoverDialog|useRovingTablist|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|usePopoverDialog|useRovingTablist|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -785,7 +824,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|StatusPillOverflow|IconButton|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState|PartialSaveNotice)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useCancellableAiRequest|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|onboardingCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|StatusPillOverflow|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useCancellableAiRequest|useDeveloperDiagnostics|useInlineFocusHandoff|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1147,12 +1186,23 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
+                  if (/[\\/]src[\\/]components[\\/]SeasonRecapAwardsCard\.tsx$/.test(moduleId)) {
+                    return 'SeasonRecapAwardsCard';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-season-recap-panels',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:SeasonRecapAwardsCard|ManagerReportCardPanel|SeasonDataGraphicsPanel)\.tsx$/.test(
+                    /[\\/]src[\\/]components[\\/](?:ManagerReportCardPanel|SeasonDataGraphicsPanel)\.tsx$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'SeasonRecapAwardsCard';
+                    return 'lazy-season-recap-panels';
                   }
                   return null;
                 },

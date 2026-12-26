@@ -2,7 +2,7 @@ import type { StaffRecord } from '../types/fm27';
 import type { PlayerTransferAdvice } from './transferAudit';
 import { formatContractExpiry } from './displayValue';
 import { canRenewPlayerContract } from './loanSemantics';
-import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
+import { classifyStaffRoleDepartment, staffContractDaysRemaining } from './staffContractHelpers';
 
 /** Players inside this window are in the alert centre. Matches the Transfers 12m tier. */
 export const CONTRACT_CENTRE_PLAYER_WINDOW_MONTHS = 12;
@@ -103,7 +103,8 @@ export function suggestedDecisionForVerdict(verdict: string): ContractDecision |
 }
 
 function staffRoleLabel(member: StaffRecord): string {
-  const departmentLabel = STAFF_DEPARTMENT_LABEL[classifyStaffDepartment(member)] ?? 'Staff';
+  const departmentLabel =
+    STAFF_DEPARTMENT_LABEL[classifyStaffRoleDepartment(member.role)] ?? 'Staff';
   return member.role ? `${departmentLabel} — ${member.role}` : departmentLabel;
 }
 

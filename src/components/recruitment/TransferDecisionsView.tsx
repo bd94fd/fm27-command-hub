@@ -36,8 +36,8 @@ import type {
 } from '../../utils/transferDecisionsQueues';
 import type { LoanWatchSummary } from '../../utils/loanWatch';
 import type { PostDealBudgetLedger } from '../../utils/postDealBudgetLedger';
-import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
-import { formatCompactCurrency, formatStarRating } from '../../utils/formatting';
+import { formatAge } from '../../utils/displayValue';
+import { formatCompactCurrency, formatStarRating, formatWeeklyWage } from '../../utils/formatting';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 import { WindowTransferPlannerPanel } from './WindowTransferPlannerPanel';
 import { SectionHeading } from '../ui/SectionHeading';
