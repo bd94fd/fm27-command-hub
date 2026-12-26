@@ -153,7 +153,7 @@ test('R807: fm_import promotes Decode on this device to primary CTA when offline
     },
   });
 
-  // With fast_sync also available offline, Try Fast Sync stays secondary and Decode on this device is not duplicated
+  // With fast_sync also available offline, Try Fast Sync is omitted so Decode on this device is the sole CTA
   const offlineWithFastSync = resolveWorkspaceAlertBannerConfig(
     {
       kind: 'fm_import',
@@ -168,11 +168,6 @@ test('R807: fm_import promotes Decode on this device to primary CTA when offline
     primaryAction: {
       kind: 'decode_on_device',
       label: 'Decode on this device',
-      file,
-    },
-    secondaryAction: {
-      kind: 'try_fast_sync',
-      label: 'Try Fast Sync',
       file,
     },
   });

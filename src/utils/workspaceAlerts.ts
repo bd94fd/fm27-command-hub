@@ -98,9 +98,9 @@ export interface ResolveWorkspaceAlertBannerOptions {
  *
  * - `composer_notice`: never attaches a retry or file-picker CTA.
  * - `analyst_dispatch`: attaches `Retry` only when a failed dispatch can be retried.
- * - `fm_import`: promotes `Decode on this device` to the primary CTA when
+ * - `fm_import`: promotes `Decode on this device` as the sole CTA when
  *   `server_unreachable` occurs offline with a `'local'` fallback (omitting
- *   the failing `Retry import` button and avoiding duplicate secondary CTAs).
+ *   both the failing `Retry import` button and the server-routed `Try Fast Sync` button).
  * - `non_fm_import`: attaches same-file retry or file-picker + optional export guide.
  */
 const L_CHOOSE = 'Choose another file' as const;
@@ -164,7 +164,6 @@ export function resolveWorkspaceAlertBannerConfig(
       message: alert.message,
       technicalDetail,
       primaryAction: { kind: 'decode_on_device', label: L_DECODE_LOCAL, file: f.file },
-      ...(fastSyncAction ? { secondaryAction: fastSyncAction } : {}),
     };
   }
   const secondaryAction: WorkspaceAlertSecondaryAction | undefined = hasLocal

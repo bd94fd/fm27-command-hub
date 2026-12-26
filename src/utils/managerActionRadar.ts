@@ -215,8 +215,8 @@ function evaluatePromiseAlerts(
         'promises',
         breached.length > 0 ? 'Playing-Time Promise Breached' : 'Playing-Time Promise at Risk',
         detail,
-        { tab: 'squad', panel: 'table' },
-        'Open Squad',
+        { tab: 'sync', panel: 'finances' },
+        'Open Promises',
         `Audit playing-time promises (${detail}) and suggest rotation adjustments.`,
       ),
     );
@@ -242,8 +242,8 @@ function evaluatePromiseAlerts(
         'promises',
         urgentClub.length > 0 ? 'Club Promise Urgent' : 'Club Promise at Risk',
         detail,
-        { tab: 'sync', panel: 'journey' },
-        'Open Journey',
+        { tab: 'sync', panel: 'finances' },
+        'Open Promises',
         `Review active club promises (${detail}) and what I must do before their deadlines.`,
       ),
     );
@@ -985,6 +985,8 @@ export function readObservedMentoringGroupsForRadar(
   }
 }
 
+const UNDATED_RADAR_SAVE_KEY = '__undated__';
+
 function normalizeSaveDateKey(saveDate?: string | null): string {
   const trimmed = (saveDate || '').trim();
   if (!trimmed || trimmed === '--') return '';
@@ -992,14 +994,18 @@ function normalizeSaveDateKey(saveDate?: string | null): string {
   return parsed ? parsed.toISOString().slice(0, 10) : trimmed.toLowerCase();
 }
 
+function resolveRadarDismissalDateKey(saveDate?: string | null): string {
+  return normalizeSaveDateKey(saveDate) || UNDATED_RADAR_SAVE_KEY;
+}
+
 export function readDismissedRadarAlertIds(
   clubKey: string,
   saveDate: string,
   storage?: ReadonlyStorage | null,
 ): Set<string> {
-  const dateKey = normalizeSaveDateKey(saveDate);
+  const dateKey = resolveRadarDismissalDateKey(saveDate);
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
-  if (!clubKey || !dateKey || !resolved) return new Set();
+  if (!clubKey || !resolved) return new Set();
   try {
     const entry = parseRadarDismissalsStore(resolved.getItem(FM27_RADAR_DISMISSALS_KEY)).clubs[
       clubKey
@@ -1052,9 +1058,9 @@ export function dismissRadarAlertForSave(
   alertId: string,
   storage?: WritableStorage | null,
 ): Set<string> {
-  const dateKey = normalizeSaveDateKey(saveDate);
+  const dateKey = resolveRadarDismissalDateKey(saveDate);
   const cleanId = alertId.trim().slice(0, 80);
-  if (!clubKey || !dateKey || !cleanId) return new Set();
+  if (!clubKey || !cleanId) return new Set();
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
   let nextIds = [cleanId];
   if (resolved) {
@@ -1082,7 +1088,7 @@ export function restoreDismissedRadarAlertsForSave(
   saveDate: string,
   storage?: WritableStorage | null,
 ): Set<string> {
-  const dateKey = normalizeSaveDateKey(saveDate);
+  const dateKey = resolveRadarDismissalDateKey(saveDate);
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
   if (clubKey && dateKey && resolved) {
     mutateRadarDismissalsStore(resolved, (nextClubs) => {

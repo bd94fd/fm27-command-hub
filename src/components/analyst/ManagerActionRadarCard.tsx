@@ -379,7 +379,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                     ? 'No urgent club risks detected on this save.'
                     : `No ${RADAR_TIER_LABELS[activeFilter as ManagerActionRadarTier]} alerts active right now.`}
               </span>
-              {radar.dismissedCount > 0 && (
+              {radar.counts.all === 0 && radar.dismissedCount > 0 && (
                 <button
                   type="button"
                   onClick={restoreDismissed}

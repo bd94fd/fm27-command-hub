@@ -161,8 +161,16 @@ describe('ManagerActionRadarCard interactive component tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /^All \(\d+\)$/ }));
 
     // Deep link CTA and Ask Analyst secondary action
-    fireEvent.click(screen.getByRole('button', { name: 'Open Journey' }));
-    assert.deepEqual(navigated[0], { tab: 'sync', panel: 'journey' });
+    const clubPromiseRow = screen.getByTestId('radar-row-promises-club');
+    const playingTimeRow = screen.getByTestId('radar-row-promises-playing-time');
+    const clubPromiseBtn = clubPromiseRow.querySelector('button');
+    const playingTimeBtn = playingTimeRow.querySelector('button');
+    assert.equal(clubPromiseBtn?.textContent, 'Open Promises');
+    assert.equal(playingTimeBtn?.textContent, 'Open Promises');
+    fireEvent.click(clubPromiseBtn!);
+    fireEvent.click(playingTimeBtn!);
+    assert.deepEqual(navigated[0], { tab: 'sync', panel: 'finances' });
+    assert.deepEqual(navigated[1], { tab: 'sync', panel: 'finances' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Ask Analyst about Club Promise Urgent' }));
     assert.equal(askedPrompts.length, 2);
@@ -216,6 +224,91 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       />,
     );
     assert.ok(screen.getByTestId('radar-row-promises-club'));
+  });
+
+  test('R832: undated Squad View imports support dismiss/restore and reset on club switch or dated save', () => {
+    const hydrated = makeRichHydratedSave();
+    const players = makeComponentSquad();
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+
+    const { rerender } = render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="--"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^View all \(\d+\)$/ }));
+    assert.ok(screen.getByTestId('radar-row-promises-club'));
+
+    // Dismiss works immediately on undated save
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
+    assert.equal(screen.queryByTestId('radar-row-promises-club'), null);
+    assert.ok(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+
+    // Restore brings it back
+    fireEvent.click(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+    assert.ok(screen.getByTestId('radar-row-promises-club'));
+
+    // Dismiss again, then switch to a dated save -> resets cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
+    assert.equal(screen.queryByTestId('radar-row-promises-club'), null);
+    rerender(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-01-15"
+      />,
+    );
+    assert.ok(screen.getByTestId('radar-row-promises-club'));
+  });
+
+  test('R832: clearing the last alert in a filtered tier renders only one Restore button, while clearing all alerts keeps the empty-state Restore button', () => {
+    const hydrated = makeRichHydratedSave();
+    const players = makeComponentSquad();
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+
+    render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-01-15"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^View all \(\d+\)$/ }));
+    // Filter to FYI (only 1 alert: Contract Negotiations) while Act Now / Soon remain active
+    fireEvent.click(screen.getByRole('button', { name: /^FYI \(1\)$/ }));
+    assert.ok(screen.getByText('Contract Negotiations'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Contract Negotiations' }));
+    assert.ok(screen.getByText('No FYI alerts active right now.'));
+    assert.equal(
+      screen.getAllByRole('button', { name: /Restore 1 dismissed/i }).length,
+      1,
+      'Expected a single Restore button in the filter strip when other tiers still have alerts',
+    );
+
+    // Dismissing all remaining alerts hides the filter strip and shows the single empty-state Restore button
+    fireEvent.click(screen.getByRole('button', { name: /^All \(\d+\)$/ }));
+    for (let guard = 0; guard < 12; guard += 1) {
+      const dismissButtons = screen.queryAllByRole('button', { name: /^Dismiss / });
+      if (dismissButtons.length === 0) break;
+      fireEvent.click(dismissButtons[0]!);
+    }
+    assert.ok(screen.getByText(/All \d+ alerts? dismissed for this save\./));
+    assert.equal(
+      screen.getAllByRole('button', { name: /Restore \d+ dismissed/i }).length,
+      1,
+      'Expected the empty-state Restore button when all alerts are dismissed',
+    );
   });
 
   test('R819: preserves expanded default on mobile viewports', () => {

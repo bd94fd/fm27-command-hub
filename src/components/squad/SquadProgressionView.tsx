@@ -24,6 +24,7 @@ import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
+import { parseFmDate } from '../../utils/fmDate';
 import { formatClubMoney } from '../../utils/formatting';
 import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
@@ -213,6 +214,13 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
 
   const elapsedDays = progressionDiff?.elapsedDays ?? null;
   const isShortStalledWindow = elapsedDays !== null && elapsedDays < STALLED_U23_MIN_DAYS;
+  const hasQualifyingOlderBaseline = useMemo(() => {
+    const oldestDate = parseFmDate(progressionArchive[0]?.saveDate, { allowBareYear: false });
+    const latestDate = parseFmDate(progressionDiff?.latestSaveDate, { allowBareYear: false });
+    if (!oldestDate || !latestDate) return false;
+    const archiveSpanDays = Math.round((latestDate.getTime() - oldestDate.getTime()) / 86_400_000);
+    return archiveSpanDays >= STALLED_U23_MIN_DAYS;
+  }, [progressionArchive, progressionDiff?.latestSaveDate]);
   const elapsedWindowLabel =
     elapsedDays !== null ? `${elapsedDays} days` : `${progressionArchive.length} archived saves`;
 
@@ -434,12 +442,15 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
       )}
     </div>
   );
+  const shortStalledWindowStatusMessage = hasQualifyingOlderBaseline
+    ? `Baseline interval is ${elapsedDays} days (under ${STALLED_U23_MIN_DAYS} days). Pick an older baseline snapshot to inspect stalled U23 prospects.`
+    : `Baseline interval is ${elapsedDays} days (under ${STALLED_U23_MIN_DAYS} days). Sync a later save once at least ${STALLED_U23_MIN_DAYS} in-game days have elapsed to inspect stalled U23 prospects.`;
   const progressionStatusMessage = !progressionDiff
     ? ''
     : progressionDirection === 'STALLED_U23'
       ? stalledProspects.length === 0
         ? isShortStalledWindow
-          ? `Baseline interval is ${elapsedDays} days (under ${STALLED_U23_MIN_DAYS} days). Pick an older baseline snapshot to inspect stalled U23 prospects.`
+          ? shortStalledWindowStatusMessage
           : 'No stalled U23 prospects detected across this comparison window.'
         : `Showing ${stalledProspects.length} stalled U23 prospect${stalledProspects.length === 1 ? '' : 's'}.`
       : filteredSummaries.length === 0
@@ -830,9 +841,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     <p className="text-xs text-slate-600 dark:text-slate-400">
                       Only <span className="font-mono font-semibold">{elapsedDays}</span> in-game
                       day{elapsedDays === 1 ? '' : 's'} elapsed between{' '}
-                      {progressionDiff.baselineSaveDate} and {progressionDiff.latestSaveDate}.
-                      Select an older baseline snapshot spanning at least {STALLED_U23_MIN_DAYS}{' '}
-                      days to flag stalled U23 prospects without short-term noise.
+                      {progressionDiff.baselineSaveDate} and {progressionDiff.latestSaveDate}.{' '}
+                      {hasQualifyingOlderBaseline
+                        ? `Select an older baseline snapshot spanning at least ${STALLED_U23_MIN_DAYS} days to flag stalled U23 prospects without short-term noise.`
+                        : `Sync a later save once at least ${STALLED_U23_MIN_DAYS} in-game days have elapsed to flag stalled U23 prospects without short-term noise.`}
                     </p>
                   </>
                 ) : stalledProspects.length > 0 ? (

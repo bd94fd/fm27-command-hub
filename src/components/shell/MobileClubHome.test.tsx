@@ -805,7 +805,7 @@ describe('MobileClubHome interactive component tests', () => {
 
     // Deep-link navigation uses NavigationDescriptor
     fireEvent.click(screen.getByRole('button', { name: /Improve Attacking Coaching/i }));
-    assert.deepEqual(navigated[0], { tab: 'sync', panel: 'journey' });
+    assert.deepEqual(navigated[0], { tab: 'sync', panel: 'finances' });
 
     // Dismiss & Restore on mobile
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));

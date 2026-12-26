@@ -1357,7 +1357,7 @@ describe('R802: SquadProgressionView Stalled U23 Prospects triage card and filte
     assert.ok(screen.getAllByText('Recall / Review Loan').length >= 1);
   });
 
-  test('renders calm < 90 days baseline guard notice when snapshots span fewer than 90 in-game days', () => {
+  test('R832: adapts < 90 days Stalled U23 copy to archive span (no older baseline vs qualifying 90+ day baseline)', () => {
     const prospect = makePlayer({
       uid: 92010,
       name: 'Young Prospect',
@@ -1380,12 +1380,12 @@ describe('R802: SquadProgressionView Stalled U23 Prospects triage card and filte
       [prospect],
       '2026-09-01T10:00:00Z',
     );
-    const diff = computeProgressionDiff(baseSnap, shortSnap, { players: [prospect] });
+    const shortDiff = computeProgressionDiff(baseSnap, shortSnap, { players: [prospect] });
 
-    const { container } = render(
+    const { container, rerender } = render(
       <SquadProgressionView
         progressionArchive={[baseSnap, shortSnap]}
-        progressionDiff={diff}
+        progressionDiff={shortDiff}
         baselineIdx={0}
         setBaselineIdx={() => {}}
         confirmClearProgression={false}
@@ -1400,9 +1400,60 @@ describe('R802: SquadProgressionView Stalled U23 Prospects triage card and filte
       />,
     );
 
+    // 2-save 31-day archive has no qualifying 90-day baseline -> instructs syncing a later save
     assert.match(container.textContent || '', /Only 31 in-game days elapsed/);
-    assert.match(container.textContent || '', /at least 90 days/);
-    assert.match(container.textContent || '', /Baseline interval is 31 days/);
+    assert.match(
+      container.textContent || '',
+      /Sync a later save once at least 90 in-game days have elapsed to flag stalled U23 prospects/,
+    );
+    assert.match(
+      container.textContent || '',
+      /Baseline interval is 31 days \(under 90 days\)\. Sync a later save once at least 90 in-game days have elapsed to inspect stalled U23 prospects\./,
+    );
+    assert.doesNotMatch(container.textContent || '', /older baseline snapshot/i);
+
+    // 3-save archive spanning >= 90 days with a short selected baseline -> asks to pick an older baseline
+    const midSnap = buildProgressionSnapshot(
+      '2026-11-15',
+      'KVV Zelzate',
+      [prospect],
+      '2026-11-15T10:00:00Z',
+    );
+    const latestSnap = buildProgressionSnapshot(
+      '2026-12-01',
+      'KVV Zelzate',
+      [prospect],
+      '2026-12-01T10:00:00Z',
+    );
+    const shortMidDiff = computeProgressionDiff(midSnap, latestSnap, { players: [prospect] });
+
+    rerender(
+      <SquadProgressionView
+        progressionArchive={[baseSnap, midSnap, latestSnap]}
+        progressionDiff={shortMidDiff}
+        baselineIdx={1}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="STALLED_U23"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={[prospect]}
+      />,
+    );
+
+    assert.match(container.textContent || '', /Only 16 in-game days elapsed/);
+    assert.match(
+      container.textContent || '',
+      /Select an older baseline snapshot spanning at least 90 days to flag stalled U23 prospects/,
+    );
+    assert.match(
+      container.textContent || '',
+      /Baseline interval is 16 days \(under 90 days\)\. Pick an older baseline snapshot to inspect stalled U23 prospects\./,
+    );
   });
 });
 
