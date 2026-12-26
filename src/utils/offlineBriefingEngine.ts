@@ -213,11 +213,23 @@ const FOLLOW_UP_CONTRACTS = 'Which expiring contracts should I renew vs. release
 const FOLLOW_UP_FINANCES = 'How are our finances and wage spend looking?';
 const FOLLOW_UP_INJURIES = 'Who is injured or suspended for the next match?';
 const FOLLOW_UP_ROTATE = 'Should we rotate for the next match?';
+const FOLLOW_UP_DUAL_PHASE = 'Explain how Dual-Phase IP/OOP tactics work in FM27';
+const FOLLOW_UP_TE = 'How does Tactical Effectiveness work in FM27?';
 
 const CITE_SNAPSHOT: AnalystCitationSection = 'Hub · Live Club Snapshot';
 const CITE_ROSTER: AnalystCitationSection = 'Squad · Roster';
 const CITE_BEST_XI: AnalystCitationSection = 'Squad · Best XI';
 const CITE_KB: AnalystCitationSection = 'Knowledge Base';
+const CITE_DEPTH: AnalystCitationSection = 'Transfers · Positional Depth';
+const CITE_SET_PIECES: AnalystCitationSection = 'Tactics & Corners · Set Pieces';
+const CITE_MATCH_LOG: AnalystCitationSection = 'Matches · Match Log';
+
+const TACTICS_IP_OOP = 'Tactics -> In Possession / Out of Possession -> ';
+const TACTICS_SEL = 'Tactics -> Team Selection -> ';
+const PLAYER_PROF = 'Player Profile -> ';
+const SET_PIECES_ATK = 'Set Pieces -> Corners -> Attacking -> ';
+const TRAINING_CAL = 'Training -> Calendar -> ';
+const SCOUT_DETAILS_LIST = '(last-5 form, absences, and outfield attribute comparison)';
 
 const joinTop = <T>(
   items: readonly T[],
@@ -228,6 +240,8 @@ const joinTop = <T>(
 
 const formatSlotGap = (slot: { label: string; ipRole: string; oopRole: string }): string =>
   `${slot.label} (${slot.ipRole} IP / ${slot.oopRole} OOP)`;
+const fmtXiFit = (pct: number): string => `XI Fit ${Math.round(pct)}/100`;
+const fmtPlayerPos = (p: { name: string; position: string }): string => `${p.name} (${p.position})`;
 
 function normalizeSearchText(text: string): string {
   return text
@@ -710,10 +724,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           ],
       hasLoadedSave
         ? ['How do our finances look?', FOLLOW_UP_ROTATE, 'How do I handle expiring contracts?']
-        : [
-            'How does Tactical Effectiveness work in FM27?',
-            'Explain how Dual-Phase IP/OOP tactics work in FM27',
-          ],
+        : [FOLLOW_UP_TE, FOLLOW_UP_DUAL_PHASE],
       [hasLoadedSave ? CITE_SNAPSHOT : 'Hub · Auto-Sync'],
       'Local Briefing — Screenshot Unavailable Offline',
       'Screenshot Skipped Offline',
@@ -754,10 +765,10 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           lines,
           localScreen(`Playbook (${primary.category})`),
           [
-            'Tactics -> In Possession / Out of Possession -> Review IP & OOP role pairings',
-            'Training -> Calendar -> Check Tactical Effectiveness across both phases',
+            `${TACTICS_IP_OOP}Review IP & OOP role pairings`,
+            `${TRAINING_CAL}Check Tactical Effectiveness across both phases`,
           ],
-          ['How does Tactical Effectiveness work in FM27?', 'Show corner routine roles'],
+          [FOLLOW_UP_TE, 'Show corner routine roles'],
           [CITE_KB],
           `Local Playbook — ${primary.category}`,
           'Local Playbook',
@@ -775,10 +786,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         'Drop your FM27 .fm save file into the Auto-Sync dropzone',
         'Or import a squad CSV/HTML view export for instant local analysis',
       ],
-      [
-        'Explain how Dual-Phase IP/OOP tactics work in FM27',
-        'Run a local squad & contract audit after loading my save',
-      ],
+      [FOLLOW_UP_DUAL_PHASE, 'Run a local squad & contract audit after loading my save'],
       ['Hub · Auto-Sync'],
       'Local Briefing — Awaiting .fm Save',
       'Offline',
@@ -827,11 +835,11 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   ];
   const nextFixtureLine = `- **Next Fixture:** ${input.nextFixture || '--'}${nextCompetitionName ? ` (${nextCompetitionName})` : ''}`;
   const formatWeakSlotClick = (slot: { label: string; ipRole: string; oopRole: string }) =>
-    `Tactics -> In Possession / Out of Possession -> Inspect ${formatSlotGap(slot)}`;
+    `${TACTICS_IP_OOP}Inspect ${formatSlotGap(slot)}`;
   const formatExpiringClick = (list: ReadonlyArray<{ player: PlayerRecord; monthsLeft: number }>) =>
-    `Player Profile -> Contract -> Review ${list.length} expiring deal(s) (top priority: ${list[0].player.name})`;
+    `${PLAYER_PROF}Contract -> Review ${list.length} expiring deal(s) (top priority: ${list[0].player.name})`;
   const formatSellClick = (count: number) =>
-    `Player Profile -> Transfer -> Offer ${count} surplus/sell candidate(s) via TransferRoom`;
+    `${PLAYER_PROF}Transfer -> Offer ${count} surplus/sell candidate(s) via TransferRoom`;
 
   const getFixtureRunIn = (): FixtureRunInSummary =>
     buildFixtureRunInSummary(decoded?.upcomingFixtures, decoded?.leagueStanding);
@@ -952,10 +960,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           activeInjuries.slice(0, 5).map((i) => `${i.playerName || 'Player'} (${i.typeName})`),
           activeInjuries.length,
         ]
-      : [
-          injuredPlayers!.slice(0, 5).map((p) => `${p.name} (${p.position})`),
-          injuredPlayers!.length,
-        ];
+      : [injuredPlayers!.slice(0, 5).map(fmtPlayerPos), injuredPlayers!.length];
 
     const banState = new Map<string | number, boolean>();
     for (const ban of getActiveSuspensions()) {
@@ -1157,7 +1162,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       nextFixtureLine,
       `- **Injuries (${injuredCount}):** ${injuredLabels.join(', ') || 'None reported'}`,
       `- **Suspended for Next Match (${nextMatchBanned.length}):** ${
-        joinTop(nextMatchBanned, 5, (p) => `${p.name} (${p.position})`) || 'None'
+        joinTop(nextMatchBanned, 5, fmtPlayerPos) || 'None'
       }${
         otherCompBanned.length > 0
           ? ` | *Other-Comp Bans Only (Eligible Next Match): ${joinTop(otherCompBanned, 3, (p) => p.name)}*`
@@ -1218,68 +1223,44 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   };
 
   const getExpandedFinanceLines = (): string[] => {
-    const lines: string[] = [];
-    const finances = decoded?.finances;
+    const f = decoded?.finances;
     const {
-      reconciledTransferBudgetRemaining,
-      pendingBidsTransferBudgetRemaining,
+      reconciledTransferBudgetRemaining: rem,
+      pendingBidsTransferBudgetRemaining: afterBids,
       postDealLedgerLine,
     } = getBudgetLedger();
-    if (finances || isFiniteNum(reconciledTransferBudgetRemaining)) {
-      const budgetParts: string[] = [];
-      if (isFiniteNum(reconciledTransferBudgetRemaining)) {
-        budgetParts.push(
-          `Transfer Budget Remaining ${formatCompactMoney(reconciledTransferBudgetRemaining, currencySymbol)}`,
-        );
-      }
-      if (isFiniteNum(pendingBidsTransferBudgetRemaining)) {
-        budgetParts.push(
-          `After Pending Bids ${formatCompactMoney(pendingBidsTransferBudgetRemaining, currencySymbol)}`,
-        );
-      }
-      if (finances && isFiniteNum(finances.wageBudgetWeekly) && finances.wageBudgetWeekly >= 0) {
-        budgetParts.push(
-          `Weekly Wage Budget ${formatCompactWeeklyWageOrZero(finances.wageBudgetWeekly, currencySymbol)}`,
-        );
-      }
-      if (
-        finances &&
-        isFiniteNum(finances.wageBudgetWeekly) &&
-        isFiniteNum(finances.wagePayrollWeekly)
-      ) {
-        const headroom = finances.wageBudgetWeekly - finances.wagePayrollWeekly;
-        budgetParts.push(
-          `Weekly Wage Headroom ${formatSignedWeeklyWageDelta(headroom, currencySymbol, 'compact')}`,
-        );
-      }
-      if (budgetParts.length > 0) {
-        lines.push(`- **Budgets & Wage Headroom:** ${budgetParts.join(' | ')}`);
-      }
-    }
-    if (postDealLedgerLine) {
-      lines.push(`- **Post-Deal Budget Reconciliation:** ${postDealLedgerLine}`);
-    }
-
-    const runway = hydrated?.financialRunway;
-    if (runway) {
-      const runwayParts: string[] = [];
-      if (typeof runway.status === 'string' && runway.status.trim().length > 0) {
-        runwayParts.push(`Status ${runway.status.trim()}`);
-      }
-      if (isFiniteNum(runway.monthlyBurnRate)) {
-        runwayParts.push(
-          `Monthly Burn ${formatMonthlyMoney(runway.monthlyBurnRate, currencySymbol)}`,
-        );
-      }
-      if (isFiniteNum(runway.runwayMonths)) {
-        runwayParts.push(`Runway ${formatFinancialRunwayMonthsLabel(runway.runwayMonths, 'long')}`);
-      }
-      if (runwayParts.length > 0) {
-        lines.push(`- **Cash Runway:** ${runwayParts.join(' | ')}`);
-      }
-    }
-
-    return lines;
+    const budgetParts = [
+      isFiniteNum(rem) && `Transfer Budget Remaining ${formatCompactMoney(rem, currencySymbol)}`,
+      isFiniteNum(afterBids) &&
+        `After Pending Bids ${formatCompactMoney(afterBids, currencySymbol)}`,
+      f &&
+        isFiniteNum(f.wageBudgetWeekly) &&
+        f.wageBudgetWeekly >= 0 &&
+        `Weekly Wage Budget ${formatCompactWeeklyWageOrZero(f.wageBudgetWeekly, currencySymbol)}`,
+      f &&
+        isFiniteNum(f.wageBudgetWeekly) &&
+        isFiniteNum(f.wagePayrollWeekly) &&
+        `Weekly Wage Headroom ${formatSignedWeeklyWageDelta(f.wageBudgetWeekly - f.wagePayrollWeekly, currencySymbol, 'compact')}`,
+    ].filter(Boolean) as string[];
+    const rw = hydrated?.financialRunway;
+    const runwayParts = rw
+      ? ([
+          typeof rw.status === 'string' && rw.status.trim() && `Status ${rw.status.trim()}`,
+          isFiniteNum(rw.monthlyBurnRate) &&
+            `Monthly Burn ${formatMonthlyMoney(rw.monthlyBurnRate, currencySymbol)}`,
+          isFiniteNum(rw.runwayMonths) &&
+            `Runway ${formatFinancialRunwayMonthsLabel(rw.runwayMonths, 'long')}`,
+        ].filter(Boolean) as string[])
+      : [];
+    return [
+      ...(budgetParts.length > 0
+        ? [`- **Budgets & Wage Headroom:** ${budgetParts.join(' | ')}`]
+        : []),
+      ...(postDealLedgerLine
+        ? [`- **Post-Deal Budget Reconciliation:** ${postDealLedgerLine}`]
+        : []),
+      ...(runwayParts.length > 0 ? [`- **Cash Runway:** ${runwayParts.join(' | ')}`] : []),
+    ];
   };
 
   const getTrainingLine = (): string =>
@@ -1325,26 +1306,20 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
             lines.push(`#### ${player.name} (${player.position}, Age ${fmtN(player.age)})`);
           }
           const clubWageShare = resolveClubWeeklyWageShare(player);
+          const fmtExp = (lbl: string) =>
+            resolvedMonthsLeft !== null ? `${lbl} (${resolvedMonthsLeft}m left)` : lbl;
           const contractStatusLine =
             player.onTrial === true
               ? '- **Contract Status:** On Trial (no permanent club contract or wage)'
               : isIncomingLoanPlayer(player)
-                ? (() => {
-                    const loanWageLabel =
-                      clubWageShare !== null
-                        ? clubWageShare === 0
-                          ? `${currencySymbol}0/wk`
-                          : formatCompactWeeklyWage(clubWageShare, currencySymbol)
-                        : 'Unlisted';
-                    const loanEndLabel =
-                      player.loanDetails?.loanEnd?.trim() || player.expires || MISSING_VALUE;
-                    const loanExpiryText =
-                      resolvedMonthsLeft !== null
-                        ? `${loanEndLabel} (${resolvedMonthsLeft}m left)`
-                        : loanEndLabel;
-                    return `- **Contract Status:** Incoming Loan · Club Wage Share ${loanWageLabel} · Loan Ends ${loanExpiryText}`;
-                  })()
-                : `- **Contract Status:** Wage ${clubWageShare !== null && clubWageShare > 0 ? formatCompactWeeklyWage(clubWageShare, currencySymbol) : 'Unlisted'} · Expires ${resolvedMonthsLeft !== null ? `${player.expires || MISSING_VALUE} (${resolvedMonthsLeft}m left)` : player.expires || MISSING_VALUE}`;
+                ? `- **Contract Status:** Incoming Loan · Club Wage Share ${
+                    clubWageShare !== null
+                      ? clubWageShare === 0
+                        ? `${currencySymbol}0/wk`
+                        : formatCompactWeeklyWage(clubWageShare, currencySymbol)
+                      : 'Unlisted'
+                  } · Loan Ends ${fmtExp(player.loanDetails?.loanEnd?.trim() || player.expires || MISSING_VALUE)}`
+                : `- **Contract Status:** Wage ${clubWageShare !== null && clubWageShare > 0 ? formatCompactWeeklyWage(clubWageShare, currencySymbol) : 'Unlisted'} · Expires ${fmtExp(player.expires || MISSING_VALUE)}`;
           lines.push(
             `- **Star Ratings & Role Profile:** Current ${formatStarRating(player.ability)} / Potential ${formatStarRating(player.potential)} · Status: ${player.status}${player.isCaptain ? ' · Club Captain' : player.isViceCaptain ? ' · Vice-Captain' : ''} · Active Roles: ${player.ipRole} (IP) / ${player.oopRole} (OOP)`,
             `- **Positional Familiarity:** ${
@@ -1364,27 +1339,19 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         }
 
         const immediateClicks: string[] = [
-          `Player Profile -> Tactics -> Review ${primary.name}'s IP/OOP suitability (${primary.ipRole} / ${primary.oopRole})`,
+          `${PLAYER_PROF}Tactics -> Review ${primary.name}'s IP/OOP suitability (${primary.ipRole} / ${primary.oopRole})`,
         ];
         const verdict = primaryAdvice?.verdict;
         const primaryMonthsLeft = resolvePlayerContractMonthsLeft(primary, saveDate);
-        if (
+        immediateClicks.push(
           canRenewPlayerContract(primary) &&
-          (verdict === 'Renew Now' ||
-            (primaryMonthsLeft !== null && primaryMonthsLeft >= 0 && primaryMonthsLeft <= 6))
-        ) {
-          immediateClicks.push(
-            `Player Profile -> Contract -> Offer New Contract (${primary.name})`,
-          );
-        } else if (verdict === 'Sell / Transfer List' || verdict === 'Let Expire') {
-          immediateClicks.push(
-            `Player Profile -> Transfer -> Offer via TransferRoom / Set Transfer Status (${primary.name})`,
-          );
-        } else {
-          immediateClicks.push(
-            `Player Profile -> Development -> Review Individual Training Focus (${primary.name})`,
-          );
-        }
+            (verdict === 'Renew Now' ||
+              (primaryMonthsLeft !== null && primaryMonthsLeft >= 0 && primaryMonthsLeft <= 6))
+            ? `${PLAYER_PROF}Contract -> Offer New Contract (${primary.name})`
+            : verdict === 'Sell / Transfer List' || verdict === 'Let Expire'
+              ? `${PLAYER_PROF}Transfer -> Offer via TransferRoom / Set Transfer Status (${primary.name})`
+              : `${PLAYER_PROF}Development -> Review Individual Training Focus (${primary.name})`,
+        );
 
         return respond(
           lines,
@@ -1589,7 +1556,12 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         );
       }
 
-      appendDealsAndOffers(lines, false);
+      appendDealsAndOffers(
+        lines,
+        /\b(?:(?:agreed|incoming|future)\s+deals?|(?:pending|active|transfer)\s+(?:bids?|offers?))\b/i.test(
+          effectiveQuery,
+        ),
+      );
 
       if (resolvedRecruitmentCases.length > 0) {
         lines.push(
@@ -1609,21 +1581,19 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       const immediateClicks: string[] = [
         'Scouting -> Shortlist -> Ask Agent About Availability',
         'Scouting -> Shortlist -> Check Scout Report (Interest & Sell-On Clauses)',
+        ...(activeItems.some((i) => i.target.isFreeAgent)
+          ? [`${PLAYER_PROF}Trial -> Offer 2-Week Trial (Free Agents)`]
+          : activeActionableCount === 0
+            ? ['Recruitment -> Recruitment Focuses -> Search Within League Standard & Budget']
+            : []),
       ];
-      if (activeItems.some((i) => i.target.isFreeAgent)) {
-        immediateClicks.push('Player Profile -> Trial -> Offer 2-Week Trial (Free Agents)');
-      } else if (activeActionableCount === 0) {
-        immediateClicks.push(
-          'Recruitment -> Recruitment Focuses -> Search Within League Standard & Budget',
-        );
-      }
 
       return respond(
         lines,
         localScreen('Shortlist & Recruitment'),
         immediateClicks,
         [FOLLOW_UP_CONTRACTS, FOLLOW_UP_FINANCES],
-        ['Transfers · Shortlist', 'Transfers · Positional Depth'],
+        ['Transfers · Shortlist', CITE_DEPTH],
         localTitle('Shortlist'),
         `${activeActionableCount}/${activeItems.length} Budget-Ready`,
       );
@@ -1660,72 +1630,72 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         payrollWatch,
         totalActionCount,
       } = buildStaffActionPlan(resolvedStaff, saveDate, club, currencySymbol);
-      lines.push(`- **Headline Verdict (${resolvedStaff.length} staff):** ${headlineVerdict}`);
-      if (missingRoles.length > 0) {
-        lines.push(
-          `- **Missing Backroom Roles (${missingRoles.length}):** ${joinTop(missingRoles, 6, (r) => `${r.role} (${r.department})`)}`,
-        );
-      }
-      if (overloadedCoaches.length > 0) {
-        lines.push(
-          `- **Overloaded Pitch Coaches (${overloadedCoaches.length}):** ${joinTop(
-            overloadedCoaches,
-            4,
-            (c) =>
-              `${c.name} (${c.role}, ${c.units} units: ${c.unitLabels.slice(0, 3).join(', ')})`,
-            '; ',
-          )}`,
-        );
-      }
-      if (weakestUnits.length > 0) {
-        lines.push(
-          `- **Weakest Training Units (< 2.5★):** ${weakestUnits.map((u) => `${u.label} (${formatStars(u.stars)}, Lead: ${u.leadStaffName})`).join(', ')}`,
-        );
-      }
       const fmtStaff = (m: StaffRecord, stars: number, extra = '') =>
         `${m.name} (${m.role}, ${formatStars(stars)}${extra})`;
-      if (priorityRenewals.length > 0) {
-        lines.push(
-          `- **Priority Staff Renewals:** ${joinTop(priorityRenewals, 4, (c) =>
-            fmtStaff(
-              c.member,
-              c.stars ?? 0,
-              c.daysRemaining !== null ? `, ${c.daysRemaining}d left` : '',
-            ),
-          )}`,
-        );
-      }
-      if (letExpireOrUpgrade.length > 0) {
-        lines.push(
-          `- **Let Expire / Upgrade Candidates:** ${joinTop(letExpireOrUpgrade, 4, (c) =>
-            fmtStaff(c.member, c.stars ?? 0),
-          )}`,
-        );
-      }
-      if (payrollWatch.length > 0) {
-        lines.push(
-          `- **Staff Payroll Watch:** ${payrollWatch
-            .map((p) =>
-              fmtStaff(p.member, p.stars, `, ${formatCompactWeeklyWage(p.wagePw, currencySymbol)}`),
-            )
-            .join(', ')}`,
-        );
-      }
+      lines.push(
+        `- **Headline Verdict (${resolvedStaff.length} staff):** ${headlineVerdict}`,
+        ...(missingRoles.length > 0
+          ? [
+              `- **Missing Backroom Roles (${missingRoles.length}):** ${joinTop(missingRoles, 6, (r) => `${r.role} (${r.department})`)}`,
+            ]
+          : []),
+        ...(overloadedCoaches.length > 0
+          ? [
+              `- **Overloaded Pitch Coaches (${overloadedCoaches.length}):** ${joinTop(
+                overloadedCoaches,
+                4,
+                (c) =>
+                  `${c.name} (${c.role}, ${c.units} units: ${c.unitLabels.slice(0, 3).join(', ')})`,
+                '; ',
+              )}`,
+            ]
+          : []),
+        ...(weakestUnits.length > 0
+          ? [
+              `- **Weakest Training Units (< 2.5★):** ${weakestUnits.map((u) => `${u.label} (${formatStars(u.stars)}, Lead: ${u.leadStaffName})`).join(', ')}`,
+            ]
+          : []),
+        ...(priorityRenewals.length > 0
+          ? [
+              `- **Priority Staff Renewals:** ${joinTop(priorityRenewals, 4, (c) =>
+                fmtStaff(
+                  c.member,
+                  c.stars ?? 0,
+                  c.daysRemaining !== null ? `, ${c.daysRemaining}d left` : '',
+                ),
+              )}`,
+            ]
+          : []),
+        ...(letExpireOrUpgrade.length > 0
+          ? [
+              `- **Let Expire / Upgrade Candidates:** ${joinTop(letExpireOrUpgrade, 4, (c) =>
+                fmtStaff(c.member, c.stars ?? 0),
+              )}`,
+            ]
+          : []),
+        ...(payrollWatch.length > 0
+          ? [
+              `- **Staff Payroll Watch:** ${payrollWatch
+                .map((p) =>
+                  fmtStaff(
+                    p.member,
+                    p.stars,
+                    `, ${formatCompactWeeklyWage(p.wagePw, currencySymbol)}`,
+                  ),
+                )
+                .join(', ')}`,
+            ]
+          : []),
+      );
 
-      const immediateClicks: string[] = [];
-      if (overloadedCoaches.length > 0) {
-        immediateClicks.push(
+      const immediateClicks = [
+        overloadedCoaches.length > 0 &&
           `Staff -> Coaching -> Rebalance Pitch Training Assignments (${overloadedCoaches[0].name})`,
-        );
-      }
-      if (missingRoles.length > 0) {
-        immediateClicks.push(`Staff -> Job Centre -> Place Advert for ${missingRoles[0].role}`);
-      }
-      if (priorityRenewals.length > 0) {
-        immediateClicks.push(
+        missingRoles.length > 0 &&
+          `Staff -> Job Centre -> Place Advert for ${missingRoles[0].role}`,
+        priorityRenewals.length > 0 &&
           `Staff -> Overview -> Offer New Contract to ${priorityRenewals[0].member.name}`,
-        );
-      }
+      ].filter(Boolean) as string[];
       if (immediateClicks.length === 0) {
         immediateClicks.push('Staff -> Coaching -> Check Training Star Ratings & Coach Workloads');
       }
@@ -1758,13 +1728,13 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         [
           weakSlots.length > 0
             ? formatWeakSlotClick(weakSlots[0])
-            : 'Tactics -> In Possession / Out of Possession -> Confirm Starting XI Role Pairings',
-          `Tactics -> Team Selection -> Verify Match Sharpness & Availability ahead of ${input.nextFixture || 'the next fixture'}`,
+            : `${TACTICS_IP_OOP}Confirm Starting XI Role Pairings`,
+          `${TACTICS_SEL}Verify Match Sharpness & Availability ahead of ${input.nextFixture || 'the next fixture'}`,
         ],
         [FOLLOW_UP_INJURIES, 'Who should take our corners and set pieces?'],
         [CITE_BEST_XI, 'Squad · Tactical War Room'],
         localTitle('Tactics & XI'),
-        `XI Fit ${Math.round(bestXi.averageFitPct)}/100`,
+        fmtXiFit(bestXi.averageFitPct),
       );
     }
 
@@ -1775,9 +1745,10 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         `### ${club} — Contract, Loan & Transfer Audit (${audit.leagueLevelCalibration.standingContextLabel})`,
         ...getContractLines(),
       );
-      const immediateClicks: string[] = [];
-      if (expiringSoon.length > 0) immediateClicks.push(formatExpiringClick(expiringSoon));
-      if (sellCandidates.length > 0) immediateClicks.push(formatSellClick(sellCandidates.length));
+      const immediateClicks = [
+        expiringSoon.length > 0 && formatExpiringClick(expiringSoon),
+        sellCandidates.length > 0 && formatSellClick(sellCandidates.length),
+      ].filter(Boolean) as string[];
       if (immediateClicks.length === 0) {
         immediateClicks.push(
           'Recruitment -> TransferRoom -> Review Contract Horizons & Outgoing Loan Options',
@@ -1788,7 +1759,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         localScreen('Contracts & Transfers'),
         immediateClicks,
         [FOLLOW_UP_FINANCES, FOLLOW_UP_BEST_XI],
-        ['Transfers · Positional Depth', CITE_ROSTER],
+        [CITE_DEPTH, CITE_ROSTER],
         localTitle('Contracts & Transfers'),
         `${expiringSoon.length} Expiring`,
       );
@@ -1808,7 +1779,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         lines,
         localScreen('Injuries & Availability'),
         [
-          'Tactics -> Team Selection -> Rotate Injured & Next-Match Suspended Players',
+          `${TACTICS_SEL}Rotate Injured & Next-Match Suspended Players`,
           'Medical Centre -> Risk Assessment -> Review Match Load & Schedule Recovery Sessions',
         ],
         [FOLLOW_UP_BEST_XI, 'How do I manage double-gameweek fatigue and substitutions?'],
@@ -1926,11 +1897,11 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         }
       } else if (hydrated?.fastSync) {
         lines.push(
-          '- **Fast Sync Note:** Full opponent scouting (last-5 form, absences, and outfield attribute comparison) is omitted in Fast Sync. Run a Full Sync decode of your `.fm` save to unlock complete opponent scout reports.',
+          `- **Fast Sync Note:** Full opponent scouting ${SCOUT_DETAILS_LIST} is omitted in Fast Sync. Run a Full Sync decode of your \`.fm\` save to unlock complete opponent scout reports.`,
         );
       } else {
         lines.push(
-          `- **Opponent Scout Note:** Detailed opponent scouting (last-5 form, absences, and outfield attribute comparison) for ${oppName} is not decoded in this save payload.`,
+          `- **Opponent Scout Note:** Detailed opponent scouting ${SCOUT_DETAILS_LIST} for ${oppName} is not decoded in this save payload.`,
         );
       }
 
@@ -1960,7 +1931,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         );
       }
 
-      const citations: AnalystCitationSection[] = [CITE_SNAPSHOT, 'Matches · Match Log'];
+      const citations: AnalystCitationSection[] = [CITE_SNAPSHOT, CITE_MATCH_LOG];
       if (nextOpponentScout?.outfieldAttributes && managedXiProfile) {
         citations.push(CITE_BEST_XI);
       }
@@ -1970,9 +1941,11 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         localScreen('Fixture Run-In & Opponent Scouting'),
         [
           `Data Hub -> Next Opponent -> Review ${oppName}'s Recent Form & Tactical Threats`,
-          hasCongestion
-            ? 'Tactics -> Team Selection -> Plan Rotation Across Congested <= 4-Day Turnarounds'
-            : 'Tactics -> Team Selection -> Confirm Starting XI & Opposition Instructions',
+          `${TACTICS_SEL}${
+            hasCongestion
+              ? 'Plan Rotation Across Congested <= 4-Day Turnarounds'
+              : 'Confirm Starting XI & Opposition Instructions'
+          }`,
         ],
         [FOLLOW_UP_ROTATE, 'What should our weekly training focus be?'],
         citations,
@@ -1995,21 +1968,19 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         hasCongestion
           ? `- **Congested Schedule Priority (${congestedCount} <= 4-day turnaround(s)):** ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`
           : `- **Recovery Buffer:** ${FM27_GUIDANCE_REGISTRY.postMatchRecoveryBuffer.shortDirective}`,
-      );
-      if (lastTactic) {
-        lines.push(
-          `- **Active Save Tactic (${lastTactic.tacticName}${activeTacticSlotSuffix}):** Effectiveness ${lastTactic.tacticalEffectivenessScore}/100 (IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation})`,
-        );
-      }
-      if (weakSlots.length > 0) {
-        lines.push(`- **Role Familiarity Targets:** ${weakSlots.map(formatSlotGap).join(', ')}`);
-      }
-      if (lowSharpnessPlayers.length > 0) {
-        lines.push(
-          `- **Match Sharpness Watch (< 70%):** ${lowSharpnessPlayers.map((p) => `${p.name} (${p.sharpness}%)`).join(', ')}`,
-        );
-      }
-      lines.push(
+        ...(lastTactic
+          ? [
+              `- **Active Save Tactic (${lastTactic.tacticName}${activeTacticSlotSuffix}):** Effectiveness ${lastTactic.tacticalEffectivenessScore}/100 (IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation})`,
+            ]
+          : []),
+        ...(weakSlots.length > 0
+          ? [`- **Role Familiarity Targets:** ${weakSlots.map(formatSlotGap).join(', ')}`]
+          : []),
+        ...(lowSharpnessPlayers.length > 0
+          ? [
+              `- **Match Sharpness Watch (< 70%):** ${lowSharpnessPlayers.map((p) => `${p.name} (${p.sharpness}%)`).join(', ')}`,
+            ]
+          : []),
         `- **Medical & Load Context:** ${injuredCount} injured player(s) · Next Fixture: ${input.nextFixture || '--'}`,
       );
 
@@ -2017,9 +1988,9 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         lines,
         localScreen('Weekly Training Focus'),
         [
-          'Training -> Calendar -> Schedule Build Up, Chance Creation, and Pressing Intensity Sessions',
+          `${TRAINING_CAL}Schedule Build Up, Chance Creation, and Pressing Intensity Sessions`,
           hasCongestion
-            ? 'Training -> Calendar -> Add Post-Match Recovery + Rest After Congested Fixtures'
+            ? `${TRAINING_CAL}Add Post-Match Recovery + Rest After Congested Fixtures`
             : 'Training -> Rest -> Verify Intensity Caps for Fatigued Starters',
         ],
         ['How tough is our upcoming fixture run-in?', FOLLOW_UP_INJURIES],
@@ -2146,12 +2117,12 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         lines,
         localScreen('Set Pieces'),
         [
-          'Set Pieces -> Corners -> Attacking -> Assign Left & Right Inswinging Takers',
-          'Set Pieces -> Corners -> Attacking -> Place Top Jumping Reach Targets at Near Post & 6-Yard Box',
-          'Set Pieces -> Corners -> Attacking -> Assign Recovery Defenders to Stay Back (Rest Defence)',
+          `${SET_PIECES_ATK}Assign Left & Right Inswinging Takers`,
+          `${SET_PIECES_ATK}Place Top Jumping Reach Targets at Near Post & 6-Yard Box`,
+          `${SET_PIECES_ATK}Assign Recovery Defenders to Stay Back (Rest Defence)`,
         ],
         [FOLLOW_UP_BEST_XI, FOLLOW_UP_INJURIES],
-        ['Tactics & Corners · Set Pieces', ...(kbSetPieces ? [CITE_KB] : [])],
+        [CITE_SET_PIECES, ...(kbSetPieces ? [CITE_KB] : [])],
         localTitle('Set Pieces'),
         `${setPiecePlan.aerialThreats.length} Aerial Threats`,
       );
@@ -2172,7 +2143,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           'Data Hub -> Team Performance -> Inspect Recent Competitive xG & Shot Quality',
         ],
         [FOLLOW_UP_CONTRACTS, FOLLOW_UP_BEST_XI],
-        [CITE_SNAPSHOT, 'Hub · Finances', 'Matches · Match Log'],
+        [CITE_SNAPSHOT, 'Hub · Finances', CITE_MATCH_LOG],
         localTitle('Form & Finances'),
         input.leagueStandingSub || 'Updated',
       );
@@ -2194,7 +2165,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           `Transfers -> Decisions -> Loans -> ${lw.urgentCount > 0 ? 'Review Recalls' : 'Monitor Loanees'}`,
         ],
         [FOLLOW_UP_CONTRACTS, FOLLOW_UP_FINANCES],
-        ['Transfers · Positional Depth', CITE_ROSTER],
+        [CITE_DEPTH, CITE_ROSTER],
         localTitle('Loan Watch'),
         lw.totalActive > 0 ? lw.headline : 'No Active Loans',
       );
@@ -2221,7 +2192,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         localScreen('Season Recap & Awards'),
         ['Matches -> Season Recap -> Inspect Awards'],
         [FOLLOW_UP_BEST_XI, FOLLOW_UP_CONTRACTS],
-        ['Matches · Match Log', CITE_SNAPSHOT, CITE_ROSTER],
+        [CITE_MATCH_LOG, CITE_SNAPSHOT, CITE_ROSTER],
         localTitle('Season Recap'),
         recap?.hasData ? recap.headline : isFastSync ? 'Stats Pending' : 'Season Recap',
       );
@@ -2249,10 +2220,10 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         lines,
         localScreen(`Playbook (${primary ? primary.category : 'FM27 Playbook'})`),
         [
-          `Tactics -> In Possession / Out of Possession -> Apply Role Pairings to ${club}'s ${shape}`,
+          `${TACTICS_IP_OOP}Apply Role Pairings to ${club}'s ${shape}`,
           weakSlots.length > 0
             ? formatWeakSlotClick(weakSlots[0])
-            : 'Training -> Calendar -> Focus Tactical Effectiveness Across Both Phases',
+            : `${TRAINING_CAL}Focus Tactical Effectiveness Across Both Phases`,
         ],
         [FOLLOW_UP_BEST_XI, FOLLOW_UP_CONTRACTS],
         [CITE_KB, CITE_BEST_XI],
@@ -2287,14 +2258,13 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     getTrainingLine(),
   );
 
-  const immediateClicks: string[] = [];
-  if (expiringSoon.length > 0) immediateClicks.push(formatExpiringClick(expiringSoon));
-  if (weakSlots.length > 0) immediateClicks.push(formatWeakSlotClick(weakSlots[0]));
-  if (sellCandidates.length > 0) immediateClicks.push(formatSellClick(sellCandidates.length));
+  const immediateClicks = [
+    expiringSoon.length > 0 && formatExpiringClick(expiringSoon),
+    weakSlots.length > 0 && formatWeakSlotClick(weakSlots[0]),
+    sellCandidates.length > 0 && formatSellClick(sellCandidates.length),
+  ].filter(Boolean) as string[];
   if (immediateClicks.length === 0) {
-    immediateClicks.push(
-      'Tactics -> Team Selection -> Verify Your IP/OOP Starting XI for the Next Match',
-    );
+    immediateClicks.push(`${TACTICS_SEL}Verify Your IP/OOP Starting XI for the Next Match`);
   }
 
   return respond(
@@ -2302,8 +2272,8 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     'Offline DoF & Tactical Briefing',
     immediateClicks,
     [FOLLOW_UP_CONTRACTS, FOLLOW_UP_BEST_XI],
-    [CITE_SNAPSHOT, CITE_ROSTER, CITE_BEST_XI, 'Tactics & Corners · Set Pieces'],
+    [CITE_SNAPSHOT, CITE_ROSTER, CITE_BEST_XI, CITE_SET_PIECES],
     `${club} Local Briefing`,
-    `XI Fit ${Math.round(bestXi.averageFitPct)}/100`,
+    fmtXiFit(bestXi.averageFitPct),
   );
 }
