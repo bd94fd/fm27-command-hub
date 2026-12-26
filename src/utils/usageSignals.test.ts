@@ -37,7 +37,7 @@ import {
   trackFmSaveImported,
   trackSessionStarted,
 } from './returnSignals.ts';
-import { isUsageFeature, type UsageSignal } from '../types/usageSignals.ts';
+import { isUsageFeature, isUsageSection, type UsageSignal } from '../types/usageSignals.ts';
 
 class FakeStorage implements UsageStorage {
   private readonly values = new Map<string, string>();
@@ -746,5 +746,39 @@ describe('usage signals', () => {
     assert.equal(isUsageFeature('shared_view_open'), false);
     assert.equal(isUsageFeature('share_open'), true);
     unregister();
+  });
+
+  it('R836: accepts mobile_home as a valid section, tracks it, and forwards section_viewed', () => {
+    const forwarded: Array<{
+      event: UsageSignalTelemetryEvent;
+      properties: Record<string, unknown>;
+    }> = [];
+    const unregister = registerUsageSignalTelemetrySink((event, properties) => {
+      forwarded.push({ event, properties });
+    });
+    try {
+      assert.equal(isUsageSection('mobile_home'), true);
+      trackSectionView('mobile_home');
+      assert.equal(getCurrentUsageSection(), 'mobile_home');
+      const queued = takeQueuedUsageSignals();
+      assert.equal(queued.length, 1);
+      assert.equal(queued[0].name, 'section_view');
+      assert.equal(queued[0].section, 'mobile_home');
+      assert.deepEqual(
+        forwarded.map((entry) => ({ event: entry.event, section: entry.properties.section })),
+        [{ event: 'section_viewed', section: 'mobile_home' }],
+      );
+
+      // Consecutive duplicate mobile_home view is deduplicated, while moving to hub and back emits both
+      trackSectionView('mobile_home');
+      trackSectionView('hub');
+      trackSectionView('mobile_home');
+      assert.deepEqual(
+        forwarded.map((entry) => entry.properties.section),
+        ['mobile_home', 'hub', 'mobile_home'],
+      );
+    } finally {
+      unregister();
+    }
   });
 });

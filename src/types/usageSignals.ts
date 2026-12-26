@@ -12,6 +12,7 @@ export const USAGE_SIGNAL_VERSION = 1;
 
 export const USAGE_SECTIONS = [
   'hub',
+  'mobile_home',
   'squad',
   'tactics',
   'transfers',

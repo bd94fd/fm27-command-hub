@@ -69,12 +69,12 @@ export async function refreshSaveLibraryRuntime({
       scope: 'save_library.storage',
       stage: 'list_entries',
       error: err,
+      event: {
+        name: 'save_library_load_failed',
+      },
     });
     onLoadError?.(SAVE_LIBRARY_STORAGE_LOAD_ERROR);
     showGlobalToast(SAVE_LIBRARY_STORAGE_LOAD_ERROR, 'error');
-    if (emitOpened) {
-      captureEvent('save_library_opened', { entry_count: 0 });
-    }
     return [];
   }
 }
@@ -125,7 +125,7 @@ export async function openSaveLibraryEntryRuntime({
         message: 'Cached save payload missing from local browser storage',
         event: {
           name: 'save_library_switch_failed',
-          properties: {},
+          properties: { stage: 'missing_cached_payload' },
         },
       });
       showGlobalToast(
@@ -155,7 +155,7 @@ export async function openSaveLibraryEntryRuntime({
       error: err,
       event: {
         name: 'save_library_switch_failed',
-        properties: {},
+        properties: { stage: 'hydrate_cached_save' },
       },
     });
     showGlobalToast(

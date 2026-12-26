@@ -2695,7 +2695,7 @@
         {
           "slug": "fm27-save-library-lifecycle",
           "name": "Save Library: Opened, switched, failed, and deleted",
-          "description": "Tracks save_library_opened, save_library_switched, save_library_switch_failed, and save_library_deleted totals.",
+          "description": "Tracks save_library_opened, save_library_load_failed, save_library_switched, save_library_switch_failed, and save_library_deleted totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-save-library-lifecycle"
@@ -2722,6 +2722,12 @@
                   "kind": "EventsNode",
                   "event": "save_library_opened",
                   "name": "Save library opened",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "save_library_load_failed",
+                  "name": "Save library load failed",
                   "math": "total"
                 },
                 {

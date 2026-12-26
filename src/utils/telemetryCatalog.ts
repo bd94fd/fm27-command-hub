@@ -81,6 +81,8 @@ type ShareLinkFailureReasonValue = 'payload_too_large' | 'copy_failed' | 'share_
 type StorageWriteStoreValue =
   'save_history' | 'save_chronicle' | 'save_library' | 'role_weight_profiles' | 'transfer_plan';
 type StorageWriteOperationValue = 'put' | 'delete' | 'restore' | 'reorder' | 'clear';
+type SaveLibrarySwitchFailureStageValue =
+  'missing_cached_payload' | 'hydrate_cached_save' | 'load_runtime';
 type TrainingScheduleFailureReasonValue = 'parse_error' | 'file_read_error';
 type PwaInstallPromptOutcomeValue = 'accepted' | 'dismissed' | 'unavailable';
 type MatchSourceValue = 'MANUAL' | 'FM_SAVE' | 'BASELINE' | 'CHAT';
@@ -313,6 +315,7 @@ RE:prepare|download|render|print
 SL:payload_too_large|copy_failed|share_failed
 ST:save_history|save_chronicle|save_library|role_weight_profiles|transfer_plan
 SO:put|delete|restore|reorder|clear
+SLS:missing_cached_payload|hydrate_cached_save|load_runtime
 TS:parse_error|file_read_error
 D2:managed_squad|recruitment_shortlist
 PO:accepted|dismissed|unavailable
@@ -429,8 +432,9 @@ share_link_failed:mode=C,reason=SL
 share_link_converted:mode=C,action=SA
 storage_write_failed:store=ST,operation=SO
 save_library_opened:entry_count=i
+save_library_load_failed:
 save_library_switched:
-save_library_switch_failed:
+save_library_switch_failed:stage=SLS
 save_library_deleted:
 training_schedule_imported:day_count=i
 training_schedule_import_failed:reason=TS
@@ -615,8 +619,9 @@ export type AnalyticsEventProperties = {
   share_link_converted: { mode: ShareLinkModeValue; action: ShareLinkConversionActionValue };
   storage_write_failed: { store: StorageWriteStoreValue; operation: StorageWriteOperationValue };
   save_library_opened: { entry_count: number };
+  save_library_load_failed: Record<string, never>;
   save_library_switched: Record<string, never>;
-  save_library_switch_failed: Record<string, never>;
+  save_library_switch_failed: { stage?: SaveLibrarySwitchFailureStageValue };
   save_library_deleted: Record<string, never>;
   training_schedule_imported: { day_count: number };
   training_schedule_import_failed: { reason: TrainingScheduleFailureReasonValue };

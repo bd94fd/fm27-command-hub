@@ -1629,3 +1629,144 @@ test('R795: useSaveLibrary handles rejected runtime import, retries cleanly, and
     harness.cleanup();
   }
 });
+
+test('R836: Save Library storage list errors emit save_library_load_failed without save_library_opened and all switch failures emit stage', async () => {
+  const harness = createComponentTestHarness();
+  try {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ tags?: Record<string, string> }> = [];
+
+    await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        posthogKey: 'phc_r836_save_library_test',
+      },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (_err, ctx) => {
+            capturedExceptions.push({ tags: ctx?.tags });
+          },
+        }),
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const payloads = new Map<string, unknown>();
+    const toasts: Array<{ msg: string; tone?: string }> = [];
+    let shouldFailList = true;
+    let shouldFailRuntime = false;
+
+    const deps: SaveLibraryRuntimeDeps = {
+      listSaveLibraryEntries: async () => {
+        if (shouldFailList) throw new Error('IDB list failed');
+        return [ARSENAL_ENTRY, WREXHAM_ENTRY];
+      },
+      loadCachedSaveByKey: async (key) => payloads.get(key) ?? null,
+      deleteSaveLibraryEntry: async () => true,
+      assertValidDecodedFmSavePayload: (raw) => {
+        if (!raw || typeof raw !== 'object' || 'invalid' in (raw as Record<string, unknown>)) {
+          throw new Error('Corrupt cached payload');
+        }
+        return raw as DecodedFmSavePayload;
+      },
+      clearPersistedFmState: async () => {},
+    };
+
+    const baseOpts: UseSaveLibraryOptions = {
+      clubName: 'Arsenal FC',
+      saveDate: '14 Mar 2027',
+      isDemoMode: false,
+      setShowSaveLibrary: () => {},
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {},
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+      loadDeps: async () => deps,
+      loadRuntime: async () => {
+        if (shouldFailRuntime) throw new Error('ChunkLoadError: saveLibraryRuntime');
+        return import('./saveLibraryRuntime');
+      },
+    };
+
+    const hook = mountUseSaveLibrary(baseOpts);
+
+    // 1. Opening drawer when storage listing fails emits save_library_load_failed and NEVER save_library_opened
+    await act(async () => {
+      hook.current.openDrawer();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.equal(
+      capturedEvents.filter((e) => e.event === 'save_library_opened').length,
+      0,
+      'Storage list error must not emit save_library_opened with entry_count: 0',
+    );
+    assert.equal(
+      capturedEvents.filter((e) => e.event === 'save_library_load_failed').length,
+      1,
+      'Storage list error must emit save_library_load_failed',
+    );
+
+    // 2. Switch failure: missing_cached_payload
+    shouldFailList = false;
+    const { openSaveLibraryEntryRuntime } = await import('./saveLibraryRuntime');
+    await openSaveLibraryEntryRuntime({
+      entry: WREXHAM_ENTRY,
+      loadDeps: async () => deps,
+      applyDecodedSave: async () => {},
+      setShowSaveLibrary: () => {},
+      refreshLibrary: async () => [ARSENAL_ENTRY],
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+    });
+
+    // 3. Switch failure: hydrate_cached_save
+    payloads.set('save-arsenal', { invalid: true });
+    await openSaveLibraryEntryRuntime({
+      entry: ARSENAL_ENTRY,
+      loadDeps: async () => deps,
+      applyDecodedSave: async () => {},
+      setShowSaveLibrary: () => {},
+      refreshLibrary: async () => [ARSENAL_ENTRY],
+      showGlobalToast: (msg, tone) => toasts.push({ msg, tone }),
+    });
+
+    // 4. Switch failure: load_runtime (fresh hook so lazy runtime loader rejects)
+    shouldFailRuntime = true;
+    const failingRuntimeHook = mountUseSaveLibrary(baseOpts);
+    await act(async () => {
+      await failingRuntimeHook.current.openEntry(WREXHAM_ENTRY);
+    });
+
+    const switchFailureStages = capturedEvents
+      .filter((e) => e.event === 'save_library_switch_failed')
+      .map((e) => e.properties?.stage);
+    assert.deepEqual(switchFailureStages, [
+      'missing_cached_payload',
+      'hydrate_cached_save',
+      'load_runtime',
+    ]);
+    assert.ok(
+      capturedExceptions.some(
+        (ex) => ex.tags?.scope === 'save_library.switch' && ex.tags?.stage === 'load_runtime',
+      ),
+    );
+  } finally {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    harness.cleanup();
+  }
+});

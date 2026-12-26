@@ -2129,4 +2129,229 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
     assert.match(body, /handleClearPendingPrompt\(\)/);
     assert.match(body, /if \(options\?\.bumpSessionNonce !== false\)/);
   });
+
+  test('R836: compact mobile cold start tracks mobile_home, transitions to hub and back, and re-enables usage signals as mobile_home', async () => {
+    const { resetReturnSignalsStateForTests } = await import('./utils/returnSignals');
+    const { installUsageSignalTelemetryBridge } = await import('./utils/telemetry');
+    const { setUsageSignalsEnabled } = await import('./utils/usageSignals');
+
+    resetReturnSignalsStateForTests();
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const origMatchMedia = harness.window.matchMedia;
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const unsubscribeUsageBridge = installUsageSignalTelemetryBridge();
+    await initTelemetry(
+      { posthogKey: 'phc_r836_mobile_home_tracking' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    // Emulate compact mobile viewport (390x844) so useIsMobileViewport('compact') is true
+    Object.defineProperty(harness.window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: /max-width:\s*1023px|max-width:\s*767px|max-width:\s*639px/.test(query),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+    try {
+      // 1. Mobile cold start emits session_started before section_viewed with section: 'mobile_home'
+      await waitFor(
+        () => {
+          const sessionIdx = posthogEvents.findIndex((e) => e.event === 'session_started');
+          const sectionIdx = posthogEvents.findIndex((e) => e.event === 'section_viewed');
+          assert.ok(sessionIdx >= 0, 'Expected session_started on mobile cold start');
+          assert.ok(sectionIdx >= 0, 'Expected section_viewed on mobile cold start');
+          assert.ok(sessionIdx < sectionIdx, 'Expected session_started before section_viewed');
+        },
+        { timeout: 5000 },
+      );
+
+      const sectionViews = () =>
+        posthogEvents.filter((e) => e.event === 'section_viewed').map((e) => e.properties?.section);
+
+      assert.deepEqual(sectionViews(), ['mobile_home']);
+
+      // 2. Navigating from Mobile Club Home into Hub emits 'hub'
+      const hubNavButtons = screen.getAllByRole('button', { name: /^Hub$/i });
+      fireEvent.click(hubNavButtons[0]);
+      await waitFor(() => {
+        assert.deepEqual(sectionViews(), ['mobile_home', 'hub']);
+      });
+
+      // 3. Returning to Mobile Club Home via Mobile More Sheet Home tile emits 'mobile_home'
+      fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+      const moreSheet = await screen.findByRole('dialog');
+      fireEvent.click(within(moreSheet).getByRole('button', { name: /^Hub$/i }));
+      await waitFor(() => {
+        assert.deepEqual(sectionViews(), ['mobile_home', 'hub', 'mobile_home']);
+      });
+
+      // 4. Re-enabling Usage Signals while on Mobile Club Home forces a 'mobile_home' section_viewed
+      act(() => {
+        setUsageSignalsEnabled(false);
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+      const privacySheet = await screen.findByRole('dialog');
+      fireEvent.click(within(privacySheet).getByRole('button', { name: /Storage & Privacy/i }));
+      const privacyToggle = await within(privacySheet).findByRole('switch', {
+        name: /Usage signals/i,
+      });
+      fireEvent.click(privacyToggle);
+      await waitFor(() => {
+        assert.deepEqual(sectionViews(), ['mobile_home', 'hub', 'mobile_home', 'mobile_home']);
+      });
+    } finally {
+      view.unmount();
+      Object.defineProperty(harness.window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: origMatchMedia,
+      });
+      unsubscribeUsageBridge();
+      resetReturnSignalsStateForTests();
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R836: desktop wide viewport cold start still emits hub even though mobileHomeOpen defaults true', async () => {
+    const { resetReturnSignalsStateForTests } = await import('./utils/returnSignals');
+    const { installUsageSignalTelemetryBridge } = await import('./utils/telemetry');
+
+    resetReturnSignalsStateForTests();
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const unsubscribeUsageBridge = installUsageSignalTelemetryBridge();
+    await initTelemetry(
+      { posthogKey: 'phc_r836_desktop_hub_tracking' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+    try {
+      await waitFor(
+        () => {
+          assert.ok(posthogEvents.some((e) => e.event === 'section_viewed'));
+        },
+        { timeout: 5000 },
+      );
+      const sections = posthogEvents
+        .filter((e) => e.event === 'section_viewed')
+        .map((e) => e.properties?.section);
+      assert.deepEqual(sections, ['hub']);
+    } finally {
+      view.unmount();
+      unsubscribeUsageBridge();
+      resetReturnSignalsStateForTests();
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R836: failed handleTrySampleClub captures Sentry exception with auto tab and emits sample_club_load_failed', async () => {
+    const { resetSampleClubFixtureCacheForTests } = await import('./data/sampleClubFixture');
+    const { resetReturnSignalsStateForTests } = await import('./utils/returnSignals');
+
+    resetSampleClubFixtureCacheForTests();
+    resetReturnSignalsStateForTests();
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const sentryCalls: Array<{ exception: unknown; context?: { tags?: Record<string, string> } }> =
+      [];
+    await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        posthogKey: 'phc_r836_sample_club_failure',
+      },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            sentryCalls.push({ exception, context });
+          },
+        }),
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response('Service Unavailable', { status: 503 })) as typeof fetch;
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+    try {
+      const trySampleButtons = await screen.findAllByRole('button', { name: /Try Sample Club/i });
+      fireEvent.click(trySampleButtons[0]);
+
+      await waitFor(
+        () => {
+          assert.ok(posthogEvents.some((e) => e.event === 'sample_club_load_failed'));
+          assert.ok(
+            sentryCalls.some(
+              (c) =>
+                c.context?.tags?.scope === 'onboarding.sample_club' &&
+                c.context?.tags?.stage === 'load_fixture',
+            ),
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      const sampleErr = sentryCalls.find(
+        (c) => c.context?.tags?.scope === 'onboarding.sample_club',
+      );
+      assert.equal(sampleErr?.context?.tags?.stage, 'load_fixture');
+      assert.equal(sampleErr?.context?.tags?.tab, 'hub');
+    } finally {
+      view.unmount();
+      globalThis.fetch = origFetch;
+      resetSampleClubFixtureCacheForTests();
+      resetReturnSignalsStateForTests();
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

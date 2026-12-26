@@ -103,4 +103,26 @@ describe('server usage signals', () => {
     assert.deepEqual(summary.byTransport, { server: 1 });
     assert.equal('events' in summary, false);
   });
+
+  it('R836: accepts mobile_home section views and aggregates them under bySection', () => {
+    const mobileHome = sanitizeUsageEvent(
+      {
+        v: 1,
+        name: 'section_view',
+        section: 'mobile_home',
+        appVersion: '1.1.0',
+        clubName: 'Secret FC',
+      },
+      new Date('2026-12-26T10:00:00.000Z'),
+    );
+    assert.ok(mobileHome);
+    assert.equal(mobileHome.name, 'section_view');
+    assert.equal(mobileHome.section, 'mobile_home');
+    assert.equal('clubName' in mobileHome, false);
+
+    recordUsageEvent(mobileHome, false);
+    const summary = getUsageSummary();
+    assert.equal(summary.total, 1);
+    assert.deepEqual(summary.bySection, { mobile_home: 1 });
+  });
 });

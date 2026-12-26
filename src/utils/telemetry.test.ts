@@ -2044,7 +2044,10 @@ describe('telemetry', () => {
       appSource,
       /captureEvent\('sample_club_loaded',\s*\{\s*player_count:\s*fixture\.players\.length\s*\}\)/,
     );
-    assert.match(appSource, /captureEvent\('sample_club_load_failed'\)/);
+    assert.match(
+      appSource,
+      /reportWorkflowFailure\(\{[\s\S]*?scope:\s*'onboarding\.sample_club'[\s\S]*?name:\s*'sample_club_load_failed'/,
+    );
     assert.match(
       appSource,
       /handleExitDemoForRealImport[\s\S]*?captureEvent\('sample_club_exited',\s*\{\s*reason:\s*'real_import'\s*\}\)/,
@@ -4457,5 +4460,106 @@ describe('telemetry', () => {
     assert.equal(posthogOptOutCalls, 1);
     assert.deepEqual(capturedEvents, []);
     assert.deepEqual(capturedExceptions, []);
+  });
+
+  test('R836: Sentry automatically attaches active workspace tab when omitted and preserves explicit caller tab overrides', async () => {
+    const captured: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+    await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            captured.push({ exception, context });
+          },
+        }),
+      },
+    );
+
+    // 1. Before any section is tracked, tags.tab is omitted
+    captureException(new Error('boot failure'), { scope: 'global.error' });
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0].context?.tags?.scope, 'global.error');
+    assert.equal(captured[0].context?.tags?.tab, undefined);
+
+    // 2. When a section is active (including mobile_home), tags.tab is attached automatically
+    trackSectionView('mobile_home');
+    captureException(new Error('boundary crash'), {
+      scope: 'error_boundary',
+      component: 'AppErrorBoundary',
+    });
+    assert.equal(captured.length, 2);
+    assert.equal(captured[1].context?.tags?.scope, 'error_boundary');
+    assert.equal(captured[1].context?.tags?.tab, 'mobile_home');
+
+    // 3. Explicit caller-provided tab takes precedence over getCurrentUsageSection()
+    trackSectionView('squad');
+    captureException(new Error('override crash'), { scope: 'tactics.save', tab: 'tactics' });
+    assert.equal(captured.length, 3);
+    assert.equal(captured[2].context?.tags?.scope, 'tactics.save');
+    assert.equal(captured[2].context?.tags?.tab, 'tactics');
+
+    // 4. Omitting context altogether still attaches tags.tab when a section is active
+    captureException(new Error('bare crash'));
+    assert.equal(captured.length, 4);
+    assert.equal(captured[3].context?.tags?.tab, 'squad');
+  });
+
+  test('R836: allow-lists save_library_load_failed and save_library_switch_failed stage values while stripping PII', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r836_save_library_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    assert.equal(isAllowListedAnalyticsEvent('save_library_load_failed'), true);
+    assert.equal(
+      sanitizeAnalyticsProperties('save_library_load_failed', {
+        clubName: 'Secret FC',
+        cacheKey: 'save-secret',
+      }),
+      undefined,
+    );
+
+    for (const stage of [
+      'missing_cached_payload',
+      'hydrate_cached_save',
+      'load_runtime',
+    ] as const) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('save_library_switch_failed', {
+          stage,
+          clubName: 'Secret FC',
+          cacheKey: 'save-secret',
+        }),
+        { stage },
+      );
+      captureEvent('save_library_switch_failed', { stage });
+    }
+    assert.equal(
+      sanitizeAnalyticsProperties('save_library_switch_failed', {
+        stage: 'invalid_stage',
+        clubName: 'Secret FC',
+      }),
+      undefined,
+    );
+
+    captureEvent('save_library_load_failed');
+    assert.deepEqual(
+      captured.map((entry) => ({ event: entry.event, stage: entry.properties?.stage })),
+      [
+        { event: 'save_library_switch_failed', stage: 'missing_cached_payload' },
+        { event: 'save_library_switch_failed', stage: 'hydrate_cached_save' },
+        { event: 'save_library_switch_failed', stage: 'load_runtime' },
+        { event: 'save_library_load_failed', stage: undefined },
+      ],
+    );
   });
 });

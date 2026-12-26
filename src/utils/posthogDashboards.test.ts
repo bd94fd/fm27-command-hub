@@ -538,6 +538,7 @@ describe('PostHog dashboard specification (R494)', () => {
     ]);
     assertR714TrendsTile('fm27-save-library-lifecycle', [
       'save_library_opened',
+      'save_library_load_failed',
       'save_library_switched',
       'save_library_switch_failed',
       'save_library_deleted',
