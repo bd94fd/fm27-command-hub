@@ -3063,6 +3063,11 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         null,
         'Failing Retry import button must not appear while offline',
       );
+      assert.equal(
+        screen.queryByRole('button', { name: 'Try Fast Sync' }),
+        null,
+        'Dead-end Try Fast Sync button must not appear on offline server_unreachable alert',
+      );
 
       fireEvent.click(decodeButtons[0]!);
       await waitFor(() => {

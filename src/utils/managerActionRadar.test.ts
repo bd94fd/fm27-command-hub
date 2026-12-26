@@ -553,6 +553,78 @@ test('per-save dismissal store persists across reloads, resets on newer saveDate
   });
 });
 
+test('R832: both promise radar alerts route to Hub Finances with Open Promises CTA', () => {
+  const hydrated = makeHydrated({
+    governance: {
+      clubPromises: [
+        {
+          id: 'cp-1',
+          subject: 'Improve Attacking Coaching',
+          targetName: 'Board',
+          status: 'breached',
+          dueDate: '2027-01-20',
+          source: 'board',
+        },
+      ],
+      playerPromiseAudits: [
+        {
+          playerName: 'Star Winger',
+          promisedPlayingTime: 'Star Player',
+          actualMinutesSharePct: 30,
+          expectedMinMinutesSharePct: 75,
+          status: 'breached',
+        },
+      ],
+      pendingContractRenewals: [],
+      agentContractDiscussions: [],
+    } as never,
+  });
+
+  const radar = buildManagerActionRadar({
+    hydrated,
+    players: [],
+    staff: [],
+    saveDate: '2027-01-15',
+  });
+
+  const playingTimeAlert = radar.alerts.find((a) => a.id === 'promises-playing-time');
+  const clubPromiseAlert = radar.alerts.find((a) => a.id === 'promises-club');
+  assert.ok(playingTimeAlert);
+  assert.ok(clubPromiseAlert);
+  for (const alert of [playingTimeAlert, clubPromiseAlert]) {
+    assert.deepEqual(alert.target, { tab: 'sync', panel: 'finances' });
+    assert.equal(alert.tab, 'sync');
+    assert.equal(alert.hubPanel, 'finances');
+    assert.equal(alert.ctaLabel, 'Open Promises');
+  }
+});
+
+test('R832: undated imports support dismiss and restore and clear on club switch or dated save', () => {
+  const storage = createMemoryStorage();
+  const brighton = normalizeRadarClubKey('Brighton');
+  const arsenal = normalizeRadarClubKey('Arsenal');
+
+  const after1 = dismissRadarAlertForSave(brighton, '--', 'wage-cap', storage);
+  assert.deepEqual([...after1], ['wage-cap']);
+  const after2 = dismissRadarAlertForSave(brighton, '   ', 'contracts', storage);
+  assert.deepEqual([...after2], ['wage-cap', 'contracts']);
+
+  const readUndated = readDismissedRadarAlertIds(brighton, '--', storage);
+  assert.equal(readUndated.has('wage-cap'), true);
+  assert.equal(readUndated.has('contracts'), true);
+
+  // Switching clubs isolates undated dismissals
+  assert.equal(readDismissedRadarAlertIds(arsenal, '--', storage).size, 0);
+
+  // Loading a dated save resets undated dismissals cleanly
+  assert.equal(readDismissedRadarAlertIds(brighton, '2027-01-15', storage).size, 0);
+
+  // Restoring clears undated dismissals
+  const restored = restoreDismissedRadarAlertsForSave(brighton, '--', storage);
+  assert.equal(restored.size, 0);
+  assert.equal(readDismissedRadarAlertIds(brighton, '--', storage).size, 0);
+});
+
 test('readObservedMentoringGroupsForRadar reads valid snapshots and ignores corrupt storage', () => {
   const storage = createMemoryStorage();
   const clubKey = normalizeRadarClubKey('Brighton');

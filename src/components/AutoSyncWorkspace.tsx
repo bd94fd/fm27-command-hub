@@ -1888,7 +1888,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               else if (secondary.kind === 'try_fast_sync') {
                 fastSyncManuallyToggledRef.current = true;
                 setFastSync(true);
-                retryImport(secondary.file, { fastSyncOverride: true });
+                if (!isDeviceOnline) {
+                  handleChangeDecodeTarget('local');
+                  retryImport(secondary.file, { fastSyncOverride: true, forceLocal: true });
+                } else {
+                  retryImport(secondary.file, { fastSyncOverride: true });
+                }
               } else if (secondary.kind === 'choose_another_file') openChooseAnotherFile();
               else {
                 setMobileOnboardingExpanded(true);
