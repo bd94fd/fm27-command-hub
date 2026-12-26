@@ -11,6 +11,7 @@
 import type { MatchLogEntry } from '../types/fm27';
 import { parseScoreGoals, sortMatchesChronologically } from './matchScopeHelpers';
 
+/** `'unbeaten'` means the managed club has zero wins against this opponent in scope. */
 export type OpponentConquestStatus = 'beaten' | 'unbeaten';
 export type OpponentConquestFilter = 'all' | 'beaten' | 'unbeaten' | 'away_conquered';
 export type OpponentConquestSortKey =

@@ -1064,7 +1064,8 @@ if (fs.existsSync(assetsDir)) {
       // R788: Decoupled from finance, ledger, staff, and store-schema chunks via squadWageSubtotal leaf helper.
       // R789: Narrowed to click-only chronicleExport.ts (-24.2 KiB inc).
       // R799: Embeds 5 pure inline SVG renderers (seasonDataGraphicsSvg.ts) + Manager Report Card/Data Graphics export tables (+~8 KiB inc; decoupled from shared-lazy-ui).
-      maxIncrementalGzipBytes: 34 * 1024,
+      // R833: Adds Opponent Conquest & Nemesis summary to Season Recap HTML/Markdown exports (+~0.4 KiB inc).
+      maxIncrementalGzipBytes: 37 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         ...SPLIT_FINANCES_STAFF_PATTERNS,

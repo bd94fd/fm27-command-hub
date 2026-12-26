@@ -1465,4 +1465,93 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(await screen.findByText('Match-by-Match Goal Margin'));
     assert.ok(screen.getByText('Monthly Points Breakdown'));
   });
+
+  test('R833: renders Open Conquest Dex button when onOpenConquestDex is provided, omits it when absent, and includes Conquest metrics in AI Season Story prompt', () => {
+    const baseMatch = makeMatches()[0];
+    const nemesisMatches: MatchLogEntry[] = [
+      {
+        ...baseMatch,
+        id: 'r833-1',
+        eventNumber: 1,
+        date: '10/08/2026',
+        opponent: 'West Ham',
+        venue: 'A',
+        result: 'W',
+        score: '2-0',
+      },
+      {
+        ...baseMatch,
+        id: 'r833-2',
+        eventNumber: 2,
+        date: '17/08/2026',
+        opponent: 'Arsenal',
+        venue: 'H',
+        result: 'L',
+        score: '0-2',
+      },
+      {
+        ...baseMatch,
+        id: 'r833-3',
+        eventNumber: 3,
+        date: '24/08/2026',
+        opponent: 'Arsenal',
+        venue: 'A',
+        result: 'D',
+        score: '1-1',
+      },
+    ];
+
+    const prompts: string[] = [];
+    let openDexCalls = 0;
+
+    // 1. Omitted onOpenConquestDex renders Conquest card cleanly without the button
+    const view = render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={nemesisMatches}
+        loansOut={[]}
+        onAskAnalyst={(prompt) => prompts.push(prompt)}
+      />,
+    );
+
+    const conquestCard = harness.document.querySelector(
+      '[data-purpose="season-recap-conquest-summary"]',
+    );
+    assert.ok(conquestCard, 'Expected Opponent Conquest & Nemesis summary card');
+    assert.ok(
+      screen.queryByRole('button', { name: /Open Conquest Dex/i }) === null,
+      'Open Conquest Dex button must not render when callback is omitted',
+    );
+
+    // 2. Provided onOpenConquestDex renders button with mobile/desktop touch targets and fires callback
+    view.rerender(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={nemesisMatches}
+        loansOut={[]}
+        onAskAnalyst={(prompt) => prompts.push(prompt)}
+        onOpenConquestDex={() => {
+          openDexCalls += 1;
+        }}
+      />,
+    );
+
+    const openDexBtn = screen.getByRole('button', { name: /Open Conquest Dex/i });
+    const btnClasses = openDexBtn.className.split(/\s+/);
+    assert.ok(btnClasses.includes('min-h-[44px]'));
+    assert.ok(btnClasses.includes('desktop-shell:min-h-[32px]'));
+    fireEvent.click(openDexBtn);
+    assert.equal(openDexCalls, 1);
+
+    // 3. AI Season Story prompt includes Conquest & Nemesis details
+    fireEvent.click(screen.getByRole('button', { name: /AI Season Story/i }));
+    assert.equal(prompts.length, 1);
+    assert.match(prompts[0], /Opponent Conquest & Nemesis: 1\/2 clubs beaten/);
+    assert.match(prompts[0], /1 away grounds conquered/);
+    assert.match(prompts[0], /Current Nemesis: Arsenal \(0W-1D-1L, 2 meetings\)/);
+  });
 });

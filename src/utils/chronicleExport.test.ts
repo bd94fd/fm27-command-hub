@@ -839,3 +839,82 @@ test('R806: buildSeasonRecapHtml and buildSeasonRecapMarkdown share identical Be
   assert.ok(fallbackHtml.includes('Season Best XI (4-3-3 DM Wide)'));
   assert.ok(fallbackMd.includes('## Season Best XI (4-3-3 DM Wide)'));
 });
+
+test('R833: Season Recap HTML and Markdown include Opponent Conquest & Nemesis summary when matches exist (with escaping) and omit it when empty', () => {
+  const withNemesis = makeRecapReport({
+    conquestSummary: {
+      totalMatches: 12,
+      totalOpponents: 8,
+      beatenCount: 6,
+      unbeatenCount: 2,
+      awayConqueredCount: 4,
+      longestUnbeatenStreak: 7,
+      longestWinlessStreak: 2,
+      nemesis: {
+        normalizedKey: 'club <nxt> & co',
+        opponent: 'Club <NXT> & Co',
+        played: 2,
+        wins: 0,
+        draws: 1,
+        losses: 1,
+        goalsFor: 1,
+        goalsAgainst: 3,
+        goalDiff: -2,
+        points: 1,
+        ppg: 0.5,
+        status: 'unbeaten',
+        homePlayed: 1,
+        homeWins: 0,
+        homeConquered: false,
+        awayPlayed: 1,
+        awayWins: 0,
+        awayConquered: false,
+        lastFacedDate: '2028-04-12',
+      },
+      rows: [],
+    },
+  });
+
+  const html = buildSeasonRecapHtml(withNemesis);
+  assert.ok(html.includes('Opponent Conquest &amp; Nemesis'));
+  assert.ok(html.includes('6 / 8'));
+  assert.ok(html.includes('Away Grounds Conquered'));
+  assert.ok(html.includes('Club &lt;NXT&gt; &amp; Co (0W-1D-1L)'));
+  assert.equal(html.includes('Club <NXT>'), false, 'HTML export must escape Nemesis name');
+  assert.ok(html.includes('7 unbeaten · 2 winless'));
+
+  const md = buildSeasonRecapMarkdown(withNemesis);
+  assert.ok(md.includes('## Opponent Conquest & Nemesis'));
+  assert.ok(md.includes('- **Clubs Beaten:** 6 / 8'));
+  assert.ok(md.includes('- **Away Grounds Conquered:** 4'));
+  assert.ok(md.includes('- **Current Nemesis:** Club <NXT> & Co (0W-1D-1L)'));
+  assert.ok(md.includes('- **Streaks:** 7 unbeaten · 2 winless'));
+
+  // Without Nemesis -> shows None
+  const noNemesis = makeRecapReport({
+    conquestSummary: {
+      ...withNemesis.conquestSummary!,
+      nemesis: null,
+    },
+  });
+  assert.ok(
+    buildSeasonRecapHtml(noNemesis).includes(
+      '<div class="kpi-label">Current Nemesis</div><div class="kpi-value">None</div>',
+    ),
+  );
+  assert.ok(buildSeasonRecapMarkdown(noNemesis).includes('- **Current Nemesis:** None'));
+
+  // Null or zero-match conquestSummary -> omitted cleanly
+  const noConquest = makeRecapReport({ conquestSummary: null });
+  assert.equal(buildSeasonRecapHtml(noConquest).includes('Opponent Conquest'), false);
+  assert.equal(buildSeasonRecapMarkdown(noConquest).includes('Opponent Conquest'), false);
+
+  const zeroMatchConquest = makeRecapReport({
+    conquestSummary: {
+      ...withNemesis.conquestSummary!,
+      totalMatches: 0,
+    },
+  });
+  assert.equal(buildSeasonRecapHtml(zeroMatchConquest).includes('Opponent Conquest'), false);
+  assert.equal(buildSeasonRecapMarkdown(zeroMatchConquest).includes('Opponent Conquest'), false);
+});

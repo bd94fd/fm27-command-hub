@@ -925,3 +925,100 @@ test('R806: buildSeasonRecapReport maps currencySymbol to pound, euro, dollar, o
     /high return on payroll/,
   );
 });
+
+test('R833: buildSeasonRecapReport attaches conquestSummary from active-season competitive matches and includes it in Analyst/prompt formatters', () => {
+  const matches: MatchLogEntry[] = [
+    mkMatch({
+      id: 'prev-1',
+      date: '2026-03-14', // previous 2025/26 season -> excluded
+      opponent: 'Old Season FC',
+      venue: 'A',
+      result: 'W',
+      score: '3-0',
+    }),
+    mkMatch({
+      id: 'fr-1',
+      date: '2026-07-20',
+      competition: 'Club Friendly', // friendly -> excluded
+      opponent: 'Friendly XI',
+      venue: 'A',
+      result: 'W',
+      score: '5-0',
+    }),
+    mkMatch({
+      id: 'c-1',
+      date: '2026-08-10',
+      opponent: 'KVK Tienen',
+      venue: 'A',
+      result: 'W',
+      score: '2-0',
+    }),
+    mkMatch({
+      id: 'c-2',
+      date: '2026-08-17',
+      opponent: 'Club NXT',
+      venue: 'H',
+      result: 'L',
+      score: '0-2',
+    }),
+    mkMatch({
+      id: 'c-3',
+      date: '2026-08-24',
+      opponent: 'Club NXT',
+      venue: 'A',
+      result: 'D',
+      score: '1-1',
+    }),
+  ];
+
+  const report = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [mkPlayer()],
+    matches,
+  });
+
+  assert.ok(report.conquestSummary);
+  assert.equal(report.conquestSummary.totalMatches, 3);
+  assert.equal(report.conquestSummary.totalOpponents, 2);
+  assert.equal(report.conquestSummary.beatenCount, 1);
+  assert.equal(report.conquestSummary.awayConqueredCount, 1);
+  assert.equal(report.conquestSummary.nemesis?.opponent, 'Club NXT');
+  assert.equal(report.conquestSummary.longestUnbeatenStreak, 1);
+  assert.equal(report.conquestSummary.longestWinlessStreak, 2);
+
+  const analystText = formatSeasonRecapForAnalyst(report);
+  assert.match(
+    analystText,
+    /OPPONENT CONQUEST & NEMESIS: 1\/2 clubs beaten, 1 away grounds conquered, Current Nemesis: Club NXT \(0W-1D-1L, 2 meetings\), Streaks: 1 unbeaten \/ 2 winless\./,
+  );
+
+  const promptText = buildSeasonRecapPrompt(report);
+  assert.match(
+    promptText,
+    /Opponent Conquest & Nemesis: 1\/2 clubs beaten, 1 away grounds conquered, Current Nemesis: Club NXT \(0W-1D-1L, 2 meetings\), Streaks: 1 unbeaten \/ 2 winless\./,
+  );
+
+  // Without an active Nemesis -> outputs Current Nemesis: None
+  const noNemesisReport = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [mkPlayer()],
+    matches: [matches[2]],
+  });
+  assert.equal(noNemesisReport.conquestSummary?.nemesis, null);
+  assert.match(formatSeasonRecapForAnalyst(noNemesisReport), /Current Nemesis: None/);
+  assert.match(buildSeasonRecapPrompt(noNemesisReport), /Current Nemesis: None/);
+
+  // Fast Sync / zero competitive matches -> conquestSummary is null and omitted from Analyst/prompt
+  const fastSyncReport = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [mkPlayer({ minutes: 0, rating: null, goals: 0, assists: 0 })],
+    matches: [],
+    isFastSync: true,
+  });
+  assert.equal(fastSyncReport.conquestSummary, null);
+  assert.doesNotMatch(formatSeasonRecapForAnalyst(fastSyncReport), /OPPONENT CONQUEST/i);
+  assert.doesNotMatch(buildSeasonRecapPrompt(fastSyncReport), /Opponent Conquest/i);
+});

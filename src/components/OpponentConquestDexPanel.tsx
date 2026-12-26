@@ -93,6 +93,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
   };
 
   const nem = summary.nemesis;
+  const isNemesisActive = Boolean(nem && activeOpponentKey === nem.normalizedKey);
   const filterChips: ReadonlyArray<{
     id: OpponentConquestFilter;
     label: string;
@@ -100,7 +101,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
   }> = [
     { id: 'all', label: 'All', count: summary.totalOpponents },
     { id: 'beaten', label: 'Beaten', count: summary.beatenCount },
-    { id: 'unbeaten', label: 'Unbeaten', count: summary.unbeatenCount },
+    { id: 'unbeaten', label: 'Not Yet Beaten', count: summary.unbeatenCount },
     { id: 'away_conquered', label: 'Away Conquered', count: summary.awayConqueredCount },
   ];
 
@@ -194,9 +195,15 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
             <div className="lg:col-span-7">
               {nem ? (
-                <div
+                <ToggleButton
+                  pressed={isNemesisActive}
                   data-purpose="nemesis-spotlight"
-                  className="h-full rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex items-center gap-3"
+                  onClick={() => onToggleOpponentFilter(nem.normalizedKey)}
+                  className={`w-full h-full min-h-[44px] desktop-shell:min-h-[32px] text-left rounded-lg border px-3 py-2 flex items-center gap-3 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    isNemesisActive
+                      ? 'border-emerald-500/50 bg-emerald-500/15 ring-1 ring-emerald-500/40'
+                      : 'border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15 hover:border-amber-500/60'
+                  }`}
                 >
                   <AlertTriangle
                     className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0"
@@ -216,7 +223,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                       {nem.lastFacedDate ? ` · Last faced ${nem.lastFacedDate}` : ''}
                     </span>
                   </div>
-                </div>
+                </ToggleButton>
               ) : (
                 <div
                   data-purpose="nemesis-neutral-state"
@@ -380,7 +387,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                             tone={row.status === 'beaten' ? 'positive' : 'critical'}
                             size="sm"
                           >
-                            {row.status === 'beaten' ? 'Beaten' : 'Unbeaten'}
+                            {row.status === 'beaten' ? 'Beaten' : 'Not Yet Beaten'}
                           </StatusBadge>
                         </td>
                         <td className="px-3 py-2 type-meta text-slate-600 dark:text-slate-400 whitespace-nowrap">
