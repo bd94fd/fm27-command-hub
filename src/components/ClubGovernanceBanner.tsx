@@ -67,19 +67,38 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
 
   if (!governance) return null;
 
-  const {
-    managerContract,
-    boardConfidence,
-    supporterConfidence,
-    boardObjectives,
-    clubPromises,
-    boardRequests = [],
-    pendingContractRenewals = [],
-    agentContractDiscussions = [],
-    captaincy = null,
-    playerPromiseAudits,
-    seasonStatsAvailable = true,
-  } = governance;
+  const managerContract = governance.managerContract ?? {
+    available: false,
+    managerName: 'Manager',
+  };
+  const boardConfidence = governance.boardConfidence ?? {
+    available: false,
+    grade: null,
+    score: null,
+    summary: null,
+  };
+  const supporterConfidence = governance.supporterConfidence ?? {
+    available: false,
+    grade: null,
+    score: null,
+    summary: null,
+  };
+  const boardObjectives = Array.isArray(governance.boardObjectives)
+    ? governance.boardObjectives
+    : [];
+  const clubPromises = Array.isArray(governance.clubPromises) ? governance.clubPromises : [];
+  const boardRequests = Array.isArray(governance.boardRequests) ? governance.boardRequests : [];
+  const pendingContractRenewals = Array.isArray(governance.pendingContractRenewals)
+    ? governance.pendingContractRenewals
+    : [];
+  const agentContractDiscussions = Array.isArray(governance.agentContractDiscussions)
+    ? governance.agentContractDiscussions
+    : [];
+  const captaincy = governance.captaincy ?? null;
+  const playerPromiseAudits = Array.isArray(governance.playerPromiseAudits)
+    ? governance.playerPromiseAudits
+    : [];
+  const seasonStatsAvailable = governance.seasonStatsAvailable ?? true;
   const boardRequestsSummary = formatBoardRequestsSummary(boardRequests);
   const pendingRenewalsSummary = formatPendingContractRenewalsSummary(
     pendingContractRenewals,
@@ -142,7 +161,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           {
             id: 'manager-contract',
             label: 'Manager Contract',
-            value: managerContract.managerName,
+            value: managerContract.managerName || 'Manager',
             sublabel: managerContract.available ? (
               <>
                 {managerContract.wagePw != null
@@ -526,11 +545,11 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           id={promisesPanelId}
           className="rounded-lg border surface-recessed divide-y divide-slate-800/70 max-h-56 overflow-y-auto text-xs"
         >
-          {playerPromiseAudits.map((a) => {
+          {playerPromiseAudits.map((a, idx) => {
             const statusDisplay = formatPromiseAuditStatus(a.status);
             return (
               <div
-                key={a.playerId}
+                key={a.playerId || `${a.playerName}-${idx}`}
                 className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
               >
                 <div className="min-w-0 flex flex-wrap items-center gap-2">

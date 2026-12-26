@@ -701,4 +701,55 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
 
     await harness.flushMicrotasks(5);
   });
+
+  test('renders safely when partial or Fast Sync persisted governance omits managerContract and nested arrays', async () => {
+    const partialGovernance = {
+      boardConfidence: {
+        available: true,
+        grade: 'B+',
+        score: 78,
+        summary: 'Pleased with league position',
+      },
+      playerPromiseAudits: [
+        {
+          playerId: '',
+          playerName: 'Bukayo Saka',
+          position: 'AM (R)',
+          promisedPlayingTime: 'Star Player',
+          expectedMinMinutesSharePct: 70,
+          minutesPlayed: 0,
+          actualMinutesSharePct: 0,
+          status: 'unverified',
+          note: 'Unverified — season minutes skipped by Fast Sync.',
+        },
+      ],
+      seasonStatsAvailable: false,
+    } as unknown as ClubGovernanceState;
+
+    render(<ClubGovernanceBanner governance={partialGovernance} />);
+
+    assert.ok(screen.getByText('Manager'));
+    assert.ok(screen.getByText(/Contract wage\/expiry not exposed in this FM27 save/i));
+    assert.ok(screen.getByText('B+'));
+    assert.ok(screen.getByText('Not exposed in this FM27 save'));
+    assert.ok(screen.getByText(/Season minutes skipped by Fast Sync/i));
+
+    fireEvent.click(screen.getByRole('button', { name: /Squad Playing-Time Audits \(1\)/i }));
+    assert.ok(screen.getByText('Bukayo Saka'));
+    assert.ok(screen.getByText('Full Sync required'));
+
+    await harness.flushMicrotasks(5);
+  });
+
+  test('renders safely when all nested governance fields are omitted', async () => {
+    const emptyGovernance = {} as unknown as ClubGovernanceState;
+
+    render(<ClubGovernanceBanner governance={emptyGovernance} />);
+
+    assert.ok(screen.getByText('Manager'));
+    assert.equal(screen.getAllByText('Not exposed in this FM27 save').length, 2);
+    assert.ok(screen.getByText(/Pre-season/i));
+
+    await harness.flushMicrotasks(5);
+  });
 });
