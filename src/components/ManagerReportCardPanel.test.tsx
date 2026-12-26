@@ -270,4 +270,43 @@ describe('ManagerReportCardPanel (R834)', () => {
       proto.getBoundingClientRect = origGetRect;
     }
   });
+
+  test('R840: exposes non-null overallGrade via sr-only heading text and mounts persistent radar status live region', () => {
+    const { rerender } = render(
+      <ManagerReportCardPanel reportCard={makeFullReportCard()} clubName="KVV Zelzate" />,
+    );
+
+    // Overall letter grade is exposed to assistive technology inside the heading while tile stays aria-hidden
+    const heading = screen.getByRole('heading', {
+      level: 3,
+      name: /84 \/ 100 Overall Manager Grade.*Grade A/i,
+    });
+    assert.ok(heading);
+
+    // Persistent sr-only live region is mounted even before any axis is selected
+    const liveStatus = screen.getByTestId('manager-fingerprint-axis-status');
+    assert.equal(liveStatus.getAttribute('role'), 'status');
+    assert.equal(liveStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(liveStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(liveStatus.textContent, '');
+
+    // Clicking an axis updates the persistent live region; clicking again clears it
+    const hitRateBtn = screen.getByRole('button', { name: /Signing Hit Rate/i });
+    fireEvent.click(hitRateBtn);
+    assert.equal(liveStatus.textContent, 'Signing Hit Rate: 84 out of 100');
+
+    fireEvent.click(hitRateBtn);
+    assert.equal(liveStatus.textContent, '');
+
+    // Fast Sync (overallGrade === null) omits grade text and never announces MISSING_VALUE
+    rerender(
+      <ManagerReportCardPanel reportCard={makeFastSyncReportCard()} clubName="KVV Zelzate" />,
+    );
+    const fastSyncHeading = screen.getByRole('heading', {
+      level: 3,
+      name: 'Manager Report Card — Fast Sync',
+    });
+    assert.equal(fastSyncHeading.textContent?.includes('Grade'), false);
+    assert.equal(fastSyncHeading.textContent?.includes('--'), false);
+  });
 });

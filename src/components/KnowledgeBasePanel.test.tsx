@@ -424,8 +424,8 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
           <FlakyTab />
         </LazyBoundary>,
       );
-      const reloadBtn = await screen.findByRole('button', { name: /Reload View/i });
-      fireEvent.click(reloadBtn);
+      await screen.findByRole('button', { name: /Copy Error Report/i });
+      fireEvent.click(screen.getByRole('button', { name: /Reload View/i }));
       assert.equal(resetCalls, 1);
       assert.ok(screen.getByText('Recovered tab'));
     } finally {
@@ -775,5 +775,22 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     const roleSearchInput = screen.getByLabelText('Search FM27 IP/OOP roles or key attributes');
     fireEvent.change(roleSearchInput, { target: { value: 'zzzz-no-such-role' } });
     assert.equal(rolesStatus.textContent, 'No FM27 roles match the current filters.');
+  });
+
+  test('R840: Role Catalog Phase and Position Group filter rails expose named role="group" containers', async () => {
+    renderKnowledgeBase();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Roles' }));
+    await screen.findByTestId('kb-roles-filter-status');
+
+    const phaseGroup = screen.getByRole('group', { name: 'Filter roles by phase' });
+    const phaseButtons = within(phaseGroup).getAllByRole('button');
+    assert.equal(phaseButtons.length, 3);
+    assert.equal(phaseButtons[0].getAttribute('aria-pressed'), 'true');
+
+    const posGroup = screen.getByRole('group', { name: 'Filter roles by position group' });
+    const posButtons = within(posGroup).getAllByRole('button');
+    assert.ok(posButtons.length >= 6);
+    assert.equal(posButtons[0].getAttribute('aria-pressed'), 'true');
   });
 });

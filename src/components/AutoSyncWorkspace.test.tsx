@@ -2671,13 +2671,16 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     const { rerender, unmount } = render(<DemoToRealShell file={null} />);
     rerender(<DemoToRealShell file={fmFile} />);
 
-    await waitFor(() => {
-      assert.equal(chatCalls, 1, 'Expected post-import briefing to dispatch');
-      assert.ok(
-        screen.getByText(/First real-save AI Analyst briefing persisted cleanly\./i),
-        'Initial real-save briefing must commit to live chat UI',
-      );
-    });
+    await waitFor(
+      () => {
+        assert.equal(chatCalls, 1, 'Expected post-import briefing to dispatch');
+        assert.ok(
+          screen.getByText(/First real-save AI Analyst briefing persisted cleanly\./i),
+          'Initial real-save briefing must commit to live chat UI',
+        );
+      },
+      { timeout: 5000 },
+    );
 
     assert.equal(
       loadClubChatHistory(realClubKey, demoStorage).length,

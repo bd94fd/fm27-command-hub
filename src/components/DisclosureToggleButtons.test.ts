@@ -1255,7 +1255,7 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
   const ariaStateRe =
     /\b(?:aria-pressed|aria-checked|aria-expanded|aria-current|aria-selected)\s*=|\brole\s*=\s*["'](?:tab|switch|radio|checkbox|menuitemcheckbox|menuitemradio)["']|\bgetTabProps\s*\(/;
   const nonToggleActionRe =
-    /\b(?:onToggleSortDir|handleHeaderSortClick|handleRequestDeleteCustom|data-pitch-slot-id)\b|Sort\s+\$\{[^}]*sortDir/;
+    /\b(?:onToggleSortDir|handleHeaderSortClick|handleSort|handleRequestDeleteCustom|data-pitch-slot-id)\b|Sort\s+\$\{[^}]*sortDir/;
 
   // Existing untouched out-of-scope files ratcheted at their current count (zero growth allowed).
   // All 12 R530 views, all 6 prior ToggleButton adopters, and any new file have an implicit cap of 0.
@@ -1320,6 +1320,228 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
       `${rel}: legacy stateless toggle cap ${cap} does not match actual ${actual}; tighten LEGACY_STATELESS_TOGGLE_CAPS`,
     );
   }
+
+  // R840: Expanded static guards for flipping ToggleButton/aria-pressed labels,
+  // stateless text-swapping action/state buttons, and ungrouped mapped ToggleButton rails.
+  const extractJsxOpenTag = (src: string, startIdx: number, tagLen: number): number => {
+    let i = startIdx + tagLen;
+    let depth = 0;
+    let inStr: string | null = null;
+    while (i < src.length) {
+      const ch = src[i];
+      if (inStr) {
+        if (ch === '\\' && inStr !== '`') {
+          i += 2;
+          continue;
+        }
+        if (ch === inStr) inStr = null;
+      } else {
+        if (ch === '"' || ch === "'" || ch === '`') inStr = ch;
+        else if (ch === '{') depth++;
+        else if (ch === '}') depth = Math.max(0, depth - 1);
+        else if (ch === '>' && depth === 0) break;
+      }
+      i++;
+    }
+    return i;
+  };
+
+  const flippingVisibleLabelRe =
+    /\?\s*(?:["'`][^"'`]*(?:Showing|Tracking|Tracked|Applied|Active|Hidden|Pinned|Selected|Included|Stop|Disable|Unpin|Untrack|Remove|Clear|Hide|Off|All Relevant)[^"'`]*["'`])\s*:\s*(?:["'`][^"'`]+["'`])|\?\s*(?:["'`][^"'`]+["'`])\s*:\s*(?:["'`][^"'`]*(?:Showing|Tracking|Tracked|Applied|Active|Hidden|Pinned|Selected|Included|Show |Track|Apply|Meaningful)[^"'`]*["'`])/i;
+  const flippingAriaLabelRe = /aria-label=\{\s*([^}]+)\}/;
+  const statelessSwapRe =
+    /\?\s*["'`][^"'`]*(?:Applied|Active|Enabled|Pinned|Tracked|Selected)[^"'`]*["'`]\s*:\s*["'`][^"'`]*(?:Apply|Enable|Pin|Track|Select)[^"'`]*["'`]/i;
+
+  const findFlippingPressedLabels = (src: string): number[] => {
+    const lines: number[] = [];
+    const re = /<(ToggleButton|button)\b/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src))) {
+      const tag = m[1];
+      const endTagIdx = extractJsxOpenTag(src, m.index, tag.length + 1);
+      const openTag = src.slice(m.index, endTagIdx + 1);
+      if (tag === 'button' && !/\baria-pressed\s*=/.test(openTag)) continue;
+
+      const ariaLabelMatch = flippingAriaLabelRe.exec(openTag);
+      const hasFlippingAriaLabel =
+        Boolean(ariaLabelMatch) &&
+        /\?[\s\S]*?:/.test(ariaLabelMatch![1]) &&
+        !/:\s*undefined\b/.test(ariaLabelMatch![1]);
+
+      const closeIdx = src.indexOf(`</${tag}>`, endTagIdx + 1);
+      const body = closeIdx >= 0 ? src.slice(endTagIdx + 1, closeIdx) : '';
+      const hasFlippingBody = flippingVisibleLabelRe.test(body);
+
+      if (hasFlippingAriaLabel || hasFlippingBody) {
+        lines.push(src.slice(0, m.index).split('\n').length);
+      }
+    }
+    return lines;
+  };
+
+  const findStatelessTextSwapButtons = (src: string): number[] => {
+    const lines: number[] = [];
+    const re = /<button\b/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src))) {
+      const endTagIdx = extractJsxOpenTag(src, m.index, 7);
+      const openTag = src.slice(m.index, endTagIdx + 1);
+      if (
+        /\b(?:aria-pressed|aria-checked|aria-expanded|aria-selected|aria-current|disabled|role)\s*=/.test(
+          openTag,
+        )
+      ) {
+        continue;
+      }
+      const closeIdx = src.indexOf('</button>', endTagIdx + 1);
+      if (closeIdx < 0) continue;
+      const body = src.slice(endTagIdx + 1, closeIdx);
+      if (statelessSwapRe.test(body)) {
+        lines.push(src.slice(0, m.index).split('\n').length);
+      }
+    }
+    return lines;
+  };
+
+  const findUngroupedToggleRails = (src: string): number[] => {
+    const lines: number[] = [];
+    const mapRe =
+      /\.map\s*\([^)]*\)\s*=>\s*(?:\(\s*|\{[\s\S]{0,600}?return\s*\(\s*)<ToggleButton\b/g;
+    let m: RegExpExecArray | null;
+    while ((m = mapRe.exec(src))) {
+      const before = src.slice(Math.max(0, m.index - 900), m.index);
+      if (!/role\s*=\s*["']group["']/.test(before)) {
+        lines.push(src.slice(0, m.index).split('\n').length);
+      }
+    }
+    return lines;
+  };
+
+  // Synthetic regression checks prove the R840 guards catch all 3 defect classes
+  assert.equal(
+    findFlippingPressedLabels(
+      `<ToggleButton pressed={show}>{show ? 'Showing Hidden' : 'Show Hidden'}</ToggleButton>`,
+    ).length,
+    1,
+  );
+  assert.equal(
+    findFlippingPressedLabels(
+      `<button type="button" aria-pressed={isTracked} aria-label={isTracked ? 'Stop tracking Bob' : 'Track Bob'}>Track</button>`,
+    ).length,
+    1,
+  );
+  assert.equal(
+    findStatelessTextSwapButtons(
+      `<button type="button" onClick={fn}>{applied ? 'Cap Applied' : 'Apply Cap Filter'}</button>`,
+    ).length,
+    1,
+  );
+  assert.equal(
+    findUngroupedToggleRails(
+      `<div className="flex">{opts.map((o) => (<ToggleButton key={o} pressed={x === o}>{o}</ToggleButton>))}</div>`,
+    ).length,
+    1,
+  );
+  assert.equal(
+    findUngroupedToggleRails(
+      `<div role="group" aria-label="Filter">{opts.map((o) => (<ToggleButton key={o} pressed={x === o}>{o}</ToggleButton>))}</div>`,
+    ).length,
+    0,
+  );
+
+  // Explicit legacy ratchets for untouched out-of-scope files (zero growth allowed; R840 targets are 0)
+  const LEGACY_FLIPPING_LABEL_CAPS: Record<string, number> = {
+    'src/components/HubAccessModal.tsx': 1,
+    'src/components/PlayerModalMobileStrip.tsx': 1,
+    'src/components/recruitment/ShortlistView.tsx': 4,
+  };
+  const LEGACY_STATELESS_SWAP_CAPS: Record<string, number> = {
+    'src/components/mobile/QuickCompareSheet.tsx': 1,
+    'src/components/recruitment/SelectionCompareDock.tsx': 1,
+  };
+  const LEGACY_UNGROUPED_RAIL_CAPS: Record<string, number> = {
+    'src/components/Fm27BinaryCalibrationLab.tsx': 2,
+    'src/components/LastMatchTacticBlueprintCard.tsx': 3,
+    'src/components/MatchLogArchive.tsx': 6,
+    'src/components/SaveSnapshotDiffPanel.tsx': 3,
+    'src/components/charts/MatchXgMomentumChart.tsx': 2,
+    'src/components/charts/SquadScatterAndPlannerCharts.tsx': 4,
+    'src/components/player-detail/AttributesTab.tsx': 1,
+    'src/components/recruitment/ContractHorizonView.tsx': 1,
+    'src/components/squad/SquadColumnsPicker.tsx': 1,
+    'src/components/squad/SquadCompareView.tsx': 1,
+    'src/components/squad/SquadProgressionView.tsx': 1,
+    'src/components/squad/SquadTrainingView.tsx': 1,
+  };
+
+  const flippingOffenders: string[] = [];
+  const swapOffenders: string[] = [];
+  const railOffenders: string[] = [];
+  const flippingCounts = new Map<string, number>();
+  const swapCounts = new Map<string, number>();
+  const railCounts = new Map<string, number>();
+
+  for (const full of walk(path.join(process.cwd(), 'src/components'))) {
+    const rel = path.relative(process.cwd(), full).replace(/\\/g, '/');
+    const src = fs.readFileSync(full, 'utf8');
+
+    const flipLines = findFlippingPressedLabels(src);
+    if (flipLines.length > 0) flippingCounts.set(rel, flipLines.length);
+    if (flipLines.length > (LEGACY_FLIPPING_LABEL_CAPS[rel] ?? 0)) {
+      flippingOffenders.push(
+        `${rel}:${flipLines.join(',')} (keep ToggleButton/aria-pressed label constant)`,
+      );
+    }
+
+    const swapLines = findStatelessTextSwapButtons(src);
+    if (swapLines.length > 0) swapCounts.set(rel, swapLines.length);
+    if (swapLines.length > (LEGACY_STATELESS_SWAP_CAPS[rel] ?? 0)) {
+      swapOffenders.push(
+        `${rel}:${swapLines.join(',')} (use ToggleButton or expose disabled/aria-pressed state)`,
+      );
+    }
+
+    const railLines = findUngroupedToggleRails(src);
+    if (railLines.length > 0) railCounts.set(rel, railLines.length);
+    if (railLines.length > (LEGACY_UNGROUPED_RAIL_CAPS[rel] ?? 0)) {
+      railOffenders.push(
+        `${rel}:${railLines.join(',')} (wrap mapped ToggleButton rail in role="group" with aria-label)`,
+      );
+    }
+  }
+
+  assert.equal(
+    flippingOffenders.length,
+    0,
+    `Flipping ToggleButton/aria-pressed labels detected:\n${flippingOffenders.join('\n')}`,
+  );
+  assert.equal(
+    swapOffenders.length,
+    0,
+    `Stateless text-swapping buttons detected:\n${swapOffenders.join('\n')}`,
+  );
+  assert.equal(
+    railOffenders.length,
+    0,
+    `Ungrouped ToggleButton rails detected:\n${railOffenders.join('\n')}`,
+  );
+
+  // Explicit R840 source contracts for stabilized toggles and named groups
+  const kbRolesSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/knowledge-base/KnowledgeBaseRolesTab.tsx'),
+    'utf8',
+  );
+  assert.match(kbRolesSrc, /role="group"[\s\S]*?aria-label="Filter roles by phase"/);
+  assert.match(kbRolesSrc, /role="group"[\s\S]*?aria-label="Filter roles by position group"/);
+
+  const windowPlannerSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/recruitment/WindowTransferPlannerPanel.tsx'),
+    'utf8',
+  );
+  assert.match(
+    windowPlannerSrc,
+    /role="group"[\s\S]*?aria-label="Suggested player sales to include in transfer budget"/,
+  );
 });
 
 test('R711: FilterResultsStatus renders quiet persistent polite live region and MentoringMarketFinder wires DisclosureButton without dangling aria-controls', () => {
@@ -1460,11 +1682,35 @@ test('R711: FilterResultsStatus renders quiet persistent polite live region and 
   );
   assert.match(auditPanelSrc, /<FilterResultsStatus\b/);
 
-  const knowledgeBaseSrc = fs.readFileSync(
-    path.join(process.cwd(), 'src/components/KnowledgeBasePanel.tsx'),
+  const knowledgeBaseRolesSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/knowledge-base/KnowledgeBaseRolesTab.tsx'),
     'utf8',
   );
-  assert.match(knowledgeBaseSrc, /<FilterResultsStatus\b/);
+  assert.match(knowledgeBaseRolesSrc, /<FilterResultsStatus\b/);
+
+  const windowPlannerSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/recruitment/WindowTransferPlannerPanel.tsx'),
+    'utf8',
+  );
+  assert.match(windowPlannerSrc, /<FilterResultsStatus\b/);
+
+  const seasonRecapSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/SeasonRecapAwardsCard.tsx'),
+    'utf8',
+  );
+  assert.match(seasonRecapSrc, /<FilterResultsStatus\b/);
+
+  const conquestDexSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/OpponentConquestDexPanel.tsx'),
+    'utf8',
+  );
+  assert.match(conquestDexSrc, /<FilterResultsStatus\b/);
+
+  const actionRadarSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/analyst/ManagerActionRadarCard.tsx'),
+    'utf8',
+  );
+  assert.match(actionRadarSrc, /<FilterResultsStatus\b/);
 
   const squadProgressionSrc = fs.readFileSync(
     path.join(process.cwd(), 'src/components/squad/SquadProgressionView.tsx'),

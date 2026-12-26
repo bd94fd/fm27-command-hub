@@ -459,9 +459,10 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     );
 
     assert.match(document.body.textContent || '', /Declining Veteran/i);
-    assert.match(document.body.textContent || '', /Showing All Relevant Shifts/i);
+    const minorShiftsBtn = getByRole('button', { name: 'Include Minor Shifts (±1)' });
+    assert.equal(minorShiftsBtn.getAttribute('aria-pressed'), 'true');
     fireEvent.click(getByRole('button', { name: 'Net Risers' }));
-    fireEvent.click(getByRole('button', { name: /Showing All Relevant Shifts/i }));
+    fireEvent.click(minorShiftsBtn);
     fireEvent.click(getByText('Declining Veteran'));
     assert.deepEqual(directions, ['RISERS']);
     assert.equal(toggledMinor, false);

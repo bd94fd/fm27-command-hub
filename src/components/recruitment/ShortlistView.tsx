@@ -435,17 +435,19 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
     return (
       <article
         className={`relative rounded-xl border p-3 sm:p-4 desktop-shell:p-3 space-y-2 sm:space-y-3 desktop-shell:space-y-2 text-left transition hover:border-emerald-400/60 ${
-          unavailableReason ? 'opacity-65 ' : ''
-        }${
           isCardSelected
-            ? 'border-emerald-500/70 bg-emerald-950/20'
-            : item.tier === 'direct_xi_upgrade'
-              ? 'border-emerald-500/45 bg-emerald-950/15'
-              : item.tier === 'fills_gap_now'
-                ? 'border-sky-500/40 bg-sky-950/15'
-                : item.tier === 'monitor_budget_blocked'
-                  ? 'border-amber-500/35 bg-amber-950/10'
-                  : 'border-slate-800 bg-slate-900/70'
+            ? unavailableReason
+              ? 'border-emerald-500/70 surface-recessed'
+              : 'border-emerald-500/70 bg-emerald-950/20'
+            : unavailableReason
+              ? 'surface-recessed border-slate-700/80 border-dashed'
+              : item.tier === 'direct_xi_upgrade'
+                ? 'border-emerald-500/45 bg-emerald-950/15'
+                : item.tier === 'fills_gap_now'
+                  ? 'border-sky-500/40 bg-sky-950/15'
+                  : item.tier === 'monitor_budget_blocked'
+                    ? 'border-amber-500/35 bg-amber-950/10'
+                    : 'border-slate-800 bg-slate-900/70'
         }`}
       >
         {/* Line 1: Full-width Header + Multi-Select Checkbox, followed by dedicated Verdict Badge row */}
@@ -947,14 +949,17 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
     if (advice) {
       const { target } = advice;
       const customUnavailableReason = getShortlistUnavailableReason(target, quote);
+      const customQuoteBadge = quote ? formatAgentQuoteBadge(quote, currencySymbol) : null;
       return (
         <article
           className={`relative rounded-xl border p-3 sm:p-4 space-y-3 text-left transition ${
-            customUnavailableReason ? 'opacity-75 ' : ''
-          }${
             isCardSelected
-              ? 'border-emerald-500/70 bg-slate-900/70'
-              : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
+              ? customUnavailableReason
+                ? 'border-emerald-500/70 surface-recessed'
+                : 'border-emerald-500/70 bg-slate-900/70'
+              : customUnavailableReason
+                ? 'surface-recessed border-slate-700/80 border-dashed hover:border-emerald-400/60'
+                : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
           }`}
         >
           <div className="space-y-1.5">
@@ -1008,6 +1013,16 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
               {target.transferValueState === 'capped' && (
                 <StatusBadge tone="warning" wrap className="max-w-full">
                   Not For Sale
+                </StatusBadge>
+              )}
+              {customUnavailableReason && target.transferValueState !== 'capped' && (
+                <StatusBadge
+                  tone={customUnavailableReason === 'dismissed' ? 'neutral' : 'critical'}
+                  wrap
+                  className="max-w-full"
+                >
+                  {customQuoteBadge?.label ??
+                    (customUnavailableReason === 'not_interested' ? 'Not Interested' : 'Dismissed')}
                 </StatusBadge>
               )}
               {target.hasAgreedFutureTransfer === true && (
@@ -2879,9 +2894,8 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         </span>
       </DisclosureButton>
       {(hiddenCount > 0 || showUnavailableTargets) && (
-        <button
-          type="button"
-          aria-pressed={showUnavailableTargets}
+        <ToggleButton
+          pressed={showUnavailableTargets}
           onClick={() => setShowUnavailableTargets((prev) => !prev)}
           className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 desktop-shell:px-2 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
             showUnavailableTargets
@@ -2894,10 +2908,8 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           ) : (
             <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <span>
-            {showUnavailableTargets ? 'Showing Hidden' : 'Show Hidden'} ({hiddenCount})
-          </span>
-        </button>
+          <span>Show Hidden ({hiddenCount})</span>
+        </ToggleButton>
       )}
     </div>
   );
@@ -3396,21 +3408,31 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             <span className="type-meta text-slate-300">
               Based on your club wage budget and Too Expensive agent refusals
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                const cap = Math.round(adaptiveWageCeiling.suggestedMaxWagePw);
-                setNumericRanges((prev) => ({
-                  ...prev,
-                  wage: { ...prev.wage, max: cap },
-                }));
-              }}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-semibold px-3 py-1 cursor-pointer transition whitespace-nowrap"
-            >
-              {numericRanges.wage?.max === Math.round(adaptiveWageCeiling.suggestedMaxWagePw)
-                ? 'Cap Applied'
-                : 'Apply Cap Filter'}
-            </button>
+            {(() => {
+              const suggestedCap = Math.round(adaptiveWageCeiling.suggestedMaxWagePw);
+              const isCapApplied = numericRanges.wage?.max === suggestedCap;
+              return (
+                <ToggleButton
+                  pressed={isCapApplied}
+                  onClick={() => {
+                    setNumericRanges((prev) => ({
+                      ...prev,
+                      wage: {
+                        ...prev.wage,
+                        max: prev.wage?.max === suggestedCap ? undefined : suggestedCap,
+                      },
+                    }));
+                  }}
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border text-xs font-semibold px-3 py-1 cursor-pointer transition whitespace-nowrap ${
+                    isCapApplied
+                      ? 'border-emerald-500/50 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200'
+                      : 'border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200'
+                  }`}
+                >
+                  Apply Cap Filter
+                </ToggleButton>
+              );
+            })()}
           </div>
         </aside>
       ) : null}

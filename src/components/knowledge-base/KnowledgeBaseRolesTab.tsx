@@ -111,7 +111,11 @@ export const KnowledgeBaseRolesTab: React.FC<KnowledgeBaseRolesTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            role="group"
+            aria-label="Filter roles by phase"
+            className="flex flex-wrap items-center gap-1.5"
+          >
             {(
               [
                 { id: 'ALL', label: `All (${FM27_ROLE_CATALOG.length})` },
@@ -146,7 +150,11 @@ export const KnowledgeBaseRolesTab: React.FC<KnowledgeBaseRolesTabProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div
+          role="group"
+          aria-label="Filter roles by position group"
+          className="flex flex-wrap gap-1.5"
+        >
           {POSITION_GROUPS.map((grp) => (
             <ToggleButton
               key={grp}

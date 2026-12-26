@@ -581,4 +581,127 @@ describe('R367: shortlist dismissal schema, default exclusion, quick actions, an
     assert.ok(screen.getByRole('button', { name: '★ Pinned (2)' }));
     assert.ok(screen.getByText('2 Budget-Ready Moves'));
   });
+
+  test('R840: standard and custom unavailable shortlist cards avoid low-opacity container utilities and use recessed dashed styling with StatusBadge indicators', () => {
+    const cappedTarget = makeTarget({
+      uid: 701,
+      name: 'Capped Unavailable Target',
+      transferValueState: 'capped',
+    });
+    const dismissedTarget = makeTarget({
+      uid: 702,
+      name: 'Dismissed Unavailable Target',
+      transferValueState: 'ok',
+    });
+    const quotes: ShortlistAgentQuoteMap = {
+      '702': {
+        targetUid: 702,
+        interest: 'not_interested',
+        dealType: 'permanent',
+        quotedWagePw: null,
+        quotedFee: null,
+        updatedAt: '2026-12-01',
+        dismissReason: 'unwilling',
+        dismissedAt: '2026-12-01',
+      },
+    };
+    const customLists: ShortlistRecord[] = [
+      {
+        id: 'list-r840',
+        name: 'Custom Unavailable List',
+        description: 'Custom shortlist with unavailable targets',
+        playerIds: ['701', '702'],
+        createdAt: '2026-12-01',
+      },
+    ];
+    let restoredUid: number | null = null;
+    let inspectedName: string | null = null;
+
+    const lowOpacityRe = /\bopacity-(?:50|55|60|65|70|75|80|85|90)\b/;
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <ShortlistView
+          shortlistAudit={makeAudit([makeAdvice(cappedTarget), makeAdvice(dismissedTarget)])}
+          trackedTargets={[]}
+          shortlists={customLists}
+          clubName="KVV Zelzate"
+          agentQuotes={quotes}
+          onClearAgentQuote={(uid) => {
+            restoredUid = uid;
+          }}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={(t) => {
+            inspectedName = t.name;
+          }}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Reveal hidden targets in standard In-Game Shortlist
+    const showHiddenBtn = screen.getByRole('button', { name: /Show Hidden \(2\)/i });
+    assert.equal(showHiddenBtn.getAttribute('aria-pressed'), 'false');
+    fireEvent.click(showHiddenBtn);
+    assert.equal(
+      screen.getByRole('button', { name: /Show Hidden \(2\)/i }).getAttribute('aria-pressed'),
+      'true',
+    );
+
+    const standardArticles = [
+      screen.getByRole('button', { name: 'Capped Unavailable Target' }).closest('article'),
+      screen.getByRole('button', { name: 'Dismissed Unavailable Target' }).closest('article'),
+    ];
+    for (const article of standardArticles) {
+      assert.ok(article, 'Expected <article> container for standard unavailable card');
+      assert.equal(
+        lowOpacityRe.test(article.className),
+        false,
+        `Standard unavailable card must not apply low-opacity container utility: ${article.className}`,
+      );
+      assert.match(article.className, /\bsurface-recessed\b/);
+      assert.match(article.className, /\bborder-dashed\b/);
+    }
+    assert.ok(screen.getByText('Not For Sale'));
+    assert.ok(screen.getByText(/Dismissed/));
+
+    // Verify Select, Inspect, and Restore remain operable on standard unavailable cards
+    const selectCheckbox = screen.getByLabelText('Select Capped Unavailable Target');
+    fireEvent.click(selectCheckbox);
+    const selectedArticle = screen
+      .getByRole('button', { name: 'Capped Unavailable Target' })
+      .closest('article');
+    assert.match(selectedArticle?.className ?? '', /\bborder-emerald-500\/70\b/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Capped Unavailable Target' }));
+    assert.equal(inspectedName, 'Capped Unavailable Target');
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Restore Dismissed Unavailable Target to active shortlist',
+      }),
+    );
+    assert.equal(restoredUid, 702);
+
+    // Switch to Custom Shortlist and verify custom unavailable cards also avoid low-opacity utilities
+    fireEvent.click(screen.getByRole('button', { name: /Custom Unavailable List/i }));
+    const customArticles = [
+      screen.getByRole('button', { name: 'Capped Unavailable Target' }).closest('article'),
+      screen.getByRole('button', { name: 'Dismissed Unavailable Target' }).closest('article'),
+    ];
+    for (const article of customArticles) {
+      assert.ok(article, 'Expected <article> container for custom unavailable card');
+      assert.equal(
+        lowOpacityRe.test(article.className),
+        false,
+        `Custom unavailable card must not apply low-opacity container utility: ${article.className}`,
+      );
+      assert.match(article.className, /\bsurface-recessed\b/);
+    }
+    // Custom dismissed card displays its StatusBadge alongside Not For Sale on capped card
+    assert.ok(screen.getByText('Not For Sale'));
+    assert.ok(screen.getByText(/Dismissed/));
+  });
 });

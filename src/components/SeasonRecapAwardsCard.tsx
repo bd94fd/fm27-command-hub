@@ -16,6 +16,7 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
+import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
@@ -1024,12 +1025,18 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             </div>
           </div>
 
-          <div
-            aria-live="polite"
-            className="type-meta font-mono text-slate-500 dark:text-slate-400"
-          >
+          <div className="type-meta font-mono text-slate-500 dark:text-slate-400">
             Showing {filteredSquadGrades.length} of {squadGrades.length} active squad players
           </div>
+          <FilterResultsStatus
+            message={
+              filteredSquadGrades.length === 0
+                ? 'No squad players match the selected grade and position filters.'
+                : `Showing ${filteredSquadGrades.length} of ${squadGrades.length} active squad players.`
+            }
+            changeKey={`${gradeFilter}|${positionFilter}|${filteredSquadGrades.length}|${squadGrades.length}`}
+            testId="season-recap-squad-filter-status"
+          />
 
           {squadGrades.length === 0 && report.statsPending ? (
             <PartialSaveNotice
@@ -1119,34 +1126,35 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       return (
                         <tr
                           key={player.id}
-                          tabIndex={isRowInteractive ? 0 : undefined}
-                          role={isRowInteractive ? 'button' : undefined}
                           onClick={
                             isRowInteractive && matchedPlayer
                               ? () => onSelectPlayer?.(matchedPlayer)
                               : undefined
                           }
-                          onKeyDown={
-                            isRowInteractive && matchedPlayer
-                              ? (event) => {
-                                  if (event.key === 'Enter' || event.key === ' ') {
-                                    event.preventDefault();
-                                    onSelectPlayer?.(matchedPlayer);
-                                  }
-                                }
-                              : undefined
-                          }
                           className={
                             isRowInteractive
-                              ? 'hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500'
+                              ? 'hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer'
                               : undefined
                           }
                         >
                           <td className="py-3 px-3 whitespace-nowrap">
                             <div className="flex items-center gap-2">
-                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                                {player.name}
-                              </span>
+                              {isRowInteractive && matchedPlayer ? (
+                                <button
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    onSelectPlayer?.(matchedPlayer);
+                                  }}
+                                  className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                >
+                                  {player.name}
+                                </button>
+                              ) : (
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                  {player.name}
+                                </span>
+                              )}
                               <StatusBadge tone="info" size="xs">
                                 {player.position}
                               </StatusBadge>

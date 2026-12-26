@@ -965,10 +965,13 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
                     }`}
                   >
-                    {showMinorProgressionShifts
-                      ? 'Showing All Relevant Shifts (incl. minor ±1)'
-                      : `Meaningful Shifts First${hiddenMinorOnlyPlayers > 0 ? ` (+${hiddenMinorOnlyPlayers} minor-only hidden)` : ''}`}
+                    Include Minor Shifts (±1)
                   </ToggleButton>
+                  {!showMinorProgressionShifts && hiddenMinorOnlyPlayers > 0 && (
+                    <span className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                      {hiddenMinorOnlyPlayers} minor-only hidden
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -1538,14 +1541,9 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                 </button>
                               )}
                               {onToggleTrackTarget && (
-                                <button
-                                  type="button"
-                                  aria-pressed={isTracked}
-                                  aria-label={
-                                    isTracked
-                                      ? `Stop tracking ${prospect.playerName}`
-                                      : `Track ${prospect.playerName}`
-                                  }
+                                <ToggleButton
+                                  pressed={isTracked}
+                                  aria-label={`Track ${prospect.playerName}`}
                                   onClick={() =>
                                     onToggleTrackTarget(resolveWorldwideProspectTarget(prospect))
                                   }
@@ -1566,8 +1564,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                       aria-hidden="true"
                                     />
                                   )}
-                                  <span>{isTracked ? 'Tracking' : 'Track'}</span>
-                                </button>
+                                  <span>Track</span>
+                                </ToggleButton>
                               )}
                             </div>
                           )}

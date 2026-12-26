@@ -666,4 +666,55 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       assert.match(actionGroup.className, /\bsm:shrink-0\b/);
     }
   });
+
+  test('R840: disambiguates duplicate CTA buttons with Label in Name and mounts quiet-on-mount FilterResultsStatus outside expand/restore controls', () => {
+    const hydrated = makeRichHydratedSave();
+    const players = makeComponentSquad();
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+
+    render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-01-15"
+        onNavigate={() => {}}
+      />,
+    );
+
+    // Persistent live region is mounted even while collapsed and stays quiet on initial mount
+    const liveStatus = screen.getByTestId('manager-action-radar-status');
+    assert.equal(liveStatus.getAttribute('role'), 'status');
+    assert.equal(liveStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(liveStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(liveStatus.textContent, '');
+    assert.equal(liveStatus.querySelector('button'), null);
+
+    fireEvent.click(screen.getByRole('button', { name: /^View all \(\d+\)$/ }));
+
+    // Duplicate-label CTA buttons ("Open Promises") have distinct accessible names starting with visible label
+    const clubPromiseCta = screen.getByRole('button', {
+      name: 'Open Promises — Club Promise Urgent',
+    });
+    const playingTimeCta = screen.getByRole('button', {
+      name: 'Open Promises — Playing-Time Promise Breached',
+    });
+    assert.equal(clubPromiseCta.textContent, 'Open Promises');
+    assert.equal(playingTimeCta.textContent, 'Open Promises');
+    assert.ok(clubPromiseCta.getAttribute('aria-label')?.startsWith('Open Promises'));
+    assert.ok(playingTimeCta.getAttribute('aria-label')?.startsWith('Open Promises'));
+
+    // Filtering updates live region
+    fireEvent.click(screen.getByRole('button', { name: /^FYI \(1\)$/ }));
+    assert.match(liveStatus.textContent ?? '', /Showing 1 FYI alert of \d+ active\./);
+
+    // Dismissing last alert in FYI tier announces empty tier state
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Contract Negotiations' }));
+    assert.match(liveStatus.textContent ?? '', /^0 FYI alerts active of \d+ total\.$/);
+
+    // Restoring dismissed alert announces updated active count
+    fireEvent.click(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+    assert.match(liveStatus.textContent ?? '', /Showing 1 FYI alert of \d+ active\./);
+  });
 });
