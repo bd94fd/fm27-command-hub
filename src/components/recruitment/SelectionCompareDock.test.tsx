@@ -239,4 +239,35 @@ describe('SelectionCompareDock floating dock and multi-player comparison sheet',
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close multi-player comparison' }));
     assert.equal(screen.queryByRole('dialog', { name: 'Multi-player comparison' }), null);
   });
+
+  test('R843: desktop floating dock Clear button aligns to desktop-shell:min-h-[36px], py-1.5, and rounded-lg while mobile Clear keeps min-h-[44px]', () => {
+    const t1 = makeTarget({ uid: 911, name: 'Luca Vermeulen', primaryPosition: 'ST (C)' });
+    render(
+      <CompareTrayProvider>
+        <TrayDriver seedTargets={[t1]} />
+        <SelectionCompareDock auditPlayers={[]} trackedTargets={[]} onToggleTrack={() => {}} />
+      </CompareTrayProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seed Tray' }));
+
+    const clearButtons = screen.getAllByRole('button', { name: 'Clear' });
+    assert.equal(clearButtons.length, 2, 'Expected mobile and desktop Clear buttons');
+    const desktopClear = clearButtons.find((btn: HTMLElement) =>
+      btn.className.includes('desktop-shell:min-h-[36px]'),
+    );
+    const mobileClear = clearButtons.find(
+      (btn: HTMLElement) => !btn.className.includes('desktop-shell:min-h-[36px]'),
+    );
+    assert.ok(desktopClear, 'Expected desktop Clear button with desktop-shell:min-h-[36px]');
+    assert.ok(mobileClear, 'Expected mobile Clear button preserving 44px touch target');
+
+    const desktopTokens = desktopClear.className.split(/\s+/);
+    assert.ok(desktopTokens.includes('min-h-[44px]'));
+    assert.ok(desktopTokens.includes('desktop-shell:min-h-[36px]'));
+    assert.ok(desktopTokens.includes('py-1.5'));
+    assert.ok(desktopTokens.includes('rounded-lg'));
+    assert.ok(!desktopTokens.includes('rounded-xl'));
+    assert.ok(mobileClear.className.split(/\s+/).includes('min-h-[44px]'));
+  });
 });

@@ -1475,4 +1475,65 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     assert.equal(screen.queryByRole('button', { name: 'Captain Skipper' }), null);
     assert.ok(screen.getAllByText('Captain Skipper').length >= 1);
   });
+
+  test('R843: MentoringMarketFinder renders formatted Max Fee and Max Wage ceilings on dedicated type-meta helper lines below inputs with title tooltips', () => {
+    const squad = makeTestSquad();
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[makeTarget({ name: 'Veteran Mentor' })]}
+            finances={{
+              transferBudgetRemaining: 6_200_000,
+              wageBudgetWeekly: 120_000,
+              wagePayrollWeekly: 83_000,
+            }}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    const maxFeeInput = screen.getByLabelText(/^Max Fee/i) as HTMLInputElement;
+    const maxWageInput = screen.getByLabelText(/^Max Wage/i) as HTMLInputElement;
+    const maxAgeInput = screen.getByLabelText(/^Max Age/i) as HTMLInputElement;
+
+    const filterBar = maxFeeInput.closest('.grid');
+    assert.ok(filterBar, 'Expected 3-column filter grid');
+    assert.ok(
+      filterBar.className.includes('items-start'),
+      'Filter grid should use items-start so all 3 columns align at the top',
+    );
+    assert.equal(maxAgeInput.closest('.grid'), filterBar);
+
+    const feeLabel = maxFeeInput.closest('label');
+    const wageLabel = maxWageInput.closest('label');
+    assert.ok(feeLabel && wageLabel);
+
+    const feeHelper = feeLabel.querySelector('span[title]') as HTMLSpanElement | null;
+    const wageHelper = wageLabel.querySelector('span[title]') as HTMLSpanElement | null;
+    assert.ok(feeHelper, 'Expected formatted Max Fee helper span with title attribute');
+    assert.ok(wageHelper, 'Expected formatted Max Wage helper span with title attribute');
+
+    // Helper spans must follow the <input> element in DOM order (below input, not inline in label header)
+    assert.ok(
+      Boolean(maxFeeInput.compareDocumentPosition(feeHelper) & Node.DOCUMENT_POSITION_FOLLOWING),
+      'Formatted Max Fee readout must appear below the input',
+    );
+    assert.ok(
+      Boolean(maxWageInput.compareDocumentPosition(wageHelper) & Node.DOCUMENT_POSITION_FOLLOWING),
+      'Formatted Max Wage readout must appear below the input',
+    );
+
+    assert.ok(feeHelper.className.includes('type-meta'));
+    assert.ok(feeHelper.className.includes('font-mono'));
+    assert.equal(feeHelper.getAttribute('title'), feeHelper.textContent);
+    assert.ok(feeHelper.textContent?.includes('£6.20M'));
+
+    assert.ok(wageHelper.className.includes('type-meta'));
+    assert.ok(wageHelper.className.includes('font-mono'));
+    assert.equal(wageHelper.getAttribute('title'), wageHelper.textContent);
+    assert.ok(wageHelper.textContent?.includes('£37.0K/wk'));
+  });
 });

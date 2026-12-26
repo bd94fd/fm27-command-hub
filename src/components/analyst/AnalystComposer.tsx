@@ -291,7 +291,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           onClick={handleImportClick}
           aria-label="Import .fm / View / Image"
           title="Import .fm save, exported squad view (.html, .rtf, .csv), or screenshot"
-          className="hidden desktop-shell:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
+          className="hidden desktop-shell:inline-flex min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg cursor-pointer transition shrink-0"
         >
           <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <span>Import .fm / View / Image</span>
@@ -302,7 +302,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           onClick={onPasteButtonClick}
           aria-label="Paste text or screenshot"
           title="Paste text or a screenshot from your clipboard"
-          className="hidden desktop-shell:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
+          className="hidden desktop-shell:inline-flex min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg cursor-pointer transition shrink-0"
         >
           <ClipboardPaste className="w-4 h-4 text-sky-600 dark:text-sky-400" />
           <span className="hidden desktop-shell:inline">Paste</span>

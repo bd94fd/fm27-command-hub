@@ -1882,4 +1882,116 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByTestId('league-projections-table'));
     assert.equal(screen.queryByTestId('league-projections-fallback'), null);
   });
+
+  test('R843: separates title/subtitle block from view-mode strip, removes truncate on Bargain Markets subtitle, and exposes title tooltips', () => {
+    const rows = make16ClubRows();
+    const standing: NonNullable<DecodedFmSavePayload['leagueStanding']> = {
+      competitionId: 11,
+      competitionName: 'Premier Division Championship',
+      position: 3,
+      totalTeams: 16,
+      played: 12,
+      won: 8,
+      drawn: 1,
+      lost: 3,
+      goalsFor: 23,
+      goalsAgainst: 12,
+      goalDiff: 11,
+      points: 25,
+      homeSplit: null,
+      awaySplit: null,
+      nextOpponentStanding: null,
+      top5: [],
+      rows,
+    };
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[makePlayer({ id: 'gk1', name: 'First GK', position: 'GK', wagePw: 12_000 })]}
+          leagueStanding={standing}
+          divisionBenchmarks={SAMPLE_BENCHMARKS}
+          competitionRules={SAMPLE_RULES}
+          crossLeagueValueIndex={{
+            minPricedPlayers: 30,
+            totalQualifyingLeagues: 4,
+            totalPricedPlayers: 1420,
+            leagues: [
+              {
+                competitionId: 11,
+                competitionName: 'Premier Division Championship',
+                nationName: 'England',
+                isManagedLeague: true,
+                pricedPlayers: 420,
+                medianValueRatio: 220_000,
+                medianTransferValue: 3_100_000,
+                medianWeeklyWage: 18_000,
+                byPositionGroup: {},
+              },
+              {
+                competitionId: 200,
+                competitionName: 'Superliga',
+                nationName: 'Denmark',
+                isManagedLeague: false,
+                pricedPlayers: 320,
+                medianValueRatio: 75_000,
+                medianTransferValue: 900_000,
+                medianWeeklyWage: 4_500,
+                byPositionGroup: {},
+              },
+            ],
+          }}
+          wageBudgetWeekly={250_000}
+          wagePayrollWeekly={180_000}
+          saveDate="2027-04-21"
+          onRequestImport={() => {}}
+          onAskAnalyst={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    const heading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Premier Division Championship',
+    });
+    assert.equal(heading.getAttribute('title'), 'Premier Division Championship');
+
+    // Header wrapper separates title/subtitle block from the view-mode toggle strip vertically
+    const toggleGroup = screen.getByRole('group', { name: 'Standings table view mode' });
+    const headerWrapper = toggleGroup.parentElement;
+    assert.ok(headerWrapper);
+    assert.ok(
+      headerWrapper.className.includes('space-y-2'),
+      'Header wrapper should stack title/subtitle above view-mode strip',
+    );
+    assert.ok(!headerWrapper.className.includes('justify-between'));
+
+    // Projections mode: heading and subtitle have title attributes
+    fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
+    const projHeading = screen.getByRole('heading', { level: 2, name: 'Projections' });
+    assert.equal(projHeading.getAttribute('title'), 'Projections');
+    const projSubtitle = screen.getByText(/Premier Division Championship · 16 Teams/);
+    assert.equal(projSubtitle.getAttribute('title'), projSubtitle.textContent);
+
+    // Season Trajectory (charts) mode: heading and subtitle have title attributes
+    fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
+    const chartsHeading = screen.getByRole('heading', { level: 2, name: 'Season Trajectory' });
+    assert.equal(chartsHeading.getAttribute('title'), 'Season Trajectory');
+    const chartsSubtitle = chartsHeading.nextElementSibling as HTMLElement | null;
+    assert.ok(chartsSubtitle);
+    assert.equal(chartsSubtitle.textContent, 'Premier Division Championship');
+    assert.equal(chartsSubtitle.getAttribute('title'), 'Premier Division Championship');
+
+    // Bargain Markets mode: heading has title, subtitle has title and NO truncate class
+    fireEvent.click(screen.getByRole('button', { name: 'Bargain Markets' }));
+    const bmHeading = screen.getByRole('heading', { level: 2, name: 'Bargain Markets' });
+    assert.equal(bmHeading.getAttribute('title'), 'Bargain Markets');
+    const bmSubtitle = screen.getByText('4 qualifying leagues · 1,420 priced players');
+    assert.equal(bmSubtitle.getAttribute('title'), '4 qualifying leagues · 1,420 priced players');
+    assert.ok(
+      !bmSubtitle.className.split(/\s+/).includes('truncate'),
+      'Bargain Markets subtitle must not apply truncate so it renders unclipped across lg:col-span-8',
+    );
+  });
 });

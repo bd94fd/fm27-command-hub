@@ -246,15 +246,10 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
       </div>
 
       {/* Compact Budget, Wage, and Max Age Filter Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-2 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 items-start gap-2 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3">
         <label className="flex flex-col gap-1 min-w-0">
-          <span className="flex items-center gap-1 type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 whitespace-nowrap overflow-hidden">
-            <span className="shrink-0">Max Fee</span>
-            {parsedMaxFee !== null && (
-              <span className="font-mono text-slate-900 dark:text-slate-200 truncate">
-                ({formatCompactCurrency(parsedMaxFee, currencySymbol)})
-              </span>
-            )}
+          <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 whitespace-nowrap">
+            Max Fee
           </span>
           <input
             type="number"
@@ -267,16 +262,19 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
             placeholder="Any fee"
             className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
           />
+          {parsedMaxFee !== null && (
+            <span
+              title={formatCompactCurrency(parsedMaxFee, currencySymbol)}
+              className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 truncate"
+            >
+              {formatCompactCurrency(parsedMaxFee, currencySymbol)}
+            </span>
+          )}
         </label>
 
         <label className="flex flex-col gap-1 min-w-0">
-          <span className="flex items-center gap-1 type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 whitespace-nowrap overflow-hidden">
-            <span className="shrink-0">Max Wage</span>
-            {parsedMaxWage !== null && (
-              <span className="font-mono text-slate-900 dark:text-slate-200 truncate">
-                ({formatCompactWeeklyWage(parsedMaxWage, currencySymbol)})
-              </span>
-            )}
+          <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 whitespace-nowrap">
+            Max Wage
           </span>
           <input
             type="number"
@@ -289,10 +287,18 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
             placeholder="Any wage"
             className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
           />
+          {parsedMaxWage !== null && (
+            <span
+              title={formatCompactWeeklyWage(parsedMaxWage, currencySymbol)}
+              className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 truncate"
+            >
+              {formatCompactWeeklyWage(parsedMaxWage, currencySymbol)}
+            </span>
+          )}
         </label>
 
         <label className="flex flex-col gap-1 min-w-0">
-          <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 whitespace-nowrap truncate">
+          <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400 whitespace-nowrap">
             Max Age
           </span>
           <input

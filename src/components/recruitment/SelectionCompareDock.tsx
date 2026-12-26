@@ -280,7 +280,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
                   <button
                     type="button"
                     onClick={() => clearCompareTray()}
-                    className="min-h-[44px] px-3 rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
                   >
                     Clear
                   </button>

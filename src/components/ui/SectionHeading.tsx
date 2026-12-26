@@ -63,6 +63,7 @@ interface SectionHeadingBaseProps {
   id?: string;
   ref?: React.Ref<HTMLHeadingElement>;
   tabIndex?: number;
+  title?: string;
   className?: string;
   children?: React.ReactNode;
 }
@@ -82,6 +83,7 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({
   id,
   ref,
   tabIndex,
+  title,
   className = '',
   children,
 }) => {
@@ -94,25 +96,25 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({
   switch (level) {
     case 1:
       return (
-        <h1 id={id} ref={ref} tabIndex={tabIndex} className={mergedClass}>
+        <h1 id={id} ref={ref} tabIndex={tabIndex} title={title} className={mergedClass}>
           {children}
         </h1>
       );
     case 2:
       return (
-        <h2 id={id} ref={ref} tabIndex={tabIndex} className={mergedClass}>
+        <h2 id={id} ref={ref} tabIndex={tabIndex} title={title} className={mergedClass}>
           {children}
         </h2>
       );
     case 3:
       return (
-        <h3 id={id} ref={ref} tabIndex={tabIndex} className={mergedClass}>
+        <h3 id={id} ref={ref} tabIndex={tabIndex} title={title} className={mergedClass}>
           {children}
         </h3>
       );
     case 4:
       return (
-        <h4 id={id} ref={ref} tabIndex={tabIndex} className={mergedClass}>
+        <h4 id={id} ref={ref} tabIndex={tabIndex} title={title} className={mergedClass}>
           {children}
         </h4>
       );

@@ -3719,7 +3719,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSelectList(IN_GAME_SHORTLIST_ID)}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>View In-Game Shortlist ({inGameItems.length})</span>
@@ -3742,7 +3742,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSelectList(IN_GAME_SHORTLIST_ID)}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>View In-Game Shortlist ({inGameItems.length})</span>
@@ -3752,7 +3752,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                         type="button"
                         disabled={isImportingScouting}
                         onClick={() => scoutingImportInputRef.current?.click()}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>Import Scouting View</span>
@@ -3782,7 +3782,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSelectList(EXPIRING_MARKET_LIST_ID)}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Browse Expiring Market ({expiringMarketItems.length})</span>
@@ -3791,7 +3791,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSelectList(RELEASE_CLAUSES_MARKET_LIST_ID)}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Browse Release Clauses ({releaseClauseItems.length})</span>
@@ -3800,7 +3800,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSelectList(SURPLUS_POOL_MARKET_LIST_ID)}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Browse Surplus / League Pool ({surplusPoolItems.length})</span>
@@ -3811,7 +3811,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                       type="button"
                       disabled={isImportingScouting}
                       onClick={() => scoutingImportInputRef.current?.click()}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Import Scouting View</span>
