@@ -357,7 +357,7 @@ describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', 
 
     // 2. /match-debrief with prose wrapper -> HTTP 200
     nextReply =
-      'Debrief ready: {"headlineVerdict":"Solid 2-0 win","xgAndExecutionAudit":"1.90 vs 0.45 xG","primaryTacticalFlaws":[],"subOptimalRoleCombinations":[],"inGameAdjustmentRecommendations":[],"sourceCitations":["Matches · Match Log"]} Hope that helps!';
+      'Debrief ready: {"headlineVerdict":"Solid 2-0 win","xgAndExecutionAudit":"1.90 vs 0.45 xG","primaryTacticalFlaws":["Late fatigue"],"subOptimalRoleCombinations":["Right-flank spacing"],"inGameAdjustmentRecommendations":["Refresh wide legs"],"sourceCitations":["Matches · Match Log"]} Hope that helps!';
     const debriefOk = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -369,7 +369,7 @@ describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', 
 
     // 3. /journey-report with fenced JSON -> HTTP 200
     nextReply =
-      '```json\n{"headline":"Upward trajectory","journeyArc":"Improved xG","tacticalEvolution":"Cleaner dual-phase rest defence","governanceAndPromisesAudit":"Board satisfied with promises","whatImproved":[],"whatWorsened":[],"thingsToNote":[],"priorityNextActions":[],"sourceCitations":["Hub · Live Club Snapshot"]}\n```';
+      '```json\n{"headline":"Upward trajectory","journeyArc":"Improved xG","tacticalEvolution":"Cleaner dual-phase rest defence","governanceAndPromisesAudit":"Board satisfied with promises","whatImproved":["Pressing efficiency"],"whatWorsened":["Set-piece xGA"],"thingsToNote":["Expiring contracts"],"priorityNextActions":["Renew captain"],"sourceCitations":["Hub · Live Club Snapshot"]}\n```';
     const journeyOk = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

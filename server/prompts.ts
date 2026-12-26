@@ -58,6 +58,53 @@ export function sanitizeTargetClubName(raw: unknown, fallback: string): string {
   return sanitized;
 }
 
+const MAX_BUILD_VERSION_CHARS = 40;
+const ACTIVE_BUILD_VERSION_RE =
+  /^(?:patch +)?\d+(?:\.\d+){1,3}(?:[-+][A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*)*$/i;
+const FMSAVE_VERSION_RE =
+  /^(?:fmsave +)?\d+(?:\.\d+){1,3}(?:[-+][A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*)*$/i;
+const BUILD_CA_PA_TOKEN_RE = /(?:^|[-+_.\s])(?:ca|pa)(?:[-+_.\s]?\d|\d)/i;
+
+function hasAsciiControlChar(raw: string): boolean {
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sanitizeStructuredVersionString(raw: unknown, pattern: RegExp): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  if (hasAsciiControlChar(raw)) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_BUILD_VERSION_CHARS) return undefined;
+  if (!pattern.test(trimmed)) return undefined;
+  if (BUILD_CA_PA_TOKEN_RE.test(trimmed) || scrubRawCaPaTokens(trimmed) !== trimmed) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+/**
+ * Strict server-side allowlist for optional FM27 build strings (e.g. "27.2.1",
+ * "27.2.1+2536568", "Patch 27.2.1"). Rejects control characters, newlines,
+ * arbitrary text, quotes, and CA/PA tokens so callers fall back to verified baselines.
+ */
+export function sanitizeActiveBuild(raw: unknown): string | undefined {
+  return sanitizeStructuredVersionString(raw, ACTIVE_BUILD_VERSION_RE);
+}
+
+/**
+ * Strict server-side allowlist for optional fmsave decoder version strings
+ * (e.g. "0.25.0", "0.18.5-test", "fmsave 0.25.0"). Rejects control characters,
+ * newlines, arbitrary text, quotes, and CA/PA tokens.
+ */
+export function sanitizeFmsaveVersion(raw: unknown): string | undefined {
+  return sanitizeStructuredVersionString(raw, FMSAVE_VERSION_RE);
+}
+
 function buildPersonaPreamble(persona: AnalystPersona, patchLabel: string): string {
   if (persona === 'sporting_director') {
     return 'PERSONA: Sporting Director & Recruitment Lead — prioritise squad-building sustainability, Squad Cost Ratio (SCR), wage-to-impact efficiency, age-curve succession, contract expiry risk, and role-fit recruitment profiles using relative Star Ratings and FM27 Engine Metrics only (never raw CA/PA).';
@@ -124,8 +171,8 @@ export function buildTacticalChatSystemPrompt(options: {
   currencySymbol?: CurrencySymbol | string | null;
 }): string {
   const persona = options.persona ?? 'chief_analyst';
-  const patchLabel = resolveFm27PatchLabel(options.activeBuild);
-  const fmsaveVersion = resolveFmsaveVersion(options.fmsaveVersion);
+  const patchLabel = resolveFm27PatchLabel(sanitizeActiveBuild(options.activeBuild));
+  const fmsaveVersion = resolveFmsaveVersion(sanitizeFmsaveVersion(options.fmsaveVersion));
   const targetClub = sanitizeTargetClubName(options.targetClub, 'the manager’s club');
   const currencySymbol =
     'currencySymbol' in options && options.currencySymbol === undefined
@@ -213,7 +260,7 @@ export function buildMatchDebriefSystemPrompt(
   targetClub: string,
   options?: { activeBuild?: string | null; currencySymbol?: CurrencySymbol | string | null },
 ): string {
-  const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
+  const patchLabel = resolveFm27PatchLabel(sanitizeActiveBuild(options?.activeBuild));
   const safeTargetClub = sanitizeTargetClubName(targetClub, 'the managed club');
   const explicitCurrency = parseOptionalCurrencySymbol(options?.currencySymbol);
   const currencyRuleLine = explicitCurrency
@@ -234,7 +281,7 @@ export function buildJourneyReportSystemPrompt(
   targetClub: string,
   options?: { activeBuild?: string | null; currencySymbol?: CurrencySymbol | string | null },
 ): string {
-  const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
+  const patchLabel = resolveFm27PatchLabel(sanitizeActiveBuild(options?.activeBuild));
   const safeTargetClub = sanitizeTargetClubName(targetClub, 'the managed club');
   const currencySymbol =
     options && 'currencySymbol' in options && options.currencySymbol === undefined

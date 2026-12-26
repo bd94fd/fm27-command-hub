@@ -77,6 +77,7 @@ async function buildDefaultSaveContext(prompt, vars) {
     saveDate: typeof vars.currentSaveDate === 'string' ? vars.currentSaveDate : DEFAULT_SAVE_DATE,
     activeBuild: typeof vars.activeBuild === 'string' ? vars.activeBuild : undefined,
     fmsaveVersion: typeof vars.fmsaveVersion === 'string' ? vars.fmsaveVersion : undefined,
+    currencySymbol: typeof vars.currencySymbol === 'string' ? vars.currencySymbol : undefined,
     userQuery: typeof prompt === 'string' ? prompt : '',
     storage: createInMemoryStorage(),
   });
@@ -200,6 +201,9 @@ function extractTacticalChatResponse(data) {
   if (data.chronicleOutcomeMetric !== undefined) {
     metadata.chronicleOutcomeMetric = data.chronicleOutcomeMetric;
   }
+  if (data.failoverUsed !== undefined) {
+    metadata.failoverUsed = data.failoverUsed;
+  }
 
   return Object.keys(metadata).length > 0
     ? { output: data.analysisMarkdown, metadata }
@@ -248,6 +252,9 @@ export function extractMatchDebriefResponse(data) {
   }
   if (data.inGameAdjustmentRecommendations !== undefined) {
     metadata.inGameAdjustmentRecommendations = data.inGameAdjustmentRecommendations;
+  }
+  if (data.failoverUsed !== undefined) {
+    metadata.failoverUsed = data.failoverUsed;
   }
 
   const output = sections.join('\n\n');
@@ -311,6 +318,9 @@ export function extractJourneyReportResponse(data) {
   }
   if (data.governanceAndPromisesAudit !== undefined) {
     metadata.governanceAndPromisesAudit = data.governanceAndPromisesAudit;
+  }
+  if (data.failoverUsed !== undefined) {
+    metadata.failoverUsed = data.failoverUsed;
   }
 
   const output = sections.join('\n\n');

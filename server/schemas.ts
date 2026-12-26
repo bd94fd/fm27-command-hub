@@ -1,6 +1,7 @@
 import { Type, type Schema } from '@google/genai';
 import { ANALYST_CITATION_SECTIONS } from '../src/utils/analystCitations.ts';
 import { resolveFm27PatchLabel } from '../src/utils/fm27SaveCompatibility.ts';
+import { sanitizeActiveBuild } from './prompts.ts';
 
 const SOURCE_CITATIONS_SCHEMA: Schema = {
   type: Type.ARRAY,
@@ -14,7 +15,7 @@ const SOURCE_CITATIONS_SCHEMA: Schema = {
 };
 
 export function buildTacticalChatSchema(activeBuild?: string | null): Schema {
-  const patchLabel = resolveFm27PatchLabel(activeBuild);
+  const patchLabel = resolveFm27PatchLabel(sanitizeActiveBuild(activeBuild));
   return {
     type: Type.OBJECT,
     properties: {
@@ -158,7 +159,7 @@ export function buildMatchDebriefSchema(options?: {
   activeBuild?: string | null;
 }): Schema {
   const hasTacticContext = options?.hasTacticContext ?? true;
-  const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
+  const patchLabel = resolveFm27PatchLabel(sanitizeActiveBuild(options?.activeBuild));
   return {
     type: Type.OBJECT,
     properties: {
@@ -201,7 +202,7 @@ export function buildMatchDebriefSchema(options?: {
 }
 
 export function buildJourneyReportSchema(activeBuild?: string | null): Schema {
-  const patchLabel = resolveFm27PatchLabel(activeBuild);
+  const patchLabel = resolveFm27PatchLabel(sanitizeActiveBuild(activeBuild));
   return {
     type: Type.OBJECT,
     properties: {

@@ -67,6 +67,22 @@ function collectUserFacingStrings(value, out) {
   }
 }
 
+function resolveEndpoint(context) {
+  const varsEndpoint = context?.vars?.endpoint;
+  if (typeof varsEndpoint === 'string' && varsEndpoint.trim().length > 0) {
+    return varsEndpoint.trim();
+  }
+  const providerConfigEndpoint = context?.provider?.config?.endpoint;
+  if (typeof providerConfigEndpoint === 'string' && providerConfigEndpoint.trim().length > 0) {
+    return providerConfigEndpoint.trim();
+  }
+  const configEndpoint = context?.config?.endpoint;
+  if (typeof configEndpoint === 'string' && configEndpoint.trim().length > 0) {
+    return configEndpoint.trim();
+  }
+  return 'tactical-chat';
+}
+
 /**
  * Evaluates an Analyst response (rendered output + all user-facing metadata strings
  * and structured `playerUpdates` role assignments) against all production FM27 accuracy
@@ -76,9 +92,20 @@ function collectUserFacingStrings(value, out) {
 export default function assertFm27AccuracyGuardrails(output, context) {
   const text = typeof output === 'string' ? output : String(output ?? '');
   const metadata = context?.providerResponse?.metadata;
+  const endpoint = resolveEndpoint(context);
+  const hasExplicitCurrencyVar =
+    context?.vars !== undefined &&
+    context?.vars !== null &&
+    Object.hasOwn(context.vars, 'currencySymbol') &&
+    context.vars.currencySymbol !== undefined;
   const rawCurrencySymbol =
     typeof context?.vars?.currencySymbol === 'string' ? context.vars.currencySymbol.trim() : '';
-  const expectedCurrencySymbol = rawCurrencySymbol.length > 0 ? rawCurrencySymbol : undefined;
+  const expectedCurrencySymbol =
+    rawCurrencySymbol.length > 0
+      ? rawCurrencySymbol
+      : !hasExplicitCurrencyVar && endpoint !== 'match-debrief'
+        ? '£'
+        : undefined;
 
   const texts = [];
   if (text.trim().length > 0) {

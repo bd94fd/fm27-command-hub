@@ -23,8 +23,8 @@ const AI_ROUTE_RESPONSE_CONTRACTS: Record<AiRouteContractKey, AiRouteResponseCon
   'tactical-chat': {
     routeLabel: 'Tactical Analyst',
     requiredNonEmptyStrings: ['analysisMarkdown'],
-    requiredStringArrays: ['followUpQuestions'],
-    optionalStringArrays: ['immediateClicks'],
+    requiredStringArrays: ['immediateClicks', 'followUpQuestions'],
+    optionalStringArrays: [],
   },
   'match-debrief': {
     routeLabel: 'Match Debrief',
@@ -57,6 +57,14 @@ export type AiResponseContractValidationResult =
       missingOrInvalidFields: string[];
     };
 
+function isValidStringArray(value: unknown, allowEmpty: boolean): boolean {
+  return (
+    Array.isArray(value) &&
+    (allowEmpty || value.length > 0) &&
+    value.every((item) => typeof item === 'string' && item.trim().length > 0)
+  );
+}
+
 export function validateAiRouteResponseContract(
   routeKey: AiRouteContractKey,
   payload: Record<string, unknown>,
@@ -72,18 +80,15 @@ export function validateAiRouteResponseContract(
   }
 
   for (const field of contract.requiredStringArrays) {
-    const value = payload[field];
-    if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+    if (!isValidStringArray(payload[field], false)) {
       missingOrInvalidFields.push(field);
     }
   }
 
   for (const field of contract.optionalStringArrays) {
     const value = payload[field];
-    if (value !== undefined) {
-      if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
-        missingOrInvalidFields.push(field);
-      }
+    if (value !== undefined && !isValidStringArray(value, true)) {
+      missingOrInvalidFields.push(field);
     }
   }
 
