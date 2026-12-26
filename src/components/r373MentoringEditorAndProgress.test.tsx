@@ -353,6 +353,20 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
       />,
     );
 
+    const collapsedText = document.body.textContent || '';
+    assert.match(collapsedText, /Mentoring & Personality Shifts/i);
+    assert.match(collapsedText, /1 Det jump/i);
+    assert.match(collapsedText, /\+3\.00 avg Det/i);
+    assert.match(collapsedText, /1 personality shift/i);
+    assert.doesNotMatch(collapsedText, /Mentoring Progress & Personality Shifts/i);
+
+    const mentoringToggle = screen.getByRole('button', { name: /^Expand$/i });
+    assert.equal(mentoringToggle.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(mentoringToggle);
+    assert.equal(mentoringToggle.getAttribute('aria-expanded'), 'true');
+    const panelId = mentoringToggle.getAttribute('aria-controls');
+    assert.ok(panelId && document.getElementById(panelId));
+
     const text = document.body.textContent || '';
     assert.match(text, /Mentoring Progress & Personality Shifts/i);
     assert.match(text, /Mentored Youngsters \(U22\)/i);

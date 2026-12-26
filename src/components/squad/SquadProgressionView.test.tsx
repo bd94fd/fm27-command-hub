@@ -1170,31 +1170,143 @@ describe('R802: SquadProgressionView Stalled U23 Prospects triage card and filte
 
     const { container } = render(<Controlled />);
 
-    // Triage card shows elapsed window, stalled rows, and action tags
-    assert.ok(screen.getByRole('heading', { name: 'Stalled U23 Prospects' }));
-    assert.match(container.textContent || '', /106 days/);
+    // R821: Compact alert strip in ALL mode shows count, elapsed window, and Review Stalled U23 CTA without duplicating full rows
+    const alertStrip = screen.getByRole('region', { name: 'Stalled U23 Prospects' });
+    assert.match(alertStrip.textContent || '', /Stalled U23 Prospects/);
+    assert.match(alertStrip.textContent || '', /106 days/);
+    assert.equal(screen.queryByText('Loan Out'), null);
+
+    // Clicking Review Stalled U23 switches to STALLED_U23 view, hides alert strip, and hands focus to Stalled U23 filter button
+    const reviewBtn = screen.getByRole('button', { name: /Review Stalled U23/i });
+    fireEvent.click(reviewBtn);
+
+    const stalledToggle = screen.getByRole('button', { name: /Stalled U23 \(3\)/i });
+    assert.equal(stalledToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(
+      screen.queryByRole('region', { name: 'Stalled U23 Prospects' }),
+      null,
+      'Alert strip must hide when STALLED_U23 filter is active',
+    );
+    assert.equal(
+      harness.document.activeElement,
+      stalledToggle,
+      'Review Stalled U23 should hand keyboard focus to the Stalled U23 filter button',
+    );
+    assert.match(container.textContent || '', /Showing 3 stalled U23 prospects\./);
+
+    // R821: No-op toggles are hidden in STALLED_U23 mode and replaced by plain-text scope note
+    assert.equal(screen.queryByRole('button', { name: /Meaningful Shifts First/i }), null);
+    assert.equal(screen.queryByRole('button', { name: /Include Departed/i }), null);
+    assert.ok(screen.getByText('Visible U23 attributes & minutes only'));
+
+    // Aligned 6-column desktop table renders each stalled prospect once with action tags and minutes
+    const stalledTable = container.querySelector('[data-testid="stalled-u23-table"]');
+    assert.ok(stalledTable, 'Expected aligned Stalled U23 table');
+    assert.equal(screen.getAllByText('Callum Reid').length, 1);
     assert.ok(screen.getByText('Loan Out'));
     assert.ok(screen.getByText('Increase Minutes'));
     assert.ok(screen.getByText('Sell-High'));
     assert.ok(screen.getByText('64 mins'));
 
-    // Click stalled player row in triage card -> triggers onSelectPlayer
+    // Click stalled player row in table -> triggers onSelectPlayer
     fireEvent.click(screen.getByRole('button', { name: /Callum Reid/i }));
     assert.equal(selected.length, 1);
     assert.equal(selected[0].uid, 92001);
-
-    // Toggle Stalled U23 filter -> isolates stalled prospect cards and updates polite live region
-    const stalledToggle = screen.getByRole('button', { name: /Stalled U23 \(3\)/i });
-    fireEvent.click(stalledToggle);
-    assert.equal(stalledToggle.getAttribute('aria-pressed'), 'true');
-    assert.match(container.textContent || '', /Showing 3 stalled U23 prospects\./);
-    assert.ok(screen.getAllByText('Visible Attr Δ').length === 3);
 
     // Strictly zero raw CA/PA text in rendered DOM
     assert.doesNotMatch(
       container.textContent || '',
       /\b(Current Ability|Potential Ability|CA:|PA:)\b/i,
     );
+  });
+
+  test('R821: combines Mentoring Determination Jumps and Mentoring Progress inside one collapsible disclosure collapsed by default', () => {
+    const mentor = makePlayer({
+      uid: 92101,
+      name: 'Senior Mentor',
+      position: 'MC',
+      age: 30,
+      personality: 'Model Professional',
+      attributes: {
+        ...makePlayer({ uid: 1, name: 'x', position: 'MC', age: 20 }).attributes,
+        determination: 18,
+      },
+    });
+    const kidBase = makePlayer({
+      uid: 92102,
+      name: 'Academy Kid',
+      position: 'MC',
+      age: 18,
+      personality: 'Balanced',
+      attributes: {
+        ...makePlayer({ uid: 2, name: 'y', position: 'MC', age: 18 }).attributes,
+        determination: 10,
+      },
+    });
+    const kidLatest = {
+      ...kidBase,
+      personality: 'Driven',
+      attributes: { ...kidBase.attributes, determination: 13 },
+    };
+    const groups = [{ groupNumber: 1, label: 'Core', members: ['Senior Mentor', 'Academy Kid'] }];
+    const baseSnap = buildProgressionSnapshot(
+      '2026-08-01',
+      'KVV Zelzate',
+      [mentor, kidBase],
+      '2026-08-01T00:00:00Z',
+      undefined,
+      groups,
+    );
+    const latestSnap = buildProgressionSnapshot(
+      '2026-11-15',
+      'KVV Zelzate',
+      [mentor, kidLatest],
+      '2026-11-15T00:00:00Z',
+      undefined,
+      groups,
+    );
+    const diff = computeProgressionDiff(baseSnap, latestSnap, { players: [mentor, kidLatest] });
+
+    render(
+      <SquadProgressionView
+        progressionArchive={[baseSnap, latestSnap]}
+        progressionDiff={diff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={[mentor, kidLatest]}
+      />,
+    );
+
+    const mentoringSection = screen.getByRole('region', {
+      name: 'Mentoring and Personality Shifts',
+    });
+    assert.match(mentoringSection.textContent || '', /1 Det jump/);
+    assert.match(mentoringSection.textContent || '', /\+3\.00 avg Det/);
+    assert.match(mentoringSection.textContent || '', /1 personality shift/);
+    assert.doesNotMatch(mentoringSection.textContent || '', /Mentoring Determination Jumps/i);
+
+    const toggle = screen.getByRole('button', { name: /^Expand$/i });
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+
+    fireEvent.click(toggle);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    const panelId = toggle.getAttribute('aria-controls');
+    const panel = panelId ? harness.document.getElementById(panelId) : null;
+    assert.ok(panel, 'Expected expanded mentoring panel');
+    assert.match(panel.textContent || '', /Mentoring Determination Jumps/i);
+    assert.match(panel.textContent || '', /Mentoring Progress & Personality Shifts/i);
+    assert.match(panel.textContent || '', /Academy Kid/);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Hide$/i }));
+    assert.equal(panelId ? harness.document.getElementById(panelId) : null, null);
   });
 
   test('R817: renders Recall / Review Loan action tag for stalled loaned-out U23 prospects', () => {
