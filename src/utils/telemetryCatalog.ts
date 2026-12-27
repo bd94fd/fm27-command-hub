@@ -79,7 +79,14 @@ type BackupExportFailureReasonValue = 'download_failed' | 'export_error' | 'runt
 type ReportExportFailureStageValue = 'prepare' | 'download' | 'render' | 'print';
 type ShareLinkFailureReasonValue = 'payload_too_large' | 'copy_failed' | 'share_failed';
 type StorageWriteStoreValue =
-  'save_history' | 'save_chronicle' | 'save_library' | 'role_weight_profiles' | 'transfer_plan';
+  | 'save_history'
+  | 'save_chronicle'
+  | 'save_library'
+  | 'role_weight_profiles'
+  | 'transfer_plan'
+  | 'shortlist_agent_quotes'
+  | 'club_dna_weights'
+  | 'mentoring_plan';
 type StorageWriteOperationValue = 'put' | 'delete' | 'restore' | 'reorder' | 'clear';
 type SaveLibrarySwitchFailureStageValue =
   'missing_cached_payload' | 'hydrate_cached_save' | 'load_runtime';
@@ -311,6 +318,22 @@ export type TacticsPresetInstructionsActionValue =
   'mentality_changed' | 'instruction_toggled' | 'loaded_from_save' | 'copied_from_save';
 export type TacticsPresetInstructionPhaseValue =
   'inPossession' | 'inTransition' | 'outOfPossession';
+export type ScoutDossierTabValue = 'fit' | 'attributes' | 'compare';
+export type SimilarReplacementsFilterValue = 'all' | 'budget_ready' | 'u26';
+export type SimilarReplacementActionValue = 'open_profile' | 'compare';
+export type AgentQuoteInterestValue = 'interested' | 'unsure' | 'not_interested';
+export type AgentQuoteDealTypeValue = 'free' | 'loan_1yr' | 'permanent';
+export type MentoringPlanEditActionValue =
+  | 'enter_edit'
+  | 'group_added'
+  | 'group_deleted'
+  | 'group_renamed'
+  | 'player_reassigned'
+  | 'member_role_toggled'
+  | 'applied_toggled'
+  | 'draft_discarded';
+export type TrainingAuditFilterControlValue = 'unit' | 'flagged_only' | 'search' | 'reset';
+export type TrainingAuditUnitFilterValue = 'all' | 'first' | 'u21';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -344,7 +367,7 @@ BF:file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|r
 BE:download_failed|export_error|runtime_load_failed
 RE:prepare|download|render|print
 SL:payload_too_large|copy_failed|share_failed
-ST:save_history|save_chronicle|save_library|role_weight_profiles|transfer_plan
+ST:save_history|save_chronicle|save_library|role_weight_profiles|transfer_plan|shortlist_agent_quotes|club_dna_weights|mentoring_plan
 SO:put|delete|restore|reorder|clear
 SLS:missing_cached_payload|hydrate_cached_save|load_runtime
 TS:parse_error|file_read_error
@@ -438,7 +461,15 @@ TBA:tactic_switched|phase_switched|role_confirmed|audit_requested
 TBP:ip|oop
 TFV:ranker|retraining
 TPIA:mentality_changed|instruction_toggled|loaded_from_save|copied_from_save
-TPIP:inPossession|inTransition|outOfPossession`;
+TPIP:inPossession|inTransition|outOfPossession
+SDT:fit|attributes|compare
+SRF:all|budget_ready|u26
+SRA:open_profile|compare
+AQI:interested|unsure|not_interested
+AQD:free|loan_1yr|permanent
+MPE:enter_edit|group_added|group_deleted|group_renamed|player_reassigned|member_role_toggled|applied_toggled|draft_discarded
+TAC:unit|flagged_only|search|reset
+TAU:all|first|u21`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -614,7 +645,20 @@ action_radar_analyst_handoff:surface=ARS,tier=ART,domain=ARD
 action_radar_alert_dismissed:surface=ARS,tier=ART,domain=ARD,remaining_count=i
 action_radar_dismissed_restored:surface=ARS,restored_count=i
 action_radar_filtered:tier_filter=ARF,result_count=i
-action_radar_panel_toggled:surface=ARS,control=ARC,expanded=b`;
+action_radar_panel_toggled:surface=ARS,control=ARC,expanded=b
+scout_dossier_tab_changed:tab=SDT
+scout_dossier_analyst_handoff:has_verified_quote=b
+similar_replacements_filtered:filter=SRF,result_count=i
+similar_replacement_action:action=SRA,is_budget_ready=b
+agent_quote_saved:interest=AQI,deal_type=AQD,has_dismiss_reason=b,has_notes=b,is_update=b
+agent_quote_cleared:
+club_dna_weights_updated:is_default=b
+mentoring_plan_saved:group_count=i,applied_count=i,cleared_to_auto=b
+mentoring_plan_reset:had_saved_plan=b,group_count=i
+mentoring_plan_copied:succeeded=b,group_count=i
+mentoring_plan_analyst_handoff:group_count=i,has_custom_plan=b
+mentoring_plan_edited:action=MPE,group_count=i
+training_audit_filtered:control=TAC,unit=TAU,flagged_only=b,has_search=b,result_count=i`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -1088,6 +1132,59 @@ export type AnalyticsEventProperties = {
     surface: ActionRadarSurfaceValue;
     control: ActionRadarPanelControlValue;
     expanded: boolean;
+  };
+  scout_dossier_tab_changed: {
+    tab: ScoutDossierTabValue;
+  };
+  scout_dossier_analyst_handoff: {
+    has_verified_quote: boolean;
+  };
+  similar_replacements_filtered: {
+    filter: SimilarReplacementsFilterValue;
+    result_count: number;
+  };
+  similar_replacement_action: {
+    action: SimilarReplacementActionValue;
+    is_budget_ready: boolean;
+  };
+  agent_quote_saved: {
+    interest: AgentQuoteInterestValue;
+    deal_type: AgentQuoteDealTypeValue;
+    has_dismiss_reason: boolean;
+    has_notes: boolean;
+    is_update: boolean;
+  };
+  agent_quote_cleared: Record<string, never>;
+  club_dna_weights_updated: {
+    is_default: boolean;
+  };
+  mentoring_plan_saved: {
+    group_count: number;
+    applied_count: number;
+    cleared_to_auto: boolean;
+  };
+  mentoring_plan_reset: {
+    had_saved_plan: boolean;
+    group_count: number;
+  };
+  mentoring_plan_copied: {
+    succeeded: boolean;
+    group_count: number;
+  };
+  mentoring_plan_analyst_handoff: {
+    group_count: number;
+    has_custom_plan: boolean;
+  };
+  mentoring_plan_edited: {
+    action: MentoringPlanEditActionValue;
+    group_count: number;
+  };
+  training_audit_filtered: {
+    control: TrainingAuditFilterControlValue;
+    unit: TrainingAuditUnitFilterValue;
+    flagged_only: boolean;
+    has_search: boolean;
+    result_count: number;
   };
 };
 

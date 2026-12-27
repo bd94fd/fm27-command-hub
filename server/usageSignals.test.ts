@@ -125,4 +125,38 @@ describe('server usage signals', () => {
     assert.equal(summary.total, 1);
     assert.deepEqual(summary.bySection, { mobile_home: 1 });
   });
+
+  it('R849: accepts scout_target_detail_open and find_similar_replacements_open feature opens and rejects unknown values', () => {
+    const dossierOpen = sanitizeUsageEvent({
+      v: 1,
+      name: 'feature_open',
+      feature: 'scout_target_detail_open',
+      playerName: 'Hidden Player',
+    });
+    const similarOpen = sanitizeUsageEvent({
+      v: 1,
+      name: 'feature_open',
+      feature: 'find_similar_replacements_open',
+      clubName: 'Hidden FC',
+    });
+    assert.ok(dossierOpen);
+    assert.ok(similarOpen);
+    assert.equal(dossierOpen.feature, 'scout_target_detail_open');
+    assert.equal(similarOpen.feature, 'find_similar_replacements_open');
+    assert.equal('playerName' in dossierOpen, false);
+    assert.equal('clubName' in similarOpen, false);
+    assert.equal(
+      sanitizeUsageEvent({ v: 1, name: 'feature_open', feature: 'unknown_recruitment_overlay' }),
+      null,
+    );
+
+    recordUsageEvent(dossierOpen, false);
+    recordUsageEvent(similarOpen, false);
+    const summary = getUsageSummary();
+    assert.equal(summary.total, 2);
+    assert.deepEqual(summary.byFeature, {
+      scout_target_detail_open: 1,
+      find_similar_replacements_open: 1,
+    });
+  });
 });

@@ -22,6 +22,8 @@ import { OverviewTab } from '../player-detail/OverviewTab';
 import { PlayerDetailModal } from '../PlayerDetailModal';
 import { CompareTrayProvider } from '../../context/CompareTrayContext';
 import { analyzePlayerCard } from '../../utils/playerCardAnalysis';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../../utils/usageSignals';
 
 function makeAuditSquad(): PlayerRecord[] {
   return [
@@ -572,6 +574,132 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       assert.ok(btn.classList.contains('min-h-[44px]'));
       assert.ok(btn.classList.contains('desktop-shell:min-h-[36px]'));
       assert.ok(btn.classList.contains('py-1'));
+    }
+  });
+
+  test('R849: emits training_audit_filtered across unit, flagged_only, boolean search transitions (no raw query or keystroke floods), reset, and respects opt-out', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r849_training_audit' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const players = makeAuditSquad();
+      render(
+        <IndividualTrainingAuditPanel
+          players={players}
+          activeInjuries={[]}
+          onSelectPlayer={() => {}}
+        />,
+      );
+
+      // Unit switch
+      fireEvent.click(screen.getByRole('button', { name: 'U21 / Youth' }));
+      // Flagged Only toggle
+      fireEvent.click(screen.getByRole('button', { name: 'Flagged Only' }));
+      // Search presence transitions: multiple keystrokes emit only once for non-empty, once for clear
+      const searchInput = screen.getByLabelText('Search player, focus, or trait');
+      fireEvent.change(searchInput, { target: { value: 'R' } });
+      fireEvent.change(searchInput, { target: { value: 'Rashford' } });
+      fireEvent.change(searchInput, { target: { value: 'zzzz-no-match' } });
+      // Reset filters button (visible because 0 matches)
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+      // Clear search transition from non-empty back to empty
+      fireEvent.change(searchInput, { target: { value: 'Modric' } });
+      fireEvent.change(searchInput, { target: { value: '' } });
+
+      assert.deepEqual(
+        captured.map((entry) => ({ event: entry.event, props: entry.properties })),
+        [
+          {
+            event: 'training_audit_filtered',
+            props: {
+              control: 'unit',
+              unit: 'u21',
+              flagged_only: false,
+              has_search: false,
+              result_count: 1,
+              app_version: '1.0.0',
+            },
+          },
+          {
+            event: 'training_audit_filtered',
+            props: {
+              control: 'flagged_only',
+              unit: 'u21',
+              flagged_only: true,
+              has_search: false,
+              result_count: 0,
+              app_version: '1.0.0',
+            },
+          },
+          {
+            event: 'training_audit_filtered',
+            props: {
+              control: 'search',
+              unit: 'u21',
+              flagged_only: true,
+              has_search: true,
+              result_count: 0,
+              app_version: '1.0.0',
+            },
+          },
+          {
+            event: 'training_audit_filtered',
+            props: {
+              control: 'reset',
+              unit: 'all',
+              flagged_only: false,
+              has_search: false,
+              result_count: 3,
+              app_version: '1.0.0',
+            },
+          },
+          {
+            event: 'training_audit_filtered',
+            props: {
+              control: 'search',
+              unit: 'all',
+              flagged_only: false,
+              has_search: true,
+              result_count: 1,
+              app_version: '1.0.0',
+            },
+          },
+          {
+            event: 'training_audit_filtered',
+            props: {
+              control: 'search',
+              unit: 'all',
+              flagged_only: false,
+              has_search: false,
+              result_count: 3,
+              app_version: '1.0.0',
+            },
+          },
+        ],
+      );
+      assert.equal(JSON.stringify(captured).includes('Rashford'), false);
+      assert.equal(JSON.stringify(captured).includes('Modric'), false);
+
+      // Opt-out suppresses events
+      captured.length = 0;
+      setUsageSignalsEnabled(false);
+      fireEvent.click(screen.getByRole('button', { name: 'First Team' }));
+      assert.equal(captured.length, 0);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
     }
   });
 });

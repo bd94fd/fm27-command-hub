@@ -35,6 +35,8 @@ export const USAGE_FEATURES = [
   'calibration_open',
   'player_detail_open',
   'staff_detail_open',
+  'scout_target_detail_open',
+  'find_similar_replacements_open',
 ] as const;
 
 export type UsageFeature = (typeof USAGE_FEATURES)[number];

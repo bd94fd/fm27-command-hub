@@ -20,6 +20,7 @@ import {
   type ClubDnaPillarWeights,
 } from '../utils/clubDnaWeightsSchema';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
+import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import {
   readShortlistAgentQuotes,
   removeShortlistAgentQuote,
@@ -92,17 +93,35 @@ export function useRecruitmentDossierState({
 
   const saveAgentQuote = useCallback(
     (quote: ShortlistAgentQuote) => {
-      setAgentQuotes((prev) => {
-        const next = upsertShortlistAgentQuote(prev, quote);
-        const result = writeShortlistAgentQuotes(next, storage);
-        if (!result.ok) {
-          emitStorageQuotaWarning({
-            storeKey: SHORTLIST_AGENT_QUOTES_KEY,
-            featureLabel: 'Shortlist agent quotes',
-            quotaExceeded: result.quotaExceeded,
-          });
-        }
-        return next;
+      const prev = agentQuotesRef.current;
+      const isUpdate = Object.hasOwn(prev, String(quote.targetUid));
+      const next = upsertShortlistAgentQuote(prev, quote);
+      agentQuotesRef.current = next;
+      setAgentQuotes(next);
+      const result = writeShortlistAgentQuotes(next, storage);
+      if (!result.ok) {
+        emitStorageQuotaWarning({
+          storeKey: SHORTLIST_AGENT_QUOTES_KEY,
+          featureLabel: 'Shortlist agent quotes',
+          quotaExceeded: result.quotaExceeded,
+        });
+        reportWorkflowFailure({
+          scope: 'shortlist_agent_quotes.storage',
+          stage: 'save_quote',
+          message: 'Shortlist agent quotes save failed in browser storage',
+          event: {
+            name: 'storage_write_failed',
+            properties: { store: 'shortlist_agent_quotes', operation: 'put' },
+          },
+        });
+        return;
+      }
+      captureEvent('agent_quote_saved', {
+        interest: quote.interest,
+        deal_type: quote.dealType,
+        has_dismiss_reason: Boolean(quote.dismissReason),
+        has_notes: Boolean(quote.notes?.trim()),
+        is_update: isUpdate,
       });
     },
     [storage],
@@ -110,20 +129,31 @@ export function useRecruitmentDossierState({
 
   const clearAgentQuote = useCallback(
     (targetUid: number, targetName?: string) => {
-      const existing = agentQuotesRef.current[String(targetUid)];
+      const prev = agentQuotesRef.current;
+      const existing = prev[String(targetUid)];
       const priorQuote: ShortlistAgentQuote | null = existing ? { ...existing } : null;
-      setAgentQuotes((prev) => {
-        const next = removeShortlistAgentQuote(prev, targetUid);
-        const result = writeShortlistAgentQuotes(next, storage);
-        if (!result.ok) {
-          emitStorageQuotaWarning({
-            storeKey: SHORTLIST_AGENT_QUOTES_KEY,
-            featureLabel: 'Shortlist agent quotes',
-            quotaExceeded: result.quotaExceeded,
-          });
-        }
-        return next;
-      });
+      const next = removeShortlistAgentQuote(prev, targetUid);
+      agentQuotesRef.current = next;
+      setAgentQuotes(next);
+      const result = writeShortlistAgentQuotes(next, storage);
+      if (!result.ok) {
+        emitStorageQuotaWarning({
+          storeKey: SHORTLIST_AGENT_QUOTES_KEY,
+          featureLabel: 'Shortlist agent quotes',
+          quotaExceeded: result.quotaExceeded,
+        });
+        reportWorkflowFailure({
+          scope: 'shortlist_agent_quotes.storage',
+          stage: 'clear_quote',
+          message: 'Shortlist agent quotes clear failed in browser storage',
+          event: {
+            name: 'storage_write_failed',
+            properties: { store: 'shortlist_agent_quotes', operation: 'delete' },
+          },
+        });
+      } else if (priorQuote) {
+        captureEvent('agent_quote_cleared');
+      }
       if (!priorQuote) return;
       let undone = false;
       feedback.undo(
@@ -149,7 +179,23 @@ export function useRecruitmentDossierState({
           featureLabel: 'Club DNA weights',
           quotaExceeded: result.quotaExceeded,
         });
+        reportWorkflowFailure({
+          scope: 'club_dna_weights.storage',
+          stage: 'save_weights',
+          message: 'Club DNA weights save failed in browser storage',
+          event: {
+            name: 'storage_write_failed',
+            properties: { store: 'club_dna_weights', operation: 'put' },
+          },
+        });
+        return;
       }
+      const isDefault =
+        normalized.physicalIntensity === DEFAULT_CLUB_DNA_WEIGHTS.physicalIntensity &&
+        normalized.technicalSecurity === DEFAULT_CLUB_DNA_WEIGHTS.technicalSecurity &&
+        normalized.tacticalDiscipline === DEFAULT_CLUB_DNA_WEIGHTS.tacticalDiscipline &&
+        normalized.aerialDominance === DEFAULT_CLUB_DNA_WEIGHTS.aerialDominance;
+      captureEvent('club_dna_weights_updated', { is_default: isDefault });
     },
     [storage],
   );

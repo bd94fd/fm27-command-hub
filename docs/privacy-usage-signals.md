@@ -12,7 +12,7 @@ The browser and server share one allow list in `src/types/usageSignals.ts`:
 | --- | --- |
 | `name` | `section_view`, `feature_open` |
 | `section` | `hub`, `mobile_home`, `squad`, `tactics`, `transfers`, `matches`, `staff`, `setpieces` |
-| `feature` | `analyst_prompt`, `save_import`, `squad_view_import`, `backup_export`, `backup_restore`, `share_open`, `knowledge_base_open`, `command_palette_open`, `calibration_open`, `player_detail_open`, `staff_detail_open` |
+| `feature` | `analyst_prompt`, `save_import`, `squad_view_import`, `backup_export`, `backup_restore`, `share_open`, `knowledge_base_open`, `command_palette_open`, `calibration_open`, `player_detail_open`, `staff_detail_open`, `scout_target_detail_open`, `find_similar_replacements_open` |
 | `transport` | `phone`, `server` (only with `save_import`) |
 | `appVersion` | a short version string such as `1.0.0` |
 | `receivedAtIso` | set by the server, never trusted from the browser |

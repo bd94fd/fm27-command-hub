@@ -5151,4 +5151,203 @@ describe('telemetry', () => {
       undefined,
     );
   });
+
+  test('R849: allows recruitment dossier, replacement, quote, DNA, mentoring editor, and training audit events plus new storage_write_failed stores while stripping PII', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r849_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    for (const store of ['shortlist_agent_quotes', 'club_dna_weights', 'mentoring_plan'] as const) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('storage_write_failed', {
+          store,
+          operation: 'put',
+          clubName: 'Secret FC',
+        }),
+        { store, operation: 'put' },
+      );
+    }
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('scout_dossier_tab_changed', {
+        tab: 'attributes',
+        playerName: 'Victor Osimhen',
+      }),
+      { tab: 'attributes' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('scout_dossier_tab_changed', { tab: 'invalid' }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('scout_dossier_analyst_handoff', {
+        has_verified_quote: true,
+        prompt: 'Should we sign him?',
+      }),
+      { has_verified_quote: true },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('similar_replacements_filtered', {
+        filter: 'budget_ready',
+        result_count: 4,
+        departingPlayer: 'John Doe',
+      }),
+      { filter: 'budget_ready', result_count: 4 },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('similar_replacements_filtered', {
+        filter: 'unknown',
+        result_count: -1,
+      }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('similar_replacement_action', {
+        action: 'compare',
+        is_budget_ready: false,
+        targetName: 'Lukas Bergstrom',
+      }),
+      { action: 'compare', is_budget_ready: false },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('agent_quote_saved', {
+        interest: 'not_interested',
+        deal_type: 'loan_1yr',
+        has_dismiss_reason: true,
+        has_notes: false,
+        is_update: true,
+        quotedWagePw: 12000,
+        notes: 'Too expensive',
+      }),
+      {
+        interest: 'not_interested',
+        deal_type: 'loan_1yr',
+        has_dismiss_reason: true,
+        has_notes: false,
+        is_update: true,
+      },
+    );
+
+    assert.equal(
+      sanitizeAnalyticsProperties('agent_quote_cleared', { targetName: 'Player X' }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('club_dna_weights_updated', {
+        is_default: false,
+        physicalIntensity: 40,
+      }),
+      { is_default: false },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('mentoring_plan_saved', {
+        group_count: 3,
+        applied_count: 2,
+        cleared_to_auto: false,
+        groupLabel: 'Senior Mentors',
+      }),
+      { group_count: 3, applied_count: 2, cleared_to_auto: false },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('mentoring_plan_reset', {
+        had_saved_plan: true,
+        group_count: 2,
+        clubName: 'KVV Zelzate',
+      }),
+      { had_saved_plan: true, group_count: 2 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('mentoring_plan_copied', {
+        succeeded: false,
+        group_count: 2,
+        errorText: 'NotAllowedError',
+      }),
+      { succeeded: false, group_count: 2 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('mentoring_plan_analyst_handoff', {
+        group_count: 3,
+        has_custom_plan: true,
+      }),
+      { group_count: 3, has_custom_plan: true },
+    );
+
+    for (const action of [
+      'enter_edit',
+      'group_added',
+      'group_deleted',
+      'group_renamed',
+      'player_reassigned',
+      'member_role_toggled',
+      'applied_toggled',
+      'draft_discarded',
+    ] as const) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('mentoring_plan_edited', {
+          action,
+          group_count: 2,
+          customLabel: 'Midfield Engine',
+        }),
+        { action, group_count: 2 },
+      );
+    }
+    assert.equal(
+      sanitizeAnalyticsProperties('mentoring_plan_edited', { action: 'invalid', group_count: -1 }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('training_audit_filtered', {
+        control: 'search',
+        unit: 'u21',
+        flagged_only: true,
+        has_search: true,
+        result_count: 3,
+        searchQuery: 'Marcus Rashford',
+      }),
+      {
+        control: 'search',
+        unit: 'u21',
+        flagged_only: true,
+        has_search: true,
+        result_count: 3,
+      },
+    );
+
+    captureEvent('scout_dossier_tab_changed', { tab: 'compare' });
+    captureEvent('training_audit_filtered', {
+      control: 'unit',
+      unit: 'first',
+      flagged_only: false,
+      has_search: false,
+      result_count: 5,
+    });
+    assert.equal(captured.length, 2);
+
+    setUsageSignalsEnabled(false);
+    captureEvent('mentoring_plan_saved', {
+      group_count: 1,
+      applied_count: 0,
+      cleared_to_auto: false,
+    });
+    assert.equal(captured.length, 2);
+  });
 });

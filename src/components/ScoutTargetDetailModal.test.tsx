@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -13,11 +14,15 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
+import { useRecruitmentDossierState } from '../hooks/useRecruitmentDossierState';
 import type { RecruitmentTarget } from '../types/fmSave';
+import { createMemoryStorage, type StorageLike } from '../utils/browserStorage';
 import { DEFAULT_CLUB_DNA_WEIGHTS } from '../utils/clubDnaWeightsSchema';
 import { buildTargetVsStarterComparison } from '../utils/recruitmentHelpers';
 import type { ShortlistTargetAdvice } from '../utils/shortlistAdviceEngine';
 import type { ShortlistAgentQuote } from '../utils/shortlistAgentQuotes';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../utils/usageSignals';
 import { ScoutTargetDetailModal } from './ScoutTargetDetailModal';
 
 function makeTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarget {
@@ -598,5 +603,270 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     assert.equal(fitTab.getAttribute('tabindex'), '0');
     assert.equal(attrsTab.getAttribute('aria-selected'), 'false');
     assert.equal(attrsTab.getAttribute('tabindex'), '-1');
+  });
+
+  test('R849: emits scout_dossier_tab_changed on user switch only and scout_dossier_analyst_handoff with verified quote flag', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r849_dossier' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const squad = makeComponentSquad();
+      const target1 = makeTarget({ uid: 9101 });
+      const target2 = makeTarget({ uid: 9102, name: 'Second Target' });
+      const verifiedQuote: ShortlistAgentQuote = {
+        targetUid: 9102,
+        interest: 'interested',
+        dealType: 'permanent',
+        quotedWagePw: 2500,
+        quotedFee: 150000,
+        updatedAt: '2026-12-26',
+      };
+
+      const { rerender } = render(
+        <ScoutTargetDetailModal
+          target={target1}
+          agentQuote={null}
+          clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
+          squadPlayers={squad}
+          isTracked={false}
+          onToggleTrack={() => {}}
+          onAskAnalyst={() => {}}
+          onClose={() => {}}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('tab', { name: '52 Attrs & Positions' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Head-to-Head' }));
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst About/i }));
+
+      // Changing target resets activeTab to 'fit' automatically and must NOT emit scout_dossier_tab_changed
+      rerender(
+        <ScoutTargetDetailModal
+          target={target2}
+          agentQuote={verifiedQuote}
+          clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
+          squadPlayers={squad}
+          isTracked={false}
+          onToggleTrack={() => {}}
+          onAskAnalyst={() => {}}
+          onClose={() => {}}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst About/i }));
+
+      assert.deepEqual(
+        captured.map((entry) => ({ event: entry.event, props: entry.properties })),
+        [
+          {
+            event: 'scout_dossier_tab_changed',
+            props: { tab: 'attributes', app_version: '1.0.0' },
+          },
+          {
+            event: 'scout_dossier_tab_changed',
+            props: { tab: 'compare', app_version: '1.0.0' },
+          },
+          {
+            event: 'scout_dossier_analyst_handoff',
+            props: { has_verified_quote: false, app_version: '1.0.0' },
+          },
+          {
+            event: 'scout_dossier_analyst_handoff',
+            props: { has_verified_quote: true, app_version: '1.0.0' },
+          },
+        ],
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R849: useRecruitmentDossierState emits quote/DNA success events and emits storage_write_failed while suppressing success on write error', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const sentryExceptions: Array<{ tags?: Record<string, string> }> = [];
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r849_dossier_hook', sentryDsn: 'https://key@sentry.example/1' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (_err, ctx) => {
+              sentryExceptions.push({ tags: ctx?.tags });
+            },
+          }),
+        },
+      );
+
+      let latest!: ReturnType<typeof useRecruitmentDossierState>;
+      const Harness: React.FC<{ storage: StorageLike }> = ({ storage }) => {
+        latest = useRecruitmentDossierState({
+          storage,
+          isDemoMode: true,
+          sessionResetNonce: 0,
+        });
+        return null;
+      };
+
+      const okStorage = createMemoryStorage();
+      const { rerender } = render(<Harness storage={okStorage} />);
+
+      const quote: ShortlistAgentQuote = {
+        targetUid: 9201,
+        interest: 'interested',
+        dealType: 'free',
+        quotedWagePw: 900,
+        quotedFee: 0,
+        notes: 'Wants starter role',
+        updatedAt: '2026-12-26',
+      };
+
+      act(() => {
+        latest.saveAgentQuote(quote);
+      });
+      act(() => {
+        latest.saveAgentQuote({
+          ...quote,
+          interest: 'not_interested',
+          dismissReason: 'unwilling',
+          notes: undefined,
+        });
+      });
+      act(() => {
+        latest.clearAgentQuote(9201, 'Matteo Verhoeven');
+      });
+      act(() => {
+        latest.setClubDnaWeights({
+          physicalIntensity: 50,
+          technicalSecurity: 20,
+          tacticalDiscipline: 20,
+          aerialDominance: 10,
+        });
+      });
+      act(() => {
+        latest.setClubDnaWeights(DEFAULT_CLUB_DNA_WEIGHTS);
+      });
+
+      assert.deepEqual(
+        captured.map((entry) => ({ event: entry.event, props: entry.properties })),
+        [
+          {
+            event: 'agent_quote_saved',
+            props: {
+              interest: 'interested',
+              deal_type: 'free',
+              has_dismiss_reason: false,
+              has_notes: true,
+              is_update: false,
+              app_version: '1.0.0',
+            },
+          },
+          {
+            event: 'agent_quote_saved',
+            props: {
+              interest: 'not_interested',
+              deal_type: 'free',
+              has_dismiss_reason: true,
+              has_notes: false,
+              is_update: true,
+              app_version: '1.0.0',
+            },
+          },
+          {
+            event: 'agent_quote_cleared',
+            props: { app_version: '1.0.0' },
+          },
+          {
+            event: 'club_dna_weights_updated',
+            props: { is_default: false, app_version: '1.0.0' },
+          },
+          {
+            event: 'club_dna_weights_updated',
+            props: { is_default: true, app_version: '1.0.0' },
+          },
+        ],
+      );
+
+      // Failing storage must emit storage_write_failed and suppress success events
+      captured.length = 0;
+      sentryExceptions.length = 0;
+      const throwingStorage: StorageLike = {
+        getItem: () => null,
+        setItem: () => {
+          const err = new Error('QuotaExceededError');
+          err.name = 'QuotaExceededError';
+          throw err;
+        },
+        removeItem: () => {
+          throw new Error('Blocked');
+        },
+      };
+      rerender(<Harness storage={throwingStorage} />);
+
+      act(() => {
+        latest.saveAgentQuote(quote);
+      });
+      act(() => {
+        latest.clearAgentQuote(9201);
+      });
+      act(() => {
+        latest.setClubDnaWeights({
+          physicalIntensity: 40,
+          technicalSecurity: 30,
+          tacticalDiscipline: 20,
+          aerialDominance: 10,
+        });
+      });
+
+      assert.deepEqual(
+        captured.map((entry) => ({ event: entry.event, props: entry.properties })),
+        [
+          {
+            event: 'storage_write_failed',
+            props: { store: 'shortlist_agent_quotes', operation: 'put', app_version: '1.0.0' },
+          },
+          {
+            event: 'storage_write_failed',
+            props: { store: 'shortlist_agent_quotes', operation: 'delete', app_version: '1.0.0' },
+          },
+          {
+            event: 'storage_write_failed',
+            props: { store: 'club_dna_weights', operation: 'put', app_version: '1.0.0' },
+          },
+        ],
+      );
+      assert.equal(sentryExceptions.length, 3);
+
+      // Opt-out suppresses events
+      captured.length = 0;
+      setUsageSignalsEnabled(false);
+      rerender(<Harness storage={okStorage} />);
+      act(() => {
+        latest.setClubDnaWeights(DEFAULT_CLUB_DNA_WEIGHTS);
+      });
+      assert.equal(captured.length, 0);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

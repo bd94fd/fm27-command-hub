@@ -23,6 +23,8 @@ import {
 import { normalizeMentoringClubKey, readClubMentoringPlan } from '../services/mentoringPlan';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { createMemoryStorage, type StorageLike } from '../utils/browserStorage';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { MentoringOptimizerCard } from './MentoringOptimizerCard';
 import { SquadProgressionView } from './squad/SquadProgressionView';
 
@@ -1542,6 +1544,211 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
       );
     } finally {
       unsubscribe();
+    }
+  });
+
+  test('R849: emits mentoring editor, save, reset, copy, analyst handoff, and storage_write_failed telemetry without PII', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const origClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r849_mentoring' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const squad: PlayerRecord[] = [
+        makeSquadPlayer({
+          id: 'm-1',
+          uid: 101,
+          name: 'Veteran Captain',
+          position: 'MC',
+          age: 31,
+          personality: 'Model Citizen',
+          status: 'Starter',
+          attributes: { determination: 18, leadership: 17, teamwork: 16, passing: 15 },
+        }),
+        makeSquadPlayer({
+          id: 'p-1',
+          uid: 201,
+          name: 'Young Prospect A',
+          position: 'MC',
+          age: 19,
+          personality: 'Balanced',
+          status: 'Rotation',
+          attributes: { determination: 11, leadership: 8, teamwork: 12, passing: 13 },
+        }),
+        makeSquadPlayer({
+          id: 'p-2',
+          uid: 202,
+          name: 'Young Prospect B',
+          position: 'AMC',
+          age: 18,
+          personality: 'Fairly Ambitious',
+          status: 'Rotation',
+          attributes: { determination: 10, leadership: 7, teamwork: 11, passing: 14 },
+        }),
+      ];
+
+      const memoryStorage = createMemoryStorage();
+      const { rerender } = render(
+        <WorkspaceSessionProvider
+          storage={memoryStorage}
+          clubKey="telemetry-fc"
+          isDemoMode={false}
+          sessionResetNonce={0}
+        >
+          <MentoringOptimizerCard players={squad} clubName="Telemetry FC" onAskAnalyst={() => {}} />
+        </WorkspaceSessionProvider>,
+      );
+
+      // Ask Analyst handoff
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst/i }));
+
+      // Copy plan success
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async () => {} },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Copy plan/i }));
+      });
+
+      // Copy plan failure
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async () => {
+            throw new Error('NotAllowedError');
+          },
+        },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Copied|Copy plan/i }));
+      });
+
+      // Enter edit mode, add group, rename on blur only (change must not emit per keystroke), save
+      fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Add group/i }));
+
+      const group1Input = screen.getByLabelText(/Group 1 name/i) as HTMLInputElement;
+      const beforeRenameCount = captured.length;
+      fireEvent.change(group1Input, { target: { value: 'Secret Custom' } });
+      fireEvent.change(group1Input, { target: { value: 'Secret Custom Label' } });
+      assert.equal(
+        captured.length,
+        beforeRenameCount,
+        'Group rename must not emit on keystroke before blur',
+      );
+      fireEvent.blur(group1Input);
+
+      // Toggle applied, toggle member role, reassign player, delete custom group, save
+      const appliedCheckboxes = screen.getAllByRole('checkbox');
+      fireEvent.click(appliedCheckboxes[0]!);
+      fireEvent.click(screen.getAllByRole('button', { name: /Set as Mentee|Set as Mentor/i })[0]!);
+      const reassignSelect = screen.getByLabelText(/Reassign Young Prospect A/i);
+      const options = Array.from((reassignSelect as HTMLSelectElement).options);
+      if (options.length > 1) {
+        fireEvent.change(reassignSelect, { target: { value: options[1]!.value } });
+      }
+      fireEvent.click(screen.getAllByRole('button', { name: /Delete group/i }).at(-1)!);
+      fireEvent.click(screen.getByRole('button', { name: /Save my plan/i }));
+
+      // Confirmed reset (arming alone must not emit mentoring_plan_reset)
+      const countBeforeArm = captured.length;
+      fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+      assert.equal(captured.length, countBeforeArm);
+      fireEvent.click(screen.getByRole('button', { name: /Confirm reset/i }));
+
+      // Discard draft
+      fireEvent.click(screen.getByRole('button', { name: /Add group/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Done editing/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Discard changes/i }));
+
+      const eventNames = captured.map((e) => e.event);
+      assert.ok(eventNames.includes('mentoring_plan_analyst_handoff'));
+      assert.ok(eventNames.includes('mentoring_plan_saved'));
+      assert.ok(eventNames.includes('mentoring_plan_reset'));
+      assert.deepEqual(
+        captured
+          .filter((e) => e.event === 'mentoring_plan_copied')
+          .map((e) => e.properties?.succeeded),
+        [true, false],
+      );
+      const editActions = captured
+        .filter((e) => e.event === 'mentoring_plan_edited')
+        .map((e) => e.properties?.action);
+      for (const expectedAction of [
+        'enter_edit',
+        'group_added',
+        'group_renamed',
+        'applied_toggled',
+        'member_role_toggled',
+        'player_reassigned',
+        'group_deleted',
+        'draft_discarded',
+      ]) {
+        assert.ok(editActions.includes(expectedAction), `Expected edit action ${expectedAction}`);
+      }
+      assert.equal(
+        JSON.stringify(captured).includes('Secret Custom Label'),
+        false,
+        'Custom group label must never appear in telemetry',
+      );
+
+      // Storage write failure emits storage_write_failed and suppresses mentoring_plan_saved
+      captured.length = 0;
+      const throwingStorage: StorageLike = {
+        getItem: () => null,
+        setItem: () => {
+          const err = new Error('QuotaExceededError');
+          err.name = 'QuotaExceededError';
+          throw err;
+        },
+        removeItem: () => {
+          throw new Error('Blocked');
+        },
+      };
+      rerender(
+        <WorkspaceSessionProvider
+          storage={throwingStorage}
+          clubKey="telemetry-fc"
+          isDemoMode={false}
+          sessionResetNonce={0}
+        >
+          <MentoringOptimizerCard players={squad} clubName="Telemetry FC" />
+        </WorkspaceSessionProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Save my plan/i }));
+      assert.ok(
+        captured.some(
+          (e) =>
+            e.event === 'storage_write_failed' &&
+            e.properties?.store === 'mentoring_plan' &&
+            e.properties?.operation === 'put',
+        ),
+      );
+      assert.equal(
+        captured.some((e) => e.event === 'mentoring_plan_saved'),
+        false,
+      );
+    } finally {
+      if (origClipboard) {
+        Object.defineProperty(navigator, 'clipboard', origClipboard);
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
     }
   });
 });

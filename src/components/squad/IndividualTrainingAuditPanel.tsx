@@ -7,7 +7,7 @@
  * training intensity safety alerts, and visible-attribute trait advice.
  */
 
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import {
@@ -18,6 +18,7 @@ import {
 } from '../../utils/individualTrainingAudit';
 import { getPrimaryPositionCode } from '../../utils/playerCardAnalysis';
 import { MISSING_VALUE } from '../../utils/formatting';
+import { captureEvent } from '../../utils/telemetry';
 import type { SemanticTone } from '../../design/statusTokens';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
@@ -89,6 +90,22 @@ function intensityBadgeStyle(severity: IntensityAuditStatus['severity']): {
   };
 }
 
+function countFilteredAuditRows(
+  rows: readonly PlayerTrainingAuditResult[],
+  unit: AuditUnitFilter,
+  flaggedOnly: boolean,
+  normalizedQuery: string,
+): number {
+  let count = 0;
+  for (const row of rows) {
+    if (!matchesUnitFilter(row.player, unit)) continue;
+    if (flaggedOnly && !row.isFlagged) continue;
+    if (!matchesSearchQuery(row, normalizedQuery)) continue;
+    count += 1;
+  }
+  return count;
+}
+
 const UNIT_OPTIONS: ReadonlyArray<{ id: AuditUnitFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'first', label: 'First Team' },
@@ -103,6 +120,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   const [unitFilter, setUnitFilter] = useState<AuditUnitFilter>('all');
   const [flaggedOnly, setFlaggedOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const prevHasSearchRef = useRef<boolean>(false);
   const deferredSearchQuery = useDeferredValue(searchQuery);
 
   const rows = useMemo(
@@ -128,6 +146,62 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
         } match the current audit filters.`;
 
   const filterStatusKey = `${filteredRows.length}|${unitFilter}|${flaggedOnly}|${deferredSearchQuery.trim()}`;
+
+  const handleUnitFilterChange = (nextUnit: AuditUnitFilter) => {
+    if (nextUnit === unitFilter) return;
+    setUnitFilter(nextUnit);
+    const trimmed = searchQuery.trim().toLowerCase();
+    captureEvent('training_audit_filtered', {
+      control: 'unit',
+      unit: nextUnit,
+      flagged_only: flaggedOnly,
+      has_search: trimmed.length > 0,
+      result_count: countFilteredAuditRows(rows, nextUnit, flaggedOnly, trimmed),
+    });
+  };
+
+  const handleToggleFlaggedOnly = () => {
+    const nextFlagged = !flaggedOnly;
+    setFlaggedOnly(nextFlagged);
+    const trimmed = searchQuery.trim().toLowerCase();
+    captureEvent('training_audit_filtered', {
+      control: 'flagged_only',
+      unit: unitFilter,
+      flagged_only: nextFlagged,
+      has_search: trimmed.length > 0,
+      result_count: countFilteredAuditRows(rows, unitFilter, nextFlagged, trimmed),
+    });
+  };
+
+  const handleSearchChange = (nextValue: string) => {
+    setSearchQuery(nextValue);
+    const trimmed = nextValue.trim().toLowerCase();
+    const nextHasSearch = trimmed.length > 0;
+    if (nextHasSearch !== prevHasSearchRef.current) {
+      prevHasSearchRef.current = nextHasSearch;
+      captureEvent('training_audit_filtered', {
+        control: 'search',
+        unit: unitFilter,
+        flagged_only: flaggedOnly,
+        has_search: nextHasSearch,
+        result_count: countFilteredAuditRows(rows, unitFilter, flaggedOnly, trimmed),
+      });
+    }
+  };
+
+  const handleResetFilters = () => {
+    setUnitFilter('all');
+    setFlaggedOnly(false);
+    setSearchQuery('');
+    prevHasSearchRef.current = false;
+    captureEvent('training_audit_filtered', {
+      control: 'reset',
+      unit: 'all',
+      flagged_only: false,
+      has_search: false,
+      result_count: rows.length,
+    });
+  };
 
   const renderIntensityPopover = (row: PlayerTrainingAuditResult) => {
     const pillStyle = intensityBadgeStyle(row.intensity.severity);
@@ -183,7 +257,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                   key={opt.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setUnitFilter(opt.id)}
+                  onClick={() => handleUnitFilterChange(opt.id)}
                   className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     active
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
@@ -199,7 +273,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           <button
             type="button"
             aria-pressed={flaggedOnly}
-            onClick={() => setFlaggedOnly((prev) => !prev)}
+            onClick={handleToggleFlaggedOnly}
             className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
               flaggedOnly
                 ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
@@ -219,7 +293,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           <input
             type="search"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
             aria-label="Search player, focus, or trait"
             placeholder="Search player, focus, or trait..."
             className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed pl-9 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -245,11 +319,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           </p>
           <button
             type="button"
-            onClick={() => {
-              setUnitFilter('all');
-              setFlaggedOnly(false);
-              setSearchQuery('');
-            }}
+            onClick={handleResetFilters}
             className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors cursor-pointer"
           >
             Reset filters

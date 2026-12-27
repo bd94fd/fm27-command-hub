@@ -1268,4 +1268,58 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       secondRun.operations.some((op) => op.action === 'unpin-dashboard-noop' && op.id === 1215017),
     );
   });
+
+  test('R849: covers recruitment dossier/DNA and mentoring/training audit tiles, unplottedEvents, and expanded storage_write_failed stores', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const recruitmentTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-recruitment-dossier-and-dna-adoption',
+    );
+    assert.ok(recruitmentTile, 'Expected recruitment dossier/DNA tile');
+    assert.deepEqual(extractTileQueryReferences(recruitmentTile.query).events, [
+      'scout_dossier_tab_changed',
+      'scout_dossier_analyst_handoff',
+      'similar_replacement_action',
+      'agent_quote_saved',
+      'club_dna_weights_updated',
+    ]);
+
+    const mentoringTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-mentoring-editor-and-training-audit-adoption',
+    );
+    assert.ok(mentoringTile, 'Expected mentoring editor & training audit tile');
+    assert.deepEqual(extractTileQueryReferences(mentoringTile.query).events, [
+      'mentoring_plan_saved',
+      'mentoring_plan_edited',
+      'mentoring_plan_copied',
+      'mentoring_plan_analyst_handoff',
+      'training_audit_filtered',
+    ]);
+
+    for (const tile of [recruitmentTile, mentoringTile]) {
+      const props = tile.query.source.properties as Array<Record<string, unknown>>;
+      assert.ok(
+        props.some(
+          (p) =>
+            p.key === 'distinct_id' &&
+            p.value === 'fm27-command-hub-server' &&
+            p.operator === 'is_not',
+        ),
+        `Tile "${tile.slug}" must exclude fm27-command-hub-server`,
+      );
+    }
+
+    assert.ok(spec.unplottedEvents?.similar_replacements_filtered);
+    assert.ok(spec.unplottedEvents?.agent_quote_cleared);
+    assert.ok(spec.unplottedEvents?.mentoring_plan_reset);
+
+    const storageTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-storage-write-failures-by-store',
+    );
+    assert.ok(storageTile?.description?.includes('shortlist_agent_quotes'));
+    assert.ok(storageTile?.description?.includes('club_dna_weights'));
+    assert.ok(storageTile?.description?.includes('mentoring_plan'));
+  });
 });

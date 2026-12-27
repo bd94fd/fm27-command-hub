@@ -23,6 +23,7 @@ import {
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE, formatWeeklyWage } from '../../utils/formatting';
 import { formatAge } from '../../utils/squadViewHelpers';
+import { captureEvent } from '../../utils/telemetry';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SlideOverDrawerShell } from '../ui/SlideOverDrawerShell';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -46,6 +47,21 @@ const FILTER_OPTIONS: ReadonlyArray<{ id: SimilarReplacementFilter; label: strin
   { id: 'budget_ready', label: 'Budget-Ready' },
   { id: 'u26', label: 'U26 Succession' },
 ];
+
+function filterRankedCandidates(
+  rankedCandidates: RankedReplacementCandidate[],
+  filter: SimilarReplacementFilter,
+): RankedReplacementCandidate[] {
+  if (filter === 'budget_ready') {
+    return rankedCandidates.filter((item) => item.passesBudgetGate === true);
+  }
+  if (filter === 'u26') {
+    return rankedCandidates.filter(
+      (item) => typeof item.target.age === 'number' && item.target.age > 0 && item.target.age <= 26,
+    );
+  }
+  return rankedCandidates;
+}
 
 function getMatchTone(similarityPct: number): 'positive' | 'warning' | 'neutral' {
   if (similarityPct >= 80) return 'positive';
@@ -110,18 +126,19 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
     });
   }, [preparedPool, shortlistAdviceByUid]);
 
-  const filteredCandidates = useMemo(() => {
-    if (activeFilter === 'budget_ready') {
-      return rankedCandidates.filter((item) => item.passesBudgetGate === true);
-    }
-    if (activeFilter === 'u26') {
-      return rankedCandidates.filter(
-        (item) =>
-          typeof item.target.age === 'number' && item.target.age > 0 && item.target.age <= 26,
-      );
-    }
-    return rankedCandidates;
-  }, [rankedCandidates, activeFilter]);
+  const filteredCandidates = useMemo(
+    () => filterRankedCandidates(rankedCandidates, activeFilter),
+    [rankedCandidates, activeFilter],
+  );
+
+  const handleSelectFilter = (nextFilter: SimilarReplacementFilter) => {
+    if (nextFilter === activeFilter) return;
+    setActiveFilter(nextFilter);
+    captureEvent('similar_replacements_filtered', {
+      filter: nextFilter,
+      result_count: filterRankedCandidates(rankedCandidates, nextFilter).length,
+    });
+  };
 
   const isGk = departingPlayer ? isGoalkeeperPosition(departingPlayer.position) : false;
   const attrPoolLabel = isGk ? '35 Goalkeeper Attributes' : '36 Outfield Attributes';
@@ -156,7 +173,7 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                     key={option.id}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => setActiveFilter(option.id)}
+                    onClick={() => handleSelectFilter(option.id)}
                     className={`min-h-11 desktop-shell:min-h-8 inline-flex items-center justify-center rounded-lg border px-3 py-1 type-meta font-semibold transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
@@ -196,7 +213,7 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                 </p>
                 <button
                   type="button"
-                  onClick={() => setActiveFilter('all')}
+                  onClick={() => handleSelectFilter('all')}
                   className="min-h-11 desktop-shell:min-h-8 inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 px-3 py-1 type-meta font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Show All Candidates
@@ -314,7 +331,13 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                         <div className="flex items-center gap-2 pt-1">
                           <PrimaryButton
                             size="sm"
-                            onClick={() => onOpenShortlistTarget(target)}
+                            onClick={() => {
+                              captureEvent('similar_replacement_action', {
+                                action: 'open_profile',
+                                is_budget_ready: passesBudgetGate === true,
+                              });
+                              onOpenShortlistTarget(target);
+                            }}
                             className="flex-1"
                           >
                             Open Profile
@@ -322,7 +345,13 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                           {onCompareCandidate && (
                             <button
                               type="button"
-                              onClick={() => onCompareCandidate(target, departingPlayer)}
+                              onClick={() => {
+                                captureEvent('similar_replacement_action', {
+                                  action: 'compare',
+                                  is_budget_ready: passesBudgetGate === true,
+                                });
+                                onCompareCandidate(target, departingPlayer);
+                              }}
                               className="min-h-11 desktop-shell:min-h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
                             >
                               <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
