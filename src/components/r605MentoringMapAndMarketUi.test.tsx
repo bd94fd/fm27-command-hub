@@ -940,6 +940,18 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
         );
       }
     }
+
+    // R876: custom measured dimensions scale label placement cleanly within the wider plot bounds
+    const wideLayouts = computeInfluenceMapLabelLayouts(clusteredPoints, clusteredPoints, {
+      width: 900,
+      height: 320,
+    });
+    assert.equal(wideLayouts.length, 3);
+    assert.ok(
+      wideLayouts.some((l) => l.box.right > 560) &&
+        wideLayouts.every((l) => l.box.left >= 54 && l.box.right <= 878 && l.box.bottom <= 272),
+      `Expected wide-container labels to scale into 900x320 plot bounds, got ${JSON.stringify(wideLayouts)}`,
+    );
   });
 
   test('R688: explorer panel collapses/expands, market finder paginates top-3 candidates without nested scroll, and SVG labels render paint-order halos', () => {

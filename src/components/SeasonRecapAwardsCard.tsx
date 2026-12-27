@@ -761,24 +761,24 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
                   <div className="type-label uppercase text-slate-500 dark:text-slate-400">
                     Clubs Beaten
                   </div>
-                  <div className="mt-1 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  <div className="type-kpi-value text-emerald-700 dark:text-emerald-300">
                     {conquestSummary.beatenCount} / {conquestSummary.totalOpponents}
                   </div>
                 </div>
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
                   <div className="type-label uppercase text-slate-500 dark:text-slate-400">
                     Away Conquered
                   </div>
-                  <div className="mt-1 font-mono text-xs font-bold text-sky-700 dark:text-sky-300 tabular-nums">
+                  <div className="type-kpi-value text-sky-700 dark:text-sky-300">
                     {conquestSummary.awayConqueredCount}
                   </div>
                 </div>
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
                   <div className="type-label uppercase text-slate-500 dark:text-slate-400">
                     Current Nemesis
                   </div>
@@ -786,8 +786,8 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     (() => {
                       const nemesisText = `${conquestSummary.nemesis.opponent} (${conquestSummary.nemesis.wins}W-${conquestSummary.nemesis.draws}D-${conquestSummary.nemesis.losses}L)`;
                       return (
-                        <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300 min-w-0">
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <div className="flex items-center gap-1.5 type-kpi-value text-amber-700 dark:text-amber-300 min-w-0">
+                          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
                           <span className="truncate" title={nemesisText}>
                             {nemesisText}
                           </span>
@@ -795,20 +795,18 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       );
                     })()
                   ) : (
-                    <div className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                      None
-                    </div>
+                    <div className="type-kpi-value text-slate-600 dark:text-slate-400">None</div>
                   )}
                 </div>
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
                   <div className="type-label uppercase text-slate-500 dark:text-slate-400">
                     Streaks
                   </div>
-                  <div className="mt-1 font-mono text-xs font-semibold tabular-nums text-slate-800 dark:text-slate-200">
+                  <div className="type-kpi-value flex flex-wrap items-baseline gap-x-1.5 text-slate-800 dark:text-slate-200">
                     <span className="text-emerald-700 dark:text-emerald-300">
                       {conquestSummary.longestUnbeatenStreak} unbeaten
-                    </span>{' '}
-                    ·{' '}
+                    </span>
+                    <span className="text-slate-400">·</span>
                     <span className="text-rose-700 dark:text-rose-300">
                       {conquestSummary.longestWinlessStreak} winless
                     </span>

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
 import { ArmedConfirmButton } from './ui/ArmedConfirmButton';
 import { StatusBanner } from './StatusBanner';
@@ -50,19 +51,14 @@ const Stat: React.FC<{ label: string; value: string; hint?: string; tone?: strin
   hint,
   tone,
 }) => (
-  <div className="rounded-xl border border-slate-300 dark:border-slate-800 surface-recessed p-3 min-w-0">
-    <div className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
-      {label}
-    </div>
-    <div
-      className={`mt-0.5 font-mono text-sm font-bold break-words tabular-nums ${
-        tone || 'text-slate-900 dark:text-white'
-      }`}
-    >
-      {value}
-    </div>
-    {hint && <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">{hint}</div>}
-  </div>
+  <KpiTile
+    label={label}
+    value={value}
+    sublabel={hint}
+    size="compact"
+    valueTitle={value}
+    valueClassName={tone}
+  />
 );
 
 const Field: React.FC<{
@@ -577,7 +573,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
                 <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {row.label}
                 </div>
-                <div className="font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                <div className="font-mono text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
                   {row.before} → {row.after}
                 </div>
               </div>

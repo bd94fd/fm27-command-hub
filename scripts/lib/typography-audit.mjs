@@ -59,6 +59,114 @@ const BOLD_OR_SEMIBOLD_RX = /\bfont-(?:bold|semibold)\b/;
 const TYPE_BODY_RX = /\btype-body\b/;
 const EXEMPT_TITLE_CLASS_RX =
   /\b(?:uppercase|type-label|font-mono|heading-card|heading-section|heading-page|heading-eyebrow|type-kpi-value|rounded-(?:md|lg|full)|border|bg-(?:emerald|sky|amber|rose|slate|white)-)\b/;
+const TYPE_LABEL_RX = /\btype-label\b/;
+const KPI_LABEL_TAGS = new Set(['div', 'dt']);
+const KPI_VALUE_TAGS = new Set(['div', 'dd']);
+const DESKTOP_KPI_STEP_UP_RX = /\b(?:sm|md|lg|xl|2xl|desktop-shell):text-(?:sm|base|lg|xl|2xl)\b/;
+const KPI_VALUE_EXEMPT_CLASS_RX =
+  /\b(?:type-meta|type-body|type-label|type-kpi-value|type-pitch-chip|heading-card|heading-section|heading-page|heading-eyebrow|rounded-full|border)\b/;
+const KPI_VALUE_SIGNAL_RX = /\b(?:font-mono|tabular-nums)\b/;
+const NON_KPI_DESCENDANT_TAGS = new Set([
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'table',
+  'ul',
+  'ol',
+  'StatusBadge',
+]);
+const W_FULL_RX = /\bw-full\b/;
+const H_AUTO_RX = /\bh-auto\b/;
+
+function getJsxAttribute(opening, targetPropName) {
+  for (const attr of opening?.attributes ?? []) {
+    if (attr.type !== 'JSXAttribute' || !attr.value) continue;
+    const propName = attr.name?.type === 'JSXIdentifier' ? attr.name.name : '';
+    if (propName === targetPropName) return attr;
+  }
+  return null;
+}
+
+function hasNonKpiDescendant(children) {
+  let found = false;
+  walkAst(children, (child) => {
+    if (found) return;
+    if (child.type !== 'JSXOpeningElement') return;
+    const childTag = child.name?.type === 'JSXIdentifier' ? child.name.name : '';
+    if (NON_KPI_DESCENDANT_TAGS.has(childTag)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function collectParamBindingNames(param, outSet) {
+  if (!param || typeof param !== 'object') return;
+  if (param.type === 'Identifier') {
+    outSet.add(param.name);
+    return;
+  }
+  if (param.type === 'AssignmentPattern') {
+    collectParamBindingNames(param.left, outSet);
+    return;
+  }
+  if (param.type === 'RestElement') {
+    collectParamBindingNames(param.argument, outSet);
+    return;
+  }
+  if (param.type === 'ObjectPattern') {
+    for (const prop of param.properties ?? []) {
+      if (prop.type === 'RestElement') {
+        collectParamBindingNames(prop.argument, outSet);
+      } else {
+        collectParamBindingNames(prop.value, outSet);
+      }
+    }
+    return;
+  }
+  if (param.type === 'ArrayPattern') {
+    for (const el of param.elements ?? []) {
+      if (el) collectParamBindingNames(el, outSet);
+    }
+  }
+}
+
+function hasIdentifierReference(node, names) {
+  if (!node || typeof node !== 'object' || names.size === 0) return false;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      if (hasIdentifierReference(item, names)) return true;
+    }
+    return false;
+  }
+  if (node.type === 'Identifier') {
+    return names.has(node.name);
+  }
+  if (node.type === 'MemberExpression') {
+    if (hasIdentifierReference(node.object, names)) return true;
+    if (node.computed && hasIdentifierReference(node.property, names)) return true;
+    return false;
+  }
+  if (node.type === 'Property' || node.type === 'ObjectProperty') {
+    if (node.computed && hasIdentifierReference(node.key, names)) return true;
+    return hasIdentifierReference(node.value, names);
+  }
+  if (node.type === 'JSXAttribute') {
+    return hasIdentifierReference(node.value, names);
+  }
+  if (node.type === 'VariableDeclarator') {
+    return hasIdentifierReference(node.init, names);
+  }
+  for (const key of Object.keys(node)) {
+    if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+    const value = node[key];
+    if (value && typeof value === 'object') {
+      if (hasIdentifierReference(value, names)) return true;
+    }
+  }
+  return false;
+}
 
 function getJsxClassNameText(opening, bindings) {
   for (const attr of opening?.attributes ?? []) {
@@ -160,6 +268,8 @@ export function scanSourceTypography(relPath, sourceText) {
 
   const localBindings = collectLocalStringBindings(parsed.program);
   const reportedTitleInversions = new Set();
+  const reportedFlatKpiValues = new Set();
+  const measuredChartSvgStarts = new Set();
   let sub12Count = 0;
   let text3xsCount = 0;
 
@@ -218,11 +328,93 @@ export function scanSourceTypography(relPath, sourceText) {
           break;
         }
       }
+      for (let i = 0; i < jsxChildren.length - 1; i += 1) {
+        const labelEl = jsxChildren[i];
+        const valueEl = jsxChildren[i + 1];
+        const labelOpening = labelEl.openingElement;
+        const valueOpening = valueEl.openingElement;
+        const labelTag = labelOpening?.name?.type === 'JSXIdentifier' ? labelOpening.name.name : '';
+        const valueTag = valueOpening?.name?.type === 'JSXIdentifier' ? valueOpening.name.name : '';
+        if (!KPI_LABEL_TAGS.has(labelTag) || !KPI_VALUE_TAGS.has(valueTag)) continue;
+
+        const labelClass = getJsxClassNameText(labelOpening, localBindings);
+        if (!TYPE_LABEL_RX.test(labelClass)) continue;
+
+        const valueClass = getJsxClassNameText(valueOpening, localBindings);
+        if (
+          !TEXT_XS_RX.test(valueClass) ||
+          DESKTOP_KPI_STEP_UP_RX.test(valueClass) ||
+          KPI_VALUE_EXEMPT_CLASS_RX.test(valueClass) ||
+          !KPI_VALUE_SIGNAL_RX.test(valueClass)
+        ) {
+          continue;
+        }
+        if (hasNonKpiDescendant(valueEl.children)) continue;
+
+        const valueStart = valueOpening?.start ?? 0;
+        if (!reportedFlatKpiValues.has(valueStart)) {
+          reportedFlatKpiValues.add(valueStart);
+          const valueLine = getLineNumber(lineStarts, valueStart);
+          violations.push(
+            `${normalizedRel}:${valueLine}: <${valueTag}> pairs a text-xs KPI value with a type-label header (use type-kpi-value, KpiTile, InlineMetricStrip, or sm:text-base)`,
+          );
+        }
+      }
     }
 
     if (node.type === 'JSXElement') {
       const opening = node.openingElement;
       const tagName = opening?.name?.type === 'JSXIdentifier' ? opening.name.name : '';
+
+      if (enforceSvgFontSizeFloor && tagName === 'ResponsiveChartFrame') {
+        for (const child of node.children ?? []) {
+          if (child.type !== 'JSXExpressionContainer') continue;
+          const expr = child.expression;
+          if (expr?.type !== 'ArrowFunctionExpression' && expr?.type !== 'FunctionExpression') {
+            continue;
+          }
+          const fnLine = getLineNumber(lineStarts, expr.start ?? opening.start ?? 0);
+          const paramNames = new Set();
+          if ((expr.params ?? []).length === 0) {
+            violations.push(
+              `${normalizedRel}:${fnLine}: <ResponsiveChartFrame> render callback takes zero parameters (destructure { width, height } to render 1:1 CSS pixels)`,
+            );
+          } else {
+            collectParamBindingNames(expr.params[0], paramNames);
+            if (paramNames.size === 0 || !hasIdentifierReference(expr.body, paramNames)) {
+              violations.push(
+                `${normalizedRel}:${fnLine}: <ResponsiveChartFrame> render callback ignores measured dimensions parameter`,
+              );
+            }
+          }
+
+          walkAst(expr.body, (inner) => {
+            if (inner.type !== 'JSXElement') return;
+            const innerOpening = inner.openingElement;
+            const innerTag =
+              innerOpening?.name?.type === 'JSXIdentifier' ? innerOpening.name.name : '';
+            if (innerTag !== 'svg') return;
+            const viewBoxAttr = getJsxAttribute(innerOpening, 'viewBox');
+            if (viewBoxAttr && hasIdentifierReference(viewBoxAttr.value, paramNames)) {
+              measuredChartSvgStarts.add(innerOpening.start ?? 0);
+            }
+          });
+        }
+      }
+
+      if (enforceSvgFontSizeFloor && tagName === 'svg') {
+        const svgStart = opening?.start ?? 0;
+        if (!measuredChartSvgStarts.has(svgStart)) {
+          const svgClass = getJsxClassNameText(opening, localBindings);
+          const viewBoxAttr = getJsxAttribute(opening, 'viewBox');
+          if (viewBoxAttr && W_FULL_RX.test(svgClass) && H_AUTO_RX.test(svgClass)) {
+            const svgLine = getLineNumber(lineStarts, svgStart);
+            violations.push(
+              `${normalizedRel}:${svgLine}: <svg> pairs fixed viewBox with w-full h-auto (consume measured { width, height } from ResponsiveChartFrame)`,
+            );
+          }
+        }
+      }
       const isStrictTag =
         STRICT_TEXT_TAGS.has(tagName) ||
         (!isPitchFile &&

@@ -300,7 +300,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
             >
               <div className="type-label text-slate-600 dark:text-slate-400">Standing</div>
-              <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 leading-snug">
+              <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 leading-snug">
                 {leagueRecordLabel || '--'}
               </div>
               <div className="type-meta text-slate-600 dark:text-slate-400 truncate mt-0.5">

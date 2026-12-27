@@ -365,7 +365,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = React.memo(
                         <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
                           {meta.shortLabel}
                         </div>
-                        <div className="mt-0.5 text-xs">
+                        <div className="mt-0.5 text-sm sm:text-base leading-tight">
                           {renderColumnValue(row, colId, currencySymbol)}
                         </div>
                       </div>

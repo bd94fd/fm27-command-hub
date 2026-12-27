@@ -28,12 +28,12 @@ const DataQualityTile: React.FC<{
   value: string;
   hint: string;
 }> = ({ label, value, hint }) => (
-  <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 min-w-0">
-    <div className="type-label font-bold uppercase tracking-wider text-slate-400">{label}</div>
-    <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums truncate">
+  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between">
+    <div className="type-label text-slate-500 dark:text-slate-400">{label}</div>
+    <div title={value} className="mt-1 type-kpi-value text-slate-900 dark:text-white truncate">
       {value}
     </div>
-    <div className="mt-0.5 type-meta text-slate-400 truncate">{hint}</div>
+    <div className="mt-1 type-meta text-slate-500 dark:text-slate-400 truncate">{hint}</div>
   </div>
 );
 

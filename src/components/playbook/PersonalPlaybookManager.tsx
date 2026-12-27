@@ -586,7 +586,7 @@ export const PersonalPlaybookManager: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-1.5">
           <div className="type-label font-bold text-emerald-400">Preferred Shape &amp; Style</div>
-          <div className="text-xs font-mono font-bold text-white">
+          <div className="text-sm sm:text-base font-mono font-bold text-white">
             {activePlaybook.preferredShape}
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">

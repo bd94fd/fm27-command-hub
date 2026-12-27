@@ -320,13 +320,108 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
     `export const Card = () => (
       <div className="space-y-1">
         <div className="type-label text-xs font-bold uppercase text-amber-400">Kicker</div>
-        <div className="font-mono text-xs font-semibold text-emerald-300">7.64 avg</div>
+        <div className="type-meta font-mono text-emerald-300">7.64 avg</div>
         <div className="heading-card text-white">Bukayo Saka</div>
         <p className="type-body text-slate-400">Leads the squad on match rating.</p>
       </div>
     );`,
   );
   assert.deepEqual(validHeadingCardAndEyebrows.violations, []);
+
+  // R876: AST flat KPI strip guard rejects type-label paired with text-xs KPI values while allowing stepped-up KPIs and type-meta helper lines
+  const flatKpiTile = scanSourceTypography(
+    'src/components/FakeFlatKpi.tsx',
+    `export const Strip = () => (
+      <div className="rounded-lg border surface-recessed p-2">
+        <div className="type-label uppercase text-slate-400">Clubs Beaten</div>
+        <div className="mt-1 font-mono text-xs font-bold text-emerald-300 tabular-nums">4 / 6</div>
+      </div>
+    );`,
+  );
+  assert.equal(flatKpiTile.violations.length, 1);
+  assert.match(
+    flatKpiTile.violations[0],
+    /<div> pairs a text-xs KPI value with a type-label header/,
+  );
+
+  const validSteppedKpiTiles = scanSourceTypography(
+    'src/components/FakeValidKpi.tsx',
+    `export const Strip = () => (
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <div className="type-label text-slate-400">Clubs Beaten</div>
+          <div className="type-kpi-value text-emerald-300">4 / 6</div>
+        </div>
+        <div>
+          <div className="type-label text-slate-400">Wage vs Squad</div>
+          <div className="font-mono text-sm sm:text-base font-bold text-amber-300">£45k/w</div>
+        </div>
+        <div>
+          <div className="type-label text-slate-400">Helper Note</div>
+          <div className="type-meta font-mono text-slate-400">Updated today</div>
+        </div>
+      </div>
+    );`,
+  );
+  assert.deepEqual(validSteppedKpiTiles.violations, []);
+
+  // R876: AST ResponsiveChartFrame guard rejects zero-arg callbacks, unused dimension params, and fixed-viewBox SVGs using w-full h-auto
+  const zeroArgChartFrame = scanSourceTypography(
+    'src/components/FakeZeroArgChart.tsx',
+    `export const Chart = () => (
+      <ResponsiveChartFrame fallbackWidth={560} height={240}>
+        {() => (
+          <svg viewBox="0 0 560 240" className="w-full h-auto">
+            <text fontSize={12}>Pts</text>
+          </svg>
+        )}
+      </ResponsiveChartFrame>
+    );`,
+  );
+  assert.ok(
+    zeroArgChartFrame.violations.some((v: string) =>
+      /<ResponsiveChartFrame> render callback takes zero parameters/.test(v),
+    ),
+    `Expected zero-arg ResponsiveChartFrame violation, got: ${JSON.stringify(zeroArgChartFrame.violations)}`,
+  );
+  assert.ok(
+    zeroArgChartFrame.violations.some((v: string) =>
+      /<svg> pairs fixed viewBox with w-full h-auto/.test(v),
+    ),
+    `Expected fixed-viewBox w-full h-auto violation, got: ${JSON.stringify(zeroArgChartFrame.violations)}`,
+  );
+
+  const unusedParamChartFrame = scanSourceTypography(
+    'src/components/FakeUnusedParamChart.tsx',
+    `export const Chart = () => (
+      <ResponsiveChartFrame fallbackWidth={560} height={240}>
+        {({ width, height }) => (
+          <svg viewBox="0 0 560 240" className="block">
+            <text fontSize={12}>Pts</text>
+          </svg>
+        )}
+      </ResponsiveChartFrame>
+    );`,
+  );
+  assert.equal(unusedParamChartFrame.violations.length, 1);
+  assert.match(
+    unusedParamChartFrame.violations[0],
+    /<ResponsiveChartFrame> render callback ignores measured dimensions parameter/,
+  );
+
+  const validMeasuredChartFrame = scanSourceTypography(
+    'src/components/FakeMeasuredChart.tsx',
+    `export const Chart = () => (
+      <ResponsiveChartFrame fallbackWidth={560} height={240}>
+        {({ width, height }) => (
+          <svg width={width} height={height} viewBox={\`0 0 \${width} \${height}\`} className="block w-full">
+            <text fontSize={12}>Pts</text>
+          </svg>
+        )}
+      </ResponsiveChartFrame>
+    );`,
+  );
+  assert.deepEqual(validMeasuredChartFrame.violations, []);
 
   // Verify baseline-freshness check fails when a baseline cap exceeds actual count or references a missing file
   const baseline = JSON.parse(read('scripts/typography-baseline.json')) as {
