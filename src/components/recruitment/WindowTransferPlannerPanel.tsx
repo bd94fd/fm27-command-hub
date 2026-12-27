@@ -31,6 +31,7 @@ import {
   type WindowPlanBudgetStatus,
   type WindowPlanDealRoute,
 } from '../../utils/windowTransferPlanner';
+import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import {
   loadPlanMoves,
   makePlanMoveId,
@@ -38,6 +39,7 @@ import {
   savePlanMoves,
   subscribeTransferPlanUpdates,
 } from '../../services/transferPlan';
+import { isMemoryStorage } from '../../utils/browserStorage';
 import { emitFeedback, feedback, formatStorageWriteWarning } from '../../utils/feedbackBus';
 import {
   captureEvent,
@@ -148,6 +150,8 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
 
   const clubKeyRef = useRef(clubKey);
   const storageRef = useRef(storage);
+  const sessionKey = `${clubKey}::${isDemoMode}::${sessionResetNonce}`;
+  const lastSessionKeyRef = useRef<string>(sessionKey);
   const plannerToggleRef = useRef<HTMLButtonElement | null>(null);
   const pendingAutoBuildRef = useRef<{ hadOverrides: boolean } | null>(null);
   const { registerTarget, requestFocus } = useInlineFocusHandoff({
@@ -181,11 +185,29 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   } | null>(null);
 
   useEffect(() => {
+    if (lastSessionKeyRef.current === sessionKey) return;
+    lastSessionKeyRef.current = sessionKey;
+    setOverrides({});
+    setExpandedSlot(null);
+    setIncludedExitIds(new Set());
+    setExportStatus(null);
+    pendingAutoBuildRef.current = null;
+  }, [sessionKey]);
+
+  useEffect(() => {
     setSavedMoveCount(loadPlanMoves(clubKey, storage).length);
     return subscribeTransferPlanUpdates(() => {
       setSavedMoveCount(loadPlanMoves(clubKey, storage).length);
     }, storage);
   }, [clubKey, storage, sessionResetNonce]);
+
+  useEffect(() => {
+    if (isDemoMode || isMemoryStorage(storage)) return;
+    return subscribeCrossTabStore('transferPlan', () => {
+      setSavedMoveCount(loadPlanMoves(clubKey, storage).length);
+      setExportStatus(null);
+    });
+  }, [isDemoMode, clubKey, storage]);
 
   const buildPlan = (nextOverrides = overrides, nextIncludedExitIds = includedExitIds) =>
     buildWindowTransferPlan({
@@ -214,7 +236,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
 
   const allExitsIncluded =
     plan.suggestedExits.length > 0 && plan.includedExitCount === plan.suggestedExits.length;
-  const confirmResetKey = `${clubKey}::${sessionResetNonce}`;
+  const confirmResetKey = sessionKey;
 
   const captureAutoBuild = (targetPlan: typeof plan, hadOverrides: boolean) => {
     captureEvent('window_transfer_plan_auto_built', {

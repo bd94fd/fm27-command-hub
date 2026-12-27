@@ -28,8 +28,9 @@ import type {
 import type { SquadAudit } from './recruitmentTypes';
 import { buildTransferDecisionsSummary } from '../../utils/transferDecisionsQueues';
 import { buildContractExpiryCentre } from '../../utils/contractExpiryCentre';
-import { createMemoryStorage } from '../../utils/browserStorage';
-import { loadPlanMoves, savePlanMoves } from '../../services/transferPlan';
+import { createMemoryStorage, type StorageLike } from '../../utils/browserStorage';
+import { resetCrossTabSyncForTests } from '../../services/crossTabSync';
+import { PLAN_STORAGE_KEY, loadPlanMoves, savePlanMoves } from '../../services/transferPlan';
 import { buildPlanImpact } from '../../utils/transferPlan';
 import {
   __resetFeedbackBusForTests,
@@ -1798,5 +1799,546 @@ describe('R804 WindowTransferPlannerPanel deficits, guardrails, inspect, exit ch
       liveStatus.textContent ?? '',
       /Shared Window Budget On Track: 1 of 1 suggested sales included, transfer cash £8\.20M left, wage room £38\.0K\/wk left\./i,
     );
+  });
+});
+
+describe('R851 WindowTransferPlannerPanel cross-tab sync and session resets', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    __resetFeedbackBusForTests();
+  });
+
+  afterEach(() => {
+    resetCrossTabSyncForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    __resetFeedbackBusForTests();
+    harness.cleanup();
+  });
+
+  function makeNonMemoryStorage(): StorageLike {
+    const entries = new Map<string, string>();
+    return {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        entries.set(key, value);
+      },
+      removeItem: (key: string) => {
+        entries.delete(key);
+      },
+    };
+  }
+
+  function makePlannerFixtures() {
+    const surplusPlayer = makePlayer({
+      id: 'r851-exit-1',
+      name: 'Surplus Midfielder',
+      position: 'MC',
+      wagePw: 12_000,
+      marketValue: 2_000_000,
+      marketValueState: 'ok',
+    });
+    const moveOnAdvice = {
+      player: surplusPlayer,
+      verdict: 'Sell / Transfer List' as const,
+      priority: 'High' as const,
+      monthsLeft: 18,
+      headline: '',
+      rationale: 'Surplus',
+      recommendedMove: '',
+      tags: [],
+    } as unknown as PlayerTransferAdvice;
+
+    const audit = {
+      clubProfile: {
+        balanceNum: 10_000_000,
+        balanceLabel: '£10M',
+        isInDebt: false,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 160_000,
+        wageHeadroomWeekly: 60_000,
+        wageComplianceSeverity: 'healthy',
+        wageComplianceLabel: '£100k/wk / £160k/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 8_000_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      playerAdvice: [moveOnAdvice],
+      tierBenchmarks: {
+        p75PaidWeeklyWage: 25_000,
+        medianPaidWeeklyWage: 15_000,
+        p75AbilityStars: 3.5,
+        top11AvgAbility: 3.5,
+        firstTeamStarterFloor: 3.5,
+        firstTeamRotationFloor: 3.0,
+        squadBestAbility: 4.0,
+        divisionCompared: false,
+        divisionDeficits: [],
+      },
+    } as unknown as SquadAudit;
+
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      ST: [
+        makeTargetAdvice('Primary Striker', 'ST', {
+          uid: 8511,
+          age: 23,
+          dealRoute: 'cash_fee',
+          estimatedFee: 2_000_000,
+          expectedWagePw: 12_000,
+          ipRoleFitPct: 86,
+          dnaFitPct: 82,
+          priorityScore: 92,
+        }),
+        makeTargetAdvice('Backup Striker', 'ST', {
+          uid: 8512,
+          age: 22,
+          dealRoute: 'free_agent',
+          estimatedFee: 0,
+          expectedWagePw: 8_000,
+          ipRoleFitPct: 80,
+          dnaFitPct: 78,
+          priorityScore: 84,
+        }),
+      ],
+    };
+
+    return { audit, shortlistByBucketCode, moveOnItems: [moveOnAdvice] };
+  }
+
+  test('R851: peer-tab transferPlan updates switch PrimaryButton to ArmedConfirmButton and clear exportStatus in live mode, but are ignored in Demo Mode and memory storage', () => {
+    const channels: Array<{
+      name: string;
+      onmessage: ((event: { data: unknown }) => void) | null;
+      postMessage: (data: unknown) => void;
+      close: () => void;
+    }> = [];
+    class FakeBroadcastChannel {
+      name: string;
+      onmessage: ((event: { data: unknown }) => void) | null = null;
+      constructor(name: string) {
+        this.name = name;
+        channels.push(this);
+      }
+      postMessage(_data: unknown) {}
+      close() {
+        const idx = channels.indexOf(this);
+        if (idx >= 0) channels.splice(idx, 1);
+      }
+    }
+
+    const win = window as unknown as Record<string, unknown>;
+    const prevBroadcastChannel = win.BroadcastChannel;
+    win.BroadcastChannel = FakeBroadcastChannel;
+    resetCrossTabSyncForTests('tab-planner-r851');
+
+    const { audit, shortlistByBucketCode, moveOnItems } = makePlannerFixtures();
+    const persistentStorage = makeNonMemoryStorage();
+
+    try {
+      const view = render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:r851-live"
+          sessionResetNonce={0}
+          storage={persistentStorage}
+        >
+          <CurrencyProvider currencySymbol="£">
+            <WindowTransferPlannerPanel
+              audit={audit}
+              shortlistByBucketCode={shortlistByBucketCode}
+              moveOnItems={moveOnItems}
+              defaultExpanded
+            />
+          </CurrencyProvider>
+        </WorkspaceSessionProvider>,
+      );
+
+      // Initially 0 saved moves -> PrimaryButton is rendered
+      assert.ok(view.getByTestId('window-plan-export-btn'));
+      assert.equal(view.queryByTestId('window-plan-export-confirm'), null);
+
+      // Peer tab writes 2 saved moves directly to persistent storage and broadcasts cross-tab update
+      persistentStorage.setItem(
+        PLAN_STORAGE_KEY,
+        JSON.stringify({
+          version: 2,
+          clubs: {
+            'club:r851-live': [
+              {
+                id: 'peer-1',
+                kind: 'sign',
+                playerId: null,
+                playerName: 'Peer Target A',
+                position: 'FWD',
+                age: 24,
+                wagePw: 10_000,
+                fee: 2_000_000,
+                note: 'From peer tab',
+              },
+              {
+                id: 'peer-2',
+                kind: 'sell',
+                playerId: 'r851-exit-1',
+                playerName: 'Surplus Midfielder',
+                position: 'MID',
+                age: 30,
+                wagePw: 12_000,
+                fee: 2_000_000,
+                note: 'From peer tab',
+              },
+            ],
+          },
+        }),
+      );
+      act(() => {
+        for (const ch of [...channels]) {
+          ch.onmessage?.({
+            data: {
+              storeId: 'transferPlan',
+              revision: 1,
+              sourceTabId: 'peer-tab-b',
+              syncedAt: '2026-12-26T12:00:00.000Z',
+            },
+          });
+        }
+      });
+
+      // Live mode switches from PrimaryButton to ArmedConfirmButton with updated move count
+      assert.equal(view.queryByTestId('window-plan-export-btn'), null);
+      const exportGuard = view.getByTestId('window-plan-export-confirm');
+      fireEvent.click(
+        within(exportGuard).getByRole('button', { name: /Send plan to Finance Sandbox/i }),
+      );
+      assert.ok(within(exportGuard).getByRole('button', { name: 'Replace 2 saved moves' }));
+
+      // Confirm export so exportStatus banner appears, then simulate peer-tab clear
+      fireEvent.click(within(exportGuard).getByRole('button', { name: 'Replace 2 saved moves' }));
+      assert.ok(view.getByTestId('window-plan-export-status'));
+
+      persistentStorage.removeItem(PLAN_STORAGE_KEY);
+      act(() => {
+        for (const ch of [...channels]) {
+          ch.onmessage?.({
+            data: {
+              storeId: 'transferPlan',
+              revision: 2,
+              sourceTabId: 'peer-tab-b',
+              syncedAt: '2026-12-26T12:01:00.000Z',
+              action: 'clear',
+            },
+          });
+        }
+      });
+
+      // Stale exportStatus banner is cleared and button reverts to PrimaryButton
+      assert.equal(view.queryByTestId('window-plan-export-status'), null);
+      assert.ok(view.getByTestId('window-plan-export-btn'));
+      assert.equal(view.queryByTestId('window-plan-export-confirm'), null);
+
+      // Demo Mode must ignore peer-tab transferPlan broadcasts
+      const demoStorage = makeNonMemoryStorage();
+      view.rerender(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:r851-demo"
+          sessionResetNonce={0}
+          storage={demoStorage}
+        >
+          <CurrencyProvider currencySymbol="£">
+            <WindowTransferPlannerPanel
+              audit={audit}
+              shortlistByBucketCode={shortlistByBucketCode}
+              moveOnItems={moveOnItems}
+              defaultExpanded
+            />
+          </CurrencyProvider>
+        </WorkspaceSessionProvider>,
+      );
+
+      assert.ok(view.getByTestId('window-plan-export-btn'));
+      demoStorage.setItem(
+        PLAN_STORAGE_KEY,
+        JSON.stringify({
+          version: 2,
+          clubs: {
+            'club:r851-demo': [
+              {
+                id: 'peer-demo-1',
+                kind: 'sign',
+                playerId: null,
+                playerName: 'Leaked Target',
+                position: 'FWD',
+                age: 22,
+                wagePw: 8_000,
+                fee: 0,
+                note: 'Should be ignored',
+              },
+            ],
+          },
+        }),
+      );
+      act(() => {
+        for (const ch of [...channels]) {
+          ch.onmessage?.({
+            data: {
+              storeId: 'transferPlan',
+              revision: 3,
+              sourceTabId: 'peer-tab-b',
+              syncedAt: '2026-12-26T12:02:00.000Z',
+            },
+          });
+        }
+      });
+      assert.ok(view.getByTestId('window-plan-export-btn'));
+      assert.equal(view.queryByTestId('window-plan-export-confirm'), null);
+
+      // Memory storage must also skip cross-tab subscription even when isDemoMode is false
+      const memoryStorage = createMemoryStorage();
+      view.rerender(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:r851-mem"
+          sessionResetNonce={0}
+          storage={memoryStorage}
+        >
+          <CurrencyProvider currencySymbol="£">
+            <WindowTransferPlannerPanel
+              audit={audit}
+              shortlistByBucketCode={shortlistByBucketCode}
+              moveOnItems={moveOnItems}
+              defaultExpanded
+            />
+          </CurrencyProvider>
+        </WorkspaceSessionProvider>,
+      );
+
+      assert.ok(view.getByTestId('window-plan-export-btn'));
+      memoryStorage.setItem(
+        PLAN_STORAGE_KEY,
+        JSON.stringify({
+          version: 2,
+          clubs: {
+            'club:r851-mem': [
+              {
+                id: 'peer-mem-1',
+                kind: 'sign',
+                playerId: null,
+                playerName: 'Ignored Mem Target',
+                position: 'FWD',
+                age: 22,
+                wagePw: 8_000,
+                fee: 0,
+                note: 'Should be ignored',
+              },
+            ],
+          },
+        }),
+      );
+      act(() => {
+        for (const ch of [...channels]) {
+          ch.onmessage?.({
+            data: {
+              storeId: 'transferPlan',
+              revision: 4,
+              sourceTabId: 'peer-tab-b',
+              syncedAt: '2026-12-26T12:03:00.000Z',
+            },
+          });
+        }
+      });
+      assert.ok(view.getByTestId('window-plan-export-btn'));
+      assert.equal(view.queryByTestId('window-plan-export-confirm'), null);
+    } finally {
+      resetCrossTabSyncForTests();
+      win.BroadcastChannel = prevBroadcastChannel;
+    }
+  });
+
+  test('R851: resets overrides, expandedSlot, includedExitIds, exportStatus, pendingAutoBuildRef, and disarms ArmedConfirmButton on clubKey, isDemoMode, and sessionResetNonce changes', async () => {
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r851_session_reset_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const { audit, shortlistByBucketCode, moveOnItems } = makePlannerFixtures();
+    const storage = makeNonMemoryStorage();
+
+    const renderPanel = (
+      props: {
+        clubKey: string;
+        isDemoMode: boolean;
+        sessionResetNonce: number;
+        shortlistAuditReady: boolean;
+      },
+      rerender?: (ui: React.ReactElement) => void,
+    ) => {
+      const ui = (
+        <WorkspaceSessionProvider
+          isDemoMode={props.isDemoMode}
+          clubKey={props.clubKey}
+          sessionResetNonce={props.sessionResetNonce}
+          storage={storage}
+        >
+          <CurrencyProvider currencySymbol="£">
+            <WindowTransferPlannerPanel
+              audit={audit}
+              shortlistByBucketCode={shortlistByBucketCode}
+              moveOnItems={moveOnItems}
+              shortlistAuditReady={props.shortlistAuditReady}
+              defaultExpanded
+            />
+          </CurrencyProvider>
+        </WorkspaceSessionProvider>
+      );
+      if (rerender) {
+        rerender(ui);
+        return null;
+      }
+      return render(ui);
+    };
+
+    const view = renderPanel({
+      clubKey: 'club:alpha',
+      isDemoMode: false,
+      sessionResetNonce: 0,
+      shortlistAuditReady: true,
+    })!;
+
+    const dirtyPlannerState = (sessionProps: {
+      clubKey: string;
+      isDemoMode: boolean;
+      sessionResetNonce: number;
+    }) => {
+      // 1. Trigger pendingAutoBuildRef while shortlistAuditReady=false
+      renderPanel({ ...sessionProps, shortlistAuditReady: false }, view.rerender);
+      fireEvent.click(view.getByTestId('window-plan-auto-build-btn'));
+
+      // 2. Pick an alternative (sets overrides)
+      fireEvent.click(view.getByTestId('window-plan-swap-btn-ST'));
+      fireEvent.click(view.getByTestId('window-plan-pick-ST-1'));
+      assert.ok(view.getByText(/Picked: Backup Striker/));
+      assert.ok(view.getByTestId('window-plan-reset-confirm'));
+
+      // 3. Re-open slot alternatives drawer (sets expandedSlot)
+      fireEvent.click(view.getByTestId('window-plan-swap-btn-ST'));
+      assert.ok(view.getByTestId('window-plan-alternatives-ST'));
+
+      // 4. Toggle suggested exit (sets includedExitIds)
+      const exitBtn = view.getByTestId('window-plan-exit-toggle-r851-exit-1');
+      fireEvent.click(exitBtn);
+      assert.equal(exitBtn.getAttribute('aria-pressed'), 'true');
+
+      // 5. Export to sandbox (sets exportStatus)
+      const exportBtn = view.queryByTestId('window-plan-export-btn');
+      if (exportBtn) {
+        fireEvent.click(exportBtn);
+      } else {
+        const exportGuard = view.getByTestId('window-plan-export-confirm');
+        fireEvent.click(
+          within(exportGuard).getByRole('button', { name: /Send plan to Finance Sandbox/i }),
+        );
+        fireEvent.click(within(exportGuard).getByRole('button', { name: /Replace \d+ saved/i }));
+      }
+      assert.ok(view.getByTestId('window-plan-export-status'));
+    };
+
+    const assertCleanStateAndNoStaleAutoBuild = (sessionProps: {
+      clubKey: string;
+      isDemoMode: boolean;
+      sessionResetNonce: number;
+    }) => {
+      assert.ok(view.getByText(/Picked: Primary Striker/));
+      assert.equal(view.queryByTestId('window-plan-reset-confirm'), null);
+      assert.ok(view.getByTestId('window-plan-auto-build-btn'));
+      assert.equal(view.queryByTestId('window-plan-alternatives-ST'), null);
+      assert.equal(
+        view.getByTestId('window-plan-exit-toggle-r851-exit-1').getAttribute('aria-pressed'),
+        'false',
+      );
+      assert.equal(view.queryByTestId('window-plan-export-status'), null);
+
+      // Flipping shortlistAuditReady to true must NOT emit a stale window_transfer_plan_auto_built
+      capturedEvents.length = 0;
+      renderPanel({ ...sessionProps, shortlistAuditReady: true }, view.rerender);
+      assert.equal(
+        capturedEvents.filter((entry) => entry.event === 'window_transfer_plan_auto_built').length,
+        0,
+      );
+    };
+
+    // Boundary 1: clubKey changes
+    dirtyPlannerState({ clubKey: 'club:alpha', isDemoMode: false, sessionResetNonce: 0 });
+    renderPanel(
+      { clubKey: 'club:beta', isDemoMode: false, sessionResetNonce: 0, shortlistAuditReady: false },
+      view.rerender,
+    );
+    assertCleanStateAndNoStaleAutoBuild({
+      clubKey: 'club:beta',
+      isDemoMode: false,
+      sessionResetNonce: 0,
+    });
+
+    // Boundary 2: isDemoMode toggles (also verify ArmedConfirmButton disarms on Demo Mode toggle)
+    dirtyPlannerState({ clubKey: 'club:beta', isDemoMode: false, sessionResetNonce: 0 });
+    const armedExportGuard = view.getByTestId('window-plan-export-confirm');
+    fireEvent.click(
+      within(armedExportGuard).getByRole('button', { name: /Send plan to Finance Sandbox/i }),
+    );
+    assert.ok(within(armedExportGuard).getByRole('button', { name: /Replace \d+ saved/i }));
+
+    renderPanel(
+      { clubKey: 'club:beta', isDemoMode: true, sessionResetNonce: 0, shortlistAuditReady: false },
+      view.rerender,
+    );
+    assertCleanStateAndNoStaleAutoBuild({
+      clubKey: 'club:beta',
+      isDemoMode: true,
+      sessionResetNonce: 0,
+    });
+    // ArmedConfirmButton disarmed because confirmResetKey includes isDemoMode
+    const disarmedExportGuard = view.getByTestId('window-plan-export-confirm');
+    assert.equal(
+      within(disarmedExportGuard).queryByRole('button', { name: /Replace \d+ saved/i }),
+      null,
+    );
+    assert.ok(
+      within(disarmedExportGuard).getByRole('button', { name: /Send plan to Finance Sandbox/i }),
+    );
+
+    // Boundary 3: sessionResetNonce increments
+    dirtyPlannerState({ clubKey: 'club:beta', isDemoMode: true, sessionResetNonce: 0 });
+    renderPanel(
+      { clubKey: 'club:beta', isDemoMode: true, sessionResetNonce: 1, shortlistAuditReady: false },
+      view.rerender,
+    );
+    assertCleanStateAndNoStaleAutoBuild({
+      clubKey: 'club:beta',
+      isDemoMode: true,
+      sessionResetNonce: 1,
+    });
   });
 });
