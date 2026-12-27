@@ -26,46 +26,57 @@
 const ci = (p: string) =>
   p.replace(/(?<!\\)[a-z]/gi, (c) => `[${c.toUpperCase()}${c.toLowerCase()}]`);
 
-const W = '(?:\\*\\*|__|\\*|`|["\'])?';
-const N = '(?:\\*\\*|__|\\*|`)?';
+const W_TOK = '(?:\\*\\*|__|\\*|_|`|["\'])';
+const N_TOK = '(?:\\*\\*|__|\\*|_|`)';
+const W = `${W_TOK}?`;
+const W_L = `(?:(?<![A-Za-z0-9])${W_TOK}|(?<![A-Za-z0-9_]))`;
+const W_R = `(?:${W_TOK}(?![A-Za-z0-9])|(?![A-Za-z0-9_]))`;
+const N_L = `(?:(?<![A-Za-z0-9])${N_TOK}|(?<![A-Za-z0-9_]))`;
+const N_R = `(?:${N_TOK}(?![A-Za-z0-9])|(?![A-Za-z0-9_]))`;
 const CONN = ci(
   '(?:is|of|at|(?:sits|stands|hovers)\\s+(?:at|around|near|in)|(?:estimated|projected|peaks)\\s+(?:at|around|near)|rated(?:\\s+(?:at|around|near))?|projects\\s+to|reaches|equals)',
 );
 const APPROX = `(?:(?:[~≈]\\s*|${ci('(?:approx(?:\\.|imately)?|around|about|roughly)')}\\s+))?`;
-const NEG = '-(?:10|[1-9](?:\\.\\d)?)';
+const NEG = '-(?:10|[1-9]5|[1-9](?:\\.\\d)?)';
 const V13 = `(?:${NEG}|\\d{1,3}(?:\\s*[-–—]\\s*\\d{1,3})?)`;
 const V23 = `(?:${NEG}|\\d{2,3}(?:\\s*[-–—]\\s*\\d{2,3})?)`;
 const VS = `(?:${NEG}|\\d{2,3})`;
-const STAR = `${ci('star')}s?\\b`;
+const STAR = `${ci('star')}s?(?![A-Za-z0-9])`;
 const GUARD = `(?!\\.\\d|\\s*\\/\\s*5(?:\\s*(?:★|⭐|${STAR})|\\b)|\\s*(?:%|★|⭐)|(?<=(?:^|[^\\d.-])[1-5](?:\\s*[-–—]\\s*[1-5])?)(?:\\s*[-–—]\\s*[1-5])?\\s*${STAR})`;
-const REV = '(?<=^|[\\s(,|])(?:[~≈]\\s*)?';
+const REV = `(?:(?<=^|[\\s(,|])|(?<![A-Za-z0-9])${W_TOK})(?:[~≈]\\s*)?`;
 const CP = `(?:\\s*[:=]${W}\\s*|\\s+(?:${CONN}\\s+)?)`;
 
 const mk = (l: string, v: string, f = 'g', c = CP): RegExp =>
-  new RegExp(`${W}\\b${l}\\b${W}${c}${W}${APPROX}${v}\\b${GUARD}${W}`, f);
+  new RegExp(`${W_L}${l}${W_R}${c}${W_L}${APPROX}${v}${GUARD}${W_R}`, f);
 
 const trio = (l: string, v: string, f = 'g'): RegExp[] => [
   mk(l, v, f),
-  new RegExp(`${N}\\b${l}\\b${N}\\s*\\(\\s*${N}${APPROX}${v}\\b${GUARD}${N}\\s*\\)`, f),
-  new RegExp(`\\|\\s*${N}${l}${N}\\s*\\|\\s*${N}${APPROX}${v}\\b${GUARD}${N}\\s*\\|`, f),
+  new RegExp(`${N_L}${l}${N_R}\\s*\\(\\s*${N_L}${APPROX}${v}${GUARD}${N_R}\\s*\\)`, f),
+  new RegExp(`\\|\\s*${N_L}${l}${N_R}\\s*\\|\\s*${N_L}${APPROX}${v}${GUARD}${N_R}\\s*\\|`, f),
 ];
 
 export const RAW_CA_PA_PATTERNS: readonly RegExp[] = [
   ...trio('CA\\s*\\/\\s*PA', `${V13}\\s*\\/\\s*${APPROX}${V13}`),
   new RegExp(
-    `${REV}${VS}\\s*\\/\\s*${APPROX}${VS}\\s+(?:CA\\s*\\/\\s*PA|CA|PA)\\b(?!\\s*(?:[:=]|\\d|-\\d))`,
+    `${REV}${VS}\\s*\\/\\s*${APPROX}${VS}\\s+(?:CA\\s*\\/\\s*PA|CA|PA)${W_R}(?!\\s*(?:[:=]|\\d|-\\d))`,
     'g',
   ),
-  new RegExp(`\\bCA\\s*${APPROX}\\d{2,3}\\s*\\/\\s*PA\\s*${APPROX}${VS}\\b${GUARD}`, 'g'),
+  new RegExp(`${W_L}CA\\s*${APPROX}\\d{2,3}\\s*\\/\\s*PA\\s*${APPROX}${VS}${GUARD}${W_R}`, 'g'),
   ...trio('(?:CA|PA)', `${V23}\\s*\\/\\s*${APPROX}${V23}`),
+  ...trio(
+    'Current(?:\\s+Ability)?\\s*\\/\\s*Potential\\s+Ability',
+    `${V13}\\s*\\/\\s*${APPROX}${V13}`,
+    'gi',
+  ),
+  ...trio('(?:Current|Potential)\\s+Ability', `${V23}\\s*\\/\\s*${APPROX}${V23}`, 'gi'),
   ...trio('(?:Current|Potential)\\s+Ability', V13, 'gi'),
-  new RegExp(`${REV}(?:${NEG}|\\b\\d{2,3})\\s+(?:Current|Potential)\\s+Ability\\b`, 'gi'),
+  new RegExp(`${REV}(?:${NEG}|\\d{2,3})\\s+(?:Current|Potential)\\s+Ability${W_R}`, 'gi'),
   mk('(?:CA|PA)', V13, 'g', `\\s*[:=]${W}\\s*`),
   mk('(?:CA|PA)', V23, 'g', `\\s+(?:${CONN}\\s+)?`),
   trio('(?:CA|PA)', V23)[1],
   trio('(?:CA|PA)', V13)[2],
-  new RegExp(`\\b(?:CA|PA)(?:[~≈]\\s*)?${VS}\\b${GUARD}`, 'g'),
-  new RegExp(`${REV}(?:${NEG}|\\b\\d{2,3})\\s+(?:CA|PA)\\b(?!\\s*(?:[:=]|\\d|-\\d))`, 'g'),
+  new RegExp(`${W_L}(?:CA|PA)(?:[~≈]\\s*)?${VS}${GUARD}${W_R}`, 'g'),
+  new RegExp(`${REV}(?:${NEG}|\\d{2,3})\\s+(?:CA|PA)${W_R}(?!\\s*(?:[:=]|\\d|-\\d))`, 'g'),
 ];
 
 const FORBIDDEN_CA_PA_KEY_RE = /^(?:raw_?)?(?:ca|pa|ca_?pa|current_?ability|potential_?ability)$/i;

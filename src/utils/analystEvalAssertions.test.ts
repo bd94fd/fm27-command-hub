@@ -76,3 +76,31 @@ test('R610: assertNoRawCaPa strips inline Markdown before matching CA/PA and hid
     true,
   );
 });
+
+test('R862: assertNoRawCaPa catches single-underscore, paired ability, and -95 leaks while ignoring match scorelines', () => {
+  for (const leak of [
+    'Scout card lists _CA: 145_ and _PA: 175_.',
+    'Profile shows Current Ability / Potential Ability: 145/175.',
+    'Wonderkid carries PA of -95 upside.',
+    'Report flags _Consistency: 16_ across the season.',
+    'We lost big matches 1-2, then scouts noted big matches 15-17/20.',
+    'We won big matches 2-1, and his Consistency: 16 stood out.',
+  ]) {
+    const result = assertNoRawCaPa(leak);
+    assert.equal(result.pass, false, `Expected R862 leak to fail assertNoRawCaPa: "${leak}"`);
+  }
+
+  for (const clean of [
+    'We won big matches 2-1 against title rivals.',
+    'They held on under pressure 3-2 in the final.',
+    'We lost big matches 1-2 against rivals.',
+    'Decoded step_2_players with 4/5 stars and Pa=14.',
+  ]) {
+    const result = assertNoRawCaPa(clean);
+    assert.equal(
+      result.pass,
+      true,
+      `Expected R862 clean prose to pass assertNoRawCaPa: "${clean}" -> ${result.reason}`,
+    );
+  }
+});

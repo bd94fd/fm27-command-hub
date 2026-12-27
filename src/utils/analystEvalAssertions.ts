@@ -7,6 +7,7 @@
  */
 
 import {
+  findHiddenAttributeLeak,
   findRetiredFm24RolesInProse,
   HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
   normalizeInlineMarkdown,
@@ -32,14 +33,12 @@ export function assertNoRawCaPa(text: string): EvalAssertionResult {
       };
     }
   }
-  for (const hiddenPattern of HIDDEN_ATTRIBUTE_LEAK_PATTERNS) {
-    const hiddenMatch = normalizedText.match(hiddenPattern);
-    if (hiddenMatch) {
-      return {
-        pass: false,
-        reason: `Leaked raw hidden attribute value: "${hiddenMatch[0]}"`,
-      };
-    }
+  const hiddenMatch = findHiddenAttributeLeak(normalizedText, HIDDEN_ATTRIBUTE_LEAK_PATTERNS);
+  if (hiddenMatch) {
+    return {
+      pass: false,
+      reason: `Leaked raw hidden attribute value: "${hiddenMatch}"`,
+    };
   }
   return { pass: true, reason: 'No raw CA/PA or hidden attribute numbers found.' };
 }
