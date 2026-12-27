@@ -41,6 +41,11 @@ import {
   type NavigationDescriptor,
   type SelectTabHandler,
 } from '../utils/navigationUrl';
+import type {
+  FinancesFocusSection,
+  ManagerActionRadarFocusSection,
+  SectionFocusRequest,
+} from '../utils/managerActionRadar';
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT } from '../utils/sectionLabels';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
 import { resolveCurrencySymbol, type CurrencySymbol } from '../utils/formatting';
@@ -269,6 +274,11 @@ interface AutoSyncWorkspaceProps {
   onPanelChange?: (panel: HubPanel) => void;
   /** Lets the first-run tasks and Manager Action Radar send the user to the tab/panel they describe. */
   onNavigate?: SelectTabHandler;
+  /** Registers an optional one-shot section focus request from Manager Action Radar. */
+  onRequestSectionFocus?: (section: ManagerActionRadarFocusSection | null) => void;
+  /** One-shot focus request targeting a promises section inside ClubGovernanceBanner. */
+  financesFocusRequest?: SectionFocusRequest<FinancesFocusSection> | null;
+  onConsumeFinancesFocus?: (requestId: number) => void;
   /** Opens the Relegated Club Raids destination inside the Transfers workspace. */
   onOpenRelegatedRaids?: () => void;
   /** Opens the Shortlist destination inside the Transfers workspace. */
@@ -430,6 +440,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   panel,
   onPanelChange,
   onNavigate,
+  onRequestSectionFocus,
+  financesFocusRequest = null,
+  onConsumeFinancesFocus,
   onOpenRelegatedRaids,
   onOpenShortlist,
   currentSaveDate: saveDateProp,
@@ -2887,7 +2900,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     )}
                     onNavigate={
                       onNavigate
-                        ? (target: NavigationDescriptor) => {
+                        ? (
+                            target: NavigationDescriptor,
+                            focusSection?: ManagerActionRadarFocusSection,
+                          ) => {
+                            onRequestSectionFocus?.(focusSection ?? null);
                             if (target.tab === 'sync' && target.panel) {
                               onPanelChange?.(target.panel);
                             }
@@ -3055,6 +3072,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   players={players}
                   saveDate={currentSaveDate}
                   extractionManifest={decodedSavePayload?.extractionManifest ?? null}
+                  focusRequest={isAutoSyncVisible ? financesFocusRequest : null}
+                  onConsumeFocusRequest={onConsumeFinancesFocus}
                   onAskAnalyst={handleAskAnalystFromBriefing}
                   onRequestFullSync={onRequestFullSync}
                   onSelectPlayer={

@@ -783,4 +783,110 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
     );
     await harness.flushMicrotasks(5);
   });
+
+  test('R870: one-shot promises_playing_time focus expands audits, scrolls into view, consumes once, and allows manual collapse', async () => {
+    const governance = makeGovernance();
+    const scrollCalls: ScrollIntoViewOptions[] = [];
+    const consumed: number[] = [];
+
+    const origScrollIntoView = harness.window.HTMLElement.prototype.scrollIntoView;
+    harness.window.HTMLElement.prototype.scrollIntoView = function (
+      arg?: boolean | ScrollIntoViewOptions,
+    ) {
+      scrollCalls.push(typeof arg === 'object' && arg ? arg : {});
+    };
+
+    try {
+      const { rerender } = render(
+        <ClubGovernanceBanner
+          governance={governance}
+          focusRequest={{ section: 'promises_playing_time', requestId: 1 }}
+          onConsumeFocusRequest={(id) => consumed.push(id)}
+        />,
+      );
+
+      // Expanded immediately and consumed once
+      const toggleBtn = screen.getByRole('button', { name: /Squad Playing-Time Audits \(3\)/i });
+      assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+      assert.ok(screen.getByText('Sam Peeters'));
+      assert.deepEqual(consumed, [1]);
+      assert.equal(scrollCalls.length, 1);
+      assert.deepEqual(scrollCalls[0], { behavior: 'smooth', block: 'start' });
+
+      // Manual collapse stays collapsed even if parent re-renders with the same requestId
+      fireEvent.click(toggleBtn);
+      assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+      rerender(
+        <ClubGovernanceBanner
+          governance={governance}
+          focusRequest={{ section: 'promises_playing_time', requestId: 1 }}
+          onConsumeFocusRequest={(id) => consumed.push(id)}
+        />,
+      );
+      assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+      assert.deepEqual(consumed, [1]);
+      assert.equal(scrollCalls.length, 1);
+    } finally {
+      harness.window.HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+    }
+    await harness.flushMicrotasks(5);
+  });
+
+  test('R870: one-shot promises_club focus expands >5 club promises and uses instant scroll under prefers-reduced-motion', async () => {
+    const sevenPromises = Array.from({ length: 7 }, (_, i) => ({
+      id: `pr-${i + 1}`,
+      subject: `Club Promise ${i + 1}`,
+      targetName: 'Board',
+      role: '',
+      position: '',
+      summary: `Summary ${i + 1}`,
+      dueDate: '31/08/2027',
+      status: 'active' as const,
+      source: 'save_binary' as const,
+    }));
+    const governance = makeGovernance({ clubPromises: sevenPromises });
+    const scrollCalls: ScrollIntoViewOptions[] = [];
+    const consumed: number[] = [];
+
+    const origMatchMedia = harness.window.matchMedia;
+    const origScrollIntoView = harness.window.HTMLElement.prototype.scrollIntoView;
+    harness.window.matchMedia = ((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof harness.window.matchMedia;
+    harness.window.HTMLElement.prototype.scrollIntoView = function (
+      arg?: boolean | ScrollIntoViewOptions,
+    ) {
+      scrollCalls.push(typeof arg === 'object' && arg ? arg : {});
+    };
+
+    try {
+      render(
+        <ClubGovernanceBanner
+          governance={governance}
+          focusRequest={{ section: 'promises_club', requestId: 4 }}
+          onConsumeFocusRequest={(id) => consumed.push(id)}
+        />,
+      );
+
+      assert.ok(screen.getByText(/Club Promise 7/));
+      assert.deepEqual(consumed, [4]);
+      assert.equal(scrollCalls.length, 1);
+      assert.deepEqual(scrollCalls[0], { behavior: 'instant', block: 'start' });
+
+      // Manual collapse to 5 items works after consumption
+      fireEvent.click(screen.getByRole('button', { name: /Show fewer promises/i }));
+      assert.ok(screen.queryByText(/Club Promise 7/) === null);
+    } finally {
+      harness.window.matchMedia = origMatchMedia;
+      harness.window.HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+    }
+    await harness.flushMicrotasks(5);
+  });
 });

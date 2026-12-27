@@ -1086,3 +1086,108 @@ test('R826: radar dismissal writers guard SecurityError/QuotaExceededError, emit
     }
   }
 });
+
+test('R870: assigns focusSection only to promise, loan, and contract alerts', () => {
+  const hydrated = makeHydrated(
+    {
+      governance: {
+        playerPromiseAudits: [
+          {
+            playerId: 'p-1',
+            playerName: 'Sam Peeters',
+            position: 'ST',
+            promisedPlayingTime: 'Star Player',
+            minutesPlayed: 180,
+            actualMinutesSharePct: 18,
+            expectedMinMinutesSharePct: 75,
+            status: 'breached',
+            note: 'Below promised share',
+          },
+        ],
+        clubPromises: [
+          {
+            id: 'cp-1',
+            subject: 'Improve coaching staff',
+            summary: 'Improve coaching staff',
+            dueDate: '2027-01-20',
+            status: 'at_risk',
+            source: 'save_binary',
+          },
+        ],
+        pendingContractRenewals: [{ id: 'ren-1', playerName: 'Midfielder' }],
+        agentContractDiscussions: [],
+      } as unknown as NonNullable<Parameters<typeof makeHydrated>[0]>['governance'],
+      loansOut: [
+        {
+          uid: 901,
+          name: 'Loanee A',
+          position: 'CM',
+          age: 20,
+          abilityStars: 3,
+          potentialStars: 4,
+          loanClub: 'Gent',
+          appearances: 2,
+          minutes: 15,
+          goals: 0,
+          assists: 0,
+          rating: 6.4,
+          parentContractMonthsLeft: 4,
+          loanMonthsLeft: 4,
+          wageContributionPct: 50,
+          optionFee: null,
+          mandatoryFee: null,
+          recallClause: true,
+        },
+      ] as unknown as NonNullable<Parameters<typeof makeHydrated>[0]>['loansOut'],
+    },
+    {
+      finances: {
+        wagePayrollWeekly: 1_250_000,
+        wageBudgetWeekly: 1_000_000,
+      },
+      mentoring: [{ groupNumber: 1, label: 'Group 1', members: ['Mentor A'] }],
+    },
+  );
+  const players = [
+    makePlayer({
+      id: 'p-exp',
+      uid: 101,
+      name: 'Expiring Starter',
+      expires: '30/05/2027',
+      status: 'Injured',
+    }),
+  ];
+  const staff = [makeStaff({ expires: '30/05/2027' })];
+
+  const radar = buildManagerActionRadar({
+    hydrated,
+    players,
+    staff,
+    saveDate: '2027-01-15',
+  });
+
+  const byId = new Map(radar.alerts.map((alert) => [alert.id, alert]));
+  assert.equal(byId.get('promises-playing-time')?.focusSection, 'promises_playing_time');
+  assert.equal(byId.get('promises-club')?.focusSection, 'promises_club');
+  assert.equal(byId.get('loans-underused')?.focusSection, 'decisions_loans');
+  assert.equal(byId.get('loans-contract-risk')?.focusSection, 'decisions_loans');
+  assert.equal(byId.get('contracts')?.focusSection, 'decisions_expiring');
+  assert.equal(byId.get('contract-talks')?.focusSection, 'decisions_expiring');
+
+  for (const alert of radar.alerts) {
+    if (
+      alert.id !== 'promises-playing-time' &&
+      alert.id !== 'promises-club' &&
+      alert.id !== 'loans-underused' &&
+      alert.id !== 'loans-contract-risk' &&
+      alert.id !== 'contracts' &&
+      alert.id !== 'contract-talks'
+    ) {
+      assert.equal(
+        alert.focusSection,
+        undefined,
+        `Unexpected focusSection on non-targeted alert ${alert.id}`,
+      );
+    }
+  }
+});

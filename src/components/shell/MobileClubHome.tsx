@@ -31,8 +31,12 @@ import { DisclosureButton } from '../DisclosureButton';
 import { IconButton } from '../IconButton';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { StatusBadge } from '../ui/StatusBadge';
-import type { HubPanel, SelectTabHandler } from '../../utils/navigationUrl';
-import { RADAR_TIER_LABELS, type ManagerActionRadarTier } from '../../utils/managerActionRadar';
+import type { HubPanel } from '../../utils/navigationUrl';
+import {
+  RADAR_TIER_LABELS,
+  type ManagerActionRadarTier,
+  type SectionFocusNavigateHandler,
+} from '../../utils/managerActionRadar';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../../types/fm27';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -79,7 +83,7 @@ export interface MobileClubHomeProps {
   activeShape: string;
   onOpenSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   /** Optional full NavigationDescriptor handler for deep-linking radar alerts straight to sub-panels. */
-  onNavigate?: SelectTabHandler;
+  onNavigate?: SectionFocusNavigateHandler;
   onSelectPlayer: (player: PlayerRecord) => void;
   onAskAnalystPrompt: (prompt: string, source?: AnalystPromptSourceValue) => void;
   onQuickSync: (entryPoint?: ImportEntryPoint) => void;
@@ -589,7 +593,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                         target_tab: alert.target.tab,
                       });
                       if (onNavigate) {
-                        onNavigate(alert.target);
+                        onNavigate(alert.target, alert.focusSection);
                       } else {
                         onOpenSection(alert.tab, alert.hubPanel);
                       }

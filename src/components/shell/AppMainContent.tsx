@@ -30,6 +30,13 @@ import type {
   StaffPanel,
   TacticsPanel,
 } from '../../utils/navigationUrl';
+import type {
+  DecisionsFocusSection,
+  FinancesFocusSection,
+  ManagerActionRadarFocusSection,
+  SectionFocusNavigateHandler,
+  SectionFocusRequest,
+} from '../../utils/managerActionRadar';
 import type { AnalystPromptSourceValue } from '../../utils/telemetry';
 import type { ExternalFmFileOptions } from '../../hooks/useFmFileIngest';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -369,6 +376,11 @@ function AppMainContentInner(props: AppMainContentProps) {
     drilldown: ShortlistDrilldownState;
     resetNonce: number;
   } | null>(null);
+  const sectionFocusReqIdRef = useRef(0);
+  const [pendingSectionFocus, setPendingSectionFocus] = useState<{
+    focus: SectionFocusRequest;
+    resetNonce: number;
+  } | null>(null);
   const [lastRecruitmentView, setLastRecruitmentView] = useState<RecruitmentPanel | null>(null);
   const handleRecruitmentViewChange = useCallback(
     (panel: RecruitmentPanel) => {
@@ -394,6 +406,36 @@ function AppMainContentInner(props: AppMainContentProps) {
     pendingShortlistDrilldown && pendingShortlistDrilldown.resetNonce === snapshotResetNonce
       ? pendingShortlistDrilldown.drilldown
       : null;
+  const effectiveFocus =
+    pendingSectionFocus?.resetNonce === snapshotResetNonce ? pendingSectionFocus.focus : null;
+  const effectiveFinancesFocus = effectiveFocus?.section.startsWith('promises_')
+    ? (effectiveFocus as SectionFocusRequest<FinancesFocusSection>)
+    : null;
+  const effectiveDecisionsFocus = effectiveFocus?.section.startsWith('decisions_')
+    ? (effectiveFocus as SectionFocusRequest<DecisionsFocusSection>)
+    : null;
+  const handleRequestSectionFocus = useCallback(
+    (section: ManagerActionRadarFocusSection | null) =>
+      setPendingSectionFocus(
+        section
+          ? {
+              focus: { section, requestId: ++sectionFocusReqIdRef.current },
+              resetNonce: snapshotResetNonce,
+            }
+          : null,
+      ),
+    [snapshotResetNonce],
+  );
+  const handleConsumeSectionFocus = useCallback((requestId: number) => {
+    setPendingSectionFocus((prev) => (prev?.focus.requestId === requestId ? null : prev));
+  }, []);
+  const handleActionRadarNavigate = useCallback<SectionFocusNavigateHandler>(
+    (target, focusSection) => {
+      handleRequestSectionFocus(focusSection ?? null);
+      onSelectTab(target);
+    },
+    [handleRequestSectionFocus, onSelectTab],
+  );
   const handleOpenFullShortlistForSlot = useCallback(
     (slot: SolvedSlot) => {
       drilldownReqIdRef.current += 1;
@@ -425,13 +467,22 @@ function AppMainContentInner(props: AppMainContentProps) {
         ? 'animate-swipe-in-left'
         : '';
 
-  const hasDecodedFinances = Boolean(hydratedFmSave?.decodedPayload?.finances);
+  const decoded = hydratedFmSave?.decodedPayload;
+  const decodedFinances = decoded?.finances;
+  const decodedLeague = decoded?.leagueStanding;
+  const decodedMeta = decoded?.meta;
+  const resolvedGovernance = liveGovernance ?? hydratedFmSave?.governance ?? null;
+  const resolvedLastMatchTactic = liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null;
+  const isFastSync = Boolean(hydratedFmSave?.fastSync);
+  const clubReputation = hydratedFmSave?.clubReputation ?? decodedMeta?.clubReputation ?? null;
+  const decodedClubName = decodedMeta?.clubName;
+
+  const hasDecodedFinances = Boolean(decodedFinances);
   const canonicalBalanceNum = hydratedFmSave?.canonicalBalanceNum;
-  const decodedBalance = hydratedFmSave?.decodedPayload?.finances?.balance ?? null;
-  const wagePayrollWeekly = hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null;
-  const wageBudgetWeekly = hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null;
-  const transferBudgetRemaining =
-    hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null;
+  const decodedBalance = decodedFinances?.balance ?? null;
+  const wagePayrollWeekly = decodedFinances?.wagePayrollWeekly ?? null;
+  const wageBudgetWeekly = decodedFinances?.wageBudgetWeekly ?? null;
+  const transferBudgetRemaining = decodedFinances?.transferBudgetRemaining ?? null;
   const monthlyBurnRate = hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null;
 
   const finances = useMemo<ClubFinancialInput | null>(() => {
@@ -455,26 +506,22 @@ function AppMainContentInner(props: AppMainContentProps) {
     monthlyBurnRate,
   ]);
 
-  const leagueCompetitionName =
-    hydratedFmSave?.decodedPayload?.leagueStanding?.competitionName ??
-    hydratedFmSave?.divisionBenchmarks?.competitionName ??
-    hydratedFmSave?.competitionRules?.competitionName ??
-    null;
-  const leaguePosition = hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null;
-  const leagueTotalClubs =
-    hydratedFmSave?.decodedPayload?.leagueStanding?.totalTeams ??
-    hydratedFmSave?.divisionBenchmarks?.clubCount ??
-    null;
-  const leaguePoints = hydratedFmSave?.decodedPayload?.leagueStanding?.points ?? null;
-  const leaguePlayed = hydratedFmSave?.decodedPayload?.leagueStanding?.played ?? null;
+  const divisionBenchmarks = hydratedFmSave?.divisionBenchmarks ?? null;
+  const upcomingFixtures = decoded?.upcomingFixtures;
   const competitionRules = hydratedFmSave?.competitionRules ?? null;
+  const leagueCompetitionName =
+    decodedLeague?.competitionName ??
+    divisionBenchmarks?.competitionName ??
+    competitionRules?.competitionName ??
+    null;
+  const leaguePosition = decodedLeague?.position ?? null;
+  const leagueTotalClubs = decodedLeague?.totalTeams ?? divisionBenchmarks?.clubCount ?? null;
+  const leaguePoints = decodedLeague?.points ?? null;
+  const leaguePlayed = decodedLeague?.played ?? null;
   const transferWindowOpen =
-    typeof hydratedFmSave?.decodedPayload?.transferWindows?.isOpen === 'boolean'
-      ? hydratedFmSave.decodedPayload.transferWindows.isOpen
-      : null;
-  const boardObjectiveSummary =
-    (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]?.target ?? null;
-  const decodedMentoring = hydratedFmSave?.decodedPayload?.mentoring ?? null;
+    typeof decoded?.transferWindows?.isOpen === 'boolean' ? decoded.transferWindows.isOpen : null;
+  const boardObjectiveSummary = resolvedGovernance?.boardObjectives?.[0]?.target ?? null;
+  const decodedMentoring = decoded?.mentoring ?? null;
 
   const leagueContext = useMemo<ClubLeagueContextInput>(
     () => ({
@@ -502,9 +549,7 @@ function AppMainContentInner(props: AppMainContentProps) {
   );
 
   const hydratedRecruitmentTargets =
-    hydratedFmSave?.recruitmentTargets ??
-    hydratedFmSave?.decodedPayload?.recruitmentTargets ??
-    EMPTY_ARRAY;
+    hydratedFmSave?.recruitmentTargets ?? decoded?.recruitmentTargets ?? EMPTY_ARRAY;
 
   const shortlistOverlayTargets = useMemo<RecruitmentTarget[]>(() => {
     const merged = mergeRecruitmentTargets(
@@ -570,13 +615,11 @@ function AppMainContentInner(props: AppMainContentProps) {
   }, [liveLastMatchTactic, customSlots, activeShape]);
 
   const activeSaveBuild = useMemo<string | null>(() => {
-    const raw =
-      hydratedFmSave?.decodedPayload?.meta?.patchCompatibility?.detectedBuild ??
-      hydratedFmSave?.decodedPayload?.meta?.build;
+    const raw = decodedMeta?.patchCompatibility?.detectedBuild ?? decodedMeta?.build;
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim();
     return trimmed && !/^unknown$/i.test(trimmed) ? trimmed : null;
-  }, [hydratedFmSave]);
+  }, [decodedMeta]);
 
   const matchDebriefDivisionLevel = useMemo<string | null>(() => {
     const parts: string[] = [];
@@ -711,33 +754,17 @@ function AppMainContentInner(props: AppMainContentProps) {
     [onSelectTab],
   );
 
-  const staffClubReputation =
-    hydratedFmSave?.clubReputation ?? hydratedFmSave?.decodedPayload?.meta?.clubReputation ?? null;
-  const staffClubBalance =
-    hydratedFmSave?.canonicalBalanceNum ??
-    hydratedFmSave?.decodedPayload?.finances?.balance ??
-    null;
-  const staffClubTransferBudget =
-    hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null;
-  const staffClubWageBudgetWeekly =
-    hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null;
-  const staffClubLeaguePosition = hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null;
+  const staffClubBalance = canonicalBalanceNum ?? decodedBalance;
 
   const staffClubContext = useMemo(
     () => ({
-      reputation: staffClubReputation,
+      reputation: clubReputation,
       balance: staffClubBalance,
-      transferBudget: staffClubTransferBudget,
-      wageBudgetWeekly: staffClubWageBudgetWeekly,
-      leaguePosition: staffClubLeaguePosition,
+      transferBudget: transferBudgetRemaining,
+      wageBudgetWeekly,
+      leaguePosition,
     }),
-    [
-      staffClubReputation,
-      staffClubBalance,
-      staffClubTransferBudget,
-      staffClubWageBudgetWeekly,
-      staffClubLeaguePosition,
-    ],
+    [clubReputation, staffClubBalance, transferBudgetRemaining, wageBudgetWeekly, leaguePosition],
   );
 
   return (
@@ -793,7 +820,7 @@ function AppMainContentInner(props: AppMainContentProps) {
               wageSpend={wageSpend}
               activeShape={activeShape}
               onOpenSection={onOpenMobileSection}
-              onNavigate={onSelectTab}
+              onNavigate={handleActionRadarNavigate}
               onSelectPlayer={onSelectPlayer}
               onAskAnalystPrompt={onAskAnalystPrompt}
               onQuickSync={onQuickSync}
@@ -846,6 +873,9 @@ function AppMainContentInner(props: AppMainContentProps) {
                   panel={hubPanel}
                   onPanelChange={onPanelChange}
                   onNavigate={onSelectTab}
+                  onRequestSectionFocus={handleRequestSectionFocus}
+                  financesFocusRequest={effectiveFinancesFocus}
+                  onConsumeFinancesFocus={handleConsumeSectionFocus}
                   onOpenRelegatedRaids={handleOpenRelegatedRaids}
                   onOpenShortlist={handleOpenShortlist}
                   matches={matches}
@@ -981,26 +1011,22 @@ function AppMainContentInner(props: AppMainContentProps) {
                 isColdStartHydrated={isColdStartHydrated}
                 onAskAnalyst={onAskAnalystPrompt}
                 players={players}
-                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
+                clubName={decodedClubName}
                 saveDate={saveDate}
                 finances={finances}
-                divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
-                governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
-                lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
+                divisionBenchmarks={divisionBenchmarks}
+                governance={resolvedGovernance}
+                lastMatchTactic={resolvedLastMatchTactic}
                 squadPlanner={hydratedFmSave?.squadPlanner ?? null}
-                mentoringGroups={hydratedFmSave?.decodedPayload?.mentoring ?? EMPTY_ARRAY}
-                activeInjuries={hydratedFmSave?.decodedPayload?.activeInjuries ?? EMPTY_ARRAY}
-                upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? EMPTY_ARRAY}
+                mentoringGroups={decodedMentoring ?? EMPTY_ARRAY}
+                activeInjuries={decoded?.activeInjuries ?? EMPTY_ARRAY}
+                upcomingFixtures={upcomingFixtures ?? EMPTY_ARRAY}
                 importedTrainingSchedule={importedTrainingSchedule}
                 onChangeImportedTrainingSchedule={onChangeImportedTrainingSchedule}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
-                nextCompetitionName={
-                  hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null
-                }
-                isFastSync={Boolean(hydratedFmSave?.fastSync)}
-                playedMatchesCount={
-                  hydratedFmSave?.decodedPayload?.playedMatches?.length ?? matches.length
-                }
+                nextCompetitionName={upcomingFixtures?.[0]?.competition ?? null}
+                isFastSync={isFastSync}
+                playedMatchesCount={decoded?.playedMatches?.length ?? matches.length}
                 onSelectPlayer={onSelectPlayer}
                 shortlists={shortlists}
                 onCreateShortlist={onCreateShortlist}
@@ -1035,38 +1061,24 @@ function AppMainContentInner(props: AppMainContentProps) {
                 staff={staff}
                 saveDate={saveDate}
                 loansOut={hydratedFmSave?.loansOut ?? null}
-                fastSync={hydratedFmSave?.fastSync === true}
+                fastSync={isFastSync}
                 wageSpend={hydratedFmSave?.wageComplianceLabel || wageSpend}
                 balance={hydratedFmSave?.balanceLabel || balance}
-                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
-                clubCountry={
-                  hydratedFmSave?.clubCountry ??
-                  hydratedFmSave?.decodedPayload?.meta?.clubCountry ??
-                  null
-                }
-                gameDateIso={hydratedFmSave?.decodedPayload?.meta?.gameDateIso ?? null}
-                clubReputation={
-                  hydratedFmSave?.clubReputation ??
-                  hydratedFmSave?.decodedPayload?.meta?.clubReputation ??
-                  null
-                }
+                clubName={decodedClubName}
+                clubCountry={hydratedFmSave?.clubCountry ?? decodedMeta?.clubCountry ?? null}
+                gameDateIso={decodedMeta?.gameDateIso ?? null}
+                clubReputation={clubReputation}
                 finances={finances}
                 financialRunway={hydratedFmSave?.financialRunway ?? null}
                 leagueContext={leagueContext}
-                transferWindows={hydratedFmSave?.decodedPayload?.transferWindows ?? null}
-                activeTransferOffers={
-                  hydratedFmSave?.decodedPayload?.activeTransferOffers ?? EMPTY_ARRAY
-                }
-                agreedDeals={
-                  hydratedFmSave?.agreedDeals ??
-                  hydratedFmSave?.decodedPayload?.agreedDeals ??
-                  EMPTY_ARRAY
-                }
-                monthlyFinances={hydratedFmSave?.decodedPayload?.monthlyFinances ?? null}
+                transferWindows={decoded?.transferWindows ?? null}
+                activeTransferOffers={decoded?.activeTransferOffers ?? EMPTY_ARRAY}
+                agreedDeals={hydratedFmSave?.agreedDeals ?? decoded?.agreedDeals ?? EMPTY_ARRAY}
+                monthlyFinances={decoded?.monthlyFinances ?? null}
                 competitionRules={competitionRules}
-                divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
-                governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
-                lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
+                divisionBenchmarks={divisionBenchmarks}
+                governance={resolvedGovernance}
+                lastMatchTactic={resolvedLastMatchTactic}
                 scoutedTargets={mergedScoutedTargets}
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
@@ -1092,6 +1104,8 @@ function AppMainContentInner(props: AppMainContentProps) {
                 externalViewRequest={effectiveRecruitmentPanelRequest}
                 onViewChange={handleRecruitmentViewChange}
                 externalShortlistDrilldown={effectiveShortlistDrilldown}
+                externalDecisionsFocus={effectiveDecisionsFocus}
+                onConsumeDecisionsFocus={handleConsumeSectionFocus}
                 snapshotResetNonce={snapshotResetNonce}
                 snapshotHistoryRevision={snapshotHistoryRevision}
               />
@@ -1113,14 +1127,14 @@ function AppMainContentInner(props: AppMainContentProps) {
                 importCoverage={importCoverage}
                 staff={staff}
                 clubName={
-                  hydratedFmSave?.decodedPayload?.meta?.clubName ||
+                  decodedClubName ||
                   (clubName && clubName !== 'Awaiting .fm Save' ? clubName : undefined)
                 }
                 saveDate={saveDate}
-                jobVacancies={hydratedFmSave?.decodedPayload?.jobVacancies ?? EMPTY_ARRAY}
-                staffMarket={hydratedFmSave?.decodedPayload?.staffMarket ?? EMPTY_ARRAY}
+                jobVacancies={decoded?.jobVacancies ?? EMPTY_ARRAY}
+                staffMarket={decoded?.staffMarket ?? EMPTY_ARRAY}
                 players={players}
-                isFastSync={Boolean(hydratedFmSave?.fastSync)}
+                isFastSync={isFastSync}
                 clubContext={staffClubContext}
                 onSelectStaff={onSelectStaff}
                 onAskAnalyst={onAskAnalystPrompt}
@@ -1140,24 +1154,20 @@ function AppMainContentInner(props: AppMainContentProps) {
                 key={snapshotResetNonce}
                 onRequestImport={handleRequestImport}
                 onRequestFullSync={handleRequestFullSync}
-                isFastSync={Boolean(hydratedFmSave?.fastSync)}
+                isFastSync={isFastSync}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 isColdStartHydrated={isColdStartHydrated}
                 importCoverage={importCoverage}
                 matches={matches}
-                upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures}
-                leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding}
+                upcomingFixtures={upcomingFixtures}
+                leagueStanding={decodedLeague}
                 onUpdateMatch={onUpdateMatch}
                 onDeleteMatch={onDeleteMatch}
                 liveLeagueRecord={hydratedFmSave?.leagueRecordLabel || null}
-                liveSaveFileName={
-                  hydratedFmSave?.decodedPayload?.meta?.fileName ||
-                  hydratedFmSave?.decodedPayload?.meta?.saveName ||
-                  null
-                }
+                liveSaveFileName={decodedMeta?.fileName || decodedMeta?.saveName || null}
                 clubName={
-                  hydratedFmSave?.decodedPayload?.meta?.clubName ||
+                  decodedClubName ||
                   (clubName && clubName !== 'Awaiting .fm Save' && clubName !== 'FM27 Command Hub'
                     ? clubName
                     : undefined)
@@ -1166,7 +1176,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 saveDate={saveDate}
                 activeShape={
                   liveLastMatchTactic?.inPossessionFormation ||
-                  hydratedFmSave?.decodedPayload?.tactics?.[0]?.inPossessionFormation ||
+                  decoded?.tactics?.[0]?.inPossessionFormation ||
                   (customSlots.length > 0 ? activeShape : undefined)
                 }
                 activeTacticSummary={activeTacticSummary}

@@ -86,6 +86,16 @@ const emptyAudit = {
     incomingLoanPriorities: [],
     developmentLoansOut: [],
     activeLoansMonitor: [],
+    wageReliefLoanFallbacks: [],
+    doNotLoanGuardrails: [],
+  },
+  leagueLevelCalibration: {
+    standingContextLabel: null,
+    starterAttrBaseline: 12,
+  },
+  tierBenchmarks: {
+    firstTeamStarterFloor: 3.5,
+    firstTeamRotationFloor: 3.0,
   },
   positionalNeeds: [],
   playerAdvice: [],
@@ -327,5 +337,246 @@ describe('TransferDecisionsView R857 LazyBoundary contract panel isolation', () 
     fireEvent.click(renewButton);
     assert.equal(recordedDecisions.length, 1);
     assert.equal(recordedDecisions[0].decision, 'renew');
+  });
+
+  test('R870: decisions_loans focus opens loans in controlled and local state even when expiring is default-open, scrolls header, and consumes once', async () => {
+    await Promise.all([
+      import('./ContractExpiryCentre'),
+      import('./ContractHorizonView'),
+      import('./LoanStrategyView'),
+    ]);
+
+    const expiringPlayer = makePlayer({
+      id: 'p-exp',
+      name: 'Expiring Lead',
+      contractExpiryMonths: 5,
+    });
+    const expiringAdvice = makePlayerAdvice(expiringPlayer, 5);
+    const contractCentre = buildContractExpiryCentre({
+      players: [expiringAdvice],
+      staff: [],
+      saveDate: '2027-01-15',
+      decisions: {},
+    });
+    const decisions = buildTransferDecisionsSummary({
+      scopedPlayerAdvice: [expiringAdvice],
+      audit: emptyAudit,
+      loansOutCount: 2,
+      sellHighCount: 0,
+      expiringPlayerCount: contractCentre.playerCount,
+      expiringStaffCount: 0,
+      thinPositions: [],
+      successionGapPositions: [],
+    });
+    assert.equal(decisions.defaultOpenQueue, 'expiring');
+
+    const horizonSummary: ContractHorizonSummary = {
+      critical6m: [],
+      warning12m: [],
+      watch18m: [],
+      secure18mPlus: [],
+      wageAtRisk12m: 0,
+      keyAssetsAtRisk: [],
+      projectedWageFreed: 0,
+      activeList: [],
+    };
+
+    const scrollCalls: ScrollIntoViewOptions[] = [];
+    const consumed: number[] = [];
+    const loanOpenChanges: boolean[] = [];
+    const origScrollIntoView = harness.window.HTMLElement.prototype.scrollIntoView;
+    harness.window.HTMLElement.prototype.scrollIntoView = function (
+      arg?: boolean | ScrollIntoViewOptions,
+    ) {
+      scrollCalls.push(typeof arg === 'object' && arg ? arg : {});
+    };
+
+    try {
+      let controlledLoansOpen = false;
+      const { rerender } = render(
+        <CurrencyProvider currencySymbol="€">
+          <TransferDecisionsView
+            decisions={decisions}
+            audit={emptyAudit}
+            contractCentre={contractCentre}
+            contractHorizonSummary={horizonSummary}
+            contractHorizonTier="ALL"
+            setContractHorizonTier={() => {}}
+            thinPositions={[]}
+            promoteInternalPositions={[]}
+            successionGapPositions={[]}
+            overstockedPositions={[]}
+            shortlistByBucketCode={{}}
+            scoutedTargets={[]}
+            onSetContractDecision={() => {}}
+            onClearContractPlan={() => {}}
+            onSelectPlayerById={() => {}}
+            onSelectPlayer={() => {}}
+            onOpenShortlistTarget={() => {}}
+            onJumpToLoanTargets={() => {}}
+            loansQueueOpen={controlledLoansOpen}
+            onLoansQueueOpenChange={(next) => {
+              controlledLoansOpen = next;
+              loanOpenChanges.push(next);
+            }}
+            focusRequest={{ section: 'decisions_loans', requestId: 1 }}
+            onConsumeFocusRequest={(id) => consumed.push(id)}
+          />
+        </CurrencyProvider>,
+      );
+
+      assert.deepEqual(loanOpenChanges, [true]);
+      assert.deepEqual(consumed, [1]);
+      assert.equal(scrollCalls.length, 1);
+      assert.deepEqual(scrollCalls[0], { behavior: 'smooth', block: 'start' });
+
+      // Simulate parent updating controlled loansQueueOpen=true
+      rerender(
+        <CurrencyProvider currencySymbol="€">
+          <TransferDecisionsView
+            decisions={decisions}
+            audit={emptyAudit}
+            contractCentre={contractCentre}
+            contractHorizonSummary={horizonSummary}
+            contractHorizonTier="ALL"
+            setContractHorizonTier={() => {}}
+            thinPositions={[]}
+            promoteInternalPositions={[]}
+            successionGapPositions={[]}
+            overstockedPositions={[]}
+            shortlistByBucketCode={{}}
+            scoutedTargets={[]}
+            onSetContractDecision={() => {}}
+            onClearContractPlan={() => {}}
+            onSelectPlayerById={() => {}}
+            onSelectPlayer={() => {}}
+            onOpenShortlistTarget={() => {}}
+            onJumpToLoanTargets={() => {}}
+            loansQueueOpen={true}
+            onLoansQueueOpenChange={(next) => {
+              controlledLoansOpen = next;
+              loanOpenChanges.push(next);
+            }}
+            focusRequest={{ section: 'decisions_loans', requestId: 1 }}
+            onConsumeFocusRequest={(id) => consumed.push(id)}
+          />
+        </CurrencyProvider>,
+      );
+
+      const loansBtn = screen.getByRole('button', { name: /Loan Decisions/i });
+      assert.equal(loansBtn.getAttribute('aria-expanded'), 'true');
+
+      // Manual collapse notifies parent with false and does not re-open
+      fireEvent.click(loansBtn);
+      assert.deepEqual(loanOpenChanges, [true, false]);
+      assert.deepEqual(consumed, [1]);
+    } finally {
+      harness.window.HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+    }
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+  });
+
+  test('R870: decisions_expiring focus opens expiring when loans is default-open and respects prefers-reduced-motion', async () => {
+    await Promise.all([
+      import('./ContractExpiryCentre'),
+      import('./ContractHorizonView'),
+      import('./LoanStrategyView'),
+    ]);
+
+    const contractCentre = buildContractExpiryCentre({
+      players: [],
+      staff: [],
+      saveDate: '2027-01-15',
+      decisions: {},
+    });
+    const decisions = buildTransferDecisionsSummary({
+      scopedPlayerAdvice: [],
+      audit: emptyAudit,
+      loansOutCount: 2,
+      sellHighCount: 0,
+      expiringPlayerCount: 0,
+      expiringStaffCount: 0,
+      thinPositions: [],
+      successionGapPositions: [],
+    });
+    assert.equal(decisions.defaultOpenQueue, 'loans');
+
+    const horizonSummary: ContractHorizonSummary = {
+      critical6m: [],
+      warning12m: [],
+      watch18m: [],
+      secure18mPlus: [],
+      wageAtRisk12m: 0,
+      keyAssetsAtRisk: [],
+      projectedWageFreed: 0,
+      activeList: [],
+    };
+
+    const scrollCalls: ScrollIntoViewOptions[] = [];
+    const consumed: number[] = [];
+    const origMatchMedia = harness.window.matchMedia;
+    const origScrollIntoView = harness.window.HTMLElement.prototype.scrollIntoView;
+    harness.window.matchMedia = ((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof harness.window.matchMedia;
+    harness.window.HTMLElement.prototype.scrollIntoView = function (
+      arg?: boolean | ScrollIntoViewOptions,
+    ) {
+      scrollCalls.push(typeof arg === 'object' && arg ? arg : {});
+    };
+
+    try {
+      render(
+        <CurrencyProvider currencySymbol="€">
+          <TransferDecisionsView
+            decisions={decisions}
+            audit={emptyAudit}
+            contractCentre={contractCentre}
+            contractHorizonSummary={horizonSummary}
+            contractHorizonTier="ALL"
+            setContractHorizonTier={() => {}}
+            thinPositions={[]}
+            promoteInternalPositions={[]}
+            successionGapPositions={[]}
+            overstockedPositions={[]}
+            shortlistByBucketCode={{}}
+            scoutedTargets={[]}
+            onSetContractDecision={() => {}}
+            onClearContractPlan={() => {}}
+            onSelectPlayerById={() => {}}
+            onSelectPlayer={() => {}}
+            onOpenShortlistTarget={() => {}}
+            onJumpToLoanTargets={() => {}}
+            focusRequest={{ section: 'decisions_expiring', requestId: 2 }}
+            onConsumeFocusRequest={(id) => consumed.push(id)}
+          />
+        </CurrencyProvider>,
+      );
+
+      const expiringBtn = screen.getByRole('button', { name: /Contracts Expiring/i });
+      assert.equal(expiringBtn.getAttribute('aria-expanded'), 'true');
+      assert.deepEqual(consumed, [2]);
+      assert.equal(scrollCalls.length, 1);
+      assert.deepEqual(scrollCalls[0], { behavior: 'instant', block: 'start' });
+
+      // Manual collapse works afterward
+      fireEvent.click(expiringBtn);
+      assert.equal(expiringBtn.getAttribute('aria-expanded'), 'false');
+    } finally {
+      harness.window.matchMedia = origMatchMedia;
+      harness.window.HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+    }
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 });

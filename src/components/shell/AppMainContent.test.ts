@@ -1922,3 +1922,83 @@ test('R867: AppMainContent passes memoized onOpenFinances to RecruitmentWorkspac
   );
   assert.equal(Object.is(recProps1.onOpenFinances, recProps2?.onOpenFinances), true);
 });
+
+test('R870: AppMainContent manages one-shot section focus handoff, consumption, and snapshotResetNonce invalidation', () => {
+  const navCalls: unknown[][] = [];
+  const onSelectTab = ((...args: unknown[]) => {
+    navCalls.push(args);
+  }) as AppMainContentProps['onSelectTab'];
+  const baseProps = makeAppMainProps({
+    activeTab: 'sync',
+    hydratedFmSave: makeMinimalHydratedSave(),
+    onSelectTab,
+    snapshotResetNonce: 1,
+  });
+
+  const shellHarness = createComponentHarness(AppMainContent);
+  const tree1 = shellHarness.render(baseProps);
+  const syncProps1 = findElementProps(
+    tree1,
+    (el) => 'onRequestSectionFocus' in el.props && 'financesFocusRequest' in el.props,
+  );
+  assert.ok(syncProps1, 'Expected AutoSyncWorkspace props with section focus handoff');
+  assert.equal(syncProps1.financesFocusRequest, null);
+
+  // 1. Requesting a finances focus section yields requestId 1 and passes it to AutoSyncWorkspace
+  (syncProps1.onRequestSectionFocus as (s: string | null) => void)('promises_playing_time');
+  const tree2 = shellHarness.render(baseProps);
+  const syncProps2 = findElementProps(
+    tree2,
+    (el) => 'onRequestSectionFocus' in el.props && 'financesFocusRequest' in el.props,
+  );
+  assert.ok(syncProps2);
+  assert.deepEqual(syncProps2.financesFocusRequest, {
+    section: 'promises_playing_time',
+    requestId: 1,
+  });
+
+  // 2. Consuming requestId 1 clears pending focus so subsequent renders receive null
+  (syncProps2.onConsumeFinancesFocus as (id: number) => void)(1);
+  const tree3 = shellHarness.render(baseProps);
+  const syncProps3 = findElementProps(
+    tree3,
+    (el) => 'onRequestSectionFocus' in el.props && 'financesFocusRequest' in el.props,
+  );
+  assert.ok(syncProps3);
+  assert.equal(syncProps3.financesFocusRequest, null);
+
+  // 3. Requesting a decisions focus section yields monotonic requestId 2 and routes to RecruitmentWorkspace
+  (syncProps3.onRequestSectionFocus as (s: string | null) => void)('decisions_loans');
+  const tree4 = shellHarness.render({ ...baseProps, activeTab: 'recruitment' });
+  const recProps4 = findElementProps(
+    tree4,
+    (el) => 'externalDecisionsFocus' in el.props && 'onConsumeDecisionsFocus' in el.props,
+  );
+  assert.deepEqual(recProps4?.externalDecisionsFocus, {
+    section: 'decisions_loans',
+    requestId: 2,
+  });
+
+  // 4. Incrementing snapshotResetNonce invalidates the unconsumed request immediately
+  const tree5 = shellHarness.render({
+    ...baseProps,
+    activeTab: 'recruitment',
+    snapshotResetNonce: 2,
+  });
+  const recProps5 = findElementProps(
+    tree5,
+    (el) => 'externalDecisionsFocus' in el.props && 'onConsumeDecisionsFocus' in el.props,
+  );
+  assert.equal(recProps5?.externalDecisionsFocus, null);
+
+  // 5. Passing null clears pending focus explicitly
+  (syncProps3.onRequestSectionFocus as (s: string | null) => void)('promises_club');
+  (syncProps3.onRequestSectionFocus as (s: string | null) => void)(null);
+  const tree6 = shellHarness.render({ ...baseProps, snapshotResetNonce: 2 });
+  const syncProps6 = findElementProps(
+    tree6,
+    (el) => 'onRequestSectionFocus' in el.props && 'financesFocusRequest' in el.props,
+  );
+  assert.equal(syncProps6?.financesFocusRequest, null);
+  assert.equal(navCalls.length, 0);
+});

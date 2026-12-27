@@ -1009,4 +1009,52 @@ describe('ManagerActionRadarCard interactive component tests', () => {
     });
     assert.ok(screen.queryByTestId('radar-row-mentoring-broken') === null);
   });
+
+  test('R870: forwards typed focusSection on promise, loan, and contract clicks and undefined on other alerts', () => {
+    const hydrated = makeRichHydratedSave();
+    const players = makeComponentSquad();
+    const staff = [makeComponentStaff({ expires: '30/05/2027' })];
+    const navigated: Array<{ target: NavigationDescriptor; focusSection: string | undefined }> = [];
+
+    render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={hydrated}
+        players={players}
+        staff={staff}
+        saveDate="2027-01-15"
+        onNavigate={(target, focusSection) => {
+          navigated.push({ target, focusSection });
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^View all \(\d+\)$/ }));
+    const showMoreBtn = screen.queryByRole('button', { name: /Show \d+ more/i });
+    if (showMoreBtn) {
+      fireEvent.click(showMoreBtn);
+    }
+
+    const clickRowAction = (testId: string) => {
+      const row = screen.getByTestId(testId);
+      const buttons = Array.from(row.querySelectorAll('button')) as HTMLButtonElement[];
+      const cta = buttons.find((btn) => !btn.getAttribute('aria-label')?.startsWith('Dismiss'));
+      assert.ok(cta, `Expected navigation CTA button inside ${testId}`);
+      fireEvent.click(cta);
+    };
+
+    clickRowAction('radar-row-promises-playing-time');
+    clickRowAction('radar-row-promises-club');
+    clickRowAction('radar-row-loans-underused');
+    clickRowAction('radar-row-contract-talks');
+    clickRowAction('radar-row-wage-cap');
+
+    assert.deepEqual(navigated, [
+      { target: { tab: 'sync', panel: 'finances' }, focusSection: 'promises_playing_time' },
+      { target: { tab: 'sync', panel: 'finances' }, focusSection: 'promises_club' },
+      { target: { tab: 'recruitment', panel: 'decisions' }, focusSection: 'decisions_loans' },
+      { target: { tab: 'recruitment', panel: 'decisions' }, focusSection: 'decisions_expiring' },
+      { target: { tab: 'sync', panel: 'finances' }, focusSection: undefined },
+    ]);
+  });
 });

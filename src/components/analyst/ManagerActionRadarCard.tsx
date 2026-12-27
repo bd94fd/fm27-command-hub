@@ -22,8 +22,8 @@ import {
   RADAR_TIER_LABELS,
   type ManagerActionRadarAlert,
   type ManagerActionRadarTier,
+  type SectionFocusNavigateHandler,
 } from '../../utils/managerActionRadar';
-import type { NavigationDescriptor } from '../../utils/navigationUrl';
 import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
 import { DisclosureButton } from '../DisclosureButton';
 import { IconButton } from '../IconButton';
@@ -42,7 +42,7 @@ export interface ManagerActionRadarCardProps {
   saveDate: string;
   latestJourneyReport?: DeepJourneyReport | null;
   currencySymbol?: CurrencySymbol;
-  onNavigate?: (target: NavigationDescriptor) => void;
+  onNavigate?: SectionFocusNavigateHandler;
   onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
 }
 
@@ -144,7 +144,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
       domain: alert.domain,
       target_tab: alert.target.tab,
     });
-    onNavigate?.(alert.target);
+    onNavigate?.(alert.target, alert.focusSection);
   };
 
   const handleAlertAskAnalyst = (alert: ManagerActionRadarAlert) => {
