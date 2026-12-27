@@ -133,12 +133,16 @@ const KNOWN_ROLE_DUTY_ANCHOR_PATTERN = Array.from(
   .map((role) => buildFlexibleRolePattern(role))
   .join('|');
 
+const LEGACY_ROLE_ABBR_PATTERN =
+  'CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|SK|WCB|BPD|IWB|CWB|SV|MEZ|RPM|REG|CAR|SS|DLF|F9|HB|NCB|IFB|CD|TF|TM|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL';
+
 export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
   /\b(Defend|Support|Attack)\s+duty\b/i,
   /\bDefend\/Support\/Attack\s+dut(?:y|ies)\b/i,
   /(?<!\b(?:[Ff]ocus(?:ed|ing)?|[Rr]el(?:y|ies|ying|ied)|[Dd]epend(?:s|ing)?|[Cc]oncentrat(?:e|es|ing)|[Cc]ount(?:s|ing)?|[Ee]mphasis(?:e|ze)?|[Ww]ork(?:s|ing)?|[Bb]uild(?:s|ing)?)\s)\b[Oo]n\s+(Defend|Support|Attack)\b(?!\s+(?:and\s+[Dd]efen[cs]e|transitions?|from\s+the)\b)/,
   /(?<!\b(?:Set\s+Pieces?|Corners?|Free\s+Kicks?|Throw[- ]Ins?|Transitions?|Penalties|(?:Phase|Stage|Step|Part|Wave|Unit|Group|Block)(?:\s+\d+)?)\s)\((Defend|Support|Attack)\)/,
-  /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|SK|WCB|BPD|IWB|CWB|SV|MEZ|RPM|REG|CAR|SS|DLF|F9|HB|NCB|IFB|CD|TF|TM|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL)\s*[-–—]\s*(De|Su|At|Defend|Support|Attack)\b/,
+  new RegExp(`\\b(${LEGACY_ROLE_ABBR_PATTERN})\\s*[-–—]\\s*(De|Su|At|Defend|Support|Attack)\\b`),
+  new RegExp(`\\b(?:${LEGACY_ROLE_ABBR_PATTERN})\\s*\\(\\s*(?:De|Su|At)\\s*\\)`),
   new RegExp(
     `\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s*[-–—]\\s*(?:Defend|Support|Attack)\\b`,
     'i',
@@ -149,6 +153,7 @@ export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
     `\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s*\\(\\s*(?:Defend|Support|Attack)\\s*\\)`,
     'i',
   ),
+  new RegExp(`\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s*\\(\\s*(?:De|Su|At)\\s*\\)`),
 ];
 
 export const RAW_CA_PA_LEAK_PATTERNS: readonly RegExp[] = RAW_CA_PA_PATTERNS;
@@ -183,8 +188,76 @@ export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [
   ),
 ];
 
+const HYPHENATED_PAIR_RE = /\b(\d{1,2})\s*[-–—]\s*(\d{1,2})\b/;
+const SCORELINE_ATTR_BARE_PAIR_RE =
+  /^(?:big matches|important matches|pressure)\s+(\d{1,2})\s*[-–—]\s*(\d{1,2})$/i;
+const SCORELINE_CUE_RE = /\b(?:up|down|against|won|lost)\b/i;
+
+function isBareScorelineContext(safeText: string, matchIndex: number, matchText: string): boolean {
+  if (!SCORELINE_ATTR_BARE_PAIR_RE.test(matchText)) {
+    return false;
+  }
+  const beforeRaw = safeText.slice(Math.max(0, matchIndex - 40), matchIndex);
+  const lastBoundary = Math.max(
+    beforeRaw.lastIndexOf('.'),
+    beforeRaw.lastIndexOf('!'),
+    beforeRaw.lastIndexOf('?'),
+    beforeRaw.lastIndexOf(';'),
+    beforeRaw.lastIndexOf('\n'),
+  );
+  const before = lastBoundary === -1 ? beforeRaw : beforeRaw.slice(lastBoundary + 1);
+
+  const afterStart = matchIndex + matchText.length;
+  const afterRaw = safeText.slice(afterStart, Math.min(safeText.length, afterStart + 40));
+  const nextBoundaryMatch = afterRaw.match(/[.!?;\n]/);
+  const after =
+    nextBoundaryMatch && nextBoundaryMatch.index !== undefined
+      ? afterRaw.slice(0, nextBoundaryMatch.index)
+      : afterRaw;
+
+  return SCORELINE_CUE_RE.test(`${before} ${after}`);
+}
+
+/**
+ * Scans normalized prose globally for raw numeric 1–20 hidden-attribute leaks,
+ * rejecting descending/equal hyphenated pairs (e.g. `2-1`, `3-2`) and bare
+ * whitespace-joined match scorelines after `big matches` / `important matches`
+ * / `pressure` while continuing past skipped scorelines so later leaks are caught.
+ */
+export function findHiddenAttributeLeak(
+  safeText: string,
+  patterns: readonly RegExp[] = HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
+): string | null {
+  if (!safeText) return null;
+  for (const pattern of patterns) {
+    const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+    const globalPattern = new RegExp(pattern.source, flags);
+    for (const match of safeText.matchAll(globalPattern)) {
+      const matchText = match[0];
+      const pairMatch = matchText.match(HYPHENATED_PAIR_RE);
+      if (pairMatch) {
+        const first = Number(pairMatch[1]);
+        const second = Number(pairMatch[2]);
+        if (first >= second) {
+          continue;
+        }
+        if (isBareScorelineContext(safeText, match.index ?? 0, matchText)) {
+          continue;
+        }
+      }
+      return matchText;
+    }
+  }
+  return null;
+}
+
+const SINGLE_UNDERSCORE_EMPHASIS_RE = /(?<![\p{L}\p{N}])_(?!\s)([^\n]+?)(?<!\s)_(?![\p{L}\p{N}])/gu;
+
 export function normalizeInlineMarkdown(text: string): string {
-  return text.replace(/\*\*|__|`/g, '').replace(/\*/g, '');
+  return text
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\*/g, '')
+    .replace(SINGLE_UNDERSCORE_EMPHASIS_RE, '$1');
 }
 
 function normalizeRoleForPhaseLookup(role: string | null | undefined): string {
@@ -232,18 +305,23 @@ const RETIRED_FM24_ROLE_MATCHERS: ReadonlyArray<{
 
 const IP_PHASE_CUE_RE = /\b(?:in[- ]possession|IP)\b/i;
 const OOP_PHASE_CUE_RE = /\b(?:out[- ]of[- ]possession|OOP)\b/i;
-const ROLE_ASSIGNMENT_VERB_RE =
-  /\b(?:play(?:s|ing)?|use(?:s|d|ing)?|assign(?:s|ed|ing)?|deploy(?:s|ed|ing)?|set(?:s|ting)?|switch(?:es|ed|ing)?|run(?:s|ning)?|field(?:s|ed|ing)?|start(?:s|ed|ing)?|make(?:s|ing)?|put(?:s|ting)?|convert(?:s|ed|ing)?|shift(?:s|ed|ing)?|try(?:ing)?|as\s+an?|into\s+an?|role)\b/i;
+
+function buildRoleAssignmentRegex(flexibleRole: string): RegExp {
+  return new RegExp(
+    `(?:\\b(?:use(?:s|d|ing)?|assign(?:s|ed|ing)?|deploy(?:s|ed|ing)?|field(?:s|ed|ing)?|run(?:s|ning)?|try(?:ing)?|play(?:s|ing)?)\\s+(?:an?\\s+)?${flexibleRole}\\b|\\b(?:as\\s+(?:an?\\s+)?|(?:to|into)\\s+an?\\s+)${flexibleRole}\\b|\\b${flexibleRole}\\s+role\\b)`,
+    'i',
+  );
+}
 
 const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{
   role: string;
-  roleRegex: RegExp;
+  assignmentRegex: RegExp;
   patterns: [RegExp, RegExp];
 }> = OOP_ONLY_FM27_ROLES.map((role) => {
   const flexible = buildFlexibleRolePattern(role);
   return {
     role,
-    roleRegex: new RegExp(`\\b${flexible}\\b`, 'i'),
+    assignmentRegex: buildRoleAssignmentRegex(flexible),
     patterns: [
       new RegExp(`\\b${flexible}\\b\\s*(?:role\\s*)?(?:\\(\\s*)?(?:IP|in[- ]possession)\\b`, 'i'),
       new RegExp(
@@ -256,13 +334,13 @@ const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{
 
 const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{
   role: string;
-  roleRegex: RegExp;
+  assignmentRegex: RegExp;
   patterns: [RegExp, RegExp];
 }> = IP_ONLY_FM27_ROLES.map((role) => {
   const flexible = buildFlexibleRolePattern(role);
   return {
     role,
-    roleRegex: new RegExp(`\\b${flexible}\\b`, 'i'),
+    assignmentRegex: buildRoleAssignmentRegex(flexible),
     patterns: [
       new RegExp(
         `\\b${flexible}\\b\\s*(?:(?:role\\s*)?(?:\\(\\s*)?OOP\\b|(?:role\\s+|\\(\\s*)out[- ]of[- ]possession\\b|(?:role\\s*)?[:=\\-–—]\\s*(?:OOP|out[- ]of[- ]possession)\\b(?!\\s*[:=]))`,
@@ -429,14 +507,11 @@ function collectSensitiveLeakWarnings(
     }
   }
 
-  for (const hiddenPattern of HIDDEN_ATTRIBUTE_LEAK_PATTERNS) {
-    const match = safeText.match(hiddenPattern);
-    if (match) {
-      warnings.push(
-        `Detected raw numeric hidden attribute reference ("${match[0]}") — use qualitative scout reports instead of hidden 1-20 numbers.`,
-      );
-      break;
-    }
+  const hiddenLeak = findHiddenAttributeLeak(safeText);
+  if (hiddenLeak) {
+    warnings.push(
+      `Detected raw numeric hidden attribute reference ("${hiddenLeak}") — use qualitative scout reports instead of hidden 1-20 numbers.`,
+    );
   }
 
   const expectedCurrency = options?.expectedCurrencySymbol;
@@ -553,19 +628,18 @@ export function checkFm27ResponseWarnings(
   const clausePhaseMeta = positiveClauses.map((clause) => {
     const hasIp = IP_PHASE_CUE_RE.test(clause);
     const hasOop = OOP_PHASE_CUE_RE.test(clause);
-    const hasAssignment = ROLE_ASSIGNMENT_VERB_RE.test(clause);
     return {
       clause,
-      ipOnlyProse: hasIp && !hasOop && hasAssignment,
-      oopOnlyProse: hasOop && !hasIp && hasAssignment,
+      ipOnlyProse: hasIp && !hasOop,
+      oopOnlyProse: hasOop && !hasIp,
     };
   });
 
-  for (const { role, roleRegex, patterns } of OOP_ROLE_AS_IP_MATCHERS) {
+  for (const { role, assignmentRegex, patterns } of OOP_ROLE_AS_IP_MATCHERS) {
     if (
       clausePhaseMeta.some(
         ({ clause, ipOnlyProse }) =>
-          patterns.some((p) => p.test(clause)) || (ipOnlyProse && roleRegex.test(clause)),
+          patterns.some((p) => p.test(clause)) || (ipOnlyProse && assignmentRegex.test(clause)),
       )
     ) {
       warnings.push(
@@ -574,11 +648,11 @@ export function checkFm27ResponseWarnings(
     }
   }
 
-  for (const { role, roleRegex, patterns } of IP_ROLE_AS_OOP_MATCHERS) {
+  for (const { role, assignmentRegex, patterns } of IP_ROLE_AS_OOP_MATCHERS) {
     if (
       clausePhaseMeta.some(
         ({ clause, oopOnlyProse }) =>
-          patterns.some((p) => p.test(clause)) || (oopOnlyProse && roleRegex.test(clause)),
+          patterns.some((p) => p.test(clause)) || (oopOnlyProse && assignmentRegex.test(clause)),
       )
     ) {
       warnings.push(

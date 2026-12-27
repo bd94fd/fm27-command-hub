@@ -101,3 +101,79 @@ test('R830: scrubRawCaPaInPayload recursively redacts nested JSON payloads and o
   assert.equal('potential_ability' in scrubbedStripKeys, false);
   assert.equal(scrubbedStripKeys.headline, 'Striker [redacted]');
 });
+
+test('R862: redacts single-underscore tokens, paired spelled-out ability labels, and -95..-15 wonderkid codes without snake_case or star false positives', () => {
+  const bypassSamples = [
+    { input: 'Report notes _CA: 145_ right now.', leakedDigits: ['145'] },
+    { input: 'Ceiling sits at _PA: 175_ long term.', leakedDigits: ['175'] },
+    { input: 'Scout card lists _Current Ability: 145_ for this tier.', leakedDigits: ['145'] },
+    { input: 'Summary reads _CA 145 / PA 175_ in the database.', leakedDigits: ['145', '175'] },
+    {
+      input: 'Profile shows Current Ability / Potential Ability: 145/175 overall.',
+      leakedDigits: ['145', '175'],
+    },
+    {
+      input: 'Shortlist entry: Current/Potential Ability: 145/175.',
+      leakedDigits: ['145', '175'],
+    },
+    {
+      input: '| Current Ability / Potential Ability | 145/175 |',
+      leakedDigits: ['145', '175'],
+    },
+    { input: 'Wonderkid carries a PA of -95 upside.', leakedDigits: ['-95'] },
+    { input: 'Youth intake Potential Ability: -85 ceiling.', leakedDigits: ['-85'] },
+    { input: 'Projected PA -75 and _PA: -15_ ranges.', leakedDigits: ['-75', '-15'] },
+    { input: 'Scout tags _145 CA_ and |-85 PA| in notes.', leakedDigits: ['145', '-85'] },
+  ];
+
+  for (const { input, leakedDigits } of bypassSamples) {
+    assert.ok(
+      detectRawCaPaTokens(input).length > 0,
+      `Expected detectRawCaPaTokens to catch R862 bypass: "${input}"`,
+    );
+    const scrubbed = scrubRawCaPaTokens(input);
+    assert.ok(
+      scrubbed.includes('[redacted]'),
+      `Expected scrubRawCaPaTokens to redact R862 bypass: "${input}" -> "${scrubbed}"`,
+    );
+    for (const digits of leakedDigits) {
+      assert.equal(
+        scrubbed.includes(digits),
+        false,
+        `Expected zero leaked digits (${digits}) in scrubbed output: "${input}" -> "${scrubbed}"`,
+      );
+    }
+    assert.deepEqual(
+      detectRawCaPaTokens(scrubbed),
+      [],
+      `Expected zero remaining detections after scrubbing: "${scrubbed}"`,
+    );
+  }
+
+  const payload = scrubRawCaPaInPayload({
+    summary: '_CA: 145_ and Current Ability / Potential Ability: 145/175 with PA of -95',
+    nested: ['_PA: 175_', '_Current Ability: 145_', 'Potential Ability: -85'],
+  });
+  assert.equal(payload.summary, '[redacted] and [redacted] with [redacted]');
+  assert.deepEqual(payload.nested, ['[redacted]', '[redacted]', '[redacted]']);
+
+  const safeSamples = [
+    'Decoded identifier step_2_players completed cleanly.',
+    'Internal key foo_CA: 145 and CA_145 must stay intact.',
+    'Current Ability / Potential Ability: 4/5 stars in this division.',
+    'Rated _CA: 4 stars_ and PA 85% pass accuracy.',
+    'Shortlist attributes Pa=14, ca=12, ca 145.',
+  ];
+  for (const safe of safeSamples) {
+    assert.deepEqual(
+      detectRawCaPaTokens(safe),
+      [],
+      `Expected R862 safe sample to have zero detections: "${safe}"`,
+    );
+    assert.equal(
+      scrubRawCaPaTokens(safe),
+      safe,
+      `Expected R862 safe sample to be preserved: "${safe}"`,
+    );
+  }
+});

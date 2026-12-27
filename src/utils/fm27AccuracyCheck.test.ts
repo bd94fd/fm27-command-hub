@@ -6,6 +6,7 @@ import { load as parseYaml } from 'js-yaml';
 import {
   checkFm27ResponseWarnings,
   collectPlayerUpdateRoleWarnings,
+  findHiddenAttributeLeak,
   findRetiredFm24RolesInProse,
   hasRetiredFm24Duty,
   HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
@@ -13,10 +14,12 @@ import {
   isIpOnlyFm27Role,
   isOopOnlyFm27Role,
   isRetiredFm24Role,
+  normalizeInlineMarkdown,
   OOP_ONLY_FM27_ROLES,
   RETIRED_FM24_ROLES,
   SHARED_FM27_ROLES,
 } from './fm27AccuracyCheck.ts';
+import { sanitizeAnalystPlayerUpdate } from './analystResponse.ts';
 import { attachServerAccuracyWarnings } from '../../server/accuracyValidator.ts';
 import assertFm27AccuracyGuardrails from '../../evals/analyst/fm27-guardrail-assert.mjs';
 import {
@@ -1297,4 +1300,175 @@ test('R830: closes clause-splitting, natural-prose phase conflation, hidden-attr
   // Anchor role references still flagged
   assert.equal(checkFm27ResponseWarnings('Use an Anchor at DM.').passed, false);
   assert.equal(checkFm27ResponseWarnings('Play him as an anchor at DM.').passed, false);
+});
+
+test('R862: closes single-underscore, paired/negative CA/PA, and parenthesized (De)/(Su)/(At) bypasses while eliminating cross-phase coaching and scoreline false positives', () => {
+  // 1. normalizeInlineMarkdown unwraps paired single-underscore emphasis while preserving snake_case
+  assert.equal(normalizeInlineMarkdown('Use _Mezzala_ and _CA: 145_.'), 'Use Mezzala and CA: 145.');
+  assert.equal(
+    normalizeInlineMarkdown('Keep step_2_players and my_var_name intact.'),
+    'Keep step_2_players and my_var_name intact.',
+  );
+  assert.equal(normalizeInlineMarkdown('_step_2_players_'), 'step_2_players');
+
+  // 2. Single-underscore retired roles, duties, hidden attributes, CA/PA, and parenthesized (De)/(Su)/(At) duties fail
+  const bypassCases = [
+    { text: 'Use _Mezzala_ in the right half-space.', expect: 'Mezzala' },
+    { text: 'Keep him on _Defend duty_ at DM.', expect: 'legacy FM24 duty' },
+    { text: 'Scout report notes _Consistency: 16_ across the season.', expect: 'hidden attribute' },
+    { text: 'Profile flags _Important Matches: 15_ in finals.', expect: 'hidden attribute' },
+    { text: 'Database lists _CA: 145_ and _PA: 175_.', expect: 'raw numeric CA/PA' },
+    { text: 'Scout card shows _Current Ability: 145_.', expect: 'raw numeric CA/PA' },
+    { text: 'Profile reads _CA 145 / PA 175_.', expect: 'raw numeric CA/PA' },
+    { text: 'Current Ability / Potential Ability: 145/175.', expect: 'raw numeric CA/PA' },
+    { text: 'Current/Potential Ability: 145/175.', expect: 'raw numeric CA/PA' },
+    {
+      text: 'Wonderkid carries PA of -95 and Potential Ability: -85.',
+      expect: 'raw numeric CA/PA',
+    },
+    { text: 'Deploy him as an Inside Forward (At) on the left.', expect: 'legacy FM24 duty' },
+    { text: 'Start him as a Deep-Lying Playmaker (De) at DM.', expect: 'legacy FM24 duty' },
+    { text: 'Use DLP (De) alongside IF (At) and WCB (Su).', expect: 'legacy FM24 duty' },
+  ];
+  for (const { text, expect } of bypassCases) {
+    const check = checkFm27ResponseWarnings(text);
+    assert.equal(check.passed, false, `Expected R862 bypass to fail: "${text}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes(expect)),
+      `Expected warning containing "${expect}" for "${text}", got: ${JSON.stringify(check.warnings)}`,
+    );
+    const evalRes = assertFm27AccuracyGuardrails(text, { vars: {} });
+    assert.equal(evalRes.pass, false, `Expected eval guardrail to fail for "${text}"`);
+  }
+
+  // 3. hasRetiredFm24Duty and sanitizeAnalystPlayerUpdate reject parenthesized (De)/(Su)/(At) duties
+  for (const legacyRole of [
+    'Inside Forward (At)',
+    'Deep-Lying Playmaker (De)',
+    'Wing-Back (Su)',
+    'DLP (De)',
+    'IF (At)',
+  ]) {
+    assert.equal(
+      hasRetiredFm24Duty(legacyRole),
+      true,
+      `Expected hasRetiredFm24Duty("${legacyRole}") to be true`,
+    );
+  }
+  const issues: string[] = [];
+  const sanitized = sanitizeAnalystPlayerUpdate(
+    {
+      name: 'Nathan Kaninda',
+      ipRole: 'Inside Forward (At)',
+      oopRole: 'Tracking Winger',
+      notes: 'Keep wide in transition.',
+    },
+    issues,
+  );
+  assert.ok(sanitized);
+  assert.equal(sanitized.ipRole, undefined);
+  assert.equal(sanitized.oopRole, 'Tracking Winger');
+  assert.ok(
+    issues.some((issue) => issue.includes('Inside Forward (At)')),
+    `Expected sanitizeAnalystPlayerUpdate to record dropped issue, got: ${JSON.stringify(issues)}`,
+  );
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const payload: Record<string, unknown> = {
+      analysisMarkdown: 'Use _Mezzala_ with _CA: 145_ and _Consistency: 16_.',
+      playerUpdates: [
+        {
+          name: 'Nathan Kaninda',
+          ipRole: 'Inside Forward (At)',
+          oopRole: 'Tracking Winger',
+          notes: 'Clean note.',
+        },
+      ],
+    };
+    const warnings = attachServerAccuracyWarnings(payload, {
+      route: '/api/fm27/tactical-chat',
+    });
+    assert.ok(warnings.some((w) => w.includes('Inside Forward (At)')));
+    assert.ok(warnings.some((w) => w.includes('Mezzala')));
+    assert.ok(warnings.some((w) => w.includes('raw numeric CA/PA')));
+    assert.ok(warnings.some((w) => w.includes('hidden attribute')));
+    // Non-mutating contract preserved
+    const updates = payload.playerUpdates as Array<Record<string, unknown>>;
+    assert.equal(updates[0]!.ipRole, 'Inside Forward (At)');
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  // 4. Valid cross-phase coaching prose and match scorelines pass with zero warnings
+  const validCoachingAndScorelines = [
+    'In possession, start your Sweeper Keeper higher to support build-up.',
+    'Out of possession, make your Ball-Playing Centre-Back step up into midfield.',
+    'In possession, push your Pressing Full-Back higher while keeping your Holding Full-Back compact.',
+    'In possession, recycle the ball to the Sweeper Keeper when pressed.',
+    'Out of possession, your Box-to-Box Midfielder should run back to screen the channel.',
+    'We won big matches 2-1 against title rivals.',
+    'They stayed composed under pressure 3-2 in the cup final.',
+    'We won important matches 3-1 at home.',
+    'We lost big matches 1-2 against rivals.',
+    'They went down under pressure 1-2 against Ajax.',
+    'Identifiers like step_2_players, 4/5 stars, and play (at) pace remain clean.',
+  ];
+  for (const clean of validCoachingAndScorelines) {
+    const check = checkFm27ResponseWarnings(clean);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected valid coaching/scoreline prose to pass: "${clean}", got: ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+    assert.equal(assertFm27AccuracyGuardrails(clean, { vars: {} }).pass, true);
+  }
+
+  // 5. True phase swaps still fail under role-bound assignment matchers
+  const truePhaseSwaps = [
+    'In possession, field a Tracking Winger on the right.',
+    'In possession, run a Pressing Full-Back on the left.',
+    'Out of possession, try a False Nine up front.',
+    'In possession, switch him to a Holding Full-Back.',
+    'Out of possession, convert him into an Inside Forward.',
+    'In possession, give him the Holding Full-Back role.',
+    'IP: Sweeper Keeper for aggressive distribution.',
+    'Play him as Inside Forward OOP.',
+  ];
+  for (const swap of truePhaseSwaps) {
+    const check = checkFm27ResponseWarnings(swap);
+    assert.equal(check.passed, false, `Expected true phase swap to fail: "${swap}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('Conflated FM27 phase')),
+      `Expected phase conflation warning for "${swap}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+
+  // 6. Ascending hidden-attribute ranges and mixed scoreline + leak sentences still fail
+  assert.equal(findHiddenAttributeLeak(''), null);
+  assert.equal(findHiddenAttributeLeak('We won big matches 2-1 against rivals.'), null);
+  assert.equal(findHiddenAttributeLeak('We lost big matches 1-2 against rivals.'), null);
+  assert.equal(
+    findHiddenAttributeLeak('We won big matches 2-1, and his Consistency: 16 stood out.'),
+    'Consistency: 16',
+  );
+  assert.equal(
+    findHiddenAttributeLeak('We lost big matches 1-2, then scouts noted big matches 15-17/20.'),
+    'big matches 15-17/20',
+  );
+  for (const leaky of [
+    'Scout profile lists Consistency 14-16 and big matches 15-17/20.',
+    'We won big matches 2-1, and his Consistency: 16 stood out.',
+    'We lost big matches 1-2, then scouts noted big matches 15-17/20.',
+    'After we won, his big matches: 14-16 stood out.',
+  ]) {
+    const check = checkFm27ResponseWarnings(leaky);
+    assert.equal(check.passed, false, `Expected hidden-attribute leak to fail: "${leaky}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('hidden attribute')),
+      `Expected hidden-attribute warning for "${leaky}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
 });
