@@ -140,7 +140,8 @@ test('the Hub renders the first-run copy instead of its own hardcoded pitch', ()
   assert.match(hub, /shouldShowFirstTasksStrip/);
   assert.match(hub, /readFirstTasksDismissed/);
   assert.match(hub, /persistFirstTasksDismissed/);
-  assert.match(hub, /clearFirstTasksDismissed/);
+  assert.doesNotMatch(hub, /clearFirstTasksDismissed/);
+  assert.match(readSrc('src/hooks/clearAllDataRuntime.ts'), /clearFirstTasksDismissed/);
   assert.match(hub, /onNavigate\?\.\(task\.tab\)/);
   assert.match(hub, /mobileHubView === 'finances'/);
   assert.match(hub, /mobileHubView === 'data'/);

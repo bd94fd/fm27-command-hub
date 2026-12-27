@@ -119,10 +119,14 @@ test('R265: AutoSyncWorkspace rehydrates chat history on snapshotResetNonce with
     /setChatState\(\{\s*clubKey:\s*chatClubKey,\s*turns:\s*\[\]\s*\}\)/,
   );
 
-  // Still resets transient chat UI notices on snapshot reset
+  // Still resets transient chat UI notices and rehydrates checklist/decode target on snapshot reset
   assert.match(
     autoSync,
-    /if \(didResetSnapshot\)\s*\{[\s\S]*?lastSnapshotResetNonceRef\.current = snapshotResetNonce;[\s\S]*?setChatError\(null\);[\s\S]*?setChatFallbackNotice\(null\);[\s\S]*?setDismissedFirstTasks\(false\);/,
+    /const clearChatDispatchNotices = \(\) => \{\s*setChatError\(null\);\s*setChatFallbackNotice\(null\);\s*setLastFailedDispatch\(null\);\s*\};/,
+  );
+  assert.match(
+    autoSync,
+    /if \(didResetSnapshot \|\| didSessionChange\)\s*\{[\s\S]*?if \(didResetSnapshot\)\s*\{[\s\S]*?lastSnapshotResetNonceRef\.current = snapshotResetNonce;[\s\S]*?\}[\s\S]*?syncSessionState\(\);[\s\S]*?setDismissedFirstTasks\(readFirstTasksDismissed\(\)\);[\s\S]*?resolveDecodeTargetState\(/,
   );
 
   // Does not keep a hydration persistence useEffect that writes chatState.turns back to localStorage
