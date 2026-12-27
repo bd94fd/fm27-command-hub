@@ -85,6 +85,7 @@ interface WrapperOptions {
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   onViewSaveDiff?: () => void;
+  onOpenFinances?: () => void;
   onAddCase?: (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => void;
   onToggleTrackTarget?: (target: RecruitmentTarget) => boolean;
   onSelectPlayer?: (player: PlayerRecord) => void;
@@ -130,6 +131,7 @@ function renderWorkspace(opts: WrapperOptions = {}) {
             onSelectPlayer={opts.onSelectPlayer ?? (() => {})}
             onOpenShortlistTarget={opts.onOpenShortlistTarget}
             onViewSaveDiff={opts.onViewSaveDiff}
+            onOpenFinances={opts.onOpenFinances}
             onAskAnalyst={opts.onAskAnalyst}
             finances={
               opts.finances ?? {
@@ -1158,5 +1160,60 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       /import\('\.\.\/utils\/relegatedClubRaids'\)[\s\S]*?\.catch\(\(\)\s*=>\s*\{[\s\S]*?feedback\.error\(/,
       'handleAskAnalystRelegatedClub must attach .catch() calling feedback.error(...)',
     );
+  });
+
+  test('R867: forwards onOpenFinances to WindowTransferPlannerPanel post-export banner and hides button when omitted or on storage warning', () => {
+    const target = makeScoutedTarget({ uid: 9967, name: 'R867 Sandbox Striker' });
+    let openFinancesCalls = 0;
+
+    // 1. Positive export with onOpenFinances -> shows Open Finance Sandbox button and invokes callback
+    const positiveView = renderWorkspace({
+      scoutedTargets: [target],
+      externalViewRequest: { view: 'decisions', requestId: 67 },
+      onOpenFinances: () => {
+        openFinancesCalls += 1;
+      },
+    });
+    fireEvent.click(positiveView.getByTestId('window-plan-toggle-btn'));
+    fireEvent.click(positiveView.getByTestId('window-plan-export-btn'));
+    const positiveBanner = positiveView.getByTestId('window-plan-export-status');
+    assert.match(positiveBanner.textContent ?? '', /Sent \d+ move/);
+    const openBtn = positiveView.getByRole('button', { name: 'Open Finance Sandbox' });
+    fireEvent.click(openBtn);
+    assert.equal(openFinancesCalls, 1);
+    positiveView.unmount();
+
+    // 2. Omitted onOpenFinances -> hides Open Finance Sandbox button
+    const omittedView = renderWorkspace({
+      scoutedTargets: [target],
+      externalViewRequest: { view: 'decisions', requestId: 68 },
+    });
+    fireEvent.click(omittedView.getByTestId('window-plan-toggle-btn'));
+    fireEvent.click(omittedView.getByTestId('window-plan-export-btn'));
+    assert.ok(omittedView.getByTestId('window-plan-export-status'));
+    assert.equal(omittedView.queryByRole('button', { name: 'Open Finance Sandbox' }), null);
+    omittedView.unmount();
+
+    // 3. Storage failure warning -> hides Open Finance Sandbox button even when onOpenFinances is passed
+    const throwingStorage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => undefined,
+    };
+    const warningView = renderWorkspace({
+      scoutedTargets: [target],
+      storage: throwingStorage,
+      externalViewRequest: { view: 'decisions', requestId: 69 },
+      onOpenFinances: () => {
+        openFinancesCalls += 1;
+      },
+    });
+    fireEvent.click(warningView.getByTestId('window-plan-toggle-btn'));
+    fireEvent.click(warningView.getByTestId('window-plan-export-btn'));
+    assert.ok(warningView.getByTestId('window-plan-export-status'));
+    assert.equal(warningView.queryByRole('button', { name: 'Open Finance Sandbox' }), null);
+    warningView.unmount();
   });
 });

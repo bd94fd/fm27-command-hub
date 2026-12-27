@@ -196,6 +196,7 @@ interface RecruitmentWorkspaceProps {
   onFindSimilar?: (player: PlayerRecord) => void;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onViewSaveDiff?: () => void;
+  onOpenFinances?: () => void;
   initialView?: AuditView;
   externalViewRequest?: { view: AuditView; requestId: number } | null;
   onViewChange?: (view: AuditView) => void;
@@ -254,6 +255,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   onFindSimilar,
   onOpenShortlistTarget,
   onViewSaveDiff,
+  onOpenFinances,
   initialView,
   externalViewRequest = null,
   onViewChange,
@@ -1185,6 +1187,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   loanWatch={loanWatch}
                   sellHighReport={sellHighReport}
                   onViewSaveDiff={onViewSaveDiff}
+                  onOpenFinances={onOpenFinances}
                   fastSync={fastSync}
                   gapsQueueOpen={isGapsQueueOpen}
                   onGapsQueueOpenChange={decisionPanelHandlers.gaps}

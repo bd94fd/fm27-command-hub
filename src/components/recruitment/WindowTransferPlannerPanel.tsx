@@ -78,6 +78,7 @@ export interface WindowTransferPlannerPanelProps {
   shortlistAuditReady?: boolean;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
+  onOpenFinances?: () => void;
 }
 
 function getDealRouteTone(route: WindowPlanDealRoute): SemanticTone {
@@ -143,6 +144,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   shortlistAuditReady = true,
   onOpenShortlistTarget,
   onSelectPlayer,
+  onOpenFinances,
 }) => {
   const { currencySymbol } = useCurrency();
   const { clubKey, storage, isDemoMode, sessionResetNonce } = useWorkspaceSession();
@@ -811,14 +813,27 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               {exportStatus && (
                 <div
                   data-testid="window-plan-export-status"
-                  className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
                     exportStatus.tone === 'positive'
                       ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
                       : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
                   }`}
                 >
-                  <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span className="min-w-0 break-words">{exportStatus.message}</span>
+                  <div className="flex items-start gap-2 min-w-0">
+                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span className="min-w-0 break-words">{exportStatus.message}</span>
+                  </div>
+                  {exportStatus.tone === 'positive' && onOpenFinances && (
+                    <button
+                      type="button"
+                      onClick={onOpenFinances}
+                      data-testid="window-plan-open-finances-btn"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-semibold text-emerald-900 dark:text-emerald-200 whitespace-nowrap shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                    >
+                      <span>Open Finance Sandbox</span>
+                      <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    </button>
+                  )}
                 </div>
               )}
             </div>

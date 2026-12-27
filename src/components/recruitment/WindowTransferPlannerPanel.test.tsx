@@ -2341,4 +2341,158 @@ describe('R851 WindowTransferPlannerPanel cross-tab sync and session resets', ()
       sessionResetNonce: 1,
     });
   });
+
+  test('R867: positive export renders Open Finance Sandbox button and calls onOpenFinances, while warning status or omitted callback hides it', () => {
+    const audit = {
+      clubProfile: {
+        balanceNum: 6_000_000,
+        balanceLabel: '£6M',
+        isInDebt: false,
+        wagePayrollWeekly: 100_000,
+        wageBudgetWeekly: 140_000,
+        wageHeadroomWeekly: 40_000,
+        wageComplianceSeverity: 'healthy',
+        wageComplianceLabel: '£100k/wk / £140k/wk',
+        isMateriallyOverWageBudget: false,
+        transferBudgetRemaining: 4_000_000,
+        monthlyBurnRate: null,
+        strategyLabel: 'Balanced',
+        strategyHeadline: '',
+      },
+      loanAdvice: {
+        headline: '',
+        strategyNotes: [],
+        incomingLoanPriorities: [],
+        developmentLoansOut: [],
+        activeLoansMonitor: [],
+      },
+      positionalNeeds: [
+        makeNeed('ST', { status: 'Need Signing', currentCount: 0, effectiveReadyCount: 0 }),
+      ],
+      playerAdvice: [],
+      tierBenchmarks: {
+        p75PaidWeeklyWage: 25_000,
+        medianPaidWeeklyWage: 15_000,
+        p75AbilityStars: 3.5,
+        top11AvgAbility: 3.5,
+        firstTeamStarterFloor: 3.5,
+        firstTeamRotationFloor: 3.0,
+        squadBestAbility: 4.0,
+        divisionCompared: false,
+        divisionDeficits: [],
+      },
+    } as unknown as SquadAudit;
+
+    const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+      ST: [
+        makeTargetAdvice('Sandbox Striker', 'ST', {
+          uid: 951,
+          age: 23,
+          dealRoute: 'cash_fee',
+          estimatedFee: 1_500_000,
+          expectedWagePw: 10_000,
+          ipRoleFitPct: 85,
+          dnaFitPct: 80,
+          priorityScore: 89,
+        }),
+      ],
+    };
+
+    // 1. Positive export with onOpenFinances -> button renders inside window-plan-export-status and invokes callback
+    let openFinancesCalls = 0;
+    const okStorage = createMemoryStorage();
+    const withCallbackView = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:r867-ok"
+        sessionResetNonce={1}
+        storage={okStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={[]}
+            defaultExpanded={true}
+            onOpenFinances={() => {
+              openFinancesCalls += 1;
+            }}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    fireEvent.click(withCallbackView.getByTestId('window-plan-export-btn'));
+    const statusBanner = withCallbackView.getByTestId('window-plan-export-status');
+    const openBtn = within(statusBanner).getByRole('button', { name: 'Open Finance Sandbox' });
+    assert.ok(openBtn);
+    fireEvent.click(openBtn);
+    assert.equal(openFinancesCalls, 1);
+    withCallbackView.unmount();
+
+    // 2. Warning status (storage write failure) with onOpenFinances -> hides the button
+    const throwingStorage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => undefined,
+    };
+    const warningView = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:r867-warn"
+        sessionResetNonce={2}
+        storage={throwingStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={[]}
+            defaultExpanded={true}
+            onOpenFinances={() => {
+              openFinancesCalls += 1;
+            }}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    fireEvent.click(warningView.getByTestId('window-plan-export-btn'));
+    const warningBanner = warningView.getByTestId('window-plan-export-status');
+    assert.equal(
+      within(warningBanner).queryByRole('button', { name: 'Open Finance Sandbox' }),
+      null,
+    );
+    warningView.unmount();
+
+    // 3. Positive export with onOpenFinances omitted -> hides the button
+    const omittedStorage = createMemoryStorage();
+    const omittedView = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:r867-omitted"
+        sessionResetNonce={3}
+        storage={omittedStorage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={[]}
+            defaultExpanded={true}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    fireEvent.click(omittedView.getByTestId('window-plan-export-btn'));
+    const omittedBanner = omittedView.getByTestId('window-plan-export-status');
+    assert.equal(
+      within(omittedBanner).queryByRole('button', { name: 'Open Finance Sandbox' }),
+      null,
+    );
+    omittedView.unmount();
+  });
 });

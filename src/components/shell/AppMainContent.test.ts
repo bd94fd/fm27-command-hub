@@ -1894,3 +1894,31 @@ test('R756: AppMainContent wraps MobileClubHome inside a local AppErrorBoundary 
     }
   }
 });
+
+test('R867: AppMainContent passes memoized onOpenFinances to RecruitmentWorkspace and routes to Hub Finances', () => {
+  const calls: unknown[][] = [];
+  const onSelectTab = ((...args: unknown[]) => {
+    calls.push(args);
+  }) as AppMainContentProps['onSelectTab'];
+  const baseProps = makeAppMainProps({
+    activeTab: 'recruitment',
+    hydratedFmSave: makeMinimalHydratedSave(),
+    onSelectTab,
+  });
+  const shellHarness = createComponentHarness(AppMainContent);
+  const tree1 = shellHarness.render(baseProps);
+  const recProps1 = findElementProps(
+    tree1,
+    (el) => 'onOpenFinances' in el.props && typeof el.props.onOpenFinances === 'function',
+  );
+  assert.ok(recProps1, 'expected RecruitmentWorkspace props with onOpenFinances');
+  (recProps1.onOpenFinances as () => void)();
+  assert.deepEqual(calls, [['sync', 'finances']]);
+
+  const tree2 = shellHarness.render({ ...baseProps, pendingAnalystPrompt: 'Check wages' });
+  const recProps2 = findElementProps(
+    tree2,
+    (el) => 'onOpenFinances' in el.props && typeof el.props.onOpenFinances === 'function',
+  );
+  assert.equal(Object.is(recProps1.onOpenFinances, recProps2?.onOpenFinances), true);
+});
