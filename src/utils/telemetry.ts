@@ -657,6 +657,44 @@ export async function initTelemetry(
   return { sentry, posthog };
 }
 
+export interface ClientSentrySdkModuleLike<TIntegration = unknown> {
+  init: (options: SentryInitOptions & { integrations?: TIntegration[] }) => unknown;
+  breadcrumbsIntegration: (options?: { dom?: boolean }) => TIntegration;
+  browserTracingIntegration: () => TIntegration;
+  globalHandlersIntegration: (options?: {
+    onerror?: boolean;
+    onunhandledrejection?: boolean;
+  }) => TIntegration;
+  captureException: (exception: unknown, context?: SentryCaptureContext) => unknown;
+  getClient: () => SentryClientHandleLike | undefined;
+}
+
+export function createClientSentryAdapter<TIntegration = unknown>(
+  sentry: ClientSentrySdkModuleLike<TIntegration>,
+): SentryModuleLike {
+  const {
+    init,
+    breadcrumbsIntegration,
+    browserTracingIntegration,
+    globalHandlersIntegration,
+    captureException: sentryCaptureException,
+    getClient,
+  } = sentry;
+  return {
+    init: (options) =>
+      init({
+        ...options,
+        integrations: [
+          breadcrumbsIntegration({ dom: false }),
+          browserTracingIntegration(),
+          globalHandlersIntegration({ onerror: false, onunhandledrejection: false }),
+        ],
+      }),
+    captureException: (exception, context) => sentryCaptureException(exception, context),
+    getClient: () => getClient(),
+  };
+}
+
 export async function initClientTelemetry(): Promise<TelemetryInitResult> {
   const hasEnv = typeof import.meta.env !== 'undefined';
   const sentryDsn =
@@ -692,19 +730,7 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
 
   const loaders: TelemetryLoaders = {};
   if (hasEnv && import.meta.env.VITE_SENTRY_DSN) {
-    loaders.loadSentry = async () => {
-      const {
-        init,
-        browserTracingIntegration,
-        captureException: sentryCaptureException,
-        getClient,
-      } = await import('@sentry/react');
-      return {
-        init: (options) => init({ ...options, integrations: [browserTracingIntegration()] }),
-        captureException: (exception, context) => sentryCaptureException(exception, context),
-        getClient: () => getClient(),
-      };
-    };
+    loaders.loadSentry = async () => createClientSentryAdapter(await import('@sentry/react'));
   }
   if (hasEnv && import.meta.env.VITE_POSTHOG_KEY) {
     loaders.loadPostHog = async () => (await import('posthog-js/dist/module.no-external')).default;

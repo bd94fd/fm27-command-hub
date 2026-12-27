@@ -46,7 +46,7 @@ const SPAN_STRIPPED_ATTRIBUTE_KEYS: ReadonlySet<string> = new Set([
   'user.ip_address',
   'client.address',
 ]);
-const SPAN_STRIPPED_ATTRIBUTE_PREFIX = 'http.request.header.';
+const SPAN_STRIPPED_ATTRIBUTE_PREFIXES = ['http.request.header.', 'http.response.header.'] as const;
 const SPAN_URL_DATA_KEYS: ReadonlySet<string> = new Set([
   'url',
   'http.url',
@@ -69,7 +69,7 @@ function shouldStripSpanAttributeKey(key: string): boolean {
   const normalized = key.toLowerCase();
   return (
     SPAN_STRIPPED_ATTRIBUTE_KEYS.has(normalized) ||
-    normalized.startsWith(SPAN_STRIPPED_ATTRIBUTE_PREFIX)
+    SPAN_STRIPPED_ATTRIBUTE_PREFIXES.some((prefix) => normalized.startsWith(prefix))
   );
 }
 
@@ -122,10 +122,22 @@ function scrubSpansList(entries: unknown[]): void {
   }
 }
 
-function scrubBreadcrumbsList(entries: unknown[]): void {
+function isUiBreadcrumb(crumb: Record<string, unknown>): boolean {
+  const category = typeof crumb.category === 'string' ? crumb.category.trim().toLowerCase() : '';
+  if (category.startsWith('ui.')) return true;
+  const type = typeof crumb.type === 'string' ? crumb.type.trim().toLowerCase() : '';
+  return type === 'user';
+}
+
+function scrubBreadcrumbsList(entries: unknown[]): unknown[] {
+  const kept: unknown[] = [];
   for (const entry of entries) {
     const crumb = asRecord(entry);
-    if (!crumb) continue;
+    if (!crumb) {
+      kept.push(entry);
+      continue;
+    }
+    if (isUiBreadcrumb(crumb)) continue;
     scrubStrings(crumb, ['message'], 600);
     if (crumb.data && typeof crumb.data === 'object') {
       const scrubbedData = redactForLog(crumb.data);
@@ -139,7 +151,9 @@ function scrubBreadcrumbsList(entries: unknown[]): void {
       }
       crumb.data = scrubbedData;
     }
+    kept.push(entry);
   }
+  return kept;
 }
 
 export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
@@ -162,7 +176,12 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
         for (const f of frames) {
           const frame = asRecord(f);
           if (!frame) continue;
-          scrubStrings(frame, ['filename', 'abs_path', 'function', 'context_line'], 500);
+          for (const urlKey of ['filename', 'abs_path'] as const) {
+            if (typeof frame[urlKey] === 'string') {
+              frame[urlKey] = sanitizeErrorPath(frame[urlKey], 500, '');
+            }
+          }
+          scrubStrings(frame, ['function', 'context_line'], 500);
           if (frame.vars && typeof frame.vars === 'object') {
             frame.vars = redactForLog(frame.vars);
           }
@@ -191,11 +210,11 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
   }
 
   if (Array.isArray(record.breadcrumbs)) {
-    scrubBreadcrumbsList(record.breadcrumbs);
+    record.breadcrumbs = scrubBreadcrumbsList(record.breadcrumbs);
   } else {
-    const breadcrumbValues = asRecord(record.breadcrumbs)?.values;
-    if (Array.isArray(breadcrumbValues)) {
-      scrubBreadcrumbsList(breadcrumbValues);
+    const breadcrumbsRecord = asRecord(record.breadcrumbs);
+    if (breadcrumbsRecord && Array.isArray(breadcrumbsRecord.values)) {
+      breadcrumbsRecord.values = scrubBreadcrumbsList(breadcrumbsRecord.values);
     }
   }
 
@@ -214,6 +233,9 @@ export function scrubSentryEventInPlace(record: Record<string, unknown>): void {
       if (normalizedKey === 'trace') {
         const traceContext = asRecord(contexts[key]);
         if (traceContext) {
+          if (typeof traceContext.description === 'string') {
+            traceContext.description = sanitizeErrorPath(traceContext.description, 300, '');
+          }
           const traceData = asRecord(traceContext.data);
           if (traceData) {
             traceContext.data = scrubSpanAttributesRecord(traceData);
@@ -298,7 +320,7 @@ export function redactFallbackSentrySpan<T>(span: T): T {
 
 /**
  * Scrubs a Sentry v11 `StreamedSpanJSON` object in place: sanitizes `name` and
- * URL attributes, strips query/fragment/IP/request-header attributes, redacts
+ * URL attributes, strips query/fragment/IP/request-and-response-header attributes, redacts
  * remaining attribute values and link attributes, and falls back to clearing
  * `attributes` and redacting `name` if scrubbing throws.
  */

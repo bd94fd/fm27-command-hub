@@ -39,8 +39,12 @@ automatic error reports:
   (`$geoip_disable: true`), disables client performance/web-vitals capture
   (`capture_performance: false`) and external dependency loading
   (`disable_external_dependency_loading: true`), and strips `$raw_user_agent`,
-  `$device_model`, `$device_id`, `$session_id`, `$window_id`, `$ip`, and
-  `$geoip_*` fields via `property_denylist` and `before_send` while retaining
+  `$device_model`, `$device_id`, `$session_id`, `$window_id`, `$ip`,
+  `$timezone`, `$timezone_offset`, `$browser_language`,
+  `$browser_language_prefix`, `$referrer`, `$referring_domain`,
+  `$session_entry_referrer`, `$session_entry_referring_domain`,
+  `$initial_referrer`, `$initial_referring_domain`, and `$geoip_*` fields via
+  `property_denylist` and `before_send` while retaining
   only a tab-scoped anonymous `sessionStorage` `distinct_id` for in-tab
   funnels. Manual **Copy Error Report** keeps local timestamp and browser
   string in memory so you can review and share them deliberately. The host
@@ -67,14 +71,22 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   `disable_external_dependency_loading: true`, `advanced_disable_flags: true`,
   `advanced_disable_feature_flags: true`, `advanced_disable_decide: true`, and a strict `property_denylist`
   blocking `$raw_user_agent`, `$device_model`, `$device_id`, `$session_id`,
-  `$window_id`, `$ip`, `$browser_version`, `$os_version`, `$screen_*`,
-  `$viewport_*`, `$device_type`, and `$geoip_*` fields) via the no-external
+  `$window_id`, `$ip`, `$timezone`, `$timezone_offset`, `$browser_language`,
+  `$browser_language_prefix`, `$referrer`, `$referring_domain`,
+  `$session_entry_referrer`, `$session_entry_referring_domain`,
+  `$initial_referrer`, `$initial_referring_domain`, `$browser_version`,
+  `$os_version`, `$screen_*`, `$viewport_*`, `$device_type`, and `$geoip_*`
+  fields) via the no-external
   bundle (`posthog-js/dist/module.no-external`) so in-tab reloads and PWA
   updates preserve a single anonymous tab `distinct_id` without cookies,
   `localStorage` identity, or cross-tab/cross-session tracking. The
   `before_send` privacy filter (`filterPostHogEventForPrivacy`) injects
   `$geoip_disable: true` on every allowed event and strips `$raw_user_agent`,
-  `$device_model`, `$device_id`, `$session_id`, `$window_id`, `$ip`, and any
+  `$device_model`, `$device_id`, `$session_id`, `$window_id`, `$ip`,
+  `$timezone`, `$timezone_offset`, `$browser_language`,
+  `$browser_language_prefix`, `$referrer`, `$referring_domain`,
+  `$session_entry_referrer`, `$session_entry_referring_domain`,
+  `$initial_referrer`, `$initial_referring_domain`, and any
   `$geoip_*` keys before events leave the browser. Only explicit allowlisted
   events passed to `captureEvent()` are sent (including a single tab-scoped
   `session_started` event deduplicated via `fm27_session_started_v1` in
@@ -94,8 +106,15 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   active browser DNT/GPC opt-out, or **Clear all data** immediately deletes
   `fm27_return_signals_v1` and clears tab `sessionStorage` analytics keys
   without touching save data, tactical plans, or other settings.
-- **Sentry (`VITE_SENTRY_DSN`):** initialized with `sendDefaultPii: false` and
-  gated on `isUsageSignalsEnabled()`. When Usage signals are off or browser
+- **Sentry (`VITE_SENTRY_DSN`):** initialized with `sendDefaultPii: false`,
+  DOM breadcrumbs disabled (`breadcrumbsIntegration({ dom: false })`), and
+  default global error handlers disabled
+  (`globalHandlersIntegration({ onerror: false, onunhandledrejection: false })`
+  so `src/utils/errorReport.ts` is the sole global error reporter with sanitized
+  `scope` and `tab` tags), gated on `isUsageSignalsEnabled()`. As defense in
+  depth, `scrubSentryEvent` also drops any `ui.*` or `type: "user"` breadcrumbs
+  before events leave the browser so interactive `aria-label` attributes never
+  leak club or player names. When Usage signals are off or browser
   DNT/GPC is active, Sentry is never loaded or initialized; if Usage signals
   are turned off after initialization, the active Sentry client is immediately
   disabled (`enabled = false`) so zero errors or spans leave the browser, and

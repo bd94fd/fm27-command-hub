@@ -231,18 +231,21 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
 
   text = text
     .replace(
-      /"[^\s"/\\:;,\n\r]{1,80}(?: [^\s"/\\:;,\n\r]{1,40}){1,12}\.(?:csv|html|htm|rtf|txt)"/gi,
+      /"[^\s"/\\:;,\n\r]{1,80}(?: [^\s"/\\:;,\n\r]{1,40}){1,12}\.(?:csv|html|htm|rtf|txt|fmf|acspr|dcspr|afkspr|dfkspr|tispr)"/gi,
       '"<export-file>"',
     )
     .replace(
-      /'[^\s'/\\:;,\n\r]{1,80}(?: [^\s'/\\:;,\n\r]{1,40}){1,12}\.(?:csv|html|htm|rtf|txt)'/gi,
+      /'[^\s'/\\:;,\n\r]{1,80}(?: [^\s'/\\:;,\n\r]{1,40}){1,12}\.(?:csv|html|htm|rtf|txt|fmf|acspr|dcspr|afkspr|dfkspr|tispr)'/gi,
       "'<export-file>'",
     )
     .replace(
-      /([/\\])[^\s"'/\\:;,\n\r]{1,80}(?: [^\s"'/\\:;,\n\r]{1,40}){1,12}\.(?:csv|html|htm|rtf|txt)\b/gi,
+      /([/\\])[^\s"'/\\:;,\n\r]{1,80}(?: [^\s"'/\\:;,\n\r]{1,40}){1,12}\.(?:csv|html|htm|rtf|txt|fmf|acspr|dcspr|afkspr|dfkspr|tispr)\b/gi,
       '$1<export-file>',
     )
-    .replace(/\b[\w.'()-]{1,120}\.(?:csv|html|htm|rtf|txt)\b/gi, '<export-file>');
+    .replace(
+      /\b[\w.'()-]{1,120}\.(?:csv|html|htm|rtf|txt|fmf|acspr|dcspr|afkspr|dfkspr|tispr)\b/gi,
+      '<export-file>',
+    );
 
   text = text.replace(
     /\b(player|staff|person|manager|target|club|team)\s+["'][^"'\n]{2,80}["']/gi,

@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { POSTHOG_PROPERTY_DENYLIST } from './posthogPrivacy.ts';
+import { scrubSentryEvent, scrubSentrySpan } from './sentryEventScrubber.ts';
 import {
   captureEvent,
   captureException,
   classifyAiFailure,
+  createClientSentryAdapter,
   DEFAULT_POSTHOG_HOST,
   initClientTelemetry,
   initTelemetry,
@@ -392,17 +394,12 @@ describe('telemetry', () => {
     };
     assert.equal(capturedPostHogOptions.before_send(shareEvent), null);
 
-    // Leaving ?share= mode -> PostHog before_send allows events and strips query/hash from both $current_url and $referrer
+    // Leaving ?share= mode -> PostHog before_send allows events, sanitizes $current_url, and strips $referrer
     mockLocation.search = '';
     const scrubbed = capturedPostHogOptions.before_send(shareEvent);
-    assert.ok(scrubbed);
-    assert.equal(scrubbed.properties?.$current_url, 'https://hub.example.com/');
-    const scrubbedReferrer = String(scrubbed.properties?.$referrer ?? '');
-    assert.doesNotMatch(scrubbedReferrer, /\?share=/);
-    assert.doesNotMatch(scrubbedReferrer, /#ref/);
-    assert.doesNotMatch(scrubbedReferrer, /\/Users\/bob/);
-    assert.doesNotMatch(scrubbedReferrer, /career\.fm/);
-    assert.equal(scrubbedReferrer, 'https://mail.example.com/<user>/<save-file>/');
+    assert.ok(scrubbed?.properties);
+    assert.equal(scrubbed.properties.$current_url, 'https://hub.example.com/');
+    assert.equal(Object.hasOwn(scrubbed.properties, '$referrer'), false);
 
     // Leaving ?share= mode -> captureException works normally (and still never flushed the earlier share crash)
     captureException(new Error('normal hub crash'), { scope: 'Squad' });
@@ -1261,7 +1258,7 @@ describe('telemetry', () => {
       null,
     );
 
-    // 2. All 6 known PostHog URL/referrer keys + arbitrary *url*/*referrer* keys with ? or # are sanitized
+    // 2. PostHog referrer keys are stripped while page URL keys + arbitrary *url*/*referrer* keys with ? or # are sanitized
     const rawEvent = {
       event: 'section_viewed',
       properties: {
@@ -1280,17 +1277,17 @@ describe('telemetry', () => {
     };
 
     const scrubbed = capturedOptions.before_send(rawEvent);
-    assert.ok(scrubbed);
-    assert.equal(scrubbed.properties?.$current_url, 'https://hub.example.com/hub');
-    assert.equal(scrubbed.properties?.$referrer, 'https://ref.example.com/<user>/<save-file>');
-    assert.equal(scrubbed.properties?.$session_entry_url, 'https://hub.example.com/');
-    assert.equal(scrubbed.properties?.$session_entry_referrer, 'https://mail.example.com/inbox');
-    assert.equal(scrubbed.properties?.$initial_current_url, 'https://hub.example.com/start');
-    assert.equal(scrubbed.properties?.$initial_referrer, 'https://search.example.com/q');
-    assert.equal(scrubbed.properties?.custom_landing_url, 'https://hub.example.com/tactics');
-    assert.equal(scrubbed.properties?.previousReferrerPath, 'https://hub.example.com/squad');
-    assert.equal(scrubbed.properties?.clean_custom_url, 'https://hub.example.com/clean-path');
-    assert.equal(scrubbed.properties?.note_with_query, 'keep?this#text');
+    assert.ok(scrubbed?.properties);
+    assert.equal(scrubbed.properties.$current_url, 'https://hub.example.com/hub');
+    assert.equal(Object.hasOwn(scrubbed.properties, '$referrer'), false);
+    assert.equal(scrubbed.properties.$session_entry_url, 'https://hub.example.com/');
+    assert.equal(Object.hasOwn(scrubbed.properties, '$session_entry_referrer'), false);
+    assert.equal(scrubbed.properties.$initial_current_url, 'https://hub.example.com/start');
+    assert.equal(Object.hasOwn(scrubbed.properties, '$initial_referrer'), false);
+    assert.equal(scrubbed.properties.custom_landing_url, 'https://hub.example.com/tactics');
+    assert.equal(scrubbed.properties.previousReferrerPath, 'https://hub.example.com/squad');
+    assert.equal(scrubbed.properties.clean_custom_url, 'https://hub.example.com/clean-path');
+    assert.equal(scrubbed.properties.note_with_query, 'keep?this#text');
 
     // 3. Clean event with clean arbitrary URL property (no ? or #) gets $geoip_disable: true and keeps properties intact
     const cleanEvent = {
@@ -3690,6 +3687,16 @@ describe('telemetry', () => {
       '$session_id',
       '$window_id',
       '$ip',
+      '$timezone',
+      '$timezone_offset',
+      '$browser_language',
+      '$browser_language_prefix',
+      '$referrer',
+      '$referring_domain',
+      '$session_entry_referrer',
+      '$session_entry_referring_domain',
+      '$initial_referrer',
+      '$initial_referring_domain',
       '$browser_version',
       '$os_version',
       '$screen_height',
@@ -3720,6 +3727,16 @@ describe('telemetry', () => {
         $session_id: 'sess-456',
         $window_id: 'win-789',
         $ip: '203.0.113.1',
+        $timezone: 'Europe/Brussels',
+        $timezone_offset: -60,
+        $browser_language: 'en-GB',
+        $browser_language_prefix: 'en',
+        $referrer: 'https://ref.example.com/thread?club=Zelzate',
+        $referring_domain: 'ref.example.com',
+        $session_entry_referrer: 'https://mail.example.com/inbox',
+        $session_entry_referring_domain: 'mail.example.com',
+        $initial_referrer: 'https://search.example.com/q?fm27',
+        $initial_referring_domain: 'search.example.com',
         $geoip_city_name: 'ExampleCity',
         $geoip_country_code: 'XX',
         $geoip_custom_field: 'stripped',
@@ -3738,6 +3755,16 @@ describe('telemetry', () => {
       '$session_id',
       '$window_id',
       '$ip',
+      '$timezone',
+      '$timezone_offset',
+      '$browser_language',
+      '$browser_language_prefix',
+      '$referrer',
+      '$referring_domain',
+      '$session_entry_referrer',
+      '$session_entry_referring_domain',
+      '$initial_referrer',
+      '$initial_referring_domain',
       '$geoip_city_name',
       '$geoip_country_code',
       '$geoip_custom_field',
@@ -4765,6 +4792,219 @@ describe('telemetry', () => {
         target_tab: 'invalid_tab',
       }),
       undefined,
+    );
+  });
+
+  test('R847: createClientSentryAdapter disables DOM breadcrumbs and default global handlers while preserving browser tracing, captureException, and getClient', () => {
+    const breadcrumbCalls: Array<{ dom?: boolean } | undefined> = [];
+    let tracingCalls = 0;
+    const globalHandlerCalls: Array<
+      { onerror?: boolean; onunhandledrejection?: boolean } | undefined
+    > = [];
+    const initCalls: Array<SentryInitOptions & { integrations?: string[] }> = [];
+    const capturedExceptions: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+    const fakeClient = { getOptions: () => ({ enabled: true }) };
+
+    const adapter = createClientSentryAdapter<string>({
+      init: (options) => {
+        initCalls.push(options);
+        return fakeClient;
+      },
+      breadcrumbsIntegration: (options) => {
+        breadcrumbCalls.push(options);
+        return 'breadcrumbs:no-dom';
+      },
+      browserTracingIntegration: () => {
+        tracingCalls += 1;
+        return 'browser-tracing';
+      },
+      globalHandlersIntegration: (options) => {
+        globalHandlerCalls.push(options);
+        return 'global-handlers:disabled';
+      },
+      captureException: (exception, context) => {
+        capturedExceptions.push({ exception, context });
+        return 'evt-1';
+      },
+      getClient: () => fakeClient,
+    });
+
+    const initResult = adapter.init({
+      dsn: 'https://public@o123.ingest.sentry.io/456',
+      sendDefaultPii: false,
+    });
+
+    assert.equal(initResult, fakeClient);
+    assert.deepEqual(breadcrumbCalls, [{ dom: false }]);
+    assert.equal(tracingCalls, 1);
+    assert.deepEqual(globalHandlerCalls, [{ onerror: false, onunhandledrejection: false }]);
+    assert.equal(initCalls.length, 1);
+    assert.deepEqual(initCalls[0].integrations, [
+      'breadcrumbs:no-dom',
+      'browser-tracing',
+      'global-handlers:disabled',
+    ]);
+    assert.equal(adapter.getClient?.(), fakeClient);
+
+    const err = new Error('adapter error');
+    adapter.captureException?.(err, { tags: { scope: 'window.error', tab: 'squad' } });
+    assert.deepEqual(capturedExceptions, [
+      { exception: err, context: { tags: { scope: 'window.error', tab: 'squad' } } },
+    ]);
+  });
+
+  test('R847: scrubSentryEvent drops ui.* and type="user" breadcrumbs across array and .values shapes while keeping non-UI breadcrumbs', () => {
+    const arrayShapeEvent = {
+      message: 'Squad drawer crash',
+      breadcrumbs: [
+        {
+          type: 'ui',
+          category: 'ui.input',
+          message: 'input[aria-label="Search KVV Zelzate players"]',
+        },
+        {
+          type: 'ui',
+          category: 'ui.click',
+          message: 'button[aria-label="Inspect Kevin De Bruyne"]',
+        },
+        {
+          type: 'user',
+          category: 'custom.interaction',
+          message: 'button[aria-label="Promote Erling Haaland to cover slot"]',
+        },
+        {
+          type: 'navigation',
+          category: 'navigation',
+          message: 'Navigated to /squad',
+          data: {
+            from: 'https://hub.example.com/?tab=hub#top',
+            to: 'https://hub.example.com/squad?player=John',
+          },
+        },
+        {
+          type: 'http',
+          category: 'fetch',
+          message: 'POST /api/fm27/usage',
+          data: { url: 'https://hub.example.com/api/fm27/usage?token=secret123' },
+        },
+      ],
+    };
+
+    const scrubbedArray = scrubSentryEvent(arrayShapeEvent);
+    assert.ok(scrubbedArray);
+    assert.equal(scrubbedArray.breadcrumbs.length, 2);
+    assert.equal(scrubbedArray.breadcrumbs[0].category, 'navigation');
+    assert.equal(scrubbedArray.breadcrumbs[0].data?.from, 'https://hub.example.com/');
+    assert.equal(scrubbedArray.breadcrumbs[0].data?.to, 'https://hub.example.com/squad');
+    assert.equal(scrubbedArray.breadcrumbs[1].category, 'fetch');
+    assert.equal(scrubbedArray.breadcrumbs[1].data?.url, 'https://hub.example.com/api/fm27/usage');
+    assert.doesNotMatch(
+      JSON.stringify(scrubbedArray),
+      /KVV Zelzate|Kevin De Bruyne|Erling Haaland/,
+    );
+
+    const valuesShapeEvent = {
+      message: 'Snapshot diff crash',
+      breadcrumbs: {
+        values: [
+          {
+            type: 'ui',
+            category: 'UI.click',
+            message: 'button[aria-label="Move Jude Bellingham into mentoring group 1"]',
+          },
+          {
+            type: 'USER',
+            category: 'interaction',
+            message: 'button[aria-label="Compare Bukayo Saka snapshot diff"]',
+          },
+          {
+            type: 'default',
+            category: 'console',
+            message: 'Loaded kvv-zelzate-set-pieces-pack.fmf',
+          },
+        ],
+      },
+    };
+
+    const scrubbedValues = scrubSentryEvent(valuesShapeEvent);
+    assert.ok(scrubbedValues);
+    assert.equal(scrubbedValues.breadcrumbs.values.length, 1);
+    assert.equal(scrubbedValues.breadcrumbs.values[0].category, 'console');
+    assert.equal(scrubbedValues.breadcrumbs.values[0].message, 'Loaded <export-file>');
+    assert.doesNotMatch(
+      JSON.stringify(scrubbedValues),
+      /Jude Bellingham|Bukayo Saka|kvv-zelzate-set-pieces-pack\.fmf/,
+    );
+  });
+
+  test('R847: client Sentry scrubbers sanitize contexts.trace.description, stack frame URLs, http.response.header.* attributes, and set-piece filenames', () => {
+    const rawEvent = {
+      message: 'Failed importing kvv-zelzate-set-pieces-pack.fmf and corner_near.acspr',
+      exception: {
+        values: [
+          {
+            type: 'Error',
+            value: 'Unable to parse /Users/alice/KVV Zelzate Corners.dcspr',
+            stacktrace: {
+              frames: [
+                {
+                  filename: 'https://hub.example.com/assets/index.js?share=CANARY_TOKEN#line-42',
+                  abs_path: 'https://hub.example.com/Users/alice/app.js?token=secret123#top',
+                  function: 'resolveSlot ? fallbackSlot : primarySlot',
+                  context_line: 'const target = flag ? "#section" : value;',
+                },
+              ],
+            },
+          },
+        ],
+      },
+      contexts: {
+        trace: {
+          trace_id: '0123456789abcdef0123456789abcdef',
+          description: 'GET /hub?share=CANARY_TOKEN&email=manager@example.com#panel',
+          data: {
+            'http.route': '/hub',
+            'http.response.status_code': 200,
+            'http.response.header.set-cookie': 'session=secret-cookie',
+            'HTTP.RESPONSE.HEADER.Location': 'https://hub.example.com/?share=CANARY_TOKEN',
+          },
+        },
+      },
+    };
+
+    const scrubbedEvent = scrubSentryEvent(rawEvent);
+    assert.ok(scrubbedEvent);
+    assert.equal(scrubbedEvent.message, 'Failed importing <export-file> and <export-file>');
+    const frame = scrubbedEvent.exception.values[0].stacktrace.frames[0];
+    assert.equal(frame.filename, 'https://hub.example.com/assets/index.js');
+    assert.equal(frame.abs_path, 'https://hub.example.com/<user>/app.js');
+    assert.equal(frame.function, 'resolveSlot ? fallbackSlot : primarySlot');
+    assert.equal(frame.context_line, 'const target = flag ? "#section" : value;');
+
+    const trace = scrubbedEvent.contexts.trace;
+    assert.equal(trace.description, 'GET /hub');
+    assert.equal(trace.data['http.route'], '/hub');
+    assert.equal(trace.data['http.response.status_code'], 200);
+    assert.equal('http.response.header.set-cookie' in trace.data, false);
+    assert.equal('HTTP.RESPONSE.HEADER.Location' in trace.data, false);
+
+    const scrubbedSpan = scrubSentrySpan({
+      name: 'GET /api/fm27/usage?share=CANARY_TOKEN',
+      attributes: {
+        'http.response.status_code': 200,
+        'http.request.header.authorization': 'Bearer secret-token',
+        'http.response.header.set-cookie': 'sid=secret-cookie',
+        'HTTP.RESPONSE.HEADER.X-Custom-Secret': 'should-not-leak',
+      },
+    });
+    assert.equal(scrubbedSpan.name, 'GET /api/fm27/usage');
+    assert.equal(scrubbedSpan.attributes['http.response.status_code'], 200);
+    assert.equal('http.request.header.authorization' in scrubbedSpan.attributes, false);
+    assert.equal('http.response.header.set-cookie' in scrubbedSpan.attributes, false);
+    assert.equal('HTTP.RESPONSE.HEADER.X-Custom-Secret' in scrubbedSpan.attributes, false);
+    assert.doesNotMatch(
+      JSON.stringify({ scrubbedEvent, scrubbedSpan }),
+      /CANARY_TOKEN|secret-cookie|should-not-leak|kvv-zelzate|corner_near\.acspr|KVV Zelzate Corners\.dcspr/,
     );
   });
 });
