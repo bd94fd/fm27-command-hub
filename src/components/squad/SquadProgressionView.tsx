@@ -25,7 +25,7 @@ import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import { parseFmDate } from '../../utils/fmDate';
-import { formatClubMoney } from '../../utils/formatting';
+import { formatClubMoney, formatDisplayDate, MISSING_VALUE } from '../../utils/formatting';
 import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionArchiveSchema';
@@ -496,7 +496,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
           </SectionHeading>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
             {progressionArchive.length === 1
-              ? `1 snapshot captured (${progressionArchive[0].saveDate}). Sync a second .fm save from a later in-game date to unlock attribute risers/fallers, Mentoring Determination Jumps, and Youth Intake Radar.`
+              ? `1 snapshot captured (${formatDisplayDate(progressionArchive[0].saveDate)}). Sync a second .fm save from a later in-game date to unlock attribute risers/fallers, Mentoring Determination Jumps, and Youth Intake Radar.`
               : `Sync at least two .fm saves from different in-game dates to track rolling ${MAX_PROGRESSION_SNAPSHOTS}-save progression diffs.`}
           </p>
           {(onRequestImport || progressionArchive.length === 1) && (
@@ -524,11 +524,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             <div className="text-xs text-slate-600 dark:text-slate-400">
               Comparing{' '}
               <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                {progressionDiff.baselineSaveDate}
+                {formatDisplayDate(progressionDiff.baselineSaveDate)}
               </span>{' '}
               &rarr;{' '}
               <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                {progressionDiff.latestSaveDate}
+                {formatDisplayDate(progressionDiff.latestSaveDate)}
               </span>{' '}
               ({elapsedDays !== null ? `${elapsedDays} days · ` : ''}
               {progressionArchive.length}/{MAX_PROGRESSION_SNAPSHOTS} archived saves)
@@ -544,7 +544,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 >
                   {progressionArchive.slice(0, -1).map((snap, idx) => (
                     <option key={snap.saveDate} value={idx}>
-                      {snap.saveDate} ({Object.keys(snap.players).length} players)
+                      {formatDisplayDate(snap.saveDate)} ({Object.keys(snap.players).length}{' '}
+                      players)
                     </option>
                   ))}
                 </select>
@@ -854,7 +855,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     <p className="text-xs text-slate-600 dark:text-slate-400">
                       Only <span className="font-mono font-semibold">{elapsedDays}</span> in-game
                       day{elapsedDays === 1 ? '' : 's'} elapsed between{' '}
-                      {progressionDiff.baselineSaveDate} and {progressionDiff.latestSaveDate}.{' '}
+                      {formatDisplayDate(progressionDiff.baselineSaveDate)} and{' '}
+                      {formatDisplayDate(progressionDiff.latestSaveDate)}.{' '}
                       {hasQualifyingOlderBaseline
                         ? `Select an older baseline snapshot spanning at least ${STALLED_U23_MIN_DAYS} days to flag stalled U23 prospects without short-term noise.`
                         : `Sync a later save once at least ${STALLED_U23_MIN_DAYS} in-game days have elapsed to flag stalled U23 prospects without short-term noise.`}
@@ -1115,7 +1117,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               <span className="text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
                                 {prospect.minutes !== null
                                   ? `${prospect.minutes} mins`
-                                  : 'Mins n/a'}
+                                  : `Mins ${MISSING_VALUE}`}
                               </span>
                             </div>
                           </div>
@@ -1311,8 +1313,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 </SectionHeading>
                 <p className="type-body text-slate-500 dark:text-slate-400">
                   {intakeScope === 'WORLDWIDE_U18'
-                    ? `New U18 arrivals across all scouted clubs since ${progressionDiff.baselineSaveDate} — visible scouting data only.`
-                    : `New club arrivals and academy intakes since ${progressionDiff.baselineSaveDate} — visible scouting data only.`}
+                    ? `New U18 arrivals across all scouted clubs since ${formatDisplayDate(progressionDiff.baselineSaveDate)} — visible scouting data only.`
+                    : `New club arrivals and academy intakes since ${formatDisplayDate(progressionDiff.baselineSaveDate)} — visible scouting data only.`}
                 </p>
               </div>
               <div
@@ -1489,7 +1491,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               ) : filteredWorldwideRadar.length === 0 ? (
                 renderIntakeEmpty(
                   worldwideRadar.length === 0
-                    ? `No new worldwide U18 prospects detected since ${progressionDiff.baselineSaveDate}.`
+                    ? `No new worldwide U18 prospects detected since ${formatDisplayDate(progressionDiff.baselineSaveDate)}.`
                     : `No worldwide U18 prospects match the ${intakePositionFilter} filter.`,
                 )
               ) : (
@@ -1643,7 +1645,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             ) : filteredManagedRadar.length === 0 ? (
               renderIntakeEmpty(
                 progressionDiff.newgenRadar.length === 0
-                  ? `No new club arrivals added since ${progressionDiff.baselineSaveDate}.`
+                  ? `No new club arrivals added since ${formatDisplayDate(progressionDiff.baselineSaveDate)}.`
                   : `No managed club arrivals match the ${intakePositionFilter} filter.`,
               )
             ) : (

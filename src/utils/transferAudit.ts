@@ -3,8 +3,8 @@ import { CompetitionRegistrationRules, DivisionBenchmarks } from '../types/fmSav
 import { resolveCanonicalClubFinances, WageComplianceSeverity } from './clubFinances';
 import {
   MISSING_VALUE,
-  formatAnnualMoney,
   formatClubMoney,
+  formatCompactAnnualMoney,
   formatCompactWeeklyWageOrZero,
   formatExactMoney,
   formatMonthlyMoney,
@@ -1087,7 +1087,7 @@ function computeSquadTransferAudit(
     const clubWeeklyWage = resolveClubWeeklyWageShare(p);
     const annualWage = clubWeeklyWage !== null && clubWeeklyWage > 0 ? clubWeeklyWage * 52 : 0;
     const annualWageLabel =
-      annualWage > 0 ? formatAnnualMoney(annualWage, resolvedCurrency) : MISSING_VALUE;
+      annualWage > 0 ? formatCompactAnnualMoney(annualWage, resolvedCurrency) : MISSING_VALUE;
     const isSurplus = isSurplusToRequirements(p);
     const positivePers = isPositivePersonality(p);
     const weakPers = isWeakPersonality(p);

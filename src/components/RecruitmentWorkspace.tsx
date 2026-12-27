@@ -100,7 +100,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { usePriorSnapshots } from '../hooks/usePriorSnapshots';
 import { buildPostDealBudgetLedger } from '../utils/postDealBudgetLedger';
 import type { MonthlyFinance } from '../types/fmSave';
-import { MISSING_VALUE, formatWeeklyWage } from '../utils/formatting';
+import { MISSING_VALUE, formatDisplayDate, formatWeeklyWage } from '../utils/formatting';
 import type { AuditView, ShortlistDrilldownState } from './recruitment/recruitmentTypes';
 import { AUDIT_VIEWS, coerceAuditView } from './recruitment/recruitmentTypes';
 
@@ -1288,7 +1288,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                       </p>
                       <p className="text-xs text-slate-600 dark:text-slate-400">
                         {relegatedRaidsState.hasSnapshotPair
-                          ? `Comparing latest save pair: ${relegatedRaidsState.fromDate || MISSING_VALUE} → ${relegatedRaidsState.toDate || MISSING_VALUE}`
+                          ? `Comparing latest save pair: ${formatDisplayDate(relegatedRaidsState.fromDate)} → ${formatDisplayDate(relegatedRaidsState.toDate)}`
                           : 'Detect bargain fire-sale targets from clubs relegated between two same-division save snapshots.'}
                       </p>
                     </div>

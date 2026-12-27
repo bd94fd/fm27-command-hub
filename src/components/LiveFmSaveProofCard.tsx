@@ -9,7 +9,7 @@ import { formatLeagueHomeAwaySplit } from '../utils/matchScopeHelpers';
 import { buildDecodedTrainingSummary } from '../utils/trainingPlanner';
 import { formatClubFacilitiesSummary } from '../utils/clubGovernanceAndTactics';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
-import { MISSING_VALUE } from '../utils/formatting';
+import { formatDisplayDate, MISSING_VALUE } from '../utils/formatting';
 
 interface LiveFmSaveProofCardProps {
   hydrated: HydratedSaveState;
@@ -132,7 +132,9 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
             <span>&middot;</span>
             <span>
               Exact Save Date:{' '}
-              <strong className="font-mono text-emerald-300">{hydrated.saveDateLabel}</strong>
+              <strong className="font-mono text-emerald-300">
+                {formatDisplayDate(hydrated.saveDateLabel)}
+              </strong>
             </span>
             <span>&middot;</span>
             <span>
@@ -366,7 +368,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
                   className="flex items-center justify-between gap-2 text-slate-300"
                 >
                   <span className="truncate">
-                    {m.dateDmy} {m.opponent} ({m.venue})
+                    {formatDisplayDate(m.dateDmy)} {m.opponent} ({m.venue})
                   </span>
                   <span
                     className={`shrink-0 font-bold ${
@@ -390,7 +392,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
         {/* 3. Next 5 Upcoming Fixtures */}
         <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1.5">
           <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
-            Next 5 Fixtures (From {hydrated.saveDateLabel})
+            Next 5 Fixtures (From {formatDisplayDate(hydrated.saveDateLabel)})
           </div>
           {d.upcomingFixtures.length > 0 ? (
             <div className="space-y-1 font-mono type-meta text-slate-300">
@@ -400,7 +402,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
                   className="flex items-center justify-between gap-2"
                 >
                   <span className="truncate">
-                    {f.dateDmy} vs {f.opponent}
+                    {formatDisplayDate(f.dateDmy)} vs {f.opponent}
                   </span>
                   <span className="shrink-0 text-slate-400">({f.venue})</span>
                 </div>

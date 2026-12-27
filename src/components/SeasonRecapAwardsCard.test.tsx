@@ -782,8 +782,8 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(screen.getByText('Finances & Wages'));
     assert.ok(screen.getByText('Recruitment Efficiency'));
     assert.ok(screen.getByText('Style Fingerprint'));
-    // Loanees subject has no loanees => N/A badge
-    assert.ok(screen.getByText('N/A'));
+    // Loanees subject has no loanees => canonical '--' badge (R845)
+    assert.ok(screen.getByText('--'));
 
     // Inspect a fingerprint axis via ChartPointInspector
     const axisGroup = screen.getByRole('group', { name: 'Inspect manager style fingerprint axes' });

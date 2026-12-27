@@ -33,6 +33,7 @@ import { emitStorageQuotaWarning } from './feedbackBus';
 import type { HydratedSaveState } from './fmSaveHydrator';
 import {
   DEFAULT_CURRENCY_SYMBOL,
+  formatDisplayDate,
   formatSignedWeeklyWageDelta,
   resolveCurrencySymbol,
   type CurrencySymbol,
@@ -849,7 +850,10 @@ export function buildManagerActionRadar(input: ManagerActionRadarInput): Manager
     hydrated?.decodedPayload?.meta?.fastSync,
   );
   const previousSaveDate = latestJourneyReport?.fromDate?.trim() || null;
-  const sinceLabel = previousSaveDate ? `Compared with ${previousSaveDate}` : null;
+  const formattedPreviousSaveDate = previousSaveDate ? formatDisplayDate(previousSaveDate) : null;
+  const sinceLabel = formattedPreviousSaveDate
+    ? `Compared with ${formattedPreviousSaveDate}`
+    : null;
 
   if (!hydrated && players.length === 0 && staff.length === 0) {
     return {

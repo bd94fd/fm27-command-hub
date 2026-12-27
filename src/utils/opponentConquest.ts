@@ -9,6 +9,7 @@
  */
 
 import type { MatchLogEntry } from '../types/fm27';
+import { formatDisplayDate } from './dateFormat';
 import { parseScoreGoals, sortMatchesChronologically } from './matchScopeHelpers';
 
 /** `'unbeaten'` means the managed club has zero wins against this opponent in scope. */
@@ -145,7 +146,7 @@ export function buildOpponentConquestSummary(
     const displayName = match.opponent.trim().replace(/\s+/g, ' ');
     const [gf, ga] = parseScoreGoals(match.score);
     const trimmedDate =
-      typeof match.date === 'string' && match.date.trim() ? match.date.trim() : null;
+      typeof match.date === 'string' && match.date.trim() ? formatDisplayDate(match.date) : null;
 
     let acc = byOpponent.get(normalizedKey);
     if (!acc) {

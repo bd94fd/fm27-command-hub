@@ -64,14 +64,14 @@ test('BackupRestoreConfirmModal renders accessible comparison dialog with both c
   assert.match(html, /aria-labelledby="backup-restore-dialog-title"/);
   assert.match(html, /Replace active campaign\?/);
   assert.match(html, /Arsenal/);
-  assert.match(html, /14 Oct 2026/);
+  assert.match(html, /2026-10-14/);
   assert.match(html, /28 players/);
   assert.match(html, /14 matches/);
   assert.match(html, /6 tracked targets/);
   assert.match(html, /4 journey snapshots/);
 
   assert.match(html, /Borussia Dortmund/);
-  assert.match(html, /02 Mar 2027/);
+  assert.match(html, /2027-03-02/);
   assert.match(html, /31 players/);
   assert.match(html, /26 matches/);
   assert.match(html, /9 tracked targets/);

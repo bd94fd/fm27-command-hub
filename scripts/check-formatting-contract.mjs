@@ -12,6 +12,7 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const REPO_ROOT = process.cwd();
 const SCAN_ROOTS = [join(REPO_ROOT, 'src', 'components'), join(REPO_ROOT, 'src', 'utils')];
@@ -30,6 +31,7 @@ const MONEY_FORMATTER_NAMES = [
   'formatCompactCurrency',
   'formatExactMoney',
   'formatAnnualMoney',
+  'formatCompactAnnualMoney',
   'formatMonthlyMoney',
   'formatCompactWeeklyWage',
   'formatWeeklyWage',
@@ -119,6 +121,51 @@ function findSingleArgMoneyCalls(lines) {
 
 const HARDCODED_CURRENCY_RX = /[£€]|\$(?=\s*\d)|['"`]\$['"`]|(?<=[\s'"`(])\$(?=[\s'"`),])/;
 
+const RAW_DATE_PROP_RX =
+  /\.(?:dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate)\b/g;
+
+function hasUnformattedRawDateDisplay(line, prevLine = '', nextLine = '') {
+  if (isCommentLine(line)) return false;
+  RAW_DATE_PROP_RX.lastIndex = 0;
+  if (!RAW_DATE_PROP_RX.test(line)) return false;
+  // Ignore React keys, cache/status keys, and non-display prop forwarding (e.g. `saveDate={x.saveDate}`).
+  if (/(?:\b(?:key|refreshKey|refreshToken)|StatusKey)\s*[:=]/.test(line)) return false;
+  if (/(?:\b(?:key|refreshKey|refreshToken)|StatusKey)\s*[:=]/.test(prevLine)) return false;
+  if (
+    /^\s*[a-zA-Z_$][\w$-]*=\{\s*[\w$.?]+\.(?:dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate)\b/.test(
+      line,
+    )
+  ) {
+    return false;
+  }
+  // Check each raw date property occurrence on the line: flag when inside a JSX `{...}` or template `${...}` display expression
+  // and not already wrapped in `formatDisplayDate(...)` or `formatShortChartDate(...)`.
+  RAW_DATE_PROP_RX.lastIndex = 0;
+  let match;
+  while ((match = RAW_DATE_PROP_RX.exec(line)) !== null) {
+    const before = line.slice(0, match.index);
+    const wrappedInFormatter = /\bformat(?:DisplayDate|ShortChartDate)\s*\([^)]*$/.test(before);
+    if (wrappedInFormatter) continue;
+    // Detect template interpolation `${...prop...}` or JSX child expression `{...prop...}` (not object literal or prop assignment).
+    const inTemplateInterpolation = /\$\{[^}]*$/.test(before);
+    const inJsxExpression =
+      /(?:^|[\s>([[])\{[^{}]*$/.test(before) && !/\b[a-zA-Z_$][\w$-]*=\s*\{[^{}]*$/.test(before);
+    if (inTemplateInterpolation || inJsxExpression) {
+      // Allow ternary/boolean guard conditions like `{nem.lastFacedDate ? ... : ''}` (single-line or multi-line).
+      const after = line.slice(match.index + match[0].length);
+      if (
+        !inTemplateInterpolation &&
+        (/^\s*(?:\?|&&|\|\|)/.test(after) ||
+          (/^\s*$/.test(after) && /^\s*(?:\?|&&|\|\|)/.test(nextLine)))
+      ) {
+        continue;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
 const RULES = [
   {
     id: 'hardcoded-gbp',
@@ -154,14 +201,28 @@ const RULES = [
   {
     id: 'non-canonical-na',
     scope: 'all',
-    description: 'non-canonical "N/A" placeholder (use MISSING_VALUE from src/utils/formatting)',
+    description:
+      'non-canonical "N/A" / "n/a" placeholder (use MISSING_VALUE from src/utils/formatting)',
     test(line, rel) {
       if (isCommentLine(line)) return false;
-      if (!/\bN\/A\b/.test(line)) return false;
-      // Allow defensive comparisons against incoming/legacy 'N/A' strings and sanity-check diagnostics
-      if (rel === 'src/utils/uiSanityChecks.ts') return false;
-      if (/(?:===|!==|==|!=)\s*['"]N\/A['"]/.test(line)) return false;
-      return /['"`][^'"`]*\bN\/A\b[^'"`]*['"`]/.test(line);
+      if (!/\bn\/a\b/i.test(line)) return false;
+      // Allow defensive comparisons against incoming/legacy 'N/A' strings, placeholder Sets,
+      // internal workload sentinels, and sanity-check diagnostics.
+      if (
+        rel === 'src/utils/uiSanityChecks.ts' ||
+        rel === 'src/utils/displayValue.ts' ||
+        rel === 'src/utils/dateFormat.ts'
+      ) {
+        return false;
+      }
+      if (/(?:===|!==|==|!=)\s*['"]n\/a['"]/i.test(line)) return false;
+      if (/\bnew Set\s*\(\s*\[/.test(line)) return false;
+      if (/\bworkload\s*:\s*(?:[^;]*\|\s*)?['"]n\/a['"]/.test(line)) return false;
+      return (
+        /['"`][^'"`]*\bn\/a\b[^'"`]*['"`]/i.test(line) ||
+        /^\s*n\/a\s*$/i.test(line) ||
+        />\s*[^<>{}]*\bn\/a\b[^<>{}]*</i.test(line)
+      );
     },
   },
   {
@@ -170,7 +231,16 @@ const RULES = [
     description: 'non-canonical em-dash "—" fallback (use MISSING_VALUE from src/utils/formatting)',
     test(line) {
       if (isCommentLine(line)) return false;
-      return /(?:\?\?|\|\||:)\s*['"]—['"]/.test(line);
+      return /(?:\?\?|\|\||:|\?)\s*['"]—['"]/.test(line);
+    },
+  },
+  {
+    id: 'raw-date-display',
+    scope: 'components',
+    description:
+      'raw date property rendered without formatDisplayDate or formatShortChartDate (use src/utils/dateFormat)',
+    test(line, _rel, prevLine, nextLine) {
+      return hasUnformattedRawDateDisplay(line, prevLine, nextLine);
     },
   },
   {
@@ -201,40 +271,57 @@ function collectFiles(dir) {
   return files;
 }
 
-const offenders = [];
-const scannedFiles = SCAN_ROOTS.flatMap((dir) => collectFiles(dir));
-
-for (const file of scannedFiles) {
-  const rel = relative(REPO_ROOT, file);
-  const isComponent = rel.startsWith('src/components/');
-  const lines = readFileSync(file, 'utf8').split('\n');
+export function checkFormattingSource(source, rel) {
+  const normalizedRel = rel.replace(/\\/g, '/');
+  const isComponent = normalizedRel.startsWith('src/components/');
+  const lines = source.split('\n');
+  const hits = [];
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
+    const prevLine = i > 0 ? lines[i - 1] : '';
+    const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
     for (const rule of RULES) {
       if (rule.scope === 'components' && !isComponent) continue;
-      if (rule.test(line, rel)) {
-        offenders.push(`${rel}:${i + 1} [${rule.id}]: ${rule.description}`);
+      if (rule.test(line, normalizedRel, prevLine, nextLine)) {
+        hits.push(`${normalizedRel}:${i + 1} [${rule.id}]: ${rule.description}`);
       }
     }
   }
   for (const hit of findSingleArgMoneyCalls(lines)) {
-    offenders.push(
-      `${rel}:${hit.line} [single-arg-money-formatter]: ${hit.fn}() called without explicit currencySymbol`,
+    hits.push(
+      `${normalizedRel}:${hit.line} [single-arg-money-formatter]: ${hit.fn}() called without explicit currencySymbol`,
     );
   }
+  return hits;
 }
 
-if (offenders.length > 0) {
-  console.error(`Formatting contract check failed (${offenders.length} violation(s)):`);
-  for (const item of offenders.slice(0, 30)) {
-    console.error(`  - ${item}`);
+function runCli() {
+  const offenders = [];
+  const scannedFiles = SCAN_ROOTS.flatMap((dir) => collectFiles(dir));
+
+  for (const file of scannedFiles) {
+    const rel = relative(REPO_ROOT, file);
+    offenders.push(...checkFormattingSource(readFileSync(file, 'utf8'), rel));
   }
-  if (offenders.length > 30) {
-    console.error(`  ...and ${offenders.length - 30} more`);
+
+  if (offenders.length > 0) {
+    console.error(`Formatting contract check failed (${offenders.length} violation(s)):`);
+    for (const item of offenders.slice(0, 30)) {
+      console.error(`  - ${item}`);
+    }
+    if (offenders.length > 30) {
+      console.error(`  ...and ${offenders.length - 30} more`);
+    }
+    process.exit(1);
   }
-  process.exit(1);
+
+  console.log(
+    `Formatting contract check ok — ${scannedFiles.length} files scanned across src/components and src/utils, 0 violations.`,
+  );
 }
 
-console.log(
-  `Formatting contract check ok — ${scannedFiles.length} files scanned across src/components and src/utils, 0 violations.`,
-);
+const isDirectCli =
+  typeof process.argv[1] === 'string' && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isDirectCli) {
+  runCli();
+}

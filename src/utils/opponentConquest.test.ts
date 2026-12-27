@@ -105,7 +105,7 @@ describe('opponentConquest selector (R800)', () => {
     assert.equal(summary.rows[0]?.ppg, 3);
     assert.equal(summary.rows[0]?.homeConquered, true);
     assert.equal(summary.rows[0]?.awayConquered, true);
-    assert.equal(summary.rows[0]?.lastFacedDate, '20/11/2026');
+    assert.equal(summary.rows[0]?.lastFacedDate, '2026-11-20');
   });
 
   test('computes Home/Away conquest flags and formatted venue labels accurately', () => {

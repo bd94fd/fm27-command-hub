@@ -1635,7 +1635,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                           ).length;
                           const slotTag =
                             groupSlotCount === 0
-                              ? '—'
+                              ? MISSING_VALUE
                               : groupSlotCount === 1
                                 ? `${def.prefix}1`
                                 : `${def.prefix}1–${def.prefix}${groupSlotCount}`;

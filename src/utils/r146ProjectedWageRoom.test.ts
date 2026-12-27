@@ -74,9 +74,9 @@ test('R146/R397: expiring <=12m permanent and incoming-loan wages move projected
   assert.equal(summary.expiringKnownWageCount, 3);
   assert.equal(summary.expiringMissingWageCount, 1);
   assert.equal(summary.expiringReliefWeekly, 2600);
-  assert.equal(summary.expiringReliefLabel, '+£2,600/wk');
+  assert.equal(summary.expiringReliefLabel, '+£2.60K/wk');
   assert.equal(summary.projectedWageRoomWeekly, 2100);
-  assert.equal(summary.projectedWageRoomLabel, '+£2,100/wk under cap');
+  assert.equal(summary.projectedWageRoomLabel, '+£2.10K/wk under cap');
   assert.equal(summary.topExpiringEarners[0].name, 'Expiring Senior A');
   assert.equal(summary.topExpiringEarners[1].name, 'Loaned In Expiring');
   assert.equal(summary.topExpiringEarners[2].name, 'Expiring Senior B');
@@ -85,7 +85,7 @@ test('R146/R397: expiring <=12m permanent and incoming-loan wages move projected
   const analystLine = formatProjectedWageRoomForAnalyst(summary);
   assert.ok(analystLine);
   assert.match(analystLine, /Current -£500\/wk over cap/);
-  assert.match(analystLine, /\+£2,100\/wk under cap/);
+  assert.match(analystLine, /\+£2\.10K\/wk under cap/);
   assert.match(analystLine, /unbanked relief/);
   assert.match(analystLine, /Do not spend unbanked wage relief/);
   assert.doesNotMatch(analystLine, /\b(CA|PA)\b/);
@@ -268,7 +268,7 @@ test('R524: agreed incoming transfers and loans deduct from projected wage room 
   assert.equal(summary.expiringReliefWeekly, 1_500);
   assert.equal(summary.agreedIncomingCount, 2);
   assert.equal(summary.agreedIncomingWeekly, 3_700);
-  assert.equal(summary.agreedIncomingLabel, '-£3,700/wk');
+  assert.equal(summary.agreedIncomingLabel, '-£3.70K/wk');
   // +2,000 + 1,500 expiring - 3,700 agreed incoming = -200 over cap
   assert.equal(summary.projectedWageRoomWeekly, -200);
   assert.equal(summary.projectedWageRoomLabel, '-£200/wk over cap');
@@ -276,7 +276,7 @@ test('R524: agreed incoming transfers and loans deduct from projected wage room 
 
   const analystLine = formatProjectedWageRoomForAnalyst(summary);
   assert.ok(analystLine);
-  assert.match(analystLine, /Agreed Incoming 2 \(-£3,700\/wk committed/);
+  assert.match(analystLine, /Agreed Incoming 2 \(-£3\.70K\/wk committed/);
   assert.match(analystLine, /-£200\/wk over cap/);
   assert.doesNotMatch(analystLine, /\b(CA|PA)\b/);
 });

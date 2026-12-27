@@ -10,7 +10,7 @@
 import type { MatchLogEntry } from '../types/fm27';
 import type { LeagueTableRow } from '../types/fmSave';
 import { parseFmDate } from './fmDate';
-import { computeMedian } from './formatting';
+import { computeMedian, formatDisplayDate } from './formatting';
 import {
   classifyMatchEntryBucket,
   filterMatchesForActiveSeason,
@@ -148,7 +148,7 @@ export function buildSeasonDataGraphics(input: SeasonDataGraphicsInput): SeasonD
     goalMargins.push({
       id: m.id || `match-${i + 1}`,
       matchNumber: i + 1,
-      date: m.date,
+      date: formatDisplayDate(m.date),
       opponent: m.opponent,
       competition: m.competition,
       venue: m.venue,

@@ -11,7 +11,12 @@
 
 import type { SaveHistoryPoint } from '../services/saveCache';
 import type { CompactDivisionClubSnapshot, RivalPlayerSummary } from '../types/fmSave';
-import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  MISSING_VALUE,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 
 export interface RelegatedClubRaidEntry {
   clubUid: number | null;
@@ -162,7 +167,7 @@ export function buildRelegatedClubRaidAnalystPrompt(options: {
       const wage =
         typeof p.wagePw === 'number' && p.wagePw > 0
           ? formatWeeklyWage(p.wagePw, currencySymbol)
-          : 'wage n/a';
+          : `wage ${MISSING_VALUE}`;
       const exp = p.contractEnd ? `exp ${p.contractEnd}` : '';
       return `${p.name} (${p.position}${p.age ? `, ${p.age}y` : ''}, ${wage}${exp ? `, ${exp}` : ''})`;
     })

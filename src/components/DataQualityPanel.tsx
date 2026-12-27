@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import { formatDisplayDate } from '../utils/formatting';
 import { buildSaveDataQualityReport, type SaveDataQualityReport } from '../utils/saveDataQuality';
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { DisclosureButton } from './DisclosureButton';
@@ -79,7 +80,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
             receives.
           </p>
           <p className="text-xs text-slate-400 mt-1 font-mono truncate">
-            {report.fileName} · {report.saveDate}
+            {report.fileName} · {formatDisplayDate(report.saveDate)}
           </p>
         </div>
         <span

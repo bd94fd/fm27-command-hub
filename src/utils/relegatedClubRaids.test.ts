@@ -384,7 +384,7 @@ test('R587: buildRelegatedClubRaidAnalystPrompt handles optional divisionName, m
     currencySymbol: '€',
   });
   assert.match(fullPrompt, /from League One \(finished #18\)/);
-  assert.match(fullPrompt, /Target 1 \(CM, wage n\/a\)/);
+  assert.match(fullPrompt, /Target 1 \(CM, wage --\)/);
   assert.match(fullPrompt, /Target 6 \(CM, 26y, €9\.00K\/wk, exp 2028-06-30\)/);
   assert.doesNotMatch(fullPrompt, /Target 7/);
 });

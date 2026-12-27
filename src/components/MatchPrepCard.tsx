@@ -611,7 +611,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                           return (
                             <div
                               key={`${entry.dateIso ?? idx}-${entry.opponent}-${idx}`}
-                              title={`${entry.dateDmy || entry.dateIso || ''} · ${entry.competition} · ${entry.venue === 'H' ? 'vs' : '@'} ${entry.opponent} (${entry.score})`}
+                              title={`${formatDisplayDate(entry.dateIso || entry.dateDmy)} · ${entry.competition} · ${entry.venue === 'H' ? 'vs' : '@'} ${entry.opponent} (${entry.score})`}
                               className={`flex-1 min-w-[4.25rem] whitespace-nowrap flex flex-col items-center justify-center p-1.5 rounded-lg border font-mono text-xs font-semibold tabular-nums ${pillCls}`}
                             >
                               <span>

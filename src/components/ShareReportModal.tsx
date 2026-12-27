@@ -62,7 +62,11 @@ import {
 import type { FeedbackTone } from '../utils/feedbackBus';
 import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import { useCurrency } from '../context/CurrencyContext';
-import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol } from '../utils/formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatDisplayDate,
+  resolveCurrencySymbol,
+} from '../utils/formatting';
 import { MobileSheetFrame } from './MobileSheetFrame';
 
 export type ReportDependencyKey =
@@ -1557,7 +1561,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               <p className="text-sm font-semibold text-slate-200">
                 {cardModel.clubName} · {cardModel.title}
               </p>
-              <p>{cardModel.saveDate}</p>
+              <p>{formatDisplayDate(cardModel.saveDate)}</p>
               <p>
                 {cardModel.headline
                   .slice(0, 3)

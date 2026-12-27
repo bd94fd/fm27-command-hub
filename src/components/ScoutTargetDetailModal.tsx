@@ -3,7 +3,7 @@ import { useRovingTablist } from '../hooks/useRovingTablist';
 import { ToggleButton } from './ToggleButton';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { useCurrency } from '../context/CurrencyContext';
-import { formatExactWeeklyWage, MISSING_VALUE } from '../utils/formatting';
+import { formatExactWeeklyWage, formatWeeklyWage, MISSING_VALUE } from '../utils/formatting';
 import {
   AlertTriangle,
   Bookmark,
@@ -212,11 +212,20 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
     ? verifiedQuoteBadge.label
     : target.isFreeAgent
       ? knownDemandedWage > 0
-        ? `Demand ${formatExactWeeklyWage(knownDemandedWage, currencySymbol)}`
+        ? `Demand ${formatWeeklyWage(knownDemandedWage, currencySymbol)}`
         : 'Free Agent · wage demand unverified'
       : currentClubWage > 0
-        ? `Current club wage ${formatExactWeeklyWage(currentClubWage, currencySymbol)} (demand unverified)`
+        ? `Current club wage ${formatWeeklyWage(currentClubWage, currencySymbol)} (demand unverified)`
         : 'Wage demand unverified';
+  const wageExactTitle = verifiedQuoteBadge
+    ? undefined
+    : target.isFreeAgent
+      ? knownDemandedWage > 0
+        ? `Exact: ${formatExactWeeklyWage(knownDemandedWage, currencySymbol)}`
+        : undefined
+      : currentClubWage > 0
+        ? `Exact: ${formatExactWeeklyWage(currentClubWage, currencySymbol)}`
+        : undefined;
   const clubLabel = target.currentClub || 'Unattached';
   const isGk = (target.primaryPosition || '').toUpperCase().includes('GK');
 
@@ -318,7 +327,10 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           <span className="font-mono text-slate-200">
             {shortlistAdvice?.budget.feeLabel || intel.valueTag}
           </span>{' '}
-          · <span className="font-mono text-slate-200">{wageStatusLabel}</span>
+          ·{' '}
+          <span title={wageExactTitle} className="font-mono text-slate-200">
+            {wageStatusLabel}
+          </span>
         </p>
       </div>
 
