@@ -781,4 +781,34 @@ describe('usage signals', () => {
       unregister();
     }
   });
+
+  it('R849: accepts scout_target_detail_open and find_similar_replacements_open and forwards feature_opened', () => {
+    const forwarded: Array<{
+      event: UsageSignalTelemetryEvent;
+      properties: Record<string, unknown>;
+    }> = [];
+    const unregister = registerUsageSignalTelemetrySink((event, properties) => {
+      forwarded.push({ event, properties });
+    });
+    try {
+      assert.equal(isUsageFeature('scout_target_detail_open'), true);
+      assert.equal(isUsageFeature('find_similar_replacements_open'), true);
+      trackFeatureOpen('scout_target_detail_open');
+      trackFeatureOpen('find_similar_replacements_open');
+      const queued = takeQueuedUsageSignals();
+      assert.deepEqual(
+        queued.map((signal) => signal.feature),
+        ['scout_target_detail_open', 'find_similar_replacements_open'],
+      );
+      assert.deepEqual(
+        forwarded.map((entry) => ({ event: entry.event, feature: entry.properties.feature })),
+        [
+          { event: 'feature_opened', feature: 'scout_target_detail_open' },
+          { event: 'feature_opened', feature: 'find_similar_replacements_open' },
+        ],
+      );
+    } finally {
+      unregister();
+    }
+  });
 });

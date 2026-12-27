@@ -40,7 +40,10 @@
     "squad_progression_snapshots_cleared": "Destructive bulk Squad Progression snapshot clear maintenance event.",
     "action_radar_filtered": "Low-signal urgency tier filter micro-interaction; action_radar_alert_clicked, action_radar_analyst_handoff, and action_radar_alert_dismissed are plotted.",
     "action_radar_panel_toggled": "Low-signal Action Radar expand/collapse micro-interaction; alert clicks, handoffs, and dismissals are plotted.",
-    "action_radar_dismissed_restored": "Low-signal alert restore micro-interaction paired with action_radar_alert_dismissed."
+    "action_radar_dismissed_restored": "Low-signal alert restore micro-interaction paired with action_radar_alert_dismissed.",
+    "similar_replacements_filtered": "Low-signal replacement drawer filter chip micro-interaction; similar_replacement_action tracks replacement profile and compare adoption.",
+    "agent_quote_cleared": "Destructive agent quote clear maintenance event; agent_quote_saved tracks verified quote adoption.",
+    "mentoring_plan_reset": "Destructive mentoring plan reset-to-auto maintenance event; mentoring_plan_saved and mentoring_plan_edited track mentoring editor adoption."
   },
   "dashboards": [
     {
@@ -2964,7 +2967,7 @@
         {
           "slug": "fm27-storage-write-failures-by-store",
           "name": "Storage reliability: Write failures by store",
-          "description": "Breaks down storage_write_failed by store (save_history, save_chronicle, save_library, role_weight_profiles, transfer_plan).",
+          "description": "Breaks down storage_write_failed by store (save_history, save_chronicle, save_library, role_weight_profiles, transfer_plan, shortlist_agent_quotes, club_dna_weights, mentoring_plan).",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-storage-write-failures-by-store"
@@ -3939,6 +3942,134 @@
                   "kind": "EventsNode",
                   "event": "tactics_preset_instructions_updated",
                   "name": "Preset instructions updated",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-recruitment-dossier-and-dna-adoption",
+          "name": "Recruitment workflow: Scout Dossier, Replacements, Agent Quotes & Club DNA",
+          "description": "Tracks scout_dossier_tab_changed, scout_dossier_analyst_handoff, similar_replacement_action, agent_quote_saved, and club_dna_weights_updated totals.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-recruitment-dossier-and-dna-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "scout_dossier_tab_changed",
+                  "name": "Scout dossier tab changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "scout_dossier_analyst_handoff",
+                  "name": "Scout dossier Analyst handoff",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "similar_replacement_action",
+                  "name": "Similar replacement action",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "agent_quote_saved",
+                  "name": "Agent quote saved",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "club_dna_weights_updated",
+                  "name": "Club DNA weights updated",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-mentoring-editor-and-training-audit-adoption",
+          "name": "Training workflow: Mentoring Plan editor & Individual Training Audit",
+          "description": "Tracks mentoring_plan_saved, mentoring_plan_edited, mentoring_plan_copied, mentoring_plan_analyst_handoff, and training_audit_filtered totals.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-mentoring-editor-and-training-audit-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "mentoring_plan_saved",
+                  "name": "Mentoring plan saved",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "mentoring_plan_edited",
+                  "name": "Mentoring plan edited",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "mentoring_plan_copied",
+                  "name": "Mentoring plan copied",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "mentoring_plan_analyst_handoff",
+                  "name": "Mentoring plan Analyst handoff",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "training_audit_filtered",
+                  "name": "Training audit filtered",
                   "math": "total"
                 }
               ],

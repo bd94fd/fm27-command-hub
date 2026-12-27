@@ -50,6 +50,7 @@ import { DisclosureButton } from './DisclosureButton';
 import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
+import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import {
@@ -271,6 +272,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   const activeClubKeyRef = useRef(clubKey);
   activeClubKeyRef.current = clubKey;
   const draftVersionRef = useRef(0);
+  const renamedGroupIdsRef = useRef<Set<string>>(new Set());
   const resetToAutoConfirm = useInlineConfirm({
     armedMessage:
       'Confirm resetting mentoring plan to auto recommendations. Activate Confirm reset to proceed, or press Escape or Cancel.',
@@ -298,6 +300,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   useEffect(() => {
     setIsEditing(false);
     setShowUnsavedExitPrompt(false);
+    renamedGroupIdsRef.current.clear();
     cancelResetConfirm({ restoreFocus: false, silent: true });
   }, [clubKey, snapshotResetNonce, isDemoMode, sessionResetNonce, cancelResetConfirm]);
 
@@ -403,8 +406,23 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         featureLabel: 'Mentoring plan',
         quotaExceeded: result.quotaExceeded,
       });
+      reportWorkflowFailure({
+        scope: 'mentoring_plan.storage',
+        stage: 'save_plan',
+        message: 'Mentoring plan save failed in browser storage',
+        event: {
+          name: 'storage_write_failed',
+          properties: { store: 'mentoring_plan', operation: 'put' },
+        },
+      });
       return false;
     }
+    renamedGroupIdsRef.current.clear();
+    captureEvent('mentoring_plan_saved', {
+      group_count: nextGroups.length,
+      applied_count: nextGroups.filter((group) => group.applied).length,
+      cleared_to_auto: nextGroups.length === 0,
+    });
     if (nextGroups.length === 0) {
       setDraftGroups(recommendedToEditable(plan.recommendedGroups));
       setHasSavedCustomPlan(false);
@@ -461,6 +479,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     });
     draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
+    captureEvent('mentoring_plan_edited', {
+      action: 'player_reassigned',
+      group_count: draftGroups.length,
+    });
   };
 
   const handleToggleMemberRole = (groupId: string, playerId: string) => {
@@ -486,10 +508,15 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     );
     draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
+    captureEvent('mentoring_plan_edited', {
+      action: 'member_role_toggled',
+      group_count: draftGroups.length,
+    });
   };
 
   const handleRenameGroup = (groupId: string, nextLabel: string) => {
     const clamped = nextLabel.slice(0, 80);
+    renamedGroupIdsRef.current.add(groupId);
     setDraftGroups((prev) =>
       prev.map((group) => (group.id === groupId ? { ...group, label: clamped } : group)),
     );
@@ -504,6 +531,12 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         return group.label.trim() ? group : { ...group, label: `Group ${fallbackIndex + 1}` };
       }),
     );
+    if (renamedGroupIdsRef.current.delete(groupId)) {
+      captureEvent('mentoring_plan_edited', {
+        action: 'group_renamed',
+        group_count: draftGroups.length,
+      });
+    }
   };
 
   const handleDeleteGroup = (groupId: string) => {
@@ -520,8 +553,13 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     const targetClubKey = clubKey;
     const deleteVersion = ++draftVersionRef.current;
 
+    renamedGroupIdsRef.current.delete(groupId);
     setDraftGroups((prev) => prev.filter((group) => group.id !== groupId));
     setHasUnsavedChanges(true);
+    captureEvent('mentoring_plan_edited', {
+      action: 'group_deleted',
+      group_count: Math.max(0, draftGroups.length - 1),
+    });
 
     feedback.undo(`Deleted mentoring group "${displayLabel}"`, () => {
       if (activeClubKeyRef.current !== targetClubKey) return;
@@ -545,6 +583,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       group.id === groupId ? { ...group, applied: !group.applied } : group,
     );
     setDraftGroups(nextGroups);
+    captureEvent('mentoring_plan_edited', {
+      action: 'applied_toggled',
+      group_count: nextGroups.length,
+    });
     if (isEditing || hasUnsavedChanges) {
       setHasUnsavedChanges(true);
       return;
@@ -553,6 +595,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   };
 
   const handleAddGroup = () => {
+    if (draftGroups.length >= MENTORING_PLAN_MAX_GROUPS) return;
+    const nextCount = draftGroups.length + 1;
     setDraftGroups((prev) => {
       if (prev.length >= MENTORING_PLAN_MAX_GROUPS) return prev;
       const nextIndex = prev.length + 1;
@@ -569,9 +613,19 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     });
     draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
+    captureEvent('mentoring_plan_edited', {
+      action: 'group_added',
+      group_count: nextCount,
+    });
   };
 
   const handleCreateFirstCustomGroup = () => {
+    if (!isEditing) {
+      captureEvent('mentoring_plan_edited', {
+        action: 'enter_edit',
+        group_count: draftGroups.length,
+      });
+    }
     setIsEditing(true);
     setExpandedOnMobile(true);
     handleAddGroup();
@@ -605,7 +659,22 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         featureLabel: 'Mentoring plan',
         quotaExceeded: result.quotaExceeded,
       });
+      reportWorkflowFailure({
+        scope: 'mentoring_plan.storage',
+        stage: 'clear_plan',
+        message: 'Mentoring plan clear failed in browser storage',
+        event: {
+          name: 'storage_write_failed',
+          properties: { store: 'mentoring_plan', operation: 'clear' },
+        },
+      });
+    } else {
+      captureEvent('mentoring_plan_reset', {
+        had_saved_plan: hadSavedCustomPlan,
+        group_count: previousDraftGroups.length,
+      });
     }
+    renamedGroupIdsRef.current.clear();
     draftVersionRef.current += 1;
     setDraftGroups(recommendedToEditable(plan.recommendedGroups));
     setHasSavedCustomPlan(false);
@@ -628,6 +697,15 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             featureLabel: 'Mentoring plan',
             quotaExceeded: restoreResult.quotaExceeded,
           });
+          reportWorkflowFailure({
+            scope: 'mentoring_plan.storage',
+            stage: 'restore_plan',
+            message: 'Mentoring plan restore failed in browser storage',
+            event: {
+              name: 'storage_write_failed',
+              properties: { store: 'mentoring_plan', operation: 'restore' },
+            },
+          });
         } else {
           restoredToStorage = true;
         }
@@ -649,6 +727,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       setIsEditing(true);
       setExpandedOnMobile(true);
       setShowUnsavedExitPrompt(false);
+      captureEvent('mentoring_plan_edited', {
+        action: 'enter_edit',
+        group_count: draftGroups.length,
+      });
       return;
     }
     if (hasUnsavedChanges) {
@@ -669,18 +751,22 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   const handleDiscardAndExit = () => {
     const validIds = new Set(players.map((p) => p.id));
     const saved = readClubMentoringPlan(sessionStorage, clubKey);
+    renamedGroupIdsRef.current.clear();
     draftVersionRef.current += 1;
-    if (saved && saved.groups.length > 0) {
-      setDraftGroups(savedToEditable(saved, validIds));
-      setHasSavedCustomPlan(true);
-    } else {
-      setDraftGroups(recommendedToEditable(plan.recommendedGroups));
-      setHasSavedCustomPlan(false);
-    }
+    const restoredGroups =
+      saved && saved.groups.length > 0
+        ? savedToEditable(saved, validIds)
+        : recommendedToEditable(plan.recommendedGroups);
+    setDraftGroups(restoredGroups);
+    setHasSavedCustomPlan(Boolean(saved && saved.groups.length > 0));
     setHasUnsavedChanges(false);
     setIsEditing(false);
     setShowUnsavedExitPrompt(false);
     cancelResetConfirm({ restoreFocus: false, silent: true });
+    captureEvent('mentoring_plan_edited', {
+      action: 'draft_discarded',
+      group_count: restoredGroups.length,
+    });
   };
 
   const handleCopyPlan = async () => {
@@ -700,9 +786,17 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         throw new Error('Clipboard API unavailable');
       }
       setCopiedRecently(true);
+      captureEvent('mentoring_plan_copied', {
+        succeeded: true,
+        group_count: resolvedGroups.length,
+      });
       emitFeedback({ text: 'Mentoring checklist copied to clipboard', tone: 'success' });
       window.setTimeout(() => setCopiedRecently(false), 2000);
     } catch {
+      captureEvent('mentoring_plan_copied', {
+        succeeded: false,
+        group_count: resolvedGroups.length,
+      });
       emitFeedback({
         text: 'Clipboard copy unavailable in this browser — review groups directly above',
         tone: 'error',
@@ -771,11 +865,15 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {hasDetails && onAskAnalyst && (
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                captureEvent('mentoring_plan_analyst_handoff', {
+                  group_count: resolvedGroups.length,
+                  has_custom_plan: hasSavedCustomPlan,
+                });
                 onAskAnalyst(
                   'Review our FM27 Mentoring Group Optimiser plan. Which mentoring groups should I set up first, which bad-influence seniors should I keep out, and which U18/U21 prospects are worth promoting to First Team training?',
-                )
-              }
+                );
+              }}
               className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />

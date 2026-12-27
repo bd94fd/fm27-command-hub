@@ -24,6 +24,8 @@ import type { PlayerTransferAdvice, SquadTransferAuditSummary } from '../../util
 import type { TransferDecisionsSummary } from '../../utils/transferDecisionsQueues';
 import { analyzePlayerCard } from '../../utils/playerCardAnalysis';
 import { OUTFIELD_VISIBLE_ATTRIBUTE_KEYS } from '../../utils/playerSimilarityEngine';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 import { OverviewTab } from '../player-detail/OverviewTab';
 import { ContractExpiryCentre } from './ContractExpiryCentre';
 import { FindSimilarReplacementsDrawer } from './FindSimilarReplacementsDrawer';
@@ -654,5 +656,105 @@ describe('R450: Find Similar replacements workflow', () => {
     // U26 Succession chip still shows the young candidates
     fireEvent.click(within(drawer).getByRole('button', { name: 'U26 Succession' }));
     assert.ok(drawer.querySelectorAll('article').length > 0);
+  });
+
+  test('R849: emits similar_replacements_filtered on user filter clicks only and similar_replacement_action on Open Profile and Compare', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r849_similar' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const departing1 = makePlayer({
+        id: 'p-dep-1',
+        name: 'Midfield Leader',
+        position: 'MC',
+        age: 29,
+      });
+      const departing2 = makePlayer({
+        id: 'p-dep-2',
+        name: 'Second Leader',
+        position: 'MC',
+        age: 28,
+      });
+      const readyYoung = makeTarget({ uid: 2201, name: 'Young Ready', age: 22 });
+      const blockedOlder = makeTarget({ uid: 2202, name: 'Older Blocked', age: 29 });
+      const adviceByUid = new Map<number, ShortlistTargetAdvice>([
+        [readyYoung.uid, makeAdvice(readyYoung, true)],
+        [blockedOlder.uid, makeAdvice(blockedOlder, false)],
+      ]);
+
+      const { rerender } = render(
+        <CurrencyProvider currencySymbol="£">
+          <FindSimilarReplacementsDrawer
+            isOpen
+            departingPlayer={departing1}
+            candidates={[readyYoung, blockedOlder]}
+            shortlistAdviceByUid={adviceByUid}
+            onClose={() => {}}
+            onOpenShortlistTarget={() => {}}
+            onCompareCandidate={() => {}}
+          />
+        </CurrencyProvider>,
+      );
+
+      const drawer = screen.getByTestId('find-similar-drawer');
+      fireEvent.click(within(drawer).getByRole('button', { name: 'Budget-Ready' }));
+      fireEvent.click(within(drawer).getByRole('button', { name: 'U26 Succession' }));
+
+      const readyCard = screen.getByTestId('similar-candidate-2201');
+      fireEvent.click(within(readyCard).getByRole('button', { name: 'Open Profile' }));
+      fireEvent.click(within(readyCard).getByRole('button', { name: 'Compare' }));
+
+      // Switching departingPlayer resets filter automatically without emitting similar_replacements_filtered
+      rerender(
+        <CurrencyProvider currencySymbol="£">
+          <FindSimilarReplacementsDrawer
+            isOpen
+            departingPlayer={departing2}
+            candidates={[readyYoung, blockedOlder]}
+            shortlistAdviceByUid={adviceByUid}
+            onClose={() => {}}
+            onOpenShortlistTarget={() => {}}
+            onCompareCandidate={() => {}}
+          />
+        </CurrencyProvider>,
+      );
+
+      assert.deepEqual(
+        captured.map((entry) => ({ event: entry.event, props: entry.properties })),
+        [
+          {
+            event: 'similar_replacements_filtered',
+            props: { filter: 'budget_ready', result_count: 1, app_version: '1.0.0' },
+          },
+          {
+            event: 'similar_replacements_filtered',
+            props: { filter: 'u26', result_count: 1, app_version: '1.0.0' },
+          },
+          {
+            event: 'similar_replacement_action',
+            props: { action: 'open_profile', is_budget_ready: true, app_version: '1.0.0' },
+          },
+          {
+            event: 'similar_replacement_action',
+            props: { action: 'compare', is_budget_ready: true, app_version: '1.0.0' },
+          },
+        ],
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

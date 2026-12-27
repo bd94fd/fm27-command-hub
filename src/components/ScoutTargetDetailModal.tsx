@@ -34,6 +34,7 @@ import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
 import { SectionHeading } from './ui/SectionHeading';
 import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
+import { captureEvent } from '../utils/telemetry';
 
 export interface ScoutTargetDetailModalProps {
   target: RecruitmentTarget | null;
@@ -174,10 +175,15 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [activeTab, setActiveTab] = useState<DossierTab>('fit');
+  const handleTabChange = (nextTab: DossierTab) => {
+    if (nextTab === activeTab) return;
+    setActiveTab(nextTab);
+    captureEvent('scout_dossier_tab_changed', { tab: nextTab });
+  };
   const dossierTablist = useRovingTablist<DossierTab>({
     items: DOSSIER_TABS,
     activeId: activeTab,
-    onChange: setActiveTab,
+    onChange: handleTabChange,
     ariaLabel: 'Scout dossier sections',
     idPrefix: 'scout-dossier',
   });
@@ -236,6 +242,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
     .sort((a, b) => b[1] - a[1]);
 
   const handleAsk = () => {
+    captureEvent('scout_dossier_analyst_handoff', {
+      has_verified_quote: Boolean(verifiedQuoteBadge),
+    });
     const prompt = verifiedQuoteBadge
       ? `Give me a realistic FM27 ${VERIFIED_FM27_PATCH_LABEL} shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, VERIFIED ${verifiedQuoteBadge.label}${agentQuote?.notes ? ` · Note: "${agentQuote.notes}"` : ''}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, and give a clear go/no-go verdict using our real club finances and verified agent quote.`
       : `Give me a realistic FM27 ${VERIFIED_FM27_PATCH_LABEL} shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, ${wageStatusLabel}, ${shortlistAdvice?.budget.feeLabel || intel.valueTag}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, be honest about what is unverified (interest, real wage demand, listing/loan terms, sell-on clauses, and unbanked exits), and tell me what to ask his agent in FM27 so I can reply with the real numbers.`;

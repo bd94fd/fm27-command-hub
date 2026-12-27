@@ -543,6 +543,14 @@ export function CommandHubApp({
     if (selectedStaff) trackFeatureOpen('staff_detail_open');
   }, [selectedStaff?.id]);
 
+  useEffect(() => {
+    if (selectedShortlistTarget) trackFeatureOpen('scout_target_detail_open');
+  }, [selectedShortlistTarget?.uid]);
+
+  useEffect(() => {
+    if (findSimilarPlayer) trackFeatureOpen('find_similar_replacements_open');
+  }, [findSimilarPlayer?.id]);
+
   // Handle Android home-screen shortcut URLs (?tab=tactics, ?tab=squad, ?action=sync).
   // The active tab is seeded from the launch URL above, so this only handles the toast.
   useEffect(() => {
