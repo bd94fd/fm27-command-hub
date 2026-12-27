@@ -25,7 +25,8 @@ import {
   readViewPreference,
   writeViewPreference,
 } from '../utils/viewPreferences';
-import { MatchLogArchive } from './MatchLogArchive';
+import { MatchLogArchive, buildDeterministicPostMatchDebrief } from './MatchLogArchive';
+import type { MatchLogEntry } from '../types/fm27';
 
 describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
   let harness: ComponentTestHarness;
@@ -1937,5 +1938,134 @@ describe('MatchLogArchive R857 LazyBoundary chart isolation', () => {
 
     assert.ok(screen.getByText('Matchday xG Pulse'));
     assert.ok(screen.queryByText('Match xG Momentum & Finishing Trends') === null);
+  });
+});
+
+describe('R865: buildDeterministicPostMatchDebrief missing xG guard', () => {
+  const makeMatch = (overrides: Partial<MatchLogEntry> = {}): MatchLogEntry => ({
+    id: 'm-r865',
+    eventNumber: 1,
+    date: '15/09/2026',
+    opponent: 'Club NXT',
+    venue: 'H',
+    competition: 'Challenger Pro League',
+    score: '2 - 1',
+    result: 'W',
+    xGFor: null,
+    xGAgainst: null,
+    possession: 54,
+    passCompletion: 84,
+    shotsFor: '12',
+    shotsAgainst: '8',
+    cccFor: null,
+    cccAgainst: null,
+    goalTimeline: '',
+    potm: '',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+    ...overrides,
+  });
+
+  test('never fabricates xG wording when xGFor and xGAgainst are null across W, AET W, D, and L', () => {
+    const win = buildDeterministicPostMatchDebrief(
+      makeMatch({ score: '2 - 1', result: 'W', venue: 'H', xGFor: null, xGAgainst: null }),
+    );
+    assert.equal(win.headlineVerdict, '2 - 1 win vs Club NXT (Home).');
+    assert.doesNotMatch(win.headlineVerdict, /xG/i);
+
+    const aetWin = buildDeterministicPostMatchDebrief(
+      makeMatch({
+        score: '1 - 1',
+        result: 'W',
+        venue: 'A',
+        wentToExtraTime: true,
+        xGFor: null,
+        xGAgainst: null,
+      }),
+    );
+    assert.equal(aetWin.headlineVerdict, '1 - 1 AET win vs Club NXT (Away).');
+    assert.doesNotMatch(aetWin.headlineVerdict, /xG/i);
+
+    const draw = buildDeterministicPostMatchDebrief(
+      makeMatch({ score: '1 - 1', result: 'D', venue: 'H', xGFor: null, xGAgainst: null }),
+    );
+    assert.equal(draw.headlineVerdict, 'Hard-fought 1 - 1 draw vs Club NXT (Home).');
+    assert.doesNotMatch(draw.headlineVerdict, /xG/i);
+
+    const loss = buildDeterministicPostMatchDebrief(
+      makeMatch({ score: '0 - 2', result: 'L', venue: 'A', xGFor: null, xGAgainst: null }),
+    );
+    assert.equal(loss.headlineVerdict, '0 - 2 defeat vs Club NXT (Away).');
+    assert.doesNotMatch(loss.headlineVerdict, /xG/i);
+  });
+
+  test('treats partial and non-finite (NaN/Infinity) xG inputs as unavailable without emitting NaN or xG claims', () => {
+    const partialOnlyFor = buildDeterministicPostMatchDebrief(
+      makeMatch({ score: '3 - 0', result: 'W', xGFor: 2.1, xGAgainst: null }),
+    );
+    assert.equal(partialOnlyFor.headlineVerdict, '3 - 0 win vs Club NXT (Home).');
+    assert.doesNotMatch(partialOnlyFor.headlineVerdict, /xG|NaN/i);
+
+    const partialOnlyAgainst = buildDeterministicPostMatchDebrief(
+      makeMatch({ score: '0 - 1', result: 'L', venue: 'A', xGFor: null, xGAgainst: 0.4 }),
+    );
+    assert.equal(partialOnlyAgainst.headlineVerdict, '0 - 1 defeat vs Club NXT (Away).');
+    assert.doesNotMatch(partialOnlyAgainst.headlineVerdict, /xG|NaN/i);
+
+    const nanXg = buildDeterministicPostMatchDebrief(
+      makeMatch({ score: '2 - 1', result: 'W', xGFor: Number.NaN, xGAgainst: 1.0 }),
+    );
+    assert.equal(nanXg.headlineVerdict, '2 - 1 win vs Club NXT (Home).');
+    assert.doesNotMatch(nanXg.headlineVerdict, /xG|NaN/i);
+
+    const infXg = buildDeterministicPostMatchDebrief(
+      makeMatch({ score: '1 - 2', result: 'L', xGFor: Number.POSITIVE_INFINITY, xGAgainst: 0.9 }),
+    );
+    assert.equal(infXg.headlineVerdict, '1 - 2 defeat vs Club NXT (Home).');
+    assert.doesNotMatch(infXg.headlineVerdict, /xG|NaN|Infinity/i);
+  });
+
+  test('preserves all six existing finite-xG headlineVerdict branches unchanged', () => {
+    assert.equal(
+      buildDeterministicPostMatchDebrief(
+        makeMatch({ score: '3 - 0', result: 'W', xGFor: 2.2, xGAgainst: 0.7 }),
+      ).headlineVerdict,
+      'Dominant 3 - 0 win vs Club NXT (+1.50 xG margin).',
+    );
+
+    assert.equal(
+      buildDeterministicPostMatchDebrief(
+        makeMatch({ score: '1 - 0', result: 'W', xGFor: 0.95, xGAgainst: 0.85 }),
+      ).headlineVerdict,
+      'Clinical 1 - 0 win vs Club NXT overcoming tight xG margins.',
+    );
+
+    assert.equal(
+      buildDeterministicPostMatchDebrief(
+        makeMatch({ score: '1 - 1', result: 'D', xGFor: 2.1, xGAgainst: 0.8 }),
+      ).headlineVerdict,
+      'Frustrating 1 - 1 draw vs Club NXT despite creating +1.30 xG superiority.',
+    );
+
+    assert.equal(
+      buildDeterministicPostMatchDebrief(
+        makeMatch({ score: '1 - 1', result: 'D', venue: 'A', xGFor: 1.1, xGAgainst: 1.0 }),
+      ).headlineVerdict,
+      'Hard-fought 1 - 1 draw vs Club NXT (Away).',
+    );
+
+    assert.equal(
+      buildDeterministicPostMatchDebrief(
+        makeMatch({ score: '0 - 1', result: 'L', xGFor: 1.85, xGAgainst: 0.65 }),
+      ).headlineVerdict,
+      'Unlucky 0 - 1 defeat vs Club NXT despite winning the xG battle (1.85 vs 0.65).',
+    );
+
+    assert.equal(
+      buildDeterministicPostMatchDebrief(
+        makeMatch({ score: '0 - 2', result: 'L', xGFor: 0.55, xGAgainst: 2.1 }),
+      ).headlineVerdict,
+      'Deserved 0 - 2 defeat vs Club NXT; defensive transition structure conceded high-quality chances.',
+    );
   });
 });

@@ -490,7 +490,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|progressionArchiveSchema|matchdayCompanionState|analystCitations|analystFeedHelpers|shortlistAgentQuotesDismissal|shortlistFilterPresetsSchema|squadCustomColumnsSchema|tacticRoleOverridesSchema|fm27BinaryDictionarySchema|roleWeightProfilesSchema)|services[\\/](?:chatStorage|transferPlan|contractPlan|mentoringPlan))\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|progressionArchiveSchema|matchdayCompanionState|analystCitations|analystPreflightHelpers|shortlistAgentQuotesDismissal|shortlistFilterPresetsSchema|squadCustomColumnsSchema|tacticRoleOverridesSchema|fm27BinaryDictionarySchema|roleWeightProfilesSchema)|services[\\/](?:chatStorage|transferPlan|contractPlan|mentoringPlan))\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -829,7 +829,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]analyst[\\/]AnalystInlineMarkdown\.tsx|utils[\\/]analystMarkdown\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]analyst[\\/]AnalystInlineMarkdown\.tsx|utils[\\/](?:analystMarkdown|analystFeedHelpers)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

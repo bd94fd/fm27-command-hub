@@ -404,3 +404,26 @@ test('R609: normalizeImmediateClickText strips existing numeric prefixes and Aut
     'AutoSyncWorkspace formatTurnForCopy must strip leading numbering via normalizeImmediateClickText',
   );
 });
+
+test('R865: buildCollapsedTurnPreview strips tilde fences, underscores, strikethrough, titled links, and asymmetric emphasis while keeping star ratings and snake_case', () => {
+  const turn = makeTurn({
+    analysisMarkdown: [
+      '~~~text',
+      '  DM',
+      'CB  CB',
+      '~~~',
+      '- Replace ~~**Mezzala**~~ with _wide_ __support__ via [**FM27 Guide**](https://example.com/guide "FM27 Title").',
+      '- Compare ***bold** and italic* vs ***italic* and bold** for 4* starter vs 3* backup (`expected_goals_for` & snake_case_id).',
+    ].join('\n'),
+  });
+
+  const preview = buildCollapsedTurnPreview(turn, 300);
+  assert.equal(
+    preview,
+    'DM CB CB Replace Mezzala with wide support via FM27 Guide. Compare bold and italic vs italic and bold for 4* starter vs 3* backup (expected_goals_for & snake_case_id).',
+  );
+  assert.equal(preview.includes('~~~'), false);
+  assert.equal(preview.includes('~~'), false);
+  assert.equal(preview.includes('https://'), false);
+  assert.equal(preview.includes('FM27 Title'), false);
+});

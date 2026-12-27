@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  extractAnalystMarkdownPlainText,
+  flattenAnalystInlineTokens,
   groupAnalystMarkdownBlocks,
   parseAnalystInlineTokens,
   parseAnalystMarkdownBlocks,
@@ -421,4 +423,105 @@ test('R830: parseAnalystMarkdownBlocks and groupAnalystMarkdownBlocks support ti
   ]);
   assert.equal(outer.items[2].index, '3');
   assert.equal(outer.items[2].children, undefined);
+});
+
+test('R865: parseAnalystInlineTokens parses nested formatting inside strikethrough and links, titled links, and asymmetric triple delimiters', () => {
+  assert.deepEqual(parseAnalystInlineTokens('~~**Mezzala**~~'), [
+    {
+      type: 'strikethrough',
+      text: 'Mezzala',
+      children: [{ type: 'bold', text: 'Mezzala' }],
+    },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('[**FM27 Guide**](https://example.com/guide)'), [
+    {
+      type: 'link',
+      text: 'FM27 Guide',
+      href: 'https://example.com/guide',
+      children: [{ type: 'bold', text: 'FM27 Guide' }],
+    },
+  ]);
+
+  assert.deepEqual(parseAnalystInlineTokens('[Guide](https://example.com/guide "FM27 Title")'), [
+    {
+      type: 'link',
+      text: 'Guide',
+      href: 'https://example.com/guide',
+      title: 'FM27 Title',
+    },
+  ]);
+
+  assert.deepEqual(
+    parseAnalystInlineTokens(
+      '[Single](https://example.com/s \'FM27 (27.2)\') and [Paren](https://example.com/p (Paren Title)) and [Angle](<https://example.com/a> "Angle \\"Title\\"")',
+    ),
+    [
+      { type: 'link', text: 'Single', href: 'https://example.com/s', title: 'FM27 (27.2)' },
+      { type: 'text', text: ' and ' },
+      { type: 'link', text: 'Paren', href: 'https://example.com/p', title: 'Paren Title' },
+      { type: 'text', text: ' and ' },
+      { type: 'link', text: 'Angle', href: 'https://example.com/a', title: 'Angle "Title"' },
+    ],
+  );
+
+  // Unsafe schemes and unquoted whitespace remain plain text even with titles
+  assert.deepEqual(
+    parseAnalystInlineTokens(
+      '[XSS](javascript:alert(1) "Safe") [Data](data:text/html,x "Safe") [Bad](https://example.com/a b)',
+    ),
+    [
+      {
+        type: 'text',
+        text: '[XSS](javascript:alert(1) "Safe") [Data](data:text/html,x "Safe") [Bad](https://example.com/a b)',
+      },
+    ],
+  );
+
+  // Asymmetric triple delimiters (* and _) emit clean emphasis tokens with zero stray markers
+  assert.deepEqual(parseAnalystInlineTokens('***bold** and italic*'), [
+    { type: 'bold-italic', text: 'bold' },
+    { type: 'italic', text: ' and italic' },
+  ]);
+  assert.deepEqual(parseAnalystInlineTokens('***italic* and bold**'), [
+    { type: 'bold-italic', text: 'italic' },
+    { type: 'bold', text: ' and bold' },
+  ]);
+  assert.deepEqual(parseAnalystInlineTokens('___bold__ and italic_'), [
+    { type: 'bold-italic', text: 'bold' },
+    { type: 'italic', text: ' and italic' },
+  ]);
+  assert.deepEqual(parseAnalystInlineTokens('___italic_ and bold__'), [
+    { type: 'bold-italic', text: 'italic' },
+    { type: 'bold', text: ' and bold' },
+  ]);
+
+  // Bounded recursion handles deeply nested adversarial input without throwing
+  const deeplyNested = '~~'.repeat(12) + '**Mezzala**' + '~~'.repeat(12);
+  const deepTokens = parseAnalystInlineTokens(deeplyNested);
+  assert.ok(deepTokens.length > 0);
+  assert.ok(flattenAnalystInlineTokens(deepTokens).includes('Mezzala'));
+});
+
+test('R865: flattenAnalystInlineTokens and extractAnalystMarkdownPlainText strip all supported markdown while preserving star ratings and snake_case', () => {
+  const tokens = parseAnalystInlineTokens(
+    'Drop ~~**Mezzala**~~ for [**FM27 Guide**](https://example.com/guide "FM27 Title") with ***bold** and italic* and ***italic* and bold**.',
+  );
+  assert.equal(
+    flattenAnalystInlineTokens(tokens),
+    'Drop Mezzala for FM27 Guide with bold and italic and italic and bold.',
+  );
+
+  const md = [
+    '## Tactical Plan [Hub · Live Club Snapshot]',
+    '~~~text',
+    '  LW   ST   RW',
+    '~~~',
+    '- Use _italic_, __bold__, ~~**Mezzala**~~, and [Guide](https://example.com/guide "FM27 Title").',
+    '- Keep 4* starter vs 3* backup and expected_goals_for intact.',
+  ].join('\n');
+  assert.equal(
+    extractAnalystMarkdownPlainText(md),
+    'Tactical Plan LW ST RW Use italic, bold, Mezzala, and Guide. Keep 4* starter vs 3* backup and expected_goals_for intact.',
+  );
 });

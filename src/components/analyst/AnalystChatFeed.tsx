@@ -17,10 +17,11 @@ import {
   buildCollapsedTurnPreview,
   findLatestAssistantTurnId,
   isAssistantTurnCollapsed,
-  normalizeImmediateClickText,
   shouldShowTurnFollowUps,
 } from '../../utils/analystFeedHelpers';
+import { normalizeImmediateClickText } from '../../utils/analystPreflightHelpers';
 import {
+  flattenAnalystInlineTokens,
   groupAnalystMarkdownBlocks,
   parseAnalystInlineTokens,
   parseAnalystMarkdownBlocks,
@@ -39,11 +40,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 export function buildMarkdownTableLabel(headers: string[]): string {
   const cleaned = headers
     .map((header) =>
-      parseAnalystInlineTokens(header)
-        .map((token) => token.text)
-        .join('')
-        .replace(/\s+/g, ' ')
-        .trim(),
+      flattenAnalystInlineTokens(parseAnalystInlineTokens(header)).replace(/\s+/g, ' ').trim(),
     )
     .filter(Boolean);
   if (cleaned.length === 0) {

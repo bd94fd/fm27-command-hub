@@ -1,4 +1,5 @@
 import { feedback } from '../utils/feedbackBus';
+import { normalizeImmediateClickText } from '../utils/analystPreflightHelpers';
 import { hubAuthFetch } from '../utils/hubAuth';
 import {
   ApiResponseError,
@@ -1549,7 +1550,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           <ol className="list-decimal pl-4 space-y-1 text-slate-200">
                             {aiBriefing.priorityNextActions.map((act, idx) => (
                               <li key={idx}>
-                                <AnalystInlineMarkdown text={act} inheritTone />
+                                <AnalystInlineMarkdown
+                                  text={normalizeImmediateClickText(act)}
+                                  inheritTone
+                                />
                               </li>
                             ))}
                           </ol>
