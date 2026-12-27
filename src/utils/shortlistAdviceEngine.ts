@@ -27,6 +27,7 @@ import { isAgeAtMost, readValidAge } from './ageValidity';
 import { readValidAttribute } from './attributeValidity';
 import { ClubDnaPillarWeights, evaluatePlayerClubDnaScore } from './clubDnaEngine';
 import {
+  getMonthsUntilPreContractWindow,
   getPreContractWindowMonths,
   resolveTargetContractExpiryMonths,
 } from './contractExpiryHelper';
@@ -677,8 +678,14 @@ function evaluateBudgetGate(
     }
   } else {
     budgetSummary = feeBlockReason || wageBlockReason || 'Outside current club budget';
-    if (!feePasses && effectiveExpiryMonths > 6) {
-      const monthsToBosman = Math.max(1, effectiveExpiryMonths - 6);
+    const monthsToBosman = !feePasses
+      ? getMonthsUntilPreContractWindow(
+          effectiveExpiryMonths,
+          target.clubCountry,
+          managedClubCountry,
+        )
+      : null;
+    if (monthsToBosman !== null) {
       whenViableNote = isAgeAtMost(target.age, 23)
         ? `Check if loan-listed for a 1-season stopgap (ask parent club for terms), or revisit in ${monthsToBosman}m near his pre-contract window.`
         : `Revisit in ${monthsToBosman}m for a pre-contract check, or once club debt/transfer budget clears.`;
@@ -1616,6 +1623,11 @@ function createShortlistTargetEvaluator(
         ? evalBudget(bestStarterToUpgrade.player)
         : budget;
 
+    const backupBudget =
+      bestExitOrBackup && targetIncumbent?.id !== bestExitOrBackup.player.id
+        ? evalBudget(bestExitOrBackup.player)
+        : budget;
+
     const cheaperThanStarterSameLevel =
       bestStarterToUpgrade !== null &&
       bestStarterToUpgrade.delta >= 0.5 &&
@@ -1626,25 +1638,27 @@ function createShortlistTargetEvaluator(
       starterBudget.netWeeklyWageDelta <= -75 &&
       !character.hasSeriousRedFlag;
 
-    const cheaperBackupUpgrade =
+    const fitsCheaperBackupOnFootball =
       bestExitOrBackup !== null &&
       bestExitOrBackup.delta >= -0.5 &&
       hasKnownTargetWage &&
-      budget.expectedWagePw <= (bestExitOrBackup.player.wagePw || 0) - 40 &&
+      backupBudget.expectedWagePw <= (bestExitOrBackup.player.wagePw || 0) - 40 &&
       !character.hasSeriousRedFlag;
+
+    const cheaperBackupUpgrade = fitsCheaperBackupOnFootball && backupBudget.passesBudgetGate;
 
     const isFootballUpgradeOrGapFit =
       beatsStarterClearly ||
       cheaperThanStarterSameLevel ||
       (isGenuineSigningGap && meetsStarterBaseline) ||
       (hasReplaceBeforeSelling && meetsStarterBaseline) ||
-      cheaperBackupUpgrade ||
+      fitsCheaperBackupOnFootball ||
       ((isSuccessionGap || hasLetExpireExit) && isYoungSuccessorProfile);
 
-    if (
-      !budget.passesBudgetGate &&
-      !(cheaperThanStarterSameLevel && starterBudget.passesBudgetGate)
-    ) {
+    const canUseFutureSuccession =
+      budget.passesBudgetGate && (isSuccessionGap || hasLetExpireExit) && isYoungSuccessorProfile;
+
+    if (!budget.passesBudgetGate && !cheaperThanStarterSameLevel && !cheaperBackupUpgrade) {
       if (isFootballUpgradeOrGapFit) {
         tier = 'monitor_budget_blocked';
         tierLabel = 'Watch · Fee/Wage Blocked';
@@ -1654,7 +1668,10 @@ function createShortlistTargetEvaluator(
         tierLabel = 'Skip · Covered & Costly';
         badgeTone = 'slate';
       }
-    } else if ((beatsStarterClearly || cheaperThanStarterSameLevel) && bestStarterToUpgrade) {
+    } else if (
+      ((beatsStarterClearly && starterBudget.passesBudgetGate) || cheaperThanStarterSameLevel) &&
+      bestStarterToUpgrade
+    ) {
       if (targetIncumbent?.id !== bestStarterToUpgrade.player.id) {
         targetIncumbent = bestStarterToUpgrade.player;
         incumbentRoleLabel = 'First-Team Starter';
@@ -1666,26 +1683,38 @@ function createShortlistTargetEvaluator(
       tier = 'direct_xi_upgrade';
       tierLabel = 'Direct XI Upgrade';
       badgeTone = 'emerald';
-    } else if ((isGenuineSigningGap || hasReplaceBeforeSelling) && meetsStarterBaseline) {
+    } else if (
+      budget.passesBudgetGate &&
+      (isGenuineSigningGap || hasReplaceBeforeSelling) &&
+      meetsStarterBaseline
+    ) {
       tier = 'fills_gap_now';
       tierLabel = 'Fills Gap Now';
       badgeTone = 'sky';
-    } else if (cheaperBackupUpgrade && bestExitOrBackup) {
-      const switchedIncumbent = targetIncumbent?.id !== bestExitOrBackup.player.id;
-      targetIncumbent = bestExitOrBackup.player;
+    } else if (
+      (cheaperBackupUpgrade || (fitsCheaperBackupOnFootball && !canUseFutureSuccession)) &&
+      bestExitOrBackup
+    ) {
+      if (targetIncumbent?.id !== bestExitOrBackup.player.id) {
+        targetIncumbent = bestExitOrBackup.player;
+        comparison = buildComparisonForIncumbent(targetIncumbent);
+        comparisonChanged = true;
+        budget = backupBudget;
+      }
       incumbentRoleLabel = bestExitOrBackup.isExitSlot
         ? 'Expiring/Exit Slot'
         : 'Senior Rotation/Backup';
       footballDelta = bestExitOrBackup.delta;
-      if (switchedIncumbent) {
-        comparison = buildComparisonForIncumbent(targetIncumbent);
-        comparisonChanged = true;
-        budget = evalBudget(targetIncumbent);
+      if (cheaperBackupUpgrade) {
+        tier = 'cheaper_squad_upgrade';
+        tierLabel = 'Cheaper Squad Upgrade';
+        badgeTone = 'teal';
+      } else {
+        tier = 'monitor_budget_blocked';
+        tierLabel = 'Watch · Fee/Wage Blocked';
+        badgeTone = 'amber';
       }
-      tier = 'cheaper_squad_upgrade';
-      tierLabel = 'Cheaper Squad Upgrade';
-      badgeTone = 'teal';
-    } else if ((isSuccessionGap || hasLetExpireExit) && isYoungSuccessorProfile) {
+    } else if (canUseFutureSuccession) {
       tier = 'future_succession';
       tierLabel = 'Future U23 Successor';
       badgeTone = 'purple';

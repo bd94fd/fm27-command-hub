@@ -2003,3 +2003,264 @@ test('R825: evaluateInGameShortlistAsync matches sync output (including lazy nar
   );
   assert.equal(cancelled, null, 'Aborted async shortlist evaluation must return null');
 });
+
+test('R860: cheaper backup upgrade enforces backupBudget gate, supports starter-blocked/backup-passing deals, and allows U23 future_succession fallthrough', () => {
+  const starterRb = makeSquadPlayer({
+    id: 'rb-starter',
+    name: 'Starter RB',
+    position: 'D (R)',
+    status: 'Starter',
+    age: 26,
+    wagePw: 2000,
+    marketValue: 2_000_000,
+    marketValueState: 'ok',
+    attributes: {
+      pace: 17,
+      acceleration: 17,
+      tackling: 17,
+      marking: 17,
+      positioning: 17,
+      crossing: 16,
+      stamina: 17,
+      workRate: 17,
+      decisions: 17,
+      passing: 16,
+      anticipation: 17,
+      composure: 16,
+      concentration: 17,
+      firstTouch: 16,
+      technique: 16,
+      teamwork: 16,
+      determination: 16,
+    },
+  });
+  const backupRb = makeSquadPlayer({
+    id: 'rb-backup',
+    name: 'Cheap Backup RB',
+    position: 'D (R)',
+    status: 'Rotation',
+    age: 28,
+    wagePw: 1800,
+    marketValue: 100_000,
+    marketValueState: 'ok',
+    attributes: {
+      pace: 10,
+      acceleration: 10,
+      tackling: 10,
+      marking: 10,
+      positioning: 10,
+      crossing: 10,
+      stamina: 10,
+      workRate: 10,
+      decisions: 10,
+      passing: 10,
+    },
+  });
+
+  // Scenario 1: £1.50M target with £500K budget, £2.0M starter (£2,000/wk), and £100K backup (£1,800/wk)
+  // Starter budget passes (£500K + £2.0M >= £1.50M) but backup budget fails (£500K + £100K < £1.50M).
+  const audit1 = buildSquadTransferAudit([starterRb, backupRb], '15/09/2027', {
+    balanceNum: 1_000_000,
+    wagePayrollWeekly: 3_800,
+    wageBudgetWeekly: 8_800,
+    transferBudgetRemaining: 500_000,
+  });
+  const unaffordableBackupTarget = makeShortlistTarget({
+    uid: 86001,
+    name: 'Unaffordable Backup Target',
+    primaryPosition: 'D (R)',
+    currentClub: 'Rival FC',
+    isFreeAgent: false,
+    expires: '30/06/2029',
+    age: 25,
+    transferValue: 1_500_000,
+    transferValueState: 'ok',
+    currentWagePw: 1200,
+    demandedWageEur: 1200,
+    contractExpiryMonths: 24,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      tackling: 12,
+      marking: 12,
+      positioning: 12,
+      crossing: 12,
+      stamina: 12,
+      workRate: 12,
+      decisions: 12,
+      passing: 12,
+    },
+  });
+  const res1 = evaluateInGameShortlist({
+    shortlistTargets: [unaffordableBackupTarget],
+    squadPlayers: [starterRb, backupRb],
+    audit: audit1,
+    transferBudgetRemaining: 500_000,
+  });
+  const item1 = res1.items[0]!;
+  assert.equal(item1.tier, 'monitor_budget_blocked');
+  assert.equal(item1.isActionable, false);
+  assert.equal(item1.budget.passesBudgetGate, false);
+  assert.equal(item1.targetIncumbent?.id, 'rb-backup');
+
+  // Scenario 2: Starter fails budget gate (£100K starter + £500K < £1.50M),
+  // but offloading a high-value backup (£2.0M backup + £500K >= £1.50M) passes backupBudget.
+  const lowValStarter = makeSquadPlayer({
+    ...starterRb,
+    id: 'rb-starter-low',
+    name: 'Low-Value Starter RB',
+    marketValue: 100_000,
+  });
+  const highValBackup = makeSquadPlayer({
+    ...backupRb,
+    id: 'rb-backup-high',
+    name: 'High-Value Backup RB',
+    marketValue: 2_000_000,
+  });
+  const audit2 = buildSquadTransferAudit([lowValStarter, highValBackup], '15/09/2027', {
+    balanceNum: 1_000_000,
+    wagePayrollWeekly: 3_800,
+    wageBudgetWeekly: 8_800,
+    transferBudgetRemaining: 500_000,
+  });
+  const res2 = evaluateInGameShortlist({
+    shortlistTargets: [unaffordableBackupTarget],
+    squadPlayers: [lowValStarter, highValBackup],
+    audit: audit2,
+    transferBudgetRemaining: 500_000,
+  });
+  const item2 = res2.items[0]!;
+  assert.equal(item2.tier, 'cheaper_squad_upgrade');
+  assert.equal(item2.isActionable, true);
+  assert.equal(item2.budget.passesBudgetGate, true);
+  assert.equal(item2.targetIncumbent?.id, 'rb-backup-high');
+
+  // Scenario 3: U23 target fails backupBudget for cheaper_squad_upgrade,
+  // but qualifies for future_succession against the passing aging starter incumbent.
+  const agingStarter = makeSquadPlayer({
+    ...starterRb,
+    id: 'rb-starter-aging',
+    name: 'Aging Starter RB',
+    age: 31,
+    marketValue: 2_000_000,
+  });
+  const agingBackup = makeSquadPlayer({
+    ...backupRb,
+    id: 'rb-backup-aging',
+    name: 'Aging Backup RB',
+    age: 30,
+    marketValue: 100_000,
+  });
+  const audit3 = buildSquadTransferAudit([agingStarter, agingBackup], '15/09/2027', {
+    balanceNum: 1_000_000,
+    wagePayrollWeekly: 3_800,
+    wageBudgetWeekly: 8_800,
+    transferBudgetRemaining: 500_000,
+  });
+  const u23Target = makeShortlistTarget({
+    ...unaffordableBackupTarget,
+    uid: 86003,
+    name: 'U23 Succession Target',
+    age: 20,
+  });
+  const res3 = evaluateInGameShortlist({
+    shortlistTargets: [u23Target],
+    squadPlayers: [agingStarter, agingBackup],
+    audit: audit3,
+    transferBudgetRemaining: 500_000,
+  });
+  const item3 = res3.items[0]!;
+  assert.equal(item3.tier, 'future_succession');
+  assert.equal(item3.isActionable, true);
+  assert.equal(item3.budget.passesBudgetGate, true);
+});
+
+test('R860: whenViableNote uses 1-month England domestic window and 6-month cross-border/default window', () => {
+  const starter = makeSquadPlayer({
+    id: 'mc-starter',
+    name: 'Starter MC',
+    position: 'M (C)',
+    status: 'Starter',
+    wagePw: 1000,
+    marketValue: 50_000,
+    marketValueState: 'ok',
+  });
+  const debtAudit = buildSquadTransferAudit([starter], '15/09/2027', {
+    balanceNum: -500_000,
+    wagePayrollWeekly: 1_000,
+    wageBudgetWeekly: 3_000,
+    transferBudgetRemaining: 0,
+  });
+
+  const makeTarget = (
+    uid: number,
+    age: number,
+    contractExpiryMonths: number,
+    clubCountry?: string,
+  ) =>
+    makeShortlistTarget({
+      uid,
+      name: `Target ${uid}`,
+      primaryPosition: 'M (C)',
+      currentClub: 'Rival FC',
+      isFreeAgent: false,
+      expires: '30/06/2028',
+      age,
+      transferValue: 500_000,
+      transferValueState: 'ok',
+      currentWagePw: 800,
+      demandedWageEur: 800,
+      contractExpiryMonths,
+      clubCountry,
+    });
+
+  // English club in debt evaluating English targets (10m -> 9m, 4m -> 3m) for both U23 and senior ages
+  const engRes = evaluateInGameShortlist({
+    shortlistTargets: [
+      makeTarget(86011, 21, 10, 'England'),
+      makeTarget(86012, 26, 10, 'England'),
+      makeTarget(86013, 21, 4, 'England'),
+      makeTarget(86014, 26, 4, 'England'),
+    ],
+    squadPlayers: [starter],
+    audit: debtAudit,
+    transferBudgetRemaining: 0,
+    managedClubCountry: 'England',
+  });
+  const byUid = new Map(engRes.items.map((i) => [i.target.uid, i]));
+  assert.match(byUid.get(86011)?.budget.whenViableNote ?? '', /revisit in 9m/i);
+  assert.match(byUid.get(86012)?.budget.whenViableNote ?? '', /revisit in 9m/i);
+  assert.match(byUid.get(86013)?.budget.whenViableNote ?? '', /revisit in 3m/i);
+  assert.match(byUid.get(86014)?.budget.whenViableNote ?? '', /revisit in 3m/i);
+
+  // Cross-border (England -> France, Spain -> England) and omitted managedClubCountry use 6m window
+  const crossBorderRes = evaluateInGameShortlist({
+    shortlistTargets: [makeTarget(86021, 26, 10, 'France'), makeTarget(86022, 26, 6, 'France')],
+    squadPlayers: [starter],
+    audit: debtAudit,
+    transferBudgetRemaining: 0,
+    managedClubCountry: 'England',
+  });
+  const cbByUid = new Map(crossBorderRes.items.map((i) => [i.target.uid, i]));
+  assert.match(cbByUid.get(86021)?.budget.whenViableNote ?? '', /revisit in 4m/i);
+  assert.equal(cbByUid.get(86022)?.budget.whenViableNote ?? null, null);
+
+  const spainToEngRes = evaluateInGameShortlist({
+    shortlistTargets: [makeTarget(86023, 26, 10, 'England')],
+    squadPlayers: [starter],
+    audit: debtAudit,
+    transferBudgetRemaining: 0,
+    managedClubCountry: 'Spain',
+  });
+  assert.match(spainToEngRes.items[0]?.budget.whenViableNote ?? '', /revisit in 4m/i);
+
+  const omittedCountryRes = evaluateInGameShortlist({
+    shortlistTargets: [makeTarget(86024, 26, 10, 'England'), makeTarget(86025, 26, 4, 'England')],
+    squadPlayers: [starter],
+    audit: debtAudit,
+    transferBudgetRemaining: 0,
+  });
+  const omByUid = new Map(omittedCountryRes.items.map((i) => [i.target.uid, i]));
+  assert.match(omByUid.get(86024)?.budget.whenViableNote ?? '', /revisit in 4m/i);
+  assert.equal(omByUid.get(86025)?.budget.whenViableNote ?? null, null);
+});

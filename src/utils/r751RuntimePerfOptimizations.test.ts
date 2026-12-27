@@ -708,6 +708,20 @@ describe('R751 Optimization 3: Overlay target scoping and quoted target identity
       'AM (L)',
       'AM (R)',
       'ST (C)',
+      'LB',
+      'LWB',
+      'RB',
+      'RWB',
+      'LW',
+      'LWF',
+      'LM',
+      'RW',
+      'RWF',
+      'RM',
+      'lb',
+      'Rwb',
+      'lwf',
+      'rm',
       '',
     ]) {
       assert.equal(
@@ -715,6 +729,14 @@ describe('R751 Optimization 3: Overlay target scoping and quoted target identity
         mapExactSlotToBucketCode(classifyExactPositionSlot(pos)),
         `Expected target bucket parity for "${pos}"`,
       );
+    }
+
+    assert.equal(resolveOverlayTargetBucket('LB'), 'LB');
+    assert.equal(resolveOverlayTargetBucket('LWB'), 'LB');
+    assert.equal(resolveOverlayTargetBucket('RB'), 'RB');
+    assert.equal(resolveOverlayTargetBucket('RWB'), 'RB');
+    for (const wide of ['LW', 'LWF', 'LM', 'RW', 'RWF', 'RM']) {
+      assert.equal(resolveOverlayTargetBucket(wide), 'W', `Expected W bucket for "${wide}"`);
     }
   });
 

@@ -109,10 +109,10 @@ export function resolveOverlayTargetBucket(position: string): OverlayPositionBuc
   if (!p) return 'CM';
   if (p.includes('GK')) return 'GK';
   if (/\bSTC?\b|\bCF\b|ST\s*\(/i.test(p)) return 'ST';
-  if (/(AM|M)\s*\(?[LR]/.test(p)) return 'W';
+  if (/(AM|M)\s*\(?[LR]|\b([LR]WF?|[LR]M)\b/.test(p)) return 'W';
   if (/AM\s*\(?C/.test(p)) return 'AM';
-  if (/(D|WB)\s*\(?L/.test(p)) return 'LB';
-  if (/(D|WB)\s*\(?R/.test(p)) return 'RB';
+  if (/(D|WB)\s*\(?L|\b(LB|LWB)\b/.test(p)) return 'LB';
+  if (/(D|WB)\s*\(?R|\b(RB|RWB)\b/.test(p)) return 'RB';
   if (/D\s*\(?C|CB/.test(p)) return 'CB';
   if (p.includes('DM')) return 'DM';
   if (/M\s*\(?C/.test(p)) return 'CM';

@@ -883,3 +883,21 @@ test('R818: buildScoutTargetPlayerRecord preserves lowercase/mixed-case position
   assert.equal(missingRecord.positionRatings?.ST, 20);
   assert.equal(missingRecord.positionRatings?.STC, 20);
 });
+
+test('R860: classifyExactPositionSlot maps shorthand wide labels with word-boundary safety', () => {
+  assert.equal(classifyExactPositionSlot('LB'), 'DL');
+  assert.equal(classifyExactPositionSlot('LWB'), 'DL');
+  assert.equal(classifyExactPositionSlot('lb'), 'DL');
+  assert.equal(classifyExactPositionSlot('RB'), 'DR');
+  assert.equal(classifyExactPositionSlot('RWB'), 'DR');
+  assert.equal(classifyExactPositionSlot('Rwb'), 'DR');
+  assert.equal(classifyExactPositionSlot('LW'), 'AML');
+  assert.equal(classifyExactPositionSlot('LWF'), 'AML');
+  assert.equal(classifyExactPositionSlot('LM'), 'AML');
+  assert.equal(classifyExactPositionSlot('RW'), 'AMR');
+  assert.equal(classifyExactPositionSlot('RWF'), 'AMR');
+  assert.equal(classifyExactPositionSlot('RM'), 'AMR');
+  // Word-boundary safety: substrings inside non-position tokens do not trigger wide matches
+  assert.equal(classifyExactPositionSlot('CALM'), 'MC');
+  assert.equal(classifyExactPositionSlot('ORB'), 'MC');
+});

@@ -357,3 +357,62 @@ test('R782: findPositionCoverPlayers excludes loaned-out players, keeps loaned-i
   );
   assert.equal(cover[0]?.combinedFitPct, expectedLoanedIn.combinedFitPct);
 });
+
+test('R860: buildPitchTileLensBadge uses combinedFitPct for combined phase tone while preserving ip, oop, and unassigned tones', () => {
+  const player: PlayerRecord = {
+    id: 'p-fit',
+    number: 10,
+    name: 'Split Fit Midfielder',
+    age: 24,
+    position: 'M (C)',
+    nation: 'ENG',
+    personality: 'Balanced',
+    ipRole: 'Advanced Playmaker',
+    oopRole: 'Pressing Central Midfielder',
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 5000,
+    expires: '2029-06-30',
+    status: 'Starter',
+    apps: '10',
+    minutes: 900,
+    rating: 7.0,
+    goals: 2,
+    xG: 1.2,
+    xGPer90: 0.12,
+    assists: 4,
+    xA: 2.5,
+    xAPer90: 0.25,
+    drbPer90: 1.5,
+    prPassesPer90: 6.0,
+    hdrPct: 50,
+    tckPct: 65,
+    intPer90: 1.2,
+    notes: '',
+    attributes: {},
+  };
+  const slot: SolvedSlot = {
+    slotId: 'MC',
+    label: 'CM',
+    positionGroup: 'Central Midfielder',
+    flank: 'C',
+    x: 50,
+    y: 50,
+    ipRole: 'Advanced Playmaker',
+    oopRole: 'Pressing Central Midfielder',
+    player,
+    ipFitPct: 86,
+    oopFitPct: 70,
+    combinedFitPct: 58,
+    isNaturalPosition: true,
+    warnings: [],
+  };
+
+  assert.equal(buildPitchTileLensBadge('roles', slot, 'combined').tone, 'amber');
+  assert.equal(buildPitchTileLensBadge('roles', slot, 'ip').tone, 'emerald');
+  assert.equal(buildPitchTileLensBadge('roles', slot, 'oop').tone, 'sky');
+  assert.equal(
+    buildPitchTileLensBadge('roles', { ...slot, player: null }, 'combined').tone,
+    'slate',
+  );
+});

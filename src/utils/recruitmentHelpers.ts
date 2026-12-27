@@ -64,31 +64,15 @@ export function classifyExactPositionSlot(position: string): ExactPositionSlot {
   const p = (position || '').toUpperCase().trim();
   if (!p) return 'MC';
   if (p.includes('GK')) return 'GK';
-  if (/\bSTC\b|\bST\b|\bCF\b|ST\s*\(/i.test(p)) return 'STC';
-  if (p.includes('AML') || p.includes('AM (L') || p.includes('ML') || p.includes('M (L')) {
-    return 'AML';
-  }
-  if (p.includes('AMR') || p.includes('AM (R') || p.includes('MR') || p.includes('M (R')) {
-    return 'AMR';
-  }
-  if (p.includes('AMC') || p.includes('AM (C')) {
-    return 'AMC';
-  }
-  if (p.includes('DL') || p.includes('D (L') || p.includes('WBL') || p.includes('WB (L')) {
-    return 'DL';
-  }
-  if (p.includes('DR') || p.includes('D (R') || p.includes('WBR') || p.includes('WB (R')) {
-    return 'DR';
-  }
-  if (p.includes('DC') || p.includes('CB') || p.includes('D (C')) {
-    return 'DC';
-  }
-  if (p.includes('DM')) {
-    return 'DM';
-  }
-  if (p.includes('MC') || p.includes('M (C')) {
-    return 'MC';
-  }
+  if (/\bSTC?\b|\bCF\b|ST\s*\(/.test(p)) return 'STC';
+  if (/(AM|M)\s*\(?L|\b(LWF?|LM)\b/.test(p)) return 'AML';
+  if (/(AM|M)\s*\(?R|\b(RWF?|RM)\b/.test(p)) return 'AMR';
+  if (/AM\s*\(?C/.test(p)) return 'AMC';
+  if (/(D|WB)\s*\(?L|\b(LB|LWB)\b/.test(p)) return 'DL';
+  if (/(D|WB)\s*\(?R|\b(RB|RWB)\b/.test(p)) return 'DR';
+  if (/D\s*\(?C|CB/.test(p)) return 'DC';
+  if (p.includes('DM')) return 'DM';
+  if (/M\s*\(?C/.test(p)) return 'MC';
   if (p.startsWith('D')) return 'DC';
   if (p.startsWith('A') || p.startsWith('F')) return 'STC';
   return 'MC';
@@ -98,39 +82,12 @@ export function classifyPositionSlot(position: string): PositionSlot {
   const p = (position || '').toUpperCase().trim();
   if (!p) return 'DM_MC';
   if (p.includes('GK')) return 'GK';
-  if (/\bSTC\b|\bST\b|\bCF\b|ST\s*\(/i.test(p)) return 'ST';
-  if (
-    p.includes('AML') ||
-    p.includes('AMR') ||
-    p.includes('AMC') ||
-    p.includes('AM (') ||
-    p.includes('ML') ||
-    p.includes('MR') ||
-    p.includes('M (L') ||
-    p.includes('M (R') ||
-    p.includes('M/AM')
-  ) {
-    return 'AM_W';
-  }
-  if (
-    p.includes('WB') ||
-    p.includes('DL') ||
-    p.includes('DR') ||
-    p.includes('D (L') ||
-    p.includes('D (R') ||
-    p.includes('D/WB') ||
-    p.includes('FB')
-  ) {
-    return 'FB';
-  }
-  if (p.includes('DC') || p.includes('CB') || p.includes('D (C')) {
-    return 'DC';
-  }
-  if (p.includes('DM') || p.includes('MC') || p.includes('M (C')) {
-    return 'DM_MC';
-  }
+  if (/\bSTC?\b|\bCF\b|ST\s*\(/.test(p)) return 'ST';
+  if (/AM\s*\(?[LRC]|AM \(|M\s*\(?[LR]|M\/AM/.test(p)) return 'AM_W';
+  if (/WB|D\s*\(?[LR]|FB/.test(p)) return 'FB';
+  if (/D\s*\(?C|CB/.test(p)) return 'DC';
+  if (/DM|M\s*\(?C/.test(p)) return 'DM_MC';
   if (p.startsWith('D')) return 'DC';
-  if (p.startsWith('M')) return 'DM_MC';
   if (p.startsWith('A') || p.startsWith('F')) return 'ST';
   return 'DM_MC';
 }

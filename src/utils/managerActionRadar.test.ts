@@ -800,12 +800,72 @@ test('R817: production fallback path (useManagerActionRadar shape) filters trial
     false,
   );
 
-  // Only target 604 (contractExpiryMonths: 0 on a newer save) triggers Dismissed Target Reopened
-  const reopened = radar.alerts.find((a) => a.id === 'shortlist-reopened');
-  assert.ok(reopened, 'Expected 0-month expiring dismissed target to reopen alert');
-  assert.match(reopened.detail, /Zero-Month Expiry Target/);
+  // Target 604 (undecoded contractExpiryMonths: 0 with no expires date) must stay dismissed
+  assert.equal(
+    radar.alerts.some((a) => a.id === 'shortlist-reopened'),
+    false,
+    'Undecoded 0-month sentinel without expires date must not trigger shortlist-reopened',
+  );
+
+  // Decoded imminent 0-month target (parseable expires) and 1-6m target still trigger shortlist-reopened
+  const hydratedWithRealExpiring = makeHydrated(
+    {},
+    {
+      recruitmentTargets: [
+        {
+          uid: 605,
+          name: 'Decoded Imminent Expiry Target',
+          transferValue: 12_000_000,
+          transferValueState: 'ok',
+          contractExpiryMonths: 0,
+          expires: '2027-02-01',
+          isFreeAgent: false,
+        },
+        {
+          uid: 606,
+          name: 'Four-Month Expiry Target',
+          transferValue: 10_000_000,
+          transferValueState: 'ok',
+          contractExpiryMonths: 4,
+          isFreeAgent: false,
+        },
+      ],
+    },
+  );
+  const realExpiringQuotes = {
+    605: {
+      targetUid: 605,
+      interest: 'interested' as const,
+      dealType: 'permanent' as const,
+      quotedWagePw: null,
+      dismissReason: 'too_expensive' as const,
+      quotedFee: 12_000_000,
+      dismissedSaveDate: '2027-01-01',
+      updatedAt: '2027-01-01T10:00:00Z',
+    },
+    606: {
+      targetUid: 606,
+      interest: 'interested' as const,
+      dealType: 'permanent' as const,
+      quotedWagePw: null,
+      dismissReason: 'too_expensive' as const,
+      quotedFee: 10_000_000,
+      dismissedSaveDate: '2027-01-01',
+      updatedAt: '2027-01-01T10:00:00Z',
+    },
+  };
+  const realExpiringRadar = buildManagerActionRadar({
+    hydrated: hydratedWithRealExpiring,
+    players: [],
+    staff: [],
+    saveDate: '2027-01-15',
+    shortlistAgentQuotes: realExpiringQuotes,
+  });
+  const reopened = realExpiringRadar.alerts.find((a) => a.id === 'shortlist-reopened');
+  assert.ok(reopened, 'Expected decoded imminent 0m and 4m targets to reopen alert');
+  assert.match(reopened.detail, /Decoded Imminent Expiry Target/);
   assert.match(reopened.detail, /entered final 6m of contract/);
-  assert.doesNotMatch(reopened.detail, /\+\d+ more/);
+  assert.match(reopened.detail, /\+1 more/);
 
   // Genuine positive parentContractMonthsLeft <= loanMonthsLeft + 1 still alerts
   const hydratedWithRealRisk = makeHydrated({
