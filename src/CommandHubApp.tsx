@@ -22,7 +22,7 @@ import { CurrencyProvider } from './context/CurrencyContext';
 import { WorkspaceSessionProvider } from './context/WorkspaceSessionContext';
 import { RecruitmentDossierProvider } from './context/RecruitmentDossierContext';
 import { resolveClubKey } from './utils/clubKey';
-import { formatWeeklyWage, resolveCurrencySymbol } from './utils/formatting';
+import { formatWeeklyWage, resolveCurrencySymbol, type CurrencySymbol } from './utils/formatting';
 import { EMPTY_CLUB_META } from './data/squadData';
 import { VERIFIED_FM27_PATCH_LABEL } from './data/fm27PatchVersion';
 import { MatchLogEntry, PlayerRecord } from './types/fm27';
@@ -740,6 +740,7 @@ export function CommandHubApp({
       resetSaveBoundOverlays();
       handleClearPendingPrompt();
       setSelectedSavedTacticIndex(0);
+      setExportCurrencySymbol(null);
       clearJourneyReport();
       clearSubPanelRequest();
       if (options?.bumpSessionNonce !== false) {
@@ -1016,18 +1017,32 @@ export function CommandHubApp({
     importedClubName,
   });
 
+  const [exportCurrencySymbol, setExportCurrencySymbol] = useState<CurrencySymbol | null>(null);
+
   const currencySymbol = useMemo(
     () =>
       resolveCurrencySymbol(
-        balance,
-        wageSpend,
         hydratedFmSave?.balanceLabel,
         hydratedFmSave?.wageComplianceLabel,
+        balance,
+        wageSpend,
+        exportCurrencySymbol,
       ),
-    [balance, wageSpend, hydratedFmSave?.balanceLabel, hydratedFmSave?.wageComplianceLabel],
+    [
+      hydratedFmSave?.balanceLabel,
+      hydratedFmSave?.wageComplianceLabel,
+      balance,
+      wageSpend,
+      exportCurrencySymbol,
+    ],
   );
 
-  const exportMetadataState = { clubName: importedClubName, saveDate, wageSpend };
+  const exportMetadataState = {
+    clubName: importedClubName,
+    saveDate,
+    wageSpend,
+    currencySymbol: exportCurrencySymbol,
+  };
   const exportMetadataStateRef = useRef(exportMetadataState);
   exportMetadataStateRef.current = exportMetadataState;
 
@@ -1036,6 +1051,7 @@ export function CommandHubApp({
       clubName: string | null;
       detectedDate: string | null;
       weeklyWageTotal: number | null;
+      currencySymbol?: CurrencySymbol | null;
     }): (() => void) => {
       const previous = { ...exportMetadataStateRef.current };
       let nextClubName = previous.clubName;
@@ -1052,21 +1068,28 @@ export function CommandHubApp({
       const nextSaveDate = resolveDate(previous.saveDate);
       setSaveDate(resolveDate);
 
+      const nextExportCurrency = meta.currencySymbol ?? previous.currencySymbol;
+      if (nextExportCurrency !== previous.currencySymbol) {
+        setExportCurrencySymbol(nextExportCurrency);
+      }
+      const effectiveCurrency = meta.currencySymbol ?? currencySymbol;
       const nextWageSpend =
         meta.weeklyWageTotal !== null && meta.weeklyWageTotal > 0
-          ? formatWeeklyWage(meta.weeklyWageTotal, currencySymbol)
+          ? formatWeeklyWage(meta.weeklyWageTotal, effectiveCurrency)
           : previous.wageSpend;
       if (nextWageSpend !== previous.wageSpend) setWageSpend(nextWageSpend);
       exportMetadataStateRef.current = {
         clubName: nextClubName,
         saveDate: nextSaveDate,
         wageSpend: nextWageSpend,
+        currencySymbol: nextExportCurrency,
       };
       return () => {
         exportMetadataStateRef.current = previous;
         setClubName(previous.clubName);
         setSaveDate(previous.saveDate);
         setWageSpend(previous.wageSpend);
+        setExportCurrencySymbol(previous.currencySymbol);
       };
     },
     [currencySymbol, hydratedFmSave, isDemoMode, setClubName, setSaveDate, setWageSpend],

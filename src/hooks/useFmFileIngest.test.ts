@@ -164,6 +164,7 @@ test('R223: structured view export enriches FM_EXPORT badge and forwards club, d
       clubName: 'KVV Zelzate',
       detectedDate: null,
       weeklyWageTotal: 2200,
+      currencySymbol: '£',
     },
   ]);
 });
@@ -5074,4 +5075,103 @@ test('R827: valid Demo Mode .fm import commits, clears activeRunId, and dispatch
     0,
     'Workspace switch after commit must abort triggerAnalystDispatch via postCommitEpoch',
   );
+});
+
+test('R864: structured exports forward detected currencySymbol (EUR, USD, value-only, symbol-less) and invoke metadata rollback on undo', async () => {
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const metaUpdates: Array<{
+    clubName: string | null;
+    detectedDate: string | null;
+    weeklyWageTotal: number | null;
+    currencySymbol?: '£' | '€' | '$' | null;
+  }> = [];
+  let rollbackCalls = 0;
+
+  const eurValueOnlyCsv = new File(
+    [
+      [
+        'Name,Club,Pos,Age,Transfer Value,Pac,Sta,Pas',
+        'Lukas Weber,SC Freiburg,ST (C),24,€8.5M,15,14,13',
+      ].join('\n'),
+    ],
+    'freiburg-values.csv',
+    { type: 'text/csv' },
+  );
+  const usdWageCsv = new File(
+    [
+      [
+        'Name,Club,Pos,Age,Wage,Pac,Sta,Pas',
+        'Diego Ramirez,LAFC,ST (C),25,"$15,000 p/w",16,14,12',
+      ].join('\n'),
+    ],
+    'lafc-wages.csv',
+    { type: 'text/csv' },
+  );
+  const symbolLessCsv = new File(
+    [['Name,Club,Pos,Age,Pac,Sta,Pas', 'Plain Player,Test FC,CM,22,14,15,13'].join('\n')],
+    'plain.csv',
+    { type: 'text/csv' },
+  );
+
+  let squadUndoCalls = 0;
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      onBulkMergePlayers: async (parsedPlayers) => {
+        const { mergeParsedPlayersIntoSquad } = await import('../utils/fmFileImporter.ts');
+        const res = mergeParsedPlayersIntoSquad([], parsedPlayers);
+        return {
+          ...res,
+          mode: 'replace' as const,
+          undo: () => {
+            squadUndoCalls += 1;
+          },
+        };
+      },
+      onApplyExportMetadata: (meta) => {
+        metaUpdates.push(meta);
+        return () => {
+          rollbackCalls += 1;
+        };
+      },
+      setAttachedFmFiles: () => {},
+    }),
+  );
+
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+  try {
+    await ingest([eurValueOnlyCsv]);
+    const undoAction = feedbackMessages.at(-1)?.action;
+    assert.ok(undoAction, 'replace import must emit an undo action');
+    await undoAction.run();
+    assert.equal(squadUndoCalls, 1);
+    assert.equal(rollbackCalls, 1, 'undo must invoke metadata currency rollback');
+
+    await ingest([usdWageCsv]);
+    await ingest([symbolLessCsv]);
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+
+  assert.deepEqual(metaUpdates, [
+    {
+      clubName: 'SC Freiburg',
+      detectedDate: null,
+      weeklyWageTotal: null,
+      currencySymbol: '€',
+    },
+    {
+      clubName: 'LAFC',
+      detectedDate: null,
+      weeklyWageTotal: 15000,
+      currencySymbol: '$',
+    },
+    {
+      clubName: 'Test FC',
+      detectedDate: null,
+      weeklyWageTotal: null,
+      currencySymbol: null,
+    },
+  ]);
 });

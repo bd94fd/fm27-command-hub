@@ -44,7 +44,7 @@ import {
 import type { FormationPresetKey } from '../utils/bestXiSolver';
 import { MISSING_VALUE } from '../utils/displayValue';
 import { parseFmDate } from '../utils/fmDate';
-import { resolveCurrencySymbol } from '../utils/formatting';
+import { resolveCurrencySymbol, type CurrencySymbol } from '../utils/formatting';
 import {
   getActivePlaybookMeta as getActivePlaybook,
   readPersonalPlaybookStore,
@@ -111,6 +111,7 @@ export interface AnalystDispatchOptions {
   balance?: string;
   chatClubKeyRef: React.RefObject<string>;
   clubName?: string;
+  currencySymbol?: CurrencySymbol;
   currentSaveDate: string;
   customSlots?: PersistedCustomSlot[];
   customTacticPresets?: CustomTacticPreset[];
@@ -192,6 +193,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     balance,
     chatClubKeyRef,
     clubName,
+    currencySymbol,
     currentSaveDate,
     customSlots,
     customTacticPresets,
@@ -245,8 +247,12 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     const bulkUpdatedPlayerNames: string[] = [];
     const resolvedFmFiles: AttachedFmFile[] = [];
     let detectedExportDate: string | null = null;
+    let detectedExportCurrency: CurrencySymbol | null = null;
 
     for (const fmFile of fmFilesToSend) {
+      if (fmFile.kind === 'FM_EXPORT' && fmFile.parsedExport?.detectedCurrencySymbol) {
+        detectedExportCurrency = fmFile.parsedExport.detectedCurrencySymbol;
+      }
       if (fmFile.kind === 'FM_SAVE_DECODED' && fmFile.hydratedSave) {
         resolvedFmFiles.push(fmFile);
         detectedExportDate = fmFile.hydratedSave.saveDateLabel;
@@ -551,6 +557,15 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         ? v.trim()
         : undefined;
 
+    const resolvedCurrencySymbol = resolveCurrencySymbol(
+      effectiveBalance,
+      effectiveWageSpend,
+      latestHydratedSave?.balanceLabel,
+      latestHydratedSave?.wageComplianceLabel,
+      detectedExportCurrency,
+      currencySymbol,
+    );
+
     const baseAnalystContext = {
       clubName: effectiveClubName,
       saveDate: effectiveSaveDate,
@@ -558,6 +573,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       leagueStandingSub: effectiveStandingSub,
       wageSpend: effectiveWageSpend,
       balance: effectiveBalance,
+      currencySymbol: resolvedCurrencySymbol,
       players: effectivePlayers,
       matches: effectiveMatches,
       hydratedFmSave: latestHydratedSave,
@@ -613,6 +629,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
                     ? `Runway: ${hydrated.financialRunway.status}`
                     : null,
                   tacticFormation: hydrated?.lastMatchTactic?.inPossessionFormation ?? null,
+                  currencySymbol: resolvedCurrencySymbol,
                   isFastSync: Boolean(
                     hydrated?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync,
                   ),
@@ -769,12 +786,6 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       };
       const liveAppContext = buildLiveTacticalAnalystContext(contextInput);
 
-      const resolvedCurrencySymbol = resolveCurrencySymbol(
-        effectiveBalance,
-        effectiveWageSpend,
-        latestHydratedSave?.balanceLabel,
-        latestHydratedSave?.wageComplianceLabel,
-      );
       const resolvedActiveBuild = cleanKnown(
         latestHydratedSave?.decodedPayload?.meta?.patchCompatibility?.detectedBuild ??
           latestHydratedSave?.decodedPayload?.meta?.build,

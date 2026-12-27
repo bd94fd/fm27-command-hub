@@ -60,6 +60,7 @@ export interface ParsedFmExportResult {
   rawPreviewLines: string[];
   detectedDate: string | null;
   detectedClubName: string | null;
+  detectedCurrencySymbol: CurrencySymbol | null;
   attributeCoverageCount: number;
   hasWagesSynced: boolean;
   validation: FmExportValidationSummary;
@@ -532,6 +533,19 @@ function toNumber(val: string | undefined, mode: NumericParseMode = 'auto'): num
 }
 
 /**
+ * Detects an explicit currency symbol (`€`, `£`, `$`) or ISO code (`EUR`, `GBP`, `USD`)
+ * from an FM27 wage or transfer value cell without defaulting to GBP.
+ */
+export function detectCurrencySymbolFromCell(raw: string | undefined): CurrencySymbol | null {
+  if (!raw) return null;
+  const text = String(raw);
+  if (text.includes('€') || /\bEUR\b/i.test(text)) return '€';
+  if (text.includes('£') || /\bGBP\b/i.test(text)) return '£';
+  if (text.includes('$') || /\bUSD\b/i.test(text)) return '$';
+  return null;
+}
+
+/**
  * Parses FM27 wage strings (`£1,200 p/w`, `€1.200 p/w`, `€1 200 p/w`, `€52,5K p/a`, `$4,000 p/m`, `€1,5M p/a`)
  * into a weekly integer wage (`wagePw`), or `undefined` when absent/unparseable.
  */
@@ -911,6 +925,13 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
   const populatedAttrKeys = new Set<AttributeKey>();
   let hasWagesSynced = false;
   const clubCounts = new Map<string, number>();
+  const currencyCounts = new Map<CurrencySymbol, number>();
+  const recordCurrencyCell = (raw: string | undefined): void => {
+    const detected = detectCurrencySymbolFromCell(raw);
+    if (detected) {
+      currencyCounts.set(detected, (currencyCounts.get(detected) || 0) + 1);
+    }
+  };
 
   if ((hasAttributes || hasSeasonStats || wageIdx !== -1 || valueIdx !== -1) && nameIdx !== -1) {
     const appsIdx = colIndex(['apps', 'app']);
@@ -957,6 +978,7 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
         }
       }
       if (valueIdx !== -1) {
+        recordCurrencyCell(row[valueIdx]);
         const parsedValue = parseTransferValueToAmount(row[valueIdx]);
         if (parsedValue !== undefined) {
           delta.transferValue = parsedValue;
@@ -995,6 +1017,7 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
       if (expIdx !== -1 && !isPlaceholderValue(row[expIdx])) delta.expires = row[expIdx].trim();
       if (natIdx !== -1 && !isPlaceholderValue(row[natIdx])) delta.nation = row[natIdx].trim();
       if (wageIdx !== -1) {
+        recordCurrencyCell(row[wageIdx]);
         const weeklyWage = parseWageToWeekly(row[wageIdx], wageHeader);
         if (weeklyWage !== undefined) {
           delta.wagePw = weeklyWage;
@@ -1026,6 +1049,15 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
     if (count > bestClubCount) {
       bestClubCount = count;
       detectedClubName = club;
+    }
+  }
+
+  let detectedCurrencySymbol: CurrencySymbol | null = null;
+  let bestCurrencyCount = 0;
+  for (const [symbol, count] of currencyCounts.entries()) {
+    if (count > bestCurrencyCount) {
+      bestCurrencyCount = count;
+      detectedCurrencySymbol = symbol;
     }
   }
 
@@ -1081,6 +1113,7 @@ ${rawPreviewLines.join('\n')}`;
     rawPreviewLines,
     detectedDate,
     detectedClubName,
+    detectedCurrencySymbol,
     attributeCoverageCount: populatedAttrKeys.size,
     hasWagesSynced,
     validation,

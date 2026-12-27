@@ -923,3 +923,92 @@ test('R481: parseTransferValueToAmount and parseWageToWeekly parse 3-decimal suf
   assert.equal(parseTransferValueToAmount('£1,200'), 1_200);
   assert.equal(parseTransferValueToAmount('€1.200'), 1_200);
 });
+
+test('R864: detects export currency symbols across EUR HTML, USD CSV, value-only, mixed-currency, ISO-code, and symbol-less exports and grounds analyst context with zero GBP fallback', () => {
+  // 1) Bundesliga EUR HTML export
+  const eurHtml = [
+    '<table>',
+    '  <tr><th>Name</th><th>Club</th><th>Pos</th><th>Age</th><th>Wage</th><th>Transfer Value</th><th>Pac</th><th>Sta</th><th>Pas</th></tr>',
+    '  <tr><td>Lukas Weber</td><td>SC Freiburg</td><td>ST (C)</td><td>24</td><td>€25,000 p/w</td><td>€8.5M</td><td>15</td><td>14</td><td>13</td></tr>',
+    '  <tr><td>Jonas Brandt</td><td>SC Freiburg</td><td>M (C)</td><td>26</td><td>€18,000 p/w</td><td>€6.0M</td><td>13</td><td>15</td><td>16</td></tr>',
+    '</table>',
+  ].join('\n');
+  const parsedEur = parseFmStructuredExport(eurHtml, 'freiburg-squad.html');
+  assert.equal(parsedEur.detectedCurrencySymbol, '€');
+  assert.equal(parsedEur.hasWagesSynced, true);
+
+  const eurMerged = mergeParsedPlayersIntoSquad([], parsedEur.parsedPlayers);
+  const eurContext = buildLiveTacticalAnalystContext({
+    clubName: parsedEur.detectedClubName ?? 'SC Freiburg',
+    managerName: 'Manager',
+    saveDate: '15/09/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    currencySymbol: parsedEur.detectedCurrencySymbol ?? undefined,
+    players: eurMerged.updatedSquad,
+    matches: [],
+    hydratedFmSave: null,
+  });
+  assert.ok(eurContext.includes('€'), 'EUR export analyst context must emit €');
+  assert.ok(!eurContext.includes('£'), 'EUR export analyst context must emit zero £ fallback');
+
+  // 2) MLS USD CSV export
+  const usdCsv = [
+    'Name,Club,Pos,Age,Wage,Transfer Value,Pac,Sta,Pas',
+    'Diego Ramirez,LAFC,ST (C),25,"$15,000 p/w",$4.2M,16,14,12',
+    'Tyler Brooks,LAFC,D (C),27,"$12,000 p/w",$2.8M,13,15,13',
+  ].join('\n');
+  const parsedUsd = parseFmStructuredExport(usdCsv, 'lafc-squad.csv');
+  assert.equal(parsedUsd.detectedCurrencySymbol, '$');
+
+  const usdMerged = mergeParsedPlayersIntoSquad([], parsedUsd.parsedPlayers);
+  const usdContext = buildLiveTacticalAnalystContext({
+    clubName: parsedUsd.detectedClubName ?? 'LAFC',
+    managerName: 'Manager',
+    saveDate: '15/09/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    currencySymbol: parsedUsd.detectedCurrencySymbol ?? undefined,
+    players: usdMerged.updatedSquad,
+    matches: [],
+    hydratedFmSave: null,
+  });
+  assert.ok(usdContext.includes('$'), 'USD export analyst context must emit $');
+  assert.ok(!usdContext.includes('£'), 'USD export analyst context must emit zero £ fallback');
+
+  // 3) Value-only export without Wage column
+  const valueOnlyCsv = [
+    'Name,Club,Pos,Age,Transfer Value,Pac,Sta,Pas',
+    'Marco Rossi,Bologna,M (C),23,€12.5M,14,15,15',
+    'Luca Bianchi,Bologna,D (C),26,€9.0M,13,14,12',
+  ].join('\n');
+  const parsedValueOnly = parseFmStructuredExport(valueOnlyCsv, 'bologna-values.csv');
+  assert.equal(parsedValueOnly.detectedCurrencySymbol, '€');
+  assert.equal(parsedValueOnly.hasWagesSynced, false);
+
+  // 4) Mixed-currency export picks most frequent symbol
+  const mixedCsv = [
+    'Name,Pos,Wage,Transfer Value',
+    'Player A,ST,"€10,000 p/w",€2.0M',
+    'Player B,CM,"€12,000 p/w",€3.0M',
+    'Player C,CB,"£5,000 p/w",£1.0M',
+  ].join('\n');
+  assert.equal(parseFmStructuredExport(mixedCsv, 'mixed.csv').detectedCurrencySymbol, '€');
+
+  // 5) ISO codes without symbols
+  const isoCsv = ['Name,Pos,Wage,Transfer Value', 'Player ISO,ST,USD 10000 p/w,USD 2.5M'].join(
+    '\n',
+  );
+  assert.equal(parseFmStructuredExport(isoCsv, 'iso-usd.csv').detectedCurrencySymbol, '$');
+
+  // 6) Symbol-less export returns null
+  const symbolLessCsv = ['Name,Pos,Age,Pac,Sta,Pas', 'Plain Player,CM,22,14,15,13'].join('\n');
+  assert.equal(
+    parseFmStructuredExport(symbolLessCsv, 'no-currency.csv').detectedCurrencySymbol,
+    null,
+  );
+});

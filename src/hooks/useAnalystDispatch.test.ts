@@ -4072,3 +4072,246 @@ test('R831: offline dispatch lazily computes season_recap via seasonRecapAwards 
     }
   }
 });
+
+test('R864: forwards detected export currencySymbol to tactical-chat and liveAppContext on same-turn and value-only imports', async () => {
+  const originalFetch = globalThis.fetch;
+  const capturedPayloads: Array<Record<string, unknown>> = [];
+  globalThis.fetch = (async (_url, init) => {
+    capturedPayloads.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+    return new Response(
+      JSON.stringify({
+        screenDetected: 'Squad Overview',
+        inGameDate: '15/09/2027',
+        analysisMarkdown: 'SC Freiburg squad evaluated in €.',
+        immediateClicks: [],
+        followUpQuestions: [],
+        sourceCitations: ['Hub · Club Snapshot'],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const { parseFmStructuredExport, mergeParsedPlayersIntoSquad } =
+      await import('../utils/fmFileImporter.ts');
+    const eurValueOnlyCsv = [
+      'Name,Club,Pos,Age,Transfer Value,Pac,Sta,Pas',
+      'Lukas Weber,SC Freiburg,ST (C),24,€8.5M,15,14,13',
+      'Jonas Brandt,SC Freiburg,M (C),26,€6.0M,13,15,16',
+    ].join('\n');
+    const parsedExport = parseFmStructuredExport(eurValueOnlyCsv, 'freiburg-values.csv');
+    const merged = mergeParsedPlayersIntoSquad([], parsedExport.parsedPlayers);
+
+    const turns: ChatTurnPayload[] = [];
+    const dispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'SC Freiburg',
+        balance: '--',
+        wageSpend: '--',
+        players: merged.updatedSquad,
+        hydratedFmSave: null,
+        isDemoMode: true,
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Audit my squad values and wage profile',
+      imagesToSend: [],
+      fmFilesToSend: [
+        {
+          id: 'exp-r864-eur',
+          name: 'freiburg-values.csv',
+          kind: 'FM_EXPORT',
+          badgeLabel: 'freiburg-values.csv (2 players)',
+          promptContext: parsedExport.promptContext,
+          parsedExport,
+        },
+      ],
+    });
+
+    assert.equal(outcome.status, 'completed');
+    assert.equal(capturedPayloads.length, 1);
+    assert.equal(capturedPayloads[0].currencySymbol, '€');
+    const liveAppContext = String(capturedPayloads[0].liveAppContext ?? '');
+    assert.ok(
+      !liveAppContext.includes('£'),
+      'liveAppContext must not fall back to £ for EUR value-only export',
+    );
+
+    // Same-turn EUR export with wages while React state balance/wageSpend are still '--'
+    const eurWageHtml = [
+      '<table>',
+      '  <tr><th>Name</th><th>Club</th><th>Pos</th><th>Age</th><th>Wage</th><th>Pac</th><th>Sta</th><th>Pas</th></tr>',
+      '  <tr><td>Lukas Weber</td><td>SC Freiburg</td><td>ST (C)</td><td>24</td><td>€25,000 p/w</td><td>15</td><td>14</td><td>13</td></tr>',
+      '</table>',
+    ].join('\n');
+    const parsedWageExport = parseFmStructuredExport(eurWageHtml, 'freiburg-wages.html');
+    const wageMerged = mergeParsedPlayersIntoSquad([], parsedWageExport.parsedPlayers);
+    const wageDispatch = useAnalystDispatch(
+      makeOptions([], {
+        clubName: 'SC Freiburg',
+        balance: '--',
+        wageSpend: '--',
+        players: wageMerged.updatedSquad,
+        hydratedFmSave: null,
+        isDemoMode: true,
+      }),
+    );
+    const wageOutcome = await wageDispatch({
+      promptText: 'Audit my squad wages',
+      imagesToSend: [],
+      fmFilesToSend: [
+        {
+          id: 'exp-r864-eur-wage',
+          name: 'freiburg-wages.html',
+          kind: 'FM_EXPORT',
+          badgeLabel: 'freiburg-wages.html (1 player)',
+          promptContext: parsedWageExport.promptContext,
+          parsedExport: parsedWageExport,
+        },
+      ],
+    });
+    assert.equal(wageOutcome.status, 'completed');
+    assert.equal(capturedPayloads.length, 2);
+    assert.equal(capturedPayloads[1].currencySymbol, '€');
+    const wageLiveAppContext = String(capturedPayloads[1].liveAppContext ?? '');
+    assert.ok(wageLiveAppContext.includes('€'), 'liveAppContext must emit € for EUR wage export');
+    assert.ok(
+      !wageLiveAppContext.includes('£'),
+      'liveAppContext must not leak £ for EUR wage export',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R864: offline Season Recap forwards Euro and Dollar save currency into buildSeasonRecapReport with zero currency mismatch warnings', async () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { onLine: false },
+    configurable: true,
+  });
+
+  try {
+    for (const { symbol, balanceLabel, wageLabel } of [
+      { symbol: '€' as const, balanceLabel: '€1.85M', wageLabel: '€12.0K/wk' },
+      { symbol: '$' as const, balanceLabel: '$2.40M', wageLabel: '$18.5K/wk' },
+    ]) {
+      const turns: ChatTurnPayload[] = [];
+      const squadPlayer = {
+        id: `r864-p1-${symbol}`,
+        uid: 44101,
+        number: 9,
+        name: 'Koen Striker',
+        position: 'ST (C)',
+        apps: '20',
+        minutes: 1800,
+        rating: 7.52,
+        goals: 16,
+        xG: 13.4,
+        xGPer90: 0.67,
+        assists: 5,
+        xA: 4.1,
+        xAPer90: 0.2,
+        drbPer90: 1.8,
+        prPassesPer90: 2.1,
+        hdrPct: 60,
+        intPer90: 0.4,
+        tckPct: 50,
+        personality: 'Professional',
+        age: 24,
+        ability: 4.0,
+        potential: 4.5,
+        expires: '2028-06-30',
+        nation: 'BEL',
+        wagePw: 12000,
+        status: 'Starter' as const,
+        ipRole: 'Channel Forward',
+        oopRole: 'Tracking Centre Forward',
+        notes: '',
+        attributes: { pace: 15, finishing: 15, stamina: 14 },
+      };
+      const seasonMatch = {
+        id: `r864-m1-${symbol}`,
+        eventNumber: 1,
+        date: '2027-02-15',
+        competition: 'League',
+        opponent: 'Rival FC',
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '3-1',
+        xGFor: 2.4,
+        xGAgainst: 0.8,
+        possession: 58,
+        shotsFor: '16 (7)',
+        shotsAgainst: '7 (2)',
+        cccFor: 3,
+        cccAgainst: 1,
+        passCompletion: 85,
+        goalTimeline: "15' Koen Striker",
+        potm: 'Koen Striker',
+        defensiveWatchpoints: '',
+        tacticalAudit: '',
+      };
+
+      const baseHydrated = makeHydratedSave();
+      const hydrated = {
+        ...baseHydrated,
+        balanceLabel,
+        wageComplianceLabel: wageLabel,
+        decodedPayload: {
+          ...baseHydrated.decodedPayload!,
+          finances: {
+            month: '2027-02',
+            balance: 1_850_000,
+            wagePayrollWeekly: 12_000,
+            wageBudgetWeekly: 20_000,
+            transferBudgetRemaining: 400_000,
+          },
+        },
+      };
+
+      const dispatch = useAnalystDispatch(
+        makeOptions(turns, {
+          clubName: 'KVV Zelzate',
+          balance: balanceLabel,
+          wageSpend: wageLabel,
+          players: [squadPlayer],
+          matches: [seasonMatch],
+          hydratedFmSave: hydrated,
+          isDemoMode: true,
+        }),
+      );
+
+      const outcome = await dispatch({
+        promptText: 'Give me our season awards and Player of the Season recap',
+        imagesToSend: [],
+        fmFilesToSend: [],
+      });
+
+      assert.equal(outcome.status, 'offline_fallback');
+      const assistant = turns.find((t) => t.role === 'assistant');
+      assert.ok(assistant);
+      assert.equal(assistant.screenDetected, 'Local Briefing — Season Recap & Awards');
+      assert.ok(
+        (assistant.analysisMarkdown ?? '').includes(symbol),
+        `Offline Season Recap must format currency values in ${symbol}`,
+      );
+      assert.ok(
+        !(assistant.analysisMarkdown ?? '').includes('£'),
+        `Offline Season Recap on ${symbol} save must not leak £`,
+      );
+      assert.equal(
+        assistant.accuracyWarnings?.length ?? 0,
+        0,
+        `Offline Season Recap on ${symbol} save must emit zero accuracyWarnings`,
+      );
+    }
+  } finally {
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  }
+});
