@@ -60,12 +60,16 @@ describe('R591 squadBadges behavioral DOM suite', () => {
       {},
       { isBanned: true, activeBanMatches: 2, activeBanTooltip: 'Red card suspension' },
     );
-    const { rerender } = render(<>{renderColumnValue(bannedRow, 'availability')}</>);
-    assert.ok(screen.getByText('Banned (2m)'));
-    assert.equal(
-      screen.getByLabelText('Suspended for 2 matches').getAttribute('title'),
-      'Red card suspension',
-    );
+    const { rerender, container } = render(<>{renderColumnValue(bannedRow, 'availability')}</>);
+    const bannedVisual = screen.getByText('Banned (2m)');
+    assert.equal(bannedVisual.getAttribute('aria-hidden'), 'true');
+    const bannedSr = screen.getByText('Suspended for 2 matches');
+    assert.ok(bannedSr.className.includes('sr-only'));
+    const bannedRoot = bannedSr.parentElement;
+    assert.equal(bannedRoot?.getAttribute('title'), 'Red card suspension');
+    assert.equal(bannedRoot?.getAttribute('aria-label'), null);
+    assert.equal(bannedRoot?.getAttribute('role'), null);
+    assert.equal(container.querySelector('[aria-label]'), null);
 
     const cupBanRow = makeEnrichedRow(
       {},
@@ -78,7 +82,13 @@ describe('R591 squadBadges behavioral DOM suite', () => {
       },
     );
     rerender(<>{renderColumnValue(cupBanRow, 'availability')}</>);
-    assert.ok(screen.getByText('Croky Cup (1m)'));
+    assert.equal(screen.getByText('Croky Cup (1m)').getAttribute('aria-hidden'), 'true');
+    assert.ok(
+      screen
+        .getByText('Other-competition ban only — eligible for next match')
+        .className.includes('sr-only'),
+    );
+    assert.equal(container.querySelector('[aria-label]'), null);
 
     const defaultCupBanRow = makeEnrichedRow(
       {},
@@ -91,23 +101,32 @@ describe('R591 squadBadges behavioral DOM suite', () => {
       },
     );
     rerender(<>{renderColumnValue(defaultCupBanRow, 'availability')}</>);
-    assert.ok(screen.getByText('Cup Ban (1m)'));
+    assert.equal(screen.getByText('Cup Ban (1m)').getAttribute('aria-hidden'), 'true');
+    assert.ok(screen.getByText('Cup suspension').className.includes('sr-only'));
+    assert.equal(container.querySelector('[aria-label]'), null);
 
     const injuredRow = makeEnrichedRow({}, { isBanned: false, isInjured: true });
     rerender(<>{renderColumnValue(injuredRow, 'availability')}</>);
-    assert.ok(screen.getByLabelText('Currently injured'));
+    const injuredSr = screen.getByText('Currently injured');
+    assert.ok(injuredSr.className.includes('sr-only'));
+    assert.equal(container.querySelector('[aria-label]'), null);
 
     const loanRow = makeEnrichedRow({ onLoan: true }, { isBanned: false, isInjured: false });
     rerender(<>{renderColumnValue(loanRow, 'availability')}</>);
-    assert.ok(screen.getByLabelText('On loan'));
+    const loanSr = screen.getByText('On loan');
+    assert.ok(loanSr.className.includes('sr-only'));
+    assert.equal(container.querySelector('[aria-label]'), null);
 
     const trialRow = makeEnrichedRow({ onTrial: true }, { isBanned: false, isInjured: false });
     rerender(<>{renderColumnValue(trialRow, 'availability')}</>);
-    assert.ok(screen.getByLabelText('On trial'));
+    const trialSr = screen.getByText('On trial');
+    assert.ok(trialSr.className.includes('sr-only'));
+    assert.equal(container.querySelector('[aria-label]'), null);
 
     const availRow = makeEnrichedRow({}, { isBanned: false, isInjured: false });
     rerender(<>{renderColumnValue(availRow, 'availability')}</>);
     assert.ok(screen.getByText('Available'));
+    assert.equal(container.querySelector('[aria-label]'), null);
   });
 
   test('renders scout badges (empty, Injury-Prone critical, capped at 2) and condition/sharpness formatting', () => {

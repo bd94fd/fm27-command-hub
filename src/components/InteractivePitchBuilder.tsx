@@ -1009,6 +1009,8 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
           {/* Rest-Defense SVG Overlay (Base Polygon + Exposed Corridors + Transition Vectors) */}
           {pitchPhaseMode === 'rest-defense' && (
             <svg
+              aria-hidden="true"
+              focusable="false"
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
               className="absolute inset-0 w-full h-full pointer-events-none z-0"
@@ -1049,6 +1051,8 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
           {/* Combined IP-to-OOP Transition Vectors SVG Overlay */}
           {pitchPhaseMode === 'combined' && (
             <svg
+              aria-hidden="true"
+              focusable="false"
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
               data-testid="combined-transition-svg"
@@ -1129,6 +1133,8 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
           {/* Ball-Sim Passing Lanes, OOP Line of Engagement & Presser Step-Out SVG */}
           {ballSimEnabled && ballSimScene && (
             <svg
+              aria-hidden="true"
+              focusable="false"
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
               data-testid="ball-sim-svg"
@@ -1289,6 +1295,8 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
             const midY = Math.max(6, (y1 + y2) / 2 - 10);
             return (
               <svg
+                aria-hidden="true"
+                focusable="false"
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
                 className="absolute inset-0 w-full h-full pointer-events-none z-10"

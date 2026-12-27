@@ -14,7 +14,6 @@ import { saveTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/f
 import { buildScoutTargetFromPlayer } from '../utils/scoutTargetFromPlayer';
 import {
   addPlayersToShortlist as addPlayersToList,
-  addPlayerToShortlist as addPlayerToList,
   appendRecruitmentCase,
   appendShortlist,
   patchRecruitmentCase,
@@ -312,9 +311,9 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
 
   const addPlayerToShortlist = useCallback(
     (shortlistId: string, playerId: string) => {
-      setShortlists((prev) => addPlayerToList(prev, shortlistId, playerId));
+      addPlayersToShortlistWithFeedback(shortlists, shortlistId, [playerId], setShortlists);
     },
-    [setShortlists],
+    [shortlists, setShortlists],
   );
 
   const addPlayersToShortlist = useCallback(

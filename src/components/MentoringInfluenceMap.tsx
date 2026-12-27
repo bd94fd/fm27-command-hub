@@ -248,6 +248,12 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
   const [selectedGroupId, setSelectedGroupId] = useState<string>('all');
   const [viewMode, setViewMode] = useState<ChartViewMode>('chart');
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
+  const [announcedPlayerId, setAnnouncedPlayerId] = useState<string | null>(null);
+
+  const announcedPoint = useMemo(() => {
+    if (!announcedPlayerId) return null;
+    return data.points.find((pt) => pt.playerId === announcedPlayerId) ?? null;
+  }, [announcedPlayerId, data.points]);
 
   const effectiveGroupId = useMemo(() => {
     if (selectedGroupId === 'all') return 'all';
@@ -621,13 +627,20 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                           data-player-dot={pt.playerId}
                           data-dimmed={isDimmed ? 'true' : 'false'}
                           aria-label={`${pt.name} (${pt.age}y), ${pt.position}: ${pt.personality}, Influence ${pt.influence}, Determination ${pt.determination ?? MISSING_VALUE}, Leadership ${pt.leadership ?? MISSING_VALUE}`}
-                          onClick={() => setInspectedPlayerId(pt.playerId)}
+                          onClick={() => {
+                            setInspectedPlayerId(pt.playerId);
+                            setAnnouncedPlayerId(pt.playerId);
+                          }}
                           onMouseEnter={() => setInspectedPlayerId(pt.playerId)}
-                          onFocus={() => setInspectedPlayerId(pt.playerId)}
+                          onFocus={() => {
+                            setInspectedPlayerId(pt.playerId);
+                            setAnnouncedPlayerId(pt.playerId);
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
                               setInspectedPlayerId(pt.playerId);
+                              setAnnouncedPlayerId(pt.playerId);
                             }
                           }}
                           className="cursor-pointer group focus-visible:opacity-100"
@@ -708,6 +721,22 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                 );
               }}
             </ResponsiveChartFrame>
+          </div>
+
+          <div
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="sr-only"
+            data-testid="influence-map-status"
+          >
+            {announcedPoint
+              ? `${announcedPoint.name} (${announcedPoint.position}, ${announcedPoint.age}y), ${QUADRANT_BADGES[announcedPoint.quadrant].label}${
+                  announcedPoint.groupId
+                    ? `, ${announcedPoint.groupRole === 'mentor' ? 'Mentor' : 'Mentee'}`
+                    : ''
+                }, Influence ${announcedPoint.influence} (${announcedPoint.influenceTier}), ${announcedPoint.personality}.`
+              : ''}
           </div>
 
           {/* Inspected Player Detail Strip (zero clipping on desktop & mobile) */}
