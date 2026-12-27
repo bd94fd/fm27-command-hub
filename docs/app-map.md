@@ -167,7 +167,7 @@ Inside the 24 URL-mapped panels and global drawers, six high-density surfaces ex
 
 | Parent | Component | Nested Sub-Views | Extras |
 | --- | --- | --- | --- |
-| `sync/league` | `LeagueReportPanel` (`src/components/LeagueReportPanel.tsx`) | `standings`, `finances`, `all`, `projections`, `charts`, `bargain_markets` | `RivalSquadDrawer`, Season Trajectory & Poisson odds |
+| `sync/league` | `LeagueReportPanel` (`src/components/LeagueReportPanel.tsx`) | `standings`, `finances`, `all`, `projections`, `charts`, `bargain_markets`, `player_leaders` | `RivalSquadDrawer`, Season Trajectory & Poisson odds |
 | `sync/journey` | `SaveSnapshotDiffPanel` (`src/components/SaveSnapshotDiffPanel.tsx`) | `summary`, `stats`, `risers`, `fallers`, `contracts`, `arrivals`, `departed` | `SeasonRecapAwardsCard`, `BestXiPitchCard`, `SaveChroniclePanel` |
 | `recruitment/decisions` | `TransferDecisionsView` (`src/components/recruitment/TransferDecisionsView.tsx`) | `expiring`, `sell_high`, `move_on`, `loans`, `gaps` | `TransferPlanSandbox` |
 | `tactics/setpieces` | `SetPiecesAndTraining` (`src/components/SetPiecesAndTraining.tsx`) | `corners`, `free_kicks`, `throw_ins`, `penalties` | Multi-variant Rev-60 routine editor (R718), Team Training schedule |

@@ -178,6 +178,7 @@ export interface HubLeagueSubTabProps {
   shortlistOverlayTargets?: RecruitmentTarget[];
   onToggleTrackTarget?: (target: RecruitmentTarget) => boolean | void;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
+  onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
 export const HubLeagueSubTab: React.FC<HubLeagueSubTabProps> = React.memo(
@@ -200,6 +201,7 @@ export const HubLeagueSubTab: React.FC<HubLeagueSubTabProps> = React.memo(
     shortlistOverlayTargets,
     onToggleTrackTarget,
     onOpenShortlistTarget,
+    onSelectPlayer,
   }) => {
     const startingXiIds = useMemo(
       () => customSlots.map((slot) => slot.playerId).filter((id): id is string => Boolean(id)),
@@ -240,6 +242,7 @@ export const HubLeagueSubTab: React.FC<HubLeagueSubTabProps> = React.memo(
         shortlistOverlayTargets={shortlistOverlayTargets}
         onToggleTrackTarget={onToggleTrackTarget}
         onOpenShortlistTarget={onOpenShortlistTarget}
+        onSelectPlayer={onSelectPlayer}
       />
     );
   },
