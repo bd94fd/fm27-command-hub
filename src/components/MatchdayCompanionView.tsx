@@ -270,16 +270,16 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
     <div className="rounded-2xl border-2 border-emerald-500/40 surface-recessed p-4 sm:p-5 space-y-5 text-slate-100 shadow-xl">
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 shrink-0">
             <Smartphone className="w-5 h-5" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <SectionHeading level={2} scale="section" className="text-white">
                 Matchday Touchline Companion
               </SectionHeading>
-              <StatusBadge tone="positive" size="sm" className="font-mono font-bold">
+              <StatusBadge tone="positive" size="sm" wrap className="font-mono font-bold">
                 {activeShape}
               </StatusBadge>
             </div>
@@ -360,7 +360,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
 
       {/* Section 1: Active Starting XI High-Contrast Dual-Phase Strip */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
           <span className="font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
             <Shield className="w-4 h-4" />
             Active Starting XI — Dual-Phase IP / OOP &amp; Rest-Defence Assignments
@@ -389,7 +389,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                 key={slot.slotId}
                 className="rounded-xl border border-slate-800 bg-slate-900/95 p-3 space-y-1.5"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-emerald-300">
                       {slot.label}
@@ -401,12 +401,13 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                   {p && (
                     <StatusBadge
                       tone={durTone}
+                      wrap
                       title={
                         isInjuryProne
                           ? 'Injury-Prone — manage workload and sub early'
                           : 'Stamina & Natural Fitness (Durability)'
                       }
-                      className="font-mono shrink-0"
+                      className="font-mono"
                     >
                       Sta {stamina}
                       {natFit !== null ? ` · NF ${natFit}` : ''}
@@ -416,10 +417,10 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1">
-                  <StatusBadge tone="positive" className="font-semibold">
+                  <StatusBadge tone="positive" wrap className="font-semibold">
                     IP: {slot.ipRole}
                   </StatusBadge>
-                  <StatusBadge tone="info" className="font-semibold">
+                  <StatusBadge tone="info" wrap className="font-semibold">
                     OOP: {slot.oopRole}
                   </StatusBadge>
                 </div>
@@ -444,33 +445,33 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
           </div>
 
           <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between rounded-lg surface-recessed border border-slate-800 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 rounded-lg surface-recessed border border-slate-800 px-3 py-2">
               <span className="text-slate-400">Near-Post Aerial Flick:</span>
-              <strong className="font-mono text-emerald-300">
+              <strong className="font-mono text-emerald-300 break-words min-w-0">
                 {setPieceAssignments.nearPostTarget
                   ? `${setPieceAssignments.nearPostTarget.name} (JR ${setPieceAssignments.nearPostTarget.attributes.jumpingReach})`
                   : '--'}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-lg surface-recessed border border-slate-800 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 rounded-lg surface-recessed border border-slate-800 px-3 py-2">
               <span className="text-slate-400">Far-Post Attacking Runner:</span>
-              <strong className="font-mono text-sky-300">
+              <strong className="font-mono text-sky-300 break-words min-w-0">
                 {setPieceAssignments.farPostRunner
                   ? `${setPieceAssignments.farPostRunner.name} (JR ${setPieceAssignments.farPostRunner.attributes.jumpingReach})`
                   : '--'}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-lg surface-recessed border border-slate-800 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 rounded-lg surface-recessed border border-slate-800 px-3 py-2">
               <span className="text-slate-400">Edge Counter-Recovery Guard:</span>
-              <strong className="font-mono text-amber-300">
+              <strong className="font-mono text-amber-300 break-words min-w-0">
                 {setPieceAssignments.edgeRecoveryGuard
                   ? `${setPieceAssignments.edgeRecoveryGuard.name} (Pac ${setPieceAssignments.edgeRecoveryGuard.attributes.pace})`
                   : '--'}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-lg surface-recessed border border-slate-800 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 rounded-lg surface-recessed border border-slate-800 px-3 py-2">
               <span className="text-slate-400">Corner / Penalty Takers:</span>
-              <strong className="font-mono text-slate-200">
+              <strong className="font-mono text-slate-200 break-words min-w-0">
                 {setPieceAssignments.cornerTaker?.name || '--'} /{' '}
                 {setPieceAssignments.penaltyTaker?.name || '--'}
               </strong>
@@ -480,7 +481,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
 
         {/* Interactive 62'/75' Matchday Touchline Checklist */}
         <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
               <Timer className="w-4 h-4" />
               Live Touchline &amp; 62&apos;/75&apos; Substitution Checklist

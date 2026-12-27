@@ -23,7 +23,7 @@ export interface StatusBadgeProps {
   interactive?: boolean;
   /** Opt-in live region semantics (role="status", aria-live="polite", aria-atomic="true"). */
   live?: boolean;
-  /** Allow badge label text to wrap on narrow or zoomed viewports (defaults to nowrap). */
+  /** Allow badge label text to wrap on narrow or zoomed viewports (defaults to true). */
   wrap?: boolean;
   icon?: React.ReactNode;
   title?: string;
@@ -43,7 +43,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   size = 'xs',
   interactive = false,
   live = false,
-  wrap = false,
+  wrap = true,
   icon,
   title,
   ariaLabel,
@@ -51,7 +51,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   'data-testid': dataTestId,
 }) => {
   const toneClass = interactive ? getStatusInteractiveBadgeClass(tone) : getStatusBadgeClass(tone);
-  const wrapClass = wrap ? 'whitespace-normal break-words max-w-full' : 'whitespace-nowrap';
+  const wrapClass = wrap
+    ? 'whitespace-normal break-words max-w-full text-left'
+    : 'whitespace-nowrap';
   return (
     <span
       data-testid={dataTestId}
