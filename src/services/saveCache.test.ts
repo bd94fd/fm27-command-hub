@@ -1518,7 +1518,7 @@ test('R421: openSaveCacheDb attaches db.onversionchange to close open handles cl
   }
 });
 
-test('R421: openSaveCacheDb waits through req.onblocked and resolves when sibling tab unblocks in time', async () => {
+test('R421: openSaveCacheDb waits through req.onblocked and resolves when sibling tab unblocks in time', async (t) => {
   const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
   let closeCalls = 0;
   let upgradeRan = false;
@@ -1557,6 +1557,7 @@ test('R421: openSaveCacheDb waits through req.onblocked and resolves when siblin
     open: () => openReq,
   };
 
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const openPromise = openSaveCacheDb(200);
 
@@ -1565,7 +1566,7 @@ test('R421: openSaveCacheDb waits through req.onblocked and resolves when siblin
     openReq.onblocked?.();
 
     // Sibling tab closes its handle before the grace timeout expires.
-    await new Promise((resolve) => setTimeout(resolve, 15));
+    t.mock.timers.tick(15);
     openReq.onupgradeneeded?.();
     upgradeRan = stores.has(SAVE_CACHE_STORE) && stores.has(SNAPSHOT_HISTORY_STORE);
     openReq.onsuccess?.();
@@ -1583,6 +1584,7 @@ test('R421: openSaveCacheDb waits through req.onblocked and resolves when siblin
     dbObj.onversionchange?.();
     assert.equal(closeCalls, 1);
   } finally {
+    t.mock.timers.reset();
     if (originalIndexedDb === undefined) {
       delete (globalThis as { indexedDB?: unknown }).indexedDB;
     } else {
@@ -3116,6 +3118,10 @@ test('R692: replaceSaveHistoryAndChronicleChapters invalidates snapshotHistoryCa
   const historyStore = new Map<string, SaveHistoryPoint>([[snap1.cacheKey, snap1]]);
   let getAllCount = 0;
   let releaseWriteTx: (() => void) | null = null;
+  let resolveWriteTxStarted!: () => void;
+  const writeTxStarted = new Promise<void>((resolve) => {
+    resolveWriteTxStarted = resolve;
+  });
 
   (globalThis as { indexedDB?: unknown }).indexedDB = {
     open: () => {
@@ -3148,6 +3154,7 @@ test('R692: replaceSaveHistoryAndChronicleChapters invalidates snapshotHistoryCa
           };
           if (mode === 'readwrite') {
             releaseWriteTx = () => (tx.oncomplete as (() => void) | null)?.();
+            resolveWriteTxStarted();
           }
           return tx;
         },
@@ -3177,7 +3184,7 @@ test('R692: replaceSaveHistoryAndChronicleChapters invalidates snapshotHistoryCa
     const replacePromise = replaceSaveHistoryAndChronicleChapters([snap2], [], {
       silentCrossTab: true,
     });
-    await new Promise((r) => setTimeout(r, 10));
+    await writeTxStarted;
     assert.ok(releaseWriteTx, 'Expected write transaction to be in flight');
 
     // Reading while restore is in flight must NOT serve stale cached snap1
@@ -3211,7 +3218,7 @@ test('R774: collectHistoricalClubPlayerUids filters by clubName, excludes triali
     saveName: 'zelzate-oct.fm',
     clubName: 'KVV Zelzate',
     inGameDate: '01/10/2027',
-    capturedAt: '2027-10-03T10:00:00.000Z',
+    capturedAt: '2027-10-01T10:00:00.000Z',
     players: [
       makePlayer({ id: 'p1', uid: 1001, name: 'Core Mid' }),
       makePlayer({ id: 'p2', uid: 1002, name: 'Trialist Wing', onTrial: true }),
@@ -3260,7 +3267,7 @@ test('R774: collectHistoricalClubPlayerUids filters by clubName, excludes triali
     saveName: 'zelzate-nov.fm',
     clubName: 'KVV Zelzate',
     inGameDate: '01/11/2027',
-    capturedAt: '2027-10-01T10:00:00.000Z',
+    capturedAt: '2027-11-01T10:00:00.000Z',
     players: [
       makePlayer({ id: 'p1b', uid: 1001, name: 'Core Mid Duplicate' }),
       makePlayer({ id: 'p7', uid: 1005, name: 'New Signing' }),
@@ -3302,18 +3309,18 @@ test('R774: collectHistoricalClubPlayerUids filters by clubName, excludes triali
     assert.deepEqual(await collectHistoricalClubPlayerUids('KVV Zelzate', 0), []);
     assert.deepEqual(await collectHistoricalClubPlayerUids('KVV Zelzate', -5), []);
 
-    // Club-name filtered (case-insensitive, trimmed), trialists excluded, invalid UIDs skipped, deduplicated
+    // Club-name filtered (case-insensitive, trimmed), trialists excluded, invalid UIDs skipped, deduplicated in newest-first order
     const zelzateUids = await collectHistoricalClubPlayerUids('  kvv zelzate  ');
-    assert.deepEqual(zelzateUids, [1001, 1003, 1005, 1006]);
+    assert.deepEqual(zelzateUids, [1001, 1005, 1006, 1003]);
 
-    // Unfiltered includes other clubs too
+    // Unfiltered includes other clubs too (newest-first: snapZelzate2 -> snapOtherClub -> snapZelzate1)
     const allUids = await collectHistoricalClubPlayerUids();
     assert.ok(allUids.includes(9001));
-    assert.deepEqual(allUids, [1001, 1003, 9001, 1005, 1006]);
+    assert.deepEqual(allUids, [1001, 1005, 1006, 9001, 1003]);
 
-    // Limit capping stops once limit is reached
+    // Limit capping stops once limit is reached (newest-first)
     const capped = await collectHistoricalClubPlayerUids('KVV Zelzate', 2);
-    assert.deepEqual(capped, [1001, 1003]);
+    assert.deepEqual(capped, [1001, 1005]);
   } finally {
     invalidateSaveHistoryPointsCache();
     if (originalIndexedDb === undefined) {

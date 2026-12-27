@@ -140,3 +140,169 @@ test('R91 regression guard: StaffDirectory integrates StaffActionPlanPanel and A
   assert.match(dir, /onAskAnalyst/);
   assert.match(main, /onAskAnalyst=\{onAskAnalystPrompt\}/);
 });
+
+test('R887: buildStaffActionPlan sorts multi-item buckets across overloadedCoaches, priorityRenewals, letExpireOrUpgrade, and payrollWatch', () => {
+  const staff: StaffRecord[] = [
+    // Two overloaded coaches leading distinct coaching groups so both land in overloadedCoaches
+    makeStaff(
+      'c-outfield',
+      'Zara Outfield',
+      'Coach',
+      { wagePw: 600, expires: '01/05/2028' },
+      {
+        attacking: 18,
+        defending: 18,
+        tactical: 18,
+        technical: 18,
+        possession: 18,
+        mental: 17,
+        determination: 17,
+        motivating: 17,
+        man_management: 17,
+        goalkeeping: 1,
+        fitness: 1,
+      },
+    ),
+    makeStaff(
+      'c-gk-fit',
+      'Alex Specialist',
+      'Goalkeeping Coach',
+      { wagePw: 550, expires: '15/03/2028' },
+      {
+        goalkeeping: 19,
+        fitness: 19,
+        tactical: 18,
+        technical: 18,
+        mental: 18,
+        determination: 18,
+        motivating: 18,
+        man_management: 18,
+        attacking: 1,
+        defending: 1,
+        possession: 1,
+      },
+    ),
+    // Extra strong expiring scout to test priorityRenewals sorting (stars desc, then daysRemaining asc)
+    makeStaff(
+      'r-renew-1',
+      'Chief Scout High',
+      'Chief Scout',
+      { wagePw: 700, expires: '30/06/2028' },
+      {
+        judging_player_ability: 18,
+        judging_player_potential: 18,
+        adaptability: 17,
+        determination: 17,
+        tactical_knowledge: 17,
+        analysing_data: 17,
+      },
+    ),
+    makeStaff(
+      'r-renew-2',
+      'Scout Earlier Expiry',
+      'Scout',
+      { wagePw: 500, expires: '01/04/2028' },
+      {
+        judging_player_ability: 18,
+        judging_player_potential: 18,
+        adaptability: 17,
+        determination: 17,
+        tactical_knowledge: 17,
+        analysing_data: 17,
+      },
+    ),
+    // Multiple low-rated expiring staff with different wages for letExpireOrUpgrade and payrollWatch sorting
+    makeStaff(
+      'w-low-1',
+      'Low Paid Scout',
+      'Scout',
+      { wagePw: 300, expires: '30/06/2028' },
+      {
+        judging_player_ability: 4,
+        judging_player_potential: 4,
+        adaptability: 4,
+        determination: 4,
+        analysing_data: 4,
+        tactical_knowledge: 4,
+      },
+    ),
+    makeStaff(
+      'w-high-1',
+      'Expensive Weak Scout',
+      'Scout',
+      { wagePw: 1200, expires: '30/06/2028' },
+      {
+        judging_player_ability: 4,
+        judging_player_potential: 4,
+        adaptability: 4,
+        determination: 4,
+        analysing_data: 4,
+        tactical_knowledge: 4,
+      },
+    ),
+    makeStaff(
+      'w-tie-a',
+      'Tie Wage Worse Scout',
+      'Scout',
+      { wagePw: 900, expires: '30/06/2028' },
+      {
+        judging_player_ability: 2,
+        judging_player_potential: 2,
+        adaptability: 2,
+        determination: 2,
+        analysing_data: 2,
+        tactical_knowledge: 2,
+      },
+    ),
+    makeStaff(
+      'w-tie-b',
+      'Tie Wage Slightly Better Scout',
+      'Scout',
+      { wagePw: 900, expires: '30/06/2028' },
+      {
+        judging_player_ability: 6,
+        judging_player_potential: 6,
+        adaptability: 6,
+        determination: 6,
+        analysing_data: 6,
+        tactical_knowledge: 6,
+      },
+    ),
+  ];
+
+  const plan = buildStaffActionPlan(staff, '15/02/2028', 'KVV Zelzate');
+
+  // overloadedCoaches sorted by units desc, then name asc
+  assert.ok(plan.overloadedCoaches.length >= 2);
+  for (let i = 1; i < plan.overloadedCoaches.length; i++) {
+    const prev = plan.overloadedCoaches[i - 1];
+    const curr = plan.overloadedCoaches[i];
+    assert.ok(
+      prev.units > curr.units ||
+        (prev.units === curr.units && prev.name.localeCompare(curr.name) <= 0),
+    );
+  }
+
+  // priorityRenewals sorted by stars desc, then daysRemaining asc
+  assert.ok(plan.priorityRenewals.length >= 3);
+  for (let i = 1; i < plan.priorityRenewals.length; i++) {
+    const prev = plan.priorityRenewals[i - 1];
+    const curr = plan.priorityRenewals[i];
+    assert.ok(
+      (prev.stars ?? 0) > (curr.stars ?? 0) ||
+        ((prev.stars ?? 0) === (curr.stars ?? 0) &&
+          (prev.daysRemaining ?? 999) <= (curr.daysRemaining ?? 999)),
+    );
+  }
+
+  // letExpireOrUpgrade sorted by wagePw desc
+  assert.equal(plan.letExpireOrUpgrade.length, 4);
+  assert.equal(plan.letExpireOrUpgrade[0].member.name, 'Expensive Weak Scout');
+  assert.equal(plan.letExpireOrUpgrade[3].member.name, 'Low Paid Scout');
+
+  // payrollWatch sorted by wagePw desc, then stars asc, capped at top 3
+  assert.equal(plan.payrollWatch.length, 3);
+  assert.equal(plan.payrollWatch[0].member.name, 'Expensive Weak Scout');
+  assert.equal(plan.payrollWatch[1].member.name, 'Tie Wage Worse Scout');
+  assert.equal(plan.payrollWatch[2].member.name, 'Tie Wage Slightly Better Scout');
+});

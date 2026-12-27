@@ -9,9 +9,12 @@ import {
   formatThreeTierDepthForAnalyst,
 } from './tacticalPlayAndDepth.ts';
 
+let nextMatchId = 0;
+let nextPlayerId = 0;
+
 function mkMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
   return {
-    id: `m-${Math.random().toString(36).slice(2, 7)}`,
+    id: `m-${++nextMatchId}`,
     eventNumber: 1,
     date: '2026-09-12',
     competition: 'Eerste Nationale VV',
@@ -56,7 +59,7 @@ function mkTactic(overrides: Partial<LastMatchTacticBlueprint> = {}): LastMatchT
 
 function mkPlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
-    id: `p-${Math.random().toString(36).slice(2, 7)}`,
+    id: `p-${++nextPlayerId}`,
     number: 8,
     name: 'Test Player',
     position: 'MC',

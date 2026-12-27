@@ -7,7 +7,7 @@
  * Partitions merged V8 coverage summaries into four independent tiers:
  *   - Core TS (src .ts): 98% lines / 88% branches / 96% functions (per-file 80% / 75% / 80%)
  *   - Server (server .ts + server.ts): 98% lines / 91% branches / 94% functions (per-file 85% / 85% / 80%)
- *   - React UI (src .tsx): 94% lines / 82% branches / 82% functions (per-file 70% / 65% / 70%)
+ *   - React UI (src .tsx): 96% lines / 86% branches / 88% functions (per-file 70% / 65% / 70%)
  *   - Worker (public/fm-save-worker.js): 98% lines / 91% branches / 98% functions (per-file 95% / 90% / 95%)
  *
  * Scans the filesystem for all runtime `.ts`, `.tsx`, and worker `.js` source
@@ -47,7 +47,7 @@ export const COVERAGE_TIERS = [
     id: 'react',
     label: 'React UI',
     scope: 'src/**/*.tsx',
-    thresholds: { lines: 94, branches: 82, functions: 82 },
+    thresholds: { lines: 96, branches: 86, functions: 88 },
     perFileMinLines: 70,
     perFileMinBranches: 65,
     perFileMinFunctions: 70,

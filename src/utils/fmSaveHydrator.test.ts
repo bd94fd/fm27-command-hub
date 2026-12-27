@@ -583,8 +583,20 @@ test('Worker cache-buster is bumped to ?v=105 and FmImportScope supports club_an
   assert.equal(clampAttributeValue(0), 1);
   assert.equal(clampAttributeValue(-4), 1);
   assert.equal(clampAttributeValue(14.6), 15);
+  assert.equal(clampAttributeValue(12), 12);
+  assert.equal(clampAttributeValue(Number.NaN), 1);
+  assert.equal(clampAttributeValue(Number.POSITIVE_INFINITY), 1);
+  assert.equal(clampAttributeValue(Number.NEGATIVE_INFINITY), 1);
+  assert.equal(clampAttributeValue('15' as unknown as number), 1);
+  assert.equal(clampAttributeValue(undefined as unknown as number), 1);
   assert.equal(clampConditionSharpness(130), 100);
   assert.equal(clampConditionSharpness(-5), 0);
+  assert.equal(clampConditionSharpness(84.4), 84);
+  assert.equal(clampConditionSharpness(Number.NaN), 0);
+  assert.equal(clampConditionSharpness(Number.POSITIVE_INFINITY), 0);
+  assert.equal(clampConditionSharpness(Number.NEGATIVE_INFINITY), 0);
+  assert.equal(clampConditionSharpness('90' as unknown as number), 0);
+  assert.equal(clampConditionSharpness(null as unknown as number), 0);
 });
 
 test('deriveQualitativeScoutBadges derives qualitative Scout Report Badges from reliability flags', () => {

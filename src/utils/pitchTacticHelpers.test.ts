@@ -334,3 +334,166 @@ test('R559: applyCustomSlotOverrides recomputes warnings on manual swaps, clears
   const stCup = cupNotSuspended.find((s) => s.slotId === 'ST')!;
   assert.deepEqual(stCup.warnings, []);
 });
+
+test('R887: buildSwappedCustomSlots preserves existing customOverrides, untouched slots, and falls back to customSlots playerIds', () => {
+  // Missing slot IDs return null
+  assert.equal(
+    buildSwappedCustomSlots({
+      activeShape: '4-3-3 DM Wide',
+      activeSlots: [],
+      customSlots: [],
+      sourceSlotId: '',
+      targetSlotId: 'ST',
+    }),
+    null,
+  );
+
+  // When activeSlots omit players, playerIds and roles resolve from existing customSlots and template defaults
+  const swappedFromCustom = buildSwappedCustomSlots({
+    activeShape: '4-3-3 DM Wide',
+    activeSlots: [],
+    customSlots: [
+      { slotId: 'ST', ipRole: 'Channel Forward', oopRole: 'Pressing Forward', playerId: 'p-st' },
+      { slotId: 'GK', ipRole: 'Sweeper Keeper', oopRole: 'Sweeper Keeper', playerId: 'p-gk' },
+      { slotId: 'DM', ipRole: 'Half-Back', oopRole: 'Screening DM', playerId: 'p-dm' },
+    ],
+    sourceSlotId: 'ST',
+    targetSlotId: 'GK',
+  });
+  assert.ok(swappedFromCustom);
+  assert.equal(swappedFromCustom.length, 3);
+  assert.deepEqual(
+    swappedFromCustom.find((c) => c.slotId === 'DM'),
+    { slotId: 'DM', ipRole: 'Half-Back', oopRole: 'Screening DM', playerId: 'p-dm' },
+  );
+  assert.deepEqual(
+    swappedFromCustom.find((c) => c.slotId === 'ST'),
+    { slotId: 'ST', ipRole: 'Channel Forward', oopRole: 'Pressing Forward', playerId: 'p-gk' },
+  );
+  assert.deepEqual(
+    swappedFromCustom.find((c) => c.slotId === 'GK'),
+    { slotId: 'GK', ipRole: 'Sweeper Keeper', oopRole: 'Sweeper Keeper', playerId: 'p-st' },
+  );
+
+  // Template default role fallback when customSlots omit ipRole/oopRole and activeSlots are empty
+  const swappedWithTplDefaults = buildSwappedCustomSlots({
+    activeShape: '4-3-3 DM Wide',
+    activeSlots: [],
+    customSlots: [
+      { slotId: 'ST', playerId: 'p-st' } as unknown as {
+        slotId: string;
+        ipRole: string;
+        oopRole: string;
+        playerId: string;
+      },
+      { slotId: 'GK', playerId: 'p-gk' } as unknown as {
+        slotId: string;
+        ipRole: string;
+        oopRole: string;
+        playerId: string;
+      },
+    ],
+    sourceSlotId: 'ST',
+    targetSlotId: 'GK',
+  });
+  assert.ok(swappedWithTplDefaults);
+  assert.ok((swappedWithTplDefaults.find((c) => c.slotId === 'ST')?.ipRole ?? '').length > 0);
+  assert.ok((swappedWithTplDefaults.find((c) => c.slotId === 'GK')?.oopRole ?? '').length > 0);
+});
+
+test('R887: buildTacticsReportData covers savedTactics reconstruction, team-instruction precedence, unassigned slots, and non-finite ability', () => {
+  const savedTactic = {
+    name: 'Zelzate High Press',
+    mentality: 'Attacking',
+    teamInstructions: {
+      inPossession: ['Shorter Passing'],
+      inTransition: ['Counter-Press'],
+      outOfPossession: ['High Press'],
+    },
+    slots: [
+      {
+        slotIndex: 0,
+        position: 'GK',
+        playerName: 'Keeper One',
+        inPossessionRole: 'Sweeper Keeper',
+        outOfPossessionRole: 'Goalkeeper',
+      },
+      {
+        slotIndex: 10,
+        position: 'ST',
+        playerName: 'Striker Nine',
+        inPossessionRole: 'Channel Forward',
+        outOfPossessionRole: 'Pressing Forward',
+      },
+    ],
+  } as unknown as DeepTacticRecord;
+
+  // 1. Saved tactic teamInstructions & mentality used when preset overrides are absent
+  const squadWithNanAbility = sampleSquad.map((p) =>
+    p.id === 'p-st' ? { ...p, ability: Number.NaN } : p,
+  );
+  const fromSaved = buildTacticsReportData({
+    players: squadWithNanAbility,
+    activeShape: '4-3-3 DM Wide',
+    customSlots: [],
+    presetName: '   ',
+    savedTactics: [savedTactic],
+    selectedSavedTacticIndex: 0,
+  });
+  assert.equal(fromSaved.presetName, 'Home');
+  assert.equal(fromSaved.mentality, 'Attacking');
+  assert.deepEqual(fromSaved.teamInstructions, {
+    inPossession: ['Shorter Passing'],
+    inTransition: ['Counter-Press'],
+    outOfPossession: ['High Press'],
+  });
+  const strikerSlot = fromSaved.slots.find((s) => s.playerName === 'Striker Nine');
+  assert.ok(strikerSlot);
+  assert.equal(strikerSlot.abilityStars, null);
+
+  // 2. presetTeamInstructions and presetMentality take precedence over savedTactic
+  const withPresetOverride = buildTacticsReportData({
+    players: sampleSquad,
+    activeShape: '4-3-3 DM Wide',
+    customSlots: [],
+    presetName: 'Away Block',
+    presetMentality: 'Cautious',
+    presetTeamInstructions: {
+      inPossession: [],
+      inTransition: ['Regroup'],
+      outOfPossession: [],
+    },
+    savedTactics: [savedTactic],
+  });
+  assert.equal(withPresetOverride.presetName, 'Away Block');
+  assert.equal(withPresetOverride.mentality, 'Cautious');
+  assert.deepEqual(withPresetOverride.teamInstructions, {
+    inPossession: [],
+    inTransition: ['Regroup'],
+    outOfPossession: [],
+  });
+
+  // 3. Empty squad produces unassigned slots and null avgFitPct / per-slot fit percentages
+  const emptyReport = buildTacticsReportData({
+    players: [],
+    activeShape: '4-3-3 DM Wide',
+    customSlots: [],
+    presetTeamInstructions: {
+      inPossession: [],
+      inTransition: [],
+      outOfPossession: [],
+    },
+  });
+  assert.equal(emptyReport.avgFitPct, null);
+  assert.equal(emptyReport.mentality, 'Balanced');
+  assert.equal(emptyReport.teamInstructions, undefined);
+  assert.equal(emptyReport.slots.length, 11);
+  for (const slot of emptyReport.slots) {
+    assert.equal(slot.playerName, 'Unassigned');
+    assert.equal(slot.position, '');
+    assert.equal(slot.ipFitPct, null);
+    assert.equal(slot.oopFitPct, null);
+    assert.equal(slot.combinedFitPct, null);
+    assert.equal(slot.abilityStars, null);
+  }
+});

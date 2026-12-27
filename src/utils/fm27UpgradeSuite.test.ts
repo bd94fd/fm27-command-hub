@@ -557,7 +557,7 @@ test('clearSaveHistoryPoints and clearAllSaveCache degrade cleanly when IndexedD
   assert.equal(typeof allCleared, 'boolean');
 });
 
-test('putCachedSavePayload enforces MAX_CACHED_SAVES limit in parsed_saves', async () => {
+test('putCachedSavePayload enforces MAX_CACHED_SAVES limit in parsed_saves', async (t) => {
   const stores = new Map<string, Map<string, unknown>>([[SAVE_CACHE_STORE, new Map()]]);
   const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
 
@@ -618,12 +618,13 @@ test('putCachedSavePayload enforces MAX_CACHED_SAVES limit in parsed_saves', asy
   };
 
   (globalThis as { indexedDB?: unknown }).indexedDB = mockIndexedDb;
+  t.mock.timers.enable({ apis: ['Date'] });
   try {
     assert.equal(MAX_CACHED_SAVES, 5);
     for (let i = 1; i <= MAX_CACHED_SAVES + 2; i++) {
       const ok = await putCachedSavePayload('auto_save.fm', `0${i}/08/2027`, { idx: i });
       assert.equal(ok, true);
-      await new Promise((r) => setTimeout(r, 2));
+      t.mock.timers.tick(10);
     }
 
     const storeMap = stores.get(SAVE_CACHE_STORE)!;
@@ -635,6 +636,7 @@ test('putCachedSavePayload enforces MAX_CACHED_SAVES limit in parsed_saves', asy
     assert.deepEqual(await getCachedSavePayload('auto_save.fm', '03/08/2027'), { idx: 3 });
     assert.deepEqual(await getCachedSavePayload('auto_save.fm', '07/08/2027'), { idx: 7 });
   } finally {
+    t.mock.timers.reset();
     if (originalIndexedDb === undefined) {
       delete (globalThis as { indexedDB?: unknown }).indexedDB;
     } else {

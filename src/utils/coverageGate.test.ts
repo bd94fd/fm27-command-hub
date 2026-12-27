@@ -144,7 +144,7 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
   const baseFiles = [
     makeFile('src/utils/a.ts', 98, 89, 97),
     makeFile('server.ts', 98, 93, 95),
-    makeFile('src/components/Card.tsx', 95, 83, 83),
+    makeFile('src/components/Card.tsx', 97, 87, 89),
     makeFile('public/fm-save-worker.js', 99, 92, 99),
   ];
   const runtimeFiles = [
@@ -170,7 +170,7 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
       files: [
         makeFile('src/utils/a.ts', 97, 89, 97),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/Card.tsx', 95, 83, 83),
+        makeFile('src/components/Card.tsx', 97, 87, 89),
         makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
@@ -188,7 +188,7 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
       files: [
         makeFile('src/utils/a.ts', 98, 89, 97),
         makeFile('server.ts', 98, 90, 95),
-        makeFile('src/components/Card.tsx', 95, 83, 83),
+        makeFile('src/components/Card.tsx', 97, 87, 89),
         makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
@@ -200,13 +200,13 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
   assert.equal(serverFail.passed, false);
   assert.match(serverFail.failures[0], /\[Server\] Branch coverage 90\.00% is below threshold 91%/);
 
-  // Drop React UI functions below 82% while others pass
+  // Drop React UI functions below 88% while others pass
   const reactFail = evaluateTieredCoverage({
     mergedSummary: {
       files: [
         makeFile('src/utils/a.ts', 98, 89, 97),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/Card.tsx', 95, 83, 81),
+        makeFile('src/components/Card.tsx', 97, 87, 87),
         makeFile('public/fm-save-worker.js', 99, 92, 99),
       ],
     },
@@ -218,7 +218,7 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
   assert.equal(reactFail.passed, false);
   assert.match(
     reactFail.failures[0],
-    /\[React UI\] Function coverage 81\.00% is below threshold 82%/,
+    /\[React UI\] Function coverage 87\.00% is below threshold 88%/,
   );
 
   // Drop Worker branches below 91% while others pass
@@ -227,7 +227,7 @@ test('evaluateTieredCoverage enforces each tier independently and fails if any s
       files: [
         makeFile('src/utils/a.ts', 98, 89, 97),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/Card.tsx', 95, 83, 83),
+        makeFile('src/components/Card.tsx', 97, 87, 89),
         makeFile('public/fm-save-worker.js', 99, 90, 99),
       ],
     },
@@ -318,7 +318,7 @@ test('evaluateTieredCoverage fails when only staleBaseline entries are present e
       files: [
         makeFile('src/utils/covered.ts', 98, 90, 96),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/Covered.tsx', 95, 83, 83),
+        makeFile('src/components/Covered.tsx', 97, 87, 89),
         makeFile('public/fm-save-worker.js', 99, 94, 100),
       ],
     },
@@ -630,11 +630,11 @@ test('R316/R415/R513/R592 unloaded and per-file ratchet manifests are valid, sor
     }
   }
 
-  // Verify default aggregate and per-file tier thresholds meet R724 floors
+  // Verify default aggregate and per-file tier thresholds meet R724/R887 floors
   const byId = new Map(COVERAGE_TIERS.map((t) => [t.id, t.thresholds]));
   assert.deepEqual(byId.get('core'), { lines: 98, branches: 88, functions: 96 });
   assert.deepEqual(byId.get('server'), { lines: 98, branches: 91, functions: 94 });
-  assert.deepEqual(byId.get('react'), { lines: 94, branches: 82, functions: 82 });
+  assert.deepEqual(byId.get('react'), { lines: 96, branches: 86, functions: 88 });
   assert.deepEqual(byId.get('worker'), { lines: 98, branches: 91, functions: 98 });
 
   const perFileById = new Map(
