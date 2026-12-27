@@ -578,14 +578,28 @@ test('R724: PitchZoneHeatmap populated ST drill-down and AgeMinutesCurveChart mi
   assert.match(populatedPitchHtml, /Avg 4\.5★/);
   assert.match(populatedPitchHtml, /Kylian/);
 
-  // AgeMinutesCurveChart zero-minutes branch
+  // AgeMinutesCurveChart zero-minutes branch (Full Sync preseason)
   const preSeasonHtml = renderToStaticMarkup(
     React.createElement(AgeMinutesCurveChart, {
       players: [makePlayer({ id: 'pre-1', name: 'Pele', age: 21, minutes: 0 })],
     }),
   );
   assert.match(preSeasonHtml, /minutes share updates once matches are played/);
+  assert.match(preSeasonHtml, /Pre-season squad mix/);
   assert.match(preSeasonHtml, /Pele/);
+
+  // R868: AgeMinutesCurveChart zero-minutes branch under Fast Sync
+  const fastSyncAgeHtml = renderToStaticMarkup(
+    React.createElement(AgeMinutesCurveChart, {
+      players: [makePlayer({ id: 'pre-1', name: 'Pele', age: 21, minutes: 0 })],
+      isFastSync: true,
+    }),
+  );
+  assert.match(fastSyncAgeHtml, /Fast Sync skipped season minutes/);
+  assert.doesNotMatch(fastSyncAgeHtml, /once matches are played/);
+  assert.doesNotMatch(fastSyncAgeHtml, /Pre-season squad mix/);
+  assert.doesNotMatch(fastSyncAgeHtml, /after matchday 1/);
+  assert.match(fastSyncAgeHtml, /Pele/);
 
   // AgeMinutesCurveChart active-minutes branch with heavy regular, light rotation, and >8 overflow
   const activeSquad = [

@@ -38,6 +38,25 @@ describe('FinishingDumbbellChart behavioral DOM tests', () => {
     assert.ok(screen.getByText(/No Assists or xA recorded yet/i));
   });
 
+  test('R868: renders Fast Sync empty-state copy without claiming zero matches or repeating Run Full Sync buttons', () => {
+    render(
+      <FinishingDumbbellChart
+        players={[makeComponentPlayer({ goals: 0, xG: 0, assists: 0, xA: 0 })]}
+        isFastSync={true}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Goals & xG skipped in Fast Sync/i));
+    assert.ok(screen.getByText(/Fast Sync skipped season match stats/i));
+    assert.ok(screen.queryByText(/No Goals or xG recorded yet/i) === null);
+    assert.ok(screen.queryByText(/Once competitive matches are played/i) === null);
+    assert.ok(screen.queryByRole('button', { name: /Run Full Sync/i }) === null);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Assists vs xA' }));
+    assert.ok(screen.getByText(/Assists & xA skipped in Fast Sync/i));
+    assert.ok(screen.queryByText(/No Assists or xA recorded yet/i) === null);
+  });
+
   test('renders Goals vs xG and Assists vs xA rows and invokes onSelectPlayer on click', () => {
     const selected: string[] = [];
     const hot = makeComponentPlayer({

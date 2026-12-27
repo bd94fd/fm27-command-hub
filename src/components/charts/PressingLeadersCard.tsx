@@ -14,11 +14,13 @@ import { MISSING_VALUE } from '../../utils/formatting';
 export interface PressingLeadersCardProps {
   players: PlayerRecord[];
   onSelectPlayer?: (player: PlayerRecord) => void;
+  isFastSync?: boolean;
 }
 
 export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
   players,
   onSelectPlayer,
+  isFastSync = false,
 }) => {
   const leaderboard = useMemo(() => buildSquadPressingLeaderboard(players, 10), [players]);
   const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
@@ -37,7 +39,11 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
             </SectionHeading>
             <MetricInfoPopover metricId="xg_xa_pressures" />
           </div>
-          <p className="type-body text-slate-500 dark:text-slate-400">{leaderboard.headline}</p>
+          <p className="type-body text-slate-500 dark:text-slate-400">
+            {isFastSync && leaderboard.rows.length === 0
+              ? 'Fast Sync skipped season match stats. Run Full Sync to populate pressing intensity and win rates.'
+              : leaderboard.headline}
+          </p>
         </div>
         {leaderboard.teamAvgPressuresPer90 !== null && (
           <div className="flex items-center gap-1.5 shrink-0">
@@ -55,8 +61,9 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
 
       {leaderboard.rows.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 surface-recessed p-4 text-xs text-slate-500 dark:text-slate-400">
-          No competitive pressing stats decoded yet. Once outfielders log pressures in your FM27
-          save, their per-90 rate and win percentage will rank here.
+          {isFastSync
+            ? 'Pressing stats were skipped during Fast Sync to keep decoding fast. Run Full Sync to rank outfielders by per-90 pressures and win percentage.'
+            : 'No competitive pressing stats decoded yet. Once outfielders log pressures in your FM27 save, their per-90 rate and win percentage will rank here.'}
         </div>
       ) : (
         <div className="space-y-1.5">

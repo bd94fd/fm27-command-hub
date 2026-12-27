@@ -74,7 +74,22 @@ describe('R591 PressingLeadersCard behavioral DOM suite', () => {
     render(<PressingLeadersCard players={[makeComponentPlayer({ pressuresAttempted: 0 })]} />);
 
     assert.ok(screen.getByText(/No competitive pressing stats decoded yet/i));
-    assert.equal(screen.queryByText(/Avg /i), null);
+    assert.ok(screen.queryByText(/Avg /i) === null);
+  });
+
+  test('R868: renders Fast Sync empty-state copy without claiming zero competitive matches or repeating Run Full Sync buttons', () => {
+    render(
+      <PressingLeadersCard
+        players={[makeComponentPlayer({ pressuresAttempted: 0 })]}
+        isFastSync={true}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Fast Sync skipped season match stats/i));
+    assert.ok(screen.getByText(/Pressing stats were skipped during Fast Sync/i));
+    assert.ok(screen.queryByText(/No competitive pressing stats decoded yet/i) === null);
+    assert.ok(screen.queryByText(/play competitive matches on FM27/i) === null);
+    assert.ok(screen.queryByRole('button', { name: /Run Full Sync/i }) === null);
   });
 
   test('renders ordered leaderboard, team average pills, bar tone thresholds, and clickable rows', () => {
