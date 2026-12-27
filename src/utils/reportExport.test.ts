@@ -919,3 +919,105 @@ test('R686: reportExport uses club weekly wage shares and excludes incoming loan
   assert.equal(byName['Unknown Expiry Defender'][wageIdx], 1_500);
   assert.equal(byName['Unknown Expiry Defender'][monthsIdx], '');
 });
+
+test('R866: Fast Sync stamps partial-save disclaimers onto PNG, printable HTML, and filenames, replaces empty 0-0-0 match summaries with pending labels, and keeps CSV RFC 4180 compliant', () => {
+  const fullSyncContext: ReportContext = {
+    clubName: 'KVV Zelzate',
+    saveDate: '15/08/2026',
+    players,
+    staff,
+    matches: [],
+    finances,
+    generatedAt: new Date('2026-12-27T12:00:00Z'),
+  };
+  const fastSyncEmptyMatchesContext: ReportContext = {
+    ...fullSyncContext,
+    isFastSync: true,
+  };
+  const fastSyncWithMatchesContext: ReportContext = {
+    ...fullSyncContext,
+    matches,
+    isFastSync: true,
+  };
+
+  // Filenames tag Fast Sync clearly without altering Full Sync
+  assert.equal(
+    buildReportFileName('matches', fullSyncContext, 'csv'),
+    'fm27-KVV-Zelzate-15-08-2026-matches.csv',
+  );
+  assert.equal(
+    buildReportFileName('matches', fastSyncEmptyMatchesContext, 'csv'),
+    'fm27-fast-sync-KVV-Zelzate-15-08-2026-matches.csv',
+  );
+  assert.equal(
+    buildReportFileName('squad', fastSyncEmptyMatchesContext, 'png'),
+    'fm27-fast-sync-KVV-Zelzate-15-08-2026-squad.png',
+  );
+
+  // Full Sync with empty matches preserves baseline 0-0-0 behavior and omits Fast Sync notices
+  const fullSyncModel = buildReportCardModel(fullSyncContext, 'matches');
+  assert.equal(fullSyncModel.isFastSync, undefined);
+  const fullSyncStats = Object.fromEntries(fullSyncModel.headline.map((h) => [h.label, h.value]));
+  assert.equal(fullSyncStats['Matches'], '0');
+  assert.equal(fullSyncStats['Record (W-D-L)'], '0-0-0');
+  assert.equal(fullSyncStats['Shots for'], '0');
+  assert.equal(fullSyncStats['Shots against'], '0');
+  const fullSyncSvg = buildReportCardSvg(fullSyncModel);
+  assert.doesNotMatch(fullSyncSvg, /FAST SYNC|Fast Sync/);
+  const fullSyncPrint = buildPrintableReportHtml(
+    fullSyncModel,
+    buildReportRows('matches', fullSyncContext),
+  );
+  assert.doesNotMatch(fullSyncPrint.html, /fast-sync-notice|Fast Sync/);
+
+  // Fast Sync with empty matches replaces 0-0-0 / 0 shots with pending labels and stamps SVG + HTML
+  const fastSyncMatchesModel = buildReportCardModel(fastSyncEmptyMatchesContext, 'matches');
+  assert.equal(fastSyncMatchesModel.isFastSync, true);
+  assert.match(fastSyncMatchesModel.footer, /Fast Sync partial save/);
+  const fastSyncStats = Object.fromEntries(
+    fastSyncMatchesModel.headline.map((h) => [h.label, h.value]),
+  );
+  assert.equal(fastSyncStats['Matches'], 'Pending Full Sync');
+  assert.equal(fastSyncStats['Record (W-D-L)'], 'Pending Full Sync');
+  assert.equal(fastSyncStats['Total xG for'], '--');
+  assert.equal(fastSyncStats['Total xG against'], '--');
+  assert.equal(fastSyncStats['Shots for'], '--');
+  assert.equal(fastSyncStats['Shots against'], '--');
+
+  const fastSyncSvg = buildReportCardSvg(fastSyncMatchesModel);
+  assert.match(fastSyncSvg, /FM27 COMMAND HUB · FAST SYNC · MATCHES REPORT/);
+  assert.match(fastSyncSvg, /15\/08\/2026 · Fast Sync \(partial save\)/);
+  assert.match(fastSyncSvg, /Pending Full Sync/);
+  assert.doesNotMatch(fastSyncSvg, />0-0-0</);
+
+  const fastSyncPrint = buildPrintableReportHtml(
+    fastSyncMatchesModel,
+    buildReportRows('matches', fastSyncEmptyMatchesContext),
+  );
+  assert.match(fastSyncPrint.html, /class="fast-sync-notice"/);
+  assert.match(fastSyncPrint.html, /Fast Sync · Partial save data/);
+  assert.match(fastSyncPrint.html, /Pending Full Sync/);
+
+  // Fast Sync with populated matches preserves real match figures while still stamping disclaimer
+  const fastSyncPopulatedModel = buildReportCardModel(fastSyncWithMatchesContext, 'matches');
+  const populatedStats = Object.fromEntries(
+    fastSyncPopulatedModel.headline.map((h) => [h.label, h.value]),
+  );
+  assert.equal(populatedStats['Matches'], String(matches.length));
+  assert.notEqual(populatedStats['Record (W-D-L)'], 'Pending Full Sync');
+
+  // Squad PNG/HTML under Fast Sync also carries Fast Sync disclaimer, and CSV stays RFC 4180 compliant
+  const fastSyncSquadModel = buildReportCardModel(fastSyncEmptyMatchesContext, 'squad');
+  assert.match(buildReportCardSvg(fastSyncSquadModel), /FAST SYNC · SQUAD REPORT/);
+  const formulaPlayer = makePlayer({
+    id: 'p-formula',
+    name: '=CMD("calc"), "Quoted"',
+    position: 'ST',
+  });
+  const csv = buildReportCsv('squad', {
+    ...fastSyncEmptyMatchesContext,
+    players: [formulaPlayer],
+  });
+  assert.ok(csv.startsWith('\uFEFF'));
+  assert.match(csv, /"'=CMD\(""calc""\), ""Quoted"""/);
+});

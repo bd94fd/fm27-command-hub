@@ -1375,4 +1375,143 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
       harness.document.createElement = origCreateElement;
     }
   });
+
+  test('R866: shows PartialSaveNotice with working Run Full Sync CTA during Fast Sync without blocking exports, propagates fastSync to SVG preview & club link, and hides notice during Full Sync', async () => {
+    let copiedUrl = '';
+    Object.defineProperty(harness.window.navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          copiedUrl = value;
+        },
+      },
+    });
+    Object.defineProperty(harness.window.navigator, 'share', {
+      configurable: true,
+      value: undefined,
+    });
+
+    let closeCount = 0;
+    let fullSyncCount = 0;
+    const player = makeComponentPlayer({
+      id: 'r866-p1',
+      name: 'Sam Peeters',
+      position: 'ST',
+      rating: null,
+    });
+
+    const fastSyncRender = render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {
+          closeCount += 1;
+        }}
+        onRequestFullSync={() => {
+          fullSyncCount += 1;
+        }}
+        clubName="KVV Zelzate"
+        saveDate="15/08/2026"
+        players={[player]}
+        staff={[]}
+        matches={[]}
+        initialKind="matches"
+        hydratedFmSave={
+          {
+            fastSync: true,
+            decodedPayload: {
+              finances: { balance: 500_000 },
+            },
+          } as unknown as Parameters<typeof ShareReportModal>[0]['hydratedFmSave']
+        }
+      />,
+    );
+
+    // PartialSaveNotice renders during Fast Sync
+    const notice = screen.getByTestId('share-fast-sync-notice');
+    assert.match(notice.textContent ?? '', /Fast Sync · Partial save data/);
+    assert.match(
+      notice.textContent ?? '',
+      /Match history and player season stats need a Full Sync/,
+    );
+
+    // Matches SVG preview carries Fast Sync disclaimer and pending labels instead of 0-0-0
+    const previewImg = screen.getByAltText(/KVV Zelzate/i) as HTMLImageElement;
+    const decodedSvg = decodeURIComponent(
+      previewImg.src.replace(/^data:image\/svg\+xml;charset=utf-8,/, ''),
+    );
+    assert.match(decodedSvg, /FAST SYNC · MATCHES REPORT/);
+    assert.match(decodedSvg, /Pending Full Sync/);
+    assert.doesNotMatch(decodedSvg, />0-0-0</);
+
+    // Export and share buttons remain non-blocking, and club link encodes fastSync: true + disclosure line
+    await waitFor(() => {
+      assert.equal(
+        (screen.getByRole('button', { name: /Share club summary link/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+    assert.equal(
+      (screen.getByRole('button', { name: /Download Matches CSV/i }) as HTMLButtonElement).disabled,
+      false,
+    );
+    assert.ok(screen.getByText(/Fast Sync partial-save label/i));
+
+    fireEvent.click(screen.getByRole('button', { name: /Share club summary link/i }));
+    await waitFor(() => {
+      assert.ok(copiedUrl.includes('?share='));
+    });
+    const clubToken = new URL(copiedUrl).searchParams.get('share');
+    const decodedClub = decodeSharePayload(clubToken);
+    assert.ok(decodedClub && decodedClub.v === 2 && decodedClub.mode === 'club');
+    assert.equal(decodedClub.fastSync, true);
+
+    // Clicking Run Full Sync triggers onClose and onRequestFullSync
+    fireEvent.click(screen.getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(closeCount, 1);
+    assert.equal(fullSyncCount, 1);
+    fastSyncRender.unmount();
+
+    // Full Sync hides PartialSaveNotice and omits fastSync flag
+    copiedUrl = '';
+    const fullSyncRender = render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        onRequestFullSync={() => {
+          fullSyncCount += 1;
+        }}
+        clubName="KVV Zelzate"
+        saveDate="15/08/2026"
+        players={[player]}
+        staff={[]}
+        matches={[makeMatch()]}
+        hydratedFmSave={
+          {
+            fastSync: false,
+            decodedPayload: {
+              finances: { balance: 500_000 },
+            },
+          } as unknown as Parameters<typeof ShareReportModal>[0]['hydratedFmSave']
+        }
+      />,
+    );
+    assert.equal(screen.queryByTestId('share-fast-sync-notice'), null);
+    await waitFor(() => {
+      assert.equal(
+        (screen.getByRole('button', { name: /Share club summary link/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Share club summary link/i }));
+    await waitFor(() => {
+      assert.ok(copiedUrl.includes('?share='));
+    });
+    const fullToken = new URL(copiedUrl).searchParams.get('share');
+    const decodedFull = decodeSharePayload(fullToken);
+    assert.ok(decodedFull && decodedFull.v === 2 && decodedFull.mode === 'club');
+    assert.equal(decodedFull.fastSync, undefined);
+    fullSyncRender.unmount();
+  });
 });

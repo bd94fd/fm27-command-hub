@@ -30,6 +30,7 @@ import type { SeasonRecapInput, SeasonRecapReport } from '../utils/seasonRecapAw
 import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
 import type { EnrichedChronicleChapter, enrichChronicleChapters } from '../utils/saveChronicle';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import {
@@ -170,6 +171,7 @@ interface ShareReportModalProps {
   activePresetMentality?: string;
   activePresetTeamInstructions?: PresetTeamInstructions;
   selectedSavedTacticIndex?: number;
+  onRequestFullSync?: () => void;
   onToast?: (message: string, tone?: FeedbackTone) => void;
   loaders?: Partial<ShareReportLoaders>;
 }
@@ -293,11 +295,13 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   activePresetMentality,
   activePresetTeamInstructions,
   selectedSavedTacticIndex = 0,
+  onRequestFullSync,
   onToast,
   loaders,
 }) => {
   const { currencySymbol } = useCurrency();
   const { isDemoMode, sessionResetNonce, storage } = useWorkspaceSession();
+  const isFastSync = Boolean(hydratedFmSave?.fastSync);
   const resolvedLoaders = useMemo<ShareReportLoaders>(
     () => ({
       ...DEFAULT_SHARE_REPORT_LOADERS,
@@ -751,9 +755,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         ? `Runway: ${hydratedFmSave.financialRunway.status}`
         : null,
       currencySymbol: shareCurrency,
-      isFastSync: Boolean(hydratedFmSave?.fastSync),
+      isFastSync,
     }),
-    [clubName, saveDate, players, matches, hydratedFmSave, shareCurrency],
+    [clubName, saveDate, players, matches, hydratedFmSave, shareCurrency, isFastSync],
   );
 
   const seasonRecapReport = useMemo(
@@ -804,6 +808,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       chronicleChapters: enrichedChronicleChapters,
       currencySymbol: shareCurrency,
       isDemoMode,
+      isFastSync,
     }),
     [
       clubName,
@@ -818,6 +823,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       enrichedChronicleChapters,
       shareCurrency,
       isDemoMode,
+      isFastSync,
     ],
   );
 
@@ -1298,6 +1304,24 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       }
     >
       <div className="space-y-4">
+        {isFastSync && (
+          <PartialSaveNotice
+            variant="inline"
+            tone="amber"
+            testId="share-fast-sync-notice"
+            title="Fast Sync · Partial save data"
+            description="Match history and player season stats need a Full Sync. Exports and club links remain available and are labelled as partial data."
+            actionLabel="Run Full Sync"
+            onAction={
+              onRequestFullSync
+                ? () => {
+                    onClose();
+                    onRequestFullSync();
+                  }
+                : undefined
+            }
+          />
+        )}
         <section className="space-y-2" aria-label="Choose a report">
           <SectionHeading level={3} scale="card" className="text-slate-200">
             1. Choose report

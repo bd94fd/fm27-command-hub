@@ -131,6 +131,7 @@ export interface ReportContext {
   chronicleChapters?: ReadonlyArray<EnrichedChronicleChapter>;
   currencySymbol?: CurrencySymbol;
   isDemoMode?: boolean;
+  isFastSync?: boolean;
   generatedAt?: Date;
 }
 
@@ -556,7 +557,12 @@ export function buildSluggedCsvFileName(prefix: string, label?: string): string 
 function reportFileStem(context: ReportContext): string {
   const club = context.clubName.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'fm27';
   const date = context.saveDate.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'save';
-  return context.isDemoMode ? `fm27-demo-${club}-${date}` : `fm27-${club}-${date}`;
+  const modeTags = [
+    context.isDemoMode ? 'demo' : null,
+    context.isFastSync ? 'fast-sync' : null,
+  ].filter(Boolean);
+  const prefix = modeTags.length > 0 ? `fm27-${modeTags.join('-')}` : 'fm27';
+  return `${prefix}-${club}-${date}`;
 }
 
 export function buildReportFileName(
@@ -582,6 +588,7 @@ export interface ReportCardModel {
     fit: string;
   }>;
   isDemoMode?: boolean;
+  isFastSync?: boolean;
   footer: string;
 }
 
@@ -625,41 +632,55 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
       { label: 'Squad', value: String(context.players.length) },
     ];
   } else if (kind === 'matches') {
-    const wins = matches.filter((m) => m.result === 'W').length;
-    const draws = matches.filter((m) => m.result === 'D').length;
-    const losses = matches.filter((m) => m.result === 'L').length;
-    const xGForTotal = matches.reduce(
-      (sum, m) => sum + (typeof m.xGFor === 'number' && Number.isFinite(m.xGFor) ? m.xGFor : 0),
-      0,
-    );
-    const xGAgainstTotal = matches.reduce(
-      (sum, m) =>
-        sum + (typeof m.xGAgainst === 'number' && Number.isFinite(m.xGAgainst) ? m.xGAgainst : 0),
-      0,
-    );
-    const shotsFor = matches.reduce(
-      (sum, m) =>
-        sum + (typeof m.shotsFor === 'number' && Number.isFinite(m.shotsFor) ? m.shotsFor : 0),
-      0,
-    );
-    const shotsAgainst = matches.reduce(
-      (sum, m) =>
-        sum +
-        (typeof m.shotsAgainst === 'number' && Number.isFinite(m.shotsAgainst)
-          ? m.shotsAgainst
-          : 0),
-      0,
-    );
-    headline = [
-      { label: 'Matches', value: String(matches.length) },
-      { label: 'Record (W-D-L)', value: `${wins}-${draws}-${losses}` },
-      { label: 'Total xG for', value: matches.length ? xGForTotal.toFixed(1) : '--' },
-      { label: 'Total xG against', value: matches.length ? xGAgainstTotal.toFixed(1) : '--' },
-      { label: 'Shots for', value: String(shotsFor) },
-      { label: 'Shots against', value: String(shotsAgainst) },
-      { label: 'Squad', value: String(context.players.length) },
-      { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
-    ];
+    const isPendingFastSyncMatches = Boolean(context.isFastSync) && matches.length === 0;
+    if (isPendingFastSyncMatches) {
+      headline = [
+        { label: 'Matches', value: 'Pending Full Sync' },
+        { label: 'Record (W-D-L)', value: 'Pending Full Sync' },
+        { label: 'Total xG for', value: '--' },
+        { label: 'Total xG against', value: '--' },
+        { label: 'Shots for', value: '--' },
+        { label: 'Shots against', value: '--' },
+        { label: 'Squad', value: String(context.players.length) },
+        { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
+      ];
+    } else {
+      const wins = matches.filter((m) => m.result === 'W').length;
+      const draws = matches.filter((m) => m.result === 'D').length;
+      const losses = matches.filter((m) => m.result === 'L').length;
+      const xGForTotal = matches.reduce(
+        (sum, m) => sum + (typeof m.xGFor === 'number' && Number.isFinite(m.xGFor) ? m.xGFor : 0),
+        0,
+      );
+      const xGAgainstTotal = matches.reduce(
+        (sum, m) =>
+          sum + (typeof m.xGAgainst === 'number' && Number.isFinite(m.xGAgainst) ? m.xGAgainst : 0),
+        0,
+      );
+      const shotsFor = matches.reduce(
+        (sum, m) =>
+          sum + (typeof m.shotsFor === 'number' && Number.isFinite(m.shotsFor) ? m.shotsFor : 0),
+        0,
+      );
+      const shotsAgainst = matches.reduce(
+        (sum, m) =>
+          sum +
+          (typeof m.shotsAgainst === 'number' && Number.isFinite(m.shotsAgainst)
+            ? m.shotsAgainst
+            : 0),
+        0,
+      );
+      headline = [
+        { label: 'Matches', value: String(matches.length) },
+        { label: 'Record (W-D-L)', value: `${wins}-${draws}-${losses}` },
+        { label: 'Total xG for', value: matches.length ? xGForTotal.toFixed(1) : '--' },
+        { label: 'Total xG against', value: matches.length ? xGAgainstTotal.toFixed(1) : '--' },
+        { label: 'Shots for', value: String(shotsFor) },
+        { label: 'Shots against', value: String(shotsAgainst) },
+        { label: 'Squad', value: String(context.players.length) },
+        { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
+      ];
+    }
   } else if (kind === 'finances') {
     headline = [
       { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
@@ -818,9 +839,12 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
     topPlayers: topPlayersByRating(context.players),
     ...(tacticSlots ? { tacticSlots } : {}),
     ...(context.isDemoMode ? { isDemoMode: true } : {}),
+    ...(context.isFastSync ? { isFastSync: true } : {}),
     footer: context.isDemoMode
       ? 'Demo Mode sample club data (not from a personal FM27 save file).'
-      : 'Made with FM27 Command Hub. Figures come from your save file.',
+      : context.isFastSync
+        ? 'Fast Sync partial save — match history and season stats await a Full Sync.'
+        : 'Made with FM27 Command Hub. Figures come from your save file.',
   };
 }
 
@@ -847,12 +871,19 @@ export function buildReportCardSvg(model: ReportCardModel): string {
   );
   parts.push('<rect width="100%" height="100%" fill="#0f172a"/>');
   parts.push(`<rect x="0" y="0" width="100%" height="10" fill="#10b981"/>`);
-  const headerKicker = model.isDemoMode
-    ? `FM27 COMMAND HUB · DEMO SAMPLE CLUB · ${model.title.toUpperCase()}`
-    : `FM27 COMMAND HUB · ${model.title.toUpperCase()}`;
-  const subtitleText = model.isDemoMode
-    ? `${model.saveDate} · Demo Mode (sample club)`
-    : model.saveDate;
+  const kickerParts = [
+    'FM27 COMMAND HUB',
+    model.isDemoMode ? 'DEMO SAMPLE CLUB' : null,
+    model.isFastSync ? 'FAST SYNC' : null,
+    model.title.toUpperCase(),
+  ].filter(Boolean);
+  const headerKicker = kickerParts.join(' · ');
+  const subtitleParts = [
+    model.saveDate,
+    model.isDemoMode ? 'Demo Mode (sample club)' : null,
+    model.isFastSync ? 'Fast Sync (partial save)' : null,
+  ].filter(Boolean);
+  const subtitleText = subtitleParts.join(' · ');
   parts.push(
     `<text x="${pad}" y="${pad + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" letter-spacing="4" fill="#94a3b8">${escapeHtml(
       headerKicker,
@@ -973,10 +1004,16 @@ export function buildPrintableReportHtml(
     )
     .join('');
   const demoNoticeStyle = model.isDemoMode
-    ? `\n  .demo-notice { display: inline-block; margin-bottom: 12px; padding: 4px 8px; border-radius: 6px; border: 1px solid #d97706; background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 600; }`
+    ? `\n  .demo-notice { display: inline-block; margin: 0 6px 12px 0; padding: 4px 8px; border-radius: 6px; border: 1px solid #d97706; background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 600; }`
+    : '';
+  const fastSyncNoticeStyle = model.isFastSync
+    ? `\n  .fast-sync-notice { display: inline-block; margin: 0 6px 12px 0; padding: 4px 8px; border-radius: 6px; border: 1px solid #d97706; background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 600; }`
     : '';
   const demoNoticeHtml = model.isDemoMode
     ? `\n<div class="demo-notice">Demo Mode · Sample club data (not from a personal FM27 save file)</div>`
+    : '';
+  const fastSyncNoticeHtml = model.isFastSync
+    ? `\n<div class="fast-sync-notice">Fast Sync · Partial save data — match records and player season stats await a Full Sync</div>`
     : '';
   return {
     title: `${model.clubName} — ${model.title}`,
@@ -990,7 +1027,7 @@ export function buildPrintableReportHtml(
   * { box-sizing: border-box; }
   body { font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; color: #0f172a; margin: 0; }
   h1 { font-size: 22px; margin: 0 0 2px; }
-  .sub { color: #475569; font-size: 12px; margin-bottom: 14px; }${demoNoticeStyle}
+  .sub { color: #475569; font-size: 12px; margin-bottom: 14px; }${demoNoticeStyle}${fastSyncNoticeStyle}
   .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
   .stat { border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; min-width: 128px; }
   .label { display: block; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #64748b; }
@@ -1004,7 +1041,7 @@ export function buildPrintableReportHtml(
 </head>
 <body>
 <h1>${escapeHtml(model.clubName)}</h1>
-<div class="sub">${escapeHtml(model.saveDate)} · ${escapeHtml(model.generatedLabel)}</div>${demoNoticeHtml}
+<div class="sub">${escapeHtml(model.saveDate)} · ${escapeHtml(model.generatedLabel)}</div>${demoNoticeHtml}${fastSyncNoticeHtml}
 <div class="stats">${stats}</div>
 <table><thead><tr>${head}</tr></thead><tbody>${trs}</tbody></table>
 <footer>${escapeHtml(model.footer)}</footer>

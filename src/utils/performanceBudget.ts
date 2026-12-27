@@ -30,8 +30,9 @@ export const PERFORMANCE_BUDGETS = {
     // R837: +~0.5 KB gzip (+~2 KB dist) from allow-listed telemetry catalog schemas and interaction handlers for Window Transfer Planner exit toggles, Opponent Conquest Dex controls & cross-filtering, and desktop/mobile Manager Action Radar events (initial/shell/largest-async/font/precache unchanged).
     // R849: +~1.4 KB gzip (+~4.5 KB dist) from allow-listed telemetry catalog schemas, usage-signal features, and interaction/storage-failure handlers for Scout Dossier, Find Similar Replacements, Agent Quotes, Club DNA weights, Mentoring Plan editor, and Individual Training Audit (initial/shell/largest-async/font/precache unchanged).
     // R862: +~0.6 KB gzip from single-underscore/paired/negative-code CA/PA privacy rules, role-anchored legacy duty checks, role-bound IP/OOP assignment matchers, and scoreline-safe hidden-attribute leak scanning (totalDist, initial/shell/largest-async/font/precache unchanged).
+    // R866: +~2.6 KB gzip from Fast Sync PartialSaveNotice in ShareReportModal, Fast Sync disclaimers & pending match labels in reportExport, optional fastSync v2 club share flag in shareSummary, and SharedReportView warning badge (totalDist, initial/shell/largest-async/font/precache unchanged).
     totalDistBytes: 5_232_000,
-    totalJsGzipBytes: 1_193_000,
+    totalJsGzipBytes: 1_196_500,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,

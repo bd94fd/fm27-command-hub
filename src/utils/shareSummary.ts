@@ -57,6 +57,7 @@ export interface ShareV2ClubPayload {
   currencySymbol?: CurrencySymbol;
   tactic?: ShareTacticSummary;
   demo?: boolean;
+  fastSync?: boolean;
   created: string;
 }
 
@@ -266,6 +267,7 @@ export interface ShareSummarySources {
   currency?: CurrencySymbol;
   currencySymbol?: CurrencySymbol;
   isDemoMode?: boolean;
+  isFastSync?: boolean;
   generatedAt?: Date;
 }
 
@@ -426,6 +428,11 @@ export function describeShareSummary(summary: ShareSummary | ShareV2ClubPayload)
   if ('demo' in summary && summary.demo === true) {
     lines.push('Demo Mode sample club label (bundled sample data, not a personal save)');
   }
+  if ('fastSync' in summary && summary.fastSync === true) {
+    lines.push(
+      'Fast Sync partial-save label (match history and player season stats await a Full Sync)',
+    );
+  }
   const hasFinancialMetrics =
     summary.wageBillPw !== null ||
     summary.wageBudgetPw !== null ||
@@ -532,6 +539,7 @@ export function buildClubSharePayloadV2(context: ShareSummarySources): ShareV2Cl
     ...(v1.currencySymbol ? { currencySymbol: v1.currencySymbol } : {}),
     ...(v1.tactic ? { tactic: v1.tactic } : {}),
     ...(context.isDemoMode ? { demo: true } : {}),
+    ...(context.isFastSync ? { fastSync: true } : {}),
     created: v1.created,
   };
 }
@@ -1108,6 +1116,7 @@ export function decodeSharePayload(token: string | null | undefined): SharePaylo
         mode: 'club',
         ...decodeClubFields(raw, club),
         ...(raw.demo === true ? { demo: true } : {}),
+        ...(raw.fastSync === true ? { fastSync: true } : {}),
       };
     }
     if (raw.mode === 'tactics') {
