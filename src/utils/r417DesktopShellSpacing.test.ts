@@ -9,7 +9,7 @@ const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), '
 test('R417: AppMainContent tightens desktop top padding and stack spacing while preserving mobile padding and safe-area insets', () => {
   const src = readSrc('src/components/shell/AppMainContent.tsx');
   assert.match(src, /pt-2 sm:pt-5 desktop-shell:pt-3/);
-  assert.match(src, /space-y-2\.5 sm:space-y-5 desktop-shell:space-y-2\.5/);
+  assert.match(src, /space-y-3 sm:space-y-5 desktop-shell:space-y-3/);
   assert.match(src, /env\(safe-area-inset-left,0px\)/);
   assert.match(src, /env\(safe-area-inset-right,0px\)/);
   assert.match(src, /env\(safe-area-inset-bottom,0px\)/);

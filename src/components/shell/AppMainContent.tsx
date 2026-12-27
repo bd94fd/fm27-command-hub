@@ -750,7 +750,7 @@ function AppMainContentInner(props: AppMainContentProps) {
         isKeyboardOpen
           ? 'pb-3'
           : 'pb-[calc(1rem+max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px)))]'
-      } desktop-shell:pb-8 space-y-2.5 sm:space-y-5 desktop-shell:space-y-2.5 ${swipeAnimClass}`}
+      } desktop-shell:pb-8 space-y-3 sm:space-y-5 desktop-shell:space-y-3 ${swipeAnimClass}`}
     >
       {activeTab !== 'sync' && (
         <BackgroundSyncPill status={backgroundSyncStatus} onOpenSync={handleOpenSyncAnalyst} />
@@ -768,7 +768,7 @@ function AppMainContentInner(props: AppMainContentProps) {
               >
                 <span className="sr-only">Loading Club Home...</span>
                 <div className="h-5 w-44 rounded-md bg-slate-200 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
-                <div className="h-24 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 animate-pulse motion-reduce:animate-none" />
+                <div className="h-24 rounded-xl surface-recessed border animate-pulse motion-reduce:animate-none" />
               </div>
             }
           >
@@ -830,8 +830,8 @@ function AppMainContentInner(props: AppMainContentProps) {
       <div
         className={
           mobileHomeOpen
-            ? 'hidden desktop-shell:block space-y-2.5 sm:space-y-5'
-            : 'space-y-2.5 sm:space-y-5'
+            ? 'hidden desktop-shell:block space-y-3 sm:space-y-5'
+            : 'space-y-3 sm:space-y-5'
         }
       >
         {shouldMountSync && (

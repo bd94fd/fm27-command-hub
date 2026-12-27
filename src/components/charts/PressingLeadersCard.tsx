@@ -5,6 +5,7 @@
 
 import React, { useMemo } from 'react';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import type { PlayerRecord } from '../../types/fm27';
 import { buildSquadPressingLeaderboard } from '../../utils/pressingAndPositionInsights';
 import { MetricInfoPopover } from '../MetricInfoPopover';
@@ -26,7 +27,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
   return (
     <section
       aria-label="Squad pressing leaders"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 sm:p-4 space-y-3"
+      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-0.5">
@@ -40,20 +41,20 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
         </div>
         {leaderboard.teamAvgPressuresPer90 !== null && (
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 type-meta font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+            <StatusBadge tone="positive" size="sm" className="font-mono tabular-nums">
               Avg {leaderboard.teamAvgPressuresPer90.toFixed(1)}/90
-            </span>
+            </StatusBadge>
             {leaderboard.teamAvgSuccessPct !== null && (
-              <span className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 type-meta font-mono font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
+              <StatusBadge tone="info" size="sm" className="font-mono tabular-nums">
                 {leaderboard.teamAvgSuccessPct}% won
-              </span>
+              </StatusBadge>
             )}
           </div>
         )}
       </div>
 
       {leaderboard.rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-4 text-xs text-slate-500 dark:text-slate-400">
+        <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 surface-recessed p-4 text-xs text-slate-500 dark:text-slate-400">
           No competitive pressing stats decoded yet. Once outfielders log pressures in your FM27
           save, their per-90 rate and win percentage will rank here.
         </div>
@@ -110,7 +111,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
                   key={row.playerId}
                   type="button"
                   onClick={() => onSelectPlayer(fullPlayer)}
-                  className="w-full min-h-[44px] rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/40 px-2.5 py-2 text-left transition cursor-pointer flex items-center"
+                  className="w-full min-h-[44px] rounded-lg border surface-recessed hover:border-emerald-500/40 px-3 py-2 text-left transition cursor-pointer flex items-center"
                 >
                   {content}
                 </button>
@@ -119,7 +120,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
             return (
               <div
                 key={row.playerId}
-                className="w-full min-h-[44px] rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/60 px-2.5 py-2 flex items-center"
+                className="w-full min-h-[44px] rounded-lg border surface-recessed px-3 py-2 flex items-center"
               >
                 {content}
               </div>

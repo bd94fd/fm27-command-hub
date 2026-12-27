@@ -228,7 +228,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                 Fast Sync
               </StatusBadge>
             ) : (
-              <StatusBadge tone="positive" size="sm" wrap>
+              <StatusBadge tone="neutral" size="sm" wrap>
                 {reportCard.fingerprint.archetype}
               </StatusBadge>
             )}

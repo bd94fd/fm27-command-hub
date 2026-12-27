@@ -287,7 +287,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className={`w-full min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-9 desktop-shell:pr-7 py-1 text-sm sm:text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`w-full min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed pl-8 pr-9 desktop-shell:pr-7 py-1 text-sm sm:text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           />
           {search && (
             <button
@@ -310,7 +310,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             aria-label={sortAriaLabel}
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value as K)}
-            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortOptions.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -375,7 +375,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
                   aria-pressed={isActive}
                   onClick={() => onChipChange(chip.id)}
                   onFocus={isSingleRow ? handleChipFocus : undefined}
-                  className={`shrink-0 whitespace-nowrap min-h-[44px] desktop-shell:min-h-[28px] rounded-lg px-2.5 desktop-shell:px-1.5 py-1 desktop-shell:py-0.5 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
+                  className={`shrink-0 whitespace-nowrap min-h-[44px] desktop-shell:min-h-[28px] rounded-lg px-3 desktop-shell:px-1.5 py-1 desktop-shell:py-0.5 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
                     isActive
                       ? ACTIVE_CHIP_CLS[tone]
                       : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'

@@ -106,7 +106,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
   }, [model.slices]);
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 space-y-3 min-w-0">
+    <div className="rounded-xl border surface-recessed p-3 sm:p-4 space-y-3 min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="heading-card text-slate-100">
@@ -124,7 +124,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
         >
           <button
             {...cohortTablist.getTabProps('squad', 0)}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 rounded-lg type-meta font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg type-meta font-semibold transition cursor-pointer ${
               baseline === 'squad'
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                 : 'text-slate-400 border border-transparent hover:text-slate-200'
@@ -134,7 +134,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
           </button>
           <button
             {...cohortTablist.getTabProps('position_group', 1)}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 rounded-lg type-meta font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg type-meta font-semibold transition cursor-pointer ${
               baseline === 'position_group'
                 ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
                 : 'text-slate-400 border border-transparent hover:text-slate-200'
@@ -147,7 +147,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
 
       <div {...cohortTablist.getPanelProps(baseline)} className="space-y-3">
         {model.baselineFallbackReason && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 type-meta text-amber-200">
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 type-meta text-amber-200">
             {model.baselineFallbackReason}
           </div>
         )}
@@ -306,7 +306,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
               </div>
             </div>
 
-            <div className="md:col-span-6 space-y-2.5 min-w-0">
+            <div className="md:col-span-6 space-y-3 min-w-0">
               <div className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 type-body text-slate-200">
                 {model.verdict}
               </div>
@@ -347,21 +347,21 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                       onClick={() =>
                         setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
                       }
-                      className={`w-full min-h-[44px] desktop-shell:min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left transition cursor-pointer ${
+                      className={`w-full min-h-[44px] desktop-shell:min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-3 py-1 text-left transition cursor-pointer ${
                         isSelected
                           ? 'border-emerald-500/50 bg-slate-900 text-white'
                           : isRoleKey
-                            ? 'border-emerald-500/30 bg-slate-950/60 text-slate-200 hover:border-emerald-500/50'
-                            : 'border-slate-800/80 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                            ? 'border-emerald-500/30 surface-recessed text-slate-200 hover:border-emerald-500/50'
+                            : 'surface-recessed text-slate-300 hover:border-slate-700'
                       }`}
                     >
                       <span className="inline-flex items-center gap-1.5 type-meta truncate">
                         <span className={`h-2 w-2 rounded-full shrink-0 ${colors.dot}`} />
                         <span className="truncate">{slice.label}</span>
                         {isRoleKey && (
-                          <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1 py-0.5 type-meta font-semibold text-emerald-300 shrink-0">
+                          <StatusBadge tone="positive" className="shrink-0">
                             Role Key
-                          </span>
+                          </StatusBadge>
                         )}
                       </span>
                       <span className="inline-flex items-center gap-2 font-mono type-meta shrink-0 tabular-nums">

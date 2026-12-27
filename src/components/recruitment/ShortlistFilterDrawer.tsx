@@ -324,7 +324,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
             event.stopPropagation();
           }
         }}
-        className="mt-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-3 desktop-shell:fixed desktop-shell:inset-y-0 desktop-shell:right-0 desktop-shell:z-50 desktop-shell:mt-0 desktop-shell:pt-0 desktop-shell:w-[460px] desktop-shell:max-w-[92vw] desktop-shell:border-t-0 desktop-shell:border-l desktop-shell:border-slate-200 dark:desktop-shell:border-slate-800 desktop-shell:bg-white dark:desktop-shell:bg-slate-900 desktop-shell:shadow-2xl desktop-shell:flex desktop-shell:flex-col desktop-shell:space-y-0 desktop-shell:overflow-hidden"
+        className="mt-2.5 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3 desktop-shell:fixed desktop-shell:inset-y-0 desktop-shell:right-0 desktop-shell:z-50 desktop-shell:mt-0 desktop-shell:pt-0 desktop-shell:w-[460px] desktop-shell:max-w-[92vw] desktop-shell:border-t-0 desktop-shell:border-l desktop-shell:border-slate-200 dark:desktop-shell:border-slate-800 desktop-shell:bg-white dark:desktop-shell:bg-slate-900 desktop-shell:shadow-2xl desktop-shell:flex desktop-shell:flex-col desktop-shell:space-y-0 desktop-shell:overflow-hidden"
       >
         <div className="hidden desktop-shell:flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <SectionHeading id={titleId} level={2} scale="section">
@@ -343,7 +343,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
         </div>
         <div className="space-y-3 desktop-shell:flex-1 desktop-shell:min-h-0 desktop-shell:overflow-y-auto desktop-shell:overscroll-contain desktop-shell:p-4">
           {/* 1. Saved Presets Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-slate-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-800/80">
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <span className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">
                 Saved Presets
@@ -500,7 +500,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           />
 
           {/* 2b. Physical, Nationality, Realism & Clause Controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
             <div className="flex flex-col gap-1 min-w-0">
               <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
                 Preferred Foot
@@ -509,7 +509,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 aria-label="Preferred Foot"
                 value={preferredFoot}
                 onChange={(e) => setPreferredFoot(e.target.value as ShortlistPreferredFootFilter)}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-3 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                   preferredFoot !== 'ALL'
                     ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300 font-semibold'
                     : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
@@ -532,7 +532,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 placeholder="e.g. England, Brazil"
                 value={nationalityFilter}
                 onChange={(e) => setNationalityFilter(e.target.value)}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-3 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                   nationalityFilter.trim().length > 0
                     ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
                     : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder:text-slate-400'
@@ -619,7 +619,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           </div>
 
           {/* 2c. Passport Eligibility & FIFA Article 19 Foreign U18 Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
             <div
               role="group"
               aria-label="Passport eligibility"
@@ -753,7 +753,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           </div>
 
           {/* 3. Dual-Phase Role Row */}
-          <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80">
+          <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800/80">
             <DualPhaseRoleFilterControls
               ipRoleFilter={ipRoleFilter}
               onChangeIpRole={setIpRoleFilter}
@@ -767,7 +767,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           </div>
 
           {/* 4. Composable 47-Attribute Rules + Reset */}
-          <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80">
+          <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800/80">
             <AttributeRuleBuilder
               attributeRules={attributeRules}
               setAttributeRules={setAttributeRules}

@@ -252,4 +252,64 @@ describe('SeasonDataGraphicsPanel (R834)', () => {
     // Keep rerender referenced cleanly
     void rerender;
   });
+
+  test('R846: renders months, matches, and clubs count pills with consistent neutral tone', () => {
+    const graphics: SeasonDataGraphics = {
+      ...makeEmptyGraphics(),
+      goalMargins: [
+        {
+          id: 'match-1',
+          matchNumber: 1,
+          date: '2026-08-15',
+          opponent: 'Gent',
+          competition: 'League',
+          venue: 'H',
+          goalsFor: 2,
+          goalsAgainst: 1,
+          margin: 1,
+          points: 3,
+          result: 'W',
+          score: '2-1',
+        },
+      ],
+      monthlyPoints: [
+        {
+          monthKey: '2026-08',
+          label: "Aug '26",
+          played: 1,
+          wins: 1,
+          draws: 0,
+          losses: 0,
+          points: 3,
+          goalsFor: 2,
+          goalsAgainst: 1,
+          ppg: 3,
+        },
+      ],
+      attackDefenceScatter: [
+        {
+          id: 'club-managed',
+          clubUid: 1001,
+          clubName: 'KVV Zelzate',
+          isManagedClub: true,
+          position: 1,
+          played: 1,
+          points: 3,
+          goalsFor: 2,
+          goalsAgainst: 1,
+        },
+      ],
+    };
+
+    render(<SeasonDataGraphicsPanel graphics={graphics} />);
+
+    const matchesPill = screen.getByText('1 matches');
+    const monthsPill = screen.getByText('1 months');
+    const clubsPill = screen.getByText('1 clubs');
+
+    for (const pill of [matchesPill, monthsPill, clubsPill]) {
+      assert.match(pill.className, /\bbg-slate-/);
+      assert.doesNotMatch(pill.className, /\bbg-sky-/);
+    }
+  });
 });

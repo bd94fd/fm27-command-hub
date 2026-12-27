@@ -539,7 +539,7 @@ test('R680: Recruitment, Staff, Analytics charts, and SharedTacticsPitchView enf
   // StaffDirectory mobile pagination footer wraps cleanly and uses 44px mobile / 32px desktop-shell buttons
   assert.match(
     staffDirectorySource,
-    /p-3 flex flex-wrap items-center justify-between gap-2 bg-slate-950\/60/,
+    /p-3 flex flex-wrap items-center justify-between gap-2 surface-recessed/,
   );
   const staffPaginationButtons =
     staffDirectorySource.match(/min-h-\[44px\] desktop-shell:min-h-\[32px\] rounded-xl/g) ?? [];

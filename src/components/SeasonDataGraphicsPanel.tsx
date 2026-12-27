@@ -259,7 +259,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               Monthly Points Breakdown
             </SectionHeading>
           </div>
-          <StatusBadge tone="info" size="xs">
+          <StatusBadge tone="neutral" size="xs">
             {statsPending && graphics.monthlyPoints.length === 0
               ? 'Pending'
               : `${graphics.monthlyPoints.length} months`}
