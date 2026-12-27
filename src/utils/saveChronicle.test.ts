@@ -23,7 +23,11 @@ import {
 } from '../services/saveCache.ts';
 import { openSaveCacheDb } from '../services/saveCacheDb.ts';
 import { buildSeasonRecapReport } from './seasonRecapAwards.ts';
-import { createDraftChronicleChapter, enrichChronicleChapters } from './saveChronicle.ts';
+import {
+  createDraftChronicleChapter,
+  enrichChronicleChapters,
+  selectCareerClubSpells,
+} from './saveChronicle.ts';
 import {
   buildChronicleExportFilename,
   buildSaveChronicleHtml,
@@ -972,4 +976,222 @@ test('R861: enrichChronicleChapters formats zero/NaN ability as -- and sorts tra
       ['Zed Zero', '--'],
     ],
   );
+});
+
+test('R883: selectCareerClubSpells groups consecutive club spells and detects automatic milestones', () => {
+  assert.deepEqual(selectCareerClubSpells([]), []);
+
+  const snaps = [
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham_1.fm',
+        inGameDate: '01/08/2025',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 4,
+        points: 12,
+        balanceNum: 1_000_000,
+        players: [makePlayer({ uid: 1, name: 'Paul Mullin', ability: 3.5 })],
+      }),
+      capturedAt: '2025-08-01T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham_2.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 1,
+        points: 98,
+        balanceNum: 3_500_000,
+        players: [makePlayer({ uid: 1, name: 'Paul Mullin', ability: 3.5 })],
+      }),
+      capturedAt: '2026-05-15T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'stockport_1.fm',
+        inGameDate: '05/08/2026',
+        clubName: 'Stockport County',
+        divisionName: 'League Two',
+        seasonLabel: '2026/27',
+        leaguePosition: 2,
+        points: 84,
+        balanceNum: 2_000_000,
+        players: [makePlayer({ uid: 2, name: 'Kyle Wootton', ability: 3.5 })],
+      }),
+      capturedAt: '2026-08-05T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'stockport_2.fm',
+        inGameDate: '12/05/2028',
+        clubName: 'Stockport County',
+        divisionName: 'League One',
+        seasonLabel: '2027/28',
+        leaguePosition: 2,
+        points: 89,
+        balanceNum: 5_200_000,
+        players: [makePlayer({ uid: 2, name: 'Kyle Wootton', ability: 3.5 })],
+      }),
+      capturedAt: '2028-05-12T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'coventry_1.fm',
+        inGameDate: '10/01/2029',
+        clubName: 'Coventry City',
+        divisionName: 'Championship',
+        seasonLabel: '2028/29',
+        leaguePosition: 7,
+        points: 42,
+        balanceNum: 8_000_000,
+        players: [makePlayer({ uid: 3, name: 'Ben Sheaf', ability: 4.0 })],
+      }),
+      capturedAt: '2029-01-10T10:00:00Z',
+    },
+  ];
+
+  const spells = selectCareerClubSpells(snaps, {
+    activeClubName: 'Coventry City',
+    currencySymbol: '£',
+  });
+  assert.equal(spells.length, 3);
+
+  assert.equal(spells[0].clubName, 'Wrexham AFC');
+  assert.equal(spells[0].divisionSpanLabel, 'National League');
+  assert.equal(spells[0].seasonSpanLabel, '2025/26');
+  assert.equal(spells[0].finalLeaguePosition, 1);
+  assert.equal(spells[0].finalPoints, 98);
+  assert.equal(spells[0].isCurrent, false);
+  assert.ok(spells[0].milestones.some((m) => m.kind === 'title'));
+  assert.ok(spells[0].balanceChange && spells[0].balanceChange.delta === 2_500_000);
+
+  assert.equal(spells[1].clubName, 'Stockport County');
+  assert.equal(spells[1].divisionSpanLabel, 'League Two → League One');
+  assert.equal(spells[1].seasonSpanLabel, '2026/27–2027/28');
+  assert.ok(spells[1].milestones.some((m) => m.kind === 'club_move'));
+  assert.ok(spells[1].milestones.some((m) => m.kind === 'promotion'));
+
+  assert.equal(spells[2].clubName, 'Coventry City');
+  assert.equal(spells[2].divisionSpanLabel, 'Championship');
+  assert.equal(spells[2].isCurrent, true);
+  assert.ok(spells[2].milestones.some((m) => m.kind === 'club_move'));
+
+  // Relegation detection across consecutive divisions within a spell
+  const relegationSpells = selectCareerClubSpells([
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'rel_1.fm',
+        inGameDate: '10/05/2026',
+        clubName: 'Luton Town',
+        divisionName: 'Championship',
+        seasonLabel: '2025/26',
+        leaguePosition: 22,
+        points: 34,
+        players: [],
+      }),
+      capturedAt: '2026-05-10T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'rel_2.fm',
+        inGameDate: '10/08/2026',
+        clubName: 'Luton Town',
+        divisionName: 'League One',
+        seasonLabel: '2026/27',
+        leaguePosition: 5,
+        points: 9,
+        players: [],
+      }),
+      capturedAt: '2026-08-10T10:00:00Z',
+    },
+  ]);
+  assert.equal(relegationSpells.length, 1);
+  assert.ok(relegationSpells[0].milestones.some((m) => m.kind === 'relegation'));
+});
+
+test('R883: enrichChronicleChapters in All Clubs scope enriches chapters per club without leaking live matches across clubs', () => {
+  const wrexhamSnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'wrexham.fm',
+      inGameDate: '15/05/2026',
+      clubName: 'Wrexham AFC',
+      divisionName: 'National League',
+      leaguePosition: 1,
+      points: 98,
+      played: 46,
+      won: 30,
+      drawn: 8,
+      lost: 8,
+      goalsFor: 92,
+      goalsAgainst: 41,
+      players: [makePlayer({ uid: 1, name: 'Paul Mullin', ability: 3.5 })],
+    }),
+    capturedAt: '2026-05-15T10:00:00Z',
+  };
+  const coventrySnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'coventry.fm',
+      inGameDate: '10/01/2029',
+      clubName: 'Coventry City',
+      divisionName: 'Championship',
+      leaguePosition: 7,
+      points: 42,
+      players: [makePlayer({ uid: 2, name: 'Ben Sheaf', ability: 4.0 })],
+    }),
+    capturedAt: '2029-01-10T10:00:00Z',
+  };
+  const chapters: ChronicleChapter[] = [
+    {
+      id: 'cov-1',
+      clubScope: normalizeChronicleClubScope('Coventry City'),
+      title: 'First Winter in the Championship',
+      kicker: '2028/29',
+      pullQuote: '',
+      body: 'Mid-block stabilised away form.',
+      startDate: '01/11/2028',
+      endDate: '31/01/2029',
+      sortOrder: 0,
+      createdAt: '2029-01-10T10:00:00Z',
+      updatedAt: '2029-01-10T10:00:00Z',
+    },
+    {
+      id: 'wrx-1',
+      clubScope: normalizeChronicleClubScope('Wrexham AFC'),
+      title: 'Unbeaten Run to the Title',
+      kicker: '2025/26',
+      pullQuote: '',
+      body: 'Won the title on 98 points.',
+      startDate: '01/01/2026',
+      endDate: '30/05/2026',
+      sortOrder: 0,
+      createdAt: '2026-05-15T10:00:00Z',
+      updatedAt: '2026-05-15T10:00:00Z',
+    },
+  ];
+
+  const enriched = enrichChronicleChapters({
+    clubName: 'Coventry City',
+    scope: 'all',
+    chapters,
+    snapshots: [wrexhamSnap, coventrySnap],
+    matches: [makeMatch({ date: '15/01/2029', opponent: 'Leeds' })],
+  });
+
+  // Chronological order across clubs: Wrexham (2026) before Coventry (2028/29)
+  assert.deepEqual(
+    enriched.map((e) => e.chapter.id),
+    ['wrx-1', 'cov-1'],
+  );
+  assert.equal(enriched[0].clubName, 'Wrexham AFC');
+  assert.equal(enriched[0].divisionName, 'National League');
+  assert.equal(enriched[0].leagueFinish?.position, 1);
+  assert.equal(enriched[0].record.played, 46);
+  assert.equal(enriched[1].clubName, 'Coventry City');
+  assert.equal(enriched[1].divisionName, 'Championship');
+  assert.equal(enriched[1].leagueFinish?.position, 7);
+  assert.equal(enriched[1].record.played, 1);
 });

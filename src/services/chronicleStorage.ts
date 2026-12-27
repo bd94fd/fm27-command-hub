@@ -21,6 +21,7 @@ import {
 import {
   clearChronicleChapters,
   deleteChronicleChapter,
+  listAllChronicleChapters,
   listChronicleChapters,
   listSaveHistoryPoints,
   normalizeChronicleClubScope,
@@ -36,6 +37,7 @@ export type ChronicleStorageSession = DemoStorageSession;
 
 export interface ChronicleStorageAdapter {
   listChapters: (clubName: string) => Promise<ChronicleChapter[]>;
+  listAllChapters: () => Promise<ChronicleChapter[]>;
   putChapter: (chapter: ChronicleChapter) => Promise<boolean>;
   deleteChapter: (id: string) => Promise<boolean>;
   saveChaptersOrder: (clubName: string, orderedIds: ReadonlyArray<string>) => Promise<boolean>;
@@ -48,6 +50,15 @@ function sortChapters(chapters: ChronicleChapter[]): ChronicleChapter[] {
     if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
     return a.createdAt.localeCompare(b.createdAt);
   });
+}
+
+function sortAllChapters(chapters: ChronicleChapter[]): ChronicleChapter[] {
+  return [...chapters].sort(
+    (a, b) =>
+      a.clubScope.localeCompare(b.clubScope) ||
+      a.sortOrder - b.sortOrder ||
+      a.createdAt.localeCompare(b.createdAt),
+  );
 }
 
 function isChronicleChapter(item: unknown): item is ChronicleChapter {
@@ -66,6 +77,7 @@ export function createChronicleStorageAdapter(
   if (!session.isDemoMode) {
     return {
       listChapters: listChronicleChapters,
+      listAllChapters: listAllChronicleChapters,
       putChapter: putChronicleChapter,
       deleteChapter: deleteChronicleChapter,
       saveChaptersOrder: saveChronicleChaptersOrder,
@@ -82,6 +94,11 @@ export function createChronicleStorageAdapter(
       const scope = normalizeChronicleClubScope(clubName);
       const all = readJsonArrayStorage(demoStorage, storageKey, isChronicleChapter);
       return sortChapters(all.filter((row) => row.clubScope === scope));
+    },
+
+    listAllChapters: async (): Promise<ChronicleChapter[]> => {
+      const all = readJsonArrayStorage(demoStorage, storageKey, isChronicleChapter);
+      return sortAllChapters(all);
     },
 
     putChapter: async (chapter: ChronicleChapter): Promise<boolean> => {

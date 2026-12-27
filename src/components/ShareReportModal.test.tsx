@@ -282,6 +282,7 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
         DEMO_CHRONICLE_STORAGE_KEY: 'fm27_demo_chronicle_chapters_v1',
         createChronicleStorageAdapter: () => ({
           listChapters: async () => [makeChapter('Eredivisie Title Triumph')],
+          listAllChapters: async () => [makeChapter('Eredivisie Title Triumph')],
           putChapter: async () => true,
           deleteChapter: async () => true,
           saveChaptersOrder: async () => true,
@@ -400,6 +401,7 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
             }
             return [makeChapter('Recovered Chapter')];
           },
+          listAllChapters: async () => [makeChapter('Recovered Chapter')],
           putChapter: async () => true,
           deleteChapter: async () => true,
           saveChaptersOrder: async () => true,

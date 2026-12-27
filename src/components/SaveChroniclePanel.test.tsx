@@ -2950,4 +2950,171 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R883: SaveChroniclePanel supports All Clubs scope, Road to Here strip, unsaved draft preservation, spell filtering, and club-scoped reordering', async () => {
+    const wrexhamSnap1 = {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham_1.fm',
+        inGameDate: '01/08/2025',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 3,
+        points: 18,
+        balanceNum: 1_200_000,
+        players: [makePlayer({ uid: 101, name: 'Paul Mullin', ability: 3.5 })],
+      }),
+      capturedAt: '2025-08-01T10:00:00.000Z',
+    };
+    const wrexhamSnap2 = {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham_2.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 1,
+        points: 98,
+        balanceNum: 3_400_000,
+        players: [makePlayer({ uid: 101, name: 'Paul Mullin', ability: 3.5 })],
+      }),
+      capturedAt: '2026-05-15T10:00:00.000Z',
+    };
+    const coventrySnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'coventry_1.fm',
+        inGameDate: '10/01/2029',
+        clubName: 'Coventry City',
+        divisionName: 'Championship',
+        seasonLabel: '2028/29',
+        leaguePosition: 7,
+        points: 42,
+        balanceNum: 8_500_000,
+        players: [makePlayer({ uid: 201, name: 'Ben Sheaf', ability: 4.0 })],
+      }),
+      capturedAt: '2029-01-10T10:00:00.000Z',
+    };
+
+    const initialChapters: ChronicleChapter[] = [
+      {
+        id: 'wrx-ch-1',
+        clubScope: 'wrexham_afc',
+        title: 'Day One at the Racecourse',
+        kicker: '2025/26 · Opener',
+        pullQuote: '',
+        body: 'Started the journeyman save in North Wales.',
+        startDate: '01/08/2025',
+        endDate: '31/12/2025',
+        sortOrder: 0,
+        createdAt: '2025-08-01T10:00:00.000Z',
+        updatedAt: '2025-08-01T10:00:00.000Z',
+      },
+      {
+        id: 'wrx-ch-2',
+        clubScope: 'wrexham_afc',
+        title: 'Unbeaten Run to the Title',
+        kicker: '2025/26 · Title',
+        pullQuote: '',
+        body: 'Clinched the National League title.',
+        startDate: '01/01/2026',
+        endDate: '15/05/2026',
+        sortOrder: 1,
+        createdAt: '2026-05-15T10:00:00.000Z',
+        updatedAt: '2026-05-15T10:00:00.000Z',
+      },
+    ];
+
+    restoreDb = installInMemoryChronicleDb(initialChapters, [
+      wrexhamSnap1,
+      wrexhamSnap2,
+      coventrySnap,
+    ]);
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="coventry city" sessionResetNonce={0}>
+        <SaveChroniclePanel
+          clubName="Coventry City"
+          saveDate="10/01/2029"
+          players={[makePlayer({ uid: 201, name: 'Ben Sheaf', ability: 4.0 })]}
+          matches={[makeMatch({ date: '10/01/2029', opponent: 'Leeds' })]}
+          refreshToken="r883-multi-1"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    // 1. Even with 0 chapters and only 1 snapshot at Coventry City, Road to Here is visible
+    await waitFor(() => {
+      assert.ok(screen.getByRole('region', { name: 'Road to Here' }));
+    });
+    assert.ok(screen.getByText('Wrexham AFC'));
+    assert.ok(screen.getByText('Coventry City'));
+    assert.ok(screen.getByText('Title Finish'));
+    assert.ok(screen.getByText('Club Move'));
+    assert.ok(screen.getByText('0 Chapters'));
+
+    // 2. Switch to All Clubs -> immediately displays prior club chapters instead of empty state
+    fireEvent.click(screen.getByRole('button', { name: 'All Clubs' }));
+    await waitFor(() => {
+      assert.ok(screen.getByText('Day One at the Racecourse'));
+      assert.ok(screen.getByText('Unbeaten Run to the Title'));
+    });
+    assert.ok(screen.getByText('2 Chapters · 2 Clubs'));
+
+    // 3. Edit draft without saving, switch to This Club and back to All Clubs -> unsaved edit preserved
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: 'Day One Unsaved Edit' } });
+    assert.ok(screen.getByText('Unsaved'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'This Club' }));
+    await waitFor(() => {
+      assert.ok(screen.getByText('0 Chapters'));
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'All Clubs' }));
+    await waitFor(() => {
+      const restoredInput = screen.getByLabelText('Title') as HTMLInputElement;
+      assert.equal(restoredInput.value, 'Day One Unsaved Edit');
+    });
+    assert.ok(screen.getByText('Unsaved'));
+
+    // 4. Add a chapter at Coventry City via spell click -> creates chapter scoped to Coventry without corrupting Wrexham sortOrder
+    const coventrySpellBtn = screen
+      .getByRole('region', { name: 'Road to Here' })
+      .querySelectorAll('button')[1] as HTMLButtonElement;
+    fireEvent.click(coventrySpellBtn);
+    await waitFor(() => {
+      assert.ok(screen.getByText(/No chapters written for Coventry City yet/i));
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Start First Chapter/i }));
+    await waitFor(() => {
+      assert.ok(screen.getByText('1 Chapter · 2 Clubs'));
+    });
+
+    // Clear spell filter to view all 3 chapters
+    fireEvent.click(screen.getByRole('button', { name: /Show all spells/i }));
+    await waitFor(() => {
+      assert.ok(screen.getByText('3 Chapters · 2 Clubs'));
+    });
+
+    // Select first Wrexham chapter (pendingDraftsRef restores its unsaved title) and move it down within Wrexham's club group
+    fireEvent.click(screen.getByRole('button', { name: /Day One at the Racecourse/i }));
+    await waitFor(() => {
+      assert.ok(screen.getByRole('button', { name: /Move Day One Unsaved Edit down/i }));
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Move Day One Unsaved Edit down/i }));
+
+    await waitFor(async () => {
+      const stored = await listAllChronicleChapters();
+      const wrexhamStored = stored.filter((c) => c.clubScope === 'wrexham_afc');
+      const coventryStored = stored.filter((c) => c.clubScope === 'coventry_city');
+      assert.equal(wrexhamStored.length, 2);
+      assert.equal(wrexhamStored[0].id, 'wrx-ch-2');
+      assert.equal(wrexhamStored[0].sortOrder, 0);
+      assert.equal(wrexhamStored[1].id, 'wrx-ch-1');
+      assert.equal(wrexhamStored[1].sortOrder, 1);
+      // Coventry chapter sortOrder remains untouched at 0
+      assert.equal(coventryStored.length, 1);
+      assert.equal(coventryStored[0].sortOrder, 0);
+    });
+  });
 });

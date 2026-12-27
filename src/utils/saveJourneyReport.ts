@@ -45,6 +45,8 @@ export interface JourneyTimelinePoint {
   cacheKey: string;
   inGameDate: string;
   seasonLabel: string;
+  clubName?: string;
+  divisionName?: string | null;
   leaguePosition: number | null;
   points: number | null;
   played: number | null;
@@ -464,9 +466,92 @@ export function diffSaveHistoryPoints(
 }
 
 /**
- * Generates an instant deterministic Deep Save-to-Save Journey Report across
- * two snapshots (plus chronological timeline across all stored save points).
+ * Maps chronologically ordered SaveHistoryPoint snapshots into JourneyTimelinePoint records.
  * Strictly ZERO raw CA/PA values.
+ */
+function mapSnapshotsToJourneyTimeline(
+  orderedSnapshots: ReadonlyArray<SaveHistoryPoint>,
+  currentCacheKey?: string,
+  liveToBreakdown?: CompetitionScopeBreakdown | null,
+): JourneyTimelinePoint[] {
+  return orderedSnapshots.map((s) => {
+    const snapSeason = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
+    const snapBreakdown =
+      currentCacheKey && s.cacheKey === currentCacheKey && liveToBreakdown
+        ? liveToBreakdown
+        : (s.competitionBreakdown ?? null);
+    const permanentPlayers = s.players.filter((p) => !p.onTrial);
+    const squadCount = permanentPlayers.length;
+    const avgAbility = computePositiveAverage(permanentPlayers.map((p) => p.ability)) ?? 0;
+    const avgAge =
+      computePositiveAverage(
+        permanentPlayers.map((p) => p.age),
+        1,
+      ) ?? 0;
+    const totalWagePw = computeSquadWageSubtotal(permanentPlayers.map((p) => p.wagePw)).knownWeekly;
+    const rawPpg = calcPpg(s);
+    const ppg = rawPpg !== null ? Number(rawPpg.toFixed(2)) : null;
+    // Prefer competitive (League + Cup) xG diff when available so friendlies don't distort trajectory
+    const xgDiff = calcCompXgDiff(s, snapBreakdown);
+    const leagueXgDiff = snapBreakdown?.league.xgDiff ?? null;
+    return {
+      cacheKey: s.cacheKey,
+      inGameDate: s.inGameDate,
+      seasonLabel: snapSeason,
+      ...(s.clubName ? { clubName: s.clubName } : {}),
+      divisionName: s.divisionName ?? null,
+      leaguePosition: s.leaguePosition ?? null,
+      points: s.points ?? null,
+      played: s.played ?? null,
+      ppg,
+      xgDiff,
+      leagueXgDiff,
+      cupPlayed: snapBreakdown?.cup.played ?? 0,
+      friendlyPlayed: snapBreakdown?.friendly.played ?? 0,
+      balanceNum: s.balanceNum ?? null,
+      totalWagePw,
+      clubWagePayrollWeekly: toFiniteNumber(s.wagePayrollWeekly),
+      avgAbility,
+      avgAge,
+      squadCount,
+    };
+  });
+}
+
+/**
+ * Builds a chronological cross-club career trajectory timeline from all cached
+ * SaveHistoryPoint snapshots so a single snapshot at a new club still surfaces
+ * prior club trajectory alongside clubName and divisionName metadata.
+ */
+export function buildCareerTrajectoryTimeline(
+  allSnapshots: ReadonlyArray<SaveHistoryPoint>,
+  liveMatches?: MatchLogEntry[],
+  currentCacheKey?: string,
+): JourneyTimelinePoint[] {
+  const ordered = [...allSnapshots].sort((a, b) => {
+    const da = parseSaveDateMs(a.inGameDate);
+    const db = parseSaveDateMs(b.inGameDate);
+    return da !== db ? da - db : a.capturedAt.localeCompare(b.capturedAt);
+  });
+  const currentSnap = currentCacheKey
+    ? ordered.find((s) => s.cacheKey === currentCacheKey)
+    : ordered[ordered.length - 1];
+  const toSeason = currentSnap
+    ? currentSnap.seasonLabel || deriveFootballSeasonLabel(currentSnap.inGameDate)
+    : 'Unknown Season';
+  const liveToBreakdown =
+    Array.isArray(liveMatches) && liveMatches.length > 0
+      ? summarizeMatchesByScope(liveMatches, toSeason !== 'Unknown Season' ? toSeason : undefined)
+      : null;
+  return mapSnapshotsToJourneyTimeline(
+    ordered,
+    currentSnap?.cacheKey,
+    liveToBreakdown && liveToBreakdown.all.played > 0 ? liveToBreakdown : null,
+  );
+}
+
+/**
+ * Builds the deep save-to-save journey report comparing `previous` to `current`.
  */
 export function buildDeepJourneyReport(
   previous: SaveHistoryPoint,
@@ -474,6 +559,7 @@ export function buildDeepJourneyReport(
   allSnapshots: SaveHistoryPoint[] = [previous, current],
   liveMatches?: MatchLogEntry[],
   explicitCurrencySymbol?: CurrencySymbol,
+  options?: { includeAllClubsTimeline?: boolean },
 ): DeepJourneyReport {
   const currencySymbol =
     explicitCurrencySymbol ??
@@ -497,55 +583,21 @@ export function buildDeepJourneyReport(
       ? liveToBreakdown
       : (current.competitionBreakdown ?? null);
 
-  // Build chronological timeline across all unique saves for this club
-  const clubSnaps = allSnapshots
-    .filter((s) => !current.clubName || s.clubName === current.clubName)
+  // Build chronological timeline across all unique saves for this club (or all clubs when opted in)
+  const timelineSnaps = allSnapshots
+    .filter(
+      (s) =>
+        Boolean(options?.includeAllClubsTimeline) ||
+        !current.clubName ||
+        s.clubName === current.clubName,
+    )
     .sort((a, b) => {
       const da = parseSaveDateMs(a.inGameDate);
       const db = parseSaveDateMs(b.inGameDate);
       return da !== db ? da - db : a.capturedAt.localeCompare(b.capturedAt);
     });
 
-  const timeline: JourneyTimelinePoint[] = clubSnaps.map((s) => {
-    const snapSeason = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
-    const snapBreakdown =
-      s.cacheKey === current.cacheKey && toBreakdown
-        ? toBreakdown
-        : (s.competitionBreakdown ?? null);
-    const permanentPlayers = s.players.filter((p) => !p.onTrial);
-    const squadCount = permanentPlayers.length;
-    const avgAbility = computePositiveAverage(permanentPlayers.map((p) => p.ability)) ?? 0;
-    const avgAge =
-      computePositiveAverage(
-        permanentPlayers.map((p) => p.age),
-        1,
-      ) ?? 0;
-    const totalWagePw = computeSquadWageSubtotal(permanentPlayers.map((p) => p.wagePw)).knownWeekly;
-    const rawPpg = calcPpg(s);
-    const ppg = rawPpg !== null ? Number(rawPpg.toFixed(2)) : null;
-    // Prefer competitive (League + Cup) xG diff when available so friendlies don't distort trajectory
-    const xgDiff = calcCompXgDiff(s, snapBreakdown);
-    const leagueXgDiff = snapBreakdown?.league.xgDiff ?? null;
-    return {
-      cacheKey: s.cacheKey,
-      inGameDate: s.inGameDate,
-      seasonLabel: snapSeason,
-      leaguePosition: s.leaguePosition ?? null,
-      points: s.points ?? null,
-      played: s.played ?? null,
-      ppg,
-      xgDiff,
-      leagueXgDiff,
-      cupPlayed: snapBreakdown?.cup.played ?? 0,
-      friendlyPlayed: snapBreakdown?.friendly.played ?? 0,
-      balanceNum: s.balanceNum ?? null,
-      totalWagePw,
-      clubWagePayrollWeekly: toFiniteNumber(s.wagePayrollWeekly),
-      avgAbility,
-      avgAge,
-      squadCount,
-    };
-  });
+  const timeline = mapSnapshotsToJourneyTimeline(timelineSnaps, current.cacheKey, toBreakdown);
 
   // Player match-stat deltas between saves (only subtract within the same football season!)
   const prevByUid = new Map(previous.players.filter((p) => !p.onTrial).map((p) => [p.uid, p]));

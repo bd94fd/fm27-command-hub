@@ -52,3 +52,50 @@ export function selectJourneyPair<T extends SaveHistoryLike>(
 
   return { latest: chronological[0], previous: chronological[1], sameClub };
 }
+
+export interface CareerHistorySelection<T extends SaveHistoryLike> {
+  /** Chronological snapshots (oldest -> newest) in the requested scope. */
+  snapshots: T[];
+  latest: T | null;
+  previous: T | null;
+  clubCount: number;
+  isCrossClub: boolean;
+}
+
+/**
+ * Selects chronological career history snapshots across all cached clubs (or a
+ * single club when `includeAllClubs` is false). Unlike `selectJourneyPair`, a
+ * single snapshot at a new club still surfaces prior club trajectory when
+ * `includeAllClubs` is enabled.
+ */
+export function selectCareerHistory<T extends SaveHistoryLike>(
+  items: readonly T[],
+  options?: { clubName?: string; includeAllClubs?: boolean },
+): CareerHistorySelection<T> {
+  const includeAllClubs = options?.includeAllClubs ?? true;
+  const targetClub = (options?.clubName ?? '').trim().toLowerCase();
+  const filtered =
+    !includeAllClubs && targetClub
+      ? items.filter((i) => (i.clubName || '').trim().toLowerCase() === targetClub)
+      : [...items];
+
+  const snapshots = [...filtered].sort((a, b) => {
+    const da = parseSaveDateMs(a.inGameDate);
+    const db = parseSaveDateMs(b.inGameDate);
+    if (da !== db) return da - db;
+    return a.capturedAt.localeCompare(b.capturedAt);
+  });
+
+  const clubs = new Set(
+    snapshots.map((s) => (s.clubName || '').trim().toLowerCase()).filter(Boolean),
+  );
+  const latest = snapshots.length > 0 ? snapshots[snapshots.length - 1] : null;
+  const previous = snapshots.length > 1 ? snapshots[snapshots.length - 2] : null;
+  return {
+    snapshots,
+    latest,
+    previous,
+    clubCount: clubs.size,
+    isCrossClub: clubs.size > 1,
+  };
+}
