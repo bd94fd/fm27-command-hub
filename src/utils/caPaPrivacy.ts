@@ -26,25 +26,29 @@
 const ci = (p: string) =>
   p.replace(/(?<!\\)[a-z]/gi, (c) => `[${c.toUpperCase()}${c.toLowerCase()}]`);
 
-const W_TOK = '(?:\\*\\*|__|\\*|_|`|["\'])';
 const N_TOK = '(?:\\*\\*|__|\\*|_|`)';
+const W_TOK = `(?:${N_TOK}|["'])`;
 const W = `${W_TOK}?`;
-const W_L = `(?:(?<![A-Za-z0-9])${W_TOK}|(?<![A-Za-z0-9_]))`;
-const W_R = `(?:${W_TOK}(?![A-Za-z0-9])|(?![A-Za-z0-9_]))`;
-const N_L = `(?:(?<![A-Za-z0-9])${N_TOK}|(?<![A-Za-z0-9_]))`;
-const N_R = `(?:${N_TOK}(?![A-Za-z0-9])|(?![A-Za-z0-9_]))`;
+const bL = (t: string) => `(?:(?<![^\\W_])${t}|(?<!\\w))`;
+const bR = (t: string) => `(?:${t}(?![^\\W_])|(?!\\w))`;
+const [W_L, W_R, N_L, N_R] = [bL(W_TOK), bR(W_TOK), bL(N_TOK), bR(N_TOK)];
 const CONN = ci(
   '(?:is|of|at|(?:sits|stands|hovers)\\s+(?:at|around|near|in)|(?:estimated|projected|peaks)\\s+(?:at|around|near)|rated(?:\\s+(?:at|around|near))?|projects\\s+to|reaches|equals)',
 );
 const APPROX = `(?:(?:[~≈]\\s*|${ci('(?:approx(?:\\.|imately)?|around|about|roughly)')}\\s+))?`;
 const NEG = '-(?:10|[1-9]5|[1-9](?:\\.\\d)?)';
-const V13 = `(?:${NEG}|\\d{1,3}(?:\\s*[-–—]\\s*\\d{1,3})?)`;
-const V23 = `(?:${NEG}|\\d{2,3}(?:\\s*[-–—]\\s*\\d{2,3})?)`;
+const rng = (d: string) => `(?:${NEG}|\\d{${d}}(?:\\s*[-–—]\\s*\\d{${d}})?)`;
+const V13 = rng('1,3');
+const V23 = rng('2,3');
 const VS = `(?:${NEG}|\\d{2,3})`;
-const STAR = `${ci('star')}s?(?![A-Za-z0-9])`;
+const STAR = `${ci('star')}s?(?![^\\W_])`;
 const GUARD = `(?!\\.\\d|\\s*\\/\\s*5(?:\\s*(?:★|⭐|${STAR})|\\b)|\\s*(?:%|★|⭐)|(?<=(?:^|[^\\d.-])[1-5](?:\\s*[-–—]\\s*[1-5])?)(?:\\s*[-–—]\\s*[1-5])?\\s*${STAR})`;
-const REV = `(?:(?<=^|[\\s(,|])|(?<![A-Za-z0-9])${W_TOK})(?:[~≈]\\s*)?`;
+const REV = `(?:(?<=^|[\\s(,|])|(?<![^\\W_])${W_TOK})(?:[~≈]\\s*)?`;
 const CP = `(?:\\s*[:=]${W}\\s*|\\s+(?:${CONN}\\s+)?)`;
+const NO_TRAIL = '(?!\\s*(?:[:=]|\\d|-\\d))';
+const CP_LBL = '(?:CA|PA)';
+const AB_LBL = '(?:Current|Potential)\\s+Ability';
+const sl = (v: string) => `${v}\\s*\\/\\s*${APPROX}${v}`;
 
 const mk = (l: string, v: string, f = 'g', c = CP): RegExp =>
   new RegExp(`${W_L}${l}${W_R}${c}${W_L}${APPROX}${v}${GUARD}${W_R}`, f);
@@ -56,49 +60,34 @@ const trio = (l: string, v: string, f = 'g'): RegExp[] => [
 ];
 
 export const RAW_CA_PA_PATTERNS: readonly RegExp[] = [
-  ...trio('CA\\s*\\/\\s*PA', `${V13}\\s*\\/\\s*${APPROX}${V13}`),
-  new RegExp(
-    `${REV}${VS}\\s*\\/\\s*${APPROX}${VS}\\s+(?:CA\\s*\\/\\s*PA|CA|PA)${W_R}(?!\\s*(?:[:=]|\\d|-\\d))`,
-    'g',
-  ),
+  ...trio('CA\\s*\\/\\s*PA', sl(V13)),
+  new RegExp(`${REV}${sl(VS)}\\s+(?:CA\\s*\\/\\s*PA|CA|PA)${W_R}${NO_TRAIL}`, 'g'),
   new RegExp(`${W_L}CA\\s*${APPROX}\\d{2,3}\\s*\\/\\s*PA\\s*${APPROX}${VS}${GUARD}${W_R}`, 'g'),
-  ...trio('(?:CA|PA)', `${V23}\\s*\\/\\s*${APPROX}${V23}`),
-  ...trio(
-    'Current(?:\\s+Ability)?\\s*\\/\\s*Potential\\s+Ability',
-    `${V13}\\s*\\/\\s*${APPROX}${V13}`,
-    'gi',
-  ),
-  ...trio('(?:Current|Potential)\\s+Ability', `${V23}\\s*\\/\\s*${APPROX}${V23}`, 'gi'),
-  ...trio('(?:Current|Potential)\\s+Ability', V13, 'gi'),
-  new RegExp(`${REV}(?:${NEG}|\\d{2,3})\\s+(?:Current|Potential)\\s+Ability${W_R}`, 'gi'),
-  mk('(?:CA|PA)', V13, 'g', `\\s*[:=]${W}\\s*`),
-  mk('(?:CA|PA)', V23, 'g', `\\s+(?:${CONN}\\s+)?`),
-  trio('(?:CA|PA)', V23)[1],
-  trio('(?:CA|PA)', V13)[2],
-  new RegExp(`${W_L}(?:CA|PA)(?:[~≈]\\s*)?${VS}${GUARD}${W_R}`, 'g'),
-  new RegExp(`${REV}(?:${NEG}|\\d{2,3})\\s+(?:CA|PA)${W_R}(?!\\s*(?:[:=]|\\d|-\\d))`, 'g'),
+  ...trio(CP_LBL, sl(V23)),
+  ...trio('Current(?:\\s+Ability)?\\s*\\/\\s*Potential\\s+Ability', sl(V13), 'gi'),
+  ...trio(AB_LBL, `(?:${sl(V23)}|${V13})`, 'gi'),
+  new RegExp(`${REV}${VS}\\s+${AB_LBL}${W_R}`, 'gi'),
+  mk(CP_LBL, V13, 'g', `\\s*[:=]${W}\\s*`),
+  mk(CP_LBL, V23, 'g', `\\s+(?:${CONN}\\s+)?`),
+  trio(CP_LBL, V23)[1],
+  trio(CP_LBL, V13)[2],
+  new RegExp(`${W_L}${CP_LBL}(?:[~≈]\\s*)?${VS}${GUARD}${W_R}`, 'g'),
+  new RegExp(`${REV}${VS}\\s+${CP_LBL}${W_R}${NO_TRAIL}`, 'g'),
 ];
 
 const FORBIDDEN_CA_PA_KEY_RE = /^(?:raw_?)?(?:ca|pa|ca_?pa|current_?ability|potential_?ability)$/i;
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
+const isPlainRecord = (v: unknown): v is Record<string, unknown> => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const p = Object.getPrototypeOf(v);
+  return p === Object.prototype || p === null;
+};
 
 /**
  * Redacts all raw numeric CA/PA tokens with `[redacted]`.
  */
-export function scrubRawCaPaTokens(text: string): string {
-  let result = text;
-  for (const pattern of RAW_CA_PA_PATTERNS) {
-    result = result.replace(pattern, '[redacted]');
-  }
-  return result;
-}
+export const scrubRawCaPaTokens = (text: string): string =>
+  RAW_CA_PA_PATTERNS.reduce((r, p) => r.replace(p, '[redacted]'), text);
 
 export interface ScrubRawCaPaPayloadOptions {
   stripForbiddenKeys?: boolean;
