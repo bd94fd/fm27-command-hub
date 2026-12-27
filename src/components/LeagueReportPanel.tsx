@@ -53,6 +53,7 @@ import {
   type ProjectedClubRow,
 } from '../utils/leagueProjections';
 import { useCurrency } from '../context/CurrencyContext';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
 import { SectionHeading } from './ui/SectionHeading';
@@ -302,6 +303,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     const [bargainSortKey, setBargainSortKey] = useState<BargainSortKey>('medianValueRatio');
     const [bargainSortAsc, setBargainSortAsc] = useState<boolean>(true);
     const [selectedBargainCompId, setSelectedBargainCompId] = useState<number | null>(null);
+    const focusHandoff = useInlineFocusHandoff();
 
     const nextOpponentName =
       upcomingFixtures?.[0]?.opponent ?? leagueStanding?.nextOpponentStanding?.clubName ?? null;
@@ -1608,6 +1610,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                       {BARGAIN_POSITION_OPTIONS.map((opt) => (
                         <button
                           key={opt.id}
+                          ref={
+                            opt.id === 'ALL'
+                              ? focusHandoff.registerTarget('bargain-pos-all')
+                              : undefined
+                          }
                           type="button"
                           aria-pressed={bargainPosFilter === opt.id}
                           onClick={() => setBargainPosFilter(opt.id)}
@@ -1628,6 +1635,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                         className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                       />
                       <input
+                        ref={focusHandoff.registerTarget('bargain-search-input')}
                         type="search"
                         value={bargainQuery}
                         onChange={(e) => setBargainQuery(e.target.value)}
@@ -1684,6 +1692,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                         <button
                           type="button"
                           onClick={() => {
+                            focusHandoff.requestFocus(['bargain-search-input', 'bargain-pos-all']);
                             setBargainQuery('');
                             setBargainPosFilter('ALL');
                           }}

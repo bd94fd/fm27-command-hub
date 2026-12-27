@@ -11,6 +11,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { ShortlistRecord } from '../../types/fm27';
 import { useCurrency } from '../../context/CurrencyContext';
+import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { PrimaryButton } from '../ui/PrimaryButton';
 
 export const IN_GAME_SHORTLIST_ID = '__in_game__';
@@ -47,11 +48,13 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
   const [isCreating, setIsCreating] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftNote, setDraftNote] = useState('');
+  const focusHandoff = useInlineFocusHandoff();
 
   const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedName = draftName.trim();
     if (!trimmedName || !onCreateShortlist) return;
+    focusHandoff.requestFocus(['new-list', 'in-game']);
     onCreateShortlist(trimmedName, draftNote.trim());
     setDraftName('');
     setDraftNote('');
@@ -68,6 +71,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
         }`}
       >
         <button
+          ref={focusHandoff.registerTarget('in-game')}
           type="button"
           aria-pressed={activeListId === IN_GAME_SHORTLIST_ID}
           onClick={() => onSelectList(IN_GAME_SHORTLIST_ID)}
@@ -131,6 +135,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
               }`}
             >
               <button
+                ref={focusHandoff.registerTarget(`list:${list.id}`)}
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onSelectList(list.id)}
@@ -148,7 +153,15 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
                   type="button"
                   aria-label={`Delete ${list.name}`}
                   title={`Delete ${list.name}`}
-                  onClick={() => onDeleteShortlist(list.id)}
+                  onClick={() => {
+                    const orderedIds = shortlists.map((item) => item.id);
+                    focusHandoff.requestFocus([
+                      ...resolveNeighborFocusKeys(orderedIds, list.id, 'list:'),
+                      'in-game',
+                      'new-list',
+                    ]);
+                    onDeleteShortlist(list.id);
+                  }}
                   className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-r-full text-slate-400 hover:text-rose-300 hover:bg-slate-800/70 transition cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -160,6 +173,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
 
         {onCreateShortlist && (
           <button
+            ref={focusHandoff.registerTarget('new-list')}
             type="button"
             aria-expanded={isCreating}
             onClick={() => setIsCreating((prev) => !prev)}
@@ -201,6 +215,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             <button
               type="button"
               onClick={() => {
+                focusHandoff.requestFocus(['new-list', 'in-game']);
                 setIsCreating(false);
                 setDraftName('');
                 setDraftNote('');

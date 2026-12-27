@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { useState } from 'react';
 import { act, createComponentTestHarness, fireEvent, render } from '../../test/domTestHarness';
-import { HireTargetsPanel } from './HireTargetsPanel';
+import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
+import { HireTargetsPanel, type HireTargetDeepLink } from './HireTargetsPanel';
 import { StaffDirectory } from '../StaffDirectory';
 import type { StaffAttributes, StaffRecord } from '../../types/fm27';
 import type { StaffMarketCandidate } from '../../types/fmSave';
@@ -391,5 +393,49 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
       false,
       'Mobile staff star suitability badges must not use warning amber tone',
     );
+  });
+
+  test('R880 WCAG 2.2 SC 2.4.3: deep-link Clear filter and empty-state Reset Filters focus the search input', async () => {
+    function StatefulHireTargets() {
+      const [deepLink, setDeepLink] = useState<HireTargetDeepLink | null>({
+        kind: 'missing_role',
+        role: 'Set Piece Coach',
+        department: 'Coaching',
+        label: 'Set Piece Coach',
+        nonce: 1,
+      });
+      return (
+        <HireTargetsPanel
+          candidates={candidates}
+          deepLink={deepLink}
+          onClearDeepLink={() => setDeepLink(null)}
+          onSelectStaff={() => {}}
+        />
+      );
+    }
+
+    const view = render(<StatefulHireTargets />);
+    const searchInput = view.getByLabelText('Search staff hire targets') as HTMLInputElement;
+
+    // 1. Deep-link Clear filter unmounts banner and focuses search input
+    const clearDeepLinkBtn = view.getByRole('button', { name: /Clear filter/i });
+    activateAndAssertFocusPreserved(clearDeepLinkBtn, {
+      label: 'clearing deep-link filter banner',
+      expectTarget: (el) => el === searchInput,
+      expectedDescription: 'staff hire targets search input',
+    });
+    assert.equal(view.queryByRole('button', { name: /Clear filter/i }), null);
+
+    // 2. Empty-state Reset Filters unmounts empty state and focuses search input
+    await act(async () => {
+      fireEvent.change(searchInput, { target: { value: 'zzzzz-no-match' } });
+    });
+    const resetBtn = view.getByRole('button', { name: 'Reset Filters' });
+    activateAndAssertFocusPreserved(resetBtn, {
+      label: 'activating empty-state Reset Filters',
+      expectTarget: (el) => el === searchInput,
+      expectedDescription: 'staff hire targets search input',
+    });
+    assert.equal(searchInput.value, '');
   });
 });

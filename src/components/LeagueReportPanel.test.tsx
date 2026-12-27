@@ -12,6 +12,7 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import type { PlayerRecord } from '../types/fm27';
 import type {
@@ -1993,5 +1994,80 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       !bmSubtitle.className.split(/\s+/).includes('truncate'),
       'Bargain Markets subtitle must not apply truncate so it renders unclipped across lg:col-span-8',
     );
+  });
+
+  test('R880 WCAG 2.2 SC 2.4.3: Bargain Markets empty-state Clear filters restores focus to the search input', () => {
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          clubUid={103}
+          players={[makePlayer({ id: 'p1', name: 'Lead CM', position: 'MC', wagePw: 12_000 })]}
+          leagueStanding={{
+            competitionName: 'Premier Division',
+            position: 3,
+            totalTeams: 4,
+            played: 12,
+            won: 8,
+            drawn: 1,
+            lost: 3,
+            goalsFor: 23,
+            goalsAgainst: 12,
+            goalDiff: 11,
+            points: 25,
+            nextOpponentStanding: null,
+            top5: [],
+            rows: make16ClubRows().slice(0, 4),
+          }}
+          divisionBenchmarks={SAMPLE_BENCHMARKS}
+          crossLeagueValueIndex={{
+            minPricedPlayers: 30,
+            totalQualifyingLeagues: 2,
+            totalPricedPlayers: 700,
+            leagues: [
+              {
+                competitionId: 1,
+                competitionName: 'Premier Division',
+                nationName: 'England',
+                isManagedLeague: true,
+                pricedPlayers: 380,
+                medianValueRatio: 200_000,
+                medianTransferValue: 2_500_000,
+                medianWeeklyWage: 18_000,
+                byPositionGroup: {},
+              },
+              {
+                competitionId: 2,
+                competitionName: 'Superliga',
+                nationName: 'Denmark',
+                isManagedLeague: false,
+                pricedPlayers: 320,
+                medianValueRatio: 75_000,
+                medianTransferValue: 900_000,
+                medianWeeklyWage: 4_500,
+                byPositionGroup: {},
+              },
+            ],
+          }}
+          wageBudgetWeekly={250_000}
+          wagePayrollWeekly={180_000}
+          saveDate="2027-04-21"
+          onRequestImport={() => {}}
+          onAskAnalyst={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bargain Markets' }));
+    const searchInput = screen.getByLabelText('Filter leagues or nations') as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: 'zzzz-no-league-match' } });
+
+    const clearFiltersBtn = screen.getByRole('button', { name: 'Clear filters' });
+    activateAndAssertFocusPreserved(clearFiltersBtn, {
+      label: 'activating Bargain Markets Clear filters',
+      expectTarget: (el) => el === searchInput,
+      expectedDescription: 'Bargain Markets league/nation search input',
+    });
+    assert.equal(searchInput.value, '');
   });
 });

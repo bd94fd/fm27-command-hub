@@ -14,6 +14,10 @@ import {
   waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import {
+  activateAndAssertFocusPreserved,
+  assertFocusNotDroppedToBody,
+} from '../test/focusPreservation';
 import { AppErrorBoundary } from './AppErrorBoundary';
 
 function CrashingChild({
@@ -542,5 +546,52 @@ describe('AppErrorBoundary interactive component tests', () => {
     } finally {
       process.off('unhandledRejection', onUnhandled);
     }
+  });
+
+  test('R880 WCAG 2.2 SC 2.4.3: Reset Local Cache keeps a stable button node on arm and restores focus on Cancel and Escape', async () => {
+    render(
+      <AppErrorBoundary scopeLabel="Squad Workspace" mode="inline">
+        <CrashingChild shouldThrow message="Corrupted cache state" />
+      </AppErrorBoundary>,
+    );
+
+    const resetBtn = await screen.findByRole('button', { name: 'Reset Local Cache & Reload' });
+    const inlineStatus = screen.getByTestId('inline-error-status');
+    assert.equal(inlineStatus.getAttribute('role'), 'status');
+    assert.equal(inlineStatus.getAttribute('aria-live'), 'polite');
+
+    // 1. First activation keeps the exact same DOM node focused (no button unmount)
+    const activeAfterArm = activateAndAssertFocusPreserved(resetBtn, {
+      label: 'arming Reset Local Cache & Reload',
+      expectTarget: (el) => el === resetBtn,
+      expectedDescription: 'same unified Reset Local Cache button node',
+    });
+    assert.equal(activeAfterArm, resetBtn);
+    assert.match(resetBtn.textContent ?? '', /Tap Again to Confirm Reset/);
+
+    // 2. Clicking Cancel unmounts Cancel and restores focus to the reset button
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    activateAndAssertFocusPreserved(cancelBtn, {
+      label: 'canceling cache reset confirmation',
+      expectTarget: (el) => el === resetBtn,
+      expectedDescription: 'Reset Local Cache & Reload button',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Cancel' }), null);
+
+    // 3. Re-arm and press Escape -> restores focus to the reset button
+    activateAndAssertFocusPreserved(resetBtn, {
+      label: 're-arming Reset Local Cache & Reload',
+      expectTarget: (el) => el === resetBtn,
+      expectedDescription: 'same unified Reset Local Cache button node',
+    });
+    const cancelBtnAgain = screen.getByRole('button', { name: 'Cancel' });
+    cancelBtnAgain.focus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assertFocusNotDroppedToBody({
+      label: 'pressing Escape during cache reset confirmation',
+      expectTarget: (el) => el === resetBtn,
+      expectedDescription: 'Reset Local Cache & Reload button',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Cancel' }), null);
   });
 });

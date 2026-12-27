@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { useState } from 'react';
 import {
   createComponentTestHarness,
   fireEvent,
@@ -12,6 +13,7 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import type { ShortlistRecord } from '../../types/fm27';
 import {
   EXPIRING_MARKET_LIST_ID,
@@ -137,5 +139,76 @@ describe('ShortlistSwitcherStrip interactive controls', () => {
 
     assert.deepEqual(created, [{ name: 'January Strikers', note: 'Pace >= 15' }]);
     assert.equal(screen.queryByRole('form', { name: 'Create custom shortlist' }), null);
+  });
+
+  test('R880 WCAG 2.2 SC 2.4.3: deleting shortlists and submitting or canceling New List preserves focus', () => {
+    function StatefulSwitcher() {
+      const [lists, setLists] = useState<ShortlistRecord[]>(CUSTOM_LISTS);
+      const [activeId, setActiveId] = useState<string>('sl-1');
+      return (
+        <ShortlistSwitcherStrip
+          inGameCount={5}
+          shortlists={lists}
+          activeListId={activeId}
+          onSelectList={setActiveId}
+          onCreateShortlist={(name, description) =>
+            setLists((prev) => [
+              ...prev,
+              {
+                id: `sl-${prev.length + 10}`,
+                name,
+                description,
+                playerIds: [],
+                createdAt: '2026-01-03T00:00:00Z',
+              },
+            ])
+          }
+          onDeleteShortlist={(id) => {
+            setLists((prev) => prev.filter((item) => item.id !== id));
+            if (activeId === id) setActiveId(IN_GAME_SHORTLIST_ID);
+          }}
+        />
+      );
+    }
+
+    render(<StatefulSwitcher />);
+
+    // 1. Deleting first custom list focuses neighbor custom list chip
+    const deleteFirst = screen.getByRole('button', { name: 'Delete Summer Wingbacks' });
+    activateAndAssertFocusPreserved(deleteFirst, {
+      label: 'deleting first custom shortlist',
+      expectTarget: (el) => /^U21 Prospects/.test(el.textContent?.trim() ?? ''),
+      expectedDescription: 'neighbor custom shortlist chip (U21 Prospects)',
+    });
+
+    // 2. Deleting last remaining custom list focuses In-Game Shortlist
+    const deleteLast = screen.getByRole('button', { name: 'Delete U21 Prospects' });
+    activateAndAssertFocusPreserved(deleteLast, {
+      label: 'deleting last custom shortlist',
+      expectTarget: (el) => /^In-Game Shortlist/.test(el.textContent?.trim() ?? ''),
+      expectedDescription: 'In-Game Shortlist chip',
+    });
+
+    // 3. Canceling New List restores focus to New List button
+    const newListBtn = screen.getByRole('button', { name: 'New List' });
+    fireEvent.click(newListBtn);
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel creating shortlist' });
+    activateAndAssertFocusPreserved(cancelBtn, {
+      label: 'canceling New List form',
+      expectTarget: (el) => el === newListBtn,
+      expectedDescription: 'New List button',
+    });
+
+    // 4. Submitting Create List restores focus to New List button
+    fireEvent.click(newListBtn);
+    fireEvent.change(screen.getByLabelText('Custom shortlist name'), {
+      target: { value: 'Winter Targets' },
+    });
+    const submitBtn = screen.getByRole('button', { name: 'Create List' });
+    activateAndAssertFocusPreserved(submitBtn, {
+      label: 'submitting Create List form',
+      expectTarget: (el) => el === newListBtn,
+      expectedDescription: 'New List button',
+    });
   });
 });

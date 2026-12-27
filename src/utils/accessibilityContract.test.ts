@@ -1772,3 +1772,68 @@ test('R879 WCAG 2.2 SC 1.1.1: AST contract requires every inline <svg> in src/co
   scanDir('src/components');
   assert.deepEqual(repoViolations, []);
 });
+
+test('R880 WCAG 2.2 SC 2.4.3: all eight unmounting interactive panels adopt useInlineFocusHandoff', () => {
+  const guardedPanels = [
+    'src/components/KnowledgeBasePanel.tsx',
+    'src/components/MentoringOptimizerCard.tsx',
+    'src/components/recruitment/ShortlistSwitcherStrip.tsx',
+    'src/components/squad/SquadCompareView.tsx',
+    'src/components/staff/HireTargetsPanel.tsx',
+    'src/components/squad/IndividualTrainingAuditPanel.tsx',
+    'src/components/LeagueReportPanel.tsx',
+    'src/components/AppErrorBoundaryFallback.tsx',
+  ] as const;
+
+  for (const relPath of guardedPanels) {
+    const src = read(relPath);
+    assert.match(
+      src,
+      /import\s*\{[^}]*\buseInlineFocusHandoff\b[^}]*\}\s*from\s*['"][^'"]*useInlineFocusHandoff['"]/,
+      `${relPath} must import useInlineFocusHandoff`,
+    );
+    assert.match(src, /\buseInlineFocusHandoff\s*\(/, `${relPath} must call useInlineFocusHandoff`);
+    assert.match(
+      src,
+      /\.registerTarget\s*\(/,
+      `${relPath} must register focus handoff targets via registerTarget`,
+    );
+    assert.match(
+      src,
+      /\.requestFocus\s*\(/,
+      `${relPath} must request focus handoff via requestFocus`,
+    );
+  }
+
+  const neighborGuardedPanels = [
+    'src/components/KnowledgeBasePanel.tsx',
+    'src/components/MentoringOptimizerCard.tsx',
+    'src/components/recruitment/ShortlistSwitcherStrip.tsx',
+  ] as const;
+
+  for (const relPath of neighborGuardedPanels) {
+    const src = read(relPath);
+    assert.match(
+      src,
+      /\bresolveNeighborFocusKeys\s*\(/,
+      `${relPath} must compute neighbor focus candidates via resolveNeighborFocusKeys`,
+    );
+  }
+
+  const errorFallbackSrc = read('src/components/AppErrorBoundaryFallback.tsx');
+  assert.match(
+    errorFallbackSrc,
+    /<ActionButton[\s\S]{0,180}registerTarget\(['"]reset-cache-button['"]\)/,
+    'AppErrorBoundaryFallback must keep armed/unarmed cache reset on a single stable ActionButton node',
+  );
+  assert.match(
+    errorFallbackSrc,
+    /data-testid="overlay-error-status"/,
+    'AppErrorBoundaryFallback must preserve R879 overlay-error-status polite live region',
+  );
+  assert.match(
+    errorFallbackSrc,
+    /data-testid="inline-error-status"/,
+    'AppErrorBoundaryFallback must preserve R879 inline-error-status polite live region',
+  );
+});

@@ -13,6 +13,7 @@ import { Clock, Search, Star, UserPlus, X } from 'lucide-react';
 import type { StaffJobRatings, StaffRecord } from '../../types/fm27';
 import type { StaffMarketCandidate } from '../../types/fmSave';
 import { useCurrency } from '../../context/CurrencyContext';
+import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { formatWeeklyWage } from '../../utils/formatting';
 import { getStaffStarSuitabilityTone } from '../../design/statusTokens';
@@ -90,6 +91,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
   }, [deepLink]);
 
   const counts = useMemo(() => countStaffMarketAvailability(candidates), [candidates]);
+  const focusHandoff = useInlineFocusHandoff();
 
   const preScoredCandidates = useMemo(() => preScoreStaffCandidates(candidates), [candidates]);
   const deferredSearch = useDeferredValue(filters.search);
@@ -238,6 +240,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
   ];
 
   const handleResetFilters = () => {
+    focusHandoff.requestFocus(['search-input', 'availability-all']);
     setFilters(DEFAULT_HIRE_FILTER_STATE);
     onClearDeepLink?.();
   };
@@ -276,6 +279,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
               aria-hidden="true"
             />
             <input
+              ref={focusHandoff.registerTarget('search-input')}
               type="text"
               value={filters.search}
               onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
@@ -295,6 +299,9 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
               return (
                 <button
                   key={chip.id}
+                  ref={
+                    chip.id === 'all' ? focusHandoff.registerTarget('availability-all') : undefined
+                  }
                   type="button"
                   aria-pressed={active}
                   onClick={() => setFilters((prev) => ({ ...prev, availability: chip.id }))}

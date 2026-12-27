@@ -15,6 +15,7 @@ import {
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import { KnowledgeBasePanel } from './KnowledgeBasePanel';
 import { LazyBoundary } from './LazyBoundary';
@@ -792,5 +793,78 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     const posButtons = within(posGroup).getAllByRole('button');
     assert.ok(posButtons.length >= 6);
     assert.equal(posButtons[0].getAttribute('aria-pressed'), 'true');
+  });
+
+  test('R880 WCAG 2.2 SC 2.4.3: filter pill removal and reset controls preserve keyboard focus', async () => {
+    renderKnowledgeBase({ developerDiagnosticsEnabled: true });
+
+    const searchInput = screen.getByLabelText('Search FM27 mechanics') as HTMLInputElement;
+    const filtersButton = screen.getByRole('button', { name: 'Filters' });
+    const panel = harness.document.getElementById(filtersButton.getAttribute('aria-controls')!)!;
+
+    // Select Category + Tier filters, then collapse panel to show active filter pills
+    fireEvent.click(filtersButton);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Match Engine & Patch Notes' }));
+    const tierGroup = within(panel).getByRole('group', { name: 'Filter by verification tier' });
+    fireEvent.click(within(tierGroup).getByRole('button', { name: 'Developer Primary' }));
+    fireEvent.click(filtersButton);
+
+    const summaryStrip = screen.getByRole('group', { name: 'Active filters' });
+    const categoryPill = within(summaryStrip).getByRole('button', {
+      name: 'Remove category filter: Match Engine & Patch Notes',
+    });
+
+    // 1. Removing first pill focuses the next remaining pill (tier)
+    activateAndAssertFocusPreserved(categoryPill, {
+      label: 'removing category filter pill',
+      expectTarget: (el) =>
+        el.getAttribute('aria-label') === 'Remove verification tier filter: Developer Primary',
+      expectedDescription: 'neighbor tier filter pill',
+    });
+
+    // 2. Removing last remaining pill focuses the Filters toggle button
+    const remainingTierPill = screen.getByRole('button', {
+      name: 'Remove verification tier filter: Developer Primary',
+    });
+    activateAndAssertFocusPreserved(remainingTierPill, {
+      label: 'removing last active filter pill',
+      expectTarget: (el) => el === filtersButton,
+      expectedDescription: 'Filters toggle button',
+    });
+
+    // 3. Summary strip Reset focuses search input before modal onFocusOut fallback
+    fireEvent.click(filtersButton);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Match Engine & Patch Notes' }));
+    fireEvent.click(filtersButton);
+    const stripReset = within(screen.getByRole('group', { name: 'Active filters' })).getByRole(
+      'button',
+      { name: 'Reset' },
+    );
+    activateAndAssertFocusPreserved(stripReset, {
+      label: 'activating active-filter strip Reset',
+      expectTarget: (el) => el === searchInput,
+      expectedDescription: 'mechanics search input',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(document.activeElement, searchInput);
+
+    // 4. Expanded panel Reset filters focuses search input
+    fireEvent.click(filtersButton);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Match Engine & Patch Notes' }));
+    const panelReset = within(panel).getByRole('button', { name: 'Reset filters' });
+    activateAndAssertFocusPreserved(panelReset, {
+      label: 'activating expanded panel Reset filters',
+      expectTarget: (el) => el === searchInput,
+      expectedDescription: 'mechanics search input',
+    });
+
+    // 5. Empty-state Reset filters focuses search input
+    fireEvent.change(searchInput, { target: { value: 'zzzzzzzzxqjw' } });
+    const emptyReset = await screen.findByRole('button', { name: 'Reset filters' });
+    activateAndAssertFocusPreserved(emptyReset, {
+      label: 'activating empty-state Reset filters',
+      expectTarget: (el) => el === searchInput,
+      expectedDescription: 'mechanics search input',
+    });
   });
 });

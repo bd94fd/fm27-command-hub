@@ -14,6 +14,7 @@ import {
   within,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import { makeComponentPlayer } from '../../test/componentFixtures';
 import type { PlayerRecord } from '../../types/fm27';
 import { SquadTrainingView } from './SquadTrainingView';
@@ -701,5 +702,21 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R880 WCAG 2.2 SC 2.4.3: empty-state Reset filters hands focus back to the search input', () => {
+    const players = makeAuditSquad();
+    render(<IndividualTrainingAuditPanel players={players} activeInjuries={[]} />);
+
+    const searchInput = screen.getByLabelText('Search player, focus, or trait') as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: 'zzzz-no-player-match' } });
+
+    const resetBtn = screen.getByRole('button', { name: 'Reset filters' });
+    activateAndAssertFocusPreserved(resetBtn, {
+      label: 'activating IndividualTrainingAuditPanel Reset filters',
+      expectTarget: (el) => el === searchInput,
+      expectedDescription: 'individual training audit search input',
+    });
+    assert.equal(searchInput.value, '');
   });
 });
