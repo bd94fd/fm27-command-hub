@@ -893,6 +893,117 @@ export async function runHubAuthAndDecodeRecoveryScenario({
         ? 'AppErrorBoundary rendered'
         : `init503=${Boolean(decodeInitReq)}, workerFetched=${workerFetched}, fallbackReached=${fallbackReached}`,
     );
+
+    // -------------------------------------------------------------------------
+    // Part E (R807): Offline server_unreachable FM import promotes
+    // `Decode on this device` as the sole primary CTA (no Retry import or
+    // duplicate secondary button)
+    // -------------------------------------------------------------------------
+    let r807OfflineOk = false;
+    let r807Detail = '';
+    try {
+      await withFetchStub(
+        client,
+        {
+          patterns: [{ urlPattern: '*api/fm27/decode-status*' }],
+          onRequest: async (_params, controls) => {
+            await controls.fulfillJson({ serverDecodeAvailable: true, activeUploads: 0 }, 200);
+          },
+        },
+        async () => {
+          await client.evaluate(
+            `localStorage.setItem(${JSON.stringify(DECODE_TARGET_KEY)}, 'server'); true;`,
+          );
+          await reloadAndWaitHydrated(client, 'R807 hydrated with server decode target');
+          await openAnalystView(client, profile, args);
+        },
+      );
+      await client.send('Network.emulateNetworkConditions', {
+        offline: true,
+        latency: 0,
+        downloadThroughput: 0,
+        uploadThroughput: 0,
+      });
+      await client.evaluate(`window.dispatchEvent(new Event('offline')); true;`);
+      await client
+        .waitFor(`navigator.onLine === false`, {
+          timeout: 5000,
+          interval: 100,
+          label: 'R807 browser offline emulation active',
+        })
+        .catch(() => false);
+
+      const offlineDispatched = await dispatchSyntheticFmFile(
+        client,
+        'arsenal_r807_offline.fm',
+        [0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04],
+        4096,
+      );
+
+      const bannerCheck = offlineDispatched
+        ? await client
+            .waitFor(
+              `(() => {
+                const alerts = [...document.querySelectorAll('[role="alert"]')];
+                const alertEl = alerts.find((el) =>
+                  /server decoder can.?t be reached/i.test(el.textContent || ''),
+                );
+                if (!alertEl) return null;
+                // StatusBanner renders trailing action buttons outside the aria-atomic="true"
+                // live region on alertEl.parentElement.
+                const container = alertEl.parentElement || alertEl;
+                const btns = [...container.querySelectorAll('button')].map((b) =>
+                  (b.textContent || '').replace(/\\s+/g, ' ').trim(),
+                );
+                const decodeBtns = btns.filter((t) => /^Decode on this device$/i.test(t));
+                const hasRetryImport = btns.some((t) => /^Retry import$/i.test(t));
+                const hasTryFastSync = btns.some((t) => /^Try Fast Sync$/i.test(t));
+                return {
+                  decodeCount: decodeBtns.length,
+                  hasRetryImport,
+                  hasTryFastSync,
+                  btns,
+                };
+              })()`,
+              {
+                timeout: 10000,
+                interval: 150,
+                label: 'R807 offline Decode on this device primary CTA banner',
+              },
+            )
+            .catch(() => null)
+        : null;
+
+      const r807Boundary = await hasErrorBoundary(client);
+      r807OfflineOk = Boolean(
+        bannerCheck &&
+        bannerCheck.decodeCount === 1 &&
+        !bannerCheck.hasRetryImport &&
+        !bannerCheck.hasTryFastSync &&
+        !r807Boundary,
+      );
+      r807Detail = r807Boundary
+        ? 'AppErrorBoundary rendered'
+        : bannerCheck
+          ? `decodeCount=${bannerCheck.decodeCount}, retryImport=${bannerCheck.hasRetryImport}, tryFastSync=${bannerCheck.hasTryFastSync}`
+          : `dispatched=${offlineDispatched}, banner=null`;
+    } finally {
+      await client
+        .send('Network.emulateNetworkConditions', {
+          offline: false,
+          latency: 0,
+          downloadThroughput: -1,
+          uploadThroughput: -1,
+        })
+        .catch(() => null);
+      await client.evaluate(`window.dispatchEvent(new Event('online')); true;`).catch(() => null);
+    }
+
+    check(
+      'R807 Offline server_unreachable FM import promotes Decode on this device as sole primary CTA without duplicate secondary CTAs',
+      r807OfflineOk,
+      r807Detail,
+    );
   } finally {
     await client
       .evaluate(
