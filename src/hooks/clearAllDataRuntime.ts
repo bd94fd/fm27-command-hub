@@ -29,31 +29,37 @@ export interface ClearAllDataOptions {
 }
 
 export interface ClearAllDataDeps {
-  clearPersisted?: () => Promise<void>;
-  clearProgression?: () => Promise<void> | void;
-  clearSaveCache?: () => Promise<void>;
-  clearChatHistory?: () => Promise<void> | void;
-  clearCompanionStores?: () => Promise<void> | void | boolean;
-  clearTacticOverrides?: () => Promise<void> | void;
-  clearViewPrefs?: () => Promise<void> | void | boolean;
-  clearRecentViews?: () => Promise<void> | void | boolean;
-  clearBuildMemory?: () => Promise<void> | void | boolean;
+  clearPersisted?: () => Promise<unknown>;
+  clearProgression?: () => unknown;
+  clearSaveCache?: () => Promise<unknown>;
+  clearChatHistory?: () => unknown;
+  clearCompanionStores?: () => unknown;
+  clearTacticOverrides?: () => unknown;
+  clearViewPrefs?: () => unknown;
+  clearRecentViews?: () => unknown;
+  clearBuildMemory?: () => unknown;
   /** Test seam for injecting single-module dynamic import failures without altering Vite static import analysis. */
   loadModule?: <T>(index: number, fallback: () => Promise<T>) => Promise<T>;
   loadClearModules?: () => Promise<
     [
-      { clearProgressionArchive: () => void },
-      { clearAllSaveCache: () => Promise<void> },
-      { clearAllChatHistory: () => void },
+      { clearProgressionArchive: () => unknown },
+      { clearAllSaveCache: () => Promise<unknown> },
+      { clearAllChatHistory: () => unknown },
     ]
   >;
   loadCompanionAndOverrideModules?: () => Promise<
-    [{ clearAllCompanionStores: () => boolean }, { clearTacticRoleOverrides: () => unknown }]
+    [
+      { clearAllCompanionStores: () => unknown },
+      {
+        clearAllTacticRoleOverrides?: () => unknown;
+        clearTacticRoleOverrides?: () => unknown;
+      },
+    ]
   >;
   loadLocalPrefModules?: () => Promise<
     [
-      { clearViewPreferences: () => boolean; clearRecentViews: () => boolean },
-      { clearFm27BuildMemory: () => boolean },
+      { clearViewPreferences: () => unknown; clearRecentViews: () => unknown },
+      { clearFm27BuildMemory: () => unknown },
     ]
   >;
   scheduleResume?: (fn: () => void) => void;
@@ -113,7 +119,11 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
   const failures: unknown[] = [];
   const run = async <T>(fn: () => Promise<T> | T): Promise<T | undefined> => {
     try {
-      return await fn();
+      const result = await fn();
+      if (result === false) {
+        failures.push(new Error('Storage clear returned false'));
+      }
+      return result;
     } catch (err) {
       failures.push(err);
       return undefined;
@@ -166,13 +176,15 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
       (m) => m.clearAllSaveCache(),
     );
   }
-  clearCoreLocalStorageFallback(CROSS_TAB_IDB_BEACON_STORAGE_KEYS);
+  await run(() => clearCoreLocalStorageFallback(CROSS_TAB_IDB_BEACON_STORAGE_KEYS));
 
   if (loadCompanionAndOverrideModules && !(clearCompanionStores && clearTacticOverrides)) {
     const m = await run(loadCompanionAndOverrideModules);
     if (m) {
       await run(clearCompanionStores ?? m[0].clearAllCompanionStores);
-      await run(clearTacticOverrides ?? m[1].clearTacticRoleOverrides);
+      const clearOverrides =
+        clearTacticOverrides ?? m[1].clearAllTacticRoleOverrides ?? m[1].clearTacticRoleOverrides;
+      if (clearOverrides) await run(clearOverrides);
     }
   } else {
     await step(
@@ -185,7 +197,7 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
       clearTacticOverrides,
       4,
       () => import('../utils/fm27TacticRoleInference'),
-      (m) => m.clearTacticRoleOverrides(),
+      (m) => m.clearAllTacticRoleOverrides(),
     );
   }
 
@@ -222,8 +234,15 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     await run(fn);
   }
 
-  if (failures.length > 0) {
+  if (failures.length === 1) {
     throw failures[0];
+  }
+  if (failures.length > 1) {
+    const firstMsg = failures[0] instanceof Error ? failures[0].message : String(failures[0]);
+    throw new AggregateError(
+      failures,
+      `Storage clear failed (${failures.length} errors): ${firstMsg}`,
+    );
   }
 }
 

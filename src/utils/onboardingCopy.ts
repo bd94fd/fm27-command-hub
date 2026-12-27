@@ -157,7 +157,7 @@ export function persistFirstTasksDismissed(
 export function clearFirstTasksDismissed(
   storage: Pick<StorageLike, 'removeItem'> | null = resolveBrowserStorage(),
 ): boolean {
-  if (!storage) return false;
+  if (!storage) return true;
   try {
     storage.removeItem(FM27_FIRST_TASKS_DISMISSED_KEY);
     return true;

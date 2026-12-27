@@ -256,7 +256,7 @@ test('first-tasks dismissal helpers persist, read, and clear via StorageLike', (
 test('first-tasks dismissal helpers degrade safely when storage is unavailable or throws', () => {
   assert.equal(readFirstTasksDismissed(null), false);
   assert.equal(persistFirstTasksDismissed(null), false);
-  assert.equal(clearFirstTasksDismissed(null), false);
+  assert.equal(clearFirstTasksDismissed(null), true);
 
   const throwingStorage: StorageLike = {
     getItem() {

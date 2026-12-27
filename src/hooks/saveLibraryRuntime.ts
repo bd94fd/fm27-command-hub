@@ -18,7 +18,7 @@ export interface SaveLibraryRuntimeDeps {
   loadCachedSaveByKey: (cacheKey: string) => Promise<unknown | null>;
   deleteSaveLibraryEntry: (cacheKey: string) => Promise<boolean>;
   assertValidDecodedFmSavePayload: (raw: unknown) => DecodedFmSavePayload;
-  clearPersistedFmState: () => Promise<void>;
+  clearPersistedFmState: () => Promise<boolean | void>;
 }
 
 export async function loadDefaultSaveLibraryDeps(): Promise<SaveLibraryRuntimeDeps> {

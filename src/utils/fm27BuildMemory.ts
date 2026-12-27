@@ -175,7 +175,7 @@ export function clearFm27BuildMemory(
   storage: BuildMemoryStorage | null | undefined = undefined,
 ): boolean {
   const target = resolveTarget(storage);
-  if (!target) return false;
+  if (!target) return true;
   try {
     target.removeItem(FM27_BUILD_MEMORY_STORAGE_KEY);
     return true;

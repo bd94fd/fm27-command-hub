@@ -246,15 +246,18 @@ export function clearClubChatHistory(
   writeStoreWithRetry(storage, store);
 }
 
-export function clearAllChatHistory(storage: StorageLike | null = resolveBrowserStorage()): void {
-  if (!storage) return;
+export function clearAllChatHistory(
+  storage: StorageLike | null = resolveBrowserStorage(),
+): boolean {
+  if (!storage) return true;
   try {
     storage.removeItem(FM27_CHAT_STORAGE_KEY);
     if (!isMemoryStorage(storage)) {
       publishCrossTabUpdate('chatHistory');
     }
+    return true;
   } catch {
-    // Ignore storage errors
+    return false;
   }
 }
 

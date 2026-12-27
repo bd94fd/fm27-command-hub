@@ -448,8 +448,8 @@ describe('usage signals', () => {
     assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
     assert.equal(storage.getItem(transferPlanKey), '{"targets":[]}');
 
-    // clearReturnSignals handles null or throwing storage gracefully
-    assert.equal(clearReturnSignals(null), false);
+    // clearReturnSignals distinguishes unavailable storage (true) from throwing storage (false)
+    assert.equal(clearReturnSignals(null), true);
     const throwingStorage: UsageStorage = {
       getItem: () => null,
       setItem: () => {},

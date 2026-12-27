@@ -476,7 +476,7 @@ test('clearAllCompanionStores removes every registered companion key while prese
 });
 
 test('clearAllCompanionStores handles null storage and continues clearing remaining keys on error', () => {
-  assert.equal(clearAllCompanionStores(null), false);
+  assert.equal(clearAllCompanionStores(null), true);
 
   const storage = createMemoryStorage();
   assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);

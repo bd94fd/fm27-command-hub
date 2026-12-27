@@ -110,7 +110,7 @@ export function writeViewPreference(
 }
 
 function removeStorageKey(key: string, storage: StorageLike | null): boolean {
-  if (!storage) return false;
+  if (!storage) return true;
   try {
     storage.removeItem(key);
     return true;
