@@ -289,6 +289,7 @@ test('buildSponsorshipPanelRows is the shared UI/Analyst row formatter', () => {
     {
       name: 'Sponsorship 1',
       type: 'Sponsorship',
+      annualValue: 227145,
       annualValueLabel: '£227K',
       start: '--',
       expires: '2030-05-23',
@@ -297,6 +298,7 @@ test('buildSponsorshipPanelRows is the shared UI/Analyst row formatter', () => {
     {
       name: 'Sponsorship 2',
       type: 'Sponsorship',
+      annualValue: 2248,
       annualValueLabel: '£2K',
       start: '--',
       expires: '2032-08-31',

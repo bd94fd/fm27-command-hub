@@ -134,7 +134,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
             const actualPct = Math.min(100, Math.max(0, (row.actual / scaleMax) * 100));
             const barLeft = Math.min(expectedPct, actualPct);
             const barWidth = Math.max(1.5, Math.abs(actualPct - expectedPct));
-            const signedDelta = row.delta > 0 ? `+${row.delta.toFixed(1)}` : row.delta.toFixed(1);
+            const signedDelta = row.delta > 0 ? `+${row.delta.toFixed(2)}` : row.delta.toFixed(2);
 
             return (
               <button
@@ -154,7 +154,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 font-mono tabular-nums">
                     <span className="type-meta text-slate-600 dark:text-slate-300">
-                      {row.actual} {actualLabel} / {row.expected.toFixed(1)} {expectedLabel}
+                      {row.actual} {actualLabel} / {row.expected.toFixed(2)} {expectedLabel}
                     </span>
                     <StatusBadge tone={TREND_TONE[row.trend]} className="font-mono">
                       {signedDelta}

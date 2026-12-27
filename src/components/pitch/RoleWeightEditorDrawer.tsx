@@ -950,15 +950,13 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
               aria-label="New profile name"
               className="flex-1 min-w-0 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
             />
-            <PrimaryButton
+            <button
               type="submit"
-              size="sm"
-              variant="primary"
               disabled={!newProfileName.trim()}
-              className="shrink-0"
+              className="shrink-0 inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               Create
-            </PrimaryButton>
+            </button>
           </form>
         )}
 
@@ -1016,15 +1014,14 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
               className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
             />
             <div className="flex justify-end">
-              <PrimaryButton
+              <button
                 type="button"
-                size="sm"
-                variant="primary"
                 onClick={handleImportSubmit}
                 disabled={!importJsonText.trim()}
+                className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
               >
                 Apply Import
-              </PrimaryButton>
+              </button>
             </div>
           </div>
         )}

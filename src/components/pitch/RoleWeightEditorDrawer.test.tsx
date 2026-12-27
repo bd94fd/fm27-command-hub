@@ -1099,4 +1099,52 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
         .some((el: HTMLElement) => /Deleted profile "High-Press Meta"/i.test(el.textContent ?? '')),
     );
   });
+
+  test('R877: keeps sticky footer CTA as sole solid emerald primary button when New Profile and Import JSON panels are open', () => {
+    const squad = makeComponentSquad();
+    const { container } = render(
+      <RoleWeightEditorDrawer
+        isOpen={true}
+        onClose={() => {}}
+        slotLabel="ST"
+        ipRoleName="Centre Forward"
+        oopRoleName="Pressing Centre Forward"
+        players={squad}
+        profiles={[]}
+        activeProfileId={DEFAULT_ROLE_WEIGHT_PROFILE_ID}
+        activeProfile={null}
+        activeRoleWeights={{}}
+        onSelectProfile={() => {}}
+        onCreateProfile={(name) => ({
+          id: 'p-new',
+          name,
+          updatedAt: '2027-02-14T12:00:00.000Z',
+          roles: {},
+        })}
+        onDeleteProfile={() => {}}
+        onSaveRoleWeights={() => {}}
+        onResetRoleWeights={() => {}}
+        onResetAllWeights={() => {}}
+        onImportProfileJson={(raw) => parseImportedRoleWeightProfileJson(raw)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /New/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Import JSON/i }));
+
+    const createBtn = screen.getByRole('button', { name: 'Create' });
+    const applyImportBtn = screen.getByRole('button', { name: 'Apply Import' });
+    assert.doesNotMatch(createBtn.className, /(?:^|\s)bg-emerald-500(?:\s|$)/);
+    assert.doesNotMatch(applyImportBtn.className, /(?:^|\s)bg-emerald-500(?:\s|$)/);
+    assert.match(createBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(createBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(applyImportBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(applyImportBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+
+    const solidPrimaryBtns = Array.from(container.querySelectorAll('button')).filter((btn) =>
+      /(?:^|\s)bg-emerald-500(?:\s|$)/.test(btn.className),
+    );
+    assert.equal(solidPrimaryBtns.length, 1);
+    assert.equal(solidPrimaryBtns[0].getAttribute('data-testid'), 'save-role-weights-btn');
+  });
 });

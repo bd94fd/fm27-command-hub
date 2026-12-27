@@ -4,6 +4,8 @@ import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../../ut
 import { useCurrency } from '../../context/CurrencyContext';
 import {
   DEFAULT_CURRENCY_SYMBOL,
+  MISSING_VALUE,
+  formatCompactAnnualMoney,
   formatExactWeeklyWage,
   formatSignedWeeklyWageDelta,
   resolveCurrencySymbol,
@@ -1073,12 +1075,16 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                       )}
                       <span
                         className={`font-mono font-bold tabular-nums ${
-                          deal.annualValueLabel === '--'
+                          deal.annualValueLabel === MISSING_VALUE && deal.annualValue == null
                             ? NEUTRAL_VALUE_CLASS
                             : 'text-emerald-600 dark:text-emerald-300'
                         }`}
                       >
-                        {deal.annualValueLabel === '--' ? '--' : `${deal.annualValueLabel}/yr`}
+                        {typeof deal.annualValue === 'number'
+                          ? formatCompactAnnualMoney(deal.annualValue, currencySymbol)
+                          : deal.annualValueLabel === MISSING_VALUE
+                            ? MISSING_VALUE
+                            : deal.annualValueLabel}
                       </span>
                     </div>
                   </li>

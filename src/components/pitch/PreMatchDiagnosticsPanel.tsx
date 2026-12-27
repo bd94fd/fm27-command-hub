@@ -33,6 +33,12 @@ function verdictPillClass(verdict: ChannelMetricVerdict): string {
 export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagnosticsPanelProps> =
   React.memo(function PreMatchDiagnosticsPanel({ synergyReport, guardrails, avgFitPct }) {
     const totalAlerts = synergyReport.alerts.length + guardrails.length;
+    const hasCriticalAlert =
+      synergyReport.alerts.some(
+        (alert) => alert.kind === 'contradiction' || alert.severity === 'error',
+      ) || guardrails.some((alert) => alert.severity === 'error');
+    const alertBadgeTone =
+      totalAlerts === 0 ? 'positive' : hasCriticalAlert ? 'critical' : 'warning';
     const channelPartnershipsHeadingId = useId();
 
     return (
@@ -55,10 +61,7 @@ export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagno
             <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
               Fit {avgFitPct}%
             </span>
-            <StatusBadge
-              tone={totalAlerts === 0 ? 'positive' : 'neutral'}
-              className="font-mono font-bold tabular-nums"
-            >
+            <StatusBadge tone={alertBadgeTone} className="font-mono font-bold tabular-nums">
               {totalAlerts === 0
                 ? 'ALL CLEAR'
                 : `${totalAlerts} ALERT${totalAlerts === 1 ? '' : 'S'}`}

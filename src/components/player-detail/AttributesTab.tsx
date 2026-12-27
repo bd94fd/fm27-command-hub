@@ -167,7 +167,7 @@ export function AttributesTab({
                         key={i}
                         className="rounded-md bg-slate-900 border border-slate-700 px-1.5 py-0.5 type-meta font-mono text-slate-300"
                       >
-                        {r.toFixed(1)}
+                        {r.toFixed(2)}
                         {pos ? ` · ${pos}` : ''}
                       </span>
                     );

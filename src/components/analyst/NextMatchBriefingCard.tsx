@@ -4,7 +4,7 @@ import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import { buildNextMatchBriefing, type NextMatchBriefing } from '../../utils/nextMatchBriefing';
 import { computeNextMatchPoissonOdds } from '../../utils/leagueProjections';
 import { PoissonMatchOddsBlock } from '../PoissonMatchOddsBlock';
-import { PrimaryButton } from '../ui/PrimaryButton';
+import { ActionButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 
 interface NextMatchBriefingCardProps {
@@ -75,14 +75,15 @@ const NextMatchBriefingCardInner: React.FC<NextMatchBriefingCardProps> = ({
             </p>
           )}
         </div>
-        <PrimaryButton
+        <ActionButton
+          variant="info"
           size="sm"
           onClick={() => onAskAnalyst(briefing.suggestedPrompt)}
           className="desktop-shell:min-h-[38px] shrink-0"
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           Build Match Plan
-        </PrimaryButton>
+        </ActionButton>
       </div>
       {poissonOdds && <PoissonMatchOddsBlock odds={poissonOdds} variant="compact" />}
     </section>

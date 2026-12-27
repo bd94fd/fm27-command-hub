@@ -6,6 +6,7 @@ import {
   formatClubMoney,
   formatCompactAnnualMoney,
   formatCompactWeeklyWageOrZero,
+  formatDisplayDate,
   formatExactMoney,
   formatMonthlyMoney,
   formatStarRating,
@@ -1511,7 +1512,7 @@ function computeSquadTransferAudit(
         dynamicsHighlights.push('active mentoring influence');
       }
       headline = isTrueStarter
-        ? `Core #${clubWidePositionRank} ${bestBucket?.code || p.position} Starter — Keep (${p.expires === 'N/A' ? 'Non-contract' : `exp ${p.expires}`})`
+        ? `Core #${clubWidePositionRank} ${bestBucket?.code || p.position} Starter — Keep (${p.expires === 'N/A' ? 'Non-contract' : `exp ${formatDisplayDate(p.expires)}`})`
         : isProtectedDynamicsAnchor && dynamicsHighlights.length > 0
           ? `Keep for form & squad dynamics (#${bestRank} ${bestBucket?.code || p.position} · ${dynamicsHighlights[0]})`
           : isMentor
@@ -1520,7 +1521,7 @@ function computeSquadTransferAudit(
               ? `First-Team Ready U21/Reserve (${formatStarRating(p.ability)}, Age ${formatAge(p.age)}) — ready for senior bench/rotation`
               : squadTier === 'youth_reserve'
                 ? `${abilityReadinessLabel} U21/Academy (${formatStarRating(p.ability)}/${formatStarRating(p.potential)}, Age ${formatAge(p.age)})`
-                : `Balanced senior depth (#${bestRank} ${bestBucket?.code || p.position} · exp ${p.expires})`;
+                : `Balanced senior depth (#${bestRank} ${bestBucket?.code || p.position} · exp ${formatDisplayDate(p.expires)})`;
       rationale = `${formatStarRating(p.ability)}/${formatStarRating(p.potential)} (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} floor), Age ${formatAge(p.age)}, ${formatWeeklyWage(p.wagePw, resolvedCurrency)} (${p.personality}, Det ${detDisplay})${
         isTrueStarter
           ? ' — first-choice starter protected for squad stability.'

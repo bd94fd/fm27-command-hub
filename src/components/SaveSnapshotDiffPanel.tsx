@@ -1136,7 +1136,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         className="type-kpi-value text-white truncate"
                         title={formatExactWeeklyWage(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
                       >
-                        {formatExactWeeklyWage(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
+                        {formatCompactWeeklyWage(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
                       </span>
                       <span
                         className={
@@ -1144,10 +1144,16 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                             ? 'text-emerald-400'
                             : 'text-amber-400'
                         }
+                        title={formatSignedWeeklyWageDelta(
+                          diff.kpiDeltas.totalWageDeltaPw,
+                          currencySymbol,
+                          'exact',
+                        )}
                       >
                         {formatSignedWeeklyWageDelta(
                           diff.kpiDeltas.totalWageDeltaPw,
                           currencySymbol,
+                          'compact',
                         )}
                       </span>
                     </div>

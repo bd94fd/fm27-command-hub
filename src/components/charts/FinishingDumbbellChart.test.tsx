@@ -87,10 +87,11 @@ describe('FinishingDumbbellChart behavioral DOM tests', () => {
 
     assert.ok(screen.getByText('Sam Peeters'));
     assert.ok(screen.getByText('Kobe Wouters'));
+    assert.ok(screen.getByText(/12 G \/ 8\.50 xG/));
     fireEvent.click(screen.getByText('Sam Peeters'));
     assert.deepEqual(selected, ['p-hot']);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Assists vs xA' }));
-    assert.ok(screen.getByText(/4 A \/ 2\.1 xA/));
+    assert.ok(screen.getByText(/4 A \/ 2\.10 xA/));
   });
 });

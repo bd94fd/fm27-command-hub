@@ -816,7 +816,7 @@ test('R706: estimateTargetBid and attachBidRealismToShortlistAudit enforce Engla
   assert.notEqual(item5m.bidEstimate?.estimatedAskingLow, 0);
   assert.equal(item1m.budget.dealRoute, 'pre_contract');
   assert.equal(item1m.bidEstimate?.estimatedAskingLow, 0);
-  assert.match(itemU18.bidEstimate?.fifaMinorWarning ?? '', /FIFA Art\. 19.*10 Jan 2028/);
+  assert.match(itemU18.bidEstimate?.fifaMinorWarning ?? '', /FIFA Art\. 19.*2028-01-10/);
 });
 
 test('R825/R873: attachBidRealismToShortlistAudit uses shared prototype getters, memoizes references, preserves base items, and serializes via toJSON', () => {

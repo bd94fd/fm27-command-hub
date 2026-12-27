@@ -23,6 +23,54 @@ const SCAN_ROOTS = [join(REPO_ROOT, 'src', 'components'), join(REPO_ROOT, 'src',
  */
 const ALLOWLIST_PATTERNS = [/raw\.replace\(\/\[\s*,\\s£\$€\]\/g/, /replace\(\/\[,\\s£\$€\]\/g/];
 
+const CURRENCY_DEFINITION_ALLOWLIST = new Set([
+  'src/utils/formatting.ts',
+  'src/utils/moneyFormat.ts',
+  'src/utils/dateFormat.ts',
+  'src/utils/fmFileImporter.ts',
+  'src/utils/uiSanityChecks.ts',
+]);
+
+const PERIOD_SUFFIX_DEFINITION_ALLOWLIST = new Set([
+  'src/utils/formatting.ts',
+  'src/utils/moneyFormat.ts',
+  'src/utils/analystContextGuards.ts',
+  // Legacy prose/prompt/export utility builders outside R877 UI drift sites:
+  'src/utils/cardIntelligenceEngine.ts',
+  'src/utils/hydrateAnalystContext.ts',
+  'src/utils/recruitmentHelpers.ts',
+  'src/utils/reportExport.ts',
+  'src/utils/shortlistBidRealism.ts',
+  'src/utils/tacticalAnalystContext.ts',
+  'src/utils/transferPlan.ts',
+]);
+
+const RAW_DATE_UTIL_ALLOWLIST = new Set([
+  'src/utils/dateFormat.ts',
+  // Pre-normalized exports, AI prompt builders, and diagnostics:
+  'src/utils/analystPayload.ts',
+  'src/utils/chronicleExport.ts',
+  'src/utils/fmSaveUiHelpers.ts',
+  'src/utils/hydrateAnalystContext.ts',
+  'src/utils/hydrateExecutiveLabels.ts',
+  'src/utils/managerActionRadar.ts',
+  'src/utils/mobileClubHomeSummary.ts',
+  'src/utils/reportExport.ts',
+  'src/utils/saveHistoryPoint.ts',
+  'src/utils/seasonRecapAwards.ts',
+  'src/utils/shareSummary.ts',
+  'src/utils/tacticalAnalystContext.ts',
+]);
+
+const ONE_DECIMAL_XG_ALLOWLIST = new Set([
+  // Pre-R877 export/recap prose summaries with locked baseline tests:
+  'src/utils/reportExport.ts',
+  'src/utils/seasonRecapAwards.ts',
+]);
+
+const XG_ONE_DECIMAL_RX =
+  /(?:\b(?:x[gGaA]\w*|expected(?:Goals|Assists)\w*)|\b[a-zA-Z_$][\w$]*(?:Xg|Xa|XG|XA)\w*)\.toFixed\(\s*1\s*\)/;
+
 const MONEY_FORMATTER_NAMES = [
   'formatClubMoney',
   'formatSignedClubMoney',
@@ -119,7 +167,8 @@ function findSingleArgMoneyCalls(lines) {
   return hits;
 }
 
-const HARDCODED_CURRENCY_RX = /[£€]|\$(?=\s*\d)|['"`]\$['"`]|(?<=[\s'"`(])\$(?=[\s'"`),])/;
+const HARDCODED_CURRENCY_RX =
+  /[£€]|(?<!\\)\$(?=\s*(?:\d{2,}|0\b|\d+(?:\.\d+)?[KkMm]\b|\d+,\d+))|['"`]\$['"`]|(?<=[\s'"`(])\$(?=[\s'"`),])/;
 
 const RAW_DATE_PROP_RX =
   /\.(?:dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate)\b/g;
@@ -169,14 +218,71 @@ function hasUnformattedRawDateDisplay(line, prevLine = '', nextLine = '') {
 const RULES = [
   {
     id: 'hardcoded-gbp',
-    scope: 'components',
+    scope: 'all',
     description:
-      'hardcoded currency symbol ("£", "€", or "$") in UI component (use src/utils/formatting + useCurrency)',
-    test(line) {
-      if (!HARDCODED_CURRENCY_RX.test(line)) return false;
-      if (ALLOWLIST_PATTERNS.some((rx) => rx.test(line))) return false;
+      'hardcoded currency symbol ("£", "€", or "$") outside canonical formatters (use src/utils/formatting + resolveCurrencySymbol / useCurrency)',
+    test(line, rel) {
+      if (CURRENCY_DEFINITION_ALLOWLIST.has(rel)) return false;
       if (isCommentLine(line)) return false;
+      const codeOnly = line.replace(/\/\/.*$/, '');
+      if (!HARDCODED_CURRENCY_RX.test(codeOnly)) return false;
+      if (ALLOWLIST_PATTERNS.some((rx) => rx.test(codeOnly))) return false;
+      // Allow currency-symbol character classes used by money/wage parsers (e.g. /[£€$]/).
+      const withoutCharClasses = codeOnly.replace(/\[[^\]]*[£€$][^\]]*\]/g, '');
+      // Allow defensive equality checks validating currency-symbol union values (e.g. `value === '£'`).
+      const withoutUnionChecks = withoutCharClasses.replace(/(?:===|!==)\s*['"`][£€$]['"`]/g, '');
+      if (!HARDCODED_CURRENCY_RX.test(withoutUnionChecks)) return false;
       return true;
+    },
+  },
+  {
+    id: 'manual-period-suffix',
+    scope: 'all',
+    description:
+      'manual "/wk" or "/yr" suffix concatenation (use formatCompactWeeklyWage, formatSignedWeeklyWageDelta, or formatCompactAnnualMoney)',
+    test(line, rel) {
+      if (PERIOD_SUFFIX_DEFINITION_ALLOWLIST.has(rel)) return false;
+      if (isCommentLine(line)) return false;
+      const codeOnly = line.replace(/\/\/.*$/, '');
+      // Ignore unit labels such as `Wage (${currencySymbol}/wk)` that only display the currency unit, not a formatted amount.
+      const withoutUnitLabels = codeOnly.replace(
+        /\$\{\s*(?:currencySymbol|resolvedCurrency|symbol)\s*\}\s*\/(?:wk|yr)\b/g,
+        '',
+      );
+      return (
+        /\$\{[^}]+\}\s*\/(?:wk|yr)\b/.test(withoutUnitLabels) ||
+        /\+\s*['"`]\/(?:wk|yr)\b/.test(withoutUnitLabels) ||
+        /\}\s*\/(?:wk|yr)\b/.test(withoutUnitLabels)
+      );
+    },
+  },
+  {
+    id: 'locale-date-string',
+    scope: 'all',
+    description:
+      'toLocaleDateString() call (use formatDisplayDate from src/utils/dateFormat for canonical YYYY-MM-DD)',
+    test(line) {
+      if (isCommentLine(line)) return false;
+      return /\.toLocaleDateString\s*\(/.test(line);
+    },
+  },
+  {
+    id: 'one-decimal-xg',
+    scope: 'all',
+    description:
+      'one-decimal .toFixed(1) on xG/xA field (use .toFixed(2) to match sibling xG charts)',
+    test(line, rel) {
+      if (ONE_DECIMAL_XG_ALLOWLIST.has(rel)) return false;
+      if (isCommentLine(line)) return false;
+      const codeOnly = line.replace(/\/\/.*$/, '');
+      if (XG_ONE_DECIMAL_RX.test(codeOnly)) return true;
+      if (
+        /\.expected\.toFixed\(\s*1\s*\)/.test(codeOnly) &&
+        /\b(?:xG|xA|expectedLabel)\b/.test(codeOnly)
+      ) {
+        return true;
+      }
+      return false;
     },
   },
   {
@@ -236,10 +342,11 @@ const RULES = [
   },
   {
     id: 'raw-date-display',
-    scope: 'components',
+    scope: 'all',
     description:
       'raw date property rendered without formatDisplayDate or formatShortChartDate (use src/utils/dateFormat)',
-    test(line, _rel, prevLine, nextLine) {
+    test(line, rel, prevLine, nextLine) {
+      if (RAW_DATE_UTIL_ALLOWLIST.has(rel)) return false;
       return hasUnformattedRawDateDisplay(line, prevLine, nextLine);
     },
   },

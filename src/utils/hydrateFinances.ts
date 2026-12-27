@@ -4,6 +4,7 @@ import {
   formatWageComplianceSummary,
   resolveCanonicalBalanceNum,
 } from './clubFinances';
+import { resolveCurrencySymbol } from './formatting';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 
 export interface FinanceSnapshot {
@@ -61,14 +62,18 @@ export function calculateFinancialRunway(
  * meta balance, then the monthly ledger), the wage budget summary, and the
  * runway implied by the monthly ledger.
  */
-export function buildFinanceSnapshot(decoded: DecodedFmSavePayload): FinanceSnapshot {
+export function buildFinanceSnapshot(
+  decoded: DecodedFmSavePayload,
+  currencySymbol?: string | null,
+): FinanceSnapshot {
+  const resolvedCurrency = resolveCurrencySymbol(currencySymbol);
   const canonicalBalanceNum = resolveCanonicalBalanceNum({
     financesBalance: decoded.finances?.balance ?? null,
     metaBalance: decoded.meta.balance ?? null,
     monthlyFinances: decoded.monthlyFinances ?? null,
   });
   const balanceLabel =
-    canonicalBalanceNum !== null ? formatClubMoney(canonicalBalanceNum, '£') : null;
+    canonicalBalanceNum !== null ? formatClubMoney(canonicalBalanceNum, resolvedCurrency) : null;
 
   let wageComplianceLabel: string | null = null;
   if (
@@ -79,7 +84,7 @@ export function buildFinanceSnapshot(decoded: DecodedFmSavePayload): FinanceSnap
     wageComplianceLabel = formatWageComplianceSummary(
       decoded.finances.wagePayrollWeekly,
       decoded.finances.wageBudgetWeekly,
-      '£',
+      resolvedCurrency,
     );
   }
 

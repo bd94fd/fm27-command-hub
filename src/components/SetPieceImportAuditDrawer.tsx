@@ -456,9 +456,13 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
             <span>Load into Editor</span>
           </PrimaryButton>
         )}
-        <PrimaryButton size="sm" onClick={onClose} className="flex-1">
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex-1 min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        >
           Close Audit
-        </PrimaryButton>
+        </button>
       </div>
     </SlideOverDrawerShell>
   );

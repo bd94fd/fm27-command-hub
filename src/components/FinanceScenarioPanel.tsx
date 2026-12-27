@@ -2,7 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
 import { Calculator, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
-import { formatClubMoney } from '../utils/clubFinances';
+import {
+  formatClubMoney,
+  formatCompactAnnualMoney,
+  formatSignedWeeklyWageDelta,
+  resolveCurrencySymbol,
+} from '../utils/formatting';
 import {
   FinanceScenarioDeltas,
   FinanceScenarioProjection,
@@ -204,7 +209,11 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               formattedValue={
                 deltas.wageDeltaWeekly === 0
                   ? ''
-                  : `${deltas.wageDeltaWeekly < 0 ? '-' : '+'}${formatClubMoney(Math.abs(deltas.wageDeltaWeekly), currencySymbol)}/wk`
+                  : formatSignedWeeklyWageDelta(
+                      deltas.wageDeltaWeekly,
+                      resolveCurrencySymbol(currencySymbol),
+                      'compact',
+                    )
               }
               value={fields.wageDeltaWeekly}
               onChange={(v) => setFields((f) => ({ ...f, wageDeltaWeekly: v }))}
@@ -217,7 +226,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               formattedValue={
                 deltas.sponsorshipDeltaAnnual === 0
                   ? ''
-                  : `${deltas.sponsorshipDeltaAnnual < 0 ? '-' : '+'}${formatClubMoney(Math.abs(deltas.sponsorshipDeltaAnnual), currencySymbol)}/yr`
+                  : `${deltas.sponsorshipDeltaAnnual > 0 ? '+' : ''}${formatCompactAnnualMoney(deltas.sponsorshipDeltaAnnual, resolveCurrencySymbol(currencySymbol))}`
               }
               value={fields.sponsorshipDeltaAnnual}
               onChange={(v) => setFields((f) => ({ ...f, sponsorshipDeltaAnnual: v }))}

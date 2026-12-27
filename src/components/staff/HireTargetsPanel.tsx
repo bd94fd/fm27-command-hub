@@ -15,6 +15,7 @@ import type { StaffMarketCandidate } from '../../types/fmSave';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { formatWeeklyWage } from '../../utils/formatting';
+import { getStaffStarSuitabilityTone } from '../../design/statusTokens';
 import {
   formatStars,
   PREFERRED_JOB_AFFINITY_CAPTION,
@@ -152,7 +153,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           <div className="flex flex-col items-end gap-1">
             <span className="type-meta text-slate-300 truncate">{row.displayLabel}</span>
             <StatusBadge
-              tone={row.focusedRating?.stars != null ? 'warning' : 'neutral'}
+              tone={getStaffStarSuitabilityTone(row.focusedRating?.stars)}
               icon={row.focusedRating?.stars != null ? <Star className="h-3 w-3" /> : undefined}
               className="font-mono tabular-nums"
             >
@@ -426,7 +427,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                     {row.candidate.name}
                   </span>
                   <StatusBadge
-                    tone={row.focusedRating?.stars != null ? 'warning' : 'neutral'}
+                    tone={getStaffStarSuitabilityTone(row.focusedRating?.stars)}
                     icon={
                       row.focusedRating?.stars != null ? <Star className="h-3 w-3" /> : undefined
                     }

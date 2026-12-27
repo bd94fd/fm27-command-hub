@@ -451,4 +451,31 @@ describe('R534 SetPieceImportAuditDrawer mobile layout & layering', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R877: renders Load into Editor as the sole solid emerald primary button and demotes Close Audit to secondary outline', () => {
+    const audit = makeAuditFixture();
+    const { container } = render(
+      <SetPieceImportAuditDrawer
+        open={true}
+        audit={audit}
+        error={null}
+        clubName="Brighton"
+        onClose={() => {}}
+        onImportAnother={() => {}}
+        onLoadIntoEditor={() => {}}
+      />,
+    );
+
+    const primaryEmeraldButtons = Array.from(container.querySelectorAll('button')).filter((btn) =>
+      /(?:^|\s)bg-emerald-500(?:\s|$)/.test(btn.className),
+    );
+    assert.equal(primaryEmeraldButtons.length, 1);
+    assert.match(primaryEmeraldButtons[0].textContent ?? '', /Load into Editor/i);
+
+    const closeBtn = screen.getByRole('button', { name: 'Close Audit' });
+    assert.doesNotMatch(closeBtn.className, /(?:^|\s)bg-emerald-500(?:\s|$)/);
+    assert.match(closeBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(closeBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(closeBtn.className, /\bfocus-visible:ring-2\b/);
+  });
 });
