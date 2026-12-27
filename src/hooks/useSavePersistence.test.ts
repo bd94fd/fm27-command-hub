@@ -15,6 +15,7 @@ import {
   readStoredCampaignRevision,
   type FmHubPersistedState,
 } from '../services/fmStorage.ts';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache.ts';
 
 const empty = (): PersistableSnapshot => ({
   saveDate: '--',
@@ -5980,6 +5981,132 @@ test('R692: cross-tab snapshotHistory Journey refresh uses full cached history f
       delete (globalThis as { indexedDB?: unknown }).indexedDB;
     } else {
       (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});
+
+test('R888: useSavePersistence handles crossTabSync dynamic import rejection silently with zero unhandled rejections', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+
+  type HookSlot =
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; current: unknown }
+    | { kind: 'callback'; fn: unknown; deps?: readonly unknown[] }
+    | {
+        kind: 'effect';
+        entry: {
+          effect: () => void | (() => void);
+          deps?: readonly unknown[];
+          cleanup?: void | (() => void);
+        };
+      };
+  const hooks: HookSlot[] = [];
+
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    },
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { document?: unknown }).document = {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  try {
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'useSavePersistence:crossTabSync',
+      error: new Error('Offline crossTabSync chunk failure'),
+      times: 1,
+    });
+
+    const rec = React as unknown as Record<string, unknown>;
+    const internals = rec.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE as {
+      H: unknown;
+    };
+    let cursor = 0;
+    const pendingEffects: Array<{
+      idx: number;
+      entry: {
+        effect: () => void | (() => void);
+        deps?: readonly unknown[];
+        cleanup?: void | (() => void);
+      };
+    }> = [];
+    const dispatcher = {
+      useState: <T>(initial: T | (() => T)) => {
+        const idx = cursor++;
+        const val = typeof initial === 'function' ? (initial as () => T)() : initial;
+        hooks[idx] = { kind: 'state', value: val };
+        return [val, () => {}] as const;
+      },
+      useRef: <T>(initial: T) => {
+        const idx = cursor++;
+        const ref = { current: initial };
+        hooks[idx] = { kind: 'ref', current: initial };
+        return ref;
+      },
+      useCallback: <T>(fn: T, deps?: readonly unknown[]) => {
+        const idx = cursor++;
+        hooks[idx] = { kind: 'callback', fn, deps };
+        return fn;
+      },
+      useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
+        const idx = cursor++;
+        pendingEffects.push({ idx, entry: { effect, deps } });
+      },
+    };
+
+    const prevH = internals.H;
+    internals.H = dispatcher;
+    let api: ReturnType<typeof useSavePersistence>;
+    try {
+      api = useSavePersistence({
+        snapshot: empty(),
+        onRestore: () => {},
+        onJourneyReport: () => {},
+        onPersisted: () => {},
+      });
+    } finally {
+      internals.H = prevH;
+      for (const { idx, entry } of pendingEffects) {
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+    }
+
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(typeof api.syncKnownRevision, 'function');
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    resetLazyModuleFaults();
+    for (const slot of hooks) {
+      if (slot?.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+        slot.entry.cleanup();
+      }
+    }
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
     }
   }
 });

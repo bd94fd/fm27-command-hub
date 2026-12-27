@@ -23,6 +23,7 @@ import {
   FM27_PLAYER_INSTRUCTION_CATALOG,
 } from '../utils/fm27BinaryDictionary';
 import { Fm27BinaryCalibrationLab } from './Fm27BinaryCalibrationLab';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 
 function makeRawTiBytes(overrides: Record<number, number> = {}): number[] {
   const bytes = new Array<number>(19).fill(0);
@@ -873,6 +874,53 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
       } else {
         Reflect.deleteProperty(globalThis, 'indexedDB');
       }
+    }
+  });
+
+  test('R888: CalibrationGovernanceTab chunk rejection triggers Calibration Governance & Dictionary LazyBoundary and recovers on Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'CalibrationGovernanceTab',
+        error: new Error('Simulated CalibrationGovernanceTab chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <Fm27BinaryCalibrationLab
+          isOpen={true}
+          initialTab="governance"
+          decodedPayload={makeDecodedPayload()}
+          onClose={() => {}}
+          onDictionaryChanged={() => {}}
+        />,
+      );
+
+      await waitFor(() => {
+        assert.ok(
+          screen.getByText(
+            /Calibration Governance & Dictionary encountered an unexpected data issue/i,
+          ),
+        );
+      });
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(() => {
+        assert.equal(
+          screen.queryByText(
+            /Calibration Governance & Dictionary encountered an unexpected data issue/i,
+          ),
+          null,
+        );
+        assert.equal(screen.queryByRole('button', { name: 'Reload View' }), null);
+      });
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
     }
   });
 });

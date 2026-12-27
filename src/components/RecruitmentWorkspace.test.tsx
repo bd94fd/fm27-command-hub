@@ -35,6 +35,7 @@ import {
   subscribeFeedback,
   type FeedbackMessage,
 } from '../utils/feedbackBus';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import type { PlayerRecord, RecruitmentCase, ShortlistRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { RecruitmentWorkspace } from './RecruitmentWorkspace';
@@ -1150,16 +1151,84 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
     );
   });
 
-  test('R828: RecruitmentWorkspace guards relegatedClubRaids dynamic import with feedback.error', () => {
-    const src = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/components/RecruitmentWorkspace.tsx'),
-      'utf8',
-    );
-    assert.match(
-      src,
-      /import\('\.\.\/utils\/relegatedClubRaids'\)[\s\S]*?\.catch\(\(\)\s*=>\s*\{[\s\S]*?feedback\.error\(/,
-      'handleAskAnalystRelegatedClub must attach .catch() calling feedback.error(...)',
-    );
+  test('R828/R888: RecruitmentWorkspace catches relegatedClubRaids dynamic import rejection at runtime and emits feedback.error toast', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+
+    const storage = createMemoryStorage();
+    const older = createSaveHistoryPoint({
+      saveName: 'season1.fm',
+      inGameDate: '2026-05-20',
+      clubName: 'KVV Zelzate',
+      capturedAt: '2026-05-20T10:00:00Z',
+      players: makeComponentSquad(),
+      divisionName: 'Premier Division',
+      divisionClubs: [
+        { clubUid: 101, clubName: 'KVV Zelzate', position: 4, reputation: 6200 },
+        { clubUid: 102, clubName: 'Thornton United', position: 15, reputation: 5800 },
+        { clubUid: 103, clubName: 'Millbrook FC', position: 16, reputation: 5300 },
+      ],
+    });
+    const newer = createSaveHistoryPoint({
+      saveName: 'season2.fm',
+      inGameDate: '2026-08-12',
+      clubName: 'KVV Zelzate',
+      capturedAt: '2026-08-12T10:00:00Z',
+      players: makeComponentSquad(),
+      divisionName: 'Premier Division',
+      divisionClubs: [
+        { clubUid: 101, clubName: 'KVV Zelzate', position: 2, reputation: 6400 },
+        { clubUid: 201, clubName: 'Newcomer Athletic', position: 9, reputation: 5100 },
+      ],
+    });
+    storage.setItem(`${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::0`, JSON.stringify([newer, older]));
+
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubFeedback = subscribeFeedback((m) => feedbackMessages.push(m));
+    const analystPrompts: string[] = [];
+
+    try {
+      renderWorkspace({
+        storage,
+        isDemoMode: true,
+        externalViewRequest: { view: 'raids', requestId: 888 },
+        onAskAnalyst: (prompt) => analystPrompts.push(prompt),
+      });
+
+      assert.ok(await screen.findByText('Thornton United'));
+      const raidButtons = screen.getAllByRole('button', { name: /Scout Raid Targets/ });
+      assert.ok(raidButtons.length >= 1);
+
+      injectLazyModuleFault({
+        kind: 'module',
+        key: 'RecruitmentWorkspace:relegatedClubRaids',
+        error: new Error('Offline relegatedClubRaids chunk failure'),
+        times: 1,
+      });
+
+      fireEvent.click(raidButtons[0]);
+
+      await waitFor(() => {
+        assert.ok(
+          feedbackMessages.some(
+            (m) =>
+              m.tone === 'error' &&
+              m.text.includes('Could not open relegated club briefing. Reload and try again.'),
+          ),
+          'Expected feedback.error toast when relegatedClubRaids dynamic import rejects',
+        );
+      });
+      assert.equal(analystPrompts.length, 0);
+      await harness.flushMicrotasks(10);
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      unsubFeedback();
+      resetLazyModuleFaults();
+    }
   });
 
   test('R867: forwards onOpenFinances to WindowTransferPlannerPanel post-export banner and hides button when omitted or on storage warning', () => {

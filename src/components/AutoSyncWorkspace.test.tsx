@@ -42,6 +42,7 @@ import { resetActivationFunnelStateForTests } from '../utils/activationFunnel';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import { AutoSyncWorkspace } from './AutoSyncWorkspace';
 import { FinanceScenarioPanel } from './FinanceScenarioPanel';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
@@ -3751,5 +3752,172 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     assert.ok(leftHeadingGroup, 'Expected MobileSectionBanner left heading group');
     assert.match(leftHeadingGroup.className, /\bmin-w-\[min\(100%,12rem\)\]/);
     assert.match(leftHeadingGroup.className, /\bmax-w-full\b/);
+  });
+
+  test('R888: catches fmSaveReader and reportDelivery dynamic import rejections cleanly without unhandled rejections', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'local');
+
+    saveClubChatHistory(
+      resolveChatClubKey('Arsenal FC'),
+      [
+        {
+          id: 'turn-r888',
+          role: 'assistant',
+          analysisMarkdown: 'Compact mid-block against high wingers.',
+        },
+      ],
+      harness.window.localStorage,
+    );
+
+    try {
+      injectLazyModuleFault({
+        kind: 'module',
+        key: 'AutoSyncWorkspace:fmSaveReader',
+        error: new Error('Offline fmSaveReader chunk failure'),
+        times: 2,
+      });
+      injectLazyModuleFault({
+        kind: 'module',
+        key: 'AutoSyncWorkspace:reportDelivery',
+        error: new Error('Offline reportDelivery chunk failure'),
+        times: 1,
+      });
+
+      render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={makeComponentSquad()}
+          clubName="Arsenal FC"
+          currentSaveDate="14/03/2027"
+          onAddMatch={() => {}}
+        />,
+      );
+
+      // 1. Trigger reportDelivery dynamic import rejection via Copy chat button
+      const copyChatBtn = await waitFor(() =>
+        screen.getByRole('button', { name: /Copy (full )?chat/i }),
+      );
+      fireEvent.click(copyChatBtn);
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Could not copy to clipboard in this browser/i));
+      });
+
+      // 2. Trigger fmSaveReader dynamic import rejection via local import button
+      const importBtn = screen.getByRole('button', { name: /Import \.fm/i });
+      fireEvent.click(importBtn);
+
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      resetLazyModuleFaults();
+    }
+  });
+
+  test('R888: FmUploadProgressCard chunk rejection triggers Save Upload Progress LazyBoundary and recovers on Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+    const resolveInitRef: { current: ((res: Response) => void) | null } = { current: null };
+    harness.fetchStub.setHandler((url) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/init')) {
+        return new Promise<Response>((resolve) => {
+          resolveInitRef.current = resolve;
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'FmUploadProgressCard',
+        error: new Error('Simulated FmUploadProgressCard chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      const { unmount } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          clubName="Arsenal FC"
+          currentSaveDate="14/03/2027"
+          panel="analyst"
+          onAddMatch={() => {}}
+        />,
+      );
+
+      await waitFor(() => {
+        assert.ok(
+          harness.fetchStub.calls.some((call) => call.url.includes('/api/fm27/decode-status')),
+        );
+      });
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+
+      const fileInput = screen.getByLabelText(
+        'Import .fm save file or squad view export',
+      ) as HTMLInputElement;
+      const validHeader = new Uint8Array([
+        0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00, 0x01, 0x02,
+      ]);
+      const fmFile = new harness.window.File([validHeader], 'r888-test.fm', {
+        type: 'application/octet-stream',
+      });
+
+      fireEvent.change(fileInput, { target: { files: [fmFile] } });
+
+      await waitFor(
+        () => {
+          assert.ok(screen.getByText(/Save Upload Progress encountered an unexpected data issue/i));
+        },
+        { timeout: 5000 },
+      );
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(
+        () => {
+          assert.equal(
+            screen.queryByText(/Save Upload Progress encountered an unexpected data issue/i),
+            null,
+          );
+          assert.ok(
+            screen.getByRole('button', { name: /Cancel/i }),
+            'Expected recovered FmUploadProgressCard with Cancel control',
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      unmount();
+    } finally {
+      resolveInitRef.current?.(
+        new Response(JSON.stringify({ error: 'cancelled' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });

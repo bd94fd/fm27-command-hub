@@ -25,6 +25,7 @@ import type {
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { LeagueReportPanel } from './LeagueReportPanel';
 import { ClubBaselineStrip } from './shell/ClubBaselineStrip';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 
 function makePlayer(
   overrides: Partial<PlayerRecord> & { id: string; name: string; position: string },
@@ -2345,5 +2346,112 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       assert.ok(screen.getByTestId('player-leaders-no-data'));
       assert.ok(screen.getByText('No player statistics loaded'));
     });
+  });
+
+  test('R888: RivalSquadDrawer chunk rejection triggers OverlayBoundary, Close Overlay clears selectedRivalKey, and Reload View recovers', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const rows = make16ClubRows().slice(0, 4);
+      const leagueStanding: DecodedFmSavePayload['leagueStanding'] = {
+        competitionName: 'Premier Division',
+        position: 3,
+        totalTeams: 4,
+        played: 12,
+        won: 8,
+        drawn: 1,
+        lost: 3,
+        goalsFor: 23,
+        goalsAgainst: 12,
+        goalDiff: 11,
+        points: 25,
+        nextOpponentStanding: null,
+        top5: [],
+        rows,
+      };
+      const benchmarksWithClubs: DivisionBenchmarks = {
+        ...SAMPLE_BENCHMARKS,
+        clubSummaries: [
+          {
+            clubUid: 101,
+            clubName: 'Albion Rovers',
+            reputation: 7400,
+            squadValue: 22_000_000,
+            weeklyWageBill: 180_000,
+            avgAge: 25.4,
+            playerCount: 24,
+            roster: [
+              {
+                uid: 7001,
+                name: 'Callum Mercer',
+                position: 'DC',
+                positionGroup: 'DEF',
+                age: 24,
+                wagePw: 14_000,
+                contractEnd: '2028-06-30',
+                marketValue: 2_100_000,
+                abilityStars: 3.5,
+                keyAttributes: [{ key: 'tackling', label: 'Tackling', value: 15 }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'RivalSquadDrawer',
+        error: new Error('Simulated RivalSquadDrawer chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <LeagueReportPanel
+            clubName="FC Northbridge"
+            clubUid={103}
+            players={[makePlayer({ id: 'p1', name: 'Lead CM', position: 'MC', wagePw: 12_000 })]}
+            leagueStanding={leagueStanding}
+            divisionBenchmarks={benchmarksWithClubs}
+            saveDate="2028-04-15"
+          />
+        </CurrencyProvider>,
+      );
+
+      // Open Albion Rovers rival drawer -> OverlayBoundary catches chunk rejection
+      const inspectBtn = screen.getByRole('button', {
+        name: /Inspect Albion Rovers rival squad/,
+      });
+      fireEvent.click(inspectBtn);
+
+      await waitFor(() => {
+        const dialog = screen.getByRole('dialog');
+        assert.match(dialog.textContent ?? '', /Rival Squad could not load/i);
+      });
+
+      // Clicking Close Overlay clears selectedRivalKey and unmounts the dialog
+      fireEvent.click(screen.getByRole('button', { name: 'Close Overlay' }));
+      await waitFor(() => {
+        assert.equal(screen.queryByRole('dialog'), null);
+      });
+
+      // Re-opening Albion Rovers triggers the overlay again; clearing fault + Reload View recovers
+      fireEvent.click(inspectBtn);
+      await waitFor(() => {
+        const dialog = screen.getByRole('dialog');
+        assert.match(dialog.textContent ?? '', /Rival Squad could not load/i);
+      });
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(() => {
+        assert.equal(screen.queryByText(/Rival Squad could not load/i), null);
+        assert.ok(screen.getByText('Callum Mercer'));
+      });
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });

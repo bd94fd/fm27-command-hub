@@ -31,7 +31,7 @@ import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { STATUS_TONE_CLASSES } from '../design/statusTokens';
 import { hubAuthFetch } from '../utils/hubAuth';
 import React, { useId, useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { createLazyModuleLoader, createRetryableLazy } from '../utils/lazyModuleCache';
 import { DisclosureButton } from './DisclosureButton';
 import {
   HUB_PANELS,
@@ -202,10 +202,20 @@ const HubJourneySubTab = createRetryableLazy(() =>
     default: m.HubJourneySubTab,
   })),
 );
-const FmUploadProgressCard = createRetryableLazy(() =>
-  import('./FmUploadProgressCard').then((m) => ({
-    default: m.FmUploadProgressCard,
-  })),
+const FmUploadProgressCard = createRetryableLazy(
+  () =>
+    import('./FmUploadProgressCard').then((m) => ({
+      default: m.FmUploadProgressCard,
+    })),
+  'FmUploadProgressCard',
+);
+const fmSaveReaderLoader = createLazyModuleLoader(
+  () => import('../services/fmSaveReader'),
+  'AutoSyncWorkspace:fmSaveReader',
+);
+const reportDeliveryLoader = createLazyModuleLoader(
+  () => import('../utils/reportDelivery'),
+  'AutoSyncWorkspace:reportDelivery',
 );
 const LiveFmSaveProofCard = createRetryableLazy(() =>
   import('./LiveFmSaveProofCard').then((m) => ({
@@ -1063,7 +1073,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     let cancelled = false;
     const start = () => {
       if (cancelled) return;
-      void import('../services/fmSaveReader')
+      void fmSaveReaderLoader
+        .load()
         .then((mod) => {
           if (!cancelled) {
             mod.warmBrowserDecoder(
@@ -1338,7 +1349,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     (entryPoint: ImportEntryPoint, inputEl: HTMLInputElement | null) => {
       pendingImportRef.current = { entryPoint, isRetry: false };
       if (decodeTarget === 'local') {
-        void import('../services/fmSaveReader')
+        void fmSaveReaderLoader
+          .load()
           .then((mod) => mod.warmBrowserDecoder())
           .catch(() => {});
       }
@@ -1440,7 +1452,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       if (!text.trim()) return;
       let copied = false;
       try {
-        const { copyTextToClipboard } = await import('../utils/reportDelivery');
+        const { copyTextToClipboard } = await reportDeliveryLoader.load();
         copied = await copyTextToClipboard(text);
       } catch {
         copied = false;

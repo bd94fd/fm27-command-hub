@@ -11,8 +11,10 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import type { StaffRecord } from '../types/fm27';
 import { EMPTY_STATES, PARTIAL_IMPORT_EMPTY_STATES } from '../utils/emptyStateCopy';
 import { AppErrorBoundary } from './AppErrorBoundary';
@@ -80,6 +82,7 @@ describe('StaffDirectory hook stability and state transition tests', () => {
   });
 
   afterEach(() => {
+    resetLazyModuleFaults();
     harness.cleanup();
   });
 
@@ -419,4 +422,51 @@ describe('StaffDirectory hook stability and state transition tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  for (const subview of [
+    { key: 'JobMarketPanel', view: 'jobs' as const, scopeLabel: 'Career Job Market' },
+    { key: 'HireTargetsPanel', view: 'targets' as const, scopeLabel: 'Hire Targets' },
+  ]) {
+    test(`R888: ${subview.key} chunk rejection triggers ${subview.scopeLabel} LazyBoundary and recovers on Reload View`, async () => {
+      const origError = console.error;
+      console.error = () => {};
+      try {
+        const clearFault = injectLazyModuleFault({
+          kind: 'component',
+          key: subview.key,
+          error: new Error(`Simulated ${subview.key} chunk failure`),
+          times: Number.POSITIVE_INFINITY,
+        });
+
+        render(
+          <StaffDirectory
+            staff={SAMPLE_STAFF}
+            clubName="FC Northbridge"
+            saveDate="14/03/2027"
+            onSelectStaff={() => {}}
+            externalViewRequest={{ view: subview.view, requestId: 1 }}
+          />,
+        );
+
+        const fallbackPattern = new RegExp(
+          `${subview.scopeLabel} encountered an unexpected data issue`,
+          'i',
+        );
+        await waitFor(() => {
+          assert.ok(screen.getByText(fallbackPattern));
+        });
+
+        clearFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+        await waitFor(() => {
+          assert.equal(screen.queryByText(fallbackPattern), null);
+          assert.equal(screen.queryByRole('button', { name: 'Reload View' }), null);
+        });
+      } finally {
+        console.error = origError;
+        resetLazyModuleFaults();
+      }
+    });
+  }
 });

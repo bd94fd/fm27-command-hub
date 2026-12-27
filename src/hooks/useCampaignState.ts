@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { loadTrackedScoutTargets, type FmHubPersistedState } from '../services/fmStorage';
 import { feedback } from '../utils/feedbackBus';
+import { createLazyModuleLoader } from '../utils/lazyModuleCache';
 import type {
   CustomSetPieceRoutinesByCategory,
   MatchLogEntry,
@@ -112,6 +113,11 @@ const resolveStateAction = <T>(next: SetStateAction<T>, prev: T): T =>
 const cloneSlots = (slots: PersistedCustomSlot[]): PersistedCustomSlot[] =>
   slots.map((s) => ({ ...s }));
 
+const crossTabSyncLoader = createLazyModuleLoader(
+  () => import('../services/crossTabSync'),
+  'useCampaignState:crossTabSync',
+);
+
 export function useCampaignState(): CampaignStateOwner {
   const [opening] = useState(initialCampaignState);
   const [players, setPlayers] = useState<PlayerRecord[]>(opening.players);
@@ -128,7 +134,8 @@ export function useCampaignState(): CampaignStateOwner {
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync')
+    void crossTabSyncLoader
+      .load()
       .then(({ subscribeCrossTabStore }) => {
         if (!active) return;
         unsubscribe = subscribeCrossTabStore('trackedTargets', () => {

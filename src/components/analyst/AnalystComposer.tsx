@@ -7,8 +7,14 @@ import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { DECODE_HELP } from '../../utils/onboardingCopy';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
+import { createLazyModuleLoader } from '../../utils/lazyModuleCache';
 import { DisclosureButton } from '../DisclosureButton';
 import { PrimaryButton } from '../ui/PrimaryButton';
+
+const fmSaveReaderLoader = createLazyModuleLoader(
+  () => import('../../services/fmSaveReader'),
+  'AnalystComposer:fmSaveReader',
+);
 
 export const ANALYST_COMPOSER_MOBILE_PLACEHOLDER = 'Ask tactics or attach a .fm save / view…';
 export const ANALYST_COMPOSER_DESKTOP_PLACEHOLDER =
@@ -171,7 +177,8 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
 
   const handleImportClick = () => {
     if (decodeTarget === 'local') {
-      void import('../../services/fmSaveReader')
+      void fmSaveReaderLoader
+        .load()
         .then((mod) => mod.warmBrowserDecoder())
         .catch(() => {});
     }

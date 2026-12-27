@@ -19,20 +19,26 @@ const LeagueReportPanel = createRetryableLazy(() =>
     default: m.LeagueReportPanel,
   })),
 );
-const SaveSnapshotDiffPanel = createRetryableLazy(() =>
-  import('../SaveSnapshotDiffPanel').then((m) => ({
-    default: m.SaveSnapshotDiffPanel,
-  })),
+const SaveSnapshotDiffPanel = createRetryableLazy(
+  () =>
+    import('../SaveSnapshotDiffPanel').then((m) => ({
+      default: m.SaveSnapshotDiffPanel,
+    })),
+  'SaveSnapshotDiffPanel',
 );
-const SeasonRecapAwardsCard = createRetryableLazy(() =>
-  import('../SeasonRecapAwardsCard').then((m) => ({
-    default: m.SeasonRecapAwardsCard,
-  })),
+const SeasonRecapAwardsCard = createRetryableLazy(
+  () =>
+    import('../SeasonRecapAwardsCard').then((m) => ({
+      default: m.SeasonRecapAwardsCard,
+    })),
+  'SeasonRecapAwardsCard',
 );
-const SaveChroniclePanel = createRetryableLazy(() =>
-  import('../SaveChroniclePanel').then((m) => ({
-    default: m.SaveChroniclePanel,
-  })),
+const SaveChroniclePanel = createRetryableLazy(
+  () =>
+    import('../SaveChroniclePanel').then((m) => ({
+      default: m.SaveChroniclePanel,
+    })),
+  'SaveChroniclePanel',
 );
 
 export interface HubJourneySubTabProps {

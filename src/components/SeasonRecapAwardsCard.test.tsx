@@ -25,6 +25,7 @@ import {
   type SentryCaptureContext,
 } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
 
 function makePlayer(uid: number, overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -1965,5 +1966,48 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(within(emptyState).getByText(/No graded loaned-out players/i));
     fireEvent.click(within(emptyState).getByRole('button', { name: /View Active Squad/i }));
     assert.ok(within(spotlight).getByRole('heading', { name: 'Jamie Tartt' }));
+  });
+
+  test('R888: SeasonRecapAwardsCard BestXiPitchCard chunk rejection triggers Season Best XI LazyBoundary and recovers on Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'SeasonRecapAwardsCard:BestXiPitchCard',
+        error: new Error('Simulated SeasonRecapAwardsCard BestXiPitchCard chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <SeasonRecapAwardsCard
+          clubName="AFC Richmond"
+          saveDate="2027-05-24"
+          players={makeFullSquad()}
+          matches={makeMatches()}
+          loansOut={[]}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('tab', { name: /Best XI/i }));
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Season Best XI encountered an unexpected data issue/i));
+      });
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(() => {
+        assert.equal(
+          screen.queryByText(/Season Best XI encountered an unexpected data issue/i),
+          null,
+        );
+        assert.equal(screen.queryByRole('button', { name: 'Reload View' }), null);
+      });
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });

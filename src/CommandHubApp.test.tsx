@@ -41,6 +41,7 @@ import { resetActivationFunnelStateForTests } from './utils/activationFunnel';
 import { subscribeFeedback, type FeedbackMessage } from './utils/feedbackBus';
 import { initTelemetry, resetTelemetryStateForTests } from './utils/telemetry';
 import { resetUsageSignalStateForTests } from './utils/usageSignals';
+import { injectLazyModuleFault, resetLazyModuleFaults } from './utils/lazyModuleCache';
 
 const ROOT = process.cwd();
 const readRepoFile = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -2603,6 +2604,103 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       resetActivationFunnelStateForTests();
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R888: crossTabSync and backup-restore journey dynamic import rejections recover silently without unhandled rejections', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+
+    const restoreIndexedDb = installInMemoryIndexedDb(harness.window);
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'CommandHubApp:crossTabSync',
+      error: new Error('Offline crossTabSync chunk'),
+      times: 1,
+    });
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'CommandHubApp:saveJourneyTimeline',
+      error: new Error('Offline saveJourneyTimeline chunk'),
+      times: 1,
+    });
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'CommandHubApp:saveCache',
+      error: new Error('Offline saveCache chunk'),
+      times: 1,
+    });
+
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+    try {
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+
+      const backupInput = harness.document.getElementById(
+        'header-backup-restore-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(backupInput, 'Expected #header-backup-restore-upload input');
+
+      const multiSaveBackupJson = buildFmStateBackupJson(
+        makePersistedState('Offline Restore FC', {
+          syncRevision: 6,
+          saveDate: '01/11/2027',
+          players: [makePlayer('or-1', 'Milan De Vos', 'ST (C)')],
+        }),
+        {
+          saveHistory: [
+            makeHistoryPoint(
+              'or-hist-1',
+              'Offline Restore FC',
+              '01/09/2027',
+              '2027-09-01T10:00:00.000Z',
+              10,
+              5,
+            ),
+            makeHistoryPoint(
+              'or-hist-2',
+              'Offline Restore FC',
+              '01/11/2027',
+              '2027-11-01T10:00:00.000Z',
+              25,
+              10,
+            ),
+          ],
+        },
+      );
+      const backupFile = new harness.window.File([multiSaveBackupJson], 'offline-restore.json', {
+        type: 'application/json',
+      });
+      feedbackEvents.length = 0;
+
+      fireEvent.change(backupInput, { target: { files: [backupFile] } });
+
+      await waitFor(
+        () => {
+          assert.ok(screen.queryAllByText('Offline Restore FC').length >= 1);
+          assert.ok(
+            feedbackEvents.some((m) => m.text.includes('Restored campaign snapshot')),
+            'Backup restore must still complete cleanly when journey chunks fail offline',
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+        await new Promise((r) => setTimeout(r, 30));
+      });
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      resetLazyModuleFaults();
+      view.unmount();
+      restoreIndexedDb();
     }
   });
 });

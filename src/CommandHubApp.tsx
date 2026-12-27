@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { createRetryableLazy } from './utils/lazyModuleCache';
+import { createLazyModuleLoader, createRetryableLazy } from './utils/lazyModuleCache';
 import {
   dismissUndoFeedback,
   emitFeedback,
@@ -118,6 +118,19 @@ const AppOverlays = createRetryableLazy(() =>
 
 const PwaStatusBanners = createRetryableLazy(() =>
   import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
+);
+
+const crossTabSyncLoader = createLazyModuleLoader(
+  () => import('./services/crossTabSync'),
+  'CommandHubApp:crossTabSync',
+);
+const saveJourneyTimelineLoader = createLazyModuleLoader(
+  () => import('./utils/saveJourneyTimeline'),
+  'CommandHubApp:saveJourneyTimeline',
+);
+const saveCacheLoader = createLazyModuleLoader(
+  () => import('./services/saveCache'),
+  'CommandHubApp:saveCache',
 );
 
 type AppHeaderChromeProps = Omit<
@@ -401,7 +414,8 @@ export function CommandHubApp({
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
     let cancelled = false;
-    void import('./services/crossTabSync')
+    void crossTabSyncLoader
+      .load()
       .then(({ subscribeCrossTabStore }) => {
         if (cancelled) return;
         unsubscribe = subscribeCrossTabStore('importedScoutingTargets', () => {
@@ -1170,7 +1184,7 @@ export function CommandHubApp({
       if (result.saveHistory.length >= 2) {
         const restoredHistory = result.saveHistory;
         const restoredMatches = result.state.matches;
-        void Promise.all([import('./utils/saveJourneyTimeline'), import('./services/saveCache')])
+        void Promise.all([saveJourneyTimelineLoader.load(), saveCacheLoader.load()])
           .then(([{ selectJourneyPair }, { buildDeepJourneyReport }]) => {
             if (getImportEpoch() !== restoredImportEpoch || isDemoModeRef.current) return;
             const pair = selectJourneyPair(restoredHistory);

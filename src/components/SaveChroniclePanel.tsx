@@ -57,8 +57,9 @@ import { ToggleButton } from './ToggleButton';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { InlineLazyFallback, LazyBoundary } from './LazyBoundary';
 
-const BestXiPitchCard = createRetryableLazy(() =>
-  import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
+const BestXiPitchCard = createRetryableLazy(
+  () => import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
+  'SaveChroniclePanel:BestXiPitchCard',
 );
 
 export interface SaveChroniclePanelProps {

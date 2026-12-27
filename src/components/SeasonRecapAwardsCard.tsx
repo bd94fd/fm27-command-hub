@@ -59,8 +59,9 @@ const ManagerReportCardPanel = createRetryableLazy(() =>
 const SeasonDataGraphicsPanel = createRetryableLazy(() =>
   import('./SeasonDataGraphicsPanel').then((m) => ({ default: m.SeasonDataGraphicsPanel })),
 );
-const BestXiPitchCard = createRetryableLazy(() =>
-  import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
+const BestXiPitchCard = createRetryableLazy(
+  () => import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
+  'SeasonRecapAwardsCard:BestXiPitchCard',
 );
 const SeasonPlayerSpotlightPanel = createRetryableLazy(() =>
   import('./SeasonPlayerSpotlightPanel').then((m) => ({ default: m.SeasonPlayerSpotlightPanel })),

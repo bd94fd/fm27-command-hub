@@ -108,25 +108,33 @@ const EMPTY_SQUAD_SUMMARY: SquadSummaryStats = {
   expiringSoonCount: 0,
 };
 
-const SquadAnalyticsView = createRetryableLazy(() =>
-  import('./squad/SquadAnalyticsView').then((m) => ({
-    default: m.SquadAnalyticsView,
-  })),
+const SquadAnalyticsView = createRetryableLazy(
+  () =>
+    import('./squad/SquadAnalyticsView').then((m) => ({
+      default: m.SquadAnalyticsView,
+    })),
+  'SquadAnalyticsView',
 );
-const SquadCompareView = createRetryableLazy(() =>
-  import('./squad/SquadCompareView').then((m) => ({
-    default: m.SquadCompareView,
-  })),
+const SquadCompareView = createRetryableLazy(
+  () =>
+    import('./squad/SquadCompareView').then((m) => ({
+      default: m.SquadCompareView,
+    })),
+  'SquadCompareView',
 );
-const SquadTrainingView = createRetryableLazy(() =>
-  import('./squad/SquadTrainingView').then((m) => ({
-    default: m.SquadTrainingView,
-  })),
+const SquadTrainingView = createRetryableLazy(
+  () =>
+    import('./squad/SquadTrainingView').then((m) => ({
+      default: m.SquadTrainingView,
+    })),
+  'SquadTrainingView',
 );
-const SquadProgressionView = createRetryableLazy(() =>
-  import('./squad/SquadProgressionView').then((m) => ({
-    default: m.SquadProgressionView,
-  })),
+const SquadProgressionView = createRetryableLazy(
+  () =>
+    import('./squad/SquadProgressionView').then((m) => ({
+      default: m.SquadProgressionView,
+    })),
+  'SquadProgressionView',
 );
 
 const EMPTY_TRANSFER_VERDICT_MAP = new Map<string, TransferActionVerdict>();

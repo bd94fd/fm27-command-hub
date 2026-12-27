@@ -20,6 +20,7 @@ import {
   type AnalystComposerProps,
 } from './AnalystComposer';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
 
 function buildProps(overrides: Partial<AnalystComposerProps> = {}): AnalystComposerProps {
   return {
@@ -196,6 +197,13 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
         inputClicks += 1;
       };
 
+      injectLazyModuleFault({
+        kind: 'module',
+        key: 'AnalystComposer:fmSaveReader',
+        error: new Error('Offline fmSaveReader chunk failure'),
+        times: 1,
+      });
+
       fireEvent.click(
         screen.getByRole('button', {
           name: 'Attach .fm save, squad view, image, or paste',
@@ -206,6 +214,7 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
       await new Promise((resolve) => setTimeout(resolve, 20));
       assert.equal(unhandled.length, 0);
     } finally {
+      resetLazyModuleFaults();
       process.off('unhandledRejection', onUnhandled);
     }
   });

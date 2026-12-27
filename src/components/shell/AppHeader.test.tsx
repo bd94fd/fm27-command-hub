@@ -14,6 +14,7 @@ import {
   waitFor,
 } from '../../test/domTestHarness';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
 import { AppErrorBoundary } from '../AppErrorBoundary';
 import { AppHeader } from './AppHeader';
 
@@ -185,6 +186,38 @@ test('R828: AppHeader disables Apply App Update with waiting label while isUpdat
 
     unmount();
   } finally {
+    harness.cleanup();
+  }
+});
+
+test('R888: AppHeader catches usePopoverDialog dynamic import rejection silently without breaking popover menu', async () => {
+  const harness = createComponentTestHarness({ width: 1280, height: 800 });
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+
+  try {
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'AppHeader:usePopoverDialog',
+      error: new Error('Offline usePopoverDialog chunk failure'),
+      times: 1,
+    });
+
+    const { unmount } = render(<AppHeader {...makeAppHeaderProps()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('menu'));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.deepEqual(unhandled, []);
+    unmount();
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    resetLazyModuleFaults();
     harness.cleanup();
   }
 });

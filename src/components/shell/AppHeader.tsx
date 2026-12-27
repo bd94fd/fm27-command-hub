@@ -5,7 +5,7 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { createRetryableLazy } from '../../utils/lazyModuleCache';
+import { createLazyModuleLoader, createRetryableLazy } from '../../utils/lazyModuleCache';
 import {
   BookOpen,
   ChevronDown,
@@ -42,6 +42,10 @@ import { SectionHeading } from '../ui/SectionHeading';
 
 const DemoModeBanner = createRetryableLazy(() => import('./DemoModeBanner'));
 const DesktopPrivacyDiagnostics = createRetryableLazy(() => import('./DesktopPrivacyDiagnostics'));
+const popoverDialogLoader = createLazyModuleLoader(
+  () => import('../../hooks/usePopoverDialog'),
+  'AppHeader:usePopoverDialog',
+);
 
 const OVERFLOW_BASE_CLASS =
   'w-full flex items-center gap-2 px-4 py-2 min-h-[36px] text-xs transition-colors text-left cursor-pointer';
@@ -113,7 +117,8 @@ function useHeaderPopover(options: { roleMode?: 'menu'; trapFocus?: boolean }) {
     let cancelled = false;
     let cleanup: (() => void) | undefined;
 
-    void import('../../hooks/usePopoverDialog')
+    void popoverDialogLoader
+      .load()
       .then(({ attachPopoverFocusManagement }) => {
         if (cancelled) return;
         cleanup = attachPopoverFocusManagement({

@@ -62,8 +62,9 @@ import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { getStatusBadgeClass } from '../design/statusTokens';
 
-const RivalSquadDrawer = createRetryableLazy(() =>
-  import('./RivalSquadDrawer').then((m) => ({ default: m.RivalSquadDrawer })),
+const RivalSquadDrawer = createRetryableLazy(
+  () => import('./RivalSquadDrawer').then((m) => ({ default: m.RivalSquadDrawer })),
+  'RivalSquadDrawer',
 );
 
 const LeaguePlayerLeadersView = createRetryableLazy(() =>

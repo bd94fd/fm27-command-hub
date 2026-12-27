@@ -10,7 +10,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { createLazyModuleLoader } from '../utils/lazyModuleCache';
 import type { RelegatedClubRaidsReport } from '../utils/relegatedClubRaids';
+
+const crossTabSyncLoader = createLazyModuleLoader(
+  () => import('../services/crossTabSync'),
+  'useRelegatedClubRaids:crossTabSync',
+);
 
 export interface UseRelegatedClubRaidsOptions {
   /** Only load snapshot history when the consuming view is active. */
@@ -120,7 +126,8 @@ export function useRelegatedClubRaids({
     if (!enabled || isDemoMode) return;
     let active = true;
     let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync')
+    void crossTabSyncLoader
+      .load()
       .then(({ subscribeCrossTabStore }) => {
         if (!active) return;
         unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
