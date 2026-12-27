@@ -28,6 +28,7 @@ import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
 import { EMPTY_STATES, type ImportCoverage } from '../utils/emptyStateCopy';
 import { CustomSetPieceRoutinesByCategory, MatchLogEntry, PlayerRecord } from '../types/fm27';
 import { isFirstTeamPlayer } from '../utils/squadPoolSummary';
@@ -743,11 +744,11 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                                   </span>{' '}
                                   · {ban.competitionName}{' '}
                                   {!appliesNext && (
-                                    <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 type-meta font-bold text-amber-900 dark:text-amber-200">
+                                    <StatusBadge tone="warning" className="ml-1">
                                       {ban.scope === 'cup'
                                         ? 'Cup Ban Only — Eligible Next Match'
                                         : 'Other-Comp Ban — Eligible Next Match'}
-                                    </span>
+                                    </StatusBadge>
                                   )}
                                 </div>
                               );

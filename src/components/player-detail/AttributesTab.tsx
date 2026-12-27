@@ -141,17 +141,20 @@ export function AttributesTab({
                   <span className="text-base font-bold font-mono text-white">
                     {formTrend.averageRating.toFixed(2)}
                   </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 type-label font-bold ${
+                  <StatusBadge
+                    tone={
                       formTrend.trend === 'improving'
-                        ? 'bg-emerald-500/20 text-emerald-300'
+                        ? 'positive'
                         : formTrend.trend === 'declining'
-                          ? 'bg-rose-500/20 text-rose-300'
-                          : 'bg-slate-800 text-slate-300'
-                    }`}
+                          ? 'critical'
+                          : 'neutral'
+                    }
+                    size="sm"
+                    wrap={false}
+                    className="uppercase font-bold"
                   >
                     {formTrend.trend}
-                  </span>
+                  </StatusBadge>
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {formTrend.recentRatings.map((r, i) => {

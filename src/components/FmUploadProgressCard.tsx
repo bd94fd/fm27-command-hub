@@ -102,11 +102,11 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className={`p-3.5 border rounded-xl space-y-2.5 text-xs ${borderTone}`}
+      className={`p-4 border rounded-xl space-y-3 text-xs ${borderTone}`}
     >
       {/* Top Row: Status Icon, Step Title, Wake Lock Pill & Elapsed Timer */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-2.5 min-w-0">
+        <div className="flex items-start gap-3 min-w-0">
           {isOfflinePaused ? (
             <WifiOff className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
           ) : isPaused ? (
@@ -192,7 +192,7 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
 
       {/* Device-aware slow file read / stall tip */}
       {stage.stallTipVisible && (
-        <div className="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/35 flex items-start gap-2 type-meta text-amber-100 leading-snug">
+        <div className="p-3 rounded-lg bg-amber-950/50 border border-amber-500/35 flex items-start gap-2 type-meta text-amber-100 leading-snug">
           <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <p className="min-w-0">
             {isMobile ? (
@@ -222,7 +222,7 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
             type="button"
             aria-expanded={showTechnicalDetails}
             onClick={() => setShowTechnicalDetails((prev) => !prev)}
-            className="target-min desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700/70 bg-slate-950/60 hover:bg-slate-900 type-meta font-medium text-slate-300 transition-colors cursor-pointer"
+            className="target-min desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-700/70 surface-recessed hover:bg-slate-900 type-meta font-medium text-slate-300 transition-colors cursor-pointer"
           >
             {showTechnicalDetails ? (
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -232,7 +232,7 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
             <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
           </button>
           {showTechnicalDetails && (
-            <div className="mt-1.5 px-2.5 py-2 rounded-lg bg-slate-950/85 border border-slate-800 font-mono type-meta text-slate-300 break-words">
+            <div className="mt-1.5 px-3 py-2 rounded-lg surface-recessed border border-slate-800 font-mono type-meta text-slate-300 break-words">
               {resolvedCopy.technicalDetail}
             </div>
           )}
@@ -251,7 +251,7 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
             <button
               type="button"
               onClick={onPause}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3.5 py-2 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg transition cursor-pointer"
             >
               <Pause className="w-3.5 h-3.5 text-amber-300" />
               <span>Pause</span>

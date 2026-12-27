@@ -26,6 +26,8 @@ import {
 import { CompactListToolbar } from '../CompactListToolbar';
 import { InlineMetricStrip } from '../shell/InlineMetricStrip';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmptyState';
+import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 
 interface ContractExpiryCentreProps {
   summary: ContractCentreSummary;
@@ -49,15 +51,13 @@ const DECISION_LABELS: Array<{ id: ContractDecision; label: string; active: stri
 /** A phone should not scroll past thirty rows to reach the rest of the Contracts view. */
 const COLLAPSED_ROW_COUNT = 6;
 
-const urgencyBadge = (row: ContractCentreRow): { text: string; cls: string } => {
+const urgencyBadge = (row: ContractCentreRow): { text: string; tone: SemanticTone } => {
   if (row.kind === 'staff' && row.daysLeft !== null && row.daysLeft <= 0) {
-    return { text: 'Expired', cls: 'border-rose-500/45 bg-rose-500/15 text-rose-300' };
+    return { text: 'Expired', tone: 'critical' };
   }
   const months = row.monthsLeft;
   const text = months === null ? MISSING_VALUE : `${months} month${months === 1 ? '' : 's'}`;
-  return row.urgency === 'critical'
-    ? { text, cls: 'border-rose-500/45 bg-rose-500/15 text-rose-300' }
-    : { text, cls: 'border-amber-500/45 bg-amber-500/15 text-amber-300' };
+  return { text, tone: row.urgency === 'critical' ? 'critical' : 'warning' };
 };
 
 export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
@@ -311,11 +311,9 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                           <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
                             Exp {row.expiresLabel}
                           </span>
-                          <span
-                            className={`rounded-md border px-1.5 py-0.5 type-meta font-mono font-bold ${badge.cls}`}
-                          >
+                          <StatusBadge tone={badge.tone} wrap={false} className="font-mono">
                             {badge.text}
-                          </span>
+                          </StatusBadge>
                         </div>
                         <p
                           title={row.recommendation}

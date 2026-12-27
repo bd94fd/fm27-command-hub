@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { DisclosureButton } from './DisclosureButton';
+import { StatusBadge } from './ui/StatusBadge';
 import { CheckCircle2, ChevronDown, ChevronUp, Database, AlertTriangle, Clock } from 'lucide-react';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { isFirstTeamPlayer } from '../utils/squadPoolSummary';
@@ -100,18 +101,17 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
     <section className="p-5 bg-emerald-950/30 border border-emerald-500/40 rounded-xl space-y-4">
       <div className="flex flex-wrap items-center gap-1.5">
         {healthChecks.map((item) => (
-          <span
+          <StatusBadge
             key={item.label}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md type-meta font-mono border ${
-              item.ok
-                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-            }`}
+            tone={item.ok ? 'positive' : 'warning'}
+            size="sm"
+            wrap={false}
+            className="font-mono font-normal"
           >
             <span>{item.ok ? '✓' : '⚠'}</span>
             <span>{item.label}:</span>
             <strong className="text-white">{item.detail}</strong>
-          </span>
+          </StatusBadge>
         ))}
       </div>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-emerald-500/25">
@@ -219,7 +219,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
       )}
 
       {timingEntries.length > 0 && (
-        <div className="px-3 py-2 rounded-lg bg-slate-950/60 border border-slate-800 type-meta flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="px-3 py-2 rounded-lg surface-recessed border border-slate-800 type-meta flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="inline-flex items-center gap-1 font-mono font-semibold uppercase tracking-wider text-emerald-400">
             <Clock className="w-3.5 h-3.5 shrink-0" />
             Load timings{hydrated.fastSync ? ' (Fast Sync)' : ''}:
@@ -252,7 +252,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
             expanded={showReaderNotes}
             controlsId={readerNotesPanelId}
             onClick={() => setShowReaderNotes((prev) => !prev)}
-            className="target-min desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-2.5 rounded-md bg-slate-800/70 hover:bg-slate-800 border border-slate-700 type-meta font-medium text-slate-300 transition cursor-pointer"
+            className="target-min desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-md bg-slate-800/70 hover:bg-slate-800 border border-slate-700 type-meta font-medium text-slate-300 transition cursor-pointer"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>Save Reader Info ({warningsList.length})</span>
@@ -280,7 +280,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
       {/* 4-Column Undeniable Save Proof Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
         {/* 1. Live League Table Top 5 */}
-        <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1.5">
+        <div className="p-3 rounded-lg surface-recessed border border-slate-800 space-y-1.5">
           <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Live League Table ({d.leagueStanding?.totalTeams || '?'} Teams)
           </div>
@@ -356,7 +356,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
         </div>
 
         {/* 2. Last 5 Played Results */}
-        <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1.5">
+        <div className="p-3 rounded-lg surface-recessed border border-slate-800 space-y-1.5">
           <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Last 5 Results (From .fm)
           </div>
@@ -390,7 +390,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
         </div>
 
         {/* 3. Next 5 Upcoming Fixtures */}
-        <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1.5">
+        <div className="p-3 rounded-lg surface-recessed border border-slate-800 space-y-1.5">
           <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Next 5 Fixtures (From {formatDisplayDate(hydrated.saveDateLabel)})
           </div>
@@ -414,7 +414,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
         </div>
 
         {/* 4. Top 5 Synced Players (Season Stats) */}
-        <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1.5">
+        <div className="p-3 rounded-lg surface-recessed border border-slate-800 space-y-1.5">
           <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Top 5 Active Players (Live Season Output)
           </div>
@@ -442,7 +442,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
       {showRawInspector && (
         <div
           id={rawInspectorPanelId}
-          className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2"
+          className="p-3 rounded-lg surface-recessed border border-slate-800 space-y-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 type-meta font-mono text-slate-400">
             <span>Decoded save data (loaded locally in your browser):</span>

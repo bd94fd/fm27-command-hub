@@ -115,7 +115,7 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
           ariaLabel={`Position cover for ${slot.label}`}
           closeAriaLabel="Close position cover"
           maxWidthClass="sm:max-w-lg"
-          bodyClassName="p-3.5 sm:p-4 space-y-4"
+          bodyClassName="p-3 sm:p-4 space-y-4"
           header={
             <div className="min-w-0">
               <div className="type-label text-emerald-400 flex items-center gap-1.5">
@@ -131,11 +131,11 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
           }
         >
           {candidates.length === 0 ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-5 text-center text-xs text-slate-400">
+            <div className="rounded-xl border border-slate-800 surface-recessed p-5 text-center text-xs text-slate-400">
               No additional squad cover found for <strong>{slot.label}</strong>.
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {candidates.map((item) => (
                 <div key={item.player.id} className="space-y-1.5">
                   <MobilePlayerCard
@@ -162,7 +162,7 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
                           onSwapIntoSlot(item.player.id);
                           onClose();
                         }}
-                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 text-xs font-semibold text-emerald-200 transition cursor-pointer"
                       >
                         <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                         Swap into {slot.label}
@@ -177,7 +177,7 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
           {(resolvedShortlistCandidates.length > 0 || onOpenFullShortlistForSlot) && (
             <section
               aria-label={`Shortlist fits for ${slot.label}`}
-              className="pt-3 border-t border-slate-800 space-y-2.5"
+              className="pt-3 border-t border-slate-800 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="type-label text-sky-400 flex items-center gap-1.5">
@@ -268,7 +268,7 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
                       onClose();
                       onOpenFullShortlistForSlot(slot);
                     }}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 px-3.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 px-4 text-xs font-semibold text-sky-200 transition cursor-pointer"
                   >
                     <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     Open Full Shortlist for {slot.label}

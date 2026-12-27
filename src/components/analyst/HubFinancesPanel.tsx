@@ -754,9 +754,9 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                     <>
                       {row.monthLabel}
                       {row.isLumpSumMonth && (
-                        <span className="ml-1.5 rounded-md bg-emerald-500/20 px-1 py-0.5 type-label font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                        <StatusBadge tone="positive" wrap={false} className="ml-1.5 uppercase">
                           Lump sum
-                        </span>
+                        </StatusBadge>
                       )}
                     </>
                   ),

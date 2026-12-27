@@ -18,12 +18,14 @@ import { DataTable } from '../DataTable';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 
-const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
-  clean: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
-  patched: 'border-sky-500/35 bg-sky-500/10 text-sky-300',
-  fallback: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
-  unavailable: 'border-slate-700 bg-slate-900 text-slate-400',
+const PATCH_SECTION_TONES: Record<PatchCompatibilitySectionStatus, SemanticTone> = {
+  clean: 'positive',
+  patched: 'info',
+  fallback: 'warning',
+  unavailable: 'neutral',
 };
 
 function formatBytes(n?: number | null): string {
@@ -105,7 +107,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               type="button"
               onClick={onCopyPatchDiagnosticReport}
               disabled={!decodedPayload}
-              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 type-meta font-medium text-slate-200 hover:border-sky-500/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 type-meta font-medium text-slate-200 hover:border-sky-500/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Copy className="h-3.5 w-3.5 text-sky-400" /> Copy Patch Diagnostic Report
             </button>
@@ -114,7 +116,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               onClick={onCopyAgentHandoff}
               disabled={!decodedPayload}
               title="Copy a Markdown packet to paste into an agent that can investigate the decode failure"
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 type-meta font-medium text-amber-100 hover:border-amber-400/60 hover:bg-amber-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 type-meta font-medium text-amber-100 hover:border-amber-400/60 hover:bg-amber-500/15 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Copy className="h-3.5 w-3.5 text-amber-300" /> Copy Agent Handoff
             </button>
@@ -138,17 +140,16 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
             )}
             <div className="flex flex-wrap gap-1.5">
               {patchCompat.sections.map((section) => (
-                <span
+                <StatusBadge
                   key={section.id}
-                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 type-meta font-mono ${
-                    PATCH_SECTION_CHIP_STYLES[section.status] ??
-                    PATCH_SECTION_CHIP_STYLES.unavailable
-                  }`}
+                  tone={PATCH_SECTION_TONES[section.status] ?? 'neutral'}
+                  wrap={false}
+                  className="font-mono font-normal"
                 >
                   <span>{section.label}:</span>
                   <strong className="font-semibold text-white">{section.status}</strong>
                   {section.fallbacks ? <span>({section.fallbacks})</span> : null}
-                </span>
+                </StatusBadge>
               ))}
             </div>
             {patchCompat.advisory && <p className="text-xs text-sky-300">{patchCompat.advisory}</p>}
@@ -227,7 +228,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 );
                 onNotifySaved(cleared, 'Reset FM27 Binary Dictionary to clean baseline.');
               }}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 text-xs font-medium text-slate-400 hover:text-rose-300"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 surface-recessed px-3 text-xs font-medium text-slate-400 hover:text-rose-300"
             >
               <RotateCcw className="h-3.5 w-3.5" /> Reset
             </button>
@@ -242,7 +243,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
             onChange={(e) => onImportJsonPreview(e.target.value)}
             rows={3}
             placeholder="Paste a shared FM27 Binary Dictionary JSON here to preview and merge rules…"
-            className="w-full rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 font-mono text-xs text-slate-200 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-800 bg-slate-900/70 p-3 font-mono text-xs text-slate-200 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
           />
 
           {mergePreview && (
@@ -428,7 +429,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               className="rounded-lg border border-slate-800 divide-y divide-slate-800/80 max-h-60 overflow-y-auto text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               {forensics.governanceProbes.map((pr) => (
-                <div key={pr.id} className="p-2.5 space-y-1">
+                <div key={pr.id} className="p-3 space-y-1">
                   <div className="flex items-center justify-between font-mono type-meta tabular-nums">
                     <span className="text-sky-300">
                       {pr.section}.{pr.anchorLabel}
@@ -447,7 +448,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 </div>
               ))}
               {forensics.promiseCandidates.map((pc) => (
-                <div key={pc.id} className="p-2.5 space-y-0.5 bg-slate-900/50">
+                <div key={pc.id} className="p-3 space-y-0.5 bg-slate-900/50">
                   <div className="font-medium text-amber-200">
                     Promise Candidate · {pc.playerName || `UID ${pc.playerUid}`}
                   </div>

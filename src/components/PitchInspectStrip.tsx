@@ -20,6 +20,7 @@ import {
   type RestDefenseSlotNode,
 } from '../utils/restDefenseEngine';
 import { StatusBadge } from './ui/StatusBadge';
+import type { SemanticTone } from '../design/statusTokens';
 
 interface PitchInspectStripProps {
   slot: SolvedSlot | undefined;
@@ -63,12 +64,8 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
     const dur = player ? computeDurabilityProfile(player) : null;
     const hasWarning = slot.warnings.length > 0 || !slot.isNaturalPosition;
 
-    const fitToneClass =
-      slot.combinedFitPct >= 80
-        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-        : slot.combinedFitPct >= 65
-          ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-          : 'bg-amber-500/15 border-amber-500/40 text-amber-300';
+    const fitTone: SemanticTone =
+      slot.combinedFitPct >= 80 ? 'positive' : slot.combinedFitPct >= 65 ? 'info' : 'warning';
 
     const restToneClass =
       restNode?.category === 'BASE_ANCHOR'
@@ -79,16 +76,16 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
             ? 'border-amber-500/35 bg-amber-950/35 text-amber-200'
             : 'border-slate-700 bg-slate-900/70 text-slate-300';
 
-    const durToneClass =
+    const durTone: SemanticTone =
       dur?.label === 'Ironman'
-        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+        ? 'positive'
         : dur?.label === 'Durable'
-          ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
+          ? 'info'
           : dur?.label === 'Manage Load' || dur?.label === 'Low Sharpness'
-            ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+            ? 'warning'
             : dur?.label === 'Unrated'
-              ? 'bg-slate-800 border-slate-700 text-slate-300'
-              : 'bg-rose-500/15 border-rose-500/35 text-rose-300';
+              ? 'neutral'
+              : 'critical';
 
     return (
       <div
@@ -114,11 +111,13 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
             <div className="flex items-center gap-1 shrink-0">
               {hasCustomRoleWeights && <StatusBadge tone="warning">Custom</StatusBadge>}
               {player && (
-                <span
-                  className={`rounded-md px-1.5 py-0.5 font-mono type-meta font-bold tabular-nums border shrink-0 whitespace-nowrap ${fitToneClass}`}
+                <StatusBadge
+                  tone={fitTone}
+                  wrap={false}
+                  className="font-mono tabular-nums shrink-0"
                 >
                   {slot.combinedFitPct}% Fit
-                </span>
+                </StatusBadge>
               )}
             </div>
           </div>
@@ -189,11 +188,9 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
                 <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta text-slate-300 whitespace-nowrap">
                   {player.position}
                 </span>
-                <span
-                  className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold whitespace-nowrap ${durToneClass}`}
-                >
+                <StatusBadge tone={durTone} wrap={false} className="font-semibold">
                   {dur.label} · Sta {dur.stamina ?? '--'} / NF {dur.naturalFitness ?? '--'}
-                </span>
+                </StatusBadge>
                 {dur.sharpness !== null && (
                   <span className="font-mono type-meta text-slate-400 whitespace-nowrap">
                     Sharp {dur.sharpness}%
@@ -205,11 +202,14 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
 
           <div className="flex flex-col items-end gap-1.5 shrink-0">
             {player && (
-              <span
-                className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold tabular-nums border ${fitToneClass}`}
+              <StatusBadge
+                tone={fitTone}
+                size="sm"
+                wrap={false}
+                className="font-mono font-bold tabular-nums"
               >
                 {slot.combinedFitPct}% Fit
-              </span>
+              </StatusBadge>
             )}
           </div>
         </div>
@@ -231,11 +231,9 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
               <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta text-slate-300 whitespace-nowrap">
                 {player.position}
               </span>
-              <span
-                className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold whitespace-nowrap ${durToneClass}`}
-              >
+              <StatusBadge tone={durTone} wrap={false} className="font-semibold">
                 {dur.label} · Sta {dur.stamina ?? '--'} / NF {dur.naturalFitness ?? '--'}
-              </span>
+              </StatusBadge>
               {dur.sharpness !== null && (
                 <span className="font-mono type-meta text-slate-400 whitespace-nowrap">
                   Sharp {dur.sharpness}%
