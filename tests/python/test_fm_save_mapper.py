@@ -977,6 +977,52 @@ class TestOnTrialPlayerDetection(unittest.TestCase):
             )
         )
 
+    def test_trial_detection_ignores_unaccepted_unpaid_chain_entries(self) -> None:
+        from datetime import date
+        from types import SimpleNamespace
+
+        # Accepted parent contract plus trailing NOT_ACCEPTED and OPEN unpaid entries at our club
+        for rejected_status in (
+            SimpleNamespace(raw=3, label=SimpleNamespace(name="NOT_ACCEPTED"), label_text="NOT_ACCEPTED"),
+            SimpleNamespace(raw=1, label=SimpleNamespace(name="OPEN"), label_text="OPEN"),
+        ):
+            contract = SimpleNamespace(
+                club_uid=13135380,
+                wage=851,
+                start=date(2027, 7, 16),
+                end=date(2029, 6, 30),
+                end_source="contract",
+                squad_status=SimpleNamespace(raw=2, label="IMPORTANT_PLAYER"),
+                kind=None,
+                on_loan=False,
+                chain=(
+                    SimpleNamespace(
+                        club_uid=13135380,
+                        wage=851,
+                        has_terms=True,
+                        offer_status=SimpleNamespace(raw=2, label=SimpleNamespace(name="ACCEPTED")),
+                    ),
+                    SimpleNamespace(
+                        club_uid=18104898,
+                        wage=0,
+                        has_terms=False,
+                        offer_status=rejected_status,
+                    ),
+                ),
+                chain_club_uids_with_terms=(13135380,),
+            )
+            player = SimpleNamespace(club_uid=18104898, on_loan=False, contract=contract)
+            self.assertFalse(
+                mapper._is_player_on_trial(
+                    player, contract, date(2027, 10, 3), club_uid=18104898
+                )
+            )
+
+        # _accepted_contract_chain handles None, strings, and non-iterables cleanly
+        self.assertEqual(mapper._accepted_contract_chain(None), [])
+        self.assertEqual(mapper._accepted_contract_chain(SimpleNamespace(chain="not-a-chain")), [])
+        self.assertEqual(mapper._accepted_contract_chain(SimpleNamespace(chain=12345)), [])
+
 
 class TestFmsave0150Upgrades(unittest.TestCase):
     def test_format_facility_rating_handles_named_and_numeric_coded_values(self):
@@ -1239,6 +1285,63 @@ class TestR158LoanWatchDecoder(unittest.TestCase):
         self.assertIsNone(missing_terms["parentClub"])
         self.assertIsNone(missing_terms["borrowerWagePw"])
         self.assertIsNone(missing_terms["wageSharePct"])
+
+    def test_extract_loan_terms_ignores_not_accepted_and_open_chain_offers(self) -> None:
+        from types import SimpleNamespace
+
+        accepted = SimpleNamespace(raw=2, label=SimpleNamespace(name="ACCEPTED"), label_text="ACCEPTED")
+        not_accepted = SimpleNamespace(raw=3, label=SimpleNamespace(name="NOT_ACCEPTED"), label_text="NOT_ACCEPTED")
+        open_offer = SimpleNamespace(raw=1, label=SimpleNamespace(name="OPEN"), label_text="OPEN")
+
+        chain = (
+            SimpleNamespace(
+                club_uid=685,
+                club_name="Parent FC",
+                wage=50000,
+                start=date(2026, 7, 1),
+                end=date(2030, 6, 30),
+                has_terms=True,
+                offer_status=accepted,
+            ),
+            SimpleNamespace(
+                club_uid=645,
+                club_name="Borrower FC",
+                wage=25000,
+                start=date(2027, 9, 1),
+                end=None,
+                has_terms=False,
+                offer_status=accepted,
+            ),
+            SimpleNamespace(
+                club_uid=685,
+                club_name="Parent FC",
+                wage=100000,
+                start=date(2027, 9, 10),
+                end=date(2031, 6, 30),
+                has_terms=True,
+                offer_status=not_accepted,
+            ),
+            SimpleNamespace(
+                club_uid=645,
+                club_name="Borrower FC",
+                wage=45000,
+                start=date(2027, 9, 1),
+                end=None,
+                has_terms=False,
+                offer_status=open_offer,
+            ),
+        )
+        contract = SimpleNamespace(wage=50000, chain=chain)
+        player = SimpleNamespace(
+            loan_parent_club_name="Parent FC",
+            loan_parent_club_uid=685,
+            loan_start=date(2027, 9, 1),
+            loan_end=date(2028, 6, 29),
+        )
+        terms = mapper._extract_loan_terms(player, contract, 645, date(2027, 9, 15))
+        self.assertEqual(terms["parentWagePw"], 50000)
+        self.assertEqual(terms["borrowerWagePw"], 25000)
+        self.assertEqual(terms["wageSharePct"], 50)
 
     def test_step_players_and_season_stats_emit_loans_out_without_polluting_players(self) -> None:
         from types import SimpleNamespace

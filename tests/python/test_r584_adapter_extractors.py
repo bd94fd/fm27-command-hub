@@ -447,7 +447,7 @@ class TestPrefetchFixtureGamedbIndexes(unittest.TestCase):
 
 
 class TestSeasonStatsReadersAndExtractor(unittest.TestCase):
-    def _build_season_stats_layout(self) -> Any:
+    def _build_season_stats_layout(self, *, goalkeeper_penalty_counts: bool = False) -> Any:
         return types.SimpleNamespace(
             section_schema=7,
             line_bytes=8,
@@ -465,6 +465,7 @@ class TestSeasonStatsReadersAndExtractor(unittest.TestCase):
             footer_bytes=2,
             slot_kinds=("overall", "league"),
             rating_scale=10.0,
+            goalkeeper_penalty_counts=goalkeeper_penalty_counts,
         )
 
     def _build_valid_season_stats_frame(self, layout: Any, keys: tuple[int, ...] = (2,)) -> bytes:
@@ -493,6 +494,8 @@ class TestSeasonStatsReadersAndExtractor(unittest.TestCase):
         *,
         region_heads: list[tuple[str, bytes]] | None = None,
         chosen_bodies: list[bytes] | None = None,
+        goalkeeper_penalty_counts: bool = False,
+        include_penalty_surface: bool = True,
     ) -> dict[str, types.ModuleType]:
         stubs = _make_stub_packages()
 
@@ -500,19 +503,36 @@ class TestSeasonStatsReadersAndExtractor(unittest.TestCase):
             OVERALL = "overall"
             LEAGUE = "league"
 
-        @dataclasses.dataclass
-        class _PlayerSeasonStats:
-            player_uid: int
-            player_name: str
-            kind: Any
-            team_id: int
-            club_uid: int | None
-            club_name: str | None
-            club_short: str | None
-            team_slot: int | None
-            apps: int
-            goals: int
-            minutes_since_last_goal: int | None = None
+        if include_penalty_surface:
+            @dataclasses.dataclass
+            class _PlayerSeasonStats:
+                player_uid: int
+                player_name: str
+                kind: Any
+                team_id: int
+                club_uid: int | None
+                club_name: str | None
+                club_short: str | None
+                team_slot: int | None
+                apps: int | None
+                goals: int | None
+                minutes_since_last_goal: int | None = None
+                penalties_faced: int | None = None
+                penalties_saved: int | None = None
+        else:
+            @dataclasses.dataclass
+            class _PlayerSeasonStats:
+                player_uid: int
+                player_name: str
+                kind: Any
+                team_id: int
+                club_uid: int | None
+                club_name: str | None
+                club_short: str | None
+                team_slot: int | None
+                apps: int | None
+                goals: int | None
+                minutes_since_last_goal: int | None = None
 
         stubs["fmsave.models"].SeasonStatsKind = _SeasonStatsKind  # type: ignore[attr-defined]
         stubs["fmsave.models"].PlayerSeasonStats = _PlayerSeasonStats  # type: ignore[attr-defined]
@@ -541,6 +561,9 @@ class TestSeasonStatsReadersAndExtractor(unittest.TestCase):
         ss_mod._U32 = struct.Struct("<I")  # type: ignore[attr-defined]
         ss_mod._GOALS_POSITION = 1  # type: ignore[attr-defined]
         ss_mod._MINUTES_SINCE_GOAL_POSITION = 2  # type: ignore[attr-defined]
+        if include_penalty_surface:
+            ss_mod._TACKLES_ATTEMPTED_POSITION = 0  # type: ignore[attr-defined]
+            ss_mod._TACKLES_COMPLETED_POSITION = 1  # type: ignore[attr-defined]
         ss_mod._club_fields = lambda tid, t2c, _cbu: (t2c.get(tid, (None,))[0], f"Club {tid}", f"C{tid}", 0)  # type: ignore[attr-defined]
 
         outfield_reader = types.SimpleNamespace(
@@ -559,7 +582,10 @@ class TestSeasonStatsReadersAndExtractor(unittest.TestCase):
             values[1],
             values[2],
         ]
-        ss_mod.find_season_stats_layout = lambda _build: self._build_season_stats_layout()  # type: ignore[attr-defined]
+        ss_mod.find_season_stats_layout = lambda _build: self._build_season_stats_layout(  # type: ignore[attr-defined]
+            goalkeeper_penalty_counts=goalkeeper_penalty_counts
+        )
+        stubs["fmsave.readers"].season_stats = ss_mod  # type: ignore[attr-defined]
         stubs["fmsave.readers.season_stats"] = ss_mod
         return stubs
 
@@ -677,6 +703,66 @@ class TestSeasonStatsReadersAndExtractor(unittest.TestCase):
         self.assertEqual(rows[3].player_uid, 502)
         self.assertEqual(rows[3].apps, 105)
         self.assertEqual(rows[3].minutes_since_last_goal, 12)
+        self.assertIsNone(rows[3].penalties_faced)
+        self.assertIsNone(rows[3].penalties_saved)
+
+    def test_extract_club_season_stats_fast_gk_penalty_counts_remapping_and_legacy_stub(self) -> None:
+        # 1. With goalkeeper_penalty_counts=True, GK tackle positions remap to penalties and clear to None
+        stubs = self._build_season_stats_stubs(goalkeeper_penalty_counts=True, include_penalty_surface=True)
+        body = (
+            b"\xaa\xbb" + struct.pack("<HHH", 10, 3, 45)  # outfield
+            + b"\xaa\xbb" + struct.pack("<HHH", 5, 2, 12)  # gk: decoded[0]=105, decoded[1]=2
+        )
+        state = {
+            "squad_pindex_map": {
+                1: types.SimpleNamespace(uid=501, name="Striker", team_id=10, goalkeeper=False),
+                2: types.SimpleNamespace(uid=502, name="Keeper", team_id=10, goalkeeper=True),
+            },
+            "club_index_refs": ({10: (100,)}, {}),
+        }
+        save = types.SimpleNamespace(
+            _container_index=types.SimpleNamespace(file_name="save.fm"),
+            _context=types.SimpleNamespace(info=types.SimpleNamespace(build="27.2.1+2536568")),
+        )
+        recs = [
+            types.SimpleNamespace(key=2, own_lines=(0, None), other_teams=()),
+            types.SimpleNamespace(key=3, own_lines=(8, None), other_teams=()),
+        ]
+        fallbacks: list[tuple[str, Exception]] = []
+        with _patch_fmsave_modules(stubs):
+            rows = adapter.extract_club_season_stats_fast(
+                save,
+                state,
+                read_records_fn=lambda _ci, _lay, _wk: (body, recs),
+                record_fallback=lambda step, exc: fallbacks.append((step, exc)),
+            )
+        self.assertEqual(fallbacks, [])
+        self.assertIsNotNone(rows)
+        assert rows is not None
+        # Outfield untouched
+        self.assertEqual(rows[0].apps, 10)
+        self.assertEqual(rows[0].goals, 3)
+        self.assertIsNone(rows[0].penalties_faced)
+        self.assertIsNone(rows[0].penalties_saved)
+        # GK remapped & cleared
+        self.assertIsNone(rows[1].apps)
+        self.assertIsNone(rows[1].goals)
+        self.assertEqual(rows[1].penalties_faced, 105)
+        self.assertEqual(rows[1].penalties_saved, 2)
+
+        # 2. Minimal/older stub without _TACKLES_*_POSITION or penalties_faced field must not fall back
+        legacy_stubs = self._build_season_stats_stubs(goalkeeper_penalty_counts=False, include_penalty_surface=False)
+        with _patch_fmsave_modules(legacy_stubs):
+            legacy_rows = adapter.extract_club_season_stats_fast(
+                save,
+                state,
+                read_records_fn=lambda _ci, _lay, _wk: (body, recs),
+                record_fallback=lambda step, exc: fallbacks.append((step, exc)),
+            )
+        self.assertEqual(fallbacks, [])
+        self.assertIsNotNone(legacy_rows)
+        assert legacy_rows is not None
+        self.assertEqual(len(legacy_rows), 2)
 
     def test_extract_club_season_stats_fast_budget_and_exception(self) -> None:
         stubs = self._build_season_stats_stubs()
