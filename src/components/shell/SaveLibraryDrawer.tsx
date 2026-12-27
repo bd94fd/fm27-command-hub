@@ -11,7 +11,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, FolderOpen, Loader2, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { SaveLibraryEntry } from '../../services/saveCache';
-import { MISSING_VALUE } from '../../utils/formatting';
+import { MISSING_VALUE, formatDisplayDate } from '../../utils/formatting';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -59,11 +59,7 @@ export function formatSaveLibraryOpenedAt(iso: string, nowMs: number = Date.now(
   if (diffHours < 24) return `Opened ${diffHours}h ago`;
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays < 30) return `Opened ${diffDays}d ago`;
-  return `Opened ${new Date(parsed).toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })}`;
+  return `Opened ${formatDisplayDate(new Date(parsed).toISOString())}`;
 }
 
 export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
@@ -190,16 +186,16 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
             </p>
             {onRetry && (
               <div className="pt-1 flex justify-center">
-                <PrimaryButton
-                  size="sm"
+                <button
+                  type="button"
                   onClick={() => {
                     void onRetry();
                   }}
-                  className="desktop-shell:min-h-[36px]"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                   <span>Retry</span>
-                </PrimaryButton>
+                </button>
               </div>
             )}
           </div>
@@ -314,18 +310,18 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
                           Current Save
                         </span>
                       ) : (
-                        <PrimaryButton
+                        <button
                           ref={focusHandoff.registerTarget(`open:${entry.cacheKey}`)}
-                          size="sm"
+                          type="button"
                           onClick={() => {
                             void onOpenSave(entry);
                           }}
                           disabled={isDemoMode || isAnyBusy}
                           aria-label={`Open ${entry.clubName}`}
-                          className="desktop-shell:min-h-[36px]"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                         >
                           {isRowBusy ? 'Opening…' : 'Open'}
-                        </PrimaryButton>
+                        </button>
                       )}
                       <button
                         ref={focusHandoff.registerTarget(`remove:${entry.cacheKey}`)}

@@ -204,6 +204,25 @@ export function getMetaTierTone(tier: PlayerMetaEvaluation['tier']): SemanticTon
   }
 }
 
+export function getClubDnaFitTone(score: number | null | undefined): SemanticTone {
+  if (typeof score !== 'number' || !Number.isFinite(score)) {
+    return 'neutral';
+  }
+  if (score >= 80) return 'positive';
+  if (score >= 65) return 'info';
+  if (score >= 50) return 'warning';
+  return 'critical';
+}
+
+export function getStaffStarSuitabilityTone(stars: number | null | undefined): SemanticTone {
+  if (typeof stars !== 'number' || !Number.isFinite(stars)) {
+    return 'neutral';
+  }
+  if (stars >= 4.5) return 'positive';
+  if (stars >= 3.5) return 'info';
+  return 'neutral';
+}
+
 export function getPositionalDepthTone(status: PositionalDepthStatusKind): SemanticTone {
   switch (status) {
     case 'Need Signing':

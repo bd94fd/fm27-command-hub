@@ -351,6 +351,44 @@ test('R845: check-formatting-contract catches JSX N/A, lowercase n/a, ternary em
   assert.deepEqual(checkFormattingSource(goodSource, 'src/components/SamplePanel.tsx'), []);
 });
 
+test('R877: check-formatting-contract catches utility-layer currency, manual /wk or /yr suffixes, toLocaleDateString, and 1-decimal xG/xA while allowing canonical definitions and safe patterns', () => {
+  const badUtilSource = [
+    "const label = formatClubMoney(500_000, '£');",
+    'const wage = `${formatClubMoney(5_000, currencySymbol)}/wk`;',
+    'const deal = `${row.annualValueLabel}/yr`;',
+    "const opened = new Date(ts).toLocaleDateString('en-GB');",
+    'const xgText = `${player.xG.toFixed(1)} xG`;',
+    'const xaText = `${row.xA.toFixed(1)} xA`;',
+    'const dateLine = `Updated ${snap.saveDate}`;',
+  ].join('\n');
+  const utilHits: string[] = checkFormattingSource(badUtilSource, 'src/utils/sampleDriftHelper.ts');
+  assert.equal(utilHits.length, 7);
+  assert.match(utilHits[0], /\[hardcoded-gbp\]/);
+  assert.match(utilHits[1], /\[manual-period-suffix\]/);
+  assert.match(utilHits[2], /\[manual-period-suffix\]/);
+  assert.match(utilHits[3], /\[locale-date-string\]/);
+  assert.match(utilHits[4], /\[one-decimal-xg\]/);
+  assert.match(utilHits[5], /\[one-decimal-xg\]/);
+  assert.match(utilHits[6], /\[raw-date-display\]/);
+
+  // Negative cases: canonical formatter files are allowlisted, and safe unit labels / regexes / .toFixed(2) pass cleanly.
+  assert.deepEqual(
+    checkFormattingSource(
+      "export const DEFAULT_CURRENCY_SYMBOL = '£';\nconst out = `${currencySymbol}0/wk`;",
+      'src/utils/formatting.ts',
+    ),
+    [],
+  );
+  const safeComponentSource = [
+    'const header = `Wage (${currencySymbol}/wk)`;',
+    'const cleaned = text.replace(/\\s+([.,])/g, "$1");',
+    'const xgText = `${player.xG.toFixed(2)} xG`;',
+    'const runway = `${months.toFixed(1)} mo`;',
+    'const opened = `Opened ${formatDisplayDate(iso)}`;',
+  ].join('\n');
+  assert.deepEqual(checkFormattingSource(safeComponentSource, 'src/components/CleanPanel.tsx'), []);
+});
+
 test('R778: formatOrdinal normalizes negative and fractional inputs and handles English teen suffixes', () => {
   assert.equal(formatOrdinal(1), '1st');
   assert.equal(formatOrdinal(2), '2nd');

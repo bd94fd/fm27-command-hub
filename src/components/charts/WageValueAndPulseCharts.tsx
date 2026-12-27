@@ -74,7 +74,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({ players, onSelec
             Wage Value-for-Money
           </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400">
-            Impact per {formatExactMoney(100, currencySymbol)}/wk (players with real wages only) —
+            Impact per {formatWeeklyWage(100, currencySymbol)} (players with real wages only) —
             select to inspect
           </p>
         </div>

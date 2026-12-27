@@ -369,7 +369,7 @@ describe('R601 filter engine, presets, bid realism, and analyst context', () => 
       gameDateIso: '2026-08-15',
     });
     assert.match(bid.fifaMinorWarning ?? '', /FIFA Art\. 19/);
-    assert.match(bid.fifaMinorWarning ?? '', /14 Mar 2028/);
+    assert.match(bid.fifaMinorWarning ?? '', /2028-03-14/);
 
     const adultBid = estimateTargetBid(adultDual.target, {
       currencySymbol: '£',
@@ -392,7 +392,7 @@ describe('R601 filter engine, presets, bid realism, and analyst context', () => 
       managedClubCountry: 'England',
       gameDateIso: '2026-08-15',
     });
-    assert.match(withBids.items[0].bidEstimate?.fifaMinorWarning ?? '', /14 Mar 2028/);
+    assert.match(withBids.items[0].bidEstimate?.fifaMinorWarning ?? '', /2028-03-14/);
     assert.equal(withBids.items[1].bidEstimate?.fifaMinorWarning, null);
 
     const analystBlock = buildShortlistAnalystBlock({
@@ -404,7 +404,7 @@ describe('R601 filter engine, presets, bid realism, and analyst context', () => 
     });
     assert.ok(analystBlock);
     assert.match(analystBlock.fullText, /Dual:Argentina/);
-    assert.match(analystBlock.fullText, /ForeignU18\(Joins 14 Mar 2028\)/);
+    assert.match(analystBlock.fullText, /ForeignU18\(Joins 2028-03-14\)/);
     assert.match(analystBlock.fullText, /Dual:Italy,EU\/EEA/);
   });
 });
@@ -540,8 +540,8 @@ describe('R601 UI components: ShortlistFilterDrawer, ShortlistView, ScoutTargetD
     assert.deepEqual(getCardNames(), ['Liam Established', 'Vinicius Junior Prospect']);
 
     // Foreign U18 badge and FIFA Art. 19 warning are visible
-    assert.match(harness.document.body.textContent ?? '', /Foreign U18 · Joins 14 Mar 2028/);
-    assert.match(harness.document.body.textContent ?? '', /FIFA Art\. 19.*14 Mar 2028/);
+    assert.match(harness.document.body.textContent ?? '', /Foreign U18 · Joins 2028-03-14/);
+    assert.match(harness.document.body.textContent ?? '', /FIFA Art\. 19.*2028-03-14/);
 
     // Toggle Hide Foreign U18 switch directly
     const switchBtn = harness.document.querySelector<HTMLButtonElement>('button[role="switch"]');
@@ -549,7 +549,7 @@ describe('R601 UI components: ShortlistFilterDrawer, ShortlistView, ScoutTargetD
     fireEvent.click(switchBtn);
 
     assert.deepEqual(getCardNames(), ['Liam Established']);
-    assert.match(harness.document.body.textContent ?? '', /Missed: Foreign U18: joins 14 Mar 2028/);
+    assert.match(harness.document.body.textContent ?? '', /Missed: Foreign U18: joins 2028-03-14/);
 
     // Click the 1-click "Show Foreign U18" near-miss relaxation CTA to restore the target
     const showForeignBtn = Array.from(
@@ -590,6 +590,6 @@ describe('R601 UI components: ShortlistFilterDrawer, ShortlistView, ScoutTargetD
     );
 
     assert.ok(screen.getByText(/Brazil \/ Uruguay/));
-    assert.ok(screen.getByText(/FIFA Art\. 19.*14 Mar 2028/));
+    assert.ok(screen.getByText(/FIFA Art\. 19.*2028-03-14/));
   });
 });

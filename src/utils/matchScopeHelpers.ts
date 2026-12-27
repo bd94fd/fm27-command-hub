@@ -1,5 +1,6 @@
 import type { MatchLogEntry } from '../types/fm27';
 import { parseFmDate } from './fmDate';
+import { DEFAULT_CURRENCY_SYMBOL } from './formatting';
 
 export type MatchCompetitionBucket = 'league' | 'cup' | 'friendly';
 export type MatchCompetitionFilter = 'competitive' | 'league' | 'cup' | 'friendly' | 'all';
@@ -512,7 +513,10 @@ export function summarizeMatchesByScope(
 /**
  * Formats signed currency deltas cleanly: -103 -> '-£103', 103 -> '+£103', 0 -> '£0'.
  */
-export function formatSignedCurrency(amount: number, symbol = '£'): string {
+export function formatSignedCurrency(
+  amount: number,
+  symbol: string = DEFAULT_CURRENCY_SYMBOL,
+): string {
   const rounded = Math.round(amount);
   if (rounded === 0) return `${symbol}0`;
   const sign = rounded > 0 ? '+' : '-';

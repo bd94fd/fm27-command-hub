@@ -58,6 +58,26 @@ test('the wage summary appears only when both payroll and budget are known', () 
   assert.equal(onlyPayroll.wageComplianceLabel, null);
 });
 
+test('R877: buildFinanceSnapshot respects resolved save currency symbols instead of hardcoding £', () => {
+  const eur = buildFinanceSnapshot(
+    decodedWith({
+      finances: { balance: 1_500_000, wagePayrollWeekly: 24_500, wageBudgetWeekly: 30_000 },
+    }),
+    'EUR',
+  );
+  assert.equal(eur.balanceLabel, '€1.50M');
+  assert.match(eur.wageComplianceLabel ?? '', /€24\.5K \/ €30\.0K\/wk/);
+
+  const usd = buildFinanceSnapshot(
+    decodedWith({
+      finances: { balance: 980_000, wagePayrollWeekly: 12_000, wageBudgetWeekly: 15_000 },
+    }),
+    '$',
+  );
+  assert.equal(usd.balanceLabel, '$980K');
+  assert.match(usd.wageComplianceLabel ?? '', /\$12\.0K \/ \$15\.0K\/wk/);
+});
+
 test('the runway is only reported when there is a monthly ledger', () => {
   assert.equal(
     buildFinanceSnapshot(decodedWith({ finances: { balance: 900000 } })).financialRunway,

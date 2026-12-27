@@ -1,0 +1,52 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { NextMatchBriefingCard } from './NextMatchBriefingCard';
+
+describe('R877 NextMatchBriefingCard CTA hierarchy', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('renders Build Match Plan with sky info ActionButton styling rather than solid emerald', () => {
+    const prompts: string[] = [];
+    render(
+      <NextMatchBriefingCard
+        briefing={{
+          opponentName: 'Arsenal',
+          venueLabel: 'Home',
+          competition: 'Premier League',
+          dateLabel: '2027-04-24',
+          opponentStandingLabel: '2nd (68 pts)',
+          suggestedPrompt: 'Build a match plan vs Arsenal',
+        }}
+        onAskAnalyst={(prompt) => prompts.push(prompt)}
+      />,
+    );
+
+    const btn = screen.getByRole('button', { name: /Build Match Plan/i });
+    assert.match(btn.className, /(?:^|\s)bg-sky-500(?:\s|$)/);
+    assert.doesNotMatch(btn.className, /(?:^|\s)bg-emerald-500(?:\s|$)/);
+    assert.match(btn.className, /\bmin-h-\[44px\]/);
+
+    fireEvent.click(btn);
+    assert.deepEqual(prompts, ['Build a match plan vs Arsenal']);
+  });
+});

@@ -342,6 +342,7 @@ export interface ClubFinancesPanelInput extends CanonicalClubFinancesInput {
 export interface SponsorshipPanelRow {
   name: string;
   type: string;
+  annualValue?: number | null;
   annualValueLabel: string;
   start: string;
   expires: string;
@@ -763,6 +764,7 @@ export function buildSponsorshipPanelRows(
     return {
       name: normalized.name || `Sponsorship ${index + 1}`,
       type: normalized.type || 'Sponsorship',
+      annualValue: normalized.annualValue ?? null,
       annualValueLabel: formatClubMoney(normalized.annualValue ?? null, currencySymbol),
       start: formatDisplayDate(typeof normalized.start === 'string' ? normalized.start : null),
       expires: formatDisplayDate(normalized.expires),

@@ -50,7 +50,7 @@ test('selling wages and banking a fee lengthens runway with the same arithmetic 
   assert.equal(projection.runwayMonthsBefore, 4.2);
   assert.equal(projection.runwayMonthsAfter, 29.3);
   assert.equal(projection.statusAfter, 'Healthy');
-  assert.match(projection.verdict, /Saving £8,000\/wk of wages/);
+  assert.match(projection.verdict, /Saving £8\.00K\/wk of wages/);
   assert.match(projection.verdict, /banking £2\.00M in fees/);
   assert.match(projection.verdict, /from 4\.2 months to 29\.3 months/);
 });
@@ -74,7 +74,7 @@ test('signing wages and paying a fee shortens runway and flags the wage cap', ()
   assert.equal(projection.runwayMonthsAfter, 2.4);
   assert.equal(projection.statusAfter, 'Critical');
   assert.equal(projection.wageHeadroomAfterWeekly, -1_000);
-  assert.match(projection.verdict, /£1,000\/wk over the cap/);
+  assert.match(projection.verdict, /£1\.00K\/wk over the cap/);
 });
 
 test('a sponsorship change moves monthly cash flow by a twelfth of the annual figure', () => {

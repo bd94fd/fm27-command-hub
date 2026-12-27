@@ -74,7 +74,7 @@ describe('R723 FinanceScenarioPanel interactions', () => {
     // Positive wage signing + large transfer fee paid pushes balance negative & runway Critical
     fireEvent.change(wageInput, { target: { value: '5,000' } });
     fireEvent.change(feeOutInput, { target: { value: '450000' } });
-    assert.ok(screen.getAllByText(/\+£5K\/wk/i).length >= 1);
+    assert.ok(screen.getAllByText(/\+£5\.00K\/wk/i).length >= 1);
     assert.ok(screen.getAllByText(/£450K/i).length >= 1);
     assert.ok(screen.getByRole('button', { name: /Reset/i }));
     assert.ok(screen.getByRole('status'));
@@ -89,7 +89,7 @@ describe('R723 FinanceScenarioPanel interactions', () => {
     fireEvent.change(wageInput, { target: { value: '-10000' } });
     fireEvent.change(sponsorInput, { target: { value: '120000' } });
     fireEvent.change(feeInInput, { target: { value: '200000' } });
-    assert.ok(screen.getAllByText(/-£10K\/wk/i).length >= 1);
+    assert.ok(screen.getAllByText(/-£10\.0K\/wk/i).length >= 1);
     assert.ok(screen.getAllByText(/\+£120K\/yr/i).length >= 1);
     assert.ok(screen.getAllByText(/£200K/i).length >= 1);
 

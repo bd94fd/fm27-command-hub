@@ -1,4 +1,11 @@
-import { formatClubMoney, formatWeeklyAmount } from './moneyFormat';
+import { formatClubMoney } from './moneyFormat';
+import {
+  formatCompactAnnualMoney,
+  formatCompactWeeklyWage,
+  formatCompactWeeklyWageOrZero,
+  resolveCurrencySymbol,
+  type CurrencySymbol,
+} from './formatting';
 
 /**
  * A week is 52/12 of a month. FM27 reports wages per week and cash flow per month, so
@@ -107,7 +114,7 @@ function runwayLabel(balance: number, months: number | null): string {
  * rather than inventing a starting point. Every figure assumes nothing else changes.
  */
 export function projectFinanceScenario(input: FinanceScenarioInput): FinanceScenarioProjection {
-  const currencySymbol = input.currencySymbol || '£';
+  const currencySymbol = resolveCurrencySymbol(input.currencySymbol);
   const deltas: FinanceScenarioDeltas = {
     wageDeltaWeekly: sanitizeFiniteDelta(input.deltas?.wageDeltaWeekly),
     transferFeeOut: sanitizeFiniteDelta(input.deltas?.transferFeeOut),
@@ -181,6 +188,7 @@ export function projectFinanceScenario(input: FinanceScenarioInput): FinanceScen
       ? 'The runway card averages your losing months; this projection runs from the latest month.'
       : null;
 
+  const resolvedCurrency: CurrencySymbol = resolveCurrencySymbol(currencySymbol);
   const wageHeadroomAfterWeekly =
     isFiniteNumber(input.wagePayrollWeekly) && isFiniteNumber(input.wageBudgetWeekly)
       ? Math.round(input.wageBudgetWeekly - (input.wagePayrollWeekly + deltas.wageDeltaWeekly))
@@ -189,18 +197,18 @@ export function projectFinanceScenario(input: FinanceScenarioInput): FinanceScen
     wageHeadroomAfterWeekly === null
       ? '--'
       : wageHeadroomAfterWeekly >= 0
-        ? `${formatWeeklyAmount(Math.abs(wageHeadroomAfterWeekly), currencySymbol)} under cap`
-        : `${formatWeeklyAmount(Math.abs(wageHeadroomAfterWeekly), currencySymbol)} over cap`;
+        ? `${formatCompactWeeklyWageOrZero(Math.abs(wageHeadroomAfterWeekly), resolvedCurrency)} under cap`
+        : `${formatCompactWeeklyWageOrZero(Math.abs(wageHeadroomAfterWeekly), resolvedCurrency)} over cap`;
 
   return {
     available: true,
     unavailableReason: null,
-    currencySymbol,
+    currencySymbol: resolvedCurrency,
     changed,
     balanceAfter,
-    balanceAfterLabel: formatClubMoney(balanceAfter, currencySymbol),
+    balanceAfterLabel: formatClubMoney(balanceAfter, resolvedCurrency),
     monthlyNetAfter,
-    monthlyNetAfterLabel: `${monthlyNetAfter >= 0 ? '+' : ''}${formatClubMoney(monthlyNetAfter, currencySymbol)}/mo`,
+    monthlyNetAfterLabel: `${monthlyNetAfter >= 0 ? '+' : ''}${formatClubMoney(monthlyNetAfter, resolvedCurrency)}/mo`,
     runwayMonthsBefore,
     runwayMonthsAfter,
     runwayBeforeLabel,
@@ -211,7 +219,7 @@ export function projectFinanceScenario(input: FinanceScenarioInput): FinanceScen
     wageHeadroomAfterLabel,
     verdict: buildVerdict({
       deltas,
-      currencySymbol,
+      currencySymbol: resolvedCurrency,
       balanceAfter,
       runwayBeforeLabel,
       runwayAfterLabel,
@@ -222,20 +230,18 @@ export function projectFinanceScenario(input: FinanceScenarioInput): FinanceScen
   };
 }
 
-function describeWageChange(deltas: FinanceScenarioDeltas, currencySymbol: string): string | null {
+function describeWageChange(
+  deltas: FinanceScenarioDeltas,
+  currencySymbol: CurrencySymbol,
+): string | null {
   if (deltas.wageDeltaWeekly === 0) return null;
-  const amount = formatWeeklyAmount(Math.abs(deltas.wageDeltaWeekly), currencySymbol).replace(
-    '/wk',
-    '',
-  );
-  return deltas.wageDeltaWeekly > 0
-    ? `adding ${amount}/wk of wages`
-    : `saving ${amount}/wk of wages`;
+  const amount = formatCompactWeeklyWage(Math.abs(deltas.wageDeltaWeekly), currencySymbol);
+  return deltas.wageDeltaWeekly > 0 ? `adding ${amount} of wages` : `saving ${amount} of wages`;
 }
 
 function describeTransferChange(
   deltas: FinanceScenarioDeltas,
-  currencySymbol: string,
+  currencySymbol: CurrencySymbol,
 ): string | null {
   const parts: string[] = [];
   if (deltas.transferFeeOut > 0) {
@@ -253,18 +259,18 @@ function describeTransferChange(
 
 function describeSponsorshipChange(
   deltas: FinanceScenarioDeltas,
-  currencySymbol: string,
+  currencySymbol: CurrencySymbol,
 ): string | null {
   if (deltas.sponsorshipDeltaAnnual === 0) return null;
-  const amount = formatClubMoney(Math.abs(deltas.sponsorshipDeltaAnnual), currencySymbol);
+  const amount = formatCompactAnnualMoney(Math.abs(deltas.sponsorshipDeltaAnnual), currencySymbol);
   return deltas.sponsorshipDeltaAnnual > 0
-    ? `adding ${amount}/yr of sponsorship`
-    : `losing ${amount}/yr of sponsorship`;
+    ? `adding ${amount} of sponsorship`
+    : `losing ${amount} of sponsorship`;
 }
 
 function buildVerdict(input: {
   deltas: FinanceScenarioDeltas;
-  currencySymbol: string;
+  currencySymbol: CurrencySymbol;
   balanceAfter: number;
   runwayBeforeLabel: string;
   runwayAfterLabel: string;
@@ -299,8 +305,8 @@ function buildVerdict(input: {
     input.wageHeadroomAfterWeekly === null
       ? ''
       : input.wageHeadroomAfterWeekly >= 0
-        ? ` Wages stay ${formatWeeklyAmount(Math.abs(input.wageHeadroomAfterWeekly), input.currencySymbol)} under the cap.`
-        : ` Wages would be ${formatWeeklyAmount(Math.abs(input.wageHeadroomAfterWeekly), input.currencySymbol)} over the cap.`;
+        ? ` Wages stay ${formatCompactWeeklyWageOrZero(Math.abs(input.wageHeadroomAfterWeekly), input.currencySymbol)} under the cap.`
+        : ` Wages would be ${formatCompactWeeklyWageOrZero(Math.abs(input.wageHeadroomAfterWeekly), input.currencySymbol)} over the cap.`;
 
   const balanceSentence =
     input.balanceAfter < 0

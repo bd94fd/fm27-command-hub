@@ -496,3 +496,58 @@ test('R795: SaveLibraryDrawer renders accessible error alert with Retry instead 
     harness.cleanup();
   }
 });
+
+test('R877: SaveLibraryDrawer formats older opened dates as YYYY-MM-DD and keeps Import New .fm Save as the sole solid emerald CTA', () => {
+  const nowMs = Date.parse('2027-05-01T12:00:00.000Z');
+  assert.equal(formatSaveLibraryOpenedAt('2027-04-28T12:00:00.000Z', nowMs), 'Opened 3d ago');
+  assert.equal(formatSaveLibraryOpenedAt('2026-12-27T12:00:00.000Z', nowMs), 'Opened 2026-12-27');
+
+  const harness = createComponentTestHarness({ width: 1280, height: 800 });
+  try {
+    const { container, rerender } = render(
+      React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries: SAMPLE_ENTRIES,
+        activeSaveKey: 'key-arsenal',
+        onClose: () => {},
+        onOpenSave: () => {},
+        onDeleteSave: () => {},
+        onImportNewSave: () => {},
+      }),
+    );
+
+    const solidPrimaryBtns = Array.from(container.querySelectorAll('button')).filter((btn) =>
+      /(?:^|\s)bg-emerald-500(?:\s|$)/.test(btn.className),
+    );
+    assert.equal(solidPrimaryBtns.length, 1);
+    assert.match(solidPrimaryBtns[0].textContent ?? '', /Import New \.fm Save/i);
+
+    const openWrexham = screen.getByRole('button', { name: /Open Wrexham AFC/i });
+    assert.doesNotMatch(openWrexham.className, /(?:^|\s)bg-emerald-500(?:\s|$)/);
+    assert.match(openWrexham.className, /\bmin-h-\[44px\]/);
+    assert.match(openWrexham.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(openWrexham.className, /\bfocus-visible:ring-2\b/);
+
+    // Error state also preserves a single solid emerald primary button
+    rerender(
+      React.createElement(SaveLibraryDrawer, {
+        isOpen: true,
+        entries: [],
+        activeSaveKey: null,
+        loadError: 'Storage read error',
+        onRetry: () => {},
+        onClose: () => {},
+        onOpenSave: () => {},
+        onDeleteSave: () => {},
+        onImportNewSave: () => {},
+      }),
+    );
+    const errorSolidPrimaryBtns = Array.from(container.querySelectorAll('button')).filter((btn) =>
+      /(?:^|\s)bg-emerald-500(?:\s|$)/.test(btn.className),
+    );
+    assert.equal(errorSolidPrimaryBtns.length, 1);
+    assert.match(errorSolidPrimaryBtns[0].textContent ?? '', /Import New \.fm Save/i);
+  } finally {
+    harness.cleanup();
+  }
+});

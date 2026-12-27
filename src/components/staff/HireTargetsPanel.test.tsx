@@ -301,4 +301,95 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
     });
     assert.equal(mobileStatus.textContent, '1 staff target shown.');
   });
+
+  test('R877: maps staff star suitability badges to positive/info/neutral tones on both desktop and mobile', () => {
+    const tieredCandidates: StaffMarketCandidate[] = [
+      {
+        id: 'elite-coach',
+        name: 'Elite Coach',
+        role: 'Coach',
+        age: 40,
+        nation: 'ESP',
+        club: 'Free Agent',
+        availability: 'free_agent',
+        wagePw: 1200,
+        expires: '--',
+        attributes: makeAttrs({
+          attacking: 20,
+          tactical: 20,
+          determination: 20,
+          authority: 20,
+          motivating: 20,
+        }),
+      },
+      {
+        id: 'strong-coach',
+        name: 'Strong Coach',
+        role: 'Coach',
+        age: 38,
+        nation: 'FRA',
+        club: 'Free Agent',
+        availability: 'free_agent',
+        wagePw: 900,
+        expires: '--',
+        attributes: makeAttrs({
+          attacking: 15,
+          tactical: 15,
+          determination: 15,
+          authority: 15,
+          motivating: 15,
+        }),
+      },
+      {
+        id: 'low-coach',
+        name: 'Low Coach',
+        role: 'Coach',
+        age: 35,
+        nation: 'BEL',
+        club: 'Free Agent',
+        availability: 'free_agent',
+        wagePw: 400,
+        expires: '--',
+        attributes: makeAttrs({
+          attacking: 6,
+          tactical: 6,
+          determination: 6,
+          authority: 6,
+          motivating: 6,
+        }),
+      },
+    ];
+
+    const desktopView = render(
+      <HireTargetsPanel candidates={tieredCandidates} onSelectStaff={() => {}} />,
+    );
+    const desktopStarBadges = Array.from(desktopView.container.querySelectorAll('span')).filter(
+      (el) => /^\d+\.\d★$/.test(el.textContent?.trim() ?? ''),
+    );
+    assert.ok(desktopStarBadges.some((el) => /emerald-/.test(el.className)));
+    assert.ok(desktopStarBadges.some((el) => /sky-/.test(el.className)));
+    assert.ok(desktopStarBadges.some((el) => /slate-/.test(el.className)));
+    assert.equal(
+      desktopStarBadges.some((el) => /amber-/.test(el.className)),
+      false,
+      'Rated staff star suitability badges must not use warning amber tone',
+    );
+    desktopView.unmount();
+
+    harness.matchMedia.setMatches(() => true);
+    const mobileView = render(
+      <HireTargetsPanel candidates={tieredCandidates} onSelectStaff={() => {}} />,
+    );
+    const mobileStarBadges = Array.from(mobileView.container.querySelectorAll('span')).filter(
+      (el) => /^\d+\.\d★$/.test(el.textContent?.trim() ?? ''),
+    );
+    assert.ok(mobileStarBadges.some((el) => /emerald-/.test(el.className)));
+    assert.ok(mobileStarBadges.some((el) => /sky-/.test(el.className)));
+    assert.ok(mobileStarBadges.some((el) => /slate-/.test(el.className)));
+    assert.equal(
+      mobileStarBadges.some((el) => /amber-/.test(el.className)),
+      false,
+      'Mobile staff star suitability badges must not use warning amber tone',
+    );
+  });
 });

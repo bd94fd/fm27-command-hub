@@ -17,6 +17,7 @@ import { formatDisplayDate } from '../../utils/dateFormat';
 import { MISSING_VALUE, formatStarRating } from '../../utils/formatting';
 import { formatPlayerTrainingPlanBadge } from '../../utils/playerBadgeFormatters';
 import { StatusBadge } from '../ui/StatusBadge';
+import { getClubDnaFitTone } from '../../design/statusTokens';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
 import type {
@@ -505,7 +506,7 @@ export function OverviewTab({
               <MetricInfoPopover metricId="club_dna_fit" />
             </span>
             <StatusBadge
-              tone={analysis.clubDna.overallDnaScore !== null ? 'positive' : 'neutral'}
+              tone={getClubDnaFitTone(analysis.clubDna.overallDnaScore)}
               className="font-mono font-bold"
             >
               {analysis.clubDna.overallDnaScore !== null

@@ -87,8 +87,8 @@ test('exact age, leap-year 18th birthday math, and join date formatting', () => 
   assert.equal(computeEighteenthBirthdayIso('2008-02-29'), '2026-03-01');
   assert.equal(computeEighteenthBirthdayIso('bad-date'), null);
 
-  assert.equal(formatJoinDateLabel('2028-03-14'), '14 Mar 2028');
-  assert.equal(formatJoinDateLabel('2026-03-01'), '1 Mar 2026');
+  assert.equal(formatJoinDateLabel('2028-03-14'), '2028-03-14');
+  assert.equal(formatJoinDateLabel('2026-03-01'), '2026-03-01');
   assert.equal(formatJoinDateLabel('invalid'), null);
 });
 
@@ -100,10 +100,10 @@ test('evaluateTargetEligibility handles foreign U18 with exact birthDate, fallba
   );
   assert.equal(foreignU18Exact.isBlockedForeignU18, true);
   assert.equal(foreignU18Exact.eligibleFromIso, '2028-03-14');
-  assert.equal(foreignU18Exact.eligibleFromLabel, '14 Mar 2028');
-  assert.equal(foreignU18Exact.shortBadgeLabel, 'Foreign U18 · Joins 14 Mar 2028');
+  assert.equal(foreignU18Exact.eligibleFromLabel, '2028-03-14');
+  assert.equal(foreignU18Exact.shortBadgeLabel, 'Foreign U18 · Joins 2028-03-14');
   assert.match(foreignU18Exact.fifaMinorWarning ?? '', /FIFA Art\. 19/);
-  assert.match(foreignU18Exact.fifaMinorWarning ?? '', /14 Mar 2028/);
+  assert.match(foreignU18Exact.fifaMinorWarning ?? '', /2028-03-14/);
 
   // 2. Foreign U18 without birthDate -> graceful fallback to integer age < 18
   const foreignU18Fallback = evaluateTargetEligibility(
@@ -148,7 +148,7 @@ test('evaluateTargetEligibility handles foreign U18 with exact birthDate, fallba
     { managedClubCountry: 'England', gameDateIso: '2026-08-15' },
   );
   assert.equal(euMinorToUkClub.isBlockedForeignU18, true);
-  assert.equal(euMinorToUkClub.shortBadgeLabel, 'Foreign U18 · Joins 5 Oct 2027');
+  assert.equal(euMinorToUkClub.shortBadgeLabel, 'Foreign U18 · Joins 2027-10-05');
 
   // 6. Domestic 16-year-old -> NOT blocked
   const domesticMinor = evaluateTargetEligibility(

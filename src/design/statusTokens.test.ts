@@ -5,9 +5,11 @@ import {
   STATUS_PRIORITY,
   STATUS_TONE_CLASSES,
   getAvailabilityTone,
+  getClubDnaFitTone,
   getDurabilityTone,
   getMetaTierTone,
   getRenewalRiskTone,
+  getStaffStarSuitabilityTone,
   getStatusBadgeClass,
   getStatusInteractiveBadgeClass,
   getStatusTextClass,
@@ -164,5 +166,31 @@ describe('statusTokens (R192 semantic status registry)', () => {
       ['first', 'second'],
     );
     assert.deepEqual(split.overflow, []);
+  });
+
+  it('R877: maps Club DNA Fit score bands to canonical semantic tones', () => {
+    assert.equal(getClubDnaFitTone(100), 'positive');
+    assert.equal(getClubDnaFitTone(80), 'positive');
+    assert.equal(getClubDnaFitTone(79), 'info');
+    assert.equal(getClubDnaFitTone(65), 'info');
+    assert.equal(getClubDnaFitTone(64), 'warning');
+    assert.equal(getClubDnaFitTone(50), 'warning');
+    assert.equal(getClubDnaFitTone(49), 'critical');
+    assert.equal(getClubDnaFitTone(0), 'critical');
+    assert.equal(getClubDnaFitTone(null), 'neutral');
+    assert.equal(getClubDnaFitTone(undefined), 'neutral');
+    assert.equal(getClubDnaFitTone(Number.NaN), 'neutral');
+  });
+
+  it('R877: maps staff star suitability ratings to canonical semantic tones', () => {
+    assert.equal(getStaffStarSuitabilityTone(5.0), 'positive');
+    assert.equal(getStaffStarSuitabilityTone(4.5), 'positive');
+    assert.equal(getStaffStarSuitabilityTone(4.4), 'info');
+    assert.equal(getStaffStarSuitabilityTone(3.5), 'info');
+    assert.equal(getStaffStarSuitabilityTone(3.4), 'neutral');
+    assert.equal(getStaffStarSuitabilityTone(1.0), 'neutral');
+    assert.equal(getStaffStarSuitabilityTone(null), 'neutral');
+    assert.equal(getStaffStarSuitabilityTone(undefined), 'neutral');
+    assert.equal(getStaffStarSuitabilityTone(Number.NaN), 'neutral');
   });
 });

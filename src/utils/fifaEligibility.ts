@@ -8,27 +8,13 @@
  */
 
 import type { RecruitmentTarget } from '../types/fmSave';
+import { formatDisplayDate } from './dateFormat';
 import { parseFmDate } from './fmDate';
 
 export const ADULT_AGE = 18;
 export const EU_MINOR_AGE = 16;
 
 export type ShortlistPassportFilter = 'ALL' | 'DOMESTIC' | 'EU_EEA' | 'NON_EU' | 'NO_WORK_PERMIT';
-
-const SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
 
 const NATION_ALIASES: Readonly<Record<string, string>> = {
   eng: 'england',
@@ -315,10 +301,7 @@ export function computeEighteenthBirthdayIso(birthDateIso?: string | null): stri
 export function formatJoinDateLabel(isoDate?: string | null): string | null {
   const parsed = parseFmDate(isoDate, { allowBareYear: false });
   if (!parsed) return null;
-  const day = parsed.getUTCDate();
-  const month = SHORT_MONTHS[parsed.getUTCMonth()];
-  const year = parsed.getUTCFullYear();
-  return `${day} ${month} ${year}`;
+  return formatDisplayDate(isoDate);
 }
 
 function isWorkPermitFreeNormalized(

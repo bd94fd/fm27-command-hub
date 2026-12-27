@@ -6,7 +6,7 @@ import { StatusBanner } from './StatusBanner';
 import { AlertTriangle, Calculator, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import { formatClubMoney } from '../utils/clubFinances';
-import { formatWeeklyWage } from '../utils/formatting';
+import { formatSignedWeeklyWageDelta, formatWeeklyWage } from '../utils/formatting';
 import { classifyPositionGroup } from '../utils/positionGroup';
 import { useCurrency } from '../context/CurrencyContext';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
@@ -478,7 +478,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
                   <div className="mt-0.5 type-meta text-slate-500 dark:text-slate-400 break-words">
                     {row.wageDeltaWeekly === 0
                       ? 'no wage change'
-                      : `${row.wageDeltaWeekly > 0 ? '+' : '-'}${formatWeeklyWage(Math.abs(row.wageDeltaWeekly), currencySymbol)}`}
+                      : formatSignedWeeklyWageDelta(row.wageDeltaWeekly, currencySymbol, 'compact')}
                     {row.feeIn > 0 && ` · ${money(row.feeIn)} in`}
                     {row.feeOut > 0 && ` · ${money(row.feeOut)} out`}
                     {row.status === 'stale' && ' · player left the save'}

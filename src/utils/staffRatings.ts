@@ -1,6 +1,6 @@
 import { StaffAttributes, StaffJobRatings, StaffRecord } from '../types/fm27';
 import { readStaffAttribute, readValidAttribute } from './attributeValidity';
-import { formatStarRating } from './formatting';
+import { DEFAULT_CURRENCY_SYMBOL, formatStarRating } from './formatting';
 import {
   computeWeeklyStaffPayroll,
   formatWeeklyStaffPayroll,
@@ -646,7 +646,7 @@ export interface StaffKpiSummary {
 export function computeStaffKpiSummary(
   staffList: StaffRecord[],
   saveDate?: string,
-  currencySymbol = '£',
+  currencySymbol: string = DEFAULT_CURRENCY_SYMBOL,
 ): StaffKpiSummary {
   const list = staffList ?? [];
   const expiringSoonCount = list.filter((s) =>
