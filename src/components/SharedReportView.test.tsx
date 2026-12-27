@@ -358,4 +358,38 @@ describe('SharedReportView interactive component tests', () => {
     assert.equal(screen.getByTestId('shared-demo-badge').textContent, 'Demo Mode · Sample club');
     shortlistRender.unmount();
   });
+
+  test('R866: renders Fast Sync warning StatusBadge when clubSummary.fastSync is true and hides it for Full Sync links', () => {
+    const fastSyncPayload = buildClubSharePayloadV2({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/08/2026',
+      players: [{ name: 'Sam Peeters', position: 'ST', rating: 7.4 }],
+      isFastSync: true,
+      generatedAt: new Date('2026-12-27T12:00:00Z'),
+    });
+    const fastSyncToken = encodeSharePayloadWithBudget(fastSyncPayload).token!;
+    const fastSyncRender = render(
+      <SharedReportView rawToken={fastSyncToken} onOpenOwnHub={() => {}} />,
+    );
+    assert.equal(
+      screen.getByTestId('shared-fast-sync-badge').textContent,
+      'Fast Sync · Partial save',
+    );
+    assert.equal(screen.queryByTestId('shared-demo-badge'), null);
+    fastSyncRender.unmount();
+
+    const fullSyncPayload = buildClubSharePayloadV2({
+      clubName: 'KVV Zelzate',
+      saveDate: '15/08/2026',
+      players: [{ name: 'Sam Peeters', position: 'ST', rating: 7.4 }],
+      isFastSync: false,
+      generatedAt: new Date('2026-12-27T12:00:00Z'),
+    });
+    const fullSyncToken = encodeSharePayloadWithBudget(fullSyncPayload).token!;
+    const fullSyncRender = render(
+      <SharedReportView rawToken={fullSyncToken} onOpenOwnHub={() => {}} />,
+    );
+    assert.equal(screen.queryByTestId('shared-fast-sync-badge'), null);
+    fullSyncRender.unmount();
+  });
 });

@@ -472,6 +472,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             activePresetMentality={activePresetMentality}
             activePresetTeamInstructions={activePresetTeamInstructions}
             selectedSavedTacticIndex={selectedSavedTacticIndex}
+            onRequestFullSync={onRequestFullSync}
             onToast={onToast}
           />
         </OverlayBoundary>

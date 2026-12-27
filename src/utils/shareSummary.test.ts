@@ -1227,3 +1227,82 @@ test('R638: v2 share payloads round-trip demo flag, omit when false, survive bud
   assert.ok(decodedLegacyV1 && decodedLegacyV1.v === 1);
   assert.equal('demo' in decodedLegacyV1, false);
 });
+
+test('R866: v2 club share payloads carry optional fastSync flag within token budget while keeping legacy links backward-compatible', () => {
+  // Fast Sync v2 club payload encodes, stays within SHARE_TOKEN_MAX_LENGTH, decodes fastSync: true, and discloses it
+  const fastSyncClub = buildClubSharePayloadV2({
+    ...sources,
+    isFastSync: true,
+    generatedAt: new Date('2026-12-27T12:00:00Z'),
+  });
+  assert.equal(fastSyncClub.fastSync, true);
+  const encodedFastSync = encodeSharePayloadWithBudget(fastSyncClub);
+  assert.ok(encodedFastSync.token);
+  assert.ok(encodedFastSync.length <= SHARE_TOKEN_MAX_LENGTH);
+  assert.equal(encodedFastSync.payload.fastSync, true);
+
+  const decodedFastSync = decodeSharePayload(encodedFastSync.token);
+  assert.ok(decodedFastSync && decodedFastSync.v === 2 && decodedFastSync.mode === 'club');
+  assert.equal(decodedFastSync.fastSync, true);
+  assert.ok(
+    describeShareSummary(decodedFastSync).some((line) => /Fast Sync partial-save label/.test(line)),
+  );
+  assert.ok(
+    describeSharePayload(decodedFastSync).some((line) => /Fast Sync partial-save label/.test(line)),
+  );
+
+  // Full Sync v2 club payload omits fastSync and disclosure line
+  const fullSyncClub = buildClubSharePayloadV2({
+    ...sources,
+    isFastSync: false,
+    generatedAt: new Date('2026-12-27T12:00:00Z'),
+  });
+  assert.equal('fastSync' in fullSyncClub, false);
+  const encodedFullSync = encodeSharePayloadWithBudget(fullSyncClub);
+  assert.ok(encodedFullSync.token);
+  const decodedFullSync = decodeSharePayload(encodedFullSync.token);
+  assert.ok(decodedFullSync && decodedFullSync.v === 2 && decodedFullSync.mode === 'club');
+  assert.equal(decodedFullSync.fastSync, undefined);
+  assert.equal(
+    describeShareSummary(decodedFullSync).some((line) => /Fast Sync/.test(line)),
+    false,
+  );
+
+  // Legacy v2 club token without fastSync or with non-boolean fastSync treats it as false/omitted
+  const legacyV2Token = toBase64UrlJson({
+    v: 2,
+    mode: 'club',
+    club: 'Legacy V2 FC',
+    saveDate: '01/09/2026',
+    squad: 24,
+    staff: 9,
+    wageBillPw: 12_000,
+    wageBudgetPw: 15_000,
+    balance: 900_000,
+    runway: '12 months',
+    top: [],
+    created: '2026-09-01',
+  });
+  const decodedLegacyV2 = decodeSharePayload(legacyV2Token);
+  assert.ok(decodedLegacyV2 && decodedLegacyV2.v === 2 && decodedLegacyV2.mode === 'club');
+  assert.equal(decodedLegacyV2.fastSync, undefined);
+
+  const hostileFastSyncToken = toBase64UrlJson({
+    v: 2,
+    mode: 'club',
+    club: 'Hostile Flag FC',
+    saveDate: '01/09/2026',
+    squad: 20,
+    staff: 5,
+    wageBillPw: null,
+    wageBudgetPw: null,
+    balance: null,
+    runway: '',
+    top: [],
+    fastSync: 'true',
+    created: '2026-09-01',
+  });
+  const decodedHostile = decodeSharePayload(hostileFastSyncToken);
+  assert.ok(decodedHostile && decodedHostile.v === 2 && decodedHostile.mode === 'club');
+  assert.equal(decodedHostile.fastSync, undefined);
+});

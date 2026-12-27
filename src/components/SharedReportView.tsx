@@ -150,6 +150,15 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
                 Demo Mode · Sample club
               </StatusBadge>
             )}
+            {'fastSync' in clubSummary && clubSummary.fastSync === true && (
+              <StatusBadge
+                tone="warning"
+                data-testid="shared-fast-sync-badge"
+                className="uppercase tracking-wider"
+              >
+                Fast Sync · Partial save
+              </StatusBadge>
+            )}
           </div>
           <SectionHeading level={1} scale="page" className="text-white mt-1">
             {clubSummary.club}
