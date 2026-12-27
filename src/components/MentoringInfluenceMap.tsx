@@ -27,14 +27,57 @@ export interface MentoringInfluenceMapProps {
   data: SquadInfluenceMapData;
 }
 
-const SVG_WIDTH = 560;
-const SVG_HEIGHT = 280;
+const DEFAULT_SVG_WIDTH = 560;
+const DEFAULT_SVG_HEIGHT = 280;
 const PLOT_LEFT = 54;
-const PLOT_RIGHT = 538;
 const PLOT_TOP = 16;
-const PLOT_BOTTOM = 232;
-const PLOT_WIDTH = PLOT_RIGHT - PLOT_LEFT;
-const PLOT_HEIGHT = PLOT_BOTTOM - PLOT_TOP;
+const PLOT_RIGHT_MARGIN = 22;
+const PLOT_BOTTOM_MARGIN = 48;
+
+interface InfluenceMapPlotMetrics {
+  width: number;
+  height: number;
+  plotLeft: number;
+  plotRight: number;
+  plotTop: number;
+  plotBottom: number;
+  plotWidth: number;
+  plotHeight: number;
+  toSvgX: (influence: number) => number;
+  toSvgY: (personalityScore: number) => number;
+}
+
+function getPlotMetrics(
+  width = DEFAULT_SVG_WIDTH,
+  height = DEFAULT_SVG_HEIGHT,
+): InfluenceMapPlotMetrics {
+  const safeWidth = Math.max(240, width);
+  const safeHeight = Math.max(160, height);
+  const plotLeft = PLOT_LEFT;
+  const plotRight = Math.max(plotLeft + 80, safeWidth - PLOT_RIGHT_MARGIN);
+  const plotTop = PLOT_TOP;
+  const plotBottom = Math.max(plotTop + 80, safeHeight - PLOT_BOTTOM_MARGIN);
+  const plotWidth = plotRight - plotLeft;
+  const plotHeight = plotBottom - plotTop;
+  return {
+    width: safeWidth,
+    height: safeHeight,
+    plotLeft,
+    plotRight,
+    plotTop,
+    plotBottom,
+    plotWidth,
+    plotHeight,
+    toSvgX: (influence: number) => {
+      const clamped = Math.max(0, Math.min(100, influence));
+      return Math.round((plotLeft + (clamped / 100) * plotWidth) * 10) / 10;
+    },
+    toSvgY: (personalityScore: number) => {
+      const clamped = Math.max(0, Math.min(100, personalityScore));
+      return Math.round((plotBottom - (clamped / 100) * plotHeight) * 10) / 10;
+    },
+  };
+}
 
 export interface InfluenceMapLabelLayout {
   playerId: string;
@@ -70,7 +113,12 @@ function rectOverlapArea(a: RectBox, b: RectBox, pad = 2): number {
 export function computeInfluenceMapLabelLayouts(
   allPoints: readonly SquadInfluenceMapPoint[],
   labeledPoints: readonly SquadInfluenceMapPoint[],
+  dimensions: { width?: number; height?: number } = {},
 ): InfluenceMapLabelLayout[] {
+  const { plotLeft, plotRight, plotTop, plotBottom, toSvgX, toSvgY } = getPlotMetrics(
+    dimensions.width ?? DEFAULT_SVG_WIDTH,
+    dimensions.height ?? DEFAULT_SVG_HEIGHT,
+  );
   const dotBoxes: Array<{ playerId: string; box: RectBox }> = allPoints.map((pt) => {
     const cx = toSvgX(pt.influence);
     const cy = toSvgY(pt.personalityScore);
@@ -93,17 +141,17 @@ export function computeInfluenceMapLabelLayouts(
 
   const placed: InfluenceMapLabelLayout[] = [];
   const labelHeight = 14;
-  const minX = PLOT_LEFT + 4;
-  const maxX = PLOT_RIGHT - 4;
-  const minBaselineY = PLOT_TOP + 13;
-  const maxBaselineY = PLOT_BOTTOM - 4;
+  const minX = plotLeft + 4;
+  const maxX = plotRight - 4;
+  const minBaselineY = plotTop + 13;
+  const maxBaselineY = plotBottom - 4;
 
   for (const pt of ordered) {
     const cx = toSvgX(pt.influence);
     const cy = toSvgY(pt.personalityScore);
     const text = `${pt.name} (${pt.age}y)`;
     const estWidth = Math.max(44, Math.ceil(text.length * 6.5) + 6);
-    const preferLeft = cx > PLOT_RIGHT - estWidth - 18;
+    const preferLeft = cx > plotRight - estWidth - 18;
 
     const sideOrder: ReadonlyArray<'start' | 'end'> = preferLeft
       ? ['end', 'start']
@@ -163,16 +211,6 @@ export function computeInfluenceMapLabelLayouts(
   }
 
   return placed;
-}
-
-function toSvgX(influence: number): number {
-  const clamped = Math.max(0, Math.min(100, influence));
-  return Math.round((PLOT_LEFT + (clamped / 100) * PLOT_WIDTH) * 10) / 10;
-}
-
-function toSvgY(personalityScore: number): number {
-  const clamped = Math.max(0, Math.min(100, personalityScore));
-  return Math.round((PLOT_BOTTOM - (clamped / 100) * PLOT_HEIGHT) * 10) / 10;
 }
 
 const QUADRANT_BADGES: Record<
@@ -272,20 +310,19 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
     });
   };
 
-  const inlineLabelLayouts = useMemo(() => {
-    const visibleLabeledPoints = data.points.filter((pt) => {
+  const { activeDots, visibleLabeledPoints } = useMemo(() => {
+    const labeled = data.points.filter((pt) => {
       const isDimmed = activeGroupMemberIds !== null && !activeGroupMemberIds.has(pt.playerId);
       const isInspected = inspectedPoint?.playerId === pt.playerId;
       const showInlineLabel =
         isInspected || (activeGroupMemberIds !== null && activeGroupMemberIds.has(pt.playerId));
       return showInlineLabel && !isDimmed;
     });
-    if (visibleLabeledPoints.length === 0) return [];
-    const activeDots =
+    const active =
       activeGroupMemberIds !== null
         ? data.points.filter((pt) => activeGroupMemberIds.has(pt.playerId))
         : data.points;
-    return computeInfluenceMapLabelLayouts(activeDots, visibleLabeledPoints);
+    return { activeDots: active, visibleLabeledPoints: labeled };
   }, [data.points, activeGroupMemberIds, inspectedPoint]);
 
   if (data.points.length === 0) {
@@ -295,9 +332,6 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
       </div>
     );
   }
-
-  const midX = toSvgX(INFLUENCE_MAP_MIDPOINT);
-  const midY = toSvgY(INFLUENCE_MAP_MIDPOINT);
 
   return (
     <div className="space-y-2 min-w-0">
@@ -373,283 +407,306 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
         >
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-2 overflow-hidden">
             <ResponsiveChartFrame
-              fallbackWidth={SVG_WIDTH}
+              fallbackWidth={DEFAULT_SVG_WIDTH}
               minWidth={280}
-              height={(w) => Math.round((w * SVG_HEIGHT) / SVG_WIDTH)}
+              height={(w) =>
+                Math.max(
+                  240,
+                  Math.min(340, Math.round((w * DEFAULT_SVG_HEIGHT) / DEFAULT_SVG_WIDTH)),
+                )
+              }
             >
-              {() => (
-                <svg
-                  viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-                  className="w-full h-auto block select-none"
-                  role="group"
-                  aria-label={`Squad Influence vs Personality scatter map plotting ${data.points.length} players with ${data.goodMentorCount} in Good Mentors zone and ${data.highInfluenceRiskCount} in High-Influence Risk zone`}
-                >
-                  {/* Top-Right Quadrant: Good Mentors (Emerald tint) */}
-                  <rect
-                    x={midX}
-                    y={PLOT_TOP}
-                    width={PLOT_RIGHT - midX}
-                    height={midY - PLOT_TOP}
-                    fill="rgba(16, 185, 129, 0.12)"
-                    data-zone="good-mentors"
-                  />
-                  {/* Bottom-Right Quadrant: High-Influence Risk (Rose tint) */}
-                  <rect
-                    x={midX}
-                    y={midY}
-                    width={PLOT_RIGHT - midX}
-                    height={PLOT_BOTTOM - midY}
-                    fill="rgba(244, 63, 94, 0.12)"
-                    data-zone="high-influence-risk"
-                  />
+              {({ width, height }) => {
+                const { plotLeft, plotRight, plotTop, plotBottom, toSvgX, toSvgY } = getPlotMetrics(
+                  width,
+                  height,
+                );
+                const midX = toSvgX(INFLUENCE_MAP_MIDPOINT);
+                const midY = toSvgY(INFLUENCE_MAP_MIDPOINT);
+                const inlineLabelLayouts =
+                  visibleLabeledPoints.length === 0
+                    ? []
+                    : computeInfluenceMapLabelLayouts(activeDots, visibleLabeledPoints, {
+                        width,
+                        height,
+                      });
 
-                  {/* Axes & Midpoint Gridlines */}
-                  <line
-                    x1={PLOT_LEFT}
-                    y1={PLOT_TOP}
-                    x2={PLOT_LEFT}
-                    y2={PLOT_BOTTOM}
-                    stroke="currentColor"
-                    className="text-slate-300 dark:text-slate-700"
-                    strokeWidth={1.25}
-                  />
-                  <line
-                    x1={PLOT_LEFT}
-                    y1={PLOT_BOTTOM}
-                    x2={PLOT_RIGHT}
-                    y2={PLOT_BOTTOM}
-                    stroke="currentColor"
-                    className="text-slate-300 dark:text-slate-700"
-                    strokeWidth={1.25}
-                  />
-                  <line
-                    x1={midX}
-                    y1={PLOT_TOP}
-                    x2={midX}
-                    y2={PLOT_BOTTOM}
-                    stroke="currentColor"
-                    className="text-slate-300 dark:text-slate-700"
-                    strokeDasharray="4 4"
-                    strokeWidth={1}
-                  />
-                  <line
-                    x1={PLOT_LEFT}
-                    y1={midY}
-                    x2={PLOT_RIGHT}
-                    y2={midY}
-                    stroke="currentColor"
-                    className="text-slate-300 dark:text-slate-700"
-                    strokeDasharray="4 4"
-                    strokeWidth={1}
-                  />
-
-                  {/* Shaded Zone Labels */}
-                  <text
-                    x={PLOT_RIGHT - 8}
-                    y={PLOT_TOP + 18}
-                    textAnchor="end"
-                    className="fill-emerald-700 dark:fill-emerald-300 text-xs font-semibold"
+                return (
+                  <svg
+                    width={width}
+                    height={height}
+                    viewBox={`0 0 ${width} ${height}`}
+                    className="block w-full select-none"
+                    role="group"
+                    aria-label={`Squad Influence vs Personality scatter map plotting ${data.points.length} players with ${data.goodMentorCount} in Good Mentors zone and ${data.highInfluenceRiskCount} in High-Influence Risk zone`}
                   >
-                    Good Mentors
-                  </text>
-                  <text
-                    x={PLOT_RIGHT - 8}
-                    y={PLOT_BOTTOM - 10}
-                    textAnchor="end"
-                    className="fill-rose-700 dark:fill-rose-300 text-xs font-semibold"
-                  >
-                    High-Influence Risk
-                  </text>
-
-                  {/* Y-Axis Ticks */}
-                  <text
-                    x={PLOT_LEFT - 8}
-                    y={PLOT_TOP + 4}
-                    textAnchor="end"
-                    className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
-                  >
-                    100
-                  </text>
-                  <text
-                    x={PLOT_LEFT - 8}
-                    y={midY + 4}
-                    textAnchor="end"
-                    className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
-                  >
-                    50
-                  </text>
-                  <text
-                    x={PLOT_LEFT - 8}
-                    y={PLOT_BOTTOM + 4}
-                    textAnchor="end"
-                    className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
-                  >
-                    0
-                  </text>
-
-                  {/* X-Axis Ticks */}
-                  <text
-                    x={PLOT_LEFT}
-                    y={PLOT_BOTTOM + 18}
-                    textAnchor="start"
-                    className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
-                  >
-                    0
-                  </text>
-                  <text
-                    x={midX}
-                    y={PLOT_BOTTOM + 18}
-                    textAnchor="middle"
-                    className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
-                  >
-                    50
-                  </text>
-                  <text
-                    x={PLOT_RIGHT}
-                    y={PLOT_BOTTOM + 18}
-                    textAnchor="end"
-                    className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
-                  >
-                    100
-                  </text>
-
-                  {/* Axis Titles */}
-                  <text
-                    x={(PLOT_LEFT + PLOT_RIGHT) / 2}
-                    y={SVG_HEIGHT - 8}
-                    textAnchor="middle"
-                    className="fill-slate-600 dark:fill-slate-300 text-xs font-medium"
-                  >
-                    Dressing-Room Influence (0–100)
-                  </text>
-                  <text
-                    x={16}
-                    y={(PLOT_TOP + PLOT_BOTTOM) / 2}
-                    textAnchor="middle"
-                    transform={`rotate(-90 16 ${(PLOT_TOP + PLOT_BOTTOM) / 2})`}
-                    className="fill-slate-600 dark:fill-slate-300 text-xs font-medium"
-                  >
-                    Visible Personality Quality (0–100)
-                  </text>
-
-                  {/* Mentee-to-Mentor Link Lines */}
-                  {visibleLinks.map((link) => (
-                    <line
-                      key={link.id}
-                      data-link-group={link.groupId}
-                      x1={toSvgX(link.x1)}
-                      y1={toSvgY(link.y1)}
-                      x2={toSvgX(link.x2)}
-                      y2={toSvgY(link.y2)}
-                      stroke="#0ea5e9"
-                      strokeWidth={effectiveGroupId === 'all' ? 1.5 : 2.25}
-                      strokeDasharray="6 4"
-                      strokeOpacity={effectiveGroupId === 'all' ? 0.55 : 0.9}
+                    {/* Top-Right Quadrant: Good Mentors (Emerald tint) */}
+                    <rect
+                      x={midX}
+                      y={plotTop}
+                      width={plotRight - midX}
+                      height={midY - plotTop}
+                      fill="rgba(16, 185, 129, 0.12)"
+                      data-zone="good-mentors"
                     />
-                  ))}
+                    {/* Bottom-Right Quadrant: High-Influence Risk (Rose tint) */}
+                    <rect
+                      x={midX}
+                      y={midY}
+                      width={plotRight - midX}
+                      height={plotBottom - midY}
+                      fill="rgba(244, 63, 94, 0.12)"
+                      data-zone="high-influence-risk"
+                    />
 
-                  {/* Squad Player Dots */}
-                  {data.points.map((pt) => {
-                    const cx = toSvgX(pt.influence);
-                    const cy = toSvgY(pt.personalityScore);
-                    const isDimmed =
-                      activeGroupMemberIds !== null && !activeGroupMemberIds.has(pt.playerId);
-                    const isInspected = inspectedPoint?.playerId === pt.playerId;
-                    const { fill, stroke, radius } = getDotColors(pt);
+                    {/* Axes & Midpoint Gridlines */}
+                    <line
+                      x1={plotLeft}
+                      y1={plotTop}
+                      x2={plotLeft}
+                      y2={plotBottom}
+                      stroke="currentColor"
+                      className="text-slate-300 dark:text-slate-700"
+                      strokeWidth={1.25}
+                    />
+                    <line
+                      x1={plotLeft}
+                      y1={plotBottom}
+                      x2={plotRight}
+                      y2={plotBottom}
+                      stroke="currentColor"
+                      className="text-slate-300 dark:text-slate-700"
+                      strokeWidth={1.25}
+                    />
+                    <line
+                      x1={midX}
+                      y1={plotTop}
+                      x2={midX}
+                      y2={plotBottom}
+                      stroke="currentColor"
+                      className="text-slate-300 dark:text-slate-700"
+                      strokeDasharray="4 4"
+                      strokeWidth={1}
+                    />
+                    <line
+                      x1={plotLeft}
+                      y1={midY}
+                      x2={plotRight}
+                      y2={midY}
+                      stroke="currentColor"
+                      className="text-slate-300 dark:text-slate-700"
+                      strokeDasharray="4 4"
+                      strokeWidth={1}
+                    />
 
-                    return (
-                      <g
-                        key={pt.playerId}
-                        role="button"
-                        tabIndex={0}
-                        data-player-dot={pt.playerId}
-                        data-dimmed={isDimmed ? 'true' : 'false'}
-                        aria-label={`${pt.name} (${pt.age}y), ${pt.position}: ${pt.personality}, Influence ${pt.influence}, Determination ${pt.determination ?? MISSING_VALUE}, Leadership ${pt.leadership ?? MISSING_VALUE}`}
-                        onClick={() => setInspectedPlayerId(pt.playerId)}
-                        onMouseEnter={() => setInspectedPlayerId(pt.playerId)}
-                        onFocus={() => setInspectedPlayerId(pt.playerId)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setInspectedPlayerId(pt.playerId);
-                          }
-                        }}
-                        className="cursor-pointer group focus-visible:opacity-100"
-                        opacity={isDimmed ? 0.22 : 1}
-                      >
-                        {/* Invisible touch/click target scaled for comfortable mobile selection */}
-                        <circle
-                          cx={cx}
-                          cy={cy}
-                          r={isCompactViewport ? 36 : 22}
-                          fill="transparent"
-                        />
-                        {/* Dedicated two-color circular focus-visible ring (WCAG 2.4.7 / C40 / G195) */}
+                    {/* Shaded Zone Labels */}
+                    <text
+                      x={plotRight - 8}
+                      y={plotTop + 18}
+                      textAnchor="end"
+                      className="fill-emerald-700 dark:fill-emerald-300 text-xs font-semibold"
+                    >
+                      Good Mentors
+                    </text>
+                    <text
+                      x={plotRight - 8}
+                      y={plotBottom - 10}
+                      textAnchor="end"
+                      className="fill-rose-700 dark:fill-rose-300 text-xs font-semibold"
+                    >
+                      High-Influence Risk
+                    </text>
+
+                    {/* Y-Axis Ticks */}
+                    <text
+                      x={plotLeft - 8}
+                      y={plotTop + 4}
+                      textAnchor="end"
+                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                    >
+                      100
+                    </text>
+                    <text
+                      x={plotLeft - 8}
+                      y={midY + 4}
+                      textAnchor="end"
+                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                    >
+                      50
+                    </text>
+                    <text
+                      x={plotLeft - 8}
+                      y={plotBottom + 4}
+                      textAnchor="end"
+                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                    >
+                      0
+                    </text>
+
+                    {/* X-Axis Ticks */}
+                    <text
+                      x={plotLeft}
+                      y={plotBottom + 18}
+                      textAnchor="start"
+                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                    >
+                      0
+                    </text>
+                    <text
+                      x={midX}
+                      y={plotBottom + 18}
+                      textAnchor="middle"
+                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                    >
+                      50
+                    </text>
+                    <text
+                      x={plotRight}
+                      y={plotBottom + 18}
+                      textAnchor="end"
+                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                    >
+                      100
+                    </text>
+
+                    {/* Axis Titles */}
+                    <text
+                      x={(plotLeft + plotRight) / 2}
+                      y={height - 8}
+                      textAnchor="middle"
+                      className="fill-slate-600 dark:fill-slate-300 text-xs font-medium"
+                    >
+                      Dressing-Room Influence (0–100)
+                    </text>
+                    <text
+                      x={16}
+                      y={(plotTop + plotBottom) / 2}
+                      textAnchor="middle"
+                      transform={`rotate(-90 16 ${(plotTop + plotBottom) / 2})`}
+                      className="fill-slate-600 dark:fill-slate-300 text-xs font-medium"
+                    >
+                      Visible Personality Quality (0–100)
+                    </text>
+
+                    {/* Mentee-to-Mentor Link Lines */}
+                    {visibleLinks.map((link) => (
+                      <line
+                        key={link.id}
+                        data-link-group={link.groupId}
+                        x1={toSvgX(link.x1)}
+                        y1={toSvgY(link.y1)}
+                        x2={toSvgX(link.x2)}
+                        y2={toSvgY(link.y2)}
+                        stroke="#0ea5e9"
+                        strokeWidth={effectiveGroupId === 'all' ? 1.5 : 2.25}
+                        strokeDasharray="6 4"
+                        strokeOpacity={effectiveGroupId === 'all' ? 0.55 : 0.9}
+                      />
+                    ))}
+
+                    {/* Squad Player Dots */}
+                    {data.points.map((pt) => {
+                      const cx = toSvgX(pt.influence);
+                      const cy = toSvgY(pt.personalityScore);
+                      const isDimmed =
+                        activeGroupMemberIds !== null && !activeGroupMemberIds.has(pt.playerId);
+                      const isInspected = inspectedPoint?.playerId === pt.playerId;
+                      const { fill, stroke, radius } = getDotColors(pt);
+
+                      return (
                         <g
-                          data-focus-ring="true"
-                          aria-hidden="true"
-                          className="pointer-events-none opacity-0 group-focus-visible:opacity-100"
+                          key={pt.playerId}
+                          role="button"
+                          tabIndex={0}
+                          data-player-dot={pt.playerId}
+                          data-dimmed={isDimmed ? 'true' : 'false'}
+                          aria-label={`${pt.name} (${pt.age}y), ${pt.position}: ${pt.personality}, Influence ${pt.influence}, Determination ${pt.determination ?? MISSING_VALUE}, Leadership ${pt.leadership ?? MISSING_VALUE}`}
+                          onClick={() => setInspectedPlayerId(pt.playerId)}
+                          onMouseEnter={() => setInspectedPlayerId(pt.playerId)}
+                          onFocus={() => setInspectedPlayerId(pt.playerId)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setInspectedPlayerId(pt.playerId);
+                            }
+                          }}
+                          className="cursor-pointer group focus-visible:opacity-100"
+                          opacity={isDimmed ? 0.22 : 1}
                         >
+                          {/* Invisible touch/click target scaled for comfortable mobile selection */}
                           <circle
                             cx={cx}
                             cy={cy}
-                            r={radius + 7}
-                            fill="none"
-                            strokeWidth={4}
-                            className="stroke-white dark:stroke-slate-900"
+                            r={isCompactViewport ? 36 : 22}
+                            fill="transparent"
                           />
+                          {/* Dedicated two-color circular focus-visible ring (WCAG 2.4.7 / C40 / G195) */}
+                          <g
+                            data-focus-ring="true"
+                            aria-hidden="true"
+                            className="pointer-events-none opacity-0 group-focus-visible:opacity-100"
+                          >
+                            <circle
+                              cx={cx}
+                              cy={cy}
+                              r={radius + 7}
+                              fill="none"
+                              strokeWidth={4}
+                              className="stroke-white dark:stroke-slate-900"
+                            />
+                            <circle
+                              cx={cx}
+                              cy={cy}
+                              r={radius + 7}
+                              fill="none"
+                              strokeWidth={2}
+                              className="stroke-emerald-600 dark:stroke-emerald-400"
+                            />
+                          </g>
+                          {isInspected && (
+                            <circle
+                              cx={cx}
+                              cy={cy}
+                              r={radius + 5}
+                              fill="none"
+                              stroke={fill}
+                              strokeWidth={2}
+                              strokeOpacity={0.55}
+                            />
+                          )}
                           <circle
                             cx={cx}
                             cy={cy}
-                            r={radius + 7}
-                            fill="none"
-                            strokeWidth={2}
-                            className="stroke-emerald-600 dark:stroke-emerald-400"
+                            r={isInspected ? radius + 1 : radius}
+                            fill={fill}
+                            stroke={stroke}
+                            strokeWidth={1.75}
                           />
                         </g>
-                        {isInspected && (
-                          <circle
-                            cx={cx}
-                            cy={cy}
-                            r={radius + 5}
-                            fill="none"
-                            stroke={fill}
-                            strokeWidth={2}
-                            strokeOpacity={0.55}
-                          />
-                        )}
-                        <circle
-                          cx={cx}
-                          cy={cy}
-                          r={isInspected ? radius + 1 : radius}
-                          fill={fill}
-                          stroke={stroke}
-                          strokeWidth={1.75}
-                        />
-                      </g>
-                    );
-                  })}
+                      );
+                    })}
 
-                  {/* Inline Player Labels (non-interactive layer drawn above all dots) */}
-                  <g aria-hidden="true" className="pointer-events-none">
-                    {inlineLabelLayouts.map((layout) => (
-                      <text
-                        key={`label-${layout.playerId}`}
-                        data-player-label={layout.playerId}
-                        x={layout.x}
-                        y={layout.y}
-                        textAnchor={layout.textAnchor}
-                        strokeWidth={3.5}
-                        strokeLinejoin="round"
-                        style={{ paintOrder: 'stroke' }}
-                        className="fill-slate-900 dark:fill-slate-100 stroke-white dark:stroke-slate-900 text-xs font-semibold"
-                      >
-                        {layout.text}
-                      </text>
-                    ))}
-                  </g>
-                </svg>
-              )}
+                    {/* Inline Player Labels (non-interactive layer drawn above all dots) */}
+                    <g aria-hidden="true" className="pointer-events-none">
+                      {inlineLabelLayouts.map((layout) => (
+                        <text
+                          key={`label-${layout.playerId}`}
+                          data-player-label={layout.playerId}
+                          x={layout.x}
+                          y={layout.y}
+                          textAnchor={layout.textAnchor}
+                          strokeWidth={3.5}
+                          strokeLinejoin="round"
+                          style={{ paintOrder: 'stroke' }}
+                          className="fill-slate-900 dark:fill-slate-100 stroke-white dark:stroke-slate-900 text-xs font-semibold"
+                        >
+                          {layout.text}
+                        </text>
+                      ))}
+                    </g>
+                  </svg>
+                );
+              }}
             </ResponsiveChartFrame>
           </div>
 

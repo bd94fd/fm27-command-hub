@@ -960,13 +960,11 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                       ],
                     ] as const
                   ).map(([label, val, cls]) => (
-                    <div key={label}>
+                    <div key={label} className="min-w-0">
                       <div className="type-label uppercase text-slate-500 dark:text-slate-400">
                         {label}
                       </div>
-                      <div className={`mt-1 font-mono text-sm font-semibold ${cls} tabular-nums`}>
-                        {val}
-                      </div>
+                      <div className={`mt-1 type-kpi-value ${cls}`}>{val}</div>
                     </div>
                   ))}
                 </div>

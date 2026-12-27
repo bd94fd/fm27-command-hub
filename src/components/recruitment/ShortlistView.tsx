@@ -703,11 +703,11 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
         {/* Desktop 4-KPI Grid & 4 Position-Relevant Attributes (desktop-shell) */}
         {!isMobileViewport && (
           <>
-            <div className="hidden desktop-shell:grid desktop-shell:grid-cols-2 gap-x-3 gap-y-2 desktop-shell:gap-y-1.5 surface-recessed rounded-lg p-3 desktop-shell:p-2 text-xs">
+            <div className="hidden desktop-shell:grid desktop-shell:grid-cols-2 gap-x-3 gap-y-2 desktop-shell:gap-y-1.5 surface-recessed rounded-lg p-3 desktop-shell:p-2">
               <div className="min-w-0">
                 <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
                 <div
-                  className="mt-0.5 font-semibold text-emerald-300 truncate"
+                  className="mt-0.5 text-sm sm:text-base font-semibold leading-tight text-emerald-300 truncate"
                   title={roleFitSummary}
                 >
                   {roleFitSummary}
@@ -716,7 +716,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
               <div className="min-w-0">
                 <div className="type-label text-slate-400 truncate">Personality</div>
                 <div
-                  className="mt-0.5 font-semibold text-sky-200 truncate"
+                  className="mt-0.5 text-sm sm:text-base font-semibold leading-tight text-sky-200 truncate"
                   title={item.character.personalityLabel}
                 >
                   {item.character.personalityLabel}
@@ -724,7 +724,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
               </div>
               <div className="min-w-0" title={item.budget.feeLabel}>
                 <div className="type-label text-slate-400 truncate">Deal / Fee</div>
-                <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
+                <div className="mt-0.5 font-mono text-sm sm:text-base font-bold leading-tight tabular-nums text-slate-200 truncate">
                   {feePrimary}
                 </div>
                 {feeQualifier && (
@@ -734,7 +734,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
               <div className="min-w-0">
                 <div className="type-label text-slate-400 truncate">Wage vs Squad</div>
                 <div
-                  className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate"
+                  className="mt-0.5 font-mono text-sm sm:text-base font-bold leading-tight tabular-nums text-amber-300 truncate"
                   title={wageExactTitle}
                 >
                   {wageLabel}
@@ -800,11 +800,9 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
             <div className="hidden sm:grid sm:grid-cols-4 divide-x divide-slate-800/80 surface-strip text-center font-mono">
               {relevantAttributes.map((attrChip) => (
                 <div key={attrChip.label} className="px-2 py-1.5 desktop-shell:py-1 min-w-0">
-                  <div className="type-meta uppercase tracking-wider text-slate-400 truncate">
-                    {attrChip.label}
-                  </div>
+                  <div className="type-label text-slate-400 truncate">{attrChip.label}</div>
                   <div
-                    className={`text-xs tabular-nums ${
+                    className={`mt-0.5 text-sm sm:text-base leading-tight tabular-nums ${
                       attrChip.value >= 14
                         ? 'text-emerald-300 font-bold'
                         : attrChip.value >= 11
@@ -1055,16 +1053,16 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
             </div>
           </div>
 
-          <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
+          <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80">
             <div className="px-3 py-2 min-w-0">
               <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
-              <div className="mt-0.5 font-semibold text-emerald-300 truncate">
+              <div className="mt-0.5 text-sm sm:text-base font-semibold leading-tight text-emerald-300 truncate">
                 {advice.ipRoleFitPct}% · {advice.bestIpRole}
               </div>
             </div>
             <div className="px-3 py-2 min-w-0">
               <div className="type-label text-slate-400 truncate">Deal / Fee</div>
-              <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
+              <div className="mt-0.5 font-mono text-sm sm:text-base font-bold leading-tight tabular-nums text-slate-200 truncate">
                 {advice.budget.feeLabel}
               </div>
             </div>
@@ -1198,10 +1196,10 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
             </div>
           </div>
 
-          <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
+          <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80">
             <div className="px-3 py-2 min-w-0">
               <div className="type-label text-slate-400 truncate">FM27 Role</div>
-              <div className="mt-0.5 font-semibold text-emerald-300 truncate">
+              <div className="mt-0.5 text-sm sm:text-base font-semibold leading-tight text-emerald-300 truncate">
                 {player.ipRole || MISSING_VALUE}
               </div>
             </div>
@@ -1213,7 +1211,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
                     ? `Exact: ${formatExactWeeklyWage(player.wagePw, currencySymbol)}`
                     : undefined
                 }
-                className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-amber-300 truncate"
+                className="mt-0.5 font-mono text-sm sm:text-base font-bold leading-tight tabular-nums text-amber-300 truncate"
               >
                 {player.wagePw > 0
                   ? formatWeeklyWage(player.wagePw, currencySymbol)

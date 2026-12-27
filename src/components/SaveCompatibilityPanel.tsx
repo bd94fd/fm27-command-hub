@@ -80,34 +80,36 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 min-w-0">
-          <div className="type-label font-bold uppercase tracking-wider text-slate-400">
-            Detected Build
-          </div>
-          <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white truncate">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between">
+          <div className="type-label text-slate-500 dark:text-slate-400">Detected Build</div>
+          <div
+            title={compatibility.build}
+            className="mt-1 font-mono text-sm sm:text-base font-bold leading-tight tabular-nums text-slate-900 dark:text-white truncate"
+          >
             {compatibility.build}
           </div>
-          <div className="mt-0.5 type-meta text-slate-400 truncate">
+          <div className="mt-1 type-meta text-slate-500 dark:text-slate-400 truncate">
             Save Format {compatibility.fmsaveVersion}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 min-w-0">
-          <div className="type-label font-bold uppercase tracking-wider text-slate-400">
-            Save Structure
-          </div>
-          <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white truncate">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between">
+          <div className="type-label text-slate-500 dark:text-slate-400">Save Structure</div>
+          <div
+            title={compatibility.layoutBase ?? '--'}
+            className="mt-1 font-mono text-sm sm:text-base font-bold leading-tight tabular-nums text-slate-900 dark:text-white truncate"
+          >
             {compatibility.layoutBase ?? '--'}
           </div>
-          <div className="mt-0.5 type-meta text-slate-400 truncate">{compatibility.label}</div>
-        </div>
-        <div className="col-span-2 sm:col-span-1 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 min-w-0">
-          <div className="type-label font-bold uppercase tracking-wider text-slate-400">
-            Changed Fields
+          <div className="mt-1 type-meta text-slate-500 dark:text-slate-400 truncate">
+            {compatibility.label}
           </div>
-          <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+        </div>
+        <div className="col-span-2 sm:col-span-1 rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between">
+          <div className="type-label text-slate-500 dark:text-slate-400">Changed Fields</div>
+          <div className="mt-1 font-mono text-sm sm:text-base font-bold leading-tight tabular-nums text-slate-900 dark:text-white">
             {compatibility.fieldsChanged.length}
           </div>
-          <div className="mt-0.5 type-meta text-slate-400 truncate">
+          <div className="mt-1 type-meta text-slate-500 dark:text-slate-400 truncate">
             {compatibility.fieldsChanged.length > 0 ? 'listed below' : 'none recorded'}
           </div>
         </div>

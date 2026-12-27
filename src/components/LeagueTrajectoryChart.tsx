@@ -62,14 +62,12 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
     return mapped.sort((a, b) => Number(a.isManagedClub) - Number(b.isManagedClub));
   }, [trajectory.series]);
 
-  const width = 560;
-  const height = 240;
+  const DEFAULT_WIDTH = 560;
+  const DEFAULT_HEIGHT = 240;
   const padL = 40;
   const padR = 16;
   const padT = 18;
   const padB = 30;
-  const plotW = width - padL - padR;
-  const plotH = height - padT - padB;
 
   const maxMd = Math.max(trajectory.totalMatchdays, trajectory.currentMatchday, 2);
   const currentMd = Math.max(1, trajectory.currentMatchday);
@@ -88,15 +86,6 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
   }, [styledSeries]);
 
   const maxPos = Math.max(trajectory.totalTeams, 2);
-
-  const xForMd = (md: number) => (maxMd <= 1 ? padL : padL + ((md - 1) / (maxMd - 1)) * plotW);
-
-  const yForVal = (val: number) => {
-    if (mode === 'points') {
-      return padT + plotH - (val / Math.max(1, maxPoints)) * plotH;
-    }
-    return padT + ((val - 1) / Math.max(1, maxPos - 1)) * plotH;
-  };
 
   const yTicks = useMemo(() => {
     if (mode === 'points') {
@@ -195,168 +184,185 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
         onMouseLeave={() => setHoveredMd(null)}
       >
         <ResponsiveChartFrame
-          fallbackWidth={width}
+          fallbackWidth={DEFAULT_WIDTH}
           minWidth={280}
-          height={(w) => Math.round((w * height) / width)}
+          height={(w) =>
+            Math.max(210, Math.min(300, Math.round((w * DEFAULT_HEIGHT) / DEFAULT_WIDTH)))
+          }
         >
-          {() => (
-            <svg
-              role="img"
-              aria-label={
-                mode === 'points'
-                  ? `${competitionName} cumulative points race chart`
-                  : `${competitionName} matchday league position chart`
+          {({ width, height }) => {
+            const plotW = Math.max(80, width - padL - padR);
+            const plotH = Math.max(80, height - padT - padB);
+            const xForMd = (md: number) =>
+              maxMd <= 1 ? padL : padL + ((md - 1) / (maxMd - 1)) * plotW;
+            const yForVal = (val: number) => {
+              if (mode === 'points') {
+                return padT + plotH - (val / Math.max(1, maxPoints)) * plotH;
               }
-              viewBox={`0 0 ${width} ${height}`}
-              className="w-full h-auto overflow-visible"
-            >
-              {/* Horizontal Gridlines & Y Labels */}
-              {yTicks.map((tick) => {
-                const y = yForVal(tick);
-                return (
-                  <g key={`y-${tick}`}>
-                    <line
-                      x1={padL}
-                      y1={y}
-                      x2={padL + plotW}
-                      y2={y}
-                      className="stroke-slate-200 dark:stroke-slate-800"
-                      strokeWidth={1}
-                    />
-                    <text
-                      x={padL - 8}
-                      y={y + 4}
-                      textAnchor="end"
-                      fontSize={12}
-                      className="fill-slate-500 dark:fill-slate-400 font-mono"
-                    >
-                      {tick}
-                    </text>
-                  </g>
-                );
-              })}
+              return padT + ((val - 1) / Math.max(1, maxPos - 1)) * plotH;
+            };
 
-              {/* Current Matchday Vertical Divider */}
-              <line
-                x1={xForMd(currentMd)}
-                y1={padT}
-                x2={xForMd(currentMd)}
-                y2={padT + plotH}
-                className="stroke-slate-400 dark:stroke-slate-600"
-                strokeWidth={1}
-                strokeDasharray="3,3"
-              />
-              <text
-                x={xForMd(currentMd)}
-                y={padT - 4}
-                textAnchor="middle"
-                fontSize={12}
-                className="fill-slate-600 dark:fill-slate-300 font-mono"
+            return (
+              <svg
+                width={width}
+                height={height}
+                role="img"
+                aria-label={
+                  mode === 'points'
+                    ? `${competitionName} cumulative points race chart`
+                    : `${competitionName} matchday league position chart`
+                }
+                viewBox={`0 0 ${width} ${height}`}
+                className="block w-full overflow-visible select-none"
               >
-                MD{currentMd}
-              </text>
+                {/* Horizontal Gridlines & Y Labels */}
+                {yTicks.map((tick) => {
+                  const y = yForVal(tick);
+                  return (
+                    <g key={`y-${tick}`}>
+                      <line
+                        x1={padL}
+                        y1={y}
+                        x2={padL + plotW}
+                        y2={y}
+                        className="stroke-slate-200 dark:stroke-slate-800"
+                        strokeWidth={1}
+                      />
+                      <text
+                        x={padL - 8}
+                        y={y + 4}
+                        textAnchor="end"
+                        fontSize={12}
+                        className="fill-slate-500 dark:fill-slate-400 font-mono"
+                      >
+                        {tick}
+                      </text>
+                    </g>
+                  );
+                })}
 
-              {/* Hovered or Pinned Matchday Crosshair */}
-              {crosshairMd !== null && (
+                {/* Current Matchday Vertical Divider */}
                 <line
-                  x1={xForMd(crosshairMd)}
+                  x1={xForMd(currentMd)}
                   y1={padT}
-                  x2={xForMd(crosshairMd)}
+                  x2={xForMd(currentMd)}
                   y2={padT + plotH}
-                  stroke="#10b981"
+                  className="stroke-slate-400 dark:stroke-slate-600"
                   strokeWidth={1}
-                  strokeDasharray="2,2"
+                  strokeDasharray="3,3"
                 />
-              )}
-
-              {/* X-Axis Labels */}
-              {xTicks.map((md) => (
                 <text
-                  key={`x-${md}`}
-                  x={xForMd(md)}
-                  y={padT + plotH + 18}
+                  x={xForMd(currentMd)}
+                  y={padT - 4}
                   textAnchor="middle"
                   fontSize={12}
-                  className="fill-slate-500 dark:fill-slate-400 font-mono"
+                  className="fill-slate-600 dark:fill-slate-300 font-mono"
                 >
-                  {md}
+                  MD{currentMd}
                 </text>
-              ))}
 
-              {/* Series Polylines */}
-              {styledSeries.map((s) => {
-                const pathD = s.points
-                  .map((pt, idx) => {
-                    const x = xForMd(pt.matchday).toFixed(1);
-                    const y = yForVal(mode === 'points' ? pt.points : pt.position).toFixed(1);
-                    return `${idx === 0 ? 'M' : 'L'}${x},${y}`;
-                  })
-                  .join(' ');
-                const lastPt = s.points[s.points.length - 1];
-                const activePt = s.points.find((p) => p.matchday === activeMd) ?? lastPt;
+                {/* Hovered or Pinned Matchday Crosshair */}
+                {crosshairMd !== null && (
+                  <line
+                    x1={xForMd(crosshairMd)}
+                    y1={padT}
+                    x2={xForMd(crosshairMd)}
+                    y2={padT + plotH}
+                    stroke="#10b981"
+                    strokeWidth={1}
+                    strokeDasharray="2,2"
+                  />
+                )}
 
-                return (
-                  <g key={s.clubUid}>
-                    <path
-                      d={pathD}
-                      fill="none"
-                      stroke={s.color}
-                      strokeWidth={s.strokeWidth}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {/* Projected MD final dashed segment for managed club in Points Race */}
-                    {mode === 'points' &&
-                      s.isManagedClub &&
-                      lastPt &&
-                      s.projectedPoints !== null &&
-                      maxMd > currentMd && (
-                        <line
-                          x1={xForMd(lastPt.matchday)}
-                          y1={yForVal(lastPt.points)}
-                          x2={xForMd(maxMd)}
-                          y2={yForVal(s.projectedPoints)}
-                          stroke={s.color}
-                          strokeWidth={1.75}
-                          strokeDasharray="4,3"
+                {/* X-Axis Labels */}
+                {xTicks.map((md) => (
+                  <text
+                    key={`x-${md}`}
+                    x={xForMd(md)}
+                    y={padT + plotH + 18}
+                    textAnchor="middle"
+                    fontSize={12}
+                    className="fill-slate-500 dark:fill-slate-400 font-mono"
+                  >
+                    {md}
+                  </text>
+                ))}
+
+                {/* Series Polylines */}
+                {styledSeries.map((s) => {
+                  const pathD = s.points
+                    .map((pt, idx) => {
+                      const x = xForMd(pt.matchday).toFixed(1);
+                      const y = yForVal(mode === 'points' ? pt.points : pt.position).toFixed(1);
+                      return `${idx === 0 ? 'M' : 'L'}${x},${y}`;
+                    })
+                    .join(' ');
+                  const lastPt = s.points[s.points.length - 1];
+                  const activePt = s.points.find((p) => p.matchday === activeMd) ?? lastPt;
+
+                  return (
+                    <g key={s.clubUid}>
+                      <path
+                        d={pathD}
+                        fill="none"
+                        stroke={s.color}
+                        strokeWidth={s.strokeWidth}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {/* Projected MD final dashed segment for managed club in Points Race */}
+                      {mode === 'points' &&
+                        s.isManagedClub &&
+                        lastPt &&
+                        s.projectedPoints !== null &&
+                        maxMd > currentMd && (
+                          <line
+                            x1={xForMd(lastPt.matchday)}
+                            y1={yForVal(lastPt.points)}
+                            x2={xForMd(maxMd)}
+                            y2={yForVal(s.projectedPoints)}
+                            stroke={s.color}
+                            strokeWidth={1.75}
+                            strokeDasharray="4,3"
+                          />
+                        )}
+                      {activePt && (
+                        <circle
+                          cx={xForMd(activePt.matchday)}
+                          cy={yForVal(mode === 'points' ? activePt.points : activePt.position)}
+                          r={s.isManagedClub ? 4 : 3}
+                          fill={s.color}
+                          className="stroke-white dark:stroke-slate-900"
+                          strokeWidth={1.5}
                         />
                       )}
-                    {activePt && (
-                      <circle
-                        cx={xForMd(activePt.matchday)}
-                        cy={yForVal(mode === 'points' ? activePt.points : activePt.position)}
-                        r={s.isManagedClub ? 4 : 3}
-                        fill={s.color}
-                        className="stroke-white dark:stroke-slate-900"
-                        strokeWidth={1.5}
-                      />
-                    )}
-                  </g>
-                );
-              })}
+                    </g>
+                  );
+                })}
 
-              {/* Interactive Matchday Hit Columns */}
-              {Array.from({ length: currentMd }, (_, idx) => {
-                const md = idx + 1;
-                const cx = xForMd(md);
-                const colW = Math.max(8, plotW / Math.max(1, maxMd));
-                return (
-                  <rect
-                    key={`hit-${md}`}
-                    data-testid={`trajectory-hit-md-${md}`}
-                    x={Math.max(padL, cx - colW / 2)}
-                    y={padT}
-                    width={colW}
-                    height={plotH}
-                    fill="transparent"
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredMd(md)}
-                    onClick={() => setPinnedMd((curr) => (curr === md ? null : md))}
-                  />
-                );
-              })}
-            </svg>
-          )}
+                {/* Interactive Matchday Hit Columns */}
+                {Array.from({ length: currentMd }, (_, idx) => {
+                  const md = idx + 1;
+                  const cx = xForMd(md);
+                  const colW = Math.max(8, plotW / Math.max(1, maxMd));
+                  return (
+                    <rect
+                      key={`hit-${md}`}
+                      data-testid={`trajectory-hit-md-${md}`}
+                      x={Math.max(padL, cx - colW / 2)}
+                      y={padT}
+                      width={colW}
+                      height={plotH}
+                      fill="transparent"
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredMd(md)}
+                      onClick={() => setPinnedMd((curr) => (curr === md ? null : md))}
+                    />
+                  );
+                })}
+              </svg>
+            );
+          }}
         </ResponsiveChartFrame>
 
         {/* Interactive Tooltip Summary Strip & Companion Keyboard Stepper */}

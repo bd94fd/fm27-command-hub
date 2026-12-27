@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
 import { Calculator, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
 import { formatClubMoney } from '../utils/clubFinances';
@@ -32,18 +33,13 @@ const ScenarioStat: React.FC<{
   value: string;
   valueClassName?: string;
 }> = ({ label, value, valueClassName }) => (
-  <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 min-w-0">
-    <div className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
-      {label}
-    </div>
-    <div
-      className={`mt-0.5 font-mono text-sm font-bold break-words tabular-nums ${
-        valueClassName || 'text-slate-900 dark:text-white'
-      }`}
-    >
-      {value}
-    </div>
-  </div>
+  <KpiTile
+    label={label}
+    value={value}
+    size="compact"
+    valueTitle={value}
+    valueClassName={valueClassName}
+  />
 );
 
 const ScenarioField: React.FC<{
