@@ -87,6 +87,7 @@ export interface TransferDecisionsViewProps {
   loanWatch?: LoanWatchSummary | null;
   sellHighReport?: SellHighTimingReport | null;
   onViewSaveDiff?: () => void;
+  onOpenFinances?: () => void;
   fastSync?: boolean;
   gapsQueueOpen?: boolean;
   onGapsQueueOpenChange?: (isOpen: boolean) => void;
@@ -125,6 +126,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
   loanWatch = null,
   sellHighReport = null,
   onViewSaveDiff,
+  onOpenFinances,
   fastSync = false,
   gapsQueueOpen,
   onGapsQueueOpenChange,
@@ -521,6 +523,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
         shortlistAuditReady={shortlistAuditReady}
         onOpenShortlistTarget={onOpenShortlistTarget}
         onSelectPlayer={onSelectPlayer}
+        onOpenFinances={onOpenFinances}
       />
       {queues.map((queue) => {
         const isOpen =

@@ -701,6 +701,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     [onOpenMobileSection],
   );
   const handleViewSaveDiff = useCallback(() => onSelectTab('sync', 'journey'), [onSelectTab]);
+  const handleOpenFinances = useCallback(() => onSelectTab('sync', 'finances'), [onSelectTab]);
   const handleOpenRelegatedRaids = useCallback(
     () => onSelectTab('recruitment', 'raids'),
     [onSelectTab],
@@ -1086,6 +1087,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onFindSimilar={onFindSimilar}
                 onOpenShortlistTarget={onOpenShortlistTarget}
                 onViewSaveDiff={handleViewSaveDiff}
+                onOpenFinances={handleOpenFinances}
                 initialView={lastRecruitmentView ?? undefined}
                 externalViewRequest={effectiveRecruitmentPanelRequest}
                 onViewChange={handleRecruitmentViewChange}
