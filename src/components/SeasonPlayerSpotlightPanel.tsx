@@ -1,0 +1,703 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Single-player Season Recap spotlight view (R884) with Active Squad / Loaned Out
+ * scope switching, player picker, Previous/Next + arrow-key stepping, and
+ * client-side HTML5 canvas PNG season card export.
+ */
+
+import React, { useCallback, useRef, useState } from 'react';
+import {
+  Award,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  ImageDown,
+  PlaneTakeoff,
+  ShieldCheck,
+  Star,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import type { PlayerRecord } from '../types/fm27';
+import type { BestXiLineup } from '../utils/bestXiPitch';
+import { formatAge } from '../utils/displayValue';
+import { feedback } from '../utils/feedbackBus';
+import { MISSING_VALUE, formatStarRating } from '../utils/formatting';
+import type {
+  GradedLoanedOutPlayer,
+  GradedSquadPlayer,
+  SeasonAwardCard,
+  SeasonGradeLetter,
+} from '../utils/seasonRecapAwards';
+import type { SeasonSpotlightScope } from '../utils/seasonPlayerCardExport';
+import type { SemanticTone } from '../design/statusTokens';
+import { ToggleButton } from './ToggleButton';
+import { PartialSaveNotice } from './ui/PartialSaveNotice';
+import { PrimaryButton } from './ui/PrimaryButton';
+import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
+
+export interface SeasonPlayerSpotlightPanelProps {
+  clubName: string;
+  saveDate: string;
+  scope: SeasonSpotlightScope;
+  onScopeChange: (scope: SeasonSpotlightScope) => void;
+  squadPlayers: ReadonlyArray<GradedSquadPlayer>;
+  totalSquadCount: number;
+  loanedOutPlayers: ReadonlyArray<GradedLoanedOutPlayer>;
+  selectedSquadId: string | null;
+  selectedLoaneeUid: number | null;
+  onSelectSquadId: (id: string) => void;
+  onSelectLoaneeUid: (uid: number) => void;
+  awards: ReadonlyArray<SeasonAwardCard>;
+  bestXiLineup: BestXiLineup | null;
+  hasActiveSquadFilters: boolean;
+  onResetSquadFilters: () => void;
+  statsPending?: boolean;
+  isDemoMode?: boolean;
+  onRequestFullSync?: () => void;
+  resolveFullProfile?: (player: GradedSquadPlayer) => PlayerRecord | null;
+  onOpenFullProfile?: (player: PlayerRecord) => void;
+}
+
+function getGradeBadgeTone(grade: SeasonGradeLetter): SemanticTone {
+  if (grade === 'S' || grade === 'A') return 'positive';
+  if (grade === 'B') return 'info';
+  if (grade === 'C') return 'warning';
+  return 'critical';
+}
+
+function getScoreBarColor(grade: SeasonGradeLetter): string {
+  if (grade === 'S' || grade === 'A') return 'bg-emerald-500 dark:bg-emerald-400';
+  if (grade === 'B') return 'bg-sky-500 dark:bg-sky-400';
+  if (grade === 'C') return 'bg-amber-500 dark:bg-amber-400';
+  return 'bg-rose-500 dark:bg-rose-400';
+}
+
+function getRatingTextClass(rating: number | null): string {
+  if (rating === null) return 'text-slate-500 dark:text-slate-400';
+  if (rating >= 7.15) return 'text-emerald-700 dark:text-emerald-300';
+  if (rating >= 6.85) return 'text-slate-900 dark:text-slate-100';
+  return 'text-slate-600 dark:text-slate-400';
+}
+
+function isPlayerInBestXi(player: GradedSquadPlayer, lineup: BestXiLineup | null): boolean {
+  if (!lineup) return false;
+  return lineup.slots.some(
+    (slot) =>
+      (typeof player.uid === 'number' && player.uid > 0 && slot.uid === player.uid) ||
+      slot.name === player.name,
+  );
+}
+
+function renderStarIcons(abilityStars: number): React.ReactNode {
+  const filledCount = Math.max(0, Math.min(5, Math.round(abilityStars)));
+  return (
+    <div className="flex items-center gap-1 text-amber-500 dark:text-amber-400" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map((index) => (
+        <Star
+          key={index}
+          className={`w-4 h-4 ${
+            index <= filledCount
+              ? 'fill-amber-400 text-amber-500 dark:text-amber-400'
+              : 'text-slate-300 dark:text-slate-400'
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
+export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProps> = ({
+  clubName,
+  saveDate,
+  scope,
+  onScopeChange,
+  squadPlayers,
+  totalSquadCount,
+  loanedOutPlayers,
+  selectedSquadId,
+  selectedLoaneeUid,
+  onSelectSquadId,
+  onSelectLoaneeUid,
+  awards,
+  bestXiLineup,
+  hasActiveSquadFilters,
+  onResetSquadFilters,
+  statsPending = false,
+  isDemoMode = false,
+  onRequestFullSync,
+  resolveFullProfile,
+  onOpenFullProfile,
+}) => {
+  const [exportingPng, setExportingPng] = useState(false);
+  const exportInFlightRef = useRef(false);
+
+  const isSquadScope = scope === 'squad';
+  const activeCount = isSquadScope ? squadPlayers.length : loanedOutPlayers.length;
+
+  const activeSquadIndex = isSquadScope
+    ? Math.max(
+        0,
+        squadPlayers.findIndex((p) => p.id === selectedSquadId),
+      )
+    : -1;
+  const activeLoaneeIndex = !isSquadScope
+    ? Math.max(
+        0,
+        loanedOutPlayers.findIndex((p) => p.uid === selectedLoaneeUid),
+      )
+    : -1;
+
+  const currentIndex = isSquadScope ? activeSquadIndex : activeLoaneeIndex;
+  const activeSquadPlayer: GradedSquadPlayer | null =
+    isSquadScope && squadPlayers.length > 0
+      ? (squadPlayers[currentIndex] ?? squadPlayers[0])
+      : null;
+  const activeLoaneePlayer: GradedLoanedOutPlayer | null =
+    !isSquadScope && loanedOutPlayers.length > 0
+      ? (loanedOutPlayers[currentIndex] ?? loanedOutPlayers[0])
+      : null;
+  const activePlayer = activeSquadPlayer ?? activeLoaneePlayer;
+
+  const canStepPrev = activeCount > 1 && currentIndex > 0;
+  const canStepNext = activeCount > 1 && currentIndex < activeCount - 1;
+
+  const stepBy = useCallback(
+    (delta: -1 | 1) => {
+      if (isSquadScope) {
+        if (squadPlayers.length <= 1) return;
+        const nextIdx = Math.max(0, Math.min(squadPlayers.length - 1, currentIndex + delta));
+        if (nextIdx !== currentIndex && squadPlayers[nextIdx]) {
+          onSelectSquadId(squadPlayers[nextIdx].id);
+        }
+        return;
+      }
+      if (loanedOutPlayers.length <= 1) return;
+      const nextIdx = Math.max(0, Math.min(loanedOutPlayers.length - 1, currentIndex + delta));
+      if (nextIdx !== currentIndex && loanedOutPlayers[nextIdx]) {
+        onSelectLoaneeUid(loanedOutPlayers[nextIdx].uid);
+      }
+    },
+    [
+      currentIndex,
+      isSquadScope,
+      loanedOutPlayers,
+      onSelectLoaneeUid,
+      onSelectSquadId,
+      squadPlayers,
+    ],
+  );
+
+  const handlePanelKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'SELECT' ||
+          target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === 'ArrowLeft' && canStepPrev) {
+        event.preventDefault();
+        stepBy(-1);
+      } else if (event.key === 'ArrowRight' && canStepNext) {
+        event.preventDefault();
+        stepBy(1);
+      }
+    },
+    [canStepNext, canStepPrev, stepBy],
+  );
+
+  const earnedAwards = activeSquadPlayer
+    ? awards.filter((a) => a.playerId !== null && a.playerId === activeSquadPlayer.id)
+    : [];
+  const inBestXi = activeSquadPlayer ? isPlayerInBestXi(activeSquadPlayer, bestXiLineup) : false;
+  const matchedFullProfile =
+    activeSquadPlayer && resolveFullProfile ? resolveFullProfile(activeSquadPlayer) : null;
+
+  const handleExportPng = async () => {
+    if (!activePlayer || exportInFlightRef.current) return;
+    exportInFlightRef.current = true;
+    setExportingPng(true);
+    try {
+      const { buildSeasonPlayerCardModel, exportSeasonPlayerCardPng } =
+        await import('../utils/seasonPlayerCardExport');
+      const model = buildSeasonPlayerCardModel({
+        clubName,
+        saveDate,
+        scope,
+        player: activePlayer,
+        awards: earnedAwards,
+        bestXiFormation: inBestXi && bestXiLineup ? bestXiLineup.formation : null,
+        isDemoMode,
+      });
+      if (exportSeasonPlayerCardPng(model)) {
+        feedback.success(`Saved ${activePlayer.name} season card PNG.`);
+      } else {
+        feedback.error('Could not render the Season Recap PNG card in this browser.');
+      }
+    } catch {
+      feedback.error('Could not render the Season Recap PNG card in this browser.');
+    } finally {
+      exportInFlightRef.current = false;
+      setExportingPng(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid="season-recap-player-spotlight"
+      onKeyDown={handlePanelKeyDown}
+      className="space-y-4"
+    >
+      {/* Single-Row Stepper Bar */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 px-3 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          <div
+            role="group"
+            aria-label="Spotlight player scope"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1"
+          >
+            <ToggleButton
+              pressed={isSquadScope}
+              onClick={() => onScopeChange('squad')}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
+                isSquadScope
+                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              Active Squad ({squadPlayers.length})
+            </ToggleButton>
+            <ToggleButton
+              pressed={!isSquadScope}
+              onClick={() => onScopeChange('loaned_out')}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
+                !isSquadScope
+                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              Loaned Out ({loanedOutPlayers.length})
+            </ToggleButton>
+          </div>
+
+          {activeCount > 0 && (
+            <div className="min-w-0 flex-1 sm:flex-initial sm:min-w-[260px]">
+              <label className="sr-only" htmlFor="season-recap-spotlight-picker">
+                Select player in spotlight
+              </label>
+              <select
+                id="season-recap-spotlight-picker"
+                value={
+                  isSquadScope
+                    ? (activeSquadPlayer?.id ?? '')
+                    : String(activeLoaneePlayer?.uid ?? '')
+                }
+                onChange={(e) => {
+                  if (isSquadScope) {
+                    onSelectSquadId(e.target.value);
+                  } else {
+                    const nextUid = Number(e.target.value);
+                    if (Number.isFinite(nextUid)) {
+                      onSelectLoaneeUid(nextUid);
+                    }
+                  }
+                }}
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                {isSquadScope
+                  ? squadPlayers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.position} · Grade {p.grade})
+                      </option>
+                    ))
+                  : loanedOutPlayers.map((l) => (
+                      <option key={l.uid} value={String(l.uid)}>
+                        {l.name} ({l.position} · Grade {l.grade})
+                      </option>
+                    ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 ml-auto">
+          {activeCount > 0 && (
+            <span
+              data-testid="season-recap-spotlight-counter"
+              className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums"
+            >
+              {currentIndex + 1} of {activeCount}
+            </span>
+          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => stepBy(-1)}
+              disabled={!canStepPrev}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Previous</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => stepBy(1)}
+              disabled={!canStepNext}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Empty or Fast Sync Pending States */}
+      {!activePlayer ? (
+        statsPending && totalSquadCount === 0 && loanedOutPlayers.length === 0 ? (
+          <PartialSaveNotice
+            variant="inline"
+            tone="amber"
+            testId="season-recap-spotlight-fast-sync-notice"
+            title="Player spotlight stats pending (Fast Sync)"
+            description="Fast Sync skips appearances, minutes, and match ratings. Run a Full Sync to review individual player season spotlights and export PNG cards."
+            onAction={onRequestFullSync}
+            telemetryEventName="full_sync_cta_clicked"
+            telemetrySource="season_recap"
+          />
+        ) : (
+          <div
+            data-testid="season-recap-spotlight-empty"
+            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-6 text-center space-y-3"
+          >
+            {isSquadScope ? (
+              <Users className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
+            ) : (
+              <PlaneTakeoff className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
+            )}
+            <p className="heading-card text-slate-800 dark:text-slate-100">
+              {isSquadScope
+                ? hasActiveSquadFilters && totalSquadCount > 0
+                  ? 'No squad players match your active Squad Grades filters.'
+                  : 'No graded active squad players available yet.'
+                : 'No graded loaned-out players recorded in this save.'}
+            </p>
+            <p className="type-body text-slate-500 dark:text-slate-400">
+              {isSquadScope
+                ? hasActiveSquadFilters && totalSquadCount > 0
+                  ? 'Reset the Squad Grades grade or position filters to step through the full squad.'
+                  : 'Play competitive matches or run a Full Sync to populate individual player season summaries.'
+                : 'Switch back to Active Squad to review first-team player season spotlights.'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {isSquadScope && hasActiveSquadFilters && totalSquadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onResetSquadFilters}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  Reset squad filters
+                </button>
+              )}
+              {isSquadScope && loanedOutPlayers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onScopeChange('loaned_out')}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 text-xs font-semibold text-sky-700 dark:text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  View Loaned Out ({loanedOutPlayers.length})
+                </button>
+              )}
+              {!isSquadScope && squadPlayers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onScopeChange('squad')}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 text-xs font-semibold text-sky-700 dark:text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  View Active Squad ({squadPlayers.length})
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      ) : (
+        /* Two-Column Editorial Single-Player Season Dossier Card */
+        <div
+          role="region"
+          aria-label="Player season dossier"
+          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 lg:p-6"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* Left Column: Identity, Visible Stars, Grade, Loan Info, Awards & Best XI */}
+            <div className="lg:col-span-5 flex flex-col justify-between gap-6 lg:border-r lg:border-slate-200 dark:lg:border-slate-800 lg:pr-6">
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone="info" size="xs" className="font-mono">
+                      {activePlayer.position}
+                    </StatusBadge>
+                    <span className="font-mono type-label uppercase text-slate-500 dark:text-slate-400">
+                      AGE{' '}
+                      <span className="text-slate-900 dark:text-slate-100">
+                        {formatAge(activePlayer.age)}
+                      </span>
+                    </span>
+                    {activeSquadPlayer?.onLoan && (
+                      <StatusBadge tone="info" size="xs">
+                        Loan In
+                      </StatusBadge>
+                    )}
+                    {activeLoaneePlayer && (
+                      <StatusBadge tone="warning" size="xs">
+                        Loaned Out
+                      </StatusBadge>
+                    )}
+                  </div>
+                  <SectionHeading
+                    level={3}
+                    scale="section"
+                    className="text-slate-900 dark:text-white tracking-tight break-words"
+                  >
+                    {activePlayer.name}
+                  </SectionHeading>
+                </div>
+
+                {/* Visible Star Rating (Zero Raw CA/PA) */}
+                <div
+                  role="group"
+                  aria-label={`Ability ${formatStarRating(activePlayer.abilityStars)}, potential ${formatStarRating(activePlayer.potentialStars)}`}
+                  className="inline-flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2"
+                >
+                  {renderStarIcons(activePlayer.abilityStars)}
+                  <span className="font-mono type-meta font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                    {formatStarRating(activePlayer.abilityStars)} /{' '}
+                    {formatStarRating(activePlayer.potentialStars)} Pot
+                  </span>
+                </div>
+
+                {/* Season Grade Badge & 0-100 Performance Index Bar */}
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <StatusBadge
+                        tone={getGradeBadgeTone(activePlayer.grade)}
+                        size="sm"
+                        data-testid="season-recap-spotlight-grade"
+                        className="px-3 py-1 font-mono text-base font-bold"
+                      >
+                        Grade {activePlayer.grade}
+                      </StatusBadge>
+                      <span className="type-meta text-slate-600 dark:text-slate-400">
+                        Season Performance Index
+                      </span>
+                    </div>
+                    <span className="font-mono text-base font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      {activePlayer.score}/100
+                    </span>
+                  </div>
+                  <div
+                    className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                    role="progressbar"
+                    aria-label="Season performance score"
+                    aria-valuenow={activePlayer.score}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className={`h-full rounded-full ${getScoreBarColor(activePlayer.grade)}`}
+                      style={{ width: `${Math.max(0, Math.min(100, activePlayer.score))}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Loan Details for Loaned-Out Players */}
+                {activeLoaneePlayer && (
+                  <div
+                    data-testid="season-recap-spotlight-loan-info"
+                    className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 space-y-1"
+                  >
+                    <div className="flex items-center gap-2 font-mono type-label uppercase text-amber-700 dark:text-amber-300">
+                      <PlaneTakeoff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Loan Assignment</span>
+                    </div>
+                    <div className="heading-card text-slate-900 dark:text-slate-100">
+                      {activeLoaneePlayer.loanClub ?? 'Loan Club'}
+                    </div>
+                    {activeLoaneePlayer.loanEnd && (
+                      <div className="font-mono type-meta text-slate-600 dark:text-slate-300">
+                        Loan ends {activeLoaneePlayer.loanEnd}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Earned Club Awards & Best XI Badges */}
+                {(earnedAwards.length > 0 || inBestXi) && (
+                  <div className="space-y-2">
+                    {earnedAwards.map((award) => (
+                      <div
+                        key={award.id}
+                        className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300"
+                      >
+                        <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span className="text-xs font-semibold">{award.title}</span>
+                      </div>
+                    ))}
+                    {inBestXi && bestXiLineup && (
+                      <div>
+                        <StatusBadge
+                          tone="info"
+                          size="sm"
+                          className="inline-flex items-center gap-2 px-3 py-1 font-mono"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Best XI {bestXiLineup.formation}</span>
+                        </StatusBadge>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right Column: Season Output Summary, Season Rationale & Actions */}
+            <div className="lg:col-span-7 flex flex-col justify-between gap-6">
+              <div className="space-y-4">
+                <div className="space-y-3">
+                  <SectionHeading
+                    level={4}
+                    scale="card"
+                    className="text-slate-700 dark:text-slate-300"
+                  >
+                    Season Output Summary
+                  </SectionHeading>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
+                        Avg Rating
+                      </span>
+                      <span
+                        className={`type-kpi-value tabular-nums ${getRatingTextClass(activePlayer.rating)}`}
+                      >
+                        {activePlayer.rating !== null
+                          ? activePlayer.rating.toFixed(2)
+                          : MISSING_VALUE}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
+                        Apps
+                      </span>
+                      <span className="type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+                        {activePlayer.appearances.trim() || MISSING_VALUE}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
+                        Mins
+                      </span>
+                      <span className="type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+                        {activePlayer.minutes.toLocaleString()}m
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
+                        Goals
+                      </span>
+                      <span className="type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+                        {activePlayer.goals}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
+                        Assists
+                      </span>
+                      <span className="type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+                        {activePlayer.assists}
+                      </span>
+                    </div>
+                    {activeSquadPlayer ? (
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                        <span className="type-label uppercase text-slate-500 dark:text-slate-400">
+                          xG
+                        </span>
+                        <span className="type-kpi-value text-sky-700 dark:text-sky-300 tabular-nums">
+                          {Number.isFinite(activeSquadPlayer.xG)
+                            ? activeSquadPlayer.xG.toFixed(2)
+                            : MISSING_VALUE}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                        <span className="type-label uppercase text-slate-500 dark:text-slate-400">
+                          Loan End
+                        </span>
+                        <span className="type-kpi-value text-amber-700 dark:text-amber-300 tabular-nums">
+                          {activeLoaneePlayer?.loanEnd ?? MISSING_VALUE}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Season Rationale Callout */}
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <TrendingUp
+                      className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <SectionHeading
+                      level={4}
+                      scale="card"
+                      className="text-slate-900 dark:text-slate-100"
+                    >
+                      Season Rationale
+                    </SectionHeading>
+                  </div>
+                  <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {activePlayer.rationale}
+                  </p>
+                </div>
+              </div>
+
+              {/* Bottom Action Bar */}
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+                {activeSquadPlayer && matchedFullProfile && onOpenFullProfile && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenFullProfile(matchedFullProfile)}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Open Full Profile</span>
+                  </button>
+                )}
+                <PrimaryButton
+                  variant="primary"
+                  size="md"
+                  onClick={() => void handleExportPng()}
+                  disabled={exportingPng}
+                  aria-busy={exportingPng}
+                >
+                  <ImageDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{exportingPng ? 'Saving PNG…' : 'Save Season Card PNG'}</span>
+                </PrimaryButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1265,7 +1265,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:ManagerReportCardPanel|SeasonDataGraphicsPanel)\.tsx$/.test(
+                    /[\\/]src[\\/]components[\\/](?:ManagerReportCardPanel|SeasonDataGraphicsPanel|SeasonPlayerSpotlightPanel)\.tsx$/.test(
                       moduleId,
                     )
                   ) {

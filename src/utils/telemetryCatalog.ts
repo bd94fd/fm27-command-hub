@@ -288,7 +288,13 @@ export type YouthIntakeRadarPositionValue = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD'
 export type SquadProgressionControlValue = 'baseline' | 'direction' | 'departed' | 'minor_shifts';
 export type SquadProgressionDirectionValue = 'ALL' | 'RISERS' | 'FALLERS' | 'STALLED_U23';
 export type SeasonRecapTabValue =
-  'overview' | 'manager_card' | 'data_graphics' | 'best_xi' | 'squad_grades' | 'loaned_out';
+  | 'overview'
+  | 'manager_card'
+  | 'data_graphics'
+  | 'best_xi'
+  | 'squad_grades'
+  | 'loaned_out'
+  | 'player_spotlight';
 export type SeasonRecapTabSourceValue = 'tablist' | 'side_card';
 export type BestXiLabActionValue = 'formation_selected' | 'view_mode_changed';
 export type BestXiViewModeTelemetryValue = 'pitch' | 'list';
@@ -444,7 +450,7 @@ YIT:scope_toggle|wave_alert_cta|legacy_fallback_back
 YIP:ALL|GK|DEF|MID|FWD
 PGC:baseline|direction|departed|minor_shifts
 PGD:ALL|RISERS|FALLERS|STALLED_U23
-SRT:overview|manager_card|data_graphics|best_xi|squad_grades|loaned_out
+SRT:overview|manager_card|data_graphics|best_xi|squad_grades|loaned_out|player_spotlight
 SRS:tablist|side_card
 BXA:formation_selected|view_mode_changed
 BXV:pitch|list

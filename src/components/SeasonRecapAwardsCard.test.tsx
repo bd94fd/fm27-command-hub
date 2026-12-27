@@ -18,6 +18,7 @@ import {
 import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { DecodedLoanedOutPlayer } from '../types/fmSave';
+import { subscribeFeedback, type FeedbackMessage } from '../utils/feedbackBus';
 import {
   initTelemetry,
   resetTelemetryStateForTests,
@@ -242,13 +243,14 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     const tablist = screen.getByRole('tablist', { name: 'Season recap sections' });
     const tabs = within(tablist).getAllByRole('tab');
-    assert.equal(tabs.length, 6);
+    assert.equal(tabs.length, 7);
     assert.equal(tabs[0].textContent, 'Overview & Awards');
     assert.match(tabs[1].textContent ?? '', /^Manager Card/);
     assert.equal(tabs[2].textContent, 'Data Graphics');
     assert.equal(tabs[3].textContent, 'Best XI Lab (7)');
     assert.equal(tabs[4].textContent, 'Squad Grades (11)');
     assert.equal(tabs[5].textContent, 'Loaned Out (1)');
+    assert.equal(tabs[6].textContent, 'Player Spotlight');
     assert.equal(tabs[0].getAttribute('aria-selected'), 'true');
 
     // Keyboard navigation via ArrowRight -> Manager Card, then click Best XI Lab
@@ -770,7 +772,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     );
 
     const tabs = screen.getAllByRole('tab');
-    assert.equal(tabs.length, 6);
+    assert.equal(tabs.length, 7);
 
     // Switch to Manager Card tab
     fireEvent.click(screen.getByRole('tab', { name: /Manager Card/ }));
@@ -990,18 +992,22 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       />,
     );
 
-    // 1. Player-linked award card is a native button; biggest_win stays static
+    // 1. Player-linked award card is a native button that opens Player Spotlight; biggest_win stays static
     const potsBtn = screen.getByRole('button', {
       name: /Player of the Season.*Jamie Tartt/i,
     });
     fireEvent.click(potsBtn);
+    const spotlightPanel = await screen.findByTestId('season-recap-player-spotlight');
+    assert.ok(within(spotlightPanel).getByRole('heading', { name: 'Jamie Tartt' }));
+    fireEvent.click(within(spotlightPanel).getByRole('button', { name: /Open Full Profile/i }));
     assert.equal(selected.length, 1);
     assert.equal(selected[0].uid, 9);
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview & Awards' }));
     assert.ok(screen.queryByRole('button', { name: /3-0 vs West Ham/i }) === null);
     assert.ok(screen.getByText(/3-0 vs West Ham/i));
 
-    // 2. Squad Grades row keeps native <tr> semantics and uses a native <button> in the player cell
+    // 2. Squad Grades row keeps native <tr> semantics and uses a native <button> in the player cell to open Player Spotlight
     fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
     const squadFilterStatus = screen.getByTestId('season-recap-squad-filter-status');
     assert.equal(squadFilterStatus.getAttribute('role'), 'status');
@@ -1017,20 +1023,31 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.equal(royTr.getAttribute('tabindex'), null);
 
     fireEvent.click(royBtn);
-    assert.equal(selected.length, 2, 'Clicking player button must invoke onSelectPlayer once');
+    const roySpotlight = await screen.findByTestId('season-recap-player-spotlight');
+    assert.ok(within(roySpotlight).getByRole('heading', { name: 'Roy Kent' }));
+    fireEvent.click(within(roySpotlight).getByRole('button', { name: /Open Full Profile/i }));
+    assert.equal(selected.length, 2, 'Clicking Open Full Profile must invoke onSelectPlayer once');
     assert.equal(selected[1].uid, 6);
 
-    // Pointer click on another cell in the row also selects the player
-    const cells = royTr.querySelectorAll('td');
+    // Pointer click on another cell in the row also opens the player in Spotlight
+    fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
+    const royTrAgain = screen.getByRole('button', { name: 'Roy Kent' }).closest('tr');
+    assert.ok(royTrAgain);
+    const cells = royTrAgain.querySelectorAll('td');
     assert.ok(cells.length >= 2);
     fireEvent.click(cells[1]!);
-    assert.equal(selected.length, 3);
-    assert.equal(selected[2].uid, 6);
+    const roySpotlightAgain = await screen.findByTestId('season-recap-player-spotlight');
+    assert.ok(within(roySpotlightAgain).getByRole('heading', { name: 'Roy Kent' }));
 
     // Filter change announces count via FilterResultsStatus (Reset filters stays outside)
+    fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
+    const squadFilterStatusAgain = screen.getByTestId('season-recap-squad-filter-status');
     fireEvent.click(screen.getByRole('button', { name: 'GK' }));
-    assert.match(squadFilterStatus.textContent ?? '', /Showing \d+ of 11 active squad players\./);
-    assert.equal(squadFilterStatus.querySelector('button'), null);
+    assert.match(
+      squadFilterStatusAgain.textContent ?? '',
+      /Showing \d+ of 11 active squad players\./,
+    );
+    assert.equal(squadFilterStatusAgain.querySelector('button'), null);
     fireEvent.click(screen.getByRole('button', { name: 'All Positions' }));
 
     // 3. Best XI Lab List view & Pitch view nodes forward player selection
@@ -1038,14 +1055,14 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'List' }));
     const listBtn = screen.getByRole('button', { name: /Jamie Tartt/i });
     fireEvent.click(listBtn);
-    assert.equal(selected.length, 4);
-    assert.equal(selected[3].uid, 9);
+    assert.equal(selected.length, 3);
+    assert.equal(selected[2].uid, 9);
 
     fireEvent.click(screen.getByRole('button', { name: 'Pitch' }));
     const pitchNode = screen.getByRole('button', { name: /Tartt/i });
     fireEvent.keyDown(pitchNode, { key: ' ' });
-    assert.equal(selected.length, 5);
-    assert.equal(selected[4].uid, 9);
+    assert.equal(selected.length, 4);
+    assert.equal(selected[3].uid, 9);
   });
 
   test('R806: forwards selected Best XI Lab formation into HTML and Markdown exports', async () => {
@@ -1779,5 +1796,174 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     const loanBtn = screen.getByRole('button', { name: /View in Loaned Out/i });
     assert.match(loanBtn.className, /\bmax-w-full\b/);
     assert.doesNotMatch(loanBtn.className, /\bwhitespace-nowrap\b/);
+  });
+
+  test('R884: supports View One by One, filtered/sorted stepping, arrow keys, picker, Loaned Out scope without Open Full Profile, and PNG export toast fallback', async () => {
+    const selected: PlayerRecord[] = [];
+    const toasts: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((toast) => toasts.push(toast));
+
+    const twoLoans: DecodedLoanedOutPlayer[] = [
+      ...makeLoansOut(),
+      {
+        ...makeLoansOut()[0],
+        uid: 902,
+        name: 'Will Kitman',
+        position: 'D (R)',
+        loanClub: 'Bristol City',
+        loanEnd: '31/05/2027',
+        rating: 6.95,
+        minutes: 1800,
+        goals: 1,
+        assists: 3,
+      },
+    ];
+
+    try {
+      render(
+        <SeasonRecapAwardsCard
+          clubName="AFC Richmond"
+          saveDate="2027-05-24"
+          players={makeFullSquad()}
+          matches={makeMatches()}
+          loansOut={twoLoans}
+          tacticFormation="4-3-3 DM Wide"
+          onSelectPlayer={(p) => selected.push(p)}
+        />,
+      );
+
+      // 1. Squad Grades: filter to FWD, click View One by One, verify filtered order (2 forwards)
+      fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
+      const posGroup = screen.getByRole('group', { name: 'Filter by position group' });
+      fireEvent.click(within(posGroup).getByRole('button', { name: 'FWD' }));
+      fireEvent.click(screen.getByRole('button', { name: /View One by One/i }));
+
+      const spotlight = await screen.findByTestId('season-recap-player-spotlight');
+      assert.equal(
+        within(spotlight).getByTestId('season-recap-spotlight-counter').textContent,
+        '1 of 2',
+      );
+      assert.ok(within(spotlight).getByRole('heading', { name: 'Jamie Tartt' }));
+      assert.ok(within(spotlight).getByText('Player of the Season'));
+      assert.ok(within(spotlight).getByText(/Best XI/i));
+      assert.ok(within(spotlight).getByText('18.50')); // xG for active squad
+      assert.doesNotMatch(spotlight.textContent ?? '', /\b(?:CA|PA)\b/);
+
+      // Previous disabled at start; Next steps to Dani Rojas
+      const prevBtn = within(spotlight).getByRole('button', { name: 'Previous' });
+      const nextBtn = within(spotlight).getByRole('button', { name: 'Next' });
+      assert.equal(prevBtn.hasAttribute('disabled'), true);
+      fireEvent.click(nextBtn);
+      assert.equal(
+        within(spotlight).getByTestId('season-recap-spotlight-counter').textContent,
+        '2 of 2',
+      );
+      assert.ok(within(spotlight).getByRole('heading', { name: 'Dani Rojas' }));
+      assert.equal(nextBtn.hasAttribute('disabled'), true);
+
+      // Keyboard ArrowLeft steps back to Jamie Tartt; ArrowRight steps forward
+      fireEvent.keyDown(spotlight, { key: 'ArrowLeft' });
+      assert.ok(within(spotlight).getByRole('heading', { name: 'Jamie Tartt' }));
+      fireEvent.keyDown(spotlight, { key: 'ArrowRight' });
+      assert.ok(within(spotlight).getByRole('heading', { name: 'Dani Rojas' }));
+
+      // Picker select changes player directly
+      const picker = within(spotlight).getByLabelText(
+        'Select player in spotlight',
+      ) as HTMLSelectElement;
+      fireEvent.change(picker, { target: { value: 'p-9' } });
+      assert.ok(within(spotlight).getByRole('heading', { name: 'Jamie Tartt' }));
+
+      // Open Full Profile invokes onSelectPlayer for active squad player
+      fireEvent.click(within(spotlight).getByRole('button', { name: /Open Full Profile/i }));
+      assert.equal(selected.length, 1);
+      assert.equal(selected[0].uid, 9);
+
+      // Save Season Card PNG shows toast error when canvas 2D context is unavailable (happy-dom)
+      await act(async () => {
+        fireEvent.click(within(spotlight).getByRole('button', { name: /Save Season Card PNG/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.ok(toasts.some((t) => t.tone === 'error' && /PNG card/i.test(t.text)));
+      });
+
+      // 2. Loaned Out tab: View One by One and row click open Loaned Out scope without Open Full Profile
+      fireEvent.click(screen.getByRole('tab', { name: 'Loaned Out (2)' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Will Kitman' }));
+      const loaneeSpotlight = await screen.findByTestId('season-recap-player-spotlight');
+      assert.ok(within(loaneeSpotlight).getByRole('heading', { name: 'Will Kitman' }));
+      assert.ok(within(loaneeSpotlight).getByTestId('season-recap-spotlight-loan-info'));
+      assert.ok(within(loaneeSpotlight).getByText('Bristol City'));
+      assert.ok(within(loaneeSpotlight).getByText(/Loan ends 31\/05\/2027/));
+      assert.equal(
+        within(loaneeSpotlight).queryByRole('button', { name: /Open Full Profile/i }),
+        null,
+      );
+
+      // Step Previous to Moe Bumbercatch
+      fireEvent.click(within(loaneeSpotlight).getByRole('button', { name: 'Previous' }));
+      assert.ok(within(loaneeSpotlight).getByRole('heading', { name: 'Moe Bumbercatch' }));
+      assert.ok(within(loaneeSpotlight).getByText('Watford'));
+
+      // Scope toggle switches back to Active Squad
+      const scopeGroup = within(loaneeSpotlight).getByRole('group', {
+        name: 'Spotlight player scope',
+      });
+      fireEvent.click(within(scopeGroup).getByRole('button', { name: /Active Squad/i }));
+      assert.ok(within(loaneeSpotlight).getByRole('heading', { name: 'Jamie Tartt' }));
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('R884: renders Fast Sync pending notice and empty-state recovery in Player Spotlight', async () => {
+    const zeroSquad = makeFullSquad().map((p) => ({
+      ...p,
+      minutes: 0,
+      rating: null,
+      goals: 0,
+      assists: 0,
+    }));
+    let fullSyncCalls = 0;
+
+    const { rerender } = render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-08-01"
+        players={zeroSquad}
+        matches={[]}
+        loansOut={[]}
+        isFastSync
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Player Spotlight' }));
+    const fastSyncNotice = await screen.findByTestId('season-recap-spotlight-fast-sync-notice');
+    fireEvent.click(within(fastSyncNotice).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 1);
+
+    // Full Sync with active squad but 0 loaned-out players -> Loaned Out scope shows empty state with switch CTA
+    rerender(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        loansOut={[]}
+        isFastSync={false}
+      />,
+    );
+
+    const spotlight = await screen.findByTestId('season-recap-player-spotlight');
+    const scopeGroup = within(spotlight).getByRole('group', { name: 'Spotlight player scope' });
+    fireEvent.click(within(scopeGroup).getByRole('button', { name: /Loaned Out \(0\)/i }));
+    const emptyState = within(spotlight).getByTestId('season-recap-spotlight-empty');
+    assert.ok(within(emptyState).getByText(/No graded loaned-out players/i));
+    fireEvent.click(within(emptyState).getByRole('button', { name: /View Active Squad/i }));
+    assert.ok(within(spotlight).getByRole('heading', { name: 'Jamie Tartt' }));
   });
 });

@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trophy,
+  UserRound,
   Users,
 } from 'lucide-react';
 import { FilterResultsStatus } from './ui/FilterResultsStatus';
@@ -61,6 +62,9 @@ const SeasonDataGraphicsPanel = createRetryableLazy(() =>
 const BestXiPitchCard = createRetryableLazy(() =>
   import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
 );
+const SeasonPlayerSpotlightPanel = createRetryableLazy(() =>
+  import('./SeasonPlayerSpotlightPanel').then((m) => ({ default: m.SeasonPlayerSpotlightPanel })),
+);
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -86,7 +90,14 @@ export interface SeasonRecapAwardsCardProps {
 }
 
 type RecapTabId =
-  'overview' | 'manager_card' | 'data_graphics' | 'best_xi' | 'squad_grades' | 'loaned_out';
+  | 'overview'
+  | 'manager_card'
+  | 'data_graphics'
+  | 'best_xi'
+  | 'squad_grades'
+  | 'loaned_out'
+  | 'player_spotlight';
+type SpotlightScope = 'squad' | 'loaned_out';
 type GradeFilterValue = 'ALL' | 'S' | 'A' | 'B' | 'C' | 'D-F';
 type PositionFilterValue = 'ALL' | SeasonPositionGroup;
 type SquadSortKey = 'score' | 'rating' | 'minutes' | 'ga';
@@ -98,6 +109,7 @@ const RECAP_TAB_IDS: readonly RecapTabId[] = [
   'best_xi',
   'squad_grades',
   'loaned_out',
+  'player_spotlight',
 ];
 const POSITION_FILTER_OPTIONS: ReadonlyArray<{ id: PositionFilterValue; label: string }> = [
   { id: 'ALL', label: 'All Positions' },
@@ -196,6 +208,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   const [positionFilter, setPositionFilter] = useState<PositionFilterValue>('ALL');
   const [sortBy, setSortBy] = useState<SquadSortKey>('score');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+  const [spotlightScope, setSpotlightScope] = useState<SpotlightScope>('squad');
+  const [spotlightSquadId, setSpotlightSquadId] = useState<string | null>(null);
+  const [spotlightLoaneeUid, setSpotlightLoaneeUid] = useState<number | null>(null);
   const { registerTarget: registerGradeFocusTarget, requestFocus: requestGradeFocus } =
     useInlineFocusHandoff();
   const [exportingFormat, setExportingFormat] = useState<'html' | 'markdown' | null>(null);
@@ -443,6 +458,29 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   const handleExportHtml = () => runExport('html');
   const handleExportMarkdown = () => runExport('markdown');
 
+  const openSquadPlayerInSpotlight = (
+    playerId: string | null,
+    options: { resetFiltersIfHidden?: boolean } = {},
+  ) => {
+    if (
+      options.resetFiltersIfHidden &&
+      playerId &&
+      !filteredSquadGrades.some((p) => p.id === playerId)
+    ) {
+      setGradeFilter('ALL');
+      setPositionFilter('ALL');
+    }
+    setSpotlightScope('squad');
+    setSpotlightSquadId(playerId ?? filteredSquadGrades[0]?.id ?? squadGrades[0]?.id ?? null);
+    handleTabChange('player_spotlight', 'side_card');
+  };
+
+  const openLoaneeInSpotlight = (loaneeUid: number | null) => {
+    setSpotlightScope('loaned_out');
+    setSpotlightLoaneeUid(loaneeUid ?? loanedOutGrades[0]?.uid ?? null);
+    handleTabChange('player_spotlight', 'side_card');
+  };
+
   const tabLabels: Record<RecapTabId, string> = {
     overview: 'Overview & Awards',
     manager_card: report.managerReportCard?.overallGrade
@@ -452,6 +490,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
     best_xi: formationCount > 0 ? `Best XI Lab (${formationCount})` : 'Best XI Lab',
     squad_grades: `Squad Grades (${squadGrades.length})`,
     loaned_out: `Loaned Out (${loanedOutGrades.length})`,
+    player_spotlight: 'Player Spotlight',
   };
 
   const gradeFilterOptions: ReadonlyArray<{ id: GradeFilterValue; label: string }> = [
@@ -630,7 +669,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         </div>
       )}
 
-      {/* 6-Tab Horizontal Navigation Bar */}
+      {/* 7-Tab Horizontal Navigation Bar */}
       <div
         {...tablist.getTablistProps()}
         className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar"
@@ -659,10 +698,10 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           {report.awards.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {report.awards.map((award) => {
-                const matchedPlayer = award.playerId
-                  ? (playerById.get(award.playerId) ?? null)
+                const matchedGradedPlayer = award.playerId
+                  ? (squadGrades.find((p) => p.id === award.playerId) ?? null)
                   : null;
-                const isInteractive = Boolean(matchedPlayer && onSelectPlayer);
+                const isInteractive = Boolean(matchedGradedPlayer);
                 const awardBody = (
                   <>
                     <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-500 dark:text-amber-400">
@@ -686,12 +725,16 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                   </>
                 );
 
-                if (isInteractive && matchedPlayer) {
+                if (isInteractive && matchedGradedPlayer) {
                   return (
                     <button
                       key={award.id}
                       type="button"
-                      onClick={() => onSelectPlayer?.(matchedPlayer)}
+                      onClick={() =>
+                        openSquadPlayerInSpotlight(matchedGradedPlayer.id, {
+                          resetFiltersIfHidden: true,
+                        })
+                      }
                       className="w-full min-w-0 text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1 transition-colors hover:border-sky-500/50 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       {awardBody}
@@ -1032,8 +1075,20 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             </div>
           </div>
 
-          <div className="type-meta font-mono text-slate-500 dark:text-slate-400">
-            Showing {filteredSquadGrades.length} of {squadGrades.length} active squad players
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="type-meta font-mono text-slate-500 dark:text-slate-400">
+              Showing {filteredSquadGrades.length} of {squadGrades.length} active squad players
+            </div>
+            {filteredSquadGrades.length > 0 && (
+              <button
+                type="button"
+                onClick={() => openSquadPlayerInSpotlight(filteredSquadGrades[0]?.id ?? null)}
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15 font-mono type-meta font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <UserRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>View One by One</span>
+              </button>
+            )}
           </div>
           <FilterResultsStatus
             message={
@@ -1122,96 +1177,73 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
-                    {filteredSquadGrades.map((player) => {
-                      const matchedPlayer =
-                        playerById.get(player.id) ??
-                        (typeof player.uid === 'number'
-                          ? playerByUid.get(player.uid)
-                          : undefined) ??
-                        null;
-                      const isRowInteractive = Boolean(matchedPlayer && onSelectPlayer);
-                      return (
-                        <tr
-                          key={player.id}
-                          onClick={
-                            isRowInteractive && matchedPlayer
-                              ? () => onSelectPlayer?.(matchedPlayer)
-                              : undefined
-                          }
-                          className={
-                            isRowInteractive
-                              ? 'hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer'
-                              : undefined
-                          }
-                        >
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
-                              {isRowInteractive && matchedPlayer ? (
-                                <button
-                                  type="button"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    onSelectPlayer?.(matchedPlayer);
-                                  }}
-                                  className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                                >
-                                  {player.name}
-                                </button>
-                              ) : (
-                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                                  {player.name}
-                                </span>
-                              )}
-                              <StatusBadge tone="info" size="xs">
-                                {player.position}
-                              </StatusBadge>
-                              {player.onLoan && (
-                                <StatusBadge tone="info" size="xs">
-                                  Loan In
-                                </StatusBadge>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-3 px-2 text-center">
-                            <span
-                              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(player.grade)}`}
+                    {filteredSquadGrades.map((player) => (
+                      <tr
+                        key={player.id}
+                        onClick={() => openSquadPlayerInSpotlight(player.id)}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer"
+                      >
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openSquadPlayerInSpotlight(player.id);
+                              }}
+                              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                             >
-                              {player.grade}
-                            </span>
-                          </td>
-                          <td className="py-3 px-2 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
-                                {player.score}
-                              </span>
-                              <div
-                                className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
-                                aria-hidden="true"
-                              >
-                                <div
-                                  className={`h-full rounded-full ${getScoreBarColor(player.grade)}`}
-                                  style={{ width: `${player.score}%` }}
-                                />
-                              </div>
-                            </div>
-                          </td>
-                          <td
-                            className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(player.rating)}`}
+                              {player.name}
+                            </button>
+                            <StatusBadge tone="info" size="xs">
+                              {player.position}
+                            </StatusBadge>
+                            {player.onLoan && (
+                              <StatusBadge tone="info" size="xs">
+                                Loan In
+                              </StatusBadge>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-2 text-center">
+                          <span
+                            className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(player.grade)}`}
                           >
-                            {player.rating !== null ? player.rating.toFixed(2) : '--'}
-                          </td>
-                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                            {player.minutes.toLocaleString()}
-                          </td>
-                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
-                            {player.goals} / {player.assists}
-                          </td>
-                          <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400">
-                            {player.rationale}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                            {player.grade}
+                          </span>
+                        </td>
+                        <td className="py-3 px-2 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
+                              {player.score}
+                            </span>
+                            <div
+                              className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                              aria-hidden="true"
+                            >
+                              <div
+                                className={`h-full rounded-full ${getScoreBarColor(player.grade)}`}
+                                style={{ width: `${player.score}%` }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td
+                          className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(player.rating)}`}
+                        >
+                          {player.rating !== null ? player.rating.toFixed(2) : '--'}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                          {player.minutes.toLocaleString()}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                          {player.goals} / {player.assists}
+                        </td>
+                        <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400">
+                          {player.rationale}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </ScrollableTableRegion>
@@ -1253,134 +1285,208 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               </div>
             )
           ) : (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
-              <ScrollableTableRegion label="Loaned-out players season grades">
-                <table className="w-full text-left border-collapse">
-                  <caption className="sr-only">
-                    Loaned-out players season grades and performance rationale
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
-                      <th
-                        scope="col"
-                        className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
-                      >
-                        Player &amp; Position
-                      </th>
-                      <th
-                        scope="col"
-                        className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
-                      >
-                        Loan Club &amp; End
-                      </th>
-                      <th
-                        scope="col"
-                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-center"
-                      >
-                        Grade
-                      </th>
-                      <th
-                        scope="col"
-                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
-                      >
-                        Score
-                      </th>
-                      <th
-                        scope="col"
-                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
-                      >
-                        Avg Rating
-                      </th>
-                      <th
-                        scope="col"
-                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
-                      >
-                        Apps / Mins
-                      </th>
-                      <th
-                        scope="col"
-                        className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
-                      >
-                        G / A
-                      </th>
-                      <th
-                        scope="col"
-                        className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
-                      >
-                        Rationale
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
-                    {loanedOutGrades.map((loanee) => (
-                      <tr
-                        key={loanee.uid}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
-                      >
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                              {loanee.name}
-                            </span>
-                            <StatusBadge tone="info" size="xs">
-                              {loanee.position}
-                            </StatusBadge>
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="text-xs font-medium text-slate-900 dark:text-slate-100">
-                            {loanee.loanClub ?? 'Loan Club'}
-                          </div>
-                          {loanee.loanEnd && (
-                            <div className="font-mono type-meta text-slate-500 dark:text-slate-400">
-                              Ends {loanee.loanEnd}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 px-2 text-center">
-                          <span
-                            className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(loanee.grade)}`}
-                          >
-                            {loanee.grade}
-                          </span>
-                        </td>
-                        <td className="py-3 px-2 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
-                              {loanee.score}
-                            </span>
-                            <div
-                              className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
-                              aria-hidden="true"
-                            >
-                              <div
-                                className={`h-full rounded-full ${getScoreBarColor(loanee.grade)}`}
-                                style={{ width: `${loanee.score}%` }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-                        <td
-                          className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(loanee.rating)}`}
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="type-meta font-mono text-slate-500 dark:text-slate-400">
+                  Showing {loanedOutGrades.length} loaned-out{' '}
+                  {loanedOutGrades.length === 1 ? 'player' : 'players'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openLoaneeInSpotlight(loanedOutGrades[0]?.uid ?? null)}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15 font-mono type-meta font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <UserRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>View One by One</span>
+                </button>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+                <ScrollableTableRegion label="Loaned-out players season grades">
+                  <table className="w-full text-left border-collapse">
+                    <caption className="sr-only">
+                      Loaned-out players season grades and performance rationale
+                    </caption>
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
+                        <th
+                          scope="col"
+                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
                         >
-                          {loanee.rating !== null ? loanee.rating.toFixed(2) : '--'}
-                        </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                          {loanee.appearances} · {loanee.minutes.toLocaleString()}m
-                        </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
-                          {loanee.goals} / {loanee.assists}
-                        </td>
-                        <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400 max-w-xs">
-                          {loanee.rationale}
-                        </td>
+                          Player &amp; Position
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                        >
+                          Loan Club &amp; End
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-center"
+                        >
+                          Grade
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                        >
+                          Score
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                        >
+                          Avg Rating
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                        >
+                          Apps / Mins
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                        >
+                          G / A
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                        >
+                          Rationale
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </ScrollableTableRegion>
-            </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
+                      {loanedOutGrades.map((loanee) => (
+                        <tr
+                          key={loanee.uid}
+                          onClick={() => openLoaneeInSpotlight(loanee.uid)}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer"
+                        >
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  openLoaneeInSpotlight(loanee.uid);
+                                }}
+                                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                              >
+                                {loanee.name}
+                              </button>
+                              <StatusBadge tone="info" size="xs">
+                                {loanee.position}
+                              </StatusBadge>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <div className="text-xs font-medium text-slate-900 dark:text-slate-100">
+                              {loanee.loanClub ?? 'Loan Club'}
+                            </div>
+                            {loanee.loanEnd && (
+                              <div className="font-mono type-meta text-slate-500 dark:text-slate-400">
+                                Ends {loanee.loanEnd}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 px-2 text-center">
+                            <span
+                              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(loanee.grade)}`}
+                            >
+                              {loanee.grade}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
+                                {loanee.score}
+                              </span>
+                              <div
+                                className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                                aria-hidden="true"
+                              >
+                                <div
+                                  className={`h-full rounded-full ${getScoreBarColor(loanee.grade)}`}
+                                  style={{ width: `${loanee.score}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                          <td
+                            className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(loanee.rating)}`}
+                          >
+                            {loanee.rating !== null ? loanee.rating.toFixed(2) : '--'}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {loanee.appearances} · {loanee.minutes.toLocaleString()}m
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                            {loanee.goals} / {loanee.assists}
+                          </td>
+                          <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400 max-w-xs">
+                            {loanee.rationale}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollableTableRegion>
+              </div>
+            </>
           )}
+        </div>
+      )}
+
+      {/* Tab 7: Player Spotlight */}
+      {activeTab === 'player_spotlight' && (
+        <div {...tablist.getPanelProps('player_spotlight')} className="space-y-3">
+          <LazyBoundary
+            scopeLabel="Player Spotlight"
+            fallback={<InlineLazyFallback label="Player Spotlight" tall />}
+          >
+            <SeasonPlayerSpotlightPanel
+              clubName={report.clubName}
+              saveDate={report.saveDate}
+              scope={spotlightScope}
+              onScopeChange={(nextScope) => {
+                setSpotlightScope(nextScope);
+                if (nextScope === 'squad' && !spotlightSquadId && filteredSquadGrades[0]) {
+                  setSpotlightSquadId(filteredSquadGrades[0].id);
+                } else if (
+                  nextScope === 'loaned_out' &&
+                  spotlightLoaneeUid === null &&
+                  loanedOutGrades[0]
+                ) {
+                  setSpotlightLoaneeUid(loanedOutGrades[0].uid);
+                }
+              }}
+              squadPlayers={filteredSquadGrades}
+              totalSquadCount={squadGrades.length}
+              loanedOutPlayers={loanedOutGrades}
+              selectedSquadId={spotlightSquadId}
+              selectedLoaneeUid={spotlightLoaneeUid}
+              onSelectSquadId={setSpotlightSquadId}
+              onSelectLoaneeUid={setSpotlightLoaneeUid}
+              awards={report.awards}
+              bestXiLineup={activeBestXiLineup}
+              hasActiveSquadFilters={gradeFilter !== 'ALL' || positionFilter !== 'ALL'}
+              onResetSquadFilters={handleResetGradeFilters}
+              statsPending={report.statsPending}
+              isDemoMode={isDemoMode}
+              onRequestFullSync={onRequestFullSync}
+              resolveFullProfile={(gradedPlayer) =>
+                playerById.get(gradedPlayer.id) ??
+                (typeof gradedPlayer.uid === 'number'
+                  ? playerByUid.get(gradedPlayer.uid)
+                  : undefined) ??
+                null
+              }
+              onOpenFullProfile={onSelectPlayer}
+            />
+          </LazyBoundary>
         </div>
       )}
     </section>
