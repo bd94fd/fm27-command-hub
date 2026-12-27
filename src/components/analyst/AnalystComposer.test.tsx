@@ -19,6 +19,7 @@ import {
   type AnalystComposerHandle,
   type AnalystComposerProps,
 } from './AnalystComposer';
+import { PRIVACY_COPY } from '../../utils/privacyCopy';
 
 function buildProps(overrides: Partial<AnalystComposerProps> = {}): AnalystComposerProps {
   return {
@@ -227,5 +228,48 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
       assert.ok(tokens.includes('py-2'), `Expected py-2 on ${btn.textContent}`);
       assert.ok(tokens.includes('px-3'), `Expected px-3 on ${btn.textContent}`);
     }
+  });
+
+  test('R869: renders inline cloud save summary notice only when hasLoadedSave is true without blocking submission', () => {
+    let submits = 0;
+    const { rerender } = render(
+      <AnalystComposer
+        {...buildProps({
+          hasLoadedSave: false,
+          onSubmit: (e) => {
+            e?.preventDefault();
+            submits += 1;
+          },
+        })}
+      />,
+    );
+
+    assert.ok(
+      screen.queryByText(PRIVACY_COPY.analystCloudNotice) === null,
+      'Cloud save summary notice must stay hidden when no save is loaded',
+    );
+
+    rerender(
+      <AnalystComposer
+        {...buildProps({
+          hasLoadedSave: true,
+          onSubmit: (e) => {
+            e?.preventDefault();
+            submits += 1;
+          },
+        })}
+      />,
+    );
+
+    const notice = screen.getByText(PRIVACY_COPY.analystCloudNotice);
+    assert.ok(notice, 'Expected inline cloud save summary notice when hasLoadedSave is true');
+    assert.match(notice.textContent ?? '', /club save summary/i);
+    assert.match(notice.textContent ?? '', /raw CA\/PA removed/i);
+    assert.match(notice.textContent ?? '', /cloud AI/i);
+    assert.match(notice.textContent ?? '', /\.fm file decode stays on-device/i);
+
+    // Submitting still works immediately with zero extra clicks or blocking dialogs
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    assert.equal(submits, 1);
   });
 });

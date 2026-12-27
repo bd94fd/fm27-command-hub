@@ -42,6 +42,7 @@ import {
   type SelectTabHandler,
 } from '../utils/navigationUrl';
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT } from '../utils/sectionLabels';
+import { PRIVACY_COPY } from '../utils/privacyCopy';
 import { resolveCurrencySymbol, type CurrencySymbol } from '../utils/formatting';
 import { resolveImportCoverage } from '../utils/emptyStateCopy';
 import {
@@ -2721,6 +2722,15 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 </button>
               ))}
             </div>
+            {players.length > 0 && (
+              <p
+                className={`${
+                  turns.length > 0 ? 'hidden desktop-shell:block' : 'block'
+                } type-meta text-slate-600 dark:text-slate-400 leading-snug`}
+              >
+                {PRIVACY_COPY.analystQuickPromptCloudNotice}
+              </p>
+            )}
 
             {(turns.length > 0 || isSending) &&
               lazyCard(
