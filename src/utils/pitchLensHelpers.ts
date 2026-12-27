@@ -202,7 +202,8 @@ export function buildPitchTileLensBadge(
 
   if (lens === 'roles') {
     const role = phase === 'oop' ? slot.oopRole : slot.ipRole;
-    const fit = phase === 'oop' ? slot.oopFitPct : slot.ipFitPct;
+    const fit =
+      phase === 'oop' ? slot.oopFitPct : phase === 'combined' ? slot.combinedFitPct : slot.ipFitPct;
     const code = abbreviatePitchRole(role, phase === 'oop' ? 'oop' : 'ip');
     const ariaLabel =
       phase === 'combined'

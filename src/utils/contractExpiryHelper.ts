@@ -33,6 +33,17 @@ export function getPreContractWindowMonths(
     : DEFAULT_PRE_CONTRACT_WINDOW_MONTHS;
 }
 
+export function getMonthsUntilPreContractWindow(
+  effectiveExpiryMonths: number,
+  targetClubCountry?: string | null,
+  managedClubCountry?: string | null,
+): number | null {
+  const windowMonths = getPreContractWindowMonths(targetClubCountry, managedClubCountry);
+  return Number.isFinite(effectiveExpiryMonths) && effectiveExpiryMonths > windowMonths
+    ? effectiveExpiryMonths - windowMonths
+    : null;
+}
+
 /**
  * Parses FM27 contract or save dates (`DD/MM/YYYY`, `DD-MM-YYYY`, `YYYY-MM-DD`,
  * text dates like `15 Feb 2027`, or bare year) in UTC.

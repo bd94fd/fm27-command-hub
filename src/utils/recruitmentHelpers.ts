@@ -64,31 +64,15 @@ export function classifyExactPositionSlot(position: string): ExactPositionSlot {
   const p = (position || '').toUpperCase().trim();
   if (!p) return 'MC';
   if (p.includes('GK')) return 'GK';
-  if (/\bSTC\b|\bST\b|\bCF\b|ST\s*\(/i.test(p)) return 'STC';
-  if (p.includes('AML') || p.includes('AM (L') || p.includes('ML') || p.includes('M (L')) {
-    return 'AML';
-  }
-  if (p.includes('AMR') || p.includes('AM (R') || p.includes('MR') || p.includes('M (R')) {
-    return 'AMR';
-  }
-  if (p.includes('AMC') || p.includes('AM (C')) {
-    return 'AMC';
-  }
-  if (p.includes('DL') || p.includes('D (L') || p.includes('WBL') || p.includes('WB (L')) {
-    return 'DL';
-  }
-  if (p.includes('DR') || p.includes('D (R') || p.includes('WBR') || p.includes('WB (R')) {
-    return 'DR';
-  }
-  if (p.includes('DC') || p.includes('CB') || p.includes('D (C')) {
-    return 'DC';
-  }
-  if (p.includes('DM')) {
-    return 'DM';
-  }
-  if (p.includes('MC') || p.includes('M (C')) {
-    return 'MC';
-  }
+  if (/\bSTC?\b|\bCF\b|ST\s*\(/.test(p)) return 'STC';
+  if (/(AM|M)\s*\(?L|\b(LWF?|LM)\b/.test(p)) return 'AML';
+  if (/(AM|M)\s*\(?R|\b(RWF?|RM)\b/.test(p)) return 'AMR';
+  if (/AM\s*\(?C/.test(p)) return 'AMC';
+  if (/(D|WB)\s*\(?L|\bLW?B\b/.test(p)) return 'DL';
+  if (/(D|WB)\s*\(?R|\bRW?B\b/.test(p)) return 'DR';
+  if (/D\s*\(?C|CB/.test(p)) return 'DC';
+  if (p.includes('DM')) return 'DM';
+  if (/M\s*\(?C/.test(p)) return 'MC';
   if (p.startsWith('D')) return 'DC';
   if (p.startsWith('A') || p.startsWith('F')) return 'STC';
   return 'MC';
@@ -98,39 +82,12 @@ export function classifyPositionSlot(position: string): PositionSlot {
   const p = (position || '').toUpperCase().trim();
   if (!p) return 'DM_MC';
   if (p.includes('GK')) return 'GK';
-  if (/\bSTC\b|\bST\b|\bCF\b|ST\s*\(/i.test(p)) return 'ST';
-  if (
-    p.includes('AML') ||
-    p.includes('AMR') ||
-    p.includes('AMC') ||
-    p.includes('AM (') ||
-    p.includes('ML') ||
-    p.includes('MR') ||
-    p.includes('M (L') ||
-    p.includes('M (R') ||
-    p.includes('M/AM')
-  ) {
-    return 'AM_W';
-  }
-  if (
-    p.includes('WB') ||
-    p.includes('DL') ||
-    p.includes('DR') ||
-    p.includes('D (L') ||
-    p.includes('D (R') ||
-    p.includes('D/WB') ||
-    p.includes('FB')
-  ) {
-    return 'FB';
-  }
-  if (p.includes('DC') || p.includes('CB') || p.includes('D (C')) {
-    return 'DC';
-  }
-  if (p.includes('DM') || p.includes('MC') || p.includes('M (C')) {
-    return 'DM_MC';
-  }
+  if (/\bSTC?\b|\bCF\b|ST\s*\(/.test(p)) return 'ST';
+  if (/AM\s*\(?[LRC]|AM \(|M\s*\(?[LR]|M\/AM/.test(p)) return 'AM_W';
+  if (/WB|D\s*\(?[LR]|FB/.test(p)) return 'FB';
+  if (/D\s*\(?C|CB/.test(p)) return 'DC';
+  if (/DM|M\s*\(?C/.test(p)) return 'DM_MC';
   if (p.startsWith('D')) return 'DC';
-  if (p.startsWith('M')) return 'DM_MC';
   if (p.startsWith('A') || p.startsWith('F')) return 'ST';
   return 'DM_MC';
 }
@@ -139,24 +96,57 @@ export function getPositionGroup(position: string): Exclude<ScoutPositionGroup, 
   return classifyPositionGroup(position);
 }
 
-function readTargetAttr(
-  target: RecruitmentTarget,
-  primaryKey: keyof RecruitmentTarget['attributes'],
-  fallbackKeys: Array<keyof RecruitmentTarget['attributes']> = [],
-): number {
+type AttrKey = keyof RecruitmentTarget['attributes'];
+
+function readTargetAttr(target: RecruitmentTarget, keys: readonly AttrKey[]): number {
   const attrs = target.attributes || {};
-  const direct = attrs[primaryKey];
-  if (typeof direct === 'number' && Number.isFinite(direct) && direct > 0) {
-    return clampAttributeValue(direct);
-  }
-  for (const fk of fallbackKeys) {
-    const val = attrs[fk];
+  for (const key of keys) {
+    const val = attrs[key];
     if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
       return clampAttributeValue(val);
     }
   }
   return 10;
 }
+
+const POSITION_ATTR_SPECS: Record<PositionSlot, ReadonlyArray<readonly [string, ...AttrKey[]]>> = {
+  GK: [
+    ['Ref', 'reflexes', 'agility'],
+    ['Han', 'handling', 'firstTouch'],
+    ['Aer', 'aerialReach', 'jumpingReach'],
+    ['Pos', 'positioning', 'decisions', 'keyDecision'],
+  ],
+  DC: [
+    ['Tck', 'tackling'],
+    ['Mar', 'marking', 'tackling'],
+    ['Pos', 'positioning', 'decisions', 'keyDecision'],
+    ['Jum', 'jumpingReach', 'strength'],
+  ],
+  FB: [
+    ['Pac', 'pace', 'keyPace', 'acceleration'],
+    ['Sta', 'stamina', 'keyStamina'],
+    ['Tck', 'tackling'],
+    ['Cro', 'crossing', 'passing'],
+  ],
+  DM_MC: [
+    ['Pas', 'passing', 'vision', 'keyVision'],
+    ['Dec', 'decisions', 'keyDecision'],
+    ['Wor', 'workRate', 'determination'],
+    ['Sta', 'stamina', 'keyStamina'],
+  ],
+  AM_W: [
+    ['Pac', 'pace', 'keyPace', 'acceleration'],
+    ['Drb', 'dribbling', 'technique', 'firstTouch'],
+    ['Off', 'offTheBall', 'vision', 'keyVision'],
+    ['Pas', 'passing', 'crossing'],
+  ],
+  ST: [
+    ['Fin', 'finishing'],
+    ['Off', 'offTheBall', 'anticipation'],
+    ['Pac', 'pace', 'keyPace', 'acceleration'],
+    ['Com', 'composure', 'decisions', 'keyDecision'],
+  ],
+};
 
 /**
  * Returns 4 position-relevant visible attributes for a scouted target card.
@@ -168,60 +158,12 @@ function readTargetAttr(
  * - ST: Fin, Off, Pac, Com
  */
 export function getPositionRelevantAttributes(target: RecruitmentTarget): TargetAttributeChip[] {
-  const slot = classifyPositionSlot(target.primaryPosition);
-
-  if (slot === 'GK') {
-    return [
-      { label: 'Ref', value: readTargetAttr(target, 'reflexes', ['agility']) },
-      { label: 'Han', value: readTargetAttr(target, 'handling', ['firstTouch']) },
-      { label: 'Aer', value: readTargetAttr(target, 'aerialReach', ['jumpingReach']) },
-      { label: 'Pos', value: readTargetAttr(target, 'positioning', ['decisions', 'keyDecision']) },
-    ];
-  }
-
-  if (slot === 'DC') {
-    return [
-      { label: 'Tck', value: readTargetAttr(target, 'tackling') },
-      { label: 'Mar', value: readTargetAttr(target, 'marking', ['tackling']) },
-      { label: 'Pos', value: readTargetAttr(target, 'positioning', ['decisions', 'keyDecision']) },
-      { label: 'Jum', value: readTargetAttr(target, 'jumpingReach', ['strength']) },
-    ];
-  }
-
-  if (slot === 'FB') {
-    return [
-      { label: 'Pac', value: readTargetAttr(target, 'pace', ['keyPace', 'acceleration']) },
-      { label: 'Sta', value: readTargetAttr(target, 'stamina', ['keyStamina']) },
-      { label: 'Tck', value: readTargetAttr(target, 'tackling') },
-      { label: 'Cro', value: readTargetAttr(target, 'crossing', ['passing']) },
-    ];
-  }
-
-  if (slot === 'DM_MC') {
-    return [
-      { label: 'Pas', value: readTargetAttr(target, 'passing', ['vision', 'keyVision']) },
-      { label: 'Dec', value: readTargetAttr(target, 'decisions', ['keyDecision']) },
-      { label: 'Wor', value: readTargetAttr(target, 'workRate', ['determination']) },
-      { label: 'Sta', value: readTargetAttr(target, 'stamina', ['keyStamina']) },
-    ];
-  }
-
-  if (slot === 'AM_W') {
-    return [
-      { label: 'Pac', value: readTargetAttr(target, 'pace', ['keyPace', 'acceleration']) },
-      { label: 'Drb', value: readTargetAttr(target, 'dribbling', ['technique', 'firstTouch']) },
-      { label: 'Off', value: readTargetAttr(target, 'offTheBall', ['vision', 'keyVision']) },
-      { label: 'Pas', value: readTargetAttr(target, 'passing', ['crossing']) },
-    ];
-  }
-
-  // ST / CF
-  return [
-    { label: 'Fin', value: readTargetAttr(target, 'finishing') },
-    { label: 'Off', value: readTargetAttr(target, 'offTheBall', ['anticipation']) },
-    { label: 'Pac', value: readTargetAttr(target, 'pace', ['keyPace', 'acceleration']) },
-    { label: 'Com', value: readTargetAttr(target, 'composure', ['decisions', 'keyDecision']) },
-  ];
+  return POSITION_ATTR_SPECS[classifyPositionSlot(target.primaryPosition)].map(
+    ([label, ...keys]) => ({
+      label,
+      value: readTargetAttr(target, keys),
+    }),
+  );
 }
 
 /**

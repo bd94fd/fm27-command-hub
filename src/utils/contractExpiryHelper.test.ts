@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  getMonthsUntilPreContractWindow,
   monthsBetweenDates,
   parseContractDate,
   resolvePlayerContractMonthsLeft,
@@ -106,6 +107,29 @@ test('R683: resolveTargetContractExpiryMonths distinguishes decoded imminent exp
       contractExpiryMonths: Number.POSITIVE_INFINITY,
       expires: '30/06/2027',
     }),
+    null,
+  );
+});
+
+test('R860: getMonthsUntilPreContractWindow respects England domestic 1m vs cross-border 6m windows', () => {
+  // England domestic transfers use a 1-month pre-contract window
+  assert.equal(getMonthsUntilPreContractWindow(10, 'England', 'England'), 9);
+  assert.equal(getMonthsUntilPreContractWindow(4, 'ENG', 'England'), 3);
+  assert.equal(getMonthsUntilPreContractWindow(2, 'England', 'ENG'), 1);
+  assert.equal(getMonthsUntilPreContractWindow(1, 'England', 'England'), null);
+  assert.equal(getMonthsUntilPreContractWindow(0, 'England', 'England'), null);
+
+  // Cross-border and omitted country default to a 6-month Bosman window
+  assert.equal(getMonthsUntilPreContractWindow(10, 'France', 'England'), 4);
+  assert.equal(getMonthsUntilPreContractWindow(10, 'England', 'Spain'), 4);
+  assert.equal(getMonthsUntilPreContractWindow(10, 'England', undefined), 4);
+  assert.equal(getMonthsUntilPreContractWindow(6, 'France', 'England'), null);
+  assert.equal(getMonthsUntilPreContractWindow(4, 'France', 'England'), null);
+
+  // Non-finite inputs return null
+  assert.equal(getMonthsUntilPreContractWindow(Number.NaN, 'England', 'England'), null);
+  assert.equal(
+    getMonthsUntilPreContractWindow(Number.POSITIVE_INFINITY, 'England', 'England'),
     null,
   );
 });

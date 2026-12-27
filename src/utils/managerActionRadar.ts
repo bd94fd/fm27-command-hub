@@ -27,6 +27,7 @@ import {
 import {
   countExpiringPlayerContracts,
   resolvePlayerContractMonthsLeft,
+  resolveTargetContractExpiryMonths,
 } from './contractExpiryHelper';
 import { parseFmDate } from './fmDate';
 import { emitStorageQuotaWarning } from './feedbackBus';
@@ -730,13 +731,11 @@ function evaluateDismissedShortlistAlerts(
         validTransferValue <= q.quotedFee * 0.8
       ) {
         reason = `valuation dropped ${Math.round(((q.quotedFee - validTransferValue) / q.quotedFee) * 100)}%`;
-      } else if (
-        typeof t.contractExpiryMonths === 'number' &&
-        Number.isFinite(t.contractExpiryMonths) &&
-        t.contractExpiryMonths >= 0 &&
-        t.contractExpiryMonths <= 6
-      ) {
-        reason = 'entered final 6m of contract';
+      } else {
+        const expiryMonths = resolveTargetContractExpiryMonths(t);
+        if (expiryMonths !== null && expiryMonths <= 6) {
+          reason = 'entered final 6m of contract';
+        }
       }
       if (reason) {
         if (!leadName) {
