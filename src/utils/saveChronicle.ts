@@ -29,6 +29,7 @@ import {
   formatStarRating,
   type CurrencySymbol,
 } from './formatting';
+import { readValidAbility } from './playerMetricGuards';
 import { readValidMarketValue } from './valuationGuards';
 
 export { formatOrdinal };
@@ -166,7 +167,7 @@ function toTransferHighlight(
   return {
     name: player.name,
     position: player.position,
-    abilityStars: formatStarRating(player.ability),
+    abilityStars: formatStarRating(readValidAbility(player.ability)),
     marketValueLabel:
       validMarketValue !== null ? formatClubMoney(validMarketValue, currencySymbol) : null,
   };
@@ -264,19 +265,31 @@ function buildEnrichedChronicleChapter(
     const latestPermanent = latestSnap.players.filter((p) => !p.onTrial);
     const earlyUids = new Set(earliestPermanent.map((p) => p.uid));
     const lateUids = new Set(latestPermanent.map((p) => p.uid));
-    const byStars = (a: ChronicleTransferHighlight, b: ChronicleTransferHighlight) =>
-      Number.parseFloat(b.abilityStars) - Number.parseFloat(a.abilityStars);
+    const byStars = (a: CompactPlayerSnapshot, b: CompactPlayerSnapshot) => {
+      const aStars = readValidAbility(a.ability);
+      const bStars = readValidAbility(b.ability);
+      return (
+        (aStars === bStars ? 0 : (bStars ?? -Infinity) - (aStars ?? -Infinity)) ||
+        a.name.localeCompare(b.name)
+      );
+    };
+    const arrivalPlayers: CompactPlayerSnapshot[] = [];
+    const departurePlayers: CompactPlayerSnapshot[] = [];
     for (const p of latestPermanent) {
       if (!earlyUids.has(p.uid)) {
         arrivalUids.add(p.uid);
-        arrivals.push(toTransferHighlight(p, currencySymbol));
+        arrivalPlayers.push(p);
       }
     }
     for (const p of earliestPermanent) {
-      if (!lateUids.has(p.uid)) departures.push(toTransferHighlight(p, currencySymbol));
+      if (!lateUids.has(p.uid)) departurePlayers.push(p);
     }
-    arrivals.sort(byStars);
-    departures.sort(byStars);
+    arrivals.push(
+      ...arrivalPlayers.sort(byStars).map((p) => toTransferHighlight(p, currencySymbol)),
+    );
+    departures.push(
+      ...departurePlayers.sort(byStars).map((p) => toTransferHighlight(p, currencySymbol)),
+    );
 
     const eBal = earliestSnap.balanceNum;
     const lBal = latestSnap.balanceNum;

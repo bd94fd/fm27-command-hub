@@ -9,6 +9,7 @@
  */
 
 import { PlayerRecord } from '../types/fm27';
+import { readValidAge } from './ageValidity';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 import { readValidAttribute } from './attributeValidity';
 import {
@@ -79,15 +80,13 @@ export function evaluatePlayerMetaScore(player: PlayerRecord): PlayerMetaEvaluat
   const metaScore = Number((sum / totalWeight).toFixed(2));
 
   // Estimate PA Meta uplift from remaining star headroom (physicals taper after age 23)
-  const hasFiniteAbility = typeof player.ability === 'number' && Number.isFinite(player.ability);
-  const rawPotential = player.potential ?? player.ability;
-  const hasFinitePotential = typeof rawPotential === 'number' && Number.isFinite(rawPotential);
-  const hasFiniteAge = typeof player.age === 'number' && Number.isFinite(player.age);
-
+  const validAbility = readValidAge(player.ability);
+  const validPotential = readValidAge(player.potential ?? player.ability);
+  const validAge = readValidAge(player.age);
   let paMetaScore: number | null = null;
-  if (hasFiniteAbility && hasFinitePotential && hasFiniteAge) {
-    const starHeadroom = Math.max(0, rawPotential - player.ability);
-    const ageFactor = player.age <= 21 ? 1.0 : player.age <= 24 ? 0.65 : 0.25;
+  if (validAbility !== null && validPotential !== null && validAge !== null) {
+    const starHeadroom = Math.max(0, validPotential - validAbility);
+    const ageFactor = validAge <= 21 ? 1.0 : validAge <= 24 ? 0.65 : 0.25;
     const projectedUplift = starHeadroom * 1.15 * ageFactor;
     const computed = Number(
       Math.min(20, Math.max(metaScore, metaScore + projectedUplift)).toFixed(2),

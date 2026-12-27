@@ -1957,3 +1957,101 @@ test('R825: solveBestXiWarRoomAndFullFit reuses single solve on fully fit squad 
   assert.deepEqual(mixedRes.warRoomSolved, expectedWarRoom);
   assert.deepEqual(mixedRes.fullFitSolved, expectedFullFit);
 });
+
+test('R861: applyCustomSlotOverrides enforces minSharpness, minCondition, excludePlayerIds, and baseline excludedPlayers', () => {
+  const baseSquad = buildFullSquad();
+  const unfitStar = makePlayer('st_unfit_star', 'Unfit Star Striker', 'STC', {
+    ability: 5.0,
+    sharpness: 30,
+    condition: 95,
+    attributes: { finishing: 19, pace: 18, acceleration: 18, offTheBall: 18, composure: 18 },
+  });
+  const tiredStar = makePlayer('st_tired_star', 'Tired Star Striker', 'STC', {
+    ability: 4.9,
+    sharpness: 95,
+    condition: 55,
+    attributes: { finishing: 19, pace: 18, acceleration: 18, offTheBall: 18, composure: 18 },
+  });
+  const excludedStar = makePlayer('st_excluded_star', 'Manually Excluded Star', 'STC', {
+    ability: 4.8,
+    sharpness: 95,
+    condition: 95,
+    attributes: { finishing: 19, pace: 18, acceleration: 18, offTheBall: 18, composure: 18 },
+  });
+  const squad = [...baseSquad, unfitStar, tiredStar, excludedStar];
+
+  // 1. Commit 30a3cde4 repro: minSharpness 70 excludes st_unfit_star; moving starter ST to DR must not refill ST or B-Team with st_unfit_star
+  const baseSharp = solveBestXi(squad, {
+    shape: '4-3-3 DM Wide',
+    minSharpness: 70,
+    minCondition: 80,
+    excludePlayerIds: ['st_excluded_star'],
+    includeBTeam: true,
+  });
+  const starterSt = baseSharp.startingXI.find((s) => s.slotId === 'ST')?.player;
+  assert.ok(starterSt);
+  assert.notEqual(starterSt.id, 'st_unfit_star');
+  assert.notEqual(starterSt.id, 'st_tired_star');
+  assert.notEqual(starterSt.id, 'st_excluded_star');
+
+  // Even when filter options are omitted on applyCustomSlotOverrides, baseline bestXi.excludedPlayers persist
+  const movedWithoutFilterOpts = applyCustomSlotOverrides(baseSharp, squad, {
+    customSlots: [{ slotId: 'DR', playerId: starterSt.id }],
+  });
+  const allPickedWithoutOpts = new Set([
+    ...movedWithoutFilterOpts.startingXI.map((s) => s.player?.id).filter(Boolean),
+    ...movedWithoutFilterOpts.rotatedBTeam.map((s) => s.player?.id).filter(Boolean),
+  ]);
+  assert.equal(
+    movedWithoutFilterOpts.startingXI.find((s) => s.slotId === 'DR')?.player?.id,
+    starterSt.id,
+  );
+  assert.equal(allPickedWithoutOpts.has('st_unfit_star'), false);
+  assert.equal(allPickedWithoutOpts.has('st_tired_star'), false);
+  assert.equal(allPickedWithoutOpts.has('st_excluded_star'), false);
+
+  // 2. Direct manual override targeting an excluded player is rejected
+  const rejectedManual = applyCustomSlotOverrides(baseSharp, squad, {
+    customSlots: [
+      { slotId: 'ST', playerId: 'st_unfit_star' },
+      { slotId: 'DR', playerId: 'st_tired_star' },
+      { slotId: 'DL', playerId: 'st_excluded_star' },
+    ],
+  });
+  assert.equal(rejectedManual, baseSharp);
+
+  // 3. Passing stricter minCondition, minSharpness, and excludePlayerIds directly to applyCustomSlotOverrides
+  const baseUnfiltered = solveBestXi(squad, {
+    shape: '4-3-3 DM Wide',
+    includeBTeam: true,
+  });
+  const drStarter = baseUnfiltered.startingXI.find((s) => s.slotId === 'DR')?.player;
+  assert.ok(drStarter);
+  const tightened = applyCustomSlotOverrides(baseUnfiltered, squad, {
+    customSlots: [{ slotId: 'DL', playerId: drStarter.id }],
+    minSharpness: 70,
+    minCondition: 80,
+    excludePlayerIds: ['st_excluded_star'],
+  });
+  const tightenedIds = new Set([
+    ...tightened.startingXI.map((s) => s.player?.id).filter(Boolean),
+    ...tightened.rotatedBTeam.map((s) => s.player?.id).filter(Boolean),
+  ]);
+  assert.equal(tightenedIds.has('st_unfit_star'), false);
+  assert.equal(tightenedIds.has('st_tired_star'), false);
+  assert.equal(tightenedIds.has('st_excluded_star'), false);
+
+  const excludedMap = new Map(tightened.excludedPlayers.map((e) => [e.player.id, e.reasons]));
+  assert.ok(excludedMap.get('st_unfit_star')?.some((r) => r.includes('Sharpness')));
+  assert.ok(excludedMap.get('st_tired_star')?.some((r) => r.includes('Condition')));
+  assert.ok(excludedMap.get('st_excluded_star')?.includes('Manually excluded'));
+
+  // No duplicates across startingXI and rotatedBTeam
+  const xiIds = tightened.startingXI.map((s) => s.player?.id).filter(Boolean);
+  assert.equal(new Set(xiIds).size, xiIds.length);
+  for (const bSlot of tightened.rotatedBTeam) {
+    if (bSlot.player) {
+      assert.equal(xiIds.includes(bSlot.player.id), false);
+    }
+  }
+});
