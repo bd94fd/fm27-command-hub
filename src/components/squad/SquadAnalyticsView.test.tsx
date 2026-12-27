@@ -183,4 +183,29 @@ describe('R723 SquadAnalyticsView interactions', () => {
     assert.ok(screen.getByText(/No competitive pressing stats decoded yet/i));
     assert.ok(screen.getByText(/minutes share updates once matches are played/i));
   });
+
+  test('R885: passes lastMatchTactic, squadPlanner, and squadTransferAudit into WageValueChart with all 4 audit tabs', () => {
+    harness.matchMedia.setMatches(() => false);
+    const players = makeComponentSquad();
+    const audit = buildSquadTransferAudit(players, '15/08/2026', undefined, undefined);
+
+    render(
+      <SquadAnalyticsView
+        players={players}
+        lastMatchTactic={null}
+        squadPlanner={null}
+        activeRadarPlayer={players[0] ?? null}
+        setRadarPlayerId={() => {}}
+        squadTransferAudit={audit}
+      />,
+    );
+
+    assert.ok(screen.getByText('Weekly Wage Bill:'));
+    assert.ok(screen.getByText('Surplus Savings:'));
+    assert.ok(screen.getByText('Overpaid >=1.5x:'));
+    assert.ok(screen.getByRole('tab', { name: /Overpaid \(/i }));
+    assert.ok(screen.getByRole('tab', { name: /Surplus Audit \(/i }));
+    assert.ok(screen.getByRole('tab', { name: 'Best Value' }));
+    assert.ok(screen.getByRole('tab', { name: 'Heaviest Wages' }));
+  });
 });

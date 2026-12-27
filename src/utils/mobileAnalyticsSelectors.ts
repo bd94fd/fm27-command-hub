@@ -7,8 +7,13 @@
  */
 
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { LastMatchTacticBlueprint, SquadPlannerSlot } from '../types/fmSave';
+import { isAgeAtMost, readValidAge } from './ageValidity';
 import { resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyMatchEntryBucket, sortMatchesChronologically } from './matchScopeHelpers';
+import { classifyPositionGroup, type PositionGroup } from './positionGroup';
+import { isFirstTeamPlayer, isLoanedOutSquadPlayer } from './squadPoolSummary';
+import type { PositionBucketCode, SquadTransferAuditSummary } from './transferAudit';
 
 export type AnalyticsDeckTabId = 'pitch' | 'finishing' | 'pressing' | 'age' | 'depth';
 
@@ -493,6 +498,442 @@ export function buildWageValueRows(players: readonly PlayerRecord[]): WageValueR
       if (b.valueScore !== a.valueScore) return b.valueScore - a.valueScore;
       return a.player.name.localeCompare(b.player.name);
     });
+}
+
+export const OVERPAID_PEER_RATIO_THRESHOLD = 1.5;
+export const MIN_PEER_GROUP_SIZE = 5;
+
+export type SquadWageRoleBucket = 'Starter' | 'Depth' | 'Prospect' | 'Surplus' | 'Out on Loan';
+
+export type WagePeerAgeBand = 'developing' | 'rising' | 'peak' | 'veteran' | 'unknown';
+
+export type WagePeerScope =
+  'exact' | 'ability_position' | 'ability_band' | 'broader_ability' | 'squad';
+
+export type WageClassificationSource = 'tactic' | 'planner' | 'positional_needs' | 'stars_fallback';
+
+export interface SquadWageReviewRow {
+  player: PlayerRecord;
+  wagePw: number;
+  roleBucket: SquadWageRoleBucket;
+  abilityBand: number | null;
+  ageBand: WagePeerAgeBand;
+  positionGroup: PositionGroup;
+  peerMedianWagePw: number;
+  peerRatio: number;
+  peerScope: WagePeerScope;
+  peerSampleSize: number;
+  isOverpaid: boolean;
+}
+
+export interface SquadWageReview {
+  rows: SquadWageReviewRow[];
+  overpaidRows: SquadWageReviewRow[];
+  surplusRows: SquadWageReviewRow[];
+  paidPlayerCount: number;
+  weeklyWageBill: number;
+  surplusWeeklyTotal: number;
+  surplusSharePct: number;
+  overpaidCount: number;
+  roleCounts: Record<SquadWageRoleBucket, number>;
+  classificationSource: WageClassificationSource;
+}
+
+export interface BuildSquadWageReviewOptions {
+  lastMatchTactic?: LastMatchTacticBlueprint | null;
+  squadPlanner?: readonly SquadPlannerSlot[] | null;
+  squadTransferAudit?: SquadTransferAuditSummary | null;
+}
+
+function computeMedian(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+}
+
+function normalizeMatchName(name: string | null | undefined): string {
+  return (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function resolveAbilityBand(ability: number | null | undefined): number | null {
+  if (typeof ability !== 'number' || !Number.isFinite(ability) || ability <= 0) {
+    return null;
+  }
+  return Math.round(ability * 2) / 2;
+}
+
+function resolveWagePeerAgeBand(age: number | null | undefined): WagePeerAgeBand {
+  const validAge = readValidAge(age);
+  if (validAge === null) return 'unknown';
+  if (validAge <= 21) return 'developing';
+  if (validAge <= 24) return 'rising';
+  if (validAge <= 28) return 'peak';
+  return 'veteran';
+}
+
+function comparePlayersByVisibleStrength(a: PlayerRecord, b: PlayerRecord): number {
+  const abilityDiff = (b.ability || 0) - (a.ability || 0);
+  if (abilityDiff !== 0) return abilityDiff;
+  const ratingA = typeof a.rating === 'number' && Number.isFinite(a.rating) ? a.rating : 0;
+  const ratingB = typeof b.rating === 'number' && Number.isFinite(b.rating) ? b.rating : 0;
+  if (ratingB !== ratingA) return ratingB - ratingA;
+  const minutesDiff = (b.minutes || 0) - (a.minutes || 0);
+  if (minutesDiff !== 0) return minutesDiff;
+  return a.name.localeCompare(b.name);
+}
+
+function isDevelopingProspect(player: PlayerRecord): boolean {
+  const isYouthUnit = !isFirstTeamPlayer(player) || player.status === 'Youth';
+  if (isAgeAtMost(player.age, 22) && isYouthUnit) {
+    return true;
+  }
+  if (
+    isAgeAtMost(player.age, 21) &&
+    typeof player.potential === 'number' &&
+    Number.isFinite(player.potential) &&
+    typeof player.ability === 'number' &&
+    Number.isFinite(player.ability) &&
+    player.potential >= player.ability + 0.5
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const DEFAULT_STARTER_SLOTS_BY_BUCKET: Readonly<Record<PositionBucketCode, number>> = {
+  GK: 1,
+  RB: 1,
+  CB: 2,
+  LB: 1,
+  DM: 1,
+  CM: 2,
+  AM: 1,
+  W: 2,
+  ST: 1,
+};
+
+function selectCurrentSeasonPlannerSlots(
+  squadPlanner: readonly SquadPlannerSlot[] | null | undefined,
+): SquadPlannerSlot[] {
+  if (!squadPlanner || squadPlanner.length === 0) return [];
+  const current = squadPlanner.filter((slot) => slot.seasonOffset <= 0);
+  if (current.length > 0) return current;
+  let minOffset = Infinity;
+  for (const slot of squadPlanner) {
+    if (slot.seasonOffset < minOffset) minOffset = slot.seasonOffset;
+  }
+  return squadPlanner.filter((slot) => slot.seasonOffset === minOffset);
+}
+
+/**
+ * Audits paid squad contracts for peer-median wage ratios (>= 1.5x Overpaid),
+ * formation-derived role buckets (Starter, Depth, Prospect, Surplus, Out on Loan),
+ * and weekly surplus payroll relief (R885).
+ * Strictly excludes trialists and missing/£0-wage players, and uses only visible
+ * star ratings, visible ages, and position groups (zero raw CA/PA).
+ */
+export function buildSquadWageReview(
+  players: readonly PlayerRecord[],
+  options?: BuildSquadWageReviewOptions,
+): SquadWageReview {
+  const paidEntries: Array<{
+    player: PlayerRecord;
+    wagePw: number;
+    abilityBand: number | null;
+    ageBand: WagePeerAgeBand;
+    positionGroup: PositionGroup;
+    loanedOut: boolean;
+  }> = [];
+
+  for (const player of players) {
+    if (player.onTrial === true) continue;
+    const wagePw = resolveClubWeeklyWageShare(player);
+    if (wagePw === null || wagePw <= 0) continue;
+    paidEntries.push({
+      player,
+      wagePw,
+      abilityBand: resolveAbilityBand(player.ability),
+      ageBand: resolveWagePeerAgeBand(player.age),
+      positionGroup: classifyPositionGroup(player.position),
+      loanedOut: isLoanedOutSquadPlayer(player),
+    });
+  }
+
+  const emptyCounts: Record<SquadWageRoleBucket, number> = {
+    Starter: 0,
+    Depth: 0,
+    Prospect: 0,
+    Surplus: 0,
+    'Out on Loan': 0,
+  };
+
+  if (paidEntries.length === 0) {
+    return {
+      rows: [],
+      overpaidRows: [],
+      surplusRows: [],
+      paidPlayerCount: 0,
+      weeklyWageBill: 0,
+      surplusWeeklyTotal: 0,
+      surplusSharePct: 0,
+      overpaidCount: 0,
+      roleCounts: emptyCounts,
+      classificationSource: 'stars_fallback',
+    };
+  }
+
+  const activeEntries = paidEntries.filter((entry) => !entry.loanedOut);
+  const byUid = new Map<number, string>();
+  const byName = new Map<string, string>();
+  for (const entry of activeEntries) {
+    const uid = entry.player.uid;
+    if (typeof uid === 'number' && Number.isFinite(uid) && uid > 0 && !byUid.has(uid)) {
+      byUid.set(uid, entry.player.id);
+    }
+    const normName = normalizeMatchName(entry.player.name);
+    if (normName && !byName.has(normName)) {
+      byName.set(normName, entry.player.id);
+    }
+  }
+
+  const matchPlayerId = (uid?: number | null, name?: string | null): string | null => {
+    if (typeof uid === 'number' && Number.isFinite(uid) && uid > 0) {
+      const uidMatch = byUid.get(uid);
+      if (uidMatch) return uidMatch;
+    }
+    const normName = normalizeMatchName(name);
+    if (normName) {
+      return byName.get(normName) ?? null;
+    }
+    return null;
+  };
+
+  const starterIds = new Set<string>();
+  const depthIds = new Set<string>();
+  const lastMatchTactic = options?.lastMatchTactic ?? null;
+  const plannerSlots = selectCurrentSeasonPlannerSlots(options?.squadPlanner);
+  const positionalNeeds = options?.squadTransferAudit?.positionalNeeds ?? [];
+
+  let classificationSource: WageClassificationSource = 'stars_fallback';
+
+  // 1. Primary source: lastMatchTactic starters & substitutes
+  if (lastMatchTactic && lastMatchTactic.starters.length > 0) {
+    for (const slot of lastMatchTactic.starters) {
+      const id = matchPlayerId(slot.playerUid, slot.playerName);
+      if (id) starterIds.add(id);
+    }
+    for (const sub of lastMatchTactic.substitutes ?? []) {
+      const id = matchPlayerId(sub.playerUid, sub.playerName);
+      if (id && !starterIds.has(id)) depthIds.add(id);
+    }
+    if (starterIds.size > 0) {
+      classificationSource = 'tactic';
+    }
+  }
+
+  // 2. Secondary source: current-season Squad Planner (rank 0 -> Starter when no tactic starters, else Depth; rank 1 -> Depth)
+  if (plannerSlots.length > 0) {
+    const fillStartersFromPlanner = starterIds.size === 0;
+    let matchedAnyPlanner = false;
+    for (const slot of plannerSlots) {
+      const maxLen = Math.max(slot.playerUids?.length ?? 0, slot.playerNames?.length ?? 0);
+      for (let rank = 0; rank < Math.min(2, maxLen); rank += 1) {
+        const id = matchPlayerId(slot.playerUids?.[rank], slot.playerNames?.[rank]);
+        if (!id) continue;
+        matchedAnyPlanner = true;
+        if (rank === 0 && fillStartersFromPlanner && starterIds.size < 11) {
+          starterIds.add(id);
+        } else if (!starterIds.has(id)) {
+          depthIds.add(id);
+        }
+      }
+    }
+    if (matchedAnyPlanner && classificationSource === 'stars_fallback') {
+      classificationSource = 'planner';
+    }
+  }
+
+  // 3. Fallback when tactic & planner did not identify starters: squadTransferAudit.positionalNeeds
+  if (starterIds.size === 0 && positionalNeeds.length > 0) {
+    classificationSource = 'positional_needs';
+    const activeById = new Map(activeEntries.map((entry) => [entry.player.id, entry.player]));
+    for (const need of positionalNeeds) {
+      const bucketCandidates = need.players
+        .filter((p) => activeById.has(p.id) && p.status !== 'Surplus' && !isDevelopingProspect(p))
+        .sort(comparePlayersByVisibleStrength);
+      const starterQuota = Math.min(
+        DEFAULT_STARTER_SLOTS_BY_BUCKET[need.code] ?? 1,
+        Math.max(1, need.idealMin),
+      );
+      const depthQuota = Math.max(1, need.idealMax - starterQuota);
+      let assignedStarters = 0;
+      let assignedDepth = 0;
+      for (const candidate of bucketCandidates) {
+        if (starterIds.has(candidate.id) || depthIds.has(candidate.id)) continue;
+        if (assignedStarters < starterQuota && starterIds.size < 11) {
+          starterIds.add(candidate.id);
+          assignedStarters += 1;
+        } else if (assignedDepth < depthQuota && depthIds.size < 11) {
+          depthIds.add(candidate.id);
+          assignedDepth += 1;
+        }
+      }
+    }
+  }
+
+  // 4. Clean visible-star fallback when tactic, planner, and positionalNeeds are all absent
+  if (starterIds.size === 0) {
+    classificationSource = 'stars_fallback';
+    const eligibleSeniors = activeEntries
+      .map((entry) => entry.player)
+      .filter((p) => p.status !== 'Surplus' && !isDevelopingProspect(p))
+      .sort((a, b) => {
+        const starterBias = (b.status === 'Starter' ? 1 : 0) - (a.status === 'Starter' ? 1 : 0);
+        if (starterBias !== 0) return starterBias;
+        return comparePlayersByVisibleStrength(a, b);
+      });
+
+    for (const player of eligibleSeniors) {
+      if (starterIds.size < 11 && (player.status === 'Starter' || starterIds.size < 11)) {
+        if (player.status === 'Rotation' && starterIds.size >= 1) {
+          depthIds.add(player.id);
+        } else {
+          starterIds.add(player.id);
+        }
+      } else if (depthIds.size < 11) {
+        depthIds.add(player.id);
+      }
+    }
+  }
+
+  // Compute peer-median weekly wage ratio for each paid player
+  const allPaidWages = paidEntries.map((entry) => entry.wagePw);
+  const squadMedianWage = computeMedian(allPaidWages);
+
+  const roleCounts: Record<SquadWageRoleBucket, number> = { ...emptyCounts };
+
+  const rows: SquadWageReviewRow[] = paidEntries.map((entry) => {
+    let roleBucket: SquadWageRoleBucket;
+    if (entry.loanedOut) {
+      roleBucket = 'Out on Loan';
+    } else if (starterIds.has(entry.player.id)) {
+      roleBucket = 'Starter';
+    } else if (depthIds.has(entry.player.id)) {
+      roleBucket = 'Depth';
+    } else if (isDevelopingProspect(entry.player)) {
+      roleBucket = 'Prospect';
+    } else {
+      roleBucket = 'Surplus';
+    }
+    roleCounts[roleBucket] += 1;
+
+    let peerWages: number[] = allPaidWages;
+    let peerScope: WagePeerScope = 'squad';
+
+    if (entry.abilityBand !== null) {
+      const exactPeers = paidEntries
+        .filter(
+          (other) =>
+            other.abilityBand === entry.abilityBand &&
+            other.ageBand === entry.ageBand &&
+            other.positionGroup === entry.positionGroup,
+        )
+        .map((other) => other.wagePw);
+
+      if (exactPeers.length >= MIN_PEER_GROUP_SIZE) {
+        peerWages = exactPeers;
+        peerScope = 'exact';
+      } else {
+        const abilityPosPeers = paidEntries
+          .filter(
+            (other) =>
+              other.abilityBand === entry.abilityBand &&
+              other.positionGroup === entry.positionGroup,
+          )
+          .map((other) => other.wagePw);
+
+        if (abilityPosPeers.length >= MIN_PEER_GROUP_SIZE) {
+          peerWages = abilityPosPeers;
+          peerScope = 'ability_position';
+        } else {
+          const abilityBandPeers = paidEntries
+            .filter((other) => other.abilityBand === entry.abilityBand)
+            .map((other) => other.wagePw);
+
+          if (abilityBandPeers.length >= MIN_PEER_GROUP_SIZE) {
+            peerWages = abilityBandPeers;
+            peerScope = 'ability_band';
+          } else {
+            const broaderAbilityPeers = paidEntries
+              .filter(
+                (other) =>
+                  other.abilityBand !== null &&
+                  Math.abs(other.abilityBand - entry.abilityBand!) <= 0.5,
+              )
+              .map((other) => other.wagePw);
+
+            if (broaderAbilityPeers.length >= MIN_PEER_GROUP_SIZE) {
+              peerWages = broaderAbilityPeers;
+              peerScope = 'broader_ability';
+            }
+          }
+        }
+      }
+    }
+
+    const peerMedianWagePw = peerScope === 'squad' ? squadMedianWage : computeMedian(peerWages);
+    const rawRatio = peerMedianWagePw > 0 ? entry.wagePw / peerMedianWagePw : 0;
+    const peerRatio = Number(rawRatio.toFixed(2));
+    const isOverpaid = rawRatio >= OVERPAID_PEER_RATIO_THRESHOLD;
+
+    return {
+      player: entry.player,
+      wagePw: entry.wagePw,
+      roleBucket,
+      abilityBand: entry.abilityBand,
+      ageBand: entry.ageBand,
+      positionGroup: entry.positionGroup,
+      peerMedianWagePw,
+      peerRatio,
+      peerScope,
+      peerSampleSize: peerWages.length,
+      isOverpaid,
+    };
+  });
+
+  rows.sort((a, b) => {
+    if (b.peerRatio !== a.peerRatio) return b.peerRatio - a.peerRatio;
+    if (b.wagePw !== a.wagePw) return b.wagePw - a.wagePw;
+    return a.player.name.localeCompare(b.player.name);
+  });
+
+  const overpaidRows = rows.filter((row) => row.isOverpaid);
+  const surplusRows = rows
+    .filter((row) => row.roleBucket === 'Surplus')
+    .sort((a, b) => {
+      if (b.wagePw !== a.wagePw) return b.wagePw - a.wagePw;
+      if (b.peerRatio !== a.peerRatio) return b.peerRatio - a.peerRatio;
+      return a.player.name.localeCompare(b.player.name);
+    });
+
+  const weeklyWageBill = Math.round(rows.reduce((sum, row) => sum + row.wagePw, 0));
+  const surplusWeeklyTotal = Math.round(surplusRows.reduce((sum, row) => sum + row.wagePw, 0));
+  const surplusSharePct =
+    weeklyWageBill > 0 ? Number(((surplusWeeklyTotal / weeklyWageBill) * 100).toFixed(1)) : 0;
+
+  return {
+    rows,
+    overpaidRows,
+    surplusRows,
+    paidPlayerCount: rows.length,
+    weeklyWageBill,
+    surplusWeeklyTotal,
+    surplusSharePct,
+    overpaidCount: overpaidRows.length,
+    roleCounts,
+    classificationSource,
+  };
 }
 
 export type MatchdayXgDominance = 'dominated' | 'even' | 'outplayed';

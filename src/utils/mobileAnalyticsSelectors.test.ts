@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { LastMatchTacticBlueprint, SquadPlannerSlot } from '../types/fmSave';
+import { buildSquadTransferAudit } from './transferAudit';
 import {
   ANALYTICS_DECK_TABS,
   buildAgeMinutesProfile,
   buildFinishingDumbbellRows,
   buildMatchdayXgPulse,
   buildPitchZoneHeatmap,
+  buildSquadWageReview,
   buildWageValueRows,
   expandFmPositionKeys,
+  OVERPAID_PEER_RATIO_THRESHOLD,
   resolveInitialAnalyticsDeckTab,
 } from './mobileAnalyticsSelectors';
 
@@ -35,6 +39,7 @@ function makePlayer(overrides: Partial<PlayerRecord>): PlayerRecord {
     rating: overrides.rating ?? 7.0,
     minutes: overrides.minutes ?? 900,
     status: 'Starter',
+    attributes: overrides.attributes ?? {},
     ...overrides,
   } as PlayerRecord;
 }
@@ -475,4 +480,403 @@ test('R686: buildWageValueRows excludes £0-share incoming loanees and scores pa
   assert.ok(partialRow);
   assert.equal(partialRow.wagePw, 2_200);
   assert.equal(partialRow.valueScore, Number((7.4 / (2_200 / 100)).toFixed(2)));
+});
+
+test('R885: buildSquadWageReview classifies all 5 role buckets with lastMatchTactic & squadPlanner, excludes trialists/zero wages, and sums surplus savings', () => {
+  const starter1 = makePlayer({
+    id: 'st-1',
+    uid: 101,
+    name: 'Starter Keeper',
+    position: 'GK',
+    age: 26,
+    ability: 3.5,
+    potential: 3.5,
+    wagePw: 10_000,
+    rating: 7.1,
+    status: 'Starter',
+  });
+  const starter2 = makePlayer({
+    id: 'st-2',
+    uid: 102,
+    name: 'Starter Wing',
+    position: 'RW',
+    age: 25,
+    ability: 3.5,
+    potential: 3.5,
+    wagePw: 12_000,
+    rating: 7.0,
+    status: 'Starter',
+  });
+  const subDepth = makePlayer({
+    id: 'dp-1',
+    uid: 103,
+    name: 'Bench Midfielder',
+    position: 'CM',
+    age: 27,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 9_000,
+    rating: 6.85,
+    status: 'Rotation',
+  });
+  const plannerDepth = makePlayer({
+    id: 'dp-2',
+    uid: 104,
+    name: 'Planner Backup CB',
+    position: 'CB',
+    age: 26,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 8_000,
+    rating: 6.9,
+    status: 'Rotation',
+  });
+  const prospect = makePlayer({
+    id: 'pr-1',
+    uid: 105,
+    name: 'Academy Prospect',
+    position: 'CM',
+    age: 19,
+    ability: 2.0,
+    potential: 4.0,
+    wagePw: 1_500,
+    rating: null,
+    minutes: 0,
+    status: 'Youth',
+    teamSlot: 1,
+    squadUnit: 'U21',
+  });
+  const surplusHeavy = makePlayer({
+    id: 'su-1',
+    uid: 106,
+    name: 'Surplus Striker',
+    position: 'ST',
+    age: 30,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 25_000,
+    rating: 6.65,
+    status: 'Surplus',
+  });
+  const surplusMid = makePlayer({
+    id: 'su-2',
+    uid: 107,
+    name: 'Surplus Defender',
+    position: 'CB',
+    age: 28,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 15_000,
+    rating: 6.7,
+    status: 'Rotation',
+  });
+  const loanedOut = makePlayer({
+    id: 'lo-1',
+    uid: 108,
+    name: 'Loaned Out Fullback',
+    position: 'RB',
+    age: 23,
+    ability: 2.5,
+    potential: 3.0,
+    wagePw: 4_000,
+    onLoan: true,
+    teamType: 1,
+    ownerTeamType: 0,
+    status: 'Rotation',
+  });
+  const trialist = makePlayer({
+    id: 'tr-1',
+    uid: 109,
+    name: 'Trialist',
+    position: 'ST',
+    age: 24,
+    ability: 3.0,
+    wagePw: 5_000,
+    onTrial: true,
+  });
+  const zeroWage = makePlayer({
+    id: 'zw-1',
+    uid: 110,
+    name: 'Unpaid Amateur',
+    position: 'CM',
+    age: 20,
+    ability: 2.0,
+    wagePw: 0,
+  });
+  const zeroShareLoanIn = makePlayer({
+    id: 'li-0',
+    uid: 111,
+    name: 'Free Loanee',
+    position: 'AM',
+    age: 22,
+    ability: 3.0,
+    wagePw: 15_000,
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Big Club',
+      parentClubUid: 9001,
+      loanStart: null,
+      loanEnd: null,
+      loanMonthsLeft: 6,
+      parentWagePw: 15_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+  });
+
+  const lastMatchTactic = {
+    source: 'last_match_reconstructed',
+    tacticName: '4-3-3',
+    styleName: 'Gegenpress',
+    mentality: 'Positive',
+    inPossessionFormation: '4-3-3',
+    outOfPossessionFormation: '4-4-2',
+    teamInstructions: {},
+    starters: [
+      { slotIndex: 0, position: 'GK', playerUid: 101, playerName: 'Starter Keeper' },
+      { slotIndex: 1, position: 'AMR', playerUid: 0, playerName: 'Starter Wing' },
+    ],
+    substitutes: [{ slot: 0, playerUid: 103, playerName: 'Bench Midfielder' }],
+    hasDecodedInstructions: true,
+    tacticalEffectivenessScore: 80,
+    tacticalEffectivenessNotes: [],
+  } as unknown as LastMatchTacticBlueprint;
+
+  const squadPlanner: SquadPlannerSlot[] = [
+    {
+      seasonOffset: 0,
+      slot: 5,
+      positionCode: 'DC',
+      playerUids: [101, 104],
+      playerNames: ['Starter Keeper', 'Planner Backup CB'],
+    },
+  ];
+
+  const review = buildSquadWageReview(
+    [
+      starter1,
+      starter2,
+      subDepth,
+      plannerDepth,
+      prospect,
+      surplusHeavy,
+      surplusMid,
+      loanedOut,
+      trialist,
+      zeroWage,
+      zeroShareLoanIn,
+    ],
+    { lastMatchTactic, squadPlanner },
+  );
+
+  assert.equal(review.classificationSource, 'tactic');
+  assert.equal(review.paidPlayerCount, 8);
+  assert.equal(review.weeklyWageBill, 84_500);
+  assert.equal(review.surplusWeeklyTotal, 40_000);
+  assert.equal(review.surplusSharePct, Number(((40_000 / 84_500) * 100).toFixed(1)));
+
+  const byId = new Map(review.rows.map((row) => [row.player.id, row]));
+  assert.equal(byId.get('st-1')?.roleBucket, 'Starter');
+  assert.equal(byId.get('st-2')?.roleBucket, 'Starter');
+  assert.equal(byId.get('dp-1')?.roleBucket, 'Depth');
+  assert.equal(byId.get('dp-2')?.roleBucket, 'Depth');
+  assert.equal(byId.get('pr-1')?.roleBucket, 'Prospect');
+  assert.equal(byId.get('su-1')?.roleBucket, 'Surplus');
+  assert.equal(byId.get('su-2')?.roleBucket, 'Surplus');
+  assert.equal(byId.get('lo-1')?.roleBucket, 'Out on Loan');
+  assert.equal(byId.has('tr-1'), false);
+  assert.equal(byId.has('zw-1'), false);
+  assert.equal(byId.has('li-0'), false);
+
+  // Surplus rows sorted by weekly wage descending
+  assert.deepEqual(
+    review.surplusRows.map((row) => row.player.id),
+    ['su-1', 'su-2'],
+  );
+
+  // Overpaid rows sorted by peerRatio descending and strictly >= 1.5x
+  assert.ok(review.overpaidCount >= 1);
+  assert.equal(review.overpaidRows[0]?.player.id, 'su-1');
+  assert.ok(review.overpaidRows.every((row) => row.peerRatio >= OVERPAID_PEER_RATIO_THRESHOLD));
+});
+
+test('R885: buildSquadWageReview falls back cleanly to squadTransferAudit.positionalNeeds and visible stars when tactic & planner are null', () => {
+  const squad = [
+    makePlayer({
+      id: 'gk1',
+      name: 'GK Starter',
+      position: 'GK',
+      age: 27,
+      ability: 4.0,
+      wagePw: 12_000,
+      status: 'Starter',
+    }),
+    makePlayer({
+      id: 'gk2',
+      name: 'GK Backup',
+      position: 'GK',
+      age: 25,
+      ability: 3.0,
+      wagePw: 6_000,
+      status: 'Rotation',
+    }),
+    makePlayer({
+      id: 'gk3',
+      name: 'GK Surplus',
+      position: 'GK',
+      age: 31,
+      ability: 2.5,
+      wagePw: 9_000,
+      status: 'Surplus',
+    }),
+    makePlayer({
+      id: 'st1',
+      name: 'ST Starter',
+      position: 'ST',
+      age: 26,
+      ability: 4.0,
+      wagePw: 14_000,
+      status: 'Starter',
+    }),
+    makePlayer({
+      id: 'st2',
+      name: 'ST Backup',
+      position: 'ST',
+      age: 24,
+      ability: 3.5,
+      wagePw: 8_000,
+      status: 'Rotation',
+    }),
+    makePlayer({
+      id: 'st3',
+      name: 'ST Kid',
+      position: 'ST',
+      age: 18,
+      ability: 2.0,
+      potential: 4.0,
+      wagePw: 1_000,
+      status: 'Youth',
+      squadUnit: 'U19',
+    }),
+  ];
+
+  const audit = buildSquadTransferAudit(squad, '15/08/2026', undefined, undefined);
+  const reviewWithAudit = buildSquadWageReview(squad, {
+    lastMatchTactic: null,
+    squadPlanner: null,
+    squadTransferAudit: audit,
+  });
+
+  assert.equal(reviewWithAudit.classificationSource, 'positional_needs');
+  const byId = new Map(reviewWithAudit.rows.map((r) => [r.player.id, r]));
+  assert.equal(byId.get('gk1')?.roleBucket, 'Starter');
+  assert.equal(byId.get('gk2')?.roleBucket, 'Depth');
+  assert.equal(byId.get('gk3')?.roleBucket, 'Surplus');
+  assert.equal(byId.get('st1')?.roleBucket, 'Starter');
+  assert.equal(byId.get('st2')?.roleBucket, 'Depth');
+  assert.equal(byId.get('st3')?.roleBucket, 'Prospect');
+
+  // Pure visible-star fallback when all optional context is omitted
+  const reviewFallback = buildSquadWageReview(squad);
+  assert.equal(reviewFallback.classificationSource, 'stars_fallback');
+  assert.equal(
+    reviewFallback.surplusRows.some((r) => r.player.id === 'gk3'),
+    true,
+  );
+
+  // Squad Planner-only fallback (including future seasonOffset when no offset <= 0 exists)
+  const plannerOnlyReview = buildSquadWageReview(squad, {
+    lastMatchTactic: null,
+    squadPlanner: [
+      {
+        seasonOffset: 1,
+        slot: 1,
+        positionCode: 'GK',
+        playerUids: [],
+        playerNames: ['GK Starter', 'GK Backup'],
+      },
+    ],
+  });
+  assert.equal(plannerOnlyReview.classificationSource, 'planner');
+  const plannerById = new Map(plannerOnlyReview.rows.map((r) => [r.player.id, r]));
+  assert.equal(plannerById.get('gk1')?.roleBucket, 'Starter');
+  assert.equal(plannerById.get('gk2')?.roleBucket, 'Depth');
+
+  // Empty / zero-wage squad returns clean zeroes
+  const emptyReview = buildSquadWageReview([makePlayer({ id: 'z', wagePw: 0 })]);
+  assert.equal(emptyReview.paidPlayerCount, 0);
+  assert.equal(emptyReview.weeklyWageBill, 0);
+  assert.equal(emptyReview.surplusWeeklyTotal, 0);
+  assert.equal(emptyReview.overpaidCount, 0);
+});
+
+test('R885: buildSquadWageReview computes exact peer-group median (>=5 peers) and falls back cleanly through broader bands to squad median', () => {
+  // 5 comparable 3.5★ peak (25-28) MID players -> exact peer group (median = 10,000)
+  const exactPeers = [
+    makePlayer({ id: 'm1', name: 'Mid 1', position: 'CM', age: 25, ability: 3.5, wagePw: 8_000 }),
+    makePlayer({ id: 'm2', name: 'Mid 2', position: 'CM', age: 26, ability: 3.5, wagePw: 9_000 }),
+    makePlayer({ id: 'm3', name: 'Mid 3', position: 'CM', age: 27, ability: 3.5, wagePw: 10_000 }),
+    makePlayer({ id: 'm4', name: 'Mid 4', position: 'CM', age: 28, ability: 3.5, wagePw: 11_000 }),
+    makePlayer({
+      id: 'm5',
+      name: 'Mid Overpaid',
+      position: 'CM',
+      age: 26,
+      ability: 3.5,
+      wagePw: 15_000,
+    }),
+  ];
+
+  const exactReview = buildSquadWageReview(exactPeers);
+  const overpaidMid = exactReview.rows.find((r) => r.player.id === 'm5');
+  assert.ok(overpaidMid);
+  assert.equal(overpaidMid.peerScope, 'exact');
+  assert.equal(overpaidMid.peerSampleSize, 5);
+  assert.equal(overpaidMid.peerMedianWagePw, 10_000);
+  assert.equal(overpaidMid.peerRatio, 1.5);
+  assert.equal(overpaidMid.isOverpaid, true);
+
+  // Mixed age bands at same 3.5★ + positionGroup -> ability_position fallback
+  const mixedAgeSamePos = [
+    makePlayer({ id: 'ap1', name: 'Def 1', position: 'CB', age: 20, ability: 3.5, wagePw: 6_000 }),
+    makePlayer({ id: 'ap2', name: 'Def 2', position: 'CB', age: 23, ability: 3.5, wagePw: 7_000 }),
+    makePlayer({ id: 'ap3', name: 'Def 3', position: 'CB', age: 26, ability: 3.5, wagePw: 8_000 }),
+    makePlayer({ id: 'ap4', name: 'Def 4', position: 'CB', age: 30, ability: 3.5, wagePw: 9_000 }),
+    makePlayer({ id: 'ap5', name: 'Def 5', position: 'LB', age: 31, ability: 3.5, wagePw: 14_000 }),
+  ];
+  const apReview = buildSquadWageReview(mixedAgeSamePos);
+  const ap5 = apReview.rows.find((r) => r.player.id === 'ap5');
+  assert.equal(ap5?.peerScope, 'ability_position');
+  assert.equal(ap5?.peerMedianWagePw, 8_000);
+  assert.equal(ap5?.isOverpaid, true);
+
+  // Mixed positions at same 3.0★ -> ability_band fallback; plus broader_ability (±0.5★) fallback
+  const mixedPosSameAbility = [
+    makePlayer({ id: 'ab1', name: 'P1', position: 'GK', age: 26, ability: 3.0, wagePw: 5_000 }),
+    makePlayer({ id: 'ab2', name: 'P2', position: 'CB', age: 23, ability: 3.0, wagePw: 6_000 }),
+    makePlayer({ id: 'ab3', name: 'P3', position: 'CM', age: 27, ability: 3.0, wagePw: 7_000 }),
+    makePlayer({ id: 'ab4', name: 'P4', position: 'ST', age: 30, ability: 3.0, wagePw: 8_000 }),
+    makePlayer({ id: 'ab5', name: 'P5', position: 'RW', age: 21, ability: 3.0, wagePw: 12_000 }),
+    makePlayer({ id: 'ab6', name: 'P6', position: 'ST', age: 28, ability: 3.5, wagePw: 15_000 }),
+    makePlayer({ id: 'ab7', name: 'P7', position: 'GK', age: 0, ability: 0, wagePw: 5_000 }),
+  ];
+  const abReview = buildSquadWageReview(mixedPosSameAbility);
+  assert.equal(abReview.rows.find((r) => r.player.id === 'ab5')?.peerScope, 'ability_band');
+  assert.equal(abReview.rows.find((r) => r.player.id === 'ab6')?.peerScope, 'broader_ability');
+  assert.equal(abReview.rows.find((r) => r.player.id === 'ab7')?.peerScope, 'squad');
+  assert.equal(abReview.rows.find((r) => r.player.id === 'ab7')?.ageBand, 'unknown');
+
+  // Small squad (< 5 players total) -> falls back to squad median
+  const tinySquad = [
+    makePlayer({ id: 't1', name: 'Tiny 1', position: 'CB', age: 26, ability: 3.0, wagePw: 4_000 }),
+    makePlayer({ id: 't2', name: 'Tiny 2', position: 'CM', age: 23, ability: 3.5, wagePw: 6_000 }),
+    makePlayer({ id: 't3', name: 'Tiny 3', position: 'ST', age: 30, ability: 2.5, wagePw: 12_000 }),
+  ];
+  const tinyReview = buildSquadWageReview(tinySquad);
+  const t3 = tinyReview.rows.find((r) => r.player.id === 't3');
+  assert.ok(t3);
+  assert.equal(t3.peerScope, 'squad');
+  assert.equal(t3.peerMedianWagePw, 6_000);
+  assert.equal(t3.peerRatio, 2.0);
+  assert.equal(t3.isOverpaid, true);
 });
