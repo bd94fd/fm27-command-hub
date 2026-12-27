@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=103"
+MAPPER_CACHE_BUSTER = "?v=104"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -113,6 +113,24 @@ def _is_accepted_contract_chain_entry(entry: Any) -> bool:
             if parsed is not None:
                 return parsed == 2
     return False
+
+
+def _accepted_contract_chain(contract_obj: Any) -> list[Any]:
+    """Convert contract.chain to a list and keep only accepted entries."""
+    if contract_obj is None:
+        return []
+    raw_chain = getattr(contract_obj, "chain", None)
+    if raw_chain is None or isinstance(raw_chain, (str, bytes, bytearray)):
+        return []
+    try:
+        entries = list(raw_chain)
+    except TypeError:
+        return []
+    return [
+        entry
+        for entry in entries
+        if entry is not None and _is_accepted_contract_chain_entry(entry)
+    ]
 
 
 def _normalize_competition_prize_money(raw_prize: Any) -> int | None:
@@ -2517,7 +2535,7 @@ def _is_player_on_trial(
     if bool(getattr(player_obj, "on_loan", False)) or bool(getattr(contract_obj, "on_loan", False)):
         return False
 
-    chain = getattr(contract_obj, "chain", None) or ()
+    chain = _accepted_contract_chain(contract_obj)
     resolved_club_uid = club_uid if club_uid is not None else _int(getattr(player_obj, "club_uid", None))
     if resolved_club_uid is not None and chain:
         terms_uids = set(getattr(contract_obj, "chain_club_uids_with_terms", None) or ())
@@ -2700,8 +2718,6 @@ def _extract_contract_details(
                         lbl = "Seasonal Assist Landmark Bonus"
                     else:
                         lbl = "Seasonal Goal Landmark Bonus"
-                    if "goal" in cl_type_lower and "goalBonus" not in bonuses:
-                        bonuses["goalBonus"] = cl_amt
                     _add_other_clause(
                         "landmark_bonus",
                         lbl,
@@ -2821,7 +2837,7 @@ def _extract_loan_terms(
         else None
     )
 
-    chain = list(getattr(contract_obj, "chain", None) or []) if contract_obj else []
+    chain = _accepted_contract_chain(contract_obj)
     parent_wage_pw: int | None = None
     borrower_wage_pw: int | None = None
 
@@ -4587,15 +4603,7 @@ def _extract_agreed_future_transfer(
     Returns `(has_agreed, dest_club_uid, dest_club_name, transfer_date_str, transfer_type)`.
     Excludes entries whose destination `club_uid` matches `managed_club_uid`.
     """
-    if contract is None:
-        return False, None, None, None, None
-    chain = getattr(contract, "chain", None)
-    if chain is None or isinstance(chain, (str, bytes, bytearray)):
-        return False, None, None, None, None
-    try:
-        entries = list(chain)
-    except TypeError:
-        return False, None, None, None, None
+    entries = _accepted_contract_chain(contract)
     if not entries:
         return False, None, None, None, None
 
@@ -4604,10 +4612,6 @@ def _extract_agreed_future_transfer(
     best_result: tuple[bool, int | None, str | None, str | None, str | None] | None = None
 
     for entry in entries:
-        if entry is None:
-            continue
-        if not _is_accepted_contract_chain_entry(entry):
-            continue
         dest_uid = _int(getattr(entry, "club_uid", None), None)
         if dest_uid is not None and managed_club_uid is not None and dest_uid == managed_club_uid:
             continue

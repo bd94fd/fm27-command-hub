@@ -4701,6 +4701,7 @@ def extract_club_season_stats_fast(
     t0 = monotonic_fn()
     try:
         from fmsave.models import PlayerSeasonStats, SeasonStatsKind
+        from fmsave.readers import season_stats as _season_stats_reader
         from fmsave.readers.season_stats import (
             _GOALS_POSITION,
             _MINUTES_SINCE_GOAL_POSITION,
@@ -4710,7 +4711,19 @@ def extract_club_season_stats_fast(
             find_season_stats_layout,
         )
 
+        tackles_attempted_pos = getattr(_season_stats_reader, "_TACKLES_ATTEMPTED_POSITION", None)
+        tackles_completed_pos = getattr(_season_stats_reader, "_TACKLES_COMPLETED_POSITION", None)
+
         layout = find_season_stats_layout(ctx.info.build)
+        gk_penalty_counts = bool(getattr(layout, "goalkeeper_penalty_counts", False))
+        supports_penalty_kwargs = (
+            gk_penalty_counts
+            or hasattr(PlayerSeasonStats, "penalties_faced")
+            or (
+                hasattr(PlayerSeasonStats, "__dataclass_fields__")
+                and "penalties_faced" in PlayerSeasonStats.__dataclass_fields__
+            )
+        )
         wanted_keys = {int(pidx) + 1 for pidx in pindex_map}
         body, records = reader_fn(container_index, layout, wanted_keys)
         outfield_reader, goalkeeper_reader = _line_readers(layout)
@@ -4746,9 +4759,27 @@ def extract_club_season_stats_fast(
                         body, line + line_reader.start_offset
                     )
                     decoded = _decode(values, line_reader, rating_scale)
+                    penalties_faced = None
+                    penalties_saved = None
+                    if (
+                        player.goalkeeper
+                        and gk_penalty_counts
+                        and tackles_attempted_pos is not None
+                        and tackles_completed_pos is not None
+                    ):
+                        penalties_faced = decoded[tackles_attempted_pos]
+                        penalties_saved = decoded[tackles_completed_pos]
+                        decoded[tackles_attempted_pos] = None
+                        decoded[tackles_completed_pos] = None
                     minutes_since_goal = decoded.pop(_MINUTES_SINCE_GOAL_POSITION)
                     if kind is not SeasonStatsKind.OVERALL or not decoded[_GOALS_POSITION]:
                         minutes_since_goal = None
+                    extra_kwargs: dict[str, Any] = {
+                        "minutes_since_last_goal": minutes_since_goal,
+                    }
+                    if supports_penalty_kwargs:
+                        extra_kwargs["penalties_faced"] = penalties_faced
+                        extra_kwargs["penalties_saved"] = penalties_saved
                     rows.append(
                         PlayerSeasonStats(
                             player.uid,
@@ -4760,7 +4791,7 @@ def extract_club_season_stats_fast(
                             c_short,
                             t_slot,
                             *decoded,
-                            minutes_since_last_goal=minutes_since_goal,
+                            **extra_kwargs,
                         )
                     )
             if len(keys_seen) >= len(pindex_map):
@@ -4916,15 +4947,19 @@ def extract_club_match_stats_fast(
                     ):
                         continue
                     raw_rating = getattr(rec, "rating_raw", None)
-                    if raw_rating is None:
-                        raw_rating = getattr(rec, "rating", None)
-                    if raw_rating is None or raw_rating <= 0:
-                        continue
-                    rating_v = (
-                        float(raw_rating) / float(rating_scale)
-                        if (rating_scale and raw_rating > 10)
-                        else float(raw_rating)
-                    )
+                    if raw_rating is not None:
+                        if raw_rating <= 0:
+                            continue
+                        rating_v = (
+                            float(raw_rating) / float(rating_scale)
+                            if (rating_scale is not None and rating_scale > 0)
+                            else float(raw_rating)
+                        )
+                    else:
+                        prescaled_rating = getattr(rec, "rating", None)
+                        if prescaled_rating is None or prescaled_rating <= 0:
+                            continue
+                        rating_v = float(prescaled_rating)
                     if rating_v <= 0 or rating_v > 10.5:
                         continue
                     opp_name = ""

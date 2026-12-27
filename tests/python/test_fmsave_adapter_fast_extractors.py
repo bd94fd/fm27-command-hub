@@ -1446,6 +1446,149 @@ class TestExtractClubMatchStatsFast(unittest.TestCase):
             )
         self.assertEqual(fb, ["match_stats"])
 
+    def test_scales_raw_ratings_unconditionally_and_preserves_prescaled_fallback(self) -> None:
+        header_struct = struct.Struct("<4xHH")
+        list_header_struct = struct.Struct("<2xHH")
+        rec_struct = struct.Struct("<4sHHBBH")
+
+        layout = types.SimpleNamespace(
+            nonempty_supported=True,
+            position_bits=(1,),
+            rating_scale=10.0,
+            years_before_clock=1,
+            years_after_clock=1,
+            parent_header_bytes=3,
+            parent_count_offset=2,
+            list_markers=(b"\x11\x22",),
+        )
+        search = types.SimpleNamespace(
+            owner_back_offset=0,
+            header_bytes=12,
+            list_header_bytes=6,
+            list_header_struct=list_header_struct,
+            header_struct=header_struct,
+            date_offset=0,
+            opponent_team_id_index=0,
+            competition_id_index=1,
+            lowest_team_id=1,
+            highest_team_id=5000,
+            lowest_competition_id=1,
+            highest_competition_id=500,
+            parent_pattern=re.compile(b"\xFA\xFB"),
+        )
+
+        # Encode special sentinel codes in rating_raw byte:
+        # 250 -> rating_raw=None, rating=6.5 (prescaled fallback)
+        # 251 -> rating_raw=None, rating=0 (skipped)
+        # 252 -> rating_raw=0, rating=7.2 (rating_raw=0 must skip, not fall through)
+        def _read_match_record(game_db: bytes, at: int, _search: Any, end: int) -> tuple[Any, int] | None:
+            if at + 12 > end:
+                return None
+            raw_date, opp_tid, comp_id, rating_code, goals, pos_mask = rec_struct.unpack_from(game_db, at)
+            dt = _decode_fm_date(raw_date, 0)
+            if dt is None:
+                return None
+            if rating_code == 250:
+                rating_raw: int | None = None
+                prescaled: float | None = 6.5
+            elif rating_code == 251:
+                rating_raw = None
+                prescaled = 0.0
+            elif rating_code == 252:
+                rating_raw = 0
+                prescaled = 7.2
+            else:
+                rating_raw = rating_code
+                prescaled = None
+            return (
+                types.SimpleNamespace(
+                    date=dt,
+                    opponent_team_id=opp_tid,
+                    competition_id=comp_id,
+                    has_stats=True,
+                    rating_raw=rating_raw,
+                    rating=prescaled,
+                    goals=goals,
+                    assists=0,
+                    minutes=90,
+                    position_mask=pos_mask,
+                ),
+                12,
+            )
+
+        stubs = _make_stub_packages()
+        mod_save = types.ModuleType("fmsave._save")
+        mod_save.GAME_DB_SECTION = "game_db"  # type: ignore[attr-defined]
+        mod_scan = types.ModuleType("fmsave._scan")
+        mod_scan.decode_date = _decode_fm_date  # type: ignore[attr-defined]
+        mod_matches = types.ModuleType("fmsave.readers.matches")
+        mod_matches.MISSING_REFERENCE = 0xFFFF  # type: ignore[attr-defined]
+        mod_matches._match_search = lambda _l, _yr: search  # type: ignore[attr-defined]
+        mod_matches._read_match_record = _read_match_record  # type: ignore[attr-defined]
+        mod_matches.find_match_record_layout = lambda *_a: layout  # type: ignore[attr-defined]
+        mod_matches._position_labels = lambda bits: {b: f"P{b}" for b in bits}  # type: ignore[attr-defined]
+        stubs["fmsave.readers"].matches = mod_matches  # type: ignore[attr-defined]
+        stubs.update(
+            {
+                "fmsave._save": mod_save,
+                "fmsave._scan": mod_scan,
+                "fmsave.readers.matches": mod_matches,
+            }
+        )
+
+        buf = bytearray(b"\x00" * 10)
+        buf += b"\xFA\xFB\x01"
+        buf += b"\x11\x22" + struct.pack("<HH", 101, 6)
+        # 1) rating_raw=10 -> 1.0 (previously emitted 10.0)
+        buf += rec_struct.pack(_encode_fm_date(datetime.date(2026, 9, 1)), 200, 10, 10, 0, 1)
+        # 2) rating_raw=5 -> 0.5
+        buf += rec_struct.pack(_encode_fm_date(datetime.date(2026, 9, 5)), 200, 10, 5, 0, 1)
+        # 3) rating_raw=100 -> 10.0
+        buf += rec_struct.pack(_encode_fm_date(datetime.date(2026, 9, 10)), 200, 10, 100, 3, 1)
+        # 4) rating_raw=0 with rating=7.2 -> skipped
+        buf += rec_struct.pack(_encode_fm_date(datetime.date(2026, 9, 15)), 200, 10, 252, 0, 1)
+        # 5) rating_raw=None with rating=6.5 -> 6.5 (prescaled fallback)
+        buf += rec_struct.pack(_encode_fm_date(datetime.date(2026, 9, 20)), 200, 10, 250, 1, 1)
+        # 6) rating_raw=None with rating=0.0 -> skipped
+        buf += rec_struct.pack(_encode_fm_date(datetime.date(2026, 9, 25)), 200, 10, 251, 0, 1)
+
+        class _Ctx:
+            info = types.SimpleNamespace(section_schemas={"game_db": 4000}, build="27.2.1+2536568")
+
+            @contextlib.contextmanager
+            def section(self, _name: str) -> Any:
+                yield bytes(buf)
+
+        state = {
+            "squad_match_windows": {0: (0, -1, 1001, None)},
+            "club_index_refs": (
+                {200: (20, 0)},
+                {20: types.SimpleNamespace(name="Rival FC", short_name="Rival")},
+            ),
+            "game_date": datetime.date(2026, 10, 1),
+            "comp_name_by_id": {10: "Premier League"},
+        }
+
+        with _patch_fmsave_modules(stubs):
+            out = adapter.extract_club_match_stats_fast(
+                types.SimpleNamespace(_context=_Ctx()),
+                state,
+                format_iso=lambda d: d.isoformat(),
+                format_match_position_code=lambda **_kw: None,
+            )
+
+        assert out is not None
+        ratings_by_date = {row["date"]: row["rating"] for row in out["1001"]}
+        self.assertEqual(
+            ratings_by_date,
+            {
+                "2026-09-01": 1.0,
+                "2026-09-05": 0.5,
+                "2026-09-10": 10.0,
+                "2026-09-20": 6.5,
+            },
+        )
+
 
 class TestExtractClubFixturesFast(unittest.TestCase):
     def test_continuations_presence_override_sorting_and_fallback(self) -> None:

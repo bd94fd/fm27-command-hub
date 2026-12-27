@@ -287,6 +287,84 @@ class TestExtractContractDetailsR722(_MapperStateMixin):
         })
         self.assertEqual(details["loanWageContributionPct"], 0)
 
+    def test_extract_contract_details_landmark_bonuses_do_not_populate_goal_bonus(self) -> None:
+        # R858: seasonal goal landmark and combined G+A landmark clauses must write only to
+        # otherClauses (category='landmark_bonus') and leave bonuses empty when no per-goal bonus exists.
+        goal_landmark_contract = SimpleNamespace(
+            clauses=[
+                SimpleNamespace(
+                    clause_type="SEASONAL_LANDMARK_GOAL_BONUS",
+                    amount=500000,
+                    parameter=20,
+                )
+            ]
+        )
+        goal_details = mapper._extract_contract_details(goal_landmark_contract)
+        self.assertEqual(goal_details["bonuses"], {})
+        self.assertEqual(
+            goal_details["otherClauses"],
+            [
+                {
+                    "category": "landmark_bonus",
+                    "label": "Seasonal Goal Landmark Bonus",
+                    "amount": 500000,
+                    "triggerCount": 20,
+                }
+            ],
+        )
+
+        combined_landmark_contract = SimpleNamespace(
+            clauses=[
+                SimpleNamespace(
+                    clause_type="SEASONAL_LANDMARK_COMBINED_GOALS_AND_ASSISTS",
+                    amount=750000,
+                    parameter=25,
+                )
+            ]
+        )
+        combined_details = mapper._extract_contract_details(combined_landmark_contract)
+        self.assertEqual(combined_details["bonuses"], {})
+        self.assertEqual(
+            combined_details["otherClauses"],
+            [
+                {
+                    "category": "landmark_bonus",
+                    "label": "Goals + Assists Landmark Bonus",
+                    "amount": 750000,
+                    "triggerCount": 25,
+                }
+            ],
+        )
+
+        # Genuine per-goal bonus clause or direct goal_bonus attribute still populates bonuses['goalBonus']
+        with_per_goal_clause = SimpleNamespace(
+            clauses=[
+                SimpleNamespace(
+                    clause_type="SEASONAL_LANDMARK_GOAL_BONUS",
+                    amount=500000,
+                    parameter=20,
+                ),
+                SimpleNamespace(clause_type="goal_bonus", amount=3500),
+            ]
+        )
+        clause_details = mapper._extract_contract_details(with_per_goal_clause)
+        self.assertEqual(clause_details["bonuses"], {"goalBonus": 3500})
+        self.assertEqual(len(clause_details["otherClauses"]), 1)
+
+        with_direct_attr = SimpleNamespace(
+            clauses=[
+                SimpleNamespace(
+                    clause_type="SEASONAL_LANDMARK_GOAL_BONUS",
+                    amount=500000,
+                    parameter=20,
+                )
+            ],
+            goal_bonus=4200,
+        )
+        attr_details = mapper._extract_contract_details(with_direct_attr)
+        self.assertEqual(attr_details["bonuses"], {"goalBonus": 4200})
+        self.assertEqual(len(attr_details["otherClauses"]), 1)
+
 
 class TestStepPlayersR722(_MapperStateMixin):
     def _make_player(self, uid: int, name: str | None, **overrides: Any) -> Any:

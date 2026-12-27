@@ -465,7 +465,14 @@ print(json.dumps({
   assert.equal(res.contractDetails.bonuses.appearanceFee, 250);
   assert.equal(res.contractDetails.bonuses.cleanSheetBonus, 150);
   assert.equal(res.contractDetails.bonuses.unusedSubFee, 75);
-  assert.equal(res.contractDetails.bonuses.goalBonus, 1000);
+  assert.equal(res.contractDetails.bonuses.goalBonus, undefined);
+  assert.deepEqual(res.contractDetails.otherClauses, [
+    {
+      category: 'landmark_bonus',
+      label: 'Goals + Assists Landmark Bonus',
+      amount: 1000,
+    },
+  ]);
   assert.equal(res.contractDetails.optionalExtensionYears, 2);
 
   // Fix 5 Python assertions
@@ -573,8 +580,8 @@ test('Autonomous fmsave Runtime Patcher & Mapper: CodedValue tactic bitmasks, 4-
   );
   assert.match(decodeRoutesSrc, /router\.delete\('\/fm27\/decode-save\/upload\/:uploadId'/);
   assert.match(saveReaderSrc, /\/api\/fm27\/decode-save\/upload\//);
-  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=103/);
-  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=103/);
+  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=104/);
+  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=104/);
 
   const pythonBin = fs.existsSync('/opt/fmsave-venv/bin/python3')
     ? '/opt/fmsave-venv/bin/python3'

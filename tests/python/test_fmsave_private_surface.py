@@ -864,6 +864,122 @@ class TestFmsavePrivateSurface(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertIsInstance(rows[0], PlayerSeasonStats)
         self.assertEqual(rows[0].player_uid, 1001)
+        self.assertIsNone(rows[0].penalties_faced)
+        self.assertIsNone(rows[0].penalties_saved)
+
+    def test_season_stats_fast_path_remaps_goalkeeper_penalties_on_27_2_1(self) -> None:
+        """Verify extract_club_season_stats_fast mirrors fmsave 27.2.1 GK penalty remapping and clears tackles."""
+        import struct
+
+        from fmsave.models import PlayerSeasonStats
+        from fmsave.readers.season_stats import _line_readers, find_season_stats_layout
+
+        mapper = _load_fresh_module("_fm_save_mapper_gk_pen_contract", MAPPER)
+        layout = find_season_stats_layout("27.2.1+2536568")
+        self.assertTrue(getattr(layout, "goalkeeper_penalty_counts", False))
+        _outfield_reader, gk_reader = _line_readers(layout)
+
+        line_offset = 16
+        body = bytearray(line_offset + gk_reader.start_offset + gk_reader.struct_object.size + 16)
+        field_values = {
+            "minutes": 900,
+            "starts": 10,
+            "tackles_attempted": 5,
+            "tackles_completed": 2,
+            "interceptions": 3,
+        }
+        for name, offset, fmt, _unit in layout.fields:
+            if name in field_values:
+                struct.pack_into("<" + fmt, body, line_offset + offset, field_values[name])
+
+        overall_slot = layout.slot_kinds.index("overall")
+        own_lines = tuple(
+            line_offset if idx == overall_slot else None
+            for idx in range(len(layout.slot_kinds))
+        )
+        gk_record = types.SimpleNamespace(
+            key=2,
+            own_lines=own_lines,
+            other_teams=(),
+        )
+        outfield_record = types.SimpleNamespace(
+            key=3,
+            own_lines=own_lines,
+            other_teams=(),
+        )
+        squad_gk = types.SimpleNamespace(uid=2001, name="Squad Keeper", goalkeeper=True, team_id=50)
+        outfield_player = types.SimpleNamespace(uid=2002, name="Squad Defender", goalkeeper=False, team_id=50)
+        fake_club = types.SimpleNamespace(uid=50, name="KVV Zelzate", short_name="Zelzate")
+        fake_save = types.SimpleNamespace(
+            _container_index=object(),
+            _context=types.SimpleNamespace(info=types.SimpleNamespace(build="27.2.1+2536568")),
+        )
+
+        orig_read = mapper._read_season_stats_records_for_keys
+        orig_record_fallback = mapper._record_fast_fallback
+        fallbacks: list[tuple[str, Exception]] = []
+
+        mapper._read_season_stats_records_for_keys = lambda _ci, _lay, _keys: (
+            bytes(body),
+            [gk_record, outfield_record],
+        )
+        mapper._record_fast_fallback = lambda name, exc: fallbacks.append((name, exc))
+        mapper._STATE["squad_pindex_map"] = {1: squad_gk, 2: outfield_player}
+        mapper._STATE["club_index_refs"] = ({50: (50, 0)}, {50: fake_club})
+        try:
+            rows = mapper._extract_club_season_stats_fast(fake_save)
+        finally:
+            mapper._read_season_stats_records_for_keys = orig_read
+            mapper._record_fast_fallback = orig_record_fallback
+            mapper._STATE.pop("squad_pindex_map", None)
+            mapper._STATE.pop("club_index_refs", None)
+
+        self.assertEqual(fallbacks, [], f"season_stats fast path fell back: {fallbacks}")
+        self.assertIsNotNone(rows)
+        assert rows is not None
+        by_uid = {row.player_uid: row for row in rows}
+        self.assertIsInstance(by_uid[2001], PlayerSeasonStats)
+        self.assertIsNone(by_uid[2001].tackles_attempted)
+        self.assertIsNone(by_uid[2001].tackles_completed)
+        self.assertEqual(by_uid[2001].penalties_faced, 5)
+        self.assertEqual(by_uid[2001].penalties_saved, 2)
+        # Outfield players keep tackle counts intact and leave penalties None
+        self.assertEqual(by_uid[2002].tackles_attempted, 5)
+        self.assertEqual(by_uid[2002].tackles_completed, 2)
+        self.assertIsNone(by_uid[2002].penalties_faced)
+        self.assertIsNone(by_uid[2002].penalties_saved)
+
+        # Verify downstream step_4_1_season_stats: squad GK gets tckPct=0 and recruitment GK gets tacklesCompleted=None
+        orig_fast = mapper._extract_club_season_stats_fast
+        target_gk_row = PlayerSeasonStats(
+            **{
+                **{f.name: getattr(by_uid[2001], f.name) for f in __import__("dataclasses").fields(PlayerSeasonStats)},
+                "player_uid": 3001,
+                "player_name": "Scouted Keeper",
+            }
+        )
+        mapper._extract_club_season_stats_fast = lambda _save: [by_uid[2001], target_gk_row]
+        mapper._STATE["save"] = fake_save
+        mapper._STATE["club_uid"] = 50
+        mapper._STATE["squad_uids"] = {2001}
+        mapper._STATE["players_out"] = [{"uid": 2001, "name": "Squad Keeper", "pos": "GK", "teamSlot": 0}]
+        mapper._STATE["loans_out"] = []
+        mapper._STATE["loans_out_uids"] = set()
+        mapper._STATE["recruitment_targets"] = [{"uid": 3001, "name": "Scouted Keeper", "pos": "GK"}]
+        mapper._STATE["former_players"] = []
+        mapper._STATE["target_pindex_map"] = {}
+        mapper._STATE["former_pindex_map"] = {}
+        mapper._STATE["target_league_by_uid"] = {}
+        try:
+            mapper.step_4_1_season_stats()
+            self.assertEqual(mapper._STATE["players_out"][0]["tckPct"], 0)
+            target_stats = mapper._STATE["recruitment_targets"][0]["seasonStats"]
+            self.assertIsNone(target_stats["tacklesCompleted"])
+            # 3 interceptions in 900 mins = 0.30 per 90 (penalties_saved=2 excluded)
+            self.assertEqual(target_stats["tacklesIntPer90"], 0.3)
+        finally:
+            mapper._extract_club_season_stats_fast = orig_fast
+            mapper.step_close()
 
     def test_injury_record_kinds_are_the_two_we_handle(self) -> None:
         from fmsave.models.injuries import InjuryRecordKind
