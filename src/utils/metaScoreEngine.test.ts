@@ -150,6 +150,30 @@ test('R260: evaluatePlayerMetaScore requires >=50% weight coverage and guards no
   assert.equal(missingAbility.tier, 'Elite');
 });
 
+test('R861: evaluatePlayerMetaScore rejects zero and negative age, ability, or potential in paMetaScore', () => {
+  const cases: Array<Partial<PlayerRecord>> = [
+    { age: 0 },
+    { age: -5 },
+    { ability: 0 },
+    { ability: -2 },
+    { potential: 0 },
+    { potential: -1 },
+  ];
+
+  for (const overrides of cases) {
+    const res = evaluatePlayerMetaScore(makePlayer(overrides));
+    assert.ok(res.metaScore !== null && Number.isFinite(res.metaScore));
+    assert.equal(res.tier, 'Elite');
+    assert.equal(res.paMetaScore, null);
+  }
+
+  // Omitted potential still falls back to positive ability
+  const omittedPotential = evaluatePlayerMetaScore(
+    makePlayer({ potential: undefined as unknown as number, ability: 3.5, age: 21 }),
+  );
+  assert.ok(omittedPotential.paMetaScore !== null && Number.isFinite(omittedPotential.paMetaScore));
+});
+
 test('R274 / R394: META_SCORE_PROVENANCE exposes verification tiers and dynamic VERIFIED_FM27_PATCH status with zero raw CA/PA', () => {
   assert.equal(META_SCORE_PROVENANCE.metaWeights.verificationTier, 'community-benchmark');
   assert.equal(META_SCORE_PROVENANCE.metaWeights.tierLabel, 'Community Benchmark');

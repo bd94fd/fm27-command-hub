@@ -895,3 +895,81 @@ test('R738: enrichChronicleChapters excludes onTrial players from transfers and 
     null,
   );
 });
+
+test('R861: enrichChronicleChapters formats zero/NaN ability as -- and sorts transfers deterministically', () => {
+  const chapter: ChronicleChapter = {
+    id: 'chap-r861',
+    clubScope: 'ajax',
+    title: 'Sentinel Transfer Sort',
+    kicker: '2026/27',
+    pullQuote: '',
+    body: '',
+    startDate: '01/08/2026',
+    endDate: '31/12/2026',
+    sortOrder: 0,
+    createdAt: '2026-08-01T00:00:00Z',
+    updatedAt: '2026-12-31T00:00:00Z',
+  };
+
+  const earlySnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'ajax_early.fm',
+      inGameDate: '01/08/2026',
+      clubName: 'Ajax',
+      players: [
+        makePlayer({ uid: 1, name: 'Core Captain', ability: 4.0 }),
+        makePlayer({ uid: 10, name: 'Zed Zero', ability: 0 }),
+        makePlayer({ uid: 11, name: 'Alpha NaN', ability: Number.NaN }),
+        makePlayer({ uid: 12, name: 'Beta Four', ability: 4.0 }),
+        makePlayer({ uid: 13, name: 'Aaron Four', ability: 4.0 }),
+      ],
+    }),
+    capturedAt: '2026-08-01T10:00:00Z',
+  };
+
+  const lateSnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'ajax_late.fm',
+      inGameDate: '31/12/2026',
+      clubName: 'Ajax',
+      players: [
+        makePlayer({ uid: 1, name: 'Core Captain', ability: 4.0 }),
+        makePlayer({ uid: 20, name: 'Zero Signing', ability: 0 }),
+        makePlayer({ uid: 21, name: 'NaN Signing', ability: Number.NaN }),
+        makePlayer({ uid: 22, name: 'Mid Signing', ability: 3.5 }),
+        makePlayer({ uid: 23, name: 'Top Signing', ability: 4.5 }),
+        makePlayer({ uid: 24, name: 'Alpha Signing', ability: 3.5 }),
+      ],
+    }),
+    capturedAt: '2026-12-31T10:00:00Z',
+  };
+
+  const [enriched] = enrichChronicleChapters({
+    clubName: 'Ajax',
+    chapters: [chapter],
+    snapshots: [earlySnap, lateSnap],
+    matches: [],
+    currencySymbol: '£',
+  });
+
+  // Valid stars sort descending ahead of '--' entries, breaking ties alphabetically by name
+  assert.deepEqual(
+    enriched.arrivals.map((a) => [a.name, a.abilityStars]),
+    [
+      ['Top Signing', '4.5★'],
+      ['Alpha Signing', '3.5★'],
+      ['Mid Signing', '3.5★'],
+      ['NaN Signing', '--'],
+      ['Zero Signing', '--'],
+    ],
+  );
+  assert.deepEqual(
+    enriched.departures.map((d) => [d.name, d.abilityStars]),
+    [
+      ['Aaron Four', '4.0★'],
+      ['Beta Four', '4.0★'],
+      ['Alpha NaN', '--'],
+      ['Zed Zero', '--'],
+    ],
+  );
+});

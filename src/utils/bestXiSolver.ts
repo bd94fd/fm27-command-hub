@@ -146,22 +146,97 @@ function slot(
   return { slotId, label, positionGroup, defaultIpRole, defaultOopRole, flank, x, y };
 }
 
+const GK_STD = slot(
+  'GK',
+  'GK',
+  'Goalkeeper',
+  'No-Nonsense Goalkeeper',
+  'Line-Holding Keeper',
+  'C',
+  50,
+  90,
+);
+const GK_BPG = slot(
+  'GK',
+  'GK',
+  'Goalkeeper',
+  'Ball-Playing Goalkeeper',
+  'Sweeper Keeper',
+  'C',
+  50,
+  90,
+);
+const DCR_STD = slot(
+  'DCR',
+  'RCB',
+  'Centre-Back',
+  'Ball-Playing Centre-Back',
+  'Covering Centre-Back',
+  'C',
+  63,
+  78,
+);
+const DCL_STD = slot(
+  'DCL',
+  'LCB',
+  'Centre-Back',
+  'Centre-Back',
+  'Stopping Centre-Back',
+  'C',
+  37,
+  78,
+);
+const BACK4_STD: FormationSlotTemplate[] = [
+  GK_STD,
+  slot('DR', 'RB', 'Full-Back / Wing-Back', 'Full-Back', 'Holding Full-Back', 'R', 87, 74),
+  DCR_STD,
+  DCL_STD,
+  slot('DL', 'LB', 'Full-Back / Wing-Back', 'Full-Back', 'Holding Full-Back', 'L', 13, 74),
+];
+const BACK3_STD: FormationSlotTemplate[] = [
+  GK_BPG,
+  slot('DCR', 'RCB', 'Centre-Back', 'Wide Centre-Back', 'Covering Wide Centre-Back', 'R', 82, 76),
+  slot('DC', 'CCB', 'Centre-Back', 'Ball-Playing Centre-Back', 'Stopping Centre-Back', 'C', 50, 79),
+  slot('DCL', 'LCB', 'Centre-Back', 'Wide Centre-Back', 'Covering Wide Centre-Back', 'L', 18, 76),
+];
+const WBR_STD = slot(
+  'WBR',
+  'RWB',
+  'Full-Back / Wing-Back',
+  'Wing-Back',
+  'Holding Wing-Back',
+  'R',
+  87,
+  52,
+);
+const WBL_STD = slot(
+  'WBL',
+  'LWB',
+  'Full-Back / Wing-Back',
+  'Wing-Back',
+  'Holding Wing-Back',
+  'L',
+  13,
+  52,
+);
+const ST_STD = slot(
+  'ST',
+  'ST',
+  'Striker',
+  'Channel Forward',
+  'Central Outlet Centre Forward',
+  'C',
+  50,
+  13,
+);
+const FRONT2_STD: FormationSlotTemplate[] = [
+  slot('STR', 'RST', 'Striker', 'Channel Forward', 'Central Outlet Centre Forward', 'R', 64, 16),
+  slot('STL', 'LST', 'Striker', 'Deep-Lying Forward', 'Tracking Centre Forward', 'L', 36, 16),
+];
+
 export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate[]> = {
   '4-3-3 DM Wide': [
-    slot('GK', 'GK', 'Goalkeeper', 'No-Nonsense Goalkeeper', 'Line-Holding Keeper', 'C', 50, 90),
-    slot('DR', 'RB', 'Full-Back / Wing-Back', 'Full-Back', 'Holding Full-Back', 'R', 87, 74),
-    slot(
-      'DCR',
-      'RCB',
-      'Centre-Back',
-      'Ball-Playing Centre-Back',
-      'Covering Centre-Back',
-      'C',
-      63,
-      78,
-    ),
-    slot('DCL', 'LCB', 'Centre-Back', 'Centre-Back', 'Stopping Centre-Back', 'C', 37, 78),
-    slot('DL', 'LB', 'Full-Back / Wing-Back', 'Full-Back', 'Holding Full-Back', 'L', 13, 74),
+    ...BACK4_STD,
     slot(
       'DM',
       'DM',
@@ -194,23 +269,10 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
     ),
     slot('AMR', 'RW', 'Wide Midfielder / Winger', 'Winger', 'Tracking Winger', 'R', 84, 27),
     slot('AML', 'LW', 'Wide Midfielder / Winger', 'Inside Forward', 'Tracking Winger', 'L', 16, 27),
-    slot('ST', 'ST', 'Striker', 'Channel Forward', 'Central Outlet Centre Forward', 'C', 50, 13),
+    ST_STD,
   ],
   '4-2-3-1 DM AM Wide': [
-    slot('GK', 'GK', 'Goalkeeper', 'No-Nonsense Goalkeeper', 'Line-Holding Keeper', 'C', 50, 90),
-    slot('DR', 'RB', 'Full-Back / Wing-Back', 'Full-Back', 'Holding Full-Back', 'R', 87, 74),
-    slot(
-      'DCR',
-      'RCB',
-      'Centre-Back',
-      'Ball-Playing Centre-Back',
-      'Covering Centre-Back',
-      'C',
-      63,
-      78,
-    ),
-    slot('DCL', 'LCB', 'Centre-Back', 'Centre-Back', 'Stopping Centre-Back', 'C', 37, 78),
-    slot('DL', 'LB', 'Full-Back / Wing-Back', 'Full-Back', 'Holding Full-Back', 'L', 13, 74),
+    ...BACK4_STD,
     slot(
       'DMR',
       'RDM',
@@ -243,23 +305,10 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       33,
     ),
     slot('AML', 'LW', 'Wide Midfielder / Winger', 'Inside Forward', 'Tracking Winger', 'L', 16, 33),
-    slot('ST', 'ST', 'Striker', 'Channel Forward', 'Central Outlet Centre Forward', 'C', 50, 13),
+    ST_STD,
   ],
   '4-4-2': [
-    slot('GK', 'GK', 'Goalkeeper', 'No-Nonsense Goalkeeper', 'Line-Holding Keeper', 'C', 50, 90),
-    slot('DR', 'RB', 'Full-Back / Wing-Back', 'Full-Back', 'Holding Full-Back', 'R', 87, 74),
-    slot(
-      'DCR',
-      'RCB',
-      'Centre-Back',
-      'Ball-Playing Centre-Back',
-      'Covering Centre-Back',
-      'C',
-      63,
-      78,
-    ),
-    slot('DCL', 'LCB', 'Centre-Back', 'Centre-Back', 'Stopping Centre-Back', 'C', 37, 78),
-    slot('DL', 'LB', 'Full-Back / Wing-Back', 'Full-Back', 'Holding Full-Back', 'L', 13, 74),
+    ...BACK4_STD,
     slot('MR', 'RM', 'Wide Midfielder / Winger', 'Winger', 'Tracking Wide Midfielder', 'R', 87, 47),
     slot(
       'MCR',
@@ -291,24 +340,11 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       13,
       47,
     ),
-    slot('STR', 'RST', 'Striker', 'Channel Forward', 'Central Outlet Centre Forward', 'R', 64, 16),
-    slot('STL', 'LST', 'Striker', 'Deep-Lying Forward', 'Tracking Centre Forward', 'L', 36, 16),
+    ...FRONT2_STD,
   ],
   '3-4-2-1': [
-    slot('GK', 'GK', 'Goalkeeper', 'Ball-Playing Goalkeeper', 'Sweeper Keeper', 'C', 50, 90),
-    slot('DCR', 'RCB', 'Centre-Back', 'Wide Centre-Back', 'Covering Wide Centre-Back', 'R', 82, 76),
-    slot(
-      'DC',
-      'CCB',
-      'Centre-Back',
-      'Ball-Playing Centre-Back',
-      'Stopping Centre-Back',
-      'C',
-      50,
-      79,
-    ),
-    slot('DCL', 'LCB', 'Centre-Back', 'Wide Centre-Back', 'Covering Wide Centre-Back', 'L', 18, 76),
-    slot('WBR', 'RWB', 'Full-Back / Wing-Back', 'Wing-Back', 'Holding Wing-Back', 'R', 87, 52),
+    ...BACK3_STD,
+    WBR_STD,
     slot(
       'MCR',
       'RCM',
@@ -329,7 +365,7 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       37,
       55,
     ),
-    slot('WBL', 'LWB', 'Full-Back / Wing-Back', 'Wing-Back', 'Holding Wing-Back', 'L', 13, 52),
+    WBL_STD,
     slot(
       'AMCR',
       'RAM',
@@ -350,23 +386,11 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       33,
       31,
     ),
-    slot('ST', 'ST', 'Striker', 'Channel Forward', 'Central Outlet Centre Forward', 'C', 50, 13),
+    ST_STD,
   ],
   '3-5-2': [
-    slot('GK', 'GK', 'Goalkeeper', 'Ball-Playing Goalkeeper', 'Sweeper Keeper', 'C', 50, 90),
-    slot('DCR', 'RCB', 'Centre-Back', 'Wide Centre-Back', 'Covering Wide Centre-Back', 'R', 82, 76),
-    slot(
-      'DC',
-      'CCB',
-      'Centre-Back',
-      'Ball-Playing Centre-Back',
-      'Stopping Centre-Back',
-      'C',
-      50,
-      79,
-    ),
-    slot('DCL', 'LCB', 'Centre-Back', 'Wide Centre-Back', 'Covering Wide Centre-Back', 'L', 18, 76),
-    slot('WBR', 'RWB', 'Full-Back / Wing-Back', 'Wing-Back', 'Holding Wing-Back', 'R', 87, 52),
+    ...BACK3_STD,
+    WBR_STD,
     slot(
       'DM',
       'DM',
@@ -397,25 +421,12 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       33,
       45,
     ),
-    slot('WBL', 'LWB', 'Full-Back / Wing-Back', 'Wing-Back', 'Holding Wing-Back', 'L', 13, 52),
-    slot('STR', 'RST', 'Striker', 'Channel Forward', 'Central Outlet Centre Forward', 'R', 64, 16),
-    slot('STL', 'LST', 'Striker', 'Deep-Lying Forward', 'Tracking Centre Forward', 'L', 36, 16),
+    WBL_STD,
+    ...FRONT2_STD,
   ],
   '3-4-3': [
-    slot('GK', 'GK', 'Goalkeeper', 'Ball-Playing Goalkeeper', 'Sweeper Keeper', 'C', 50, 90),
-    slot('DCR', 'RCB', 'Centre-Back', 'Wide Centre-Back', 'Covering Wide Centre-Back', 'R', 82, 76),
-    slot(
-      'DC',
-      'CCB',
-      'Centre-Back',
-      'Ball-Playing Centre-Back',
-      'Stopping Centre-Back',
-      'C',
-      50,
-      79,
-    ),
-    slot('DCL', 'LCB', 'Centre-Back', 'Wide Centre-Back', 'Covering Wide Centre-Back', 'L', 18, 76),
-    slot('WBR', 'RWB', 'Full-Back / Wing-Back', 'Wing-Back', 'Holding Wing-Back', 'R', 87, 52),
+    ...BACK3_STD,
+    WBR_STD,
     slot(
       'MCR',
       'RCM',
@@ -436,25 +447,16 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       37,
       54,
     ),
-    slot('WBL', 'LWB', 'Full-Back / Wing-Back', 'Wing-Back', 'Holding Wing-Back', 'L', 13, 52),
+    WBL_STD,
     slot('AMR', 'RW', 'Wide Midfielder / Winger', 'Winger', 'Tracking Winger', 'R', 84, 27),
     slot('AML', 'LW', 'Wide Midfielder / Winger', 'Inside Forward', 'Tracking Winger', 'L', 16, 27),
-    slot('ST', 'ST', 'Striker', 'Channel Forward', 'Central Outlet Centre Forward', 'C', 50, 13),
+    ST_STD,
   ],
   '4-4-2 Diamond Narrow': [
-    slot('GK', 'GK', 'Goalkeeper', 'No-Nonsense Goalkeeper', 'Line-Holding Keeper', 'C', 50, 90),
+    GK_STD,
     slot('DR', 'RB', 'Full-Back / Wing-Back', 'Wing-Back', 'Holding Full-Back', 'R', 87, 74),
-    slot(
-      'DCR',
-      'RCB',
-      'Centre-Back',
-      'Ball-Playing Centre-Back',
-      'Covering Centre-Back',
-      'C',
-      63,
-      78,
-    ),
-    slot('DCL', 'LCB', 'Centre-Back', 'Centre-Back', 'Stopping Centre-Back', 'C', 37, 78),
+    DCR_STD,
+    DCL_STD,
     slot('DL', 'LB', 'Full-Back / Wing-Back', 'Wing-Back', 'Holding Full-Back', 'L', 13, 74),
     slot(
       'DM',
@@ -496,8 +498,7 @@ export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate
       50,
       32,
     ),
-    slot('STR', 'RST', 'Striker', 'Channel Forward', 'Central Outlet Centre Forward', 'R', 64, 16),
-    slot('STL', 'LST', 'Striker', 'Deep-Lying Forward', 'Tracking Centre Forward', 'L', 36, 16),
+    ...FRONT2_STD,
   ],
 };
 
@@ -606,28 +607,28 @@ const OOP_ROLE_MAP = new Map<string, Fm27RoleItem>(
   OUT_OF_POSSESSION_ROLES.map((r) => [r.name.toLowerCase(), r]),
 );
 
-export function findIpRole(name: string, fallbackPositionGroup?: string): Fm27RoleItem {
-  const found = IP_ROLE_MAP.get((name || '').trim().toLowerCase());
+function findRoleInCatalog(
+  roleMap: ReadonlyMap<string, Fm27RoleItem>,
+  roles: readonly Fm27RoleItem[],
+  name: string,
+  fallbackPositionGroup?: string,
+): Fm27RoleItem {
+  const found = roleMap.get((name || '').trim().toLowerCase());
   if (found) return found;
   if (fallbackPositionGroup) {
-    const byGroup = IN_POSSESSION_ROLES.find(
-      (r) => r.positionGroup.toLowerCase() === fallbackPositionGroup.toLowerCase(),
-    );
+    const target = fallbackPositionGroup.toLowerCase();
+    const byGroup = roles.find((r) => r.positionGroup.toLowerCase() === target);
     if (byGroup) return byGroup;
   }
-  return IN_POSSESSION_ROLES[0];
+  return roles[0];
+}
+
+export function findIpRole(name: string, fallbackPositionGroup?: string): Fm27RoleItem {
+  return findRoleInCatalog(IP_ROLE_MAP, IN_POSSESSION_ROLES, name, fallbackPositionGroup);
 }
 
 export function findOopRole(name: string, fallbackPositionGroup?: string): Fm27RoleItem {
-  const found = OOP_ROLE_MAP.get((name || '').trim().toLowerCase());
-  if (found) return found;
-  if (fallbackPositionGroup) {
-    const byGroup = OUT_OF_POSSESSION_ROLES.find(
-      (r) => r.positionGroup.toLowerCase() === fallbackPositionGroup.toLowerCase(),
-    );
-    if (byGroup) return byGroup;
-  }
-  return OUT_OF_POSSESSION_ROLES[0];
+  return findRoleInCatalog(OOP_ROLE_MAP, OUT_OF_POSSESSION_ROLES, name, fallbackPositionGroup);
 }
 
 const FLANK_KEYS_FB_L: readonly string[] = ['DL', 'WBL'];
@@ -658,27 +659,19 @@ function getFlankAwareFamiliarity(
       : indexPositionRatingsUpper(player.positionRatings);
   const grp = (positionGroup || '').toUpperCase();
 
-  if (upper !== null && upper.size > 0) {
-    if (grp.includes('FULL-BACK') || grp.includes('WING-BACK')) {
-      if (flank === 'L') {
-        const res = maxOfUpperMap(upper, FLANK_KEYS_FB_L);
-        if (res !== null) return res;
-      }
-      if (flank === 'R') {
-        const res = maxOfUpperMap(upper, FLANK_KEYS_FB_R);
-        if (res !== null) return res;
-      }
-    }
-    if (grp.includes('WIDE MIDFIELDER') || grp.includes('WINGER')) {
-      if (flank === 'L') {
-        const res = maxOfUpperMap(upper, FLANK_KEYS_WING_L);
-        if (res !== null) return res;
-      }
-      if (flank === 'R') {
-        const res = maxOfUpperMap(upper, FLANK_KEYS_WING_R);
-        if (res !== null) return res;
-      }
-    }
+  if (upper !== null && upper.size > 0 && (flank === 'L' || flank === 'R')) {
+    const keys =
+      grp.includes('FULL-BACK') || grp.includes('WING-BACK')
+        ? flank === 'L'
+          ? FLANK_KEYS_FB_L
+          : FLANK_KEYS_FB_R
+        : grp.includes('WIDE MIDFIELDER') || grp.includes('WINGER')
+          ? flank === 'L'
+            ? FLANK_KEYS_WING_L
+            : FLANK_KEYS_WING_R
+          : null;
+    const res = keys ? maxOfUpperMap(upper, keys) : null;
+    if (res !== null) return res;
   }
 
   return getRolePositionFamiliarity(player, positionGroup, flank, upper);
@@ -931,24 +924,14 @@ export function resolveNaturalPositionRatingsForSlot(
   const secondaryPositions = candidate.secondaryPositions
     ? [...candidate.secondaryPositions]
     : undefined;
-  const fam = getFlankAwareFamiliarity(
+  return isNaturalForPositionGroup(
     { position, secondaryPositions, positionRatings: rawRatings } as PlayerRecord,
     positionGroup,
     flank,
     upper,
-  );
-  const isNatural =
-    fam !== null
-      ? fam >= 15
-      : doesPlayerMatchRolePositionGroup(
-          position,
-          secondaryPositions,
-          positionGroup,
-          undefined,
-          flank,
-        );
-
-  return isNatural ? upper : null;
+  )
+    ? upper
+    : null;
 }
 
 export function isNaturalPositionCandidateForSlot(
@@ -1142,32 +1125,14 @@ function solveSingleLineup(
       if (naturalOutfield.length > 0) {
         candidates = naturalOutfield;
       } else {
-        const competentOutfield = availableOutfield.filter((p) => {
-          const fam = getRolePositionFamiliarity(
-            p,
-            slot.positionGroup,
-            undefined,
-            getMeta(p).upperRatings,
-          );
-          return fam !== null && fam >= 10;
-        });
+        const competentOutfield = availableOutfield.filter((p) => getCompetentForSlot(p, slot));
         if (competentOutfield.length > 0) {
           candidates = competentOutfield;
         } else {
-          const adjacentGroups: string[] =
-            slot.positionGroup === 'Centre-Back'
-              ? ['Full-Back / Wing-Back', 'Defensive Midfielder']
-              : slot.positionGroup === 'Full-Back / Wing-Back'
-                ? ['Centre-Back', 'Defensive Midfielder', 'Wide Midfielder / Winger']
-                : slot.positionGroup === 'Defensive Midfielder'
-                  ? ['Central Midfielder', 'Centre-Back']
-                  : slot.positionGroup === 'Central Midfielder'
-                    ? ['Defensive Midfielder', 'Attacking Midfielder']
-                    : slot.positionGroup === 'Attacking Midfielder'
-                      ? ['Central Midfielder', 'Wide Midfielder / Winger', 'Striker']
-                      : slot.positionGroup === 'Wide Midfielder / Winger'
-                        ? ['Attacking Midfielder', 'Striker', 'Full-Back / Wing-Back']
-                        : ['Attacking Midfielder', 'Wide Midfielder / Winger'];
+          const adjacentGroups = ADJACENT_POSITION_GROUPS[slot.positionGroup] ?? [
+            'Attacking Midfielder',
+            'Wide Midfielder / Winger',
+          ];
 
           const adjacentOutfield = availableOutfield.filter((p) => {
             const upper = getMeta(p).upperRatings;
@@ -1200,24 +1165,15 @@ function solveSingleLineup(
         player,
         score: getSlotScore(player, slot),
       }))
-      .sort((a, b) => {
-        if (a.score.isNaturalPosition !== b.score.isNaturalPosition) {
-          return a.score.isNaturalPosition ? -1 : 1;
-        }
-        if (b.score.selectionScore !== a.score.selectionScore) {
-          return b.score.selectionScore - a.score.selectionScore;
-        }
-        if (b.score.combinedFitPct !== a.score.combinedFitPct) {
-          return b.score.combinedFitPct - a.score.combinedFitPct;
-        }
-        if (b.player.ability !== a.player.ability) {
-          return b.player.ability - a.player.ability;
-        }
-        const aSharp = a.player.sharpness ?? 80;
-        const bSharp = b.player.sharpness ?? 80;
-        if (bSharp !== aSharp) return bSharp - aSharp;
-        return a.player.id.localeCompare(b.player.id);
-      });
+      .sort(
+        (a, b) =>
+          Number(b.score.isNaturalPosition) - Number(a.score.isNaturalPosition) ||
+          b.score.selectionScore - a.score.selectionScore ||
+          b.score.combinedFitPct - a.score.combinedFitPct ||
+          b.player.ability - a.player.ability ||
+          (b.player.sharpness ?? 80) - (a.player.sharpness ?? 80) ||
+          a.player.id.localeCompare(b.player.id),
+      );
 
     const winner = ranked[0].player;
     usedIds.add(winner.id);
@@ -1284,46 +1240,68 @@ function solveSingleLineup(
 
   return templates.map((slot) => {
     const player = assigned.get(slot.slotId) ?? null;
-    if (!player) {
-      return {
-        slotId: slot.slotId,
-        label: slot.label,
-        positionGroup: slot.positionGroup,
-        flank: slot.flank,
-        x: slot.x,
-        y: slot.y,
-        ipRole: slot.ipRole,
-        oopRole: slot.oopRole,
-        player: null,
-        ipFitPct: 0,
-        oopFitPct: 0,
-        combinedFitPct: 0,
-        isNaturalPosition: false,
-        warnings: ['No eligible player available for this slot'],
-      };
-    }
-
-    const score = getSlotScore(player, slot);
-    const warnings = buildSlotWarnings(player, slot.label, score.isNaturalPosition, {
-      suspensionLookup,
-      isSurplus: getMeta(player).isSurplus,
-    });
-
-    return {
-      slotId: slot.slotId,
-      label: slot.label,
-      positionGroup: slot.positionGroup,
-      flank: slot.flank,
-      x: slot.x,
-      y: slot.y,
-      ipRole: slot.ipRole,
-      oopRole: slot.oopRole,
+    return buildSolvedSlot(
+      slot,
+      slot.ipRole,
+      slot.oopRole,
       player,
-      ipFitPct: score.ipFitPct,
-      oopFitPct: score.oopFitPct,
-      combinedFitPct: score.combinedFitPct,
-      isNaturalPosition: score.isNaturalPosition,
-      warnings,
+      player ? getSlotScore(player, slot) : null,
+      player
+        ? buildSlotWarnings(player, slot.label, getSlotScore(player, slot).isNaturalPosition, {
+            suspensionLookup,
+            isSurplus: getMeta(player).isSurplus,
+          })
+        : ['No eligible player available for this slot'],
+    );
+  });
+}
+
+function buildSolvedSlot(
+  tpl: Pick<FormationSlotTemplate, 'slotId' | 'label' | 'positionGroup' | 'flank' | 'x' | 'y'>,
+  ipRole: string,
+  oopRole: string,
+  player: PlayerRecord | null,
+  score: Pick<SlotScore, 'ipFitPct' | 'oopFitPct' | 'combinedFitPct' | 'isNaturalPosition'> | null,
+  warnings: string[],
+): SolvedSlot {
+  return {
+    slotId: tpl.slotId,
+    label: tpl.label,
+    positionGroup: tpl.positionGroup,
+    flank: tpl.flank,
+    x: tpl.x,
+    y: tpl.y,
+    ipRole,
+    oopRole,
+    player,
+    ipFitPct: score?.ipFitPct ?? 0,
+    oopFitPct: score?.oopFitPct ?? 0,
+    combinedFitPct: score?.combinedFitPct ?? 0,
+    isNaturalPosition: score?.isNaturalPosition ?? false,
+    warnings,
+  };
+}
+
+function resolveTemplatesForSolve(
+  baseTemplates: readonly FormationSlotTemplate[],
+  customMap: ReadonlyMap<string, CustomSlotOverride> | null,
+  slotCaches: SharedSlotCachePool,
+): ResolvedSlotTemplate[] {
+  return baseTemplates.map((tpl) => {
+    const custom = customMap?.get(tpl.slotId);
+    const ipRole = custom?.ipRole || tpl.defaultIpRole;
+    const oopRole = custom?.oopRole || tpl.defaultOopRole;
+    const scoreKey = `${tpl.positionGroup}|${ipRole}|${oopRole}|${tpl.flank}`;
+    const posFlankKey = `${tpl.positionGroup}|${tpl.flank}`;
+    return {
+      ...tpl,
+      ipRole,
+      oopRole,
+      ipRoleItem: findIpRole(ipRole, tpl.positionGroup),
+      oopRoleItem: findOopRole(oopRole, tpl.positionGroup),
+      scoreCache: getOrCreateCacheMap(slotCaches.scoreCaches, scoreKey),
+      naturalCache: getOrCreateCacheMap(slotCaches.naturalCaches, posFlankKey),
+      competentCache: getOrCreateCacheMap(slotCaches.competentCaches, posFlankKey),
     };
   });
 }
@@ -1354,6 +1332,99 @@ function getOrCreateCacheMap<V>(
   return map;
 }
 
+interface PlayerEligibilityConfig {
+  excludeInjured: boolean;
+  excludeSuspended: boolean;
+  excludeTrialists: boolean;
+  minCondition?: number;
+  minSharpness?: number;
+  excludeIds: ReadonlySet<string>;
+  suspensionLookup: SuspensionLookup;
+}
+
+function getPlayerExclusionReasons(
+  player: PlayerRecord,
+  config: PlayerEligibilityConfig,
+): string[] {
+  const reasons: string[] = [];
+  if (config.excludeIds.has(player.id)) {
+    reasons.push('Manually excluded');
+  }
+  if (config.excludeTrialists && !isActiveClubPlayer(player)) {
+    reasons.push('On trial');
+  }
+  if (config.excludeInjured && player.status === 'Injured') {
+    reasons.push('Injured');
+  }
+  if (config.excludeSuspended && getPlayerSuspension(player, config.suspensionLookup)) {
+    reasons.push('Suspended');
+  }
+  if (
+    typeof config.minCondition === 'number' &&
+    typeof player.condition === 'number' &&
+    player.condition < config.minCondition
+  ) {
+    reasons.push(`Condition ${player.condition}% < ${config.minCondition}%`);
+  }
+  if (
+    typeof config.minSharpness === 'number' &&
+    typeof player.sharpness === 'number' &&
+    player.sharpness < config.minSharpness
+  ) {
+    reasons.push(`Sharpness ${player.sharpness}% < ${config.minSharpness}%`);
+  }
+  return reasons;
+}
+
+function buildEligibilityConfig(
+  players: PlayerRecord[],
+  options: {
+    excludeInjured?: boolean;
+    excludeSuspended?: boolean;
+    excludeTrialists?: boolean;
+    activeSuspensions?: readonly ActiveSuspensionRecord[];
+    nextCompetitionName?: string | null;
+    minCondition?: number;
+    minSharpness?: number;
+    excludePlayerIds?: readonly string[];
+  },
+): PlayerEligibilityConfig {
+  return {
+    excludeInjured: options.excludeInjured ?? true,
+    excludeSuspended: options.excludeSuspended ?? true,
+    excludeTrialists: options.excludeTrialists ?? true,
+    minCondition: options.minCondition,
+    minSharpness: options.minSharpness,
+    excludeIds: new Set(options.excludePlayerIds || []),
+    suspensionLookup: buildSuspensionLookup(
+      players,
+      options.activeSuspensions ? [...options.activeSuspensions] : [],
+      options.nextCompetitionName,
+    ),
+  };
+}
+
+function computeAverageFitPct(slots: readonly SolvedSlot[]): number {
+  const filled = slots.filter((s) => s.player !== null);
+  return filled.length > 0
+    ? Math.round(filled.reduce((sum, s) => sum + s.combinedFitPct, 0) / filled.length)
+    : 0;
+}
+
+function buildSolveContext(
+  eligible: readonly PlayerRecord[],
+  customRoleWeights?: RoleWeightOverridesMap | null,
+  playerMeta = new Map<PlayerRecord, IndexedPlayerMeta>(),
+): SolveContext {
+  for (let i = 0; i < eligible.length; i++) {
+    const p = eligible[i];
+    if (!playerMeta.has(p)) {
+      playerMeta.set(p, buildIndexedPlayerMeta(p));
+    }
+  }
+  return { playerMeta, customRoleWeights };
+}
+
 export function prepareSquadSolveContext(
   players: PlayerRecord[],
   options: Omit<BestXiSolverOptions, 'shape' | 'customSlots' | 'includeBTeam'>,
@@ -1362,50 +1433,14 @@ export function prepareSquadSolveContext(
     slotCaches: SharedSlotCachePool;
   },
 ): PreparedSquadSolveContext {
-  const excludeInjured = options.excludeInjured ?? true;
-  const excludeSuspended = options.excludeSuspended ?? true;
-  const excludeTrialists = options.excludeTrialists ?? true;
-  const minCondition = options.minCondition;
-  const minSharpness = options.minSharpness;
-  const excludeIds = new Set(options.excludePlayerIds || []);
-  const suspensionLookup = buildSuspensionLookup(
-    players,
-    options.activeSuspensions || [],
-    options.nextCompetitionName,
-  );
+  const eligibilityConfig = buildEligibilityConfig(players, options);
+  const { suspensionLookup } = eligibilityConfig;
 
   const eligible: PlayerRecord[] = [];
   const excludedPlayers: ExcludedPlayerInfo[] = [];
 
   for (const player of players) {
-    const reasons: string[] = [];
-    if (excludeIds.has(player.id)) {
-      reasons.push('Manually excluded');
-    }
-    if (excludeTrialists && !isActiveClubPlayer(player)) {
-      reasons.push('On trial');
-    }
-    if (excludeInjured && player.status === 'Injured') {
-      reasons.push('Injured');
-    }
-    if (excludeSuspended && getPlayerSuspension(player, suspensionLookup)) {
-      reasons.push('Suspended');
-    }
-    if (
-      typeof minCondition === 'number' &&
-      typeof player.condition === 'number' &&
-      player.condition < minCondition
-    ) {
-      reasons.push(`Condition ${player.condition}% < ${minCondition}%`);
-    }
-    if (
-      typeof minSharpness === 'number' &&
-      typeof player.sharpness === 'number' &&
-      player.sharpness < minSharpness
-    ) {
-      reasons.push(`Sharpness ${player.sharpness}% < ${minSharpness}%`);
-    }
-
+    const reasons = getPlayerExclusionReasons(player, eligibilityConfig);
     if (reasons.length > 0) {
       excludedPlayers.push({ player, reasons });
     } else {
@@ -1413,19 +1448,11 @@ export function prepareSquadSolveContext(
     }
   }
 
-  const playerMeta = shared?.playerMeta ?? new Map<PlayerRecord, IndexedPlayerMeta>();
-  for (let i = 0; i < eligible.length; i++) {
-    const p = eligible[i];
-    if (!playerMeta.has(p)) {
-      playerMeta.set(p, buildIndexedPlayerMeta(p));
-    }
-  }
-
   return {
     suspensionLookup,
     eligible,
     excludedPlayers,
-    solveContext: { playerMeta, customRoleWeights: options.customRoleWeights },
+    solveContext: buildSolveContext(eligible, options.customRoleWeights, shared?.playerMeta),
     slotCaches: shared?.slotCaches ?? {
       scoreCaches: new Map<string, Map<PlayerRecord, SlotScore>>(),
       naturalCaches: new Map<string, Map<PlayerRecord, boolean>>(),
@@ -1444,23 +1471,7 @@ export function solveShapeWithPreparedContext(
   const customMap =
     customSlots && customSlots.length > 0 ? new Map(customSlots.map((c) => [c.slotId, c])) : null;
 
-  const templates: ResolvedSlotTemplate[] = baseTemplates.map((tpl) => {
-    const custom = customMap?.get(tpl.slotId);
-    const ipRole = custom?.ipRole || tpl.defaultIpRole;
-    const oopRole = custom?.oopRole || tpl.defaultOopRole;
-    const scoreKey = `${tpl.positionGroup}|${ipRole}|${oopRole}|${tpl.flank}`;
-    const posFlankKey = `${tpl.positionGroup}|${tpl.flank}`;
-    return {
-      ...tpl,
-      ipRole,
-      oopRole,
-      ipRoleItem: findIpRole(ipRole, tpl.positionGroup),
-      oopRoleItem: findOopRole(oopRole, tpl.positionGroup),
-      scoreCache: getOrCreateCacheMap(prepared.slotCaches.scoreCaches, scoreKey),
-      naturalCache: getOrCreateCacheMap(prepared.slotCaches.naturalCaches, posFlankKey),
-      competentCache: getOrCreateCacheMap(prepared.slotCaches.competentCaches, posFlankKey),
-    };
-  });
+  const templates = resolveTemplatesForSolve(baseTemplates, customMap, prepared.slotCaches);
 
   const startingXI = solveSingleLineup(
     prepared.eligible,
@@ -1483,11 +1494,7 @@ export function solveShapeWithPreparedContext(
     );
   }
 
-  const filledSlots = startingXI.filter((s) => s.player !== null);
-  const averageFitPct =
-    filledSlots.length > 0
-      ? Math.round(filledSlots.reduce((sum, s) => sum + s.combinedFitPct, 0) / filledSlots.length)
-      : 0;
+  const averageFitPct = computeAverageFitPct(startingXI);
 
   return {
     shape,
@@ -1606,14 +1613,18 @@ export interface ApplyCustomSlotOverridesOptions {
   excludeTrialists?: boolean;
   activeSuspensions?: readonly ActiveSuspensionRecord[];
   nextCompetitionName?: string | null;
+  minCondition?: number;
+  minSharpness?: number;
+  excludePlayerIds?: readonly string[];
   customRoleWeights?: RoleWeightOverridesMap | null;
 }
 
 /**
  * Resolves manual `customSlots` player overrides on top of a solved `BestXiResult`
  * while enforcing unique starters, excluding ineligible players (injured, suspended,
- * trialists), re-filling displaced slots from remaining eligible players, and
- * recomputing `ipFitPct`, `oopFitPct`, `combinedFitPct`, warnings, and `averageFitPct`.
+ * trialists, unfit, unsharp, or excluded), re-filling displaced slots from remaining
+ * eligible players, and recomputing `ipFitPct`, `oopFitPct`, `combinedFitPct`,
+ * warnings, `excludedPlayers`, and `averageFitPct`.
  */
 export function applyCustomSlotOverrides(
   bestXi: BestXiResult,
@@ -1625,22 +1636,29 @@ export function applyCustomSlotOverrides(
     return bestXi;
   }
 
-  const excludeInjured = options.excludeInjured ?? true;
-  const excludeSuspended = options.excludeSuspended ?? true;
-  const excludeTrialists = options.excludeTrialists ?? true;
   const playerList = [...players];
-  const suspensionLookup = buildSuspensionLookup(
-    playerList,
-    options.activeSuspensions ? [...options.activeSuspensions] : [],
-    options.nextCompetitionName,
-  );
+  const eligibilityConfig = buildEligibilityConfig(playerList, options);
+  const { suspensionLookup } = eligibilityConfig;
 
-  const isPlayerEligible = (player: PlayerRecord): boolean => {
-    if (excludeTrialists && !isActiveClubPlayer(player)) return false;
-    if (excludeInjured && player.status === 'Injured') return false;
-    if (excludeSuspended && getPlayerSuspension(player, suspensionLookup)) return false;
-    return true;
-  };
+  const mergedExcluded = new Map<string, ExcludedPlayerInfo>(
+    bestXi.excludedPlayers.map((entry) => [
+      entry.player.id,
+      { player: entry.player, reasons: [...entry.reasons] },
+    ]),
+  );
+  for (const player of playerList) {
+    const reasons = getPlayerExclusionReasons(player, eligibilityConfig);
+    if (reasons.length === 0) continue;
+    const existing = mergedExcluded.get(player.id);
+    if (existing) {
+      for (const reason of reasons) {
+        if (!existing.reasons.includes(reason)) existing.reasons.push(reason);
+      }
+    } else {
+      mergedExcluded.set(player.id, { player, reasons });
+    }
+  }
+  const isPlayerEligible = (player: PlayerRecord): boolean => !mergedExcluded.has(player.id);
 
   const playersById = new Map(playerList.map((p) => [p.id, p]));
   const slotsById = new Map(bestXi.startingXI.map((s) => [s.slotId, s]));
@@ -1682,47 +1700,38 @@ export function applyCustomSlotOverrides(
     }
   }
 
-  const buildTemplatesFromSlots = (slots: readonly SolvedSlot[]): ResolvedSlotTemplate[] =>
-    slots.map((slot) => ({
-      slotId: slot.slotId,
-      label: slot.label,
-      positionGroup: slot.positionGroup,
-      flank: slot.flank,
-      x: slot.x,
-      y: slot.y,
-      defaultIpRole: slot.ipRole,
-      defaultOopRole: slot.oopRole,
-      ipRole: slot.ipRole,
-      oopRole: slot.oopRole,
-      ipRoleItem: findIpRole(slot.ipRole, slot.positionGroup),
-      oopRoleItem: findOopRole(slot.oopRole, slot.positionGroup),
-      scoreCache: new Map<PlayerRecord, SlotScore>(),
-      naturalCache: new Map<PlayerRecord, boolean>(),
-      competentCache: new Map<PlayerRecord, boolean>(),
-    }));
+  const createEmptySlotCaches = (): SharedSlotCachePool => ({
+    scoreCaches: new Map<string, Map<PlayerRecord, SlotScore>>(),
+    naturalCaches: new Map<string, Map<PlayerRecord, boolean>>(),
+    competentCaches: new Map<string, Map<PlayerRecord, boolean>>(),
+  });
 
-  const buildSolveContext = (eligible: readonly PlayerRecord[]): SolveContext => {
-    const playerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
-    for (const p of eligible) {
-      playerMeta.set(p, buildIndexedPlayerMeta(p));
-    }
-    return {
-      playerMeta,
-      customRoleWeights: options.customRoleWeights,
-    };
-  };
+  const buildTemplatesFromSlots = (slots: readonly SolvedSlot[]): ResolvedSlotTemplate[] =>
+    resolveTemplatesForSolve(
+      slots.map((s) => ({
+        slotId: s.slotId,
+        label: s.label,
+        positionGroup: s.positionGroup,
+        flank: s.flank,
+        x: s.x,
+        y: s.y,
+        defaultIpRole: s.ipRole,
+        defaultOopRole: s.oopRole,
+      })),
+      null,
+      createEmptySlotCaches(),
+    );
 
   const displacedBySlotId = new Map<string, SolvedSlot>();
   if (displacedSlots.length > 0) {
     const remainingEligible = playerList.filter(
       (p) => !lockedPlayerIds.has(p.id) && !keptPlayerIds.has(p.id) && isPlayerEligible(p),
     );
-    const displacedTemplates = buildTemplatesFromSlots(displacedSlots);
     const refilled = solveSingleLineup(
       remainingEligible,
-      displacedTemplates,
+      buildTemplatesFromSlots(displacedSlots),
       suspensionLookup,
-      buildSolveContext(remainingEligible),
+      buildSolveContext(remainingEligible, options.customRoleWeights),
     );
     for (const refilledSlot of refilled) {
       displacedBySlotId.set(refilledSlot.slotId, refilledSlot);
@@ -1733,45 +1742,34 @@ export function applyCustomSlotOverrides(
     const locked = lockedOverrides.get(slot.slotId);
     if (locked) {
       const meta = buildIndexedPlayerMeta(locked.player);
-      const ipRoleItem = findIpRole(locked.ipRole, slot.positionGroup);
-      const oopRoleItem = findOopRole(locked.oopRole, slot.positionGroup);
       const score = evaluatePlayerForSlotCore(
         locked.player,
         slot.positionGroup,
-        ipRoleItem,
-        oopRoleItem,
+        findIpRole(locked.ipRole, slot.positionGroup),
+        findOopRole(locked.oopRole, slot.positionGroup),
         slot.flank,
         meta.upperRatings,
         meta.isSurplus,
         meta.isGk,
         options.customRoleWeights,
       );
-      const warnings = buildSlotWarnings(locked.player, slot.label, score.isNaturalPosition, {
-        suspensionLookup,
-        isSurplus: meta.isSurplus,
-      });
-      return {
-        ...slot,
-        ipRole: locked.ipRole,
-        oopRole: locked.oopRole,
-        player: locked.player,
-        ipFitPct: score.ipFitPct,
-        oopFitPct: score.oopFitPct,
-        combinedFitPct: score.combinedFitPct,
-        isNaturalPosition: score.isNaturalPosition,
-        warnings,
-      };
+      return buildSolvedSlot(
+        slot,
+        locked.ipRole,
+        locked.oopRole,
+        locked.player,
+        score,
+        buildSlotWarnings(locked.player, slot.label, score.isNaturalPosition, {
+          suspensionLookup,
+          isSurplus: meta.isSurplus,
+        }),
+      );
     }
 
-    const refilled = displacedBySlotId.get(slot.slotId);
-    return refilled ?? slot;
+    return displacedBySlotId.get(slot.slotId) ?? slot;
   });
 
-  const filledSlots = startingXI.filter((s) => s.player !== null);
-  const averageFitPct =
-    filledSlots.length > 0
-      ? Math.round(filledSlots.reduce((sum, s) => sum + s.combinedFitPct, 0) / filledSlots.length)
-      : 0;
+  const averageFitPct = computeAverageFitPct(startingXI);
 
   let rotatedBTeam = bestXi.rotatedBTeam;
   if (bestXi.rotatedBTeam.length > 0) {
@@ -1781,12 +1779,11 @@ export function applyCustomSlotOverrides(
     const remainingForBTeam = playerList.filter(
       (p) => !startingXiIds.has(p.id) && isPlayerEligible(p),
     );
-    const bTeamTemplates = buildTemplatesFromSlots(startingXI);
     rotatedBTeam = solveSingleLineup(
       remainingForBTeam,
-      bTeamTemplates,
+      buildTemplatesFromSlots(startingXI),
       suspensionLookup,
-      buildSolveContext(remainingForBTeam),
+      buildSolveContext(remainingForBTeam, options.customRoleWeights),
     );
   }
 
@@ -1794,9 +1791,19 @@ export function applyCustomSlotOverrides(
     ...bestXi,
     startingXI,
     rotatedBTeam,
+    excludedPlayers: [...mergedExcluded.values()],
     averageFitPct,
   };
 }
+
+const ADJACENT_POSITION_GROUPS: Record<string, readonly string[]> = {
+  'Centre-Back': ['Full-Back / Wing-Back', 'Defensive Midfielder'],
+  'Full-Back / Wing-Back': ['Centre-Back', 'Defensive Midfielder', 'Wide Midfielder / Winger'],
+  'Defensive Midfielder': ['Central Midfielder', 'Centre-Back'],
+  'Central Midfielder': ['Defensive Midfielder', 'Attacking Midfielder'],
+  'Attacking Midfielder': ['Central Midfielder', 'Wide Midfielder / Winger', 'Striker'],
+  'Wide Midfielder / Winger': ['Attacking Midfielder', 'Striker', 'Full-Back / Wing-Back'],
+};
 
 const SAVE_POS_TO_SLOT_IDS: Record<string, string[]> = {
   GK: ['GK'],
@@ -1933,28 +1940,11 @@ export function buildLineupFromSavedTactic(
       nextCompetitionName: options.nextCompetitionName,
       excludePlayerIds: Array.from(usedPlayerIds),
     });
-    const vacantTemplates: ResolvedSlotTemplate[] = baseTemplates
-      .filter((tpl) => !assignedBySlotId.has(tpl.slotId))
-      .map((tpl) => {
-        const custom = customMap.get(tpl.slotId);
-        const ipRole = custom?.ipRole || tpl.defaultIpRole;
-        const oopRole = custom?.oopRole || tpl.defaultOopRole;
-        const scoreKey = `${tpl.positionGroup}|${ipRole}|${oopRole}|${tpl.flank}`;
-        const posFlankKey = `${tpl.positionGroup}|${tpl.flank}`;
-        return {
-          ...tpl,
-          ipRole,
-          oopRole,
-          ipRoleItem: findIpRole(ipRole, tpl.positionGroup),
-          oopRoleItem: findOopRole(oopRole, tpl.positionGroup),
-          scoreCache: getOrCreateCacheMap(preparedFallback.slotCaches.scoreCaches, scoreKey),
-          naturalCache: getOrCreateCacheMap(preparedFallback.slotCaches.naturalCaches, posFlankKey),
-          competentCache: getOrCreateCacheMap(
-            preparedFallback.slotCaches.competentCaches,
-            posFlankKey,
-          ),
-        };
-      });
+    const vacantTemplates = resolveTemplatesForSolve(
+      baseTemplates.filter((tpl) => !assignedBySlotId.has(tpl.slotId)),
+      customMap,
+      preparedFallback.slotCaches,
+    );
     const fallbackSolved = solveSingleLineup(
       preparedFallback.eligible,
       vacantTemplates,
@@ -1976,45 +1966,18 @@ export function buildLineupFromSavedTactic(
     const oopRole = custom?.oopRole || fromSave?.oopRole || tpl.defaultOopRole;
 
     if (!player) {
-      return {
-        slotId: tpl.slotId,
-        label: tpl.label,
-        positionGroup: tpl.positionGroup,
-        flank: tpl.flank,
-        x: tpl.x,
-        y: tpl.y,
-        ipRole,
-        oopRole,
-        player: null,
-        ipFitPct: 0,
-        oopFitPct: 0,
-        combinedFitPct: 0,
-        isNaturalPosition: false,
-        warnings: ['Unassigned slot'],
-      };
+      return buildSolvedSlot(tpl, ipRole, oopRole, null, null, ['Unassigned slot']);
     }
 
     const score = evaluatePlayerForSlot(player, tpl.positionGroup, ipRole, oopRole, tpl.flank);
-    const warnings = buildSlotWarnings(player, tpl.label, score.isNaturalPosition, {
-      suspensionLookup,
-    });
-
-    return {
-      slotId: tpl.slotId,
-      label: tpl.label,
-      positionGroup: tpl.positionGroup,
-      flank: tpl.flank,
-      x: tpl.x,
-      y: tpl.y,
+    return buildSolvedSlot(
+      tpl,
       ipRole,
       oopRole,
       player,
-      ipFitPct: score.ipFitPct,
-      oopFitPct: score.oopFitPct,
-      combinedFitPct: score.combinedFitPct,
-      isNaturalPosition: score.isNaturalPosition,
-      warnings,
-    };
+      score,
+      buildSlotWarnings(player, tpl.label, score.isNaturalPosition, { suspensionLookup }),
+    );
   });
 
   return { slots, matchedCount: assignedBySlotId.size };

@@ -981,3 +981,251 @@ test('R738: buildDeepJourneyReport and diffSaveHistoryPoints guard unknown ages,
   // allInvalidAgesSnap has no positive finite ages -> 0 (not NaN)
   assert.equal(report.timeline[2].avgAge, 0);
 });
+
+test('R861: saveJourneyReport excludes zero/non-finite rating, ability, potential, and age sentinels', () => {
+  const prev = snap({
+    cacheKey: 'r861-prev',
+    inGameDate: '01/08/2027',
+    capturedAt: '2027-08-01T10:00:00.000Z',
+    players: [
+      player({
+        uid: 401,
+        name: 'Zero Rating & Ability',
+        age: 0,
+        ability: 0,
+        potential: 0,
+        rating: 0,
+        goals: 0,
+        assists: 0,
+        marketValue: 1_000_000,
+      }),
+      player({
+        uid: 402,
+        name: 'Valid Anchor',
+        age: 23,
+        ability: 2.5,
+        potential: 3.5,
+        rating: 7.0,
+        goals: 2,
+        assists: 1,
+        marketValue: 2_000_000,
+      }),
+      player({
+        uid: 403,
+        name: 'Departed Zero Ability',
+        age: 0,
+        ability: 0,
+        potential: 0,
+      }),
+      player({
+        uid: 404,
+        name: 'Departed Valid Star',
+        age: 26,
+        ability: 3.5,
+        potential: 3.5,
+      }),
+      player({
+        uid: 405,
+        name: 'Departed NaN Ability',
+        age: 22,
+        ability: Number.NaN,
+        potential: 3.0,
+      }),
+    ],
+  });
+
+  const curr = snap({
+    cacheKey: 'r861-curr',
+    inGameDate: '01/12/2027',
+    capturedAt: '2027-12-01T10:00:00.000Z',
+    players: [
+      player({
+        uid: 401,
+        name: 'Zero Rating & Ability',
+        age: 0,
+        ability: 3.5,
+        potential: 4.0,
+        rating: 7.2,
+        goals: 0,
+        assists: 0,
+        marketValue: 2_000_000,
+      }),
+      player({
+        uid: 402,
+        name: 'Valid Anchor',
+        age: 0,
+        ability: 3.5,
+        potential: 4.0,
+        rating: 7.5,
+        goals: 2,
+        assists: 1,
+        marketValue: 2_500_000,
+      }),
+      player({
+        uid: 406,
+        name: 'Unknown Age Newgen',
+        age: 0,
+        ability: 2.0,
+        potential: 4.0,
+      }),
+      player({
+        uid: 407,
+        name: 'Young Newgen',
+        age: 17,
+        ability: 2.5,
+        potential: 4.5,
+      }),
+      player({
+        uid: 408,
+        name: 'Older Newgen',
+        age: 19,
+        ability: 2.5,
+        potential: 4.0,
+      }),
+    ],
+    formerPlayers: [
+      {
+        uid: 403,
+        name: 'Departed Zero Ability',
+        position: 'MC',
+        age: 21,
+        ability: 3.0,
+        marketValue: 500_000,
+        wagePw: 800,
+        status: 'at_new_club',
+        currentClub: 'Other FC',
+      },
+      {
+        uid: 404,
+        name: 'Departed Valid Star',
+        position: 'MC',
+        age: 26,
+        ability: 0,
+        marketValue: 500_000,
+        wagePw: 800,
+        status: 'at_new_club',
+        currentClub: 'Other FC',
+      },
+    ],
+  });
+
+  const allZeroSnap = snap({
+    cacheKey: 'r861-all-zero',
+    inGameDate: '15/12/2027',
+    capturedAt: '2027-12-15T10:00:00.000Z',
+    players: [
+      player({ uid: 501, name: 'Zero One', ability: 0, age: 0 }),
+      player({ uid: 502, name: 'NaN Two', ability: Number.NaN, age: Number.NaN }),
+    ],
+  });
+
+  const diff = diffSaveHistoryPoints(prev, curr);
+
+  // Zero-to-3.5 ability and zero-to-4.0 potential must not emit a fake riser or faller
+  assert.equal(
+    diff.risers.some((r) => r.uid === 401),
+    false,
+  );
+  assert.equal(
+    diff.fallers.some((f) => f.uid === 401),
+    false,
+  );
+
+  // Valid Anchor rose from 2.5 -> 3.5; its unset current age 0 must normalize to null
+  const validRiser = diff.risers.find((r) => r.uid === 402);
+  assert.ok(validRiser);
+  assert.equal(validRiser.abilityDelta, 1);
+  assert.equal(validRiser.age, null);
+
+  // valueChanges also normalizes unset age 0 to null
+  assert.equal(diff.valueChanges.find((v) => v.uid === 401)?.age, null);
+
+  // Squad average ability excludes 0 and NaN sentinels: prev valid abilities = [2.5, 3.5] -> 3.0
+  // Let's also verify exact 1-zero + 1-valid = 2.5 case below
+  assert.equal(diff.kpiDeltas.fromAvgAbility, 3);
+
+  // Former players: invalid prev or matched ability yields null abilityDelta, ageAtExit normalizes 0 -> null
+  const fpZeroPrev = diff.formerPlayers.find((f) => f.uid === 403);
+  assert.ok(fpZeroPrev);
+  assert.equal(fpZeroPrev.ageAtExit, null);
+  assert.equal(fpZeroPrev.abilityAtExit, null);
+  assert.equal(fpZeroPrev.abilityDelta, null);
+
+  const fpZeroCurr = diff.formerPlayers.find((f) => f.uid === 404);
+  assert.ok(fpZeroCurr);
+  assert.equal(fpZeroCurr.ageAtExit, 26);
+  assert.equal(fpZeroCurr.abilityAtExit, 3.5);
+  assert.equal(fpZeroCurr.currentStars, null);
+  assert.equal(fpZeroCurr.abilityDelta, null);
+
+  // Departed and formerPlayers sort valid star ratings ahead of 0/NaN
+  assert.equal(diff.departed[0].uid, 404);
+  assert.equal(diff.formerPlayers[0].uid, 404);
+
+  // Newgens normalize 0 age to null and sort valid youth ages ahead of unknown ages
+  assert.deepEqual(
+    diff.newgens.map((n) => [n.uid, n.age]),
+    [
+      [407, 17],
+      [408, 19],
+      [406, null],
+    ],
+  );
+
+  // buildDeepJourneyReport: rating 0 -> 7.2 must not pass rating-only playerStatDeltas
+  const report = buildDeepJourneyReport(prev, curr, [prev, curr, allZeroSnap], []);
+  assert.equal(
+    report.playerStatDeltas.some((p) => p.uid === 401),
+    false,
+  );
+  const anchorStat = report.playerStatDeltas.find((p) => p.uid === 402);
+  assert.ok(anchorStat);
+  assert.equal(anchorStat.ratingFrom, 7.0);
+  assert.equal(anchorStat.ratingTo, 7.5);
+  assert.equal(anchorStat.ratingDelta, 0.5);
+
+  // aiPayload topRisers exposes null instead of 0 for unset age
+  const aiTopRisers = report.aiPayload.topRisers as Array<{ name: string; age: number | null }>;
+  assert.equal(aiTopRisers.find((r) => r.name === 'Valid Anchor')?.age, null);
+
+  // All-zero snapshot falls back to 0 (not NaN) for timeline.avgAbility
+  assert.equal(report.timeline[2].avgAbility, 0);
+
+  // Exact 1 zero + 1 valid (2.5) squad average check
+  const oneZeroOneValid = snap({
+    cacheKey: 'r861-pair',
+    inGameDate: '01/01/2028',
+    capturedAt: '2028-01-01T10:00:00.000Z',
+    players: [
+      player({ uid: 601, name: 'Zero Star', ability: 0, rating: 0, goals: 1 }),
+      player({ uid: 602, name: 'Valid Star', ability: 2.5, rating: 7.2, goals: 1 }),
+    ],
+  });
+  const pairCurr = snap({
+    cacheKey: 'r861-pair-curr',
+    inGameDate: '01/02/2028',
+    capturedAt: '2028-02-01T10:00:00.000Z',
+    players: [
+      player({ uid: 601, name: 'Zero Star', ability: 0, rating: 7.2, goals: 3 }),
+      player({ uid: 602, name: 'Valid Star', ability: 2.5, rating: 7.2, goals: 1 }),
+    ],
+  });
+  const pairDiff = diffSaveHistoryPoints(oneZeroOneValid, pairCurr);
+  assert.equal(pairDiff.kpiDeltas.fromAvgAbility, 2.5);
+  assert.equal(pairDiff.kpiDeltas.toAvgAbility, 2.5);
+
+  const pairReport = buildDeepJourneyReport(
+    oneZeroOneValid,
+    pairCurr,
+    [oneZeroOneValid, pairCurr],
+    [],
+  );
+  assert.equal(pairReport.timeline[0].avgAbility, 2.5);
+  assert.equal(pairReport.timeline[1].avgAbility, 2.5);
+  // Player 601 scored +2 goals so appears in playerStatDeltas, with ratingFrom: null, ratingTo: 7.2, ratingDelta: null
+  const zeroRatingScorer = pairReport.playerStatDeltas.find((p) => p.uid === 601);
+  assert.ok(zeroRatingScorer);
+  assert.equal(zeroRatingScorer.ratingFrom, null);
+  assert.equal(zeroRatingScorer.ratingTo, 7.2);
+  assert.equal(zeroRatingScorer.ratingDelta, null);
+});

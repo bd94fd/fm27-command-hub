@@ -689,7 +689,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:saveCache|snapshotHistoryStorage)\.ts|utils[\\/](?:decoderVersion|saveJourneyReport|saveJourneyTimeline)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:saveCache|snapshotHistoryStorage)\.ts|utils[\\/](?:decoderVersion|playerMetricGuards|saveJourneyReport|saveJourneyTimeline)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
