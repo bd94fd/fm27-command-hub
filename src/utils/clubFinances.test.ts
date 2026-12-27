@@ -22,7 +22,7 @@ import {
   resolveCanonicalBalanceNum,
   resolveCanonicalClubFinances,
 } from './clubFinances.ts';
-import { formatWeeklyWage } from './squadViewHelpers.ts';
+import { formatWeeklyWage } from './formatting.ts';
 
 test('parseSignedMoneyValue parses positive, negative, bracketed, and scaled money strings', () => {
   assert.equal(parseSignedMoneyValue('-£749K'), -749_000);

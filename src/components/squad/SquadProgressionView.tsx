@@ -29,7 +29,7 @@ import { formatClubMoney, formatDisplayDate, MISSING_VALUE } from '../../utils/f
 import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionArchiveSchema';
-import { formatAge, formatNation } from '../../utils/squadViewHelpers';
+import { formatAge, formatNation } from '../../utils/displayValue';
 import { isLoanedOutSquadPlayer, resolveSquadUnitFromPlayer } from '../../utils/squadPoolSummary';
 import { captureEvent, type YouthIntakeRadarTriggerValue } from '../../utils/telemetry';
 import { readValidTransferValue } from '../../utils/valuationGuards';

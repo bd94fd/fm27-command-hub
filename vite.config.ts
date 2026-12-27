@@ -255,6 +255,7 @@ for arg in sys.argv[1:]:
             'assets/DemoModeBanner-*.js',
             'assets/sampleClubFixture-*.js',
             'assets/speed-insights-*.js',
+            'assets/!(index-*|react-*|CommandHubApp-*|hub-shared-core-*|hub-shared-storage-*|hub-boot-schemas-*|lucide-boot-icons-*|share-core-primitives-*).js',
           ],
           ignoreURLParametersMatching: [/^v$/],
           navigateFallback: '/index.html',
@@ -324,6 +325,23 @@ for arg in sys.argv[1:]:
               },
             },
             {
+              // Content-hashed Vite JS chunks are immutable per build hash. Caching
+              // lazy route and feature chunks at runtime (paired with post-import idle
+              // warmup) cuts initial precache transfer by ~67% while keeping offline
+              // tabs and briefings available after import (R871).
+              urlPattern: /\/assets\/[^/]+\.js$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'fm-app-chunks',
+                cacheableResponse: { statuses: [200] },
+                expiration: {
+                  maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                  purgeOnQuotaError: true,
+                },
+              },
+            },
+            {
               urlPattern: /\/api\/.*/i,
               handler: 'NetworkOnly',
             },
@@ -386,6 +404,21 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'lucide-share-icons',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]node_modules[\\/]lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?:arrow-right|bar-chart-3|chart-column|eye|link-2|link-horizontal|shield-check|sparkles|users)\.mjs$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lucide-share-icons';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'fm27-roles-and-lucide-lazy',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
@@ -399,11 +432,26 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'share-core-primitives',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]ui[\\/](?:SectionHeading|PrimaryButton|StatusBadge)\.tsx|design[\\/]statusTokens\.ts|utils[\\/](?:formatting|dateFormat|fmDate|displayValue|moneyFormat)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'share-core-primitives';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'hub-shared-core',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:ui[\\/](?:SectionHeading|PrimaryButton|StatusBadge)|DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|design[\\/]statusTokens\.ts|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|browserStorage|checkpointStageLabel|clubKey|playerIdentity|feedbackBus|fmDate|formationCoords|dateFormat|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|browserStorage|checkpointStageLabel|clubKey|playerIdentity|feedbackBus|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -417,7 +465,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]ui[\\/]PartialSaveNotice\.tsx|services[\\/](?:fmStorage|indexedDbConnection)\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|onboardingCopy|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|sessionSignals|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmStorage|indexedDbConnection)\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|onboardingCopy|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|sessionSignals|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -490,11 +538,26 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|progressionArchiveSchema|matchdayCompanionState|analystCitations|analystPreflightHelpers|shortlistAgentQuotesDismissal|shortlistFilterPresetsSchema|squadCustomColumnsSchema|tacticRoleOverridesSchema|fm27BinaryDictionarySchema|roleWeightProfilesSchema)|services[\\/](?:chatStorage|transferPlan|contractPlan|mentoringPlan))\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|matchdayCompanionState|analystCitations|analystPreflightHelpers|shortlistAgentQuotesDismissal|shortlistFilterPresetsSchema|squadCustomColumnsSchema|tacticRoleOverridesSchema|fm27BinaryDictionarySchema|roleWeightProfilesSchema)|services[\\/](?:chatStorage|transferPlan|contractPlan|mentoringPlan))\.ts$/.test(
                       moduleId,
                     )
                   ) {
                     return 'shared-lazy-store-schemas';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-progression-archive',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:progressionArchiveSchema|progressionArchiveStore)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-progression-archive';
                   }
                   return null;
                 },
@@ -783,12 +846,27 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'share-table-tab-primitives',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]ScrollableTableRegion\.tsx|hooks[\\/]useRovingTablist\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'share-table-tab-primitives';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-ui-primitives',
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|DetailEntitySwitcherBar|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRovingTablist|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|DetailEntitySwitcherBar|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -829,7 +907,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]analyst[\\/]AnalystInlineMarkdown\.tsx|utils[\\/](?:analystMarkdown|analystFeedHelpers)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:SaveSnapshotAiBriefingBody|analyst[\\/]AnalystInlineMarkdown)\.tsx|utils[\\/](?:analystMarkdown|analystFeedHelpers)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

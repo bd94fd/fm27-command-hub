@@ -16,7 +16,8 @@ import { PERSONAL_PLAYBOOK_STORAGE_KEY } from './personalPlaybook';
 import { SHORTLIST_AGENT_QUOTES_KEY } from './shortlistAgentQuotes';
 import { PlayerRecord, MatchLogEntry } from '../types/fm27';
 import { analyzePlayerCard } from './playerCardAnalysis';
-import { countSquadPool, MISSING_VALUE } from './squadViewHelpers';
+import { MISSING_VALUE } from './displayValue';
+import { countSquadPool } from './squadViewHelpers';
 import { PREFERRED_JOB_AFFINITY_CAPTION } from './staffRatings';
 
 const samplePlayers: PlayerRecord[] = [

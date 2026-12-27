@@ -31,14 +31,15 @@ export const PERFORMANCE_BUDGETS = {
     // R849: +~1.4 KB gzip (+~4.5 KB dist) from allow-listed telemetry catalog schemas, usage-signal features, and interaction/storage-failure handlers for Scout Dossier, Find Similar Replacements, Agent Quotes, Club DNA weights, Mentoring Plan editor, and Individual Training Audit (initial/shell/largest-async/font/precache unchanged).
     // R862: +~0.6 KB gzip from single-underscore/paired/negative-code CA/PA privacy rules, role-anchored legacy duty checks, role-bound IP/OOP assignment matchers, and scoreline-safe hidden-attribute leak scanning (totalDist, initial/shell/largest-async/font/precache unchanged).
     // R866: +~2.6 KB gzip from Fast Sync PartialSaveNotice in ShareReportModal, Fast Sync disclaimers & pending match labels in reportExport, optional fastSync v2 club share flag in shareSummary, and SharedReportView warning badge (totalDist, initial/shell/largest-async/font/precache unchanged).
-    totalDistBytes: 5_232_000,
-    totalJsGzipBytes: 1_196_500,
+    // R871: Narrowed install-time service worker precache to boot shell + offline decoder assets (113 -> 23 entries, -67% precache gzip) with CacheFirst runtime caching + post-import idle warmup; split share chunks (-30.3 KiB inc on SharedReportView), decoupled progression archive store & AI briefing modules (-42.9 KiB inc on SaveSnapshotDiffPanel), and removed squadViewHelpers formatter barrel re-exports (-21.5 to -26.8 KiB inc across lazy routes); +~9 KiB aggregate gzip dictionary overhead / +~7 KB dist from 4 split chunks + offlineWorkspaceWarmup.
+    totalDistBytes: 5_248_000,
+    totalJsGzipBytes: 1_210_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,
     largestAsyncJsGzipBytes: 45_000,
     fontBytes: 250_000,
-    precacheEntries: 130,
+    precacheEntries: 30,
   },
   serverDecode: {
     peakRssMb: 400,

@@ -47,7 +47,7 @@ import {
   buildCompareTargetFromSquadPlayer,
   getPositionRelevantAttributes,
 } from '../../utils/recruitmentHelpers';
-import { formatAge, formatNation } from '../../utils/squadViewHelpers';
+import { formatAge, formatNation } from '../../utils/displayValue';
 import { ToggleButton } from '../ToggleButton';
 import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import {

@@ -1,6 +1,7 @@
+import { normalizeAnalystCitations } from '../utils/analystCitations';
 import { feedback } from '../utils/feedbackBus';
-import { normalizeImmediateClickText } from '../utils/analystPreflightHelpers';
 import { hubAuthFetch } from '../utils/hubAuth';
+import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
   ApiResponseError,
   formatAiErrorMessage,
@@ -13,11 +14,10 @@ import { SectionHeading } from './ui/SectionHeading';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { ToggleButton } from './ToggleButton';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
-  BookOpen,
   Database,
   FileSignature,
   History,
@@ -63,7 +63,7 @@ import {
   type DismissedTargetRecheckItem,
   type DismissedTargetRecheckReport,
   type ProgressionSnapshot,
-} from '../utils/progressionDiff';
+} from '../utils/progressionArchiveStore';
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
   readShortlistAgentQuotes,
@@ -80,11 +80,15 @@ import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
-import { mergeAnalystCitations, normalizeAnalystCitations } from '../utils/analystCitations';
-import { mergeFm27AccuracyWarnings } from '../utils/fm27AccuracyCheck';
-import { AnalystInlineMarkdown } from './analyst/AnalystInlineMarkdown';
+import { mergeAnalystCitations } from '../utils/analystCitations';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { doesDateRangeSpanYears, formatShortChartDate } from './charts/chartScaleHelpers';
+
+const SaveSnapshotAiBriefingBody = createRetryableLazy(() =>
+  import('./SaveSnapshotAiBriefingBody').then((m) => ({
+    default: m.SaveSnapshotAiBriefingBody,
+  })),
+);
 
 interface SaveSnapshotDiffPanelProps {
   /** Bumped whenever a new .fm save sync completes so the panel refreshes automatically */
@@ -123,6 +127,7 @@ const EMPTY_LIVE_MATCHES: MatchLogEntry[] = [];
 function normalizeJourneyBriefing(
   resolved: AiJourneyBriefingResult,
   currencySymbol: string,
+  mergeAccuracyWarnings: typeof import('../utils/fm27AccuracyCheck').mergeFm27AccuracyWarnings,
 ): AiJourneyBriefingResult {
   const prose = [
     resolved.headline,
@@ -137,7 +142,7 @@ function normalizeJourneyBriefing(
     .filter(Boolean)
     .join('\n');
   const normalizedCitations = mergeAnalystCitations(resolved.sourceCitations, prose);
-  const normalizedAccuracyWarnings = mergeFm27AccuracyWarnings(resolved.accuracyWarnings, prose, {
+  const normalizedAccuracyWarnings = mergeAccuracyWarnings(resolved.accuracyWarnings, prose, {
     expectedCurrencySymbol: currencySymbol,
   });
   return {
@@ -492,13 +497,15 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           }),
         });
         if (!isCurrent()) return;
-        const [{ parseJourneyBriefingResponse }, parsed] = await Promise.all([
-          import('../utils/analystResponse'),
-          parseJsonApiResponse<Record<string, unknown>>(
-            res,
-            'Live AI Journey Briefing could not complete this request.',
-          ),
-        ]);
+        const [{ parseJourneyBriefingResponse }, { mergeFm27AccuracyWarnings }, parsed] =
+          await Promise.all([
+            import('../utils/analystResponse'),
+            import('../utils/fm27AccuracyCheck'),
+            parseJsonApiResponse<Record<string, unknown>>(
+              res,
+              'Live AI Journey Briefing could not complete this request.',
+            ),
+          ]);
         const resolved = parseJourneyBriefingResponse(parsed);
         if (!resolved) {
           const serverError =
@@ -507,7 +514,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               : null;
           throw new Error(serverError || 'No journey briefing returned.');
         }
-        const normalized = normalizeJourneyBriefing(resolved, currencySymbol);
+        const normalized = normalizeJourneyBriefing(
+          resolved,
+          currencySymbol,
+          mergeFm27AccuracyWarnings,
+        );
         const withTime: AiJourneyBriefingResult = {
           ...normalized,
           generatedAtIso: new Date().toISOString(),
@@ -585,13 +596,20 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     void cachedPromise
       .then(async (cached) => {
         if (!active) return;
-        const validCached = cached
-          ? (await import('../utils/analystResponse')).parseJourneyBriefingResponse(cached)
-          : null;
-        if (!active) return;
-        if (validCached) {
-          setAiBriefing(normalizeJourneyBriefing(validCached, currencySymbol));
-          return;
+        if (cached) {
+          const [{ parseJourneyBriefingResponse }, { mergeFm27AccuracyWarnings }] =
+            await Promise.all([
+              import('../utils/analystResponse'),
+              import('../utils/fm27AccuracyCheck'),
+            ]);
+          const validCached = parseJourneyBriefingResponse(cached);
+          if (!active) return;
+          if (validCached) {
+            setAiBriefing(
+              normalizeJourneyBriefing(validCached, currencySymbol, mergeFm27AccuracyWarnings),
+            );
+            return;
+          }
         }
         setAiBriefing(null);
         if (!autoTriggeredPairsRef.current.has(pairKey) && !isDeviceOffline()) {
@@ -1491,100 +1509,19 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           </span>
                         </div>
                       )}
-                      <div>
-                        <div className="text-sm font-bold text-emerald-300">
-                          <AnalystInlineMarkdown text={aiBriefing.headline} inheritTone />
-                        </div>
-                        <p className="mt-1 text-slate-200 leading-relaxed">
-                          <AnalystInlineMarkdown text={aiBriefing.journeyArc} inheritTone />
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        {(
-                          [
-                            ['What Improved', 'text-emerald-400', aiBriefing.whatImproved],
-                            ['What Worsened', 'text-rose-400', aiBriefing.whatWorsened],
-                            ['Things To Note', 'text-amber-300', aiBriefing.thingsToNote],
-                          ] as const
-                        ).map(([heading, toneCls, items]) => (
-                          <div key={heading} className="surface-strip p-3 space-y-1">
-                            <div className={`type-label ${toneCls}`}>{heading}</div>
-                            <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                              {items.map((item, idx) => (
-                                <li key={idx}>
-                                  <AnalystInlineMarkdown text={item} inheritTone />
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 type-meta">
-                        <div className="surface-strip p-3">
-                          <div className="type-label text-sky-400 mb-1">Tactical Evolution</div>
-                          <p className="text-slate-200 leading-relaxed">
-                            <AnalystInlineMarkdown
-                              text={aiBriefing.tacticalEvolution}
-                              inheritTone
-                            />
-                          </p>
-                        </div>
-                        <div className="surface-strip p-3">
-                          <div className="type-label text-amber-300 mb-1">
-                            Governance &amp; Promises Audit
-                          </div>
-                          <p className="text-slate-200 leading-relaxed">
-                            <AnalystInlineMarkdown
-                              text={aiBriefing.governanceAndPromisesAudit}
-                              inheritTone
-                            />
-                          </p>
-                        </div>
-                      </div>
-
-                      {aiBriefing.priorityNextActions.length > 0 && (
-                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
-                          <div className="type-label text-emerald-300">Priority Next Actions</div>
-                          <ol className="list-decimal pl-4 space-y-1 text-slate-200">
-                            {aiBriefing.priorityNextActions.map((act, idx) => (
-                              <li key={idx}>
-                                <AnalystInlineMarkdown
-                                  text={normalizeImmediateClickText(act)}
-                                  inheritTone
-                                />
-                              </li>
-                            ))}
-                          </ol>
-                        </div>
-                      )}
-
-                      {(() => {
-                        const briefingCitations = normalizeAnalystCitations(
-                          aiBriefing.sourceCitations,
-                        );
-                        if (briefingCitations.length === 0) return null;
-                        return (
-                          <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 type-label text-slate-400">
-                              <BookOpen
-                                className="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                                aria-hidden="true"
-                              />
-                              Grounded in
-                            </span>
-                            {briefingCitations.map((citation) => (
-                              <span
-                                key={citation}
-                                className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 type-meta text-slate-300"
-                              >
-                                {citation}
-                              </span>
-                            ))}
-                          </div>
-                        );
-                      })()}
+                      <Suspense
+                        fallback={
+                          <div
+                            className="h-24 rounded-lg surface-recessed animate-pulse"
+                            aria-busy="true"
+                          />
+                        }
+                      >
+                        <SaveSnapshotAiBriefingBody
+                          aiBriefing={aiBriefing}
+                          briefingCitations={normalizeAnalystCitations(aiBriefing.sourceCitations)}
+                        />
+                      </Suspense>
                     </div>
                   )}
                 </div>

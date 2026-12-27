@@ -22,7 +22,7 @@ import {
 } from '../../utils/playerSimilarityEngine';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE, formatWeeklyWage } from '../../utils/formatting';
-import { formatAge } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/displayValue';
 import { captureEvent } from '../../utils/telemetry';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SlideOverDrawerShell } from '../ui/SlideOverDrawerShell';

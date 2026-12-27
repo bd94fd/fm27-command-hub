@@ -18,7 +18,8 @@ import {
   type PitchZoneHealth,
   type PitchZoneSummary,
 } from '../../utils/mobileAnalyticsSelectors';
-import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/displayValue';
+import { formatWeeklyWage } from '../../utils/formatting';
 import { useCurrency } from '../../context/CurrencyContext';
 
 interface PitchZoneHeatmapProps {

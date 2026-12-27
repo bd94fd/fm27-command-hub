@@ -39,15 +39,6 @@ import {
   getRealShirtNumber,
 } from './playerCardAnalysis';
 
-export {
-  MISSING_VALUE,
-  formatAge,
-  formatContractExpiry,
-  formatNation,
-  formatShortContractExpiry,
-  isPlaceholderValue,
-} from './displayValue';
-
 import {
   hasActiveNumericRange,
   matchesNumericRange,
@@ -577,8 +568,6 @@ export { countSquadPool, describeSquadPool, type SquadPoolCounts } from './squad
 export function isSquadMissingMatchStats(players: PlayerRecord[]): boolean {
   return players.length > 0 && players.every((p) => !hasPlayerMatchStats(p));
 }
-
-export { formatCompactCurrency, formatWeeklyWage } from './formatting';
 
 export function parseAppsCount(apps?: string): number {
   if (!apps) return 0;

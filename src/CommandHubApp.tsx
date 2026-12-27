@@ -1621,7 +1621,24 @@ export function CommandHubApp({
 
   const visibleRecoveryPreview = isBackgroundSyncActive ? null : recoveryPreview;
   const hasHeaderData = players.length > 0 || recruitmentCases.length > 0;
+  const hasLoadedSave = Boolean(hydratedFmSave || players.length > 0);
   const [hasLocalData, setHasLocalData] = useState(false);
+
+  useEffect(() => {
+    if (!hasLoadedSave || isDemoMode) return;
+    let cancel: (() => void) | undefined;
+    let disposed = false;
+    void import('./utils/offlineWorkspaceWarmup')
+      .then(({ scheduleOfflineWorkspaceWarmup }) => {
+        if (disposed) return;
+        cancel = scheduleOfflineWorkspaceWarmup({ hasLoadedSave });
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      cancel?.();
+    };
+  }, [hasLoadedSave, isDemoMode]);
 
   useEffect(() => {
     if (isDemoMode) {

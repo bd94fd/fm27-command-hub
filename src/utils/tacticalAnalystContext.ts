@@ -150,14 +150,8 @@ import {
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
-import {
-  countSquadPool,
-  describeSquadPool,
-  formatAge,
-  formatContractExpiry,
-  formatShortContractExpiry,
-  hasPlayerMatchStats,
-} from './squadViewHelpers';
+import { formatAge, formatContractExpiry, formatShortContractExpiry } from './displayValue';
+import { countSquadPool, describeSquadPool, hasPlayerMatchStats } from './squadViewHelpers';
 import { getBestIpRoleFitForPlayer } from './playerCardAnalysis';
 import { readValidAttribute } from './attributeValidity';
 import {
