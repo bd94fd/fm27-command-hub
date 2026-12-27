@@ -2160,6 +2160,19 @@ function createCachedAnalystAssembler(
     );
   });
 
+  const indexedSortedSquad = sortedSquad.map((player) => {
+    const foldedFull = foldLatinText(player.name);
+    const parts = foldedFull.split(/\s+/).filter(Boolean);
+    const foldedSurname = parts[parts.length - 1] || '';
+    const surnameRegex =
+      foldedSurname.length >= 4
+        ? new RegExp(
+            `(?:^|[^a-z0-9])${foldedSurname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9])`,
+          )
+        : null;
+    return { player, foldedFull, surnameRegex };
+  });
+
   const xiPlayerIds = new Set(
     effectiveWarRoomXi.map((s) => s.player?.id).filter((id): id is string => Boolean(id)),
   );
@@ -2502,8 +2515,8 @@ function createCachedAnalystAssembler(
         if (resolved && resolved.fullText.trim().length > 0) {
           perTurnBlocks.push({
             id: block.id,
-            tier: 'P1',
-            ...resolved,
+            tier: 'P0',
+            fullText: resolved.fullText,
           });
         }
         continue;
@@ -2511,21 +2524,19 @@ function createCachedAnalystAssembler(
       perTurnBlocks.push(block);
     }
 
-    const queryLower = (queryState.userQuery || '').trim().toLowerCase();
-    if (!queryLower) {
+    const queryFolded = foldLatinText(queryState.userQuery || '');
+    if (!queryFolded) {
       perTurnBlocks.push(defaultSquadProfilesBlock);
     } else {
-      const queriedPlayers = sortedSquad.filter((p) => {
-        const fullLower = p.name.trim().toLowerCase();
-        if (fullLower.length >= 3 && queryLower.includes(fullLower)) return true;
-        const parts = fullLower.split(/\s+/).filter(Boolean);
-        const surname = parts[parts.length - 1] || '';
-        if (surname.length >= 4) {
-          const escaped = surname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          if (new RegExp(`\\b${escaped}\\b`, 'i').test(queryLower)) return true;
+      const queriedPlayers: PlayerRecord[] = [];
+      for (const entry of indexedSortedSquad) {
+        if (
+          (entry.foldedFull.length >= 3 && queryFolded.includes(entry.foldedFull)) ||
+          (entry.surnameRegex !== null && entry.surnameRegex.test(queryFolded))
+        ) {
+          queriedPlayers.push(entry.player);
         }
-        return false;
-      });
+      }
       if (queriedPlayers.length === 0) {
         perTurnBlocks.push(defaultSquadProfilesBlock);
       } else {
@@ -2800,6 +2811,78 @@ export function incrementPlayerApps(apps: string | number | null | undefined): s
   return `${starts + 1}${subsSuffix}`;
 }
 
+const LATIN_TRANSLITERATIONS: Record<string, string> = {
+  ø: 'o',
+  ł: 'l',
+  đ: 'd',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  þ: 'th',
+  ı: 'i',
+};
+
+function foldLatinText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[øłđßæœþı]/g, (ch) => LATIN_TRANSLITERATIONS[ch] ?? ch)
+    .trim();
+}
+
+function tokenizeFoldedName(folded: string): string[] {
+  return folded.split(/\s+/).filter(Boolean);
+}
+
+function hasWholeTokenContainment(aTokens: string[], bTokens: string[]): boolean {
+  if (aTokens.length === 0 || bTokens.length === 0) return false;
+  const [shorter, longer] =
+    aTokens.length <= bTokens.length ? [aTokens, bTokens] : [bTokens, aTokens];
+  const longerSet = new Set(longer);
+  return shorter.every((token) => longerSet.has(token));
+}
+
+function isGivenNameCompatible(targetParts: string[], playerParts: string[]): boolean {
+  if (targetParts.length === 1) return true;
+  if (playerParts.length < 2) return false;
+  const targetGiven = targetParts[0].replace(/\.+$/, '');
+  const playerGiven = playerParts[0].replace(/\.+$/, '');
+  if (!targetGiven || !playerGiven) return false;
+  if (targetGiven === playerGiven) return true;
+  if (targetGiven.length === 1 && playerGiven.startsWith(targetGiven)) return true;
+  if (playerGiven.length === 1 && targetGiven.startsWith(playerGiven)) return true;
+  return false;
+}
+
+function mergeAnalystPlayerUpdate(
+  prev: AnalystPlayerUpdate,
+  next: AnalystPlayerUpdate,
+): AnalystPlayerUpdate {
+  const prevNotes = prev.notes.trim();
+  const nextNotes = next.notes.trim();
+  const mergedNotes = nextNotes.length > 0 ? next.notes : prevNotes.length > 0 ? prev.notes : '';
+  const sumOptional = (a?: number, b?: number): number | undefined =>
+    a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+  const goalsAdded = sumOptional(prev.goalsAdded, next.goalsAdded);
+  const assistsAdded = sumOptional(prev.assistsAdded, next.assistsAdded);
+  const minutesAdded = sumOptional(prev.minutesAdded, next.minutesAdded);
+
+  return {
+    ...prev,
+    name: next.name || prev.name,
+    notes: mergedNotes,
+    ...(next.ipRole !== undefined ? { ipRole: next.ipRole } : {}),
+    ...(next.oopRole !== undefined ? { oopRole: next.oopRole } : {}),
+    ...(next.status !== undefined ? { status: next.status } : {}),
+    ...(next.condition !== undefined ? { condition: next.condition } : {}),
+    ...(next.rating !== undefined && next.rating > 0 ? { rating: next.rating } : {}),
+    ...(goalsAdded !== undefined ? { goalsAdded } : {}),
+    ...(assistsAdded !== undefined ? { assistsAdded } : {}),
+    ...(minutesAdded !== undefined ? { minutesAdded } : {}),
+  };
+}
+
 export function applyAnalystPlayerUpdates(
   players: PlayerRecord[],
   updates: ExtendedPlayerAutoUpdate[],
@@ -2809,54 +2892,48 @@ export function applyAnalystPlayerUpdates(
   }
 
   const matchedNames: string[] = [];
-
-  const normName = (s: string) =>
-    s
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim()
-      .toLowerCase();
+  const indexedPlayers = players.map((player) => {
+    const folded = foldLatinText(player.name);
+    const parts = tokenizeFoldedName(folded);
+    return { player, folded, parts, last: parts[parts.length - 1] || '' };
+  });
 
   // Resolve each update to at most ONE best-matching squad player so shared surnames never collide
   const updateByPlayerId = new Map<string, AnalystPlayerUpdate>();
   for (const rawUpdate of updates) {
     const u = sanitizeAnalystPlayerUpdate(rawUpdate);
     if (!u) continue;
-    const target = normName(u.name);
+    const target = foldLatinText(u.name);
     if (!target) continue;
+    const targetParts = tokenizeFoldedName(target);
+    const targetLast = targetParts[targetParts.length - 1] || '';
 
     // 1. Exact full-name match
-    let matched = players.find((p) => normName(p.name) === target);
+    let matched = indexedPlayers.find((p) => p.folded === target)?.player;
 
-    // 2. Unique full-name containment match (only when target is >= 4 chars)
+    // 2. Unique whole-token containment match (only when target is >= 4 chars)
     if (!matched && target.length >= 4) {
-      const containMatches = players.filter((p) => {
-        const pNorm = normName(p.name);
-        return pNorm.includes(target) || target.includes(pNorm);
-      });
+      const containMatches = indexedPlayers.filter((p) =>
+        hasWholeTokenContainment(p.parts, targetParts),
+      );
       if (containMatches.length === 1) {
-        matched = containMatches[0];
+        matched = containMatches[0].player;
       }
     }
 
-    // 3. Unique exact surname match (surname >= 4 chars and only one player has that surname)
-    if (!matched) {
-      const targetParts = target.split(/\s+/).filter(Boolean);
-      const targetLast = targetParts[targetParts.length - 1] || '';
-      if (targetLast.length >= 4) {
-        const surnameMatches = players.filter((p) => {
-          const pParts = normName(p.name).split(/\s+/).filter(Boolean);
-          const pLast = pParts[pParts.length - 1] || '';
-          return pLast === targetLast;
-        });
-        if (surnameMatches.length === 1) {
-          matched = surnameMatches[0];
-        }
+    // 3. Unique exact surname match with given-name guard (surname >= 4 chars)
+    if (!matched && targetLast.length >= 4) {
+      const surnameMatches = indexedPlayers.filter(
+        (p) => p.last === targetLast && isGivenNameCompatible(targetParts, p.parts),
+      );
+      if (surnameMatches.length === 1) {
+        matched = surnameMatches[0].player;
       }
     }
 
     if (matched) {
-      updateByPlayerId.set(matched.id, u);
+      const existing = updateByPlayerId.get(matched.id);
+      updateByPlayerId.set(matched.id, existing ? mergeAnalystPlayerUpdate(existing, u) : u);
     }
   }
 
@@ -2867,27 +2944,53 @@ export function applyAnalystPlayerUpdates(
     const match = updateByPlayerId.get(player.id);
     if (!match) return player;
 
-    if (!matchedNames.includes(player.name)) {
-      matchedNames.push(player.name);
-    }
-
     const addGoals = match.goalsAdded ?? 0;
     const addAssists = match.assistsAdded ?? 0;
     const addMinutes = match.minutesAdded ?? 0;
     const trimmedNotes = match.notes.trim();
 
+    const nextRating =
+      typeof match.rating === 'number' && match.rating > 0 ? match.rating : player.rating;
+    const nextGoals = addGoals > 0 ? finiteStat(player.goals) + addGoals : player.goals;
+    const nextAssists = addAssists > 0 ? finiteStat(player.assists) + addAssists : player.assists;
+    const nextMinutes = addMinutes > 0 ? finiteStat(player.minutes) + addMinutes : player.minutes;
+    const nextApps = addMinutes > 0 ? incrementPlayerApps(player.apps) : player.apps;
+    const nextIpRole = match.ipRole ?? player.ipRole;
+    const nextOopRole = match.oopRole ?? player.oopRole;
+    const nextStatus = match.status ?? player.status;
+    const nextCondition = match.condition ?? player.condition;
+    const nextNotes = trimmedNotes.length > 0 ? trimmedNotes : player.notes;
+
+    const didChange =
+      nextRating !== player.rating ||
+      nextGoals !== player.goals ||
+      nextAssists !== player.assists ||
+      nextMinutes !== player.minutes ||
+      nextApps !== player.apps ||
+      nextIpRole !== player.ipRole ||
+      nextOopRole !== player.oopRole ||
+      nextStatus !== player.status ||
+      nextCondition !== player.condition ||
+      nextNotes !== player.notes;
+
+    if (!didChange) return player;
+
+    if (!matchedNames.includes(player.name)) {
+      matchedNames.push(player.name);
+    }
+
     return {
       ...player,
-      rating: typeof match.rating === 'number' && match.rating > 0 ? match.rating : player.rating,
-      goals: finiteStat(player.goals) + addGoals,
-      assists: finiteStat(player.assists) + addAssists,
-      minutes: finiteStat(player.minutes) + addMinutes,
-      apps: addMinutes > 0 ? incrementPlayerApps(player.apps) : player.apps,
-      ipRole: match.ipRole ?? player.ipRole,
-      oopRole: match.oopRole ?? player.oopRole,
-      status: match.status ?? player.status,
-      condition: match.condition ?? player.condition,
-      notes: trimmedNotes.length > 0 ? trimmedNotes : player.notes,
+      rating: nextRating,
+      goals: nextGoals,
+      assists: nextAssists,
+      minutes: nextMinutes,
+      apps: nextApps,
+      ipRole: nextIpRole,
+      oopRole: nextOopRole,
+      status: nextStatus,
+      condition: nextCondition,
+      notes: nextNotes,
     };
   });
 

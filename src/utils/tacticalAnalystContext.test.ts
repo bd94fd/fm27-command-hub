@@ -11,7 +11,7 @@ import {
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
   type PriorityContextBlock,
 } from './tacticalAnalystContext';
-import { isSeasonRecapQuery } from './seasonRecapAwards';
+import { buildSeasonRecapReport, isSeasonRecapQuery } from './seasonRecapAwards';
 import { PERSONAL_PLAYBOOK_STORAGE_KEY } from './personalPlaybook';
 import { SHORTLIST_AGENT_QUOTES_KEY } from './shortlistAgentQuotes';
 import { PlayerRecord, MatchLogEntry } from '../types/fm27';
@@ -6906,4 +6906,448 @@ test('R831: rich 28-player shortlist prompt retains Personal Playbook, FM27 grou
     fastSyncRecapContext.includes('SEASON STATS PENDING (Fast Sync)'),
     'decoded.meta.fastSync must propagate isFastSync: true into buildSeasonRecapReport',
   );
+});
+
+test('R863: Latin-folded queriedPlayers surfaces accented players outside top 26 for both accented and ASCII queries', () => {
+  const top26: PlayerRecord[] = Array.from({ length: 26 }, (_, i) => ({
+    ...samplePlayers[i % samplePlayers.length],
+    id: `r863-top-${i}`,
+    uid: 50000 + i,
+    name: `First Teamer ${String.fromCharCode(65 + i)}`,
+    ability: 4.5 - i * 0.02,
+    minutes: 2400 - i * 30,
+    status: i < 11 ? 'Starter' : 'Rotation',
+    teamSlot: 0,
+  }));
+
+  const accentedTargets: Array<{ name: string; queries: string[] }> = [
+    {
+      name: 'Martin Ødegaard',
+      queries: ['How is Martin Ødegaard performing?', 'Should Odegaard start at AM?'],
+    },
+    {
+      name: 'Luka Modrić',
+      queries: ['Tell me about Luka Modrić', 'Can Modric still play 90 minutes?'],
+    },
+    {
+      name: 'Benjamin Šeško',
+      queries: ['Evaluate Benjamin Šeško as a striker', 'Should Sesko lead the line?'],
+    },
+    {
+      name: 'José Giménez',
+      queries: ['Check José Giménez defensively', 'Is Gimenez fit for the derby?'],
+    },
+  ];
+
+  const tailPlayers: PlayerRecord[] = accentedTargets.map((entry, idx) => ({
+    ...samplePlayers[idx % samplePlayers.length],
+    id: `r863-tail-${idx}`,
+    uid: 51000 + idx,
+    name: entry.name,
+    ability: 2.0,
+    minutes: 120,
+    status: 'Youth',
+    teamSlot: 1,
+  }));
+
+  const squad30 = [...top26, ...tailPlayers];
+
+  const genericCtx = buildLiveTacticalAnalystContext({
+    clubName: 'Arsenal FC',
+    managerName: 'Mikel Arteta',
+    saveDate: '14/03/2027',
+    nextFixture: 'Chelsea (H)',
+    leagueStandingSub: '#2 · 63 pts',
+    wageSpend: '£1.95M/wk / £2.40M/wk',
+    balance: '£82.5M',
+    players: squad30,
+    matches: sampleMatches,
+    hydratedFmSave: null,
+    userQuery: 'Give me an overview of our starting XI',
+  });
+  const genericSquadSection = genericCtx.slice(genericCtx.indexOf('SQUAD PROFILES & SEASON STATS'));
+  for (const target of accentedTargets) {
+    assert.equal(
+      genericSquadSection.includes(target.name),
+      false,
+      `Expected ${target.name} to sit outside default top-26 squad profiles`,
+    );
+  }
+
+  for (const target of accentedTargets) {
+    for (const userQuery of target.queries) {
+      const ctx = buildLiveTacticalAnalystContext({
+        clubName: 'Arsenal FC',
+        managerName: 'Mikel Arteta',
+        saveDate: '14/03/2027',
+        nextFixture: 'Chelsea (H)',
+        leagueStandingSub: '#2 · 63 pts',
+        wageSpend: '£1.95M/wk / £2.40M/wk',
+        balance: '£82.5M',
+        players: squad30,
+        matches: sampleMatches,
+        hydratedFmSave: null,
+        userQuery,
+      });
+      const squadSection = ctx.slice(ctx.indexOf('SQUAD PROFILES & SEASON STATS'));
+      assert.ok(
+        squadSection.includes(target.name),
+        `Expected query "${userQuery}" to surface ${target.name} in SQUAD PROFILES & SEASON STATS`,
+      );
+    }
+  }
+});
+
+test('R863: dense 45-player save promotes season_recap_awards to P0 retaining all club awards within 15,500 chars while preserving R831 and R470', () => {
+  const denseSquad: PlayerRecord[] = Array.from({ length: 45 }, (_, i) => ({
+    ...samplePlayers[i % samplePlayers.length],
+    id: `r863-dense-p-${i}`,
+    uid: 60000 + i,
+    name: `Dense Squad Player ${i + 1}`,
+    age: i < 8 ? 20 : 25 + (i % 7),
+    ability: 4.5 - i * 0.04,
+    potential: 4.8 - i * 0.03,
+    minutes: i < 20 ? 2200 - i * 60 : 400,
+    apps: i < 20 ? `${26 - Math.floor(i / 2)}` : '6 (4)',
+    goals: i === 0 ? 24 : i < 15 ? Math.max(0, 14 - i) : 0,
+    xG: i === 0 ? 19.2 : i < 15 ? Math.max(0.2, 11.5 - i * 0.7) : 0.1,
+    assists: i === 1 ? 16 : i < 15 ? Math.max(0, 10 - Math.floor(i / 2)) : 0,
+    xA: i === 1 ? 12.8 : i < 15 ? Math.max(0.2, 8.2 - i * 0.4) : 0.1,
+    rating: Number((7.58 - i * 0.025).toFixed(2)),
+    status: i < 11 ? 'Starter' : i < 26 ? 'Rotation' : 'Youth',
+    teamSlot: i < 26 ? 0 : 1,
+    contractEnd: '2029-06-30',
+    wage: '£65k/wk',
+    wageNum: 65_000,
+  }));
+
+  const denseMatches: MatchLogEntry[] = Array.from({ length: 15 }, (_, i) => ({
+    id: `r863-m-${i}`,
+    eventNumber: i + 1,
+    date: `2027-02-${String(i + 1).padStart(2, '0')}`,
+    competition: 'Premier League',
+    opponent: `Dense Opponent FC ${i + 1}`,
+    venue: i % 2 === 0 ? 'H' : 'A',
+    result: i % 5 === 4 ? 'D' : 'W',
+    score: i % 5 === 4 ? '1-1' : '3-1',
+    xGFor: 2.35,
+    xGAgainst: 0.85,
+    possession: 61,
+    passCompletion: 87,
+    shotsFor: '17',
+    shotsAgainst: '7',
+    cccFor: 4,
+    cccAgainst: 1,
+    goalTimeline: "14' Dense Squad Player 1",
+    potm: 'Dense Squad Player 1',
+    defensiveWatchpoints: 'Track far-post runs',
+    tacticalAudit: 'High press controlled midfield',
+  }));
+
+  const denseShortlist = Array.from({ length: 60 }, (_, i) => ({
+    uid: 70000 + i,
+    name: `Dense Target ${i + 1}`,
+    club: `Rival Club ${i + 1}`,
+    position: i % 3 === 0 ? 'ST' : i % 3 === 1 ? 'MC' : 'DC',
+    age: 20 + (i % 7),
+    nationality: 'England',
+    value: '£12M - £18M',
+    wageNum: 42_000,
+    contractEnd: '2028-06-30',
+    attributes: {
+      pace: 16,
+      acceleration: 16,
+      stamina: 15,
+      finishing: 15,
+      passing: 14,
+      decisions: 15,
+      anticipation: 15,
+      workRate: 15,
+      tackling: 14,
+      marking: 14,
+    },
+  }));
+
+  const denseStaff = Array.from({ length: 15 }, (_, i) => ({
+    uid: 80000 + i,
+    name: `Dense Staff ${i + 1}`,
+    role: i === 0 ? 'Assistant Manager' : i < 6 ? 'Coach' : i < 11 ? 'Scout' : 'Physio',
+    age: 36 + i,
+    wageNum: 6500,
+    contractEnd: '2029-06-30',
+    attributes: {
+      attacking: 15,
+      defending: 15,
+      tactical: 16,
+      judgingPlayerAbility: 15,
+      judgingPlayerPotential: 16,
+      physiotherapy: 15,
+      sportsScience: 14,
+      motivation: 15,
+      determination: 15,
+      levelOfDiscipline: 15,
+    },
+  }));
+
+  const denseLoansOut = Array.from({ length: 10 }, (_, i) => ({
+    uid: 85000 + i,
+    name: `Dense Loanee ${i + 1}`,
+    position: i % 2 === 0 ? 'AM' : 'ST',
+    age: 19 + (i % 3),
+    loanClub: `Loan Club ${i + 1}`,
+    loanEnd: '2027-05-31',
+    apps: `${20 + i}`,
+    minutes: 1600 + i * 70,
+    rating: Number((7.35 - i * 0.04).toFixed(2)),
+    goals: 9 - Math.min(i, 6),
+    assists: 6 - Math.min(i, 4),
+  }));
+
+  const denseHydrated = {
+    clubName: 'Arsenal FC',
+    saveDateLabel: '14/03/2027',
+    balanceLabel: '£82.5M',
+    wageComplianceLabel: '£1.95M/wk / £2.40M/wk',
+    canonicalBalanceNum: 82_500_000,
+    clubCountry: 'England',
+    clubReputation: 8800,
+    loansOut: denseLoansOut,
+    decodedPayload: {
+      meta: {
+        clubName: 'Arsenal FC',
+        gameDateIso: '2027-03-14',
+        clubCountry: 'England',
+        clubReputation: 8800,
+      },
+      finances: {
+        balance: 82_500_000,
+        wagePayrollWeekly: 1_950_000,
+        wageBudgetWeekly: 2_400_000,
+        transferBudgetRemaining: 45_000_000,
+      },
+      leagueStanding: {
+        competitionName: 'Premier League',
+        position: 1,
+        totalTeams: 20,
+        played: 30,
+        points: 72,
+        goalDiff: 41,
+      },
+      recruitmentTargets: denseShortlist,
+      staff: denseStaff,
+    },
+  } as unknown as Parameters<typeof buildLiveTacticalAnalystContext>[0]['hydratedFmSave'];
+
+  const expectedRecap = buildSeasonRecapReport({
+    clubName: 'Arsenal FC',
+    saveDate: '14/03/2027',
+    players: denseSquad,
+    matches: denseMatches,
+    loansOut: denseHydrated?.loansOut ?? null,
+    leagueStanding: denseHydrated!.decodedPayload!.leagueStanding ?? null,
+    bankBalance: 82_500_000,
+    tacticFormation: null,
+    currencySymbol: '£',
+    isFastSync: false,
+  });
+  assert.ok(expectedRecap.awards.length >= 4, 'Expected dense fixture to produce multiple awards');
+
+  const recapCtx = buildLiveTacticalAnalystContext({
+    clubName: 'Arsenal FC',
+    managerName: 'Mikel Arteta',
+    saveDate: '14/03/2027',
+    nextFixture: 'Chelsea (H)',
+    leagueStandingSub: '#1 · 72 pts',
+    wageSpend: '£1.95M/wk / £2.40M/wk',
+    balance: '£82.5M',
+    players: denseSquad,
+    matches: denseMatches,
+    hydratedFmSave: denseHydrated,
+    userQuery: 'Give me a season recap and awards',
+  });
+
+  assert.ok(
+    recapCtx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS,
+    `Expected <= ${MAX_LIVE_ANALYST_CONTEXT_CHARS}, got ${recapCtx.length}`,
+  );
+  assert.equal(recapCtx.includes('[Context trimmed]'), false);
+  assert.ok(recapCtx.includes('SEASON RECAP & AWARDS'));
+  for (const award of expectedRecap.awards) {
+    assert.ok(
+      recapCtx.includes(award.title) && recapCtx.includes(award.winnerName),
+      `Expected club award "${award.title}: ${award.winnerName}" to survive dense P0 season recap promotion`,
+    );
+  }
+
+  // Non-recap query on the same dense save keeps season_recap_awards at P3 and omits it
+  const nonRecapCtx = buildLiveTacticalAnalystContext({
+    clubName: 'Arsenal FC',
+    managerName: 'Mikel Arteta',
+    saveDate: '14/03/2027',
+    nextFixture: 'Chelsea (H)',
+    leagueStandingSub: '#1 · 72 pts',
+    wageSpend: '£1.95M/wk / £2.40M/wk',
+    balance: '£82.5M',
+    players: denseSquad,
+    matches: denseMatches,
+    hydratedFmSave: denseHydrated,
+    userQuery: 'How should we set up our pressing trap against Chelsea?',
+  });
+  assert.equal(nonRecapCtx.includes('SEASON RECAP & AWARDS'), false);
+
+  // R470 guard: zero Club DNA storage reads when no shortlist targets exist
+  const readKeys: string[] = [];
+  const spyStorage = {
+    getItem: (key: string) => {
+      readKeys.push(key);
+      return null;
+    },
+    setItem: () => {},
+    removeItem: () => {},
+  };
+  buildLiveTacticalAnalystContext({
+    clubName: 'Arsenal FC',
+    managerName: 'Mikel Arteta',
+    saveDate: '14/03/2027',
+    nextFixture: 'Chelsea (H)',
+    leagueStandingSub: '#1 · 72 pts',
+    wageSpend: '£1.95M/wk / £2.40M/wk',
+    balance: '£82.5M',
+    players: denseSquad,
+    matches: denseMatches,
+    hydratedFmSave: null,
+    storage: spyStorage,
+    userQuery: 'Give me a season recap and awards',
+  });
+  assert.equal(
+    readKeys.some((k) => k.toLowerCase().includes('club_dna') || k.toLowerCase().includes('dna')),
+    false,
+    `Expected zero Club DNA reads without shortlist targets, got: ${JSON.stringify(readKeys)}`,
+  );
+});
+
+test('R863: applyAnalystPlayerUpdates prevents wrong-player overwrites, merges split updates, folds Latin letters, and skips no-op diffs', () => {
+  const squad: PlayerRecord[] = [
+    {
+      ...samplePlayers[0],
+      id: 'p-bernardo',
+      name: 'Bernardo Silva',
+      ipRole: 'Wide Playmaker',
+      oopRole: 'Tracking Winger',
+      status: 'Starter',
+      notes: 'Original Bernardo note',
+    },
+    {
+      ...samplePlayers[1],
+      id: 'p-rodri',
+      name: 'Rodri',
+      ipRole: 'Deep-Lying Playmaker',
+      oopRole: 'Holding Midfielder',
+      status: 'Starter',
+      notes: 'Original Rodri note',
+    },
+    {
+      ...samplePlayers[1],
+      id: 'p-saka',
+      name: 'Bukayo Saka',
+      ipRole: 'Winger',
+      oopRole: 'Tracking Winger',
+      status: 'Starter',
+      goals: 5,
+      assists: 4,
+      minutes: 900,
+      apps: '10',
+      notes: 'Existing Saka note',
+    },
+    {
+      ...samplePlayers[1],
+      id: 'p-odegaard',
+      name: 'Martin Ødegaard',
+      ipRole: 'Attacking Midfielder',
+      oopRole: 'Pressing Attacking Midfielder',
+      status: 'Starter',
+      notes: 'Captain',
+    },
+    {
+      ...samplePlayers[1],
+      id: 'p-peeters',
+      name: 'Bram Peeters',
+      ipRole: 'Central Midfielder',
+      oopRole: 'Holding Midfielder',
+      status: 'Rotation',
+      notes: 'Squad midfielder',
+    },
+    {
+      ...samplePlayers[0],
+      id: 'p-dv-1',
+      name: 'Tom De Vries',
+      status: 'Starter',
+      notes: 'Twin 1',
+    },
+    {
+      ...samplePlayers[1],
+      id: 'p-dv-2',
+      name: 'Jan De Vries',
+      status: 'Rotation',
+      notes: 'Twin 2',
+    },
+  ];
+
+  // 1. Unlisted players with shared surname or name prefix never overwrite Bernardo Silva or Rodri
+  const wrongPlayerRes = applyAnalystPlayerUpdates(squad, [
+    { name: 'António Silva', ipRole: 'Ball-Playing Centre-Back', notes: 'Should skip' },
+    { name: 'Rodrigo Muniz', ipRole: 'Target Centre Forward', notes: 'Should skip' },
+  ]);
+  assert.deepEqual(wrongPlayerRes.matchedNames, []);
+  assert.equal(wrongPlayerRes.updatedPlayers[0], squad[0]);
+  assert.equal(wrongPlayerRes.updatedPlayers[1], squad[1]);
+
+  // 2. Single-token surname "Peeters" still updates Bram Peeters; ambiguous "De Vries" matches neither twin;
+  //    ASCII "Martin Odegaard" matches "Martin Ødegaard" via Latin transliteration
+  const surnameAndLatinRes = applyAnalystPlayerUpdates(squad, [
+    { name: 'Peeters', ipRole: 'Deep-Lying Playmaker', notes: '' },
+    { name: 'De Vries', status: 'Injured', notes: 'Ambiguous' },
+    { name: 'Martin Odegaard', notes: 'Set-piece leader' },
+  ]);
+  assert.deepEqual(surnameAndLatinRes.matchedNames, ['Martin Ødegaard', 'Bram Peeters']);
+  assert.equal(surnameAndLatinRes.updatedPlayers[3].notes, 'Set-piece leader');
+  assert.equal(surnameAndLatinRes.updatedPlayers[4].ipRole, 'Deep-Lying Playmaker');
+  assert.equal(surnameAndLatinRes.updatedPlayers[5], squad[5]);
+  assert.equal(surnameAndLatinRes.updatedPlayers[6], squad[6]);
+
+  // 3. Split updates for Bukayo Saka merge ipRole, oopRole, notes, and additive match deltas
+  const mergedRes = applyAnalystPlayerUpdates(squad, [
+    {
+      name: 'Bukayo Saka',
+      ipRole: 'Inside Forward',
+      goalsAdded: 1,
+      minutesAdded: 45,
+      notes: 'Cut inside onto left foot',
+    },
+    {
+      name: 'Bukayo Saka',
+      oopRole: 'Pressing Winger',
+      goalsAdded: 1,
+      assistsAdded: 2,
+      minutesAdded: 45,
+      notes: '',
+    },
+  ]);
+  assert.deepEqual(mergedRes.matchedNames, ['Bukayo Saka']);
+  const updatedSaka = mergedRes.updatedPlayers[2];
+  assert.equal(updatedSaka.ipRole, 'Inside Forward');
+  assert.equal(updatedSaka.oopRole, 'Pressing Winger');
+  assert.equal(updatedSaka.goals, 7);
+  assert.equal(updatedSaka.assists, 6);
+  assert.equal(updatedSaka.minutes, 990);
+  assert.equal(updatedSaka.apps, '11');
+  assert.equal(updatedSaka.notes, 'Cut inside onto left foot');
+
+  // 4. No-op updates (dropped Mezzala + empty notes, or identical values) return matchedNames: []
+  const noOpRes = applyAnalystPlayerUpdates(squad, [
+    { name: 'Bukayo Saka', ipRole: 'Mezzala', notes: '' },
+    { name: 'Bukayo Saka', ipRole: 'Winger', status: 'Starter', notes: 'Existing Saka note' },
+  ]);
+  assert.deepEqual(noOpRes.matchedNames, []);
+  assert.equal(noOpRes.updatedPlayers[2], squad[2]);
 });

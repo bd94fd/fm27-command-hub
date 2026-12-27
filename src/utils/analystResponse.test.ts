@@ -874,3 +874,44 @@ test('R830: scrubs raw CA/PA from player update name/ipRole/oopRole, chat header
   assert.deepEqual(journey.sourceCitations, ['Hub · [redacted]']);
   assert.deepEqual(journey.accuracyWarnings, ['Flagged [redacted] in journey report.']);
 });
+
+test('R863: sanitizeAnalystPlayerUpdate and parseAnalystChatResponse reject empty-note no-op updates after dropping invalid roles', () => {
+  const issues: string[] = [];
+  const droppedMezzala = sanitizeAnalystPlayerUpdate(
+    { name: 'Bukayo Saka', ipRole: 'Mezzala', notes: '' },
+    issues,
+  );
+  assert.equal(droppedMezzala, null);
+  assert.ok(
+    issues.some((issue) => issue.includes('Mezzala')),
+    `Expected dropped Mezzala issue, got: ${JSON.stringify(issues)}`,
+  );
+
+  assert.equal(sanitizeAnalystPlayerUpdate({ name: 'Bukayo Saka', notes: '   ' }), null);
+  assert.equal(sanitizeAnalystPlayerUpdate({ name: 'Bukayo Saka', notes: '' }), null);
+
+  const validWithEmptyNotes = sanitizeAnalystPlayerUpdate({
+    name: 'Bukayo Saka',
+    ipRole: 'Inside Forward',
+    notes: '',
+  });
+  assert.deepEqual(validWithEmptyNotes, {
+    name: 'Bukayo Saka',
+    ipRole: 'Inside Forward',
+    notes: '',
+  });
+
+  const parsed = parseAnalystChatResponse({
+    analysisMarkdown: 'Updated roles.',
+    playerUpdates: [
+      { name: 'Bukayo Saka', ipRole: 'Mezzala', notes: '' },
+      { name: 'Martin Ødegaard', notes: '   ' },
+      { name: 'Declan Rice', oopRole: 'Pressing Central Midfielder', notes: '' },
+    ],
+  });
+  assert.equal(parsed.playerUpdates.length, 1);
+  assert.equal(parsed.playerUpdates[0]?.name, 'Declan Rice');
+  assert.equal(parsed.playerUpdates[0]?.oopRole, 'Pressing Central Midfielder');
+  assert.ok(parsed.issues.some((issue) => issue.includes('Mezzala')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('dropped 2 player updates')));
+});
