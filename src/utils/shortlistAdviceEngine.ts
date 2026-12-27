@@ -172,68 +172,50 @@ export interface EvaluateShortlistOptions {
   customRoleWeights?: RoleWeightOverridesMap | null;
 }
 
+const SLOT_TO_BUCKET: Record<ExactPositionSlot, PositionBucketCode> = {
+  GK: 'GK',
+  DR: 'RB',
+  DL: 'LB',
+  DC: 'CB',
+  DM: 'DM',
+  MC: 'CM',
+  AMC: 'AM',
+  AML: 'W',
+  AMR: 'W',
+  STC: 'ST',
+};
+
 export function mapExactSlotToBucketCode(slot: ExactPositionSlot): PositionBucketCode {
-  switch (slot) {
-    case 'GK':
-      return 'GK';
-    case 'DR':
-      return 'RB';
-    case 'DL':
-      return 'LB';
-    case 'DC':
-      return 'CB';
-    case 'DM':
-      return 'DM';
-    case 'MC':
-      return 'CM';
-    case 'AMC':
-      return 'AM';
-    case 'AML':
-    case 'AMR':
-      return 'W';
-    case 'STC':
-      return 'ST';
-    default:
-      return 'CM';
-  }
+  return SLOT_TO_BUCKET[slot] ?? 'CM';
 }
 
-const POSITIVE_TRAIT_HINTS: Array<{ match: RegExp; note: string; bonus: number }> = [
-  { match: /places shots/i, note: 'Places Shots (reliable finishing)', bonus: 1.5 },
-  {
-    match: /likes to beat offside trap/i,
-    note: 'Beats Offside Trap (suits counter transitions)',
-    bonus: 1.2,
-  },
-  { match: /tries killer balls/i, note: 'Tries Killer Balls (line-breaking vision)', bonus: 1.2 },
-  { match: /plays one-twos/i, note: 'Plays One-Twos (sharp combination play)', bonus: 1.0 },
-  { match: /dictates tempo/i, note: 'Dictates Tempo (controls build-up rhythm)', bonus: 1.2 },
-  { match: /marks opponent tightly/i, note: 'Marks Tightly (strong OOP discipline)', bonus: 1.0 },
-  { match: /does not dive into tackles/i, note: 'Stays On Feet (low foul/card risk)', bonus: 1.0 },
-  {
-    match: /arrives late in opponent/i,
-    note: 'Arrives Late in Box (second-wave goal threat)',
-    bonus: 1.0,
-  },
-  { match: /gets forward whenever possible/i, note: 'Overlaps Naturally (adds width)', bonus: 0.8 },
+const POSITIVE_TRAIT_HINTS: ReadonlyArray<readonly [RegExp, string, number]> = [
+  [/places shots/i, 'Places Shots (reliable finishing)', 1.5],
+  [/likes to beat offside trap/i, 'Beats Offside Trap (suits counter transitions)', 1.2],
+  [/tries killer balls/i, 'Tries Killer Balls (line-breaking vision)', 1.2],
+  [/plays one-twos/i, 'Plays One-Twos (sharp combination play)', 1.0],
+  [/dictates tempo/i, 'Dictates Tempo (controls build-up rhythm)', 1.2],
+  [/marks opponent tightly/i, 'Marks Tightly (strong OOP discipline)', 1.0],
+  [/does not dive into tackles/i, 'Stays On Feet (low foul/card risk)', 1.0],
+  [/arrives late in opponent/i, 'Arrives Late in Box (second-wave goal threat)', 1.0],
+  [/gets forward whenever possible/i, 'Overlaps Naturally (adds width)', 0.8],
 ];
 
-const RISKY_TRAIT_HINTS: Array<{ match: RegExp; note: string; penalty: number }> = [
-  { match: /argues with officials/i, note: 'Argues With Officials (card/ban risk)', penalty: -1.5 },
-  { match: /dwells on ball/i, note: 'Dwells On Ball (press turnover risk)', penalty: -2.0 },
-  { match: /dives into tackles/i, note: 'Dives Into Tackles (foul/red-card risk)', penalty: -1.5 },
-  {
-    match: /shoots from distance/i,
-    note: 'Shoots From Distance (wastes possession)',
-    penalty: -1.0,
-  },
-  { match: /stops play/i, note: 'Stops Play (slows counter-attacks)', penalty: -1.2 },
-  {
-    match: /avoids using weaker foot/i,
-    note: 'One-Footed (predictable under press)',
-    penalty: -0.8,
-  },
+const RISKY_TRAIT_HINTS: ReadonlyArray<readonly [RegExp, string, number]> = [
+  [/argues with officials/i, 'Argues With Officials (card/ban risk)', -1.5],
+  [/dwells on ball/i, 'Dwells On Ball (press turnover risk)', -2.0],
+  [/dives into tackles/i, 'Dives Into Tackles (foul/red-card risk)', -1.5],
+  [/shoots from distance/i, 'Shoots From Distance (wastes possession)', -1.0],
+  [/stops play/i, 'Stops Play (slows counter-attacks)', -1.2],
+  [/avoids using weaker foot/i, 'One-Footed (predictable under press)', -0.8],
 ];
+
+const ELITE_PERSONALITY_RE = /model (?:citizen|professional)/;
+const GOOD_TARGET_PERSONALITY_RE = /professional|resolute|perfectionist|driven|spirited|determined/;
+const RISK_TARGET_PERSONALITY_RE =
+  /unambitious|casual|slack|temperamental|low determination|spineless|easily discouraged/;
+const GOOD_SIMPLE_PERSONALITY_RE = /professional|resolute|driven|spirited|determined/;
+const RISK_SIMPLE_PERSONALITY_RE = /unambitious|casual|slack|temperamental/;
 
 export function evaluateTargetCharacter(
   target: RecruitmentTarget,
@@ -251,28 +233,13 @@ export function evaluateTargetCharacter(
   const traitNotes: string[] = [];
   let hasSeriousRedFlag = false;
 
-  if (persLower.includes('model citizen') || persLower.includes('model professional')) {
+  if (ELITE_PERSONALITY_RE.test(persLower)) {
     modifier += 5;
     positiveSignals.push(`${personalityLabel} personality`);
-  } else if (
-    persLower.includes('professional') ||
-    persLower.includes('resolute') ||
-    persLower.includes('perfectionist') ||
-    persLower.includes('driven') ||
-    persLower.includes('spirited') ||
-    persLower.includes('determined')
-  ) {
+  } else if (GOOD_TARGET_PERSONALITY_RE.test(persLower)) {
     modifier += 3;
     positiveSignals.push(`${personalityLabel} mentality`);
-  } else if (
-    persLower.includes('unambitious') ||
-    persLower.includes('casual') ||
-    persLower.includes('slack') ||
-    persLower.includes('temperamental') ||
-    persLower.includes('low determination') ||
-    persLower.includes('spineless') ||
-    persLower.includes('easily discouraged')
-  ) {
+  } else if (RISK_TARGET_PERSONALITY_RE.test(persLower)) {
     modifier -= 6;
     hasSeriousRedFlag = true;
     riskSignals.push(`${personalityLabel} personality`);
@@ -286,17 +253,15 @@ export function evaluateTargetCharacter(
     riskSignals.push(`Low Det (${det}/20)`);
   }
 
-  if (badges.includes('Consistent Performer')) {
-    modifier += 2.5;
-    positiveSignals.push('Consistent Performer');
-  }
-  if (badges.includes('Big-Game Player')) {
-    modifier += 1.5;
-    positiveSignals.push('Big-Game Player');
-  }
-  if (badges.includes('Versatile')) {
-    modifier += 1;
-    positiveSignals.push('Versatile');
+  for (const [label, delta] of [
+    ['Consistent Performer', 2.5],
+    ['Big-Game Player', 1.5],
+    ['Versatile', 1],
+  ] as const) {
+    if (badges.includes(label)) {
+      modifier += delta;
+      positiveSignals.push(label);
+    }
   }
   if (badges.includes('Injury-Prone')) {
     modifier -= 6;
@@ -305,17 +270,17 @@ export function evaluateTargetCharacter(
   }
 
   for (const tr of traits) {
-    for (const posRule of POSITIVE_TRAIT_HINTS) {
-      if (posRule.match.test(tr)) {
-        modifier += posRule.bonus;
-        traitNotes.push(`+ ${posRule.note}`);
+    for (const [re, note, bonus] of POSITIVE_TRAIT_HINTS) {
+      if (re.test(tr)) {
+        modifier += bonus;
+        traitNotes.push(`+ ${note}`);
         break;
       }
     }
-    for (const negRule of RISKY_TRAIT_HINTS) {
-      if (negRule.match.test(tr)) {
-        modifier += negRule.penalty;
-        traitNotes.push(`! ${negRule.note}`);
+    for (const [re, note, penalty] of RISKY_TRAIT_HINTS) {
+      if (re.test(tr)) {
+        modifier += penalty;
+        traitNotes.push(`! ${note}`);
         break;
       }
     }
@@ -335,24 +300,13 @@ function scorePlayerCharacterSimple(p: PlayerRecord): number {
   const persLower = (p.personality || '').toLowerCase();
   const det = readValidAttribute(p.attributes?.determination);
   const badges = p.scoutBadges || [];
-  let mod = 0;
-  if (persLower.includes('model citizen') || persLower.includes('model professional')) mod += 5;
-  else if (
-    persLower.includes('professional') ||
-    persLower.includes('resolute') ||
-    persLower.includes('driven') ||
-    persLower.includes('spirited') ||
-    persLower.includes('determined')
-  ) {
-    mod += 3;
-  } else if (
-    persLower.includes('unambitious') ||
-    persLower.includes('casual') ||
-    persLower.includes('slack') ||
-    persLower.includes('temperamental')
-  ) {
-    mod -= 6;
-  }
+  let mod = ELITE_PERSONALITY_RE.test(persLower)
+    ? 5
+    : GOOD_SIMPLE_PERSONALITY_RE.test(persLower)
+      ? 3
+      : RISK_SIMPLE_PERSONALITY_RE.test(persLower)
+        ? -6
+        : 0;
   if (det !== null && det >= 15) mod += 1.5;
   else if (det !== null && det <= 8) mod -= 2.5;
   if (badges.includes('Consistent Performer')) mod += 2.5;
@@ -361,17 +315,43 @@ function scorePlayerCharacterSimple(p: PlayerRecord): number {
   return mod;
 }
 
+const WIDE_ARCHETYPE_KEYS = [
+  'pace',
+  'acceleration',
+  'offTheBall',
+  'workRate',
+  'stamina',
+  'crossing',
+  'dribbling',
+] as const;
+const FB_ARCHETYPE_KEYS = [
+  'tackling',
+  'positioning',
+  'stamina',
+  'pace',
+  'acceleration',
+  'passing',
+] as const;
+const MID_ARCHETYPE_KEYS = [
+  'stamina',
+  'workRate',
+  'decisions',
+  'positioning',
+  'firstTouch',
+  'passing',
+] as const;
+
 const ARCHETYPE_PRIMARY_KEYS: Record<ExactPositionSlot, readonly string[]> = {
   GK: ['agility', 'reflexes'],
   STC: ['finishing', 'composure', 'offTheBall', 'pace', 'jumpingReach'],
-  AML: ['pace', 'acceleration', 'offTheBall', 'workRate', 'stamina', 'crossing', 'dribbling'],
-  AMR: ['pace', 'acceleration', 'offTheBall', 'workRate', 'stamina', 'crossing', 'dribbling'],
+  AML: WIDE_ARCHETYPE_KEYS,
+  AMR: WIDE_ARCHETYPE_KEYS,
   DC: ['positioning', 'anticipation', 'concentration', 'jumpingReach', 'leadership'],
-  DL: ['tackling', 'positioning', 'stamina', 'pace', 'acceleration', 'passing'],
-  DR: ['tackling', 'positioning', 'stamina', 'pace', 'acceleration', 'passing'],
-  DM: ['stamina', 'workRate', 'decisions', 'positioning', 'firstTouch', 'passing'],
-  MC: ['stamina', 'workRate', 'decisions', 'positioning', 'firstTouch', 'passing'],
-  AMC: ['stamina', 'workRate', 'decisions', 'positioning', 'firstTouch', 'passing'],
+  DL: FB_ARCHETYPE_KEYS,
+  DR: FB_ARCHETYPE_KEYS,
+  DM: MID_ARCHETYPE_KEYS,
+  MC: MID_ARCHETYPE_KEYS,
+  AMC: MID_ARCHETYPE_KEYS,
 };
 
 function hasAllArchetypeAttributes(
@@ -646,32 +626,25 @@ function evaluateBudgetGate(
   let budgetSummary = '';
   let whenViableNote: string | null = null;
   if (passesBudgetGate) {
+    const wagePart = (prefix: string) =>
+      loanReferenceWage > 0
+        ? `${prefix} ${formatWeeklyWage(loanReferenceWage, currencySymbol)}`
+        : `${prefix} unlisted`;
     if (dealRoute === 'free_agent') {
       budgetSummary =
         knownDemandedWage > 0 && incumbent
           ? `${zeroFeeLabel} fee · est. ${formatWeeklyWage(expectedWagePw, currencySymbol)} (${netWeeklyWageDelta !== null && netWeeklyWageDelta <= 0 ? `saves ${formatCompactWeeklyWageOrZero(Math.abs(netWeeklyWageDelta), currencySymbol)} vs ${incumbent.name}` : `within budget`})`
           : `${zeroFeeLabel} Free Transfer · offer 2-week trial & Ask Agent in FM27 (wage demand & interest unverified)`;
     } else if (dealRoute === 'pre_contract') {
-      const wagePart =
-        loanReferenceWage > 0
-          ? `current club wage ${formatWeeklyWage(loanReferenceWage, currencySymbol)}`
-          : 'current club wage unlisted';
-      budgetSummary = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left) · ${wagePart} (check domestic rules, interest & wage demand)`;
+      budgetSummary = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left) · ${wagePart('current club wage')} (check domestic rules, interest & wage demand)`;
     } else if (dealRoute === 'loan_option') {
-      const wagePart =
-        loanReferenceWage > 0
-          ? `parent club wage ${formatWeeklyWage(loanReferenceWage, currencySymbol)}`
-          : 'parent club wage unlisted';
-      budgetSummary = `1-season loan enquiry only · ${wagePart} (loan listing, wage %, monthly fees & interest unverified)`;
+      budgetSummary = `1-season loan enquiry only · ${wagePart('parent club wage')} (loan listing, wage %, monthly fees & interest unverified)`;
     } else {
-      const wagePart =
-        loanReferenceWage > 0
-          ? `current club wage ${formatWeeklyWage(loanReferenceWage, currencySymbol)}`
-          : 'current club wage unlisted';
+      const clubWagePart = wagePart('current club wage');
       budgetSummary =
         estimatedFee === null
-          ? `${feeLabel} (transfer fee unverified — confirm asking price before bidding) · ${wagePart} (wage demand & interest unverified)`
-          : `${feeLabel} · ${wagePart} (wage demand & interest unverified)`;
+          ? `${feeLabel} (transfer fee unverified — confirm asking price before bidding) · ${clubWagePart} (wage demand & interest unverified)`
+          : `${feeLabel} · ${clubWagePart} (wage demand & interest unverified)`;
     }
     if (pendingBidsWarning) {
       budgetSummary = `${budgetSummary} · ${pendingBidsWarning}`;

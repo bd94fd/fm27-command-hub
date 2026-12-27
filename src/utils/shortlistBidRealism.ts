@@ -103,6 +103,39 @@ function getSquadStatusBidMultiplier(squadStatus: string | null | undefined): {
   return { multiplier: 1.0, label: squadStatus };
 }
 
+function readPositiveFinite(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function makeBidEstimate(
+  basisNote: string,
+  fifaMinorWarning: string | null,
+  overrides: Partial<ShortlistBidEstimate> = {},
+): ShortlistBidEstimate {
+  return {
+    estimatedAskingLow: null,
+    estimatedAskingHigh: null,
+    openingBid: null,
+    walkAwayCap: null,
+    askingRangeLabel: null,
+    openingBidLabel: null,
+    walkAwayLabel: null,
+    basisNote,
+    instalmentTip: null,
+    sellOnTip: null,
+    u24TribunalWarning: null,
+    fifaMinorWarning,
+    ...overrides,
+  };
+}
+
+const ZERO_BID_AMOUNTS = {
+  estimatedAskingLow: 0,
+  estimatedAskingHigh: 0,
+  openingBid: 0,
+  walkAwayCap: 0,
+} as const;
+
 export function estimateTargetBid(
   target: RecruitmentTarget,
   options: {
@@ -146,68 +179,41 @@ export function estimateTargetBid(
       : null;
 
   if (target.isFreeAgent) {
-    return {
-      estimatedAskingLow: 0,
-      estimatedAskingHigh: 0,
-      openingBid: 0,
-      walkAwayCap: 0,
-      askingRangeLabel: `${formatExactMoney(0, currencySymbol)} Free`,
-      openingBidLabel: null,
-      walkAwayLabel: null,
-      basisNote:
-        'Unattached free agent — no transfer fee required (confirm signing-on fee & agent fee in-game).',
-      instalmentTip: null,
-      sellOnTip: null,
-      u24TribunalWarning: null,
+    return makeBidEstimate(
+      'Unattached free agent — no transfer fee required (confirm signing-on fee & agent fee in-game).',
       fifaMinorWarning,
-    };
+      { ...ZERO_BID_AMOUNTS, askingRangeLabel: `${formatExactMoney(0, currencySymbol)} Free` },
+    );
   }
 
   if (isPreContractEligible) {
-    return {
-      estimatedAskingLow: 0,
-      estimatedAskingHigh: 0,
-      openingBid: 0,
-      walkAwayCap: 0,
-      askingRangeLabel: `${formatExactMoney(0, currencySymbol)} Pre-Contract (${effectiveExpiryMonths}m left)`,
-      openingBidLabel: null,
-      walkAwayLabel: null,
-      basisNote: u24TribunalWarning
+    return makeBidEstimate(
+      u24TribunalWarning
         ? `Contract expiring within ${preContractWindowMonths === 1 ? '1 month' : '6 months'} — domestic England U24 compensation may apply.`
         : isEnglandDomestic
           ? 'Contract expiring within 1 month — eligible for domestic England pre-contract approach without a transfer fee.'
           : 'Contract expiring within 6 months — eligible for pre-contract approach without a transfer fee.',
-      instalmentTip: null,
-      sellOnTip: null,
-      u24TribunalWarning,
       fifaMinorWarning,
-    };
+      {
+        ...ZERO_BID_AMOUNTS,
+        askingRangeLabel: `${formatExactMoney(0, currencySymbol)} Pre-Contract (${effectiveExpiryMonths}m left)`,
+        u24TribunalWarning,
+      },
+    );
   }
 
   if (target.transferValueState === 'capped') {
-    return {
-      estimatedAskingLow: null,
-      estimatedAskingHigh: null,
-      openingBid: null,
-      walkAwayCap: null,
-      askingRangeLabel: 'Not For Sale',
-      openingBidLabel: null,
-      walkAwayLabel: null,
-      basisNote: `${target.currentClub || 'Selling club'} valuation is capped (Not For Sale) — wait for contract wind-down or transfer listing.`,
-      instalmentTip: null,
-      sellOnTip: null,
-      u24TribunalWarning: null,
+    return makeBidEstimate(
+      `${target.currentClub || 'Selling club'} valuation is capped (Not For Sale) — wait for contract wind-down or transfer listing.`,
       fifaMinorWarning,
-    };
+      { askingRangeLabel: 'Not For Sale' },
+    );
   }
 
   const minReleaseClause = (target.contractDetails?.releaseClauses || [])
     .filter(
       (rc) =>
-        typeof rc.amount === 'number' &&
-        Number.isFinite(rc.amount) &&
-        rc.amount > 0 &&
-        /minimum|release|relegation/i.test(rc.type || ''),
+        readPositiveFinite(rc.amount) !== null && /minimum|release|relegation/i.test(rc.type || ''),
     )
     .map((rc) => rc.amount)
     .sort((a, b) => a - b)[0];
@@ -216,21 +222,10 @@ export function estimateTargetBid(
 
   const baseVal = rawTransferVal ?? minReleaseClause ?? null;
   if (baseVal === null || baseVal <= 0) {
-    return {
-      estimatedAskingLow: null,
-      estimatedAskingHigh: null,
-      openingBid: null,
-      walkAwayCap: null,
-      askingRangeLabel: null,
-      openingBidLabel: null,
-      walkAwayLabel: null,
-      basisNote:
-        'Deterministic estimate unavailable (no transfer valuation or release clause decoded).',
-      instalmentTip: null,
-      sellOnTip: null,
-      u24TribunalWarning: null,
+    return makeBidEstimate(
+      'Deterministic estimate unavailable (no transfer valuation or release clause decoded).',
       fifaMinorWarning,
-    };
+    );
   }
 
   let contractLow = 0.95;
@@ -337,27 +332,9 @@ export function evaluateSigningWillingness(
   target: RecruitmentTarget,
   managedClubReputation?: number | null,
 ): ShortlistWillingnessEvaluation {
-  const ourRep =
-    typeof managedClubReputation === 'number' &&
-    Number.isFinite(managedClubReputation) &&
-    managedClubReputation > 0
-      ? managedClubReputation
-      : null;
-
-  const playerRep =
-    typeof target.playerReputation === 'number' &&
-    Number.isFinite(target.playerReputation) &&
-    target.playerReputation > 0
-      ? target.playerReputation
-      : null;
-
-  const clubRep =
-    !target.isFreeAgent &&
-    typeof target.clubReputation === 'number' &&
-    Number.isFinite(target.clubReputation) &&
-    target.clubReputation > 0
-      ? target.clubReputation
-      : null;
+  const ourRep = readPositiveFinite(managedClubReputation);
+  const playerRep = readPositiveFinite(target.playerReputation);
+  const clubRep = target.isFreeAgent ? null : readPositiveFinite(target.clubReputation);
 
   if (ourRep === null || (playerRep === null && clubRep === null)) {
     return {
@@ -453,29 +430,9 @@ function isUnavailableParentClubStatus(statusLower: string): boolean {
 }
 
 function resolveDemandedLoanPromise(statusLower: string, age: number | null): LoanPromiseTier {
-  if (statusLower.includes('squad')) {
-    return 'Regular Starter';
-  }
-  if (statusLower.includes('impact')) {
-    return 'Squad Player';
-  }
-  if (
-    statusLower.includes('surplus') ||
-    statusLower.includes('not needed') ||
-    statusLower.includes('emergency') ||
-    statusLower.includes('backup')
-  ) {
-    return 'Impact Sub / Backup';
-  }
-  if (
-    statusLower.includes('fringe') ||
-    statusLower.includes('prospect') ||
-    statusLower.includes('youngster') ||
-    statusLower.includes('youth') ||
-    statusLower.includes('reserve')
-  ) {
-    return age !== null && age <= 21 ? 'Squad Player' : 'Impact Sub / Backup';
-  }
+  if (statusLower.includes('squad')) return 'Regular Starter';
+  if (statusLower.includes('impact')) return 'Squad Player';
+  if (/surplus|not needed|emergency|backup/.test(statusLower)) return 'Impact Sub / Backup';
   return age !== null && age <= 21 ? 'Squad Player' : 'Impact Sub / Backup';
 }
 
@@ -560,28 +517,38 @@ export function evaluateLoanTermsRealism(
   const rawStatus =
     typeof item.target.squadStatus === 'string' ? item.target.squadStatus.trim() : '';
   const parentClubStatus = rawStatus.length > 0 ? rawStatus : null;
-  const age =
-    typeof item.target.age === 'number' && Number.isFinite(item.target.age) && item.target.age > 0
-      ? item.target.age
-      : null;
+  const age = readPositiveFinite(item.target.age);
+  const makeLoanResult = (
+    verdict: LoanRealismVerdict,
+    demandedPromise: LoanPromiseTier | null,
+    promiseSummary: string,
+    badgeLabel: string,
+    reasons: string[],
+  ): ShortlistLoanRealismEvaluation => ({
+    verdict,
+    parentClubStatus,
+    demandedPromise,
+    offeredRole,
+    starterFloor,
+    rotationFloor,
+    promiseSummary,
+    badgeLabel,
+    reasons,
+  });
 
-  if (!item.target.isFreeAgent && parentClubStatus) {
+  if (parentClubStatus) {
     const statusLower = parentClubStatus.toLowerCase();
     if (isUnavailableParentClubStatus(statusLower)) {
-      return {
-        verdict: 'Unavailable',
-        parentClubStatus,
-        demandedPromise: null,
-        offeredRole,
-        starterFloor,
-        rotationFloor,
-        promiseSummary: `Unavailable · Parent club counts on ${parentClubStatus}`,
-        badgeLabel: 'Loan: Unavailable',
-        reasons: [
+      return makeLoanResult(
+        'Unavailable',
+        null,
+        `Unavailable · Parent club counts on ${parentClubStatus}`,
+        'Loan: Unavailable',
+        [
           `Parent club counts on player (${parentClubStatus}) — unlikely to sanction a loan.`,
           `Your squad could offer ${offeredRole} (${ability.toFixed(1)}★ vs ${starterFloor.toFixed(1)}★ starter / ${rotationFloor.toFixed(1)}★ rotation floor).`,
         ],
-      };
+      );
     }
 
     const demandedPromise = resolveDemandedLoanPromise(statusLower, age);
@@ -594,71 +561,53 @@ export function evaluateLoanTermsRealism(
           : `below ${rotationFloor.toFixed(1)}★ rotation floor`;
 
     if (gap <= 0) {
-      return {
-        verdict: 'Realistic',
-        parentClubStatus,
+      return makeLoanResult(
+        'Realistic',
         demandedPromise,
-        offeredRole,
-        starterFloor,
-        rotationFloor,
-        promiseSummary: `Demands ${demandedPromise} · Offer ${offeredRole}`,
-        badgeLabel: `Loan: Realistic · ${offeredRole}`,
-        reasons: [
+        `Demands ${demandedPromise} · Offer ${offeredRole}`,
+        `Loan: Realistic · ${offeredRole}`,
+        [
           `Parent club role (${parentClubStatus}) points to a ${demandedPromise} loan promise.`,
           `Your squad can offer ${offeredRole} (${ability.toFixed(1)}★, ${bestRoleFit}% role fit — ${floorContext}), meeting their expectation.`,
         ],
-      };
+      );
     }
 
     if (gap === 1) {
-      return {
-        verdict: 'Stretch',
-        parentClubStatus,
+      return makeLoanResult(
+        'Stretch',
         demandedPromise,
-        offeredRole,
-        starterFloor,
-        rotationFloor,
-        promiseSummary: `Stretch · Demands ${demandedPromise}, offer ${offeredRole}`,
-        badgeLabel: `Loan: Stretch · ${offeredRole}`,
-        reasons: [
+        `Stretch · Demands ${demandedPromise}, offer ${offeredRole}`,
+        `Loan: Stretch · ${offeredRole}`,
+        [
           `Parent club role (${parentClubStatus}) typically demands a ${demandedPromise} promise.`,
           `Your squad realistically offers ${offeredRole} (${ability.toFixed(1)}★, ${bestRoleFit}% role fit — ${floorContext}), one tier below their demand.`,
         ],
-      };
+      );
     }
 
-    return {
-      verdict: 'Unavailable',
-      parentClubStatus,
+    return makeLoanResult(
+      'Unavailable',
       demandedPromise,
-      offeredRole,
-      starterFloor,
-      rotationFloor,
-      promiseSummary: `Unavailable · Demands ${demandedPromise}, offer ${offeredRole}`,
-      badgeLabel: 'Loan: Unavailable',
-      reasons: [
+      `Unavailable · Demands ${demandedPromise}, offer ${offeredRole}`,
+      'Loan: Unavailable',
+      [
         `Parent club role (${parentClubStatus}) demands a ${demandedPromise} promise, which is too high for a ${offeredRole} role.`,
         `Current visible profile (${ability.toFixed(1)}★, ${bestRoleFit}% role fit) sits below your ${rotationFloor.toFixed(1)}★ rotation floor.`,
       ],
-    };
+    );
   }
 
-  const fallbackPromise: LoanPromiseTier =
-    age !== null && age <= 21 ? 'Squad Player' : 'Impact Sub / Backup';
-  return {
-    verdict: 'Stretch',
-    parentClubStatus: null,
-    demandedPromise: fallbackPromise,
-    offeredRole,
-    starterFloor,
-    rotationFloor,
-    promiseSummary: `Status unverified · Offer ${offeredRole}`,
-    badgeLabel: `Loan: Stretch · ${offeredRole}`,
-    reasons: [
+  return makeLoanResult(
+    'Stretch',
+    age !== null && age <= 21 ? 'Squad Player' : 'Impact Sub / Backup',
+    `Status unverified · Offer ${offeredRole}`,
+    `Loan: Stretch · ${offeredRole}`,
+    [
       'Parent-club squad status is missing/unverified — confirm loan availability and playing-time promise in FM27.',
       `Your squad can realistically offer ${offeredRole} (${ability.toFixed(1)}★ vs ${starterFloor.toFixed(1)}★ starter / ${rotationFloor.toFixed(1)}★ rotation floor; ${bestRoleFit}% role fit).`,
     ],
-  };
+  );
 }
 
 const MAX_BID_REALISM_CACHE_ENTRIES = 4;

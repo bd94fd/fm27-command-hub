@@ -1,5 +1,5 @@
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
-import { auditDecoderFieldCoverage } from './decoderFieldCoverage';
+import { auditDecoderRuntimeCoverage } from './decoderFieldPaths';
 import { extractDegradedSaveSections } from './fm27SaveCompatibility';
 
 export type DataQualitySeverity = 'ok' | 'info' | 'warn' | 'critical';
@@ -73,22 +73,7 @@ function countMissing<T>(items: T[], predicate: (item: T) => boolean): number {
 }
 
 function coverageFor(payload: DecodedFmSavePayload): DataQualityCoverage {
-  const rows = auditDecoderFieldCoverage(payload).filter(
-    (row) => row.origin === 'decoder' || row.origin === 'decoder-optional',
-  );
-  const total = rows.length;
-  const supplied = rows.filter((row) => row.status === 'supplied').length;
-  const partial = rows.filter((row) => row.status === 'partial').length;
-  const missing = rows.filter((row) => row.status === 'missing').length;
-  const empty = rows.filter((row) => row.status === 'empty').length;
-  return {
-    total,
-    supplied,
-    partial,
-    missing,
-    empty,
-    pct: total > 0 ? Math.round((supplied / total) * 100) : 100,
-  };
+  return auditDecoderRuntimeCoverage(payload);
 }
 
 export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveDataQualityReport {

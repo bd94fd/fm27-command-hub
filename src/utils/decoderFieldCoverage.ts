@@ -1,3 +1,11 @@
+import {
+  PLAYER_ATTRIBUTES,
+  PLAYER_ATTRIBUTE_ALIASES,
+  STAFF_ATTRIBUTES,
+  classifyDecoderFieldCounts,
+  collectDecoderFieldPathCounts,
+} from './decoderFieldPaths';
+
 export type DecoderFieldOrigin =
   'decoder' | 'decoder-optional' | 'derived' | 'guessed' | 'unused' | 'stale';
 
@@ -32,90 +40,6 @@ export interface DecoderFieldCoverageSummary {
   unused: number;
   stale: number;
 }
-
-const PLAYER_ATTRIBUTES = [
-  'corners',
-  'crossing',
-  'dribbling',
-  'finishing',
-  'firstTouch',
-  'freeKicks',
-  'heading',
-  'longShots',
-  'longThrows',
-  'marking',
-  'passing',
-  'penalties',
-  'tackling',
-  'technique',
-  'aggression',
-  'anticipation',
-  'bravery',
-  'composure',
-  'concentration',
-  'decisions',
-  'determination',
-  'flair',
-  'leadership',
-  'offTheBall',
-  'positioning',
-  'teamwork',
-  'vision',
-  'workRate',
-  'acceleration',
-  'agility',
-  'balance',
-  'jumpingReach',
-  'naturalFitness',
-  'pace',
-  'stamina',
-  'strength',
-  'aerialReach',
-  'commandOfArea',
-  'communication',
-  'eccentricity',
-  'handling',
-  'kicking',
-  'oneOnOnes',
-  'punching',
-  'reflexes',
-  'rushingOut',
-  'throwing',
-] as const;
-
-const PLAYER_ATTRIBUTE_ALIASES = [
-  'firstTouchGk',
-  'passingGk',
-  'throwingDistance',
-  'freeKickTaking',
-  'penaltyTaking',
-] as const;
-
-const STAFF_ATTRIBUTES = [
-  'attacking',
-  'defending',
-  'fitness',
-  'goalkeeping',
-  'mental',
-  'possession',
-  'set_pieces',
-  'tactical',
-  'technical',
-  'working_with_youngsters',
-  'adaptability',
-  'authority',
-  'determination',
-  'judging_player_ability',
-  'judging_player_potential',
-  'judging_staff_ability',
-  'man_management',
-  'motivating',
-  'negotiating',
-  'physiotherapy',
-  'sports_science',
-  'tactical_knowledge',
-  'analysing_data',
-] as const;
 
 function row(
   group: string,
@@ -1756,60 +1680,6 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
   ),
 ];
 
-function isEmptyValue(value: unknown): boolean {
-  if (value === undefined || value === null) return true;
-  if (typeof value === 'string') return value.trim().length === 0;
-  if (typeof value === 'number') return !Number.isFinite(value);
-  if (Array.isArray(value)) return value.length === 0;
-  if (typeof value === 'object') return Object.keys(value as Record<string, unknown>).length === 0;
-  return false;
-}
-
-function collectPath(
-  value: unknown,
-  segments: string[],
-  index: number,
-  out: { total: number; nullCount: number; emptyCount: number },
-): void {
-  if (index >= segments.length) {
-    out.total += 1;
-    if (value === undefined || value === null) out.nullCount += 1;
-    else if (isEmptyValue(value)) out.emptyCount += 1;
-    return;
-  }
-
-  const segment = segments[index];
-  const isArray = segment.endsWith('[]');
-  const key = isArray ? segment.slice(0, -2) : segment;
-  let next: unknown = value;
-
-  if (key) {
-    if (!next || typeof next !== 'object' || !(key in (next as Record<string, unknown>))) {
-      out.total += 1;
-      out.nullCount += 1;
-      return;
-    }
-    next = (next as Record<string, unknown>)[key];
-  }
-
-  if (isArray) {
-    if (!Array.isArray(next)) {
-      out.total += 1;
-      out.nullCount += 1;
-      return;
-    }
-    if (next.length === 0) {
-      out.total += 1;
-      out.emptyCount += 1;
-      return;
-    }
-    for (const item of next) collectPath(item, segments, index + 1, out);
-    return;
-  }
-
-  collectPath(next, segments, index + 1, out);
-}
-
 function statusFor(
   expectation: DecoderFieldExpectation,
   total: number,
@@ -1820,11 +1690,7 @@ function statusFor(
   if (expectation.origin === 'guessed') return 'guessed';
   if (expectation.origin === 'unused') return 'unused';
   if (expectation.origin === 'stale') return 'stale';
-  const present = total - nullCount - emptyCount;
-  if (total > 0 && present === total) return 'supplied';
-  if (present > 0) return 'partial';
-  if (emptyCount > 0 && nullCount === 0) return 'empty';
-  return 'missing';
+  return classifyDecoderFieldCounts(total, nullCount, emptyCount);
 }
 
 export function auditDecoderFieldCoverage(
@@ -1833,7 +1699,7 @@ export function auditDecoderFieldCoverage(
 ): DecoderFieldCoverageRow[] {
   return expectations.map((expectation) => {
     const counts = { total: 0, nullCount: 0, emptyCount: 0 };
-    collectPath(payload, expectation.path.split('.'), 0, counts);
+    collectDecoderFieldPathCounts(payload, expectation.path.split('.'), 0, counts);
     const present = counts.total - counts.nullCount - counts.emptyCount;
     return {
       ...expectation,

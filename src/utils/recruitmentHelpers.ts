@@ -220,6 +220,13 @@ export function buildCompareTargetFromSquadPlayer(
   };
 }
 
+const BASE_10_ATTR_KEYS =
+  'strength agility balance jumpingReach determination passing finishing tackling firstTouch technique dribbling crossing heading longShots workRate offTheBall positioning anticipation composure concentration teamwork flair bravery aggression leadership reflexes handling commandOfArea communication oneOnOnes kicking throwing rushingOut punching eccentricity'.split(
+    ' ',
+  ) as ReadonlyArray<keyof PlayerRecord['attributes']>;
+
+const SET_PIECE_8_ATTR_KEYS = ['corners', 'freeKicks', 'penalties', 'longThrows'] as const;
+
 export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerRecord {
   const a = target.attributes || {};
   const attr = (key: keyof RecruitmentTarget['attributes'], fallback = 10): number => {
@@ -233,6 +240,24 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
 
   const trimmedExpires = typeof target.expires === 'string' ? target.expires.trim() : '';
   const resolvedExpiryMonths = target.isFreeAgent ? 0 : resolveTargetContractExpiryMonths(target);
+
+  const pace = attr('pace', attr('keyPace', 10));
+  const attributes: Record<string, number> = {
+    pace,
+    acceleration: attr('acceleration', pace),
+    stamina: attr('stamina', attr('keyStamina', 10)),
+    naturalFitness: attr('naturalFitness', 11),
+    marking: attr('marking', attr('tackling', 10)),
+    decisions: attr('decisions', attr('keyDecision', 10)),
+    vision: attr('vision', attr('keyVision', 10)),
+    aerialReach: attr('aerialReach', attr('jumpingReach', 10)),
+  };
+  for (const key of BASE_10_ATTR_KEYS) {
+    attributes[key] = attr(key as keyof RecruitmentTarget['attributes'], 10);
+  }
+  for (const key of SET_PIECE_8_ATTR_KEYS) {
+    attributes[key] = attr(key, 8);
+  }
 
   return {
     id: `scout-${target.uid}`,
@@ -283,55 +308,7 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
     positionRatings,
     traits: Array.isArray(target.traits) ? [...target.traits] : [],
     scoutBadges: Array.isArray(target.scoutBadges) ? [...target.scoutBadges] : [],
-    attributes: {
-      pace: attr('pace', attr('keyPace', 10)),
-      acceleration: attr('acceleration', attr('pace', attr('keyPace', 10))),
-      stamina: attr('stamina', attr('keyStamina', 10)),
-      strength: attr('strength', 10),
-      agility: attr('agility', 10),
-      balance: attr('balance', 10),
-      jumpingReach: attr('jumpingReach', 10),
-      naturalFitness: attr('naturalFitness', 11),
-      determination: attr('determination', 10),
-      passing: attr('passing', 10),
-      finishing: attr('finishing', 10),
-      tackling: attr('tackling', 10),
-      marking: attr('marking', attr('tackling', 10)),
-      firstTouch: attr('firstTouch', 10),
-      technique: attr('technique', 10),
-      dribbling: attr('dribbling', 10),
-      crossing: attr('crossing', 10),
-      heading: attr('heading', 10),
-      longShots: attr('longShots', 10),
-      decisions: attr('decisions', attr('keyDecision', 10)),
-      vision: attr('vision', attr('keyVision', 10)),
-      workRate: attr('workRate', 10),
-      offTheBall: attr('offTheBall', 10),
-      positioning: attr('positioning', 10),
-      anticipation: attr('anticipation', 10),
-      composure: attr('composure', 10),
-      concentration: attr('concentration', 10),
-      teamwork: attr('teamwork', 10),
-      flair: attr('flair', 10),
-      bravery: attr('bravery', 10),
-      aggression: attr('aggression', 10),
-      leadership: attr('leadership', 10),
-      reflexes: attr('reflexes', 10),
-      handling: attr('handling', 10),
-      aerialReach: attr('aerialReach', attr('jumpingReach', 10)),
-      commandOfArea: attr('commandOfArea', 10),
-      communication: attr('communication', 10),
-      oneOnOnes: attr('oneOnOnes', 10),
-      kicking: attr('kicking', 10),
-      throwing: attr('throwing', 10),
-      rushingOut: attr('rushingOut', 10),
-      punching: attr('punching', 10),
-      eccentricity: attr('eccentricity', 10),
-      corners: attr('corners', 8),
-      freeKicks: attr('freeKicks', 8),
-      penalties: attr('penalties', 8),
-      longThrows: attr('longThrows', 8),
-    },
+    attributes: attributes as unknown as PlayerRecord['attributes'],
     ipRole: '',
     oopRole: '',
     notes: '',
@@ -389,6 +366,32 @@ function getExactSlotFamiliarity(
   return upperMap.get(slot) ?? 0;
 }
 
+function isActiveSeniorSquadPlayer(p: PlayerRecord): boolean {
+  return (
+    isActiveClubPlayer(p) &&
+    p.status !== 'Youth' &&
+    p.status !== 'Surplus' &&
+    !/surplus/i.test(p.contractDetails?.promisedPlayingTime || '')
+  );
+}
+
+function matchesExactSlotFamiliarity(p: PlayerRecord, exactSlot: ExactPositionSlot): boolean {
+  const hasRatings =
+    p.positionRatings &&
+    Object.values(p.positionRatings).some((v) => typeof v === 'number' && Number.isFinite(v));
+  if (hasRatings && p.positionRatings) {
+    return getExactSlotFamiliarity(p.positionRatings, exactSlot) >= 15;
+  }
+  if (classifyExactPositionSlot(p.position) === exactSlot) return true;
+  return (p.secondaryPositions || [])
+    .join(', ')
+    .split(/[,/]+/)
+    .some((s) => {
+      const tok = s.trim();
+      return tok.length > 0 && classifyExactPositionSlot(tok) === exactSlot;
+    });
+}
+
 /**
  * Counts how many senior/first-team club players have natural/accomplished familiarity (>= 15/20)
  * at the target's exact position slot (GK, DL, DR, DC, DM, MC, AML, AMR, AMC, STC).
@@ -400,31 +403,9 @@ export function evaluateTargetSquadDepth(
   squadPlayers: PlayerRecord[],
 ): TargetDepthEvaluation {
   const exactSlot = classifyExactPositionSlot(targetPosition);
-  const count = squadPlayers.filter((p) => {
-    if (
-      !isActiveClubPlayer(p) ||
-      p.status === 'Youth' ||
-      p.status === 'Surplus' ||
-      /surplus/i.test(p.contractDetails?.promisedPlayingTime || '')
-    ) {
-      return false;
-    }
-
-    const hasRatings =
-      p.positionRatings &&
-      Object.values(p.positionRatings).some((v) => typeof v === 'number' && Number.isFinite(v));
-    if (hasRatings && p.positionRatings) {
-      return getExactSlotFamiliarity(p.positionRatings, exactSlot) >= 15;
-    }
-
-    if (classifyExactPositionSlot(p.position) === exactSlot) return true;
-    const secondary = (p.secondaryPositions || [])
-      .join(', ')
-      .split(/[,/]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    return secondary.some((tok) => classifyExactPositionSlot(tok) === exactSlot);
-  }).length;
+  const count = squadPlayers.filter(
+    (p) => isActiveSeniorSquadPlayer(p) && matchesExactSlotFamiliarity(p, exactSlot),
+  ).length;
 
   const isGenuineGap = count <= 2;
   return {
@@ -466,18 +447,28 @@ export function formatContractClauseSummary(
     details.push(`${currencySymbol}${clause.amount.toLocaleString()}${suffix}`);
   }
   if (typeof clause.triggerCount === 'number' && clause.triggerCount > 0) {
-    const unit = clause.label.toLowerCase().includes('cap')
+    const lower = clause.label.toLowerCase();
+    const unit = lower.includes('cap')
       ? 'caps'
-      : clause.label.toLowerCase().includes('assist') &&
-          !clause.label.toLowerCase().includes('goal')
+      : lower.includes('assist') && !lower.includes('goal')
         ? 'assists'
-        : clause.label.toLowerCase().includes('goal')
+        : lower.includes('goal')
           ? 'goals'
           : 'apps';
     details.push(`at ${clause.triggerCount} ${unit}`);
   }
   return details.length > 0 ? `${clause.label} (${details.join(' · ')})` : clause.label;
 }
+
+const BONUS_CLAUSE_PATTERNS: ReadonlyArray<
+  readonly [RegExp, keyof PartitionedContractTerms['bonuses']]
+> = [
+  [/appearance/, 'appearanceFee'],
+  [/assist\s*bonus/, 'assistBonus'],
+  [/goal\s*bonus/, 'goalBonus'],
+  [/clean\s*sheet/, 'cleanSheetBonus'],
+  [/unused\s*sub/, 'unusedSubFee'],
+];
 
 /**
  * Separates genuine Release Clauses from Match Bonuses (Appearance Fee, Goal Bonus,
@@ -498,16 +489,10 @@ export function partitionContractClausesAndBonuses(
   const releaseClauses: Array<{ type: string; amount: number }> = [];
   for (const rc of contractDetails?.releaseClauses || []) {
     const t = (rc.type || '').toLowerCase();
-    if (/appearance/.test(t)) {
-      if (!bonuses.appearanceFee && rc.amount > 0) bonuses.appearanceFee = rc.amount;
-    } else if (/assist\s*bonus/.test(t)) {
-      if (!bonuses.assistBonus && rc.amount > 0) bonuses.assistBonus = rc.amount;
-    } else if (/goal\s*bonus/.test(t)) {
-      if (!bonuses.goalBonus && rc.amount > 0) bonuses.goalBonus = rc.amount;
-    } else if (/clean\s*sheet/.test(t)) {
-      if (!bonuses.cleanSheetBonus && rc.amount > 0) bonuses.cleanSheetBonus = rc.amount;
-    } else if (/unused\s*sub/.test(t)) {
-      if (!bonuses.unusedSubFee && rc.amount > 0) bonuses.unusedSubFee = rc.amount;
+    const matched = BONUS_CLAUSE_PATTERNS.find(([re]) => re.test(t));
+    if (matched) {
+      const key = matched[1];
+      if (!bonuses[key] && rc.amount > 0) bonuses[key] = rc.amount;
     } else {
       releaseClauses.push(rc);
     }
@@ -584,6 +569,71 @@ export function getPlaybookContractNotes(
   return notes;
 }
 
+type ArchetypeSpec = readonly [
+  PlaybookArchetypeName,
+  PlaybookArchetypeMatch['badgeTone'],
+  ReadonlyArray<readonly [string, ...string[]]>,
+];
+
+const ARCHETYPE_SPECS: Record<'GK' | 'W' | 'DC' | 'FB' | 'MID', ArchetypeSpec> = {
+  GK: [
+    'Goalkeeper Standard',
+    'purple',
+    [
+      ['Agi', 'agility'],
+      ['Ref', 'reflexes', 'agility'],
+    ],
+  ],
+  W: [
+    'Wide Runner',
+    'sky',
+    [
+      ['Pac', 'pace', 'keyPace', 'acceleration'],
+      ['Acc', 'acceleration', 'pace', 'keyPace'],
+      ['Off', 'offTheBall', 'vision', 'keyVision'],
+      ['Wor', 'workRate', 'determination'],
+      ['Sta', 'stamina', 'keyStamina'],
+      ['Cro', 'crossing', 'passing'],
+      ['Drb', 'dribbling', 'technique'],
+    ],
+  ],
+  DC: [
+    'Defensive Organiser',
+    'amber',
+    [
+      ['Pos', 'positioning', 'decisions', 'keyDecision'],
+      ['Ant', 'anticipation', 'decisions', 'keyDecision'],
+      ['Con', 'concentration', 'determination'],
+      ['Jum', 'jumpingReach', 'strength'],
+      ['Ldr', 'leadership', 'teamwork'],
+    ],
+  ],
+  FB: [
+    'Flexible Full-Back',
+    'indigo',
+    [
+      ['Tck', 'tackling'],
+      ['Pos', 'positioning', 'decisions', 'keyDecision'],
+      ['Sta', 'stamina', 'keyStamina'],
+      ['Pac', 'pace', 'keyPace', 'acceleration'],
+      ['Acc', 'acceleration', 'pace', 'keyPace'],
+      ['Pas', 'passing', 'crossing'],
+    ],
+  ],
+  MID: [
+    'Midfield Runner/Organiser',
+    'emerald',
+    [
+      ['Sta', 'stamina', 'keyStamina'],
+      ['Wor', 'workRate', 'determination'],
+      ['Dec', 'decisions', 'keyDecision'],
+      ['Pos', 'positioning', 'decisions', 'keyDecision'],
+      ['Fir', 'firstTouch', 'technique'],
+      ['Pas', 'passing', 'vision', 'keyVision'],
+    ],
+  ],
+};
+
 /**
  * Scores a player or scouted target against the 6 FM27 Recruitment Archetypes:
  * - Goal Threat (ST: Fin/Com/Off/Pac or Jum)
@@ -598,16 +648,10 @@ export function evaluatePlaybookArchetype(
   attributes: RecruitmentTarget['attributes'] | PlayerRecord['attributes'],
 ): PlaybookArchetypeMatch {
   const raw = (attributes || {}) as Record<string, number | undefined>;
-  const val = (key: string, ...fallbacks: string[]): number => {
-    const direct = raw[key];
-    if (typeof direct === 'number' && Number.isFinite(direct) && direct > 0) {
-      return clampAttributeValue(direct);
-    }
-    for (const fb of fallbacks) {
-      const fv = raw[fb];
-      if (typeof fv === 'number' && Number.isFinite(fv) && fv > 0) {
-        return Math.min(20, Math.max(1, Math.round(fv)));
-      }
+  const val = (...keys: string[]): number => {
+    for (const k of keys) {
+      const v = raw[k];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) return clampAttributeValue(v);
     }
     return 10;
   };
@@ -619,87 +663,36 @@ export function evaluatePlaybookArchetype(
 
   const slot = classifyExactPositionSlot(position);
 
-  if (slot === 'GK') {
-    const agi = val('agility');
-    const ref = val('reflexes', 'agility');
-    return {
-      name: 'Goalkeeper Standard',
-      score: pct([agi, ref]),
-      keyAttrs: ['Agi', 'Ref'],
-      badgeTone: 'purple',
-    };
-  }
-
   if (slot === 'STC') {
-    const fin = val('finishing');
-    const com = val('composure', 'decisions', 'keyDecision');
-    const off = val('offTheBall', 'anticipation');
-    const pacOrJum = Math.max(val('pace', 'keyPace', 'acceleration'), val('jumpingReach'));
     return {
       name: 'Goal Threat',
-      score: pct([fin, com, off, pacOrJum]),
+      score: pct([
+        val('finishing'),
+        val('composure', 'decisions', 'keyDecision'),
+        val('offTheBall', 'anticipation'),
+        Math.max(val('pace', 'keyPace', 'acceleration'), val('jumpingReach')),
+      ]),
       keyAttrs: ['Fin', 'Com', 'Off', 'Pac/Jum'],
       badgeTone: 'rose',
     };
   }
 
-  if (slot === 'AML' || slot === 'AMR') {
-    const pac = val('pace', 'keyPace', 'acceleration');
-    const acc = val('acceleration', 'pace', 'keyPace');
-    const off = val('offTheBall', 'vision', 'keyVision');
-    const wor = val('workRate', 'determination');
-    const sta = val('stamina', 'keyStamina');
-    const cro = val('crossing', 'passing');
-    const drb = val('dribbling', 'technique');
-    return {
-      name: 'Wide Runner',
-      score: pct([pac, acc, off, wor, sta, cro, drb]),
-      keyAttrs: ['Pac', 'Acc', 'Off', 'Wor', 'Sta', 'Cro', 'Drb'],
-      badgeTone: 'sky',
-    };
-  }
+  const [name, badgeTone, entries] =
+    slot === 'GK'
+      ? ARCHETYPE_SPECS.GK
+      : slot === 'AML' || slot === 'AMR'
+        ? ARCHETYPE_SPECS.W
+        : slot === 'DC'
+          ? ARCHETYPE_SPECS.DC
+          : slot === 'DL' || slot === 'DR'
+            ? ARCHETYPE_SPECS.FB
+            : ARCHETYPE_SPECS.MID;
 
-  if (slot === 'DC') {
-    const pos = val('positioning', 'decisions', 'keyDecision');
-    const ant = val('anticipation', 'decisions', 'keyDecision');
-    const con = val('concentration', 'determination');
-    const jum = val('jumpingReach', 'strength');
-    const ldr = val('leadership', 'teamwork');
-    return {
-      name: 'Defensive Organiser',
-      score: pct([pos, ant, con, jum, ldr]),
-      keyAttrs: ['Pos', 'Ant', 'Con', 'Jum', 'Ldr'],
-      badgeTone: 'amber',
-    };
-  }
-
-  if (slot === 'DL' || slot === 'DR') {
-    const tck = val('tackling');
-    const pos = val('positioning', 'decisions', 'keyDecision');
-    const sta = val('stamina', 'keyStamina');
-    const pac = val('pace', 'keyPace', 'acceleration');
-    const acc = val('acceleration', 'pace', 'keyPace');
-    const pas = val('passing', 'crossing');
-    return {
-      name: 'Flexible Full-Back',
-      score: pct([tck, pos, sta, pac, acc, pas]),
-      keyAttrs: ['Tck', 'Pos', 'Sta', 'Pac', 'Acc', 'Pas'],
-      badgeTone: 'indigo',
-    };
-  }
-
-  // DM, MC, AMC -> Midfield Runner/Organiser
-  const sta = val('stamina', 'keyStamina');
-  const wor = val('workRate', 'determination');
-  const dec = val('decisions', 'keyDecision');
-  const pos = val('positioning', 'decisions', 'keyDecision');
-  const fir = val('firstTouch', 'technique');
-  const pas = val('passing', 'vision', 'keyVision');
   return {
-    name: 'Midfield Runner/Organiser',
-    score: pct([sta, wor, dec, pos, fir, pas]),
-    keyAttrs: ['Sta', 'Wor', 'Dec', 'Pos', 'Fir', 'Pas'],
-    badgeTone: 'emerald',
+    name,
+    score: pct(entries.map(([, ...keys]) => val(...keys))),
+    keyAttrs: entries.map(([label]) => label),
+    badgeTone,
   };
 }
 
@@ -712,32 +705,11 @@ export function findTopSeniorStarterForPosition(
   targetPosition: string,
   squadPlayers: PlayerRecord[],
 ): PlayerRecord | null {
-  const seniors = squadPlayers.filter(
-    (p) =>
-      isActiveClubPlayer(p) &&
-      p.status !== 'Youth' &&
-      p.status !== 'Surplus' &&
-      !/surplus/i.test(p.contractDetails?.promisedPlayingTime || ''),
-  );
+  const seniors = squadPlayers.filter(isActiveSeniorSquadPlayer);
   if (seniors.length === 0) return null;
 
   const exactSlot = classifyExactPositionSlot(targetPosition);
-
-  const exactMatches = seniors.filter((p) => {
-    const hasRatings =
-      p.positionRatings &&
-      Object.values(p.positionRatings).some((v) => typeof v === 'number' && Number.isFinite(v));
-    if (hasRatings && p.positionRatings) {
-      return getExactSlotFamiliarity(p.positionRatings, exactSlot) >= 15;
-    }
-    if (classifyExactPositionSlot(p.position) === exactSlot) return true;
-    const secondary = (p.secondaryPositions || [])
-      .join(', ')
-      .split(/[,/]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    return secondary.some((tok) => classifyExactPositionSlot(tok) === exactSlot);
-  });
+  const exactMatches = seniors.filter((p) => matchesExactSlotFamiliarity(p, exactSlot));
 
   const targetGroup = getPositionGroup(targetPosition);
   const pool =
@@ -781,54 +753,27 @@ export interface TargetVsStarterComparisonPrecomputed {
   exactSlot?: ExactPositionSlot;
 }
 
-const RADAR_AXES_GK: ReadonlyArray<readonly [string, string]> = [
-  ['Ref', 'reflexes'],
-  ['Agi', 'agility'],
-  ['Han', 'handling'],
-  ['Aer', 'aerialReach'],
-  ['Pos', 'positioning'],
-  ['1v1', 'oneOnOnes'],
-];
-const RADAR_AXES_DC: ReadonlyArray<readonly [string, string]> = [
-  ['Pos', 'positioning'],
-  ['Ant', 'anticipation'],
-  ['Con', 'concentration'],
-  ['Jum', 'jumpingReach'],
-  ['Tck', 'tackling'],
-  ['Ldr', 'leadership'],
-];
-const RADAR_AXES_FB: ReadonlyArray<readonly [string, string]> = [
-  ['Tck', 'tackling'],
-  ['Pos', 'positioning'],
-  ['Sta', 'stamina'],
-  ['Pac', 'pace'],
-  ['Acc', 'acceleration'],
-  ['Pas', 'passing'],
-];
-const RADAR_AXES_W: ReadonlyArray<readonly [string, string]> = [
-  ['Pac', 'pace'],
-  ['Acc', 'acceleration'],
-  ['Off', 'offTheBall'],
-  ['Sta', 'stamina'],
-  ['Cro', 'crossing'],
-  ['Drb', 'dribbling'],
-];
-const RADAR_AXES_ST: ReadonlyArray<readonly [string, string]> = [
-  ['Fin', 'finishing'],
-  ['Com', 'composure'],
-  ['Off', 'offTheBall'],
-  ['Pac', 'pace'],
-  ['Jum', 'jumpingReach'],
-  ['Fir', 'firstTouch'],
-];
-const RADAR_AXES_MID: ReadonlyArray<readonly [string, string]> = [
-  ['Sta', 'stamina'],
-  ['Wor', 'workRate'],
-  ['Dec', 'decisions'],
-  ['Pos', 'positioning'],
-  ['Fir', 'firstTouch'],
-  ['Pas', 'passing'],
-];
+const parseAxes = (spec: string): ReadonlyArray<readonly [string, string]> =>
+  spec.split(' ').map((pair) => pair.split(':') as [string, string]);
+
+const RADAR_AXES_GK = parseAxes(
+  'Ref:reflexes Agi:agility Han:handling Aer:aerialReach Pos:positioning 1v1:oneOnOnes',
+);
+const RADAR_AXES_DC = parseAxes(
+  'Pos:positioning Ant:anticipation Con:concentration Jum:jumpingReach Tck:tackling Ldr:leadership',
+);
+const RADAR_AXES_FB = parseAxes(
+  'Tck:tackling Pos:positioning Sta:stamina Pac:pace Acc:acceleration Pas:passing',
+);
+const RADAR_AXES_W = parseAxes(
+  'Pac:pace Acc:acceleration Off:offTheBall Sta:stamina Cro:crossing Drb:dribbling',
+);
+const RADAR_AXES_ST = parseAxes(
+  'Fin:finishing Com:composure Off:offTheBall Pac:pace Jum:jumpingReach Fir:firstTouch',
+);
+const RADAR_AXES_MID = parseAxes(
+  'Sta:stamina Wor:workRate Dec:decisions Pos:positioning Fir:firstTouch Pas:passing',
+);
 
 export function buildTargetVsStarterComparison(
   target: RecruitmentTarget,

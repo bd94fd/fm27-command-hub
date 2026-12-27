@@ -113,15 +113,28 @@ export interface ShortlistAdvancedFilters {
   loanRealism?: ShortlistLoanRealismFilter;
 }
 
+const RANGE_KEYS: ReadonlyArray<keyof ShortlistNumericRangeFilters> = [
+  'age',
+  'wage',
+  'fee',
+  'expiryMonths',
+  'heightCm',
+  'releaseClause',
+  'minutes',
+  'averageRating',
+];
+
+const EMPTY_RANGE: NumericRangeFilter = { min: null, max: null };
+
 export const EMPTY_SHORTLIST_NUMERIC_RANGES: ShortlistNumericRangeFilters = {
-  age: { min: null, max: null },
-  wage: { min: null, max: null },
-  fee: { min: null, max: null },
-  expiryMonths: { min: null, max: null },
-  heightCm: { min: null, max: null },
-  releaseClause: { min: null, max: null },
-  minutes: { min: null, max: null },
-  averageRating: { min: null, max: null },
+  age: EMPTY_RANGE,
+  wage: EMPTY_RANGE,
+  fee: EMPTY_RANGE,
+  expiryMonths: EMPTY_RANGE,
+  heightCm: EMPTY_RANGE,
+  releaseClause: EMPTY_RANGE,
+  minutes: EMPTY_RANGE,
+  averageRating: EMPTY_RANGE,
 };
 
 export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
@@ -393,14 +406,9 @@ export function readShortlistTargetAttribute(
 export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedFilters): number {
   if (!filters) return 0;
   let count = 0;
-  if (hasActiveNumericRange(filters.ranges.age)) count += 1;
-  if (hasActiveNumericRange(filters.ranges.wage)) count += 1;
-  if (hasActiveNumericRange(filters.ranges.fee)) count += 1;
-  if (hasActiveNumericRange(filters.ranges.expiryMonths)) count += 1;
-  if (hasActiveNumericRange(filters.ranges.heightCm)) count += 1;
-  if (hasActiveNumericRange(filters.ranges.releaseClause)) count += 1;
-  if (hasActiveNumericRange(filters.ranges.minutes)) count += 1;
-  if (hasActiveNumericRange(filters.ranges.averageRating)) count += 1;
+  for (const key of RANGE_KEYS) {
+    if (hasActiveNumericRange(filters.ranges[key])) count += 1;
+  }
   if (normalizePreferredFootFilter(filters.preferredFoot) !== 'ALL') count += 1;
   if (normalizeNationalityFilter(filters.nationality).length > 0) count += 1;
   if (normalizePassportFilter(filters.passportFilter) !== 'ALL') count += 1;
@@ -440,9 +448,7 @@ export function computeShortlistRoleFitMaps(
     return { ipRoleFitByKey, oopRoleFitByKey };
   }
 
-  for (const item of items) {
-    const key = getShortlistItemFitKey(item);
-    const attrs = item.syntheticPlayer.attributes;
+  const recordFits = (key: string, attrs: PlayerRecord['attributes']) => {
     if (ipRoleDef) {
       const fit = computeTouchlineAttributeFit(ipRoleDef, attrs, customRoleWeights);
       if (fit !== null && Number.isFinite(fit)) ipRoleFitByKey.set(key, fit);
@@ -451,18 +457,13 @@ export function computeShortlistRoleFitMaps(
       const fit = computeTouchlineAttributeFit(oopRoleDef, attrs, customRoleWeights);
       if (fit !== null && Number.isFinite(fit)) oopRoleFitByKey.set(key, fit);
     }
-  }
+  };
 
+  for (const item of items) {
+    recordFits(getShortlistItemFitKey(item), item.syntheticPlayer.attributes);
+  }
   for (const player of customPlayers) {
-    const attrs = player.attributes;
-    if (ipRoleDef) {
-      const fit = computeTouchlineAttributeFit(ipRoleDef, attrs, customRoleWeights);
-      if (fit !== null && Number.isFinite(fit)) ipRoleFitByKey.set(`player:${player.id}`, fit);
-    }
-    if (oopRoleDef) {
-      const fit = computeTouchlineAttributeFit(oopRoleDef, attrs, customRoleWeights);
-      if (fit !== null && Number.isFinite(fit)) oopRoleFitByKey.set(`player:${player.id}`, fit);
-    }
+    recordFits(`player:${player.id}`, player.attributes);
   }
 
   return { ipRoleFitByKey, oopRoleFitByKey };
@@ -481,6 +482,33 @@ function getTargetRoleFit(
   return scorePlayerRoleFit(item.syntheticPlayer, roleName, phase);
 }
 
+const SHORTLIST_RANGE_READERS: ReadonlyArray<
+  readonly [keyof ShortlistNumericRangeFilters, (item: ShortlistTargetAdvice) => number | null]
+> = [
+  ['age', readShortlistAge],
+  ['wage', readShortlistWagePw],
+  ['fee', readShortlistEstimatedFee],
+  ['expiryMonths', readShortlistExpiryMonths],
+  ['heightCm', readShortlistHeightCm],
+  ['minutes', readShortlistMinutes],
+  ['averageRating', readShortlistAverageRating],
+];
+
+function matchesRoleOption(
+  activeRole: string,
+  roleMatchMode: RoleMatchMode,
+  minFit: number,
+  bestRole: string,
+  getFit: () => number | null,
+): boolean {
+  if (!activeRole) return true;
+  if (roleMatchMode === 'fit') {
+    const fit = getFit();
+    return fit !== null && fit >= minFit;
+  }
+  return bestRole.trim().toLowerCase() === activeRole.toLowerCase();
+}
+
 export function matchesShortlistAdvancedFilters(
   item: ShortlistTargetAdvice,
   filters?: ShortlistAdvancedFilters,
@@ -490,47 +518,11 @@ export function matchesShortlistAdvancedFilters(
   if (!filters) return true;
   const { ranges } = filters;
 
-  if (
-    hasActiveNumericRange(ranges.age) &&
-    !matchesNumericRange(readShortlistAge(item), ranges.age)
-  ) {
-    return false;
-  }
-  if (
-    hasActiveNumericRange(ranges.wage) &&
-    !matchesNumericRange(readShortlistWagePw(item), ranges.wage)
-  ) {
-    return false;
-  }
-  if (
-    hasActiveNumericRange(ranges.fee) &&
-    !matchesNumericRange(readShortlistEstimatedFee(item), ranges.fee)
-  ) {
-    return false;
-  }
-  if (
-    hasActiveNumericRange(ranges.expiryMonths) &&
-    !matchesNumericRange(readShortlistExpiryMonths(item), ranges.expiryMonths)
-  ) {
-    return false;
-  }
-  if (
-    hasActiveNumericRange(ranges.heightCm) &&
-    !matchesNumericRange(readShortlistHeightCm(item), ranges.heightCm)
-  ) {
-    return false;
-  }
-  if (
-    hasActiveNumericRange(ranges.minutes) &&
-    !matchesNumericRange(readShortlistMinutes(item), ranges.minutes)
-  ) {
-    return false;
-  }
-  if (
-    hasActiveNumericRange(ranges.averageRating) &&
-    !matchesNumericRange(readShortlistAverageRating(item), ranges.averageRating)
-  ) {
-    return false;
+  for (const [key, readVal] of SHORTLIST_RANGE_READERS) {
+    const range = ranges[key];
+    if (hasActiveNumericRange(range) && !matchesNumericRange(readVal(item), range)) {
+      return false;
+    }
   }
   const activeReleaseClauseRange = hasActiveNumericRange(ranges.releaseClause);
   if (filters.hasReleaseClause === true || activeReleaseClauseRange) {
@@ -583,22 +575,15 @@ export function matchesShortlistAdvancedFilters(
   const activeOop = filters.oopRole && filters.oopRole !== 'ALL' ? filters.oopRole.trim() : '';
   const minFit = isFiniteFilterNumber(filters.roleFitMinPct) ? filters.roleFitMinPct : 75;
 
-  if (activeIp) {
-    if (filters.roleMatchMode === 'fit') {
-      const fit = getTargetRoleFit(item, activeIp, 'in', fitMaps?.ipRoleFitByKey);
-      if (fit === null || fit < minFit) return false;
-    } else if (item.bestIpRole.trim().toLowerCase() !== activeIp.toLowerCase()) {
-      return false;
-    }
-  }
-
-  if (activeOop) {
-    if (filters.roleMatchMode === 'fit') {
-      const fit = getTargetRoleFit(item, activeOop, 'out', fitMaps?.oopRoleFitByKey);
-      if (fit === null || fit < minFit) return false;
-    } else if (item.bestOopRole.trim().toLowerCase() !== activeOop.toLowerCase()) {
-      return false;
-    }
+  if (
+    !matchesRoleOption(activeIp, filters.roleMatchMode, minFit, item.bestIpRole, () =>
+      getTargetRoleFit(item, activeIp, 'in', fitMaps?.ipRoleFitByKey),
+    ) ||
+    !matchesRoleOption(activeOop, filters.roleMatchMode, minFit, item.bestOopRole, () =>
+      getTargetRoleFit(item, activeOop, 'out', fitMaps?.oopRoleFitByKey),
+    )
+  ) {
+    return false;
   }
 
   for (const rule of filters.attributeRules) {
@@ -609,6 +594,24 @@ export function matchesShortlistAdvancedFilters(
 
   return true;
 }
+
+const CUSTOM_PLAYER_RANGE_READERS: ReadonlyArray<
+  readonly [keyof ShortlistNumericRangeFilters, (p: PlayerRecord) => number | null]
+> = [
+  ['age', (p) => (isFiniteFilterNumber(p.age) && p.age > 0 ? p.age : null)],
+  ['wage', (p) => (isFiniteFilterNumber(p.wagePw) && p.wagePw > 0 ? p.wagePw : null)],
+  ['fee', (p) => readValidMarketValue(p)],
+  [
+    'expiryMonths',
+    (p) =>
+      isFiniteFilterNumber(p.contractExpiryMonths) && p.contractExpiryMonths > 0
+        ? p.contractExpiryMonths
+        : null,
+  ],
+  ['heightCm', (p) => (isFiniteFilterNumber(p.heightCm) && p.heightCm > 0 ? p.heightCm : null)],
+  ['minutes', (p) => (isFiniteFilterNumber(p.minutes) && p.minutes >= 0 ? p.minutes : null)],
+  ['averageRating', (p) => (isFiniteFilterNumber(p.rating) && p.rating > 0 ? p.rating : null)],
+];
 
 export function matchesCustomPlayerFilters(
   player: PlayerRecord,
@@ -649,52 +652,11 @@ export function matchesCustomPlayerFilters(
   if (!advancedFilters) return true;
   const { ranges } = advancedFilters;
 
-  const age = isFiniteFilterNumber(player.age) && player.age > 0 ? player.age : null;
-  if (hasActiveNumericRange(ranges.age) && !matchesNumericRange(age, ranges.age)) {
-    return false;
-  }
-
-  const wage = isFiniteFilterNumber(player.wagePw) && player.wagePw > 0 ? player.wagePw : null;
-  if (hasActiveNumericRange(ranges.wage) && !matchesNumericRange(wage, ranges.wage)) {
-    return false;
-  }
-
-  const fee = readValidMarketValue(player);
-  if (hasActiveNumericRange(ranges.fee) && !matchesNumericRange(fee, ranges.fee)) {
-    return false;
-  }
-
-  const expiryMonths =
-    isFiniteFilterNumber(player.contractExpiryMonths) && player.contractExpiryMonths > 0
-      ? player.contractExpiryMonths
-      : null;
-  if (
-    hasActiveNumericRange(ranges.expiryMonths) &&
-    !matchesNumericRange(expiryMonths, ranges.expiryMonths)
-  ) {
-    return false;
-  }
-
-  const heightCm =
-    isFiniteFilterNumber(player.heightCm) && player.heightCm > 0 ? player.heightCm : null;
-  if (hasActiveNumericRange(ranges.heightCm) && !matchesNumericRange(heightCm, ranges.heightCm)) {
-    return false;
-  }
-  const playerMinutes =
-    isFiniteFilterNumber(player.minutes) && player.minutes >= 0 ? player.minutes : null;
-  if (
-    hasActiveNumericRange(ranges.minutes) &&
-    !matchesNumericRange(playerMinutes, ranges.minutes)
-  ) {
-    return false;
-  }
-  const playerRating =
-    isFiniteFilterNumber(player.rating) && player.rating > 0 ? player.rating : null;
-  if (
-    hasActiveNumericRange(ranges.averageRating) &&
-    !matchesNumericRange(playerRating, ranges.averageRating)
-  ) {
-    return false;
+  for (const [key, readVal] of CUSTOM_PLAYER_RANGE_READERS) {
+    const range = ranges[key];
+    if (hasActiveNumericRange(range) && !matchesNumericRange(readVal(player), range)) {
+      return false;
+    }
   }
 
   const activeReleaseClauseRange = hasActiveNumericRange(ranges.releaseClause);
@@ -736,24 +698,23 @@ export function matchesCustomPlayerFilters(
     ? advancedFilters.roleFitMinPct
     : 75;
 
-  if (activeIp) {
-    if (advancedFilters.roleMatchMode === 'fit') {
+  if (
+    !matchesRoleOption(activeIp, advancedFilters.roleMatchMode, minFit, player.ipRole || '', () => {
       const cached = fitMaps?.ipRoleFitByKey?.get(`player:${player.id}`);
-      const fit = cached !== undefined ? cached : scorePlayerRoleFit(player, activeIp, 'in');
-      if (fit === null || fit < minFit) return false;
-    } else if ((player.ipRole || '').trim().toLowerCase() !== activeIp.toLowerCase()) {
-      return false;
-    }
-  }
-
-  if (activeOop) {
-    if (advancedFilters.roleMatchMode === 'fit') {
-      const cached = fitMaps?.oopRoleFitByKey?.get(`player:${player.id}`);
-      const fit = cached !== undefined ? cached : scorePlayerRoleFit(player, activeOop, 'out');
-      if (fit === null || fit < minFit) return false;
-    } else if ((player.oopRole || '').trim().toLowerCase() !== activeOop.toLowerCase()) {
-      return false;
-    }
+      return cached !== undefined ? cached : scorePlayerRoleFit(player, activeIp, 'in');
+    }) ||
+    !matchesRoleOption(
+      activeOop,
+      advancedFilters.roleMatchMode,
+      minFit,
+      player.oopRole || '',
+      () => {
+        const cached = fitMaps?.oopRoleFitByKey?.get(`player:${player.id}`);
+        return cached !== undefined ? cached : scorePlayerRoleFit(player, activeOop, 'out');
+      },
+    )
+  ) {
+    return false;
   }
 
   for (const rule of advancedFilters.attributeRules) {
@@ -775,18 +736,6 @@ const ADJACENT_BUCKETS: Record<PositionBucketCode, PositionBucketCode[]> = {
   AM: ['CM', 'W', 'ST'],
   W: ['AM', 'ST', 'RB', 'LB'],
   ST: ['W', 'AM'],
-};
-
-const BUCKET_RATING_KEYS: Record<PositionBucketCode, string[]> = {
-  GK: ['gk'],
-  RB: ['dr', 'wbr'],
-  LB: ['dl', 'wbl'],
-  CB: ['dc'],
-  DM: ['dm'],
-  CM: ['mc'],
-  AM: ['amc'],
-  W: ['aml', 'amr', 'ml', 'mr'],
-  ST: ['st'],
 };
 
 const BUCKET_CANONICAL_CODES: Record<PositionBucketCode, readonly CanonicalFmPositionCode[]> = {
@@ -984,18 +933,16 @@ export function countShortlistBosman6m(items: ShortlistTargetAdvice[]): number {
 }
 
 function hasSecondaryCoverForBucket(target: RecruitmentTarget, posFilter: string): boolean {
-  if (!(posFilter in BUCKET_RATING_KEYS)) return false;
-  const bucket = posFilter as PositionBucketCode;
+  if (!(posFilter in BUCKET_CANONICAL_CODES)) return false;
+  const bucketCodes = BUCKET_CANONICAL_CODES[posFilter as PositionBucketCode];
   const ratings = target.positionRatings;
   if (ratings) {
-    for (const key of BUCKET_RATING_KEYS[bucket]) {
-      const val = ratings[key] ?? ratings[key.toUpperCase()];
+    for (const code of bucketCodes) {
+      const val = ratings[code.toLowerCase()] ?? ratings[code];
       if (typeof val === 'number' && val >= 12) return true;
     }
   }
-  const secondary = target.secondaryPositions ?? [];
-  const bucketCodes = BUCKET_CANONICAL_CODES[bucket];
-  for (const pos of secondary) {
+  for (const pos of target.secondaryPositions ?? []) {
     const parsed = parseFmPositionSet(pos);
     for (const code of bucketCodes) {
       if (parsed.has(code)) return true;
@@ -1029,23 +976,13 @@ function describeMissedTierFilter(
       }
       return `Under contract at ${club}`;
     }
-    case 'BOSMAN_6M': {
-      if (isShortlistFreeAgent(item)) {
-        return 'Already a Free Agent';
-      }
-      const months = resolveTargetContractExpiryMonths(item.target);
-      if (months !== null && months > 6) {
-        return `Contract: ${months}m left (filter: ≤6m)`;
-      }
-      return 'Contract expiry unknown in save';
-    }
+    case 'BOSMAN_6M':
     case 'EXPIRING_12M': {
-      if (isShortlistFreeAgent(item)) {
-        return 'Already a Free Agent';
-      }
+      if (isShortlistFreeAgent(item)) return 'Already a Free Agent';
+      const limit = tierFilter === 'BOSMAN_6M' ? 6 : 12;
       const months = resolveTargetContractExpiryMonths(item.target);
-      if (months !== null && months > 12) {
-        return `Contract: ${months}m left (filter: ≤12m)`;
+      if (months !== null && months > limit) {
+        return `Contract: ${months}m left (filter: ≤${limit}m)`;
       }
       return 'Contract expiry unknown in save';
     }
@@ -1250,107 +1187,82 @@ export function findShortlistNearMisses(
     }
 
     if (ranges) {
-      if (hasActiveNumericRange(ranges.age)) {
-        const age = readShortlistAge(item);
-        if (!matchesNumericRange(age, ranges.age)) {
-          missedReasons.push(describeRangeMiss('Age', age, ranges.age!, (v) => `${v}y`));
-          relaxAction = { kind: 'clear_range', field: 'age', label: 'Clear Age' };
-          proximityBonus += computeRangeProximityBonus(age, ranges.age!, 2);
-        }
-      }
-      if (hasActiveNumericRange(ranges.wage)) {
-        const wage = readShortlistWagePw(item);
-        if (!matchesNumericRange(wage, ranges.wage)) {
-          missedReasons.push(
-            describeRangeMiss('Wage', wage, ranges.wage!, (v) =>
-              formatWeeklyWage(v, currencySymbol),
-            ),
-          );
-          relaxAction = { kind: 'clear_range', field: 'wage', label: 'Clear Wage' };
-          const wageNear = isFiniteFilterNumber(ranges.wage?.max)
-            ? Math.max(1000, Math.round(ranges.wage!.max! * 0.2))
-            : 2500;
-          proximityBonus += computeRangeProximityBonus(wage, ranges.wage!, wageNear);
-        }
-      }
-      if (hasActiveNumericRange(ranges.fee)) {
-        const fee = readShortlistEstimatedFee(item);
-        if (!matchesNumericRange(fee, ranges.fee)) {
-          missedReasons.push(
-            describeRangeMiss('Est. Fee', fee, ranges.fee!, (v) =>
-              v === 0 ? `${currencySymbol}0` : formatClubMoney(v, currencySymbol),
-            ),
-          );
-          relaxAction = { kind: 'clear_range', field: 'fee', label: 'Clear Fee' };
-          const feeNear = isFiniteFilterNumber(ranges.fee?.max)
-            ? Math.max(250_000, Math.round(ranges.fee!.max! * 0.25))
-            : 1_000_000;
-          proximityBonus += computeRangeProximityBonus(fee, ranges.fee!, feeNear);
-        }
-      }
-      if (hasActiveNumericRange(ranges.expiryMonths)) {
-        const months = readShortlistExpiryMonths(item);
-        if (!matchesNumericRange(months, ranges.expiryMonths)) {
-          missedReasons.push(
-            describeRangeMiss('Expiry', months, ranges.expiryMonths!, (v) => `${v}m`),
-          );
-          relaxAction = { kind: 'clear_range', field: 'expiryMonths', label: 'Clear Expiry' };
-          proximityBonus += computeRangeProximityBonus(months, ranges.expiryMonths!, 6);
-        }
-      }
-      if (hasActiveNumericRange(ranges.heightCm)) {
-        const height = readShortlistHeightCm(item);
-        if (!matchesNumericRange(height, ranges.heightCm)) {
-          missedReasons.push(
-            describeRangeMiss('Height', height, ranges.heightCm!, (v) => `${v}cm`),
-          );
-          relaxAction = { kind: 'clear_range', field: 'heightCm', label: 'Clear Height' };
-          proximityBonus += computeRangeProximityBonus(height, ranges.heightCm!, 5);
-        }
-      }
-      if (hasActiveNumericRange(ranges.releaseClause)) {
-        const clause = readShortlistReleaseClause(item);
-        if (!matchesNumericRange(clause, ranges.releaseClause)) {
-          missedReasons.push(
-            describeRangeMiss('Release Clause', clause, ranges.releaseClause!, (v) =>
-              formatClubMoney(v, currencySymbol),
-            ),
-          );
-          relaxAction = {
-            kind: 'clear_range',
-            field: 'releaseClause',
-            label: 'Clear Release Clause',
-          };
-          const clauseNear = isFiniteFilterNumber(ranges.releaseClause?.max)
-            ? Math.max(250_000, Math.round(ranges.releaseClause!.max! * 0.25))
-            : 1_000_000;
-          proximityBonus += computeRangeProximityBonus(clause, ranges.releaseClause!, clauseNear);
-        }
-      }
-      if (hasActiveNumericRange(ranges.minutes)) {
-        const mins = readShortlistMinutes(item);
-        if (!matchesNumericRange(mins, ranges.minutes)) {
-          missedReasons.push(
-            describeRangeMiss('Minutes', mins, ranges.minutes!, (v) => `${v.toLocaleString()}m`),
-          );
-          relaxAction = { kind: 'clear_range', field: 'minutes', label: 'Clear Minutes' };
-          proximityBonus += computeRangeProximityBonus(mins, ranges.minutes!, 250);
-        }
-      }
-      if (hasActiveNumericRange(ranges.averageRating)) {
-        const rating = readShortlistAverageRating(item);
-        if (!matchesNumericRange(rating, ranges.averageRating)) {
-          missedReasons.push(
-            describeRangeMiss('Avg Rating', rating, ranges.averageRating!, (v) => v.toFixed(2)),
-          );
-          relaxAction = {
-            kind: 'clear_range',
-            field: 'averageRating',
-            label: 'Clear Avg Rating',
-          };
-          proximityBonus += computeRangeProximityBonus(rating, ranges.averageRating!, 0.25);
-        }
-      }
+      const checkRangeMiss = (
+        field: keyof ShortlistNumericRangeFilters,
+        fieldLabel: string,
+        clearLabel: string,
+        readVal: (t: ShortlistTargetAdvice) => number | null,
+        formatVal: (v: number) => string,
+        nearDelta: number | ((r: NumericRangeFilter) => number),
+      ) => {
+        const range = ranges[field];
+        if (!hasActiveNumericRange(range)) return;
+        const val = readVal(item);
+        if (matchesNumericRange(val, range)) return;
+        missedReasons.push(describeRangeMiss(fieldLabel, val, range!, formatVal));
+        relaxAction = { kind: 'clear_range', field, label: clearLabel };
+        const delta = typeof nearDelta === 'function' ? nearDelta(range!) : nearDelta;
+        proximityBonus += computeRangeProximityBonus(val, range!, delta);
+      };
+      const feeDelta = (r: NumericRangeFilter) =>
+        isFiniteFilterNumber(r.max) ? Math.max(250_000, Math.round(r.max * 0.25)) : 1_000_000;
+      checkRangeMiss('age', 'Age', 'Clear Age', readShortlistAge, (v) => `${v}y`, 2);
+      checkRangeMiss(
+        'wage',
+        'Wage',
+        'Clear Wage',
+        readShortlistWagePw,
+        (v) => formatWeeklyWage(v, currencySymbol),
+        (r) => (isFiniteFilterNumber(r.max) ? Math.max(1000, Math.round(r.max * 0.2)) : 2500),
+      );
+      checkRangeMiss(
+        'fee',
+        'Est. Fee',
+        'Clear Fee',
+        readShortlistEstimatedFee,
+        (v) => (v === 0 ? `${currencySymbol}0` : formatClubMoney(v, currencySymbol)),
+        feeDelta,
+      );
+      checkRangeMiss(
+        'expiryMonths',
+        'Expiry',
+        'Clear Expiry',
+        readShortlistExpiryMonths,
+        (v) => `${v}m`,
+        6,
+      );
+      checkRangeMiss(
+        'heightCm',
+        'Height',
+        'Clear Height',
+        readShortlistHeightCm,
+        (v) => `${v}cm`,
+        5,
+      );
+      checkRangeMiss(
+        'releaseClause',
+        'Release Clause',
+        'Clear Release Clause',
+        readShortlistReleaseClause,
+        (v) => formatClubMoney(v, currencySymbol),
+        feeDelta,
+      );
+      checkRangeMiss(
+        'minutes',
+        'Minutes',
+        'Clear Minutes',
+        readShortlistMinutes,
+        (v) => `${v.toLocaleString()}m`,
+        250,
+      );
+      checkRangeMiss(
+        'averageRating',
+        'Avg Rating',
+        'Clear Avg Rating',
+        readShortlistAverageRating,
+        (v) => v.toFixed(2),
+        0.25,
+      );
     }
 
     if (activeSigningRealism !== 'ALL') {
@@ -1448,41 +1360,33 @@ export function findShortlistNearMisses(
       }
     }
 
-    if (activeIp) {
+    const checkRoleMiss = (
+      activeRole: string,
+      phase: 'in' | 'out',
+      tag: 'IP' | 'OOP',
+      bestRole: string,
+      fitMap: ReadonlyMap<string, number> | undefined,
+      kind: 'clear_ip_role' | 'clear_oop_role',
+    ) => {
+      if (!activeRole) return;
       if (roleMatchMode === 'fit') {
-        const fit = getTargetRoleFit(item, activeIp, 'in', ipRoleFitByKey);
+        const fit = getTargetRoleFit(item, activeRole, phase, fitMap);
         if (fit === null || fit < roleFitMinPct) {
           missedReasons.push(
             fit === null
-              ? `IP Role (${activeIp}): unrated (filter: ≥${roleFitMinPct}%)`
-              : `IP Role (${activeIp}): ${Math.round(fit)}% fit (filter: ≥${roleFitMinPct}%)`,
+              ? `${tag} Role (${activeRole}): unrated (filter: ≥${roleFitMinPct}%)`
+              : `${tag} Role (${activeRole}): ${Math.round(fit)}% fit (filter: ≥${roleFitMinPct}%)`,
           );
-          relaxAction = { kind: 'clear_ip_role', label: 'Clear IP Role' };
+          relaxAction = { kind, label: `Clear ${tag} Role` };
           if (fit !== null && roleFitMinPct - fit <= 8) proximityBonus += 20;
         }
-      } else if (item.bestIpRole.trim().toLowerCase() !== activeIp.toLowerCase()) {
-        missedReasons.push(`IP Role: ${item.bestIpRole} (filter: ${activeIp})`);
-        relaxAction = { kind: 'clear_ip_role', label: 'Clear IP Role' };
+      } else if (bestRole.trim().toLowerCase() !== activeRole.toLowerCase()) {
+        missedReasons.push(`${tag} Role: ${bestRole} (filter: ${activeRole})`);
+        relaxAction = { kind, label: `Clear ${tag} Role` };
       }
-    }
-
-    if (activeOop) {
-      if (roleMatchMode === 'fit') {
-        const fit = getTargetRoleFit(item, activeOop, 'out', oopRoleFitByKey);
-        if (fit === null || fit < roleFitMinPct) {
-          missedReasons.push(
-            fit === null
-              ? `OOP Role (${activeOop}): unrated (filter: ≥${roleFitMinPct}%)`
-              : `OOP Role (${activeOop}): ${Math.round(fit)}% fit (filter: ≥${roleFitMinPct}%)`,
-          );
-          relaxAction = { kind: 'clear_oop_role', label: 'Clear OOP Role' };
-          if (fit !== null && roleFitMinPct - fit <= 8) proximityBonus += 20;
-        }
-      } else if (item.bestOopRole.trim().toLowerCase() !== activeOop.toLowerCase()) {
-        missedReasons.push(`OOP Role: ${item.bestOopRole} (filter: ${activeOop})`);
-        relaxAction = { kind: 'clear_oop_role', label: 'Clear OOP Role' };
-      }
-    }
+    };
+    checkRoleMiss(activeIp, 'in', 'IP', item.bestIpRole, ipRoleFitByKey, 'clear_ip_role');
+    checkRoleMiss(activeOop, 'out', 'OOP', item.bestOopRole, oopRoleFitByKey, 'clear_oop_role');
 
     for (const rule of activeAttributeRules) {
       const val = readShortlistTargetAttribute(item, rule.key);
@@ -1570,69 +1474,23 @@ export function buildShortlistActiveFilterBadges(
   }
 
   const { ranges } = advancedFilters;
-  if (hasActiveNumericRange(ranges.age)) {
-    badges.push({
-      label: 'Age Range',
-      tone: 'sky',
-      relaxAction: { kind: 'clear_range', field: 'age', label: 'Clear Age Range' },
-    });
-  }
-  if (hasActiveNumericRange(ranges.wage)) {
-    badges.push({
-      label: 'Wage Range',
-      tone: 'sky',
-      relaxAction: { kind: 'clear_range', field: 'wage', label: 'Clear Wage Range' },
-    });
-  }
-  if (hasActiveNumericRange(ranges.fee)) {
-    badges.push({
-      label: 'Est. Fee Range',
-      tone: 'sky',
-      relaxAction: { kind: 'clear_range', field: 'fee', label: 'Clear Est. Fee Range' },
-    });
-  }
-  if (hasActiveNumericRange(ranges.expiryMonths)) {
-    badges.push({
-      label: 'Expiry Range',
-      tone: 'sky',
-      relaxAction: { kind: 'clear_range', field: 'expiryMonths', label: 'Clear Expiry Range' },
-    });
-  }
-  if (hasActiveNumericRange(ranges.heightCm)) {
-    badges.push({
-      label: 'Height Range',
-      tone: 'sky',
-      relaxAction: { kind: 'clear_range', field: 'heightCm', label: 'Clear Height Range' },
-    });
-  }
-  if (hasActiveNumericRange(ranges.releaseClause)) {
-    badges.push({
-      label: 'Release Clause',
-      tone: 'sky',
-      relaxAction: {
-        kind: 'clear_range',
-        field: 'releaseClause',
-        label: 'Clear Release Clause',
-      },
-    });
-  }
-  if (hasActiveNumericRange(ranges.minutes)) {
-    badges.push({
-      label: 'Minutes Range',
-      tone: 'sky',
-      relaxAction: { kind: 'clear_range', field: 'minutes', label: 'Clear Minutes Range' },
-    });
-  }
-  if (hasActiveNumericRange(ranges.averageRating)) {
-    badges.push({
-      label: 'Avg Rating Range',
-      tone: 'sky',
-      relaxAction: {
-        kind: 'clear_range',
-        field: 'averageRating',
-        label: 'Clear Avg Rating Range',
-      },
-    });
+  for (const [field, label] of [
+    ['age', 'Age Range'],
+    ['wage', 'Wage Range'],
+    ['fee', 'Est. Fee Range'],
+    ['expiryMonths', 'Expiry Range'],
+    ['heightCm', 'Height Range'],
+    ['releaseClause', 'Release Clause'],
+    ['minutes', 'Minutes Range'],
+    ['averageRating', 'Avg Rating Range'],
+  ] as ReadonlyArray<readonly [keyof ShortlistNumericRangeFilters, string]>) {
+    if (hasActiveNumericRange(ranges[field])) {
+      badges.push({
+        label,
+        tone: 'sky',
+        relaxAction: { kind: 'clear_range', field, label: `Clear ${label}` },
+      });
+    }
   }
 
   const signingRealism = normalizeSigningRealismFilter(advancedFilters.signingRealism);

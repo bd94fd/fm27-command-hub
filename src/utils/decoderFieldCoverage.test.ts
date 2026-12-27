@@ -9,6 +9,7 @@ import {
   summarizeDecoderFieldCoverage,
 } from './decoderFieldCoverage.ts';
 import type { DecoderFieldCoverageRow, DecoderFieldExpectation } from './decoderFieldCoverage.ts';
+import { DECODER_RUNTIME_PATHS, auditDecoderRuntimeCoverage } from './decoderFieldPaths.ts';
 
 function rowFor(rows: DecoderFieldCoverageRow[], path: string) {
   const row = rows.find((item) => item.path === path);
@@ -345,4 +346,26 @@ test('R599: DECODER_FIELD_EXPECTATIONS covers every raw_payload and extraction_m
     /_resolve_staff_secondary_job/i,
     'staff[].secondaryJob note should document active emission via _resolve_staff_secondary_job',
   );
+});
+
+test('DECODER_RUNTIME_PATHS stays in exact parity with DECODER_FIELD_EXPECTATIONS decoder/decoder-optional entries', () => {
+  const expected = DECODER_FIELD_EXPECTATIONS.filter(
+    (item) => item.origin === 'decoder' || item.origin === 'decoder-optional',
+  ).map((item) => item.path);
+  assert.deepEqual(DECODER_RUNTIME_PATHS, expected);
+
+  const sample = {
+    meta: { game: 'FM27', build: '27.2.1' },
+    players: [{ uid: 1, name: 'Test' }],
+    warnings: [],
+  };
+  const runtime = auditDecoderRuntimeCoverage(sample);
+  const fullRows = auditDecoderFieldCoverage(sample).filter(
+    (item) => item.origin === 'decoder' || item.origin === 'decoder-optional',
+  );
+  assert.equal(runtime.total, fullRows.length);
+  assert.equal(runtime.supplied, fullRows.filter((r) => r.status === 'supplied').length);
+  assert.equal(runtime.partial, fullRows.filter((r) => r.status === 'partial').length);
+  assert.equal(runtime.missing, fullRows.filter((r) => r.status === 'missing').length);
+  assert.equal(runtime.empty, fullRows.filter((r) => r.status === 'empty').length);
 });
