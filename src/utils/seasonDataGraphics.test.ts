@@ -337,4 +337,85 @@ describe('seasonDataGraphicsSvg renderers & chronicleExport integration', () => 
     assert.match(md, /\| Month \| Played \| W-D-L \| Points \| PPG \|/);
     assert.match(md, /6-Match Rolling PPG Range/);
   });
+
+  test('R859: excludes non-finite league points, deduplicates zero/null/duplicate scatter IDs, and guards NaN in SVG & Markdown renderers', () => {
+    const rows = makeLeagueRows();
+    const malformedRows: LeagueTableRow[] = [
+      { ...rows[0], clubUid: 0, clubName: 'Zero Alpha', points: 20 },
+      { ...rows[1], clubUid: 0, clubName: 'Zero Beta', points: 15 },
+      { ...rows[2], clubUid: null, clubName: 'Null Gamma', points: 12 },
+      { ...rows[3], clubUid: 55, clubName: 'Dup One', points: 18 },
+      { ...rows[3], clubUid: 55, clubName: 'Dup Two', points: 10 },
+      { ...rows[0], clubUid: 99, clubName: 'NaN Points FC', points: Number.NaN },
+      { ...rows[1], clubUid: 100, clubName: 'Inf Points FC', points: Infinity },
+    ];
+
+    const graphics = buildSeasonDataGraphics({
+      clubName: 'Zero Alpha',
+      saveDate: '30/10/2026',
+      matches: makeEightSeasonMatches(),
+      leagueRows: malformedRows,
+    });
+
+    assert.equal(graphics.attackDefenceScatter.length, 5);
+    assert.ok(graphics.leagueAvgPpg !== null && Number.isFinite(graphics.leagueAvgPpg));
+    assert.ok(graphics.leagueLeaderPpg !== null && Number.isFinite(graphics.leagueLeaderPpg));
+    const scatterIds = graphics.attackDefenceScatter.map((c) => c.id);
+    assert.deepEqual(scatterIds, ['row-0', 'row-1', 'row-2', 'club-55', 'row-4']);
+    assert.equal(new Set(scatterIds).size, scatterIds.length);
+
+    // When all rows have non-finite points, league benchmarks fall back to null
+    const allBad = buildSeasonDataGraphics({
+      clubName: 'NaN Points FC',
+      saveDate: '30/10/2026',
+      matches: makeEightSeasonMatches(),
+      leagueRows: [{ ...rows[0], points: Number.NaN }],
+    });
+    assert.equal(allBad.leagueAvgPpg, null);
+    assert.equal(allBad.leagueLeaderPpg, null);
+    assert.equal(allBad.attackDefenceScatter.length, 0);
+
+    // Direct SVG renderer call with corrupted NaN benchmarks emits zero NaN strings
+    const corruptedGraphics = {
+      ...graphics,
+      leagueAvgPpg: Number.NaN,
+      leagueLeaderPpg: Number.NaN,
+      rollingPeakPpg: Number.NaN,
+    };
+    const svg = renderRollingPpgWaveSvgString(corruptedGraphics);
+    assert.doesNotMatch(svg, /\bNaN\b/);
+    assert.doesNotMatch(svg, /League avg/);
+
+    // Direct Markdown export with NaN leagueAvgPpg and finite leagueLeaderPpg formats cleanly without NaN
+    const reportWithPartialNaN = buildSeasonRecapReport({
+      clubName: 'AFC Richmond',
+      saveDate: '30/10/2026',
+      players: [],
+      matches: makeEightSeasonMatches(),
+      tacticFormation: '4-3-3 DM Wide',
+      isFastSync: false,
+      leagueStanding: {
+        competitionName: 'Premier League',
+        position: 1,
+        totalTeams: 4,
+        played: 10,
+        points: 23,
+        goalDiff: 13,
+        rows,
+      },
+    });
+    assert.ok(reportWithPartialNaN.dataGraphics);
+    const mutatedReport = {
+      ...reportWithPartialNaN,
+      dataGraphics: {
+        ...reportWithPartialNaN.dataGraphics,
+        leagueAvgPpg: Number.NaN,
+        leagueLeaderPpg: 2.4,
+      },
+    };
+    const mdLeaderOnly = buildSeasonRecapMarkdown(mutatedReport);
+    assert.doesNotMatch(mdLeaderOnly, /\bNaN\b/);
+    assert.match(mdLeaderOnly, /\(Leader: 2\.40 PPG\)/);
+    assert.doesNotMatch(mdLeaderOnly, /\(, Leader:/);
+  });
 });

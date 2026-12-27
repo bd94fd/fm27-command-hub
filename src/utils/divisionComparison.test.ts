@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { PlayerRecord } from '../types/fm27';
 import type { CompetitionRegistrationRules, DivisionBenchmarks } from '../types/fmSave';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
+import { isValidClubUid, normalizeClubUid } from './clubKey';
 import {
   buildDivisionComparison,
   buildLeagueReportAnalystPrompt,
@@ -677,4 +678,123 @@ test('R524: normalizeStandingRows joins clubSummaries financial metrics and buil
     'utf8',
   );
   assert.doesNotMatch(drawerSrc, /\bcurrent_ability\b|\bpotential_ability\b/);
+});
+
+test('R859: normalizeClubUid, findDivisionClubSummary, and normalizeStandingRows guard against clubUid 0 and null', () => {
+  assert.equal(isValidClubUid(101), true);
+  assert.equal(normalizeClubUid(101), 101);
+  for (const bad of [0, -1, 1.5, Number.NaN, Infinity, -Infinity, null, undefined]) {
+    assert.equal(isValidClubUid(bad), false);
+    assert.equal(normalizeClubUid(bad), null);
+  }
+
+  const benchmarks: DivisionBenchmarks = {
+    competitionName: 'First Division',
+    scope: 'division',
+    clubCount: 2,
+    byPositionGroup: {} as DivisionBenchmarks['byPositionGroup'],
+    clubSummaries: [
+      {
+        clubUid: 0,
+        clubName: 'Alpha FC',
+        reputation: 7000,
+        squadValue: 10_000_000,
+        weeklyWageBill: 90_000,
+        avgAge: 25.1,
+        playerCount: 25,
+        roster: [],
+      },
+      {
+        clubUid: 0,
+        clubName: 'Beta United',
+        reputation: 4500,
+        squadValue: 3_000_000,
+        weeklyWageBill: 25_000,
+        avgAge: 22.8,
+        playerCount: 24,
+        roster: [],
+      },
+    ],
+  };
+
+  const betaSummary = findDivisionClubSummary({ clubUid: 0, clubName: 'Beta United' }, benchmarks);
+  assert.ok(betaSummary);
+  assert.equal(betaSummary.clubName, 'Beta United');
+  assert.equal(betaSummary.reputation, 4500);
+
+  const betaNullSummary = findDivisionClubSummary(
+    { clubUid: null, clubName: 'Beta United' },
+    benchmarks,
+  );
+  assert.ok(betaNullSummary);
+  assert.equal(betaNullSummary.clubName, 'Beta United');
+
+  const leagueStanding = {
+    competitionName: 'First Division',
+    position: 2,
+    totalTeams: 2,
+    played: 10,
+    won: 5,
+    drawn: 2,
+    lost: 3,
+    goalsFor: 12,
+    goalsAgainst: 11,
+    goalDiff: 1,
+    points: 17,
+    form: [],
+    top5: [],
+    nextOpponentStanding: null,
+    rows: [
+      {
+        position: 1,
+        clubUid: 0,
+        clubName: 'Alpha FC',
+        played: 10,
+        won: 6,
+        drawn: 2,
+        lost: 2,
+        goalsFor: 16,
+        goalsAgainst: 10,
+        goalDifference: 6,
+        points: 20,
+        form: [],
+      },
+      {
+        position: 2,
+        clubUid: 0,
+        clubName: 'Beta United',
+        played: 10,
+        won: 5,
+        drawn: 2,
+        lost: 3,
+        goalsFor: 12,
+        goalsAgainst: 11,
+        goalDifference: 1,
+        points: 17,
+        form: [],
+      },
+    ],
+  };
+
+  // managedClubUid === 0 must fall back to managedClubName instead of highlighting every clubUid 0 row
+  const withZeroManagedUid = normalizeStandingRows({
+    leagueStanding,
+    divisionBenchmarks: benchmarks,
+    managedClubName: 'Beta United',
+    managedClubUid: 0,
+  });
+  assert.equal(withZeroManagedUid.rows[0].isManagedClub, false);
+  assert.equal(withZeroManagedUid.rows[1].isManagedClub, true);
+  assert.equal(withZeroManagedUid.rows[0].reputation, 7000);
+  assert.equal(withZeroManagedUid.rows[1].reputation, 4500);
+
+  // Positive managedClubUid with row.clubUid === 0 must also fall back to managedClubName
+  const withPositiveManagedUid = normalizeStandingRows({
+    leagueStanding,
+    divisionBenchmarks: benchmarks,
+    managedClubName: 'Beta United',
+    managedClubUid: 777,
+  });
+  assert.equal(withPositiveManagedUid.rows[0].isManagedClub, false);
+  assert.equal(withPositiveManagedUid.rows[1].isManagedClub, true);
 });

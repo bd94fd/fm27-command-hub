@@ -22,6 +22,7 @@ import { PrimaryButton } from './ui/PrimaryButton';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { RelegatedClubRaidEntry, RelegatedClubRaidsReport } from '../utils/relegatedClubRaids';
+import { normalizeClubUid } from '../utils/clubKey';
 import { resolveRivalPlayerToRecruitmentTarget } from '../utils/rivalTargetResolver';
 import {
   formatStarRating,
@@ -96,7 +97,7 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
       </div>
 
       {report.relegatedClubs.map((club) => {
-        const clubKey = String(club.clubUid ?? club.clubName);
+        const clubKey = String(normalizeClubUid(club.clubUid) ?? club.clubName);
         const hasMoreThanDefault = club.targets.length > DEFAULT_VISIBLE_TARGETS_PER_CLUB;
         const isExpanded = Boolean(expandedClubs[clubKey]);
         const visibleTargets =

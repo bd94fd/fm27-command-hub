@@ -312,4 +312,33 @@ describe('SeasonDataGraphicsPanel (R834)', () => {
       assert.doesNotMatch(pill.className, /\bbg-sky-/);
     }
   });
+
+  test('R859: omits non-finite PPG benchmark lines, badges, and legend labels without rendering NaN', () => {
+    const graphics: SeasonDataGraphics = {
+      ...makeEmptyGraphics(),
+      competitiveCount: 6,
+      rollingPpg: [
+        {
+          id: 'm6',
+          matchNumber: 6,
+          date: '15/09/2026',
+          opponent: 'Rival FC',
+          score: '2-1',
+          windowPoints: 12,
+          rollingPpg: 2.0,
+        },
+      ],
+      rollingPeakPpg: Number.NaN,
+      rollingLowPpg: Number.NaN,
+      leagueAvgPpg: Number.NaN,
+      leagueLeaderPpg: Number.NaN,
+    };
+
+    const { container } = render(<SeasonDataGraphicsPanel graphics={graphics} />);
+    const html = container.innerHTML;
+    assert.doesNotMatch(html, /\bNaN\b/);
+    assert.ok(screen.queryByText(/League Avg/i) === null);
+    assert.ok(screen.queryByText(/Leader \(/i) === null);
+    assert.ok(screen.queryByText(/Peak .* PPG/i) === null);
+  });
 });

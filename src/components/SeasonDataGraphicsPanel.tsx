@@ -45,23 +45,24 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
     return managedIndex >= 0 ? managedIndex : 0;
   });
 
-  const safeGoalMarginIdx =
-    graphics.goalMargins.length > 0 ? Math.min(goalMarginIdx, graphics.goalMargins.length - 1) : 0;
+  const clampIdx = (idx: number, len: number) => (len > 0 ? Math.min(idx, len - 1) : 0);
+  const safeGoalMarginIdx = clampIdx(goalMarginIdx, graphics.goalMargins.length);
   const activeGoalMargin = graphics.goalMargins[safeGoalMarginIdx] ?? null;
 
-  const safeMonthIdx =
-    graphics.monthlyPoints.length > 0 ? Math.min(monthIdx, graphics.monthlyPoints.length - 1) : 0;
+  const safeMonthIdx = clampIdx(monthIdx, graphics.monthlyPoints.length);
   const activeMonth = graphics.monthlyPoints[safeMonthIdx] ?? null;
 
-  const safeRollingIdx =
-    graphics.rollingPpg.length > 0 ? Math.min(rollingIdx, graphics.rollingPpg.length - 1) : 0;
+  const safeRollingIdx = clampIdx(rollingIdx, graphics.rollingPpg.length);
   const activeRolling = graphics.rollingPpg[safeRollingIdx] ?? null;
 
-  const safeScatterIdx =
-    graphics.attackDefenceScatter.length > 0
-      ? Math.min(scatterIdx, graphics.attackDefenceScatter.length - 1)
-      : 0;
+  const safeScatterIdx = clampIdx(scatterIdx, graphics.attackDefenceScatter.length);
   const activeScatterClub = graphics.attackDefenceScatter[safeScatterIdx] ?? null;
+
+  const rollingPeakPpg = Number.isFinite(graphics.rollingPeakPpg) ? graphics.rollingPeakPpg : null;
+  const leagueAvgPpg = Number.isFinite(graphics.leagueAvgPpg) ? graphics.leagueAvgPpg : null;
+  const leagueLeaderPpg = Number.isFinite(graphics.leagueLeaderPpg)
+    ? graphics.leagueLeaderPpg
+    : null;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -440,9 +441,9 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               6-Match Rolling PPG Wave
             </SectionHeading>
           </div>
-          {graphics.rollingPeakPpg !== null && (
+          {rollingPeakPpg !== null && (
             <StatusBadge tone="positive" size="xs">
-              Peak {graphics.rollingPeakPpg.toFixed(2)} PPG
+              Peak {rollingPeakPpg.toFixed(2)} PPG
             </StatusBadge>
           )}
         </div>
@@ -511,24 +512,24 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                       );
                     })}
 
-                    {graphics.leagueAvgPpg !== null && (
+                    {leagueAvgPpg !== null && (
                       <line
                         x1={padL}
-                        y1={yForPpg(graphics.leagueAvgPpg)}
+                        y1={yForPpg(leagueAvgPpg)}
                         x2={padL + plotW}
-                        y2={yForPpg(graphics.leagueAvgPpg)}
+                        y2={yForPpg(leagueAvgPpg)}
                         stroke={CHART_COLORS.slate[400]}
                         strokeDasharray="4 4"
                         strokeWidth={1.5}
                       />
                     )}
 
-                    {graphics.leagueLeaderPpg !== null && (
+                    {leagueLeaderPpg !== null && (
                       <line
                         x1={padL}
-                        y1={yForPpg(graphics.leagueLeaderPpg)}
+                        y1={yForPpg(leagueLeaderPpg)}
                         x2={padL + plotW}
-                        y2={yForPpg(graphics.leagueLeaderPpg)}
+                        y2={yForPpg(leagueLeaderPpg)}
                         stroke={CHART_COLORS.amber[400]}
                         strokeDasharray="5 3"
                         strokeWidth={1.5}
@@ -604,16 +605,16 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                 <span className="w-3 h-0.5 bg-emerald-400 inline-block" aria-hidden="true" />
                 Rolling 6M
               </span>
-              {graphics.leagueAvgPpg !== null && (
+              {leagueAvgPpg !== null && (
                 <span className="inline-flex items-center gap-1">
                   <span className="w-3 h-0.5 bg-slate-400 inline-block" aria-hidden="true" />
-                  League Avg ({graphics.leagueAvgPpg.toFixed(2)})
+                  League Avg ({leagueAvgPpg.toFixed(2)})
                 </span>
               )}
-              {graphics.leagueLeaderPpg !== null && (
+              {leagueLeaderPpg !== null && (
                 <span className="inline-flex items-center gap-1">
                   <span className="w-3 h-0.5 bg-amber-400 inline-block" aria-hidden="true" />
-                  Leader ({graphics.leagueLeaderPpg.toFixed(2)})
+                  Leader ({leagueLeaderPpg.toFixed(2)})
                 </span>
               )}
             </div>

@@ -423,3 +423,29 @@ test('R615: detectRelegatedClubRaids excludes 6th-place playoff winners in >=12-
     ['Bottom Relegated FC'],
   );
 });
+
+test('R859: detectRelegatedClubRaids detects a relegated clubUid 0 club even when a remaining club has clubUid 0', () => {
+  const baseline: SnapshotStub = {
+    divisionName: 'Division Two',
+    divisionClubs: [
+      { clubUid: 0, clubName: 'Remaining Zero FC', position: 5, reputation: 4500 },
+      { clubUid: 102, clubName: 'Midtable Club', position: 6, reputation: 4400 },
+      { clubUid: 0, clubName: 'Relegated Zero FC', position: 15, reputation: 3900 },
+      { clubUid: null, clubName: 'Relegated Null FC', position: 16, reputation: 3800 },
+    ],
+  };
+  const current: SnapshotStub = {
+    divisionName: 'Division Two',
+    divisionClubs: [
+      { clubUid: 0, clubName: 'Remaining Zero FC', position: 4, reputation: 4600 },
+      { clubUid: 102, clubName: 'Midtable Club', position: 5, reputation: 4500 },
+    ],
+  };
+
+  const report = detectRelegatedClubRaids(baseline, current);
+  assert.equal(report.available, true);
+  assert.deepEqual(
+    report.relegatedClubs.map((c) => c.clubName),
+    ['Relegated Null FC', 'Relegated Zero FC'],
+  );
+});

@@ -13,6 +13,7 @@ import {
   evaluateVisibleTraitRules,
   selectRecommendedFocusAttributes,
 } from './individualTrainingAudit';
+import { evaluateIntensityAudit } from './individualTrainingAuditSummary';
 import { analyzePlayerCard, evaluateDevelopmentAdvice } from './playerCardAnalysis';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -663,5 +664,40 @@ describe('individualTrainingAudit rule engine (R519)', () => {
     const emptyAudit = auditPlayerIndividualTraining(emptyAttrs);
     assert.ok(emptyAudit.primaryRoleName.length > 0);
     assert.notEqual(emptyAudit.primaryRoleName, 'Unassigned');
+  });
+
+  test('R859: ignores uid 0 collisions in injury matching and falls back to normalized playerName', () => {
+    const healthyYouth = makePlayer({
+      id: 'healthy-zero',
+      uid: 0,
+      name: 'Healthy Youth',
+      age: 19,
+      status: 'Youth',
+      individualTrainingIntensity: 'double',
+    });
+
+    const unrelatedInjury = {
+      playerUid: 0,
+      playerName: 'Injured Striker',
+      typeName: 'Hamstring Strain',
+      severity: 'Major',
+    };
+
+    const healthyAudit = evaluateIntensityAudit(healthyYouth, 15, [unrelatedInjury]);
+    assert.equal(healthyAudit.hasActiveInjury, false);
+    assert.notEqual(healthyAudit.severity, 'critical');
+
+    const matchingNameInjury = {
+      playerUid: 0,
+      playerName: '  healthy youth  ',
+      typeName: 'Ankle Sprain',
+      severity: 'Moderate',
+    };
+    const injuredAudit = evaluateIntensityAudit(healthyYouth, 15, [
+      unrelatedInjury,
+      matchingNameInjury,
+    ]);
+    assert.equal(injuredAudit.hasActiveInjury, true);
+    assert.equal(injuredAudit.severity, 'critical');
   });
 });

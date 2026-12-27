@@ -25,6 +25,7 @@ import type {
   RecruitmentTarget,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import { normalizeClubUid } from '../utils/clubKey';
 import { captureEvent } from '../utils/telemetry';
 import {
   buildDivisionComparison,
@@ -338,7 +339,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   const selectedRival = useMemo(() => {
     if (!selectedRivalKey) return null;
     const standing = normalizedStandings.rows.find(
-      (r) => `${r.clubUid ?? r.clubName}` === selectedRivalKey,
+      (r) => `${normalizeClubUid(r.clubUid) ?? r.clubName}` === selectedRivalKey,
     );
     if (!standing) return null;
     const summary = findDivisionClubSummary(standing, divisionBenchmarks);
@@ -504,6 +505,40 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     return copy;
   }, [viewMode, projection, projSortKey, projSortAsc]);
 
+  const getClubRowKey = (row: { clubUid?: number | null; clubName: string }) =>
+    `${normalizeClubUid(row.clubUid) ?? row.clubName}`;
+
+  const renderSortButton = (
+    label: string,
+    isActive: boolean,
+    asc: boolean,
+    onClick: () => void,
+    alignRight = false,
+    accentArrow = true,
+  ) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] px-1 py-0.5 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
+        alignRight ? 'justify-end ml-auto' : ''
+      }`}
+    >
+      <span>{label}</span>
+      {isActive &&
+        (asc ? (
+          <ArrowUp
+            aria-hidden="true"
+            className={`w-3 h-3 shrink-0${accentArrow ? ' text-emerald-600 dark:text-emerald-400' : ''}`}
+          />
+        ) : (
+          <ArrowDown
+            aria-hidden="true"
+            className={`w-3 h-3 shrink-0${accentArrow ? ' text-emerald-600 dark:text-emerald-400' : ''}`}
+          />
+        ))}
+    </button>
+  );
+
   const handleProjectionSort = (key: ProjectionSortKey) => {
     const nextAsc =
       projSortKey === key
@@ -513,32 +548,14 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     setProjSortAsc(nextAsc);
   };
 
-  const renderProjSortHeader = (key: ProjectionSortKey, label: string, alignRight = false) => {
-    const isActive = projSortKey === key;
-    return (
-      <button
-        type="button"
-        onClick={() => handleProjectionSort(key)}
-        className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] px-1 py-0.5 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
-          alignRight ? 'justify-end ml-auto' : ''
-        }`}
-      >
-        <span>{label}</span>
-        {isActive &&
-          (projSortAsc ? (
-            <ArrowUp
-              aria-hidden="true"
-              className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400"
-            />
-          ) : (
-            <ArrowDown
-              aria-hidden="true"
-              className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400"
-            />
-          ))}
-      </button>
+  const renderProjSortHeader = (key: ProjectionSortKey, label: string, alignRight = false) =>
+    renderSortButton(
+      label,
+      projSortKey === key,
+      projSortAsc,
+      () => handleProjectionSort(key),
+      alignRight,
     );
-  };
 
   const handleSort = (key: SortKey) => {
     const nextAsc = sortKey === key ? !sortAsc : key === 'position' || key === 'clubName';
@@ -550,35 +567,27 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     });
   };
 
-  const renderSortHeader = (key: SortKey, label: string, alignRight = false) => {
-    const isActive = sortKey === key;
-    return (
-      <button
-        type="button"
-        onClick={() => handleSort(key)}
-        className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] px-1 py-0.5 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
-          alignRight ? 'justify-end ml-auto' : ''
-        }`}
-      >
-        <span>{label}</span>
-        {isActive &&
-          (sortAsc ? (
-            <ArrowUp
-              aria-hidden="true"
-              className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400"
-            />
-          ) : (
-            <ArrowDown
-              aria-hidden="true"
-              className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400"
-            />
-          ))}
-      </button>
-    );
-  };
+  const renderSortHeader = (key: SortKey, label: string, alignRight = false) =>
+    renderSortButton(label, sortKey === key, sortAsc, () => handleSort(key), alignRight);
 
   const compactNumHeaderCls = '!px-1 !py-1';
   const compactNumCls = '!px-1.5';
+
+  const numCol = (
+    id: SortKey,
+    label: string,
+    render: (row: NormalizedStandingRow) => React.ReactNode,
+    cellClassName = compactNumCls,
+    headerClassName = compactNumHeaderCls,
+  ): DataTableColumn<NormalizedStandingRow> => ({
+    id,
+    header: renderSortHeader(id, label, true),
+    align: 'right',
+    headerClassName,
+    cellClassName,
+    ariaSort: sortKey === id ? (sortAsc ? 'ascending' : 'descending') : 'none',
+    render,
+  });
 
   const isAllView = viewMode === 'all';
 
@@ -638,7 +647,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             `whitespace-nowrap !px-2 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-200 dark:border-slate-800 ${getStickyCellBg(row)}`
         : 'whitespace-nowrap !px-2',
       render: (row) => {
-        const rowKey = `${row.clubUid ?? row.clubName}`;
+        const rowKey = getClubRowKey(row);
         const isSelected = selectedRivalKey === rowKey;
         const nameCls = row.isManagedClub
           ? 'font-semibold text-emerald-800 dark:text-emerald-300'
@@ -717,143 +726,57 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
         );
       },
     },
-    {
-      id: 'played',
-      header: renderSortHeader('played', 'GP', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'played' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => row.played,
-    },
-    {
-      id: 'won',
-      header: renderSortHeader('won', 'W', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'won' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => formatNullableInt(row.won),
-    },
-    {
-      id: 'drawn',
-      header: renderSortHeader('drawn', 'D', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'drawn' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => formatNullableInt(row.drawn),
-    },
-    {
-      id: 'lost',
-      header: renderSortHeader('lost', 'L', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'lost' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => formatNullableInt(row.lost),
-    },
-    {
-      id: 'goalsFor',
-      header: renderSortHeader('goalsFor', 'GF', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'goalsFor' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => formatNullableInt(row.goalsFor),
-    },
-    {
-      id: 'goalsAgainst',
-      header: renderSortHeader('goalsAgainst', 'GA', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'goalsAgainst' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => formatNullableInt(row.goalsAgainst),
-    },
-    {
-      id: 'goalDifference',
-      header: renderSortHeader('goalDifference', 'GD', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'goalDifference' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => (
-        <span
-          className={
-            row.goalDifference > 0
-              ? 'text-emerald-700 dark:text-emerald-400 font-medium'
-              : row.goalDifference < 0
-                ? 'text-rose-700 dark:text-rose-400 font-medium'
-                : 'text-slate-600 dark:text-slate-400'
-          }
-        >
-          {formatGoalDiff(row.goalDifference)}
-        </span>
-      ),
-    },
-    {
-      id: 'points',
-      header: renderSortHeader('points', 'Pts', true),
-      align: 'right',
-      headerClassName: '!px-1.5 !py-1',
-      cellClassName: '!px-2',
-      ariaSort: sortKey === 'points' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => (
-        <span className="font-semibold text-slate-900 dark:text-white">{row.points}</span>
-      ),
-    },
-    {
-      id: 'ppg',
-      header: renderSortHeader('ppg', 'PPG', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'ppg' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => (row.played > 0 ? row.ppg.toFixed(2) : MISSING_VALUE),
-    },
-    {
-      id: 'reputation',
-      header: renderSortHeader('reputation', 'Rep', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'reputation' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => (row.reputation !== null ? row.reputation.toLocaleString() : MISSING_VALUE),
-    },
-    {
-      id: 'squadValue',
-      header: renderSortHeader('squadValue', 'Value', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: `${compactNumCls} whitespace-nowrap`,
-      ariaSort: sortKey === 'squadValue' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) =>
+    numCol('played', 'GP', (row) => row.played),
+    numCol('won', 'W', (row) => formatNullableInt(row.won)),
+    numCol('drawn', 'D', (row) => formatNullableInt(row.drawn)),
+    numCol('lost', 'L', (row) => formatNullableInt(row.lost)),
+    numCol('goalsFor', 'GF', (row) => formatNullableInt(row.goalsFor)),
+    numCol('goalsAgainst', 'GA', (row) => formatNullableInt(row.goalsAgainst)),
+    numCol('goalDifference', 'GD', (row) => (
+      <span
+        className={
+          row.goalDifference > 0
+            ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+            : row.goalDifference < 0
+              ? 'text-rose-700 dark:text-rose-400 font-medium'
+              : 'text-slate-600 dark:text-slate-400'
+        }
+      >
+        {formatGoalDiff(row.goalDifference)}
+      </span>
+    )),
+    numCol(
+      'points',
+      'Pts',
+      (row) => <span className="font-semibold text-slate-900 dark:text-white">{row.points}</span>,
+      '!px-2',
+      '!px-1.5 !py-1',
+    ),
+    numCol('ppg', 'PPG', (row) => (row.played > 0 ? row.ppg.toFixed(2) : MISSING_VALUE)),
+    numCol('reputation', 'Rep', (row) =>
+      row.reputation !== null ? row.reputation.toLocaleString() : MISSING_VALUE,
+    ),
+    numCol(
+      'squadValue',
+      'Value',
+      (row) =>
         row.squadValue !== null && row.squadValue > 0
           ? formatClubMoney(row.squadValue, currencySymbol)
           : MISSING_VALUE,
-    },
-    {
-      id: 'weeklyWageBill',
-      header: renderSortHeader('weeklyWageBill', 'Wages', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: `${compactNumCls} whitespace-nowrap`,
-      ariaSort: sortKey === 'weeklyWageBill' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) =>
+      `${compactNumCls} whitespace-nowrap`,
+    ),
+    numCol(
+      'weeklyWageBill',
+      'Wages',
+      (row) =>
         row.weeklyWageBill !== null && row.weeklyWageBill > 0
           ? formatWeeklyWage(row.weeklyWageBill, currencySymbol)
           : MISSING_VALUE,
-    },
-    {
-      id: 'avgAge',
-      header: renderSortHeader('avgAge', 'Avg Age', true),
-      align: 'right',
-      headerClassName: compactNumHeaderCls,
-      cellClassName: compactNumCls,
-      ariaSort: sortKey === 'avgAge' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => (row.avgAge !== null ? row.avgAge.toFixed(1) : MISSING_VALUE),
-    },
+      `${compactNumCls} whitespace-nowrap`,
+    ),
+    numCol('avgAge', 'Avg Age', (row) =>
+      row.avgAge !== null ? row.avgAge.toFixed(1) : MISSING_VALUE,
+    ),
     {
       id: 'form',
       header: 'Form',
@@ -892,6 +815,22 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
 
   const projectionColumns: ReadonlyArray<DataTableColumn<ProjectedClubRow>> = useMemo(() => {
     if (!projectionZoneConfig) return [];
+    const projNumCol = (
+      id: string,
+      sortBy: ProjectionSortKey,
+      label: string,
+      render: (row: ProjectedClubRow) => React.ReactNode,
+      cellClassName = compactNumCls,
+      headerClassName = compactNumHeaderCls,
+    ): DataTableColumn<ProjectedClubRow> => ({
+      id,
+      header: renderProjSortHeader(sortBy, label, true),
+      align: 'right',
+      headerClassName,
+      cellClassName,
+      ariaSort: projSortKey === sortBy ? (projSortAsc ? 'ascending' : 'descending') : 'none',
+      render,
+    });
     const cols: DataTableColumn<ProjectedClubRow>[] = [
       {
         id: 'currentPosition',
@@ -927,104 +866,49 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           </span>
         ),
       },
-      {
-        id: 'played',
-        header: renderProjSortHeader('played', 'GP', true),
-        align: 'right',
-        headerClassName: compactNumHeaderCls,
-        cellClassName: compactNumCls,
-        ariaSort: projSortKey === 'played' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
-        render: (row) => row.played,
-      },
-      {
-        id: 'currentPoints',
-        header: renderProjSortHeader('currentPoints', 'Pts', true),
-        align: 'right',
-        headerClassName: compactNumHeaderCls,
-        cellClassName: compactNumCls,
-        ariaSort:
-          projSortKey === 'currentPoints' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
-        render: (row) => (
-          <span className="font-semibold text-slate-900 dark:text-white">{row.currentPoints}</span>
-        ),
-      },
-      {
-        id: 'projectedPoints',
-        header: renderProjSortHeader('projectedPoints', 'Proj Pts', true),
-        align: 'right',
-        headerClassName: compactNumHeaderCls,
-        cellClassName: compactNumCls,
-        ariaSort:
-          projSortKey === 'projectedPoints' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
-        render: (row) => (
-          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-            {row.projectedPoints.toFixed(1)}
-          </span>
-        ),
-      },
-      {
-        id: 'finishRange',
-        header: renderProjSortHeader('p10Position', '10th–90th', true),
-        align: 'right',
-        headerClassName: compactNumHeaderCls,
-        cellClassName: `${compactNumCls} whitespace-nowrap`,
-        ariaSort:
-          projSortKey === 'p10Position' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
-        render: (row) => (
-          <span className="text-slate-700 dark:text-slate-300">{row.finishRangeLabel}</span>
-        ),
-      },
-      {
-        id: 'titlePct',
-        header: renderProjSortHeader('titlePct', '1st %', true),
-        align: 'right',
-        headerClassName: compactNumHeaderCls,
-        cellClassName: compactNumCls,
-        ariaSort: projSortKey === 'titlePct' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
-        render: (row) => (
-          <span
-            className={
-              row.titlePct > 0
-                ? 'font-semibold text-slate-900 dark:text-white'
-                : 'text-slate-500 dark:text-slate-400'
-            }
-          >
-            {row.titlePct}%
-          </span>
-        ),
-      },
-      {
-        id: 'topZonePct',
-        header: renderProjSortHeader('topZonePct', projectionZoneConfig.topZoneLabel, true),
-        align: 'right',
-        headerClassName: compactNumHeaderCls,
-        cellClassName: compactNumCls,
-        ariaSort:
-          projSortKey === 'topZonePct' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
-        render: (row) => (
-          <span
-            className={
-              row.topZonePct >= 50
-                ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                : 'text-slate-700 dark:text-slate-300'
-            }
-          >
-            {row.topZonePct}%
-          </span>
-        ),
-      },
+      projNumCol('played', 'played', 'GP', (row) => row.played),
+      projNumCol('currentPoints', 'currentPoints', 'Pts', (row) => (
+        <span className="font-semibold text-slate-900 dark:text-white">{row.currentPoints}</span>
+      )),
+      projNumCol('projectedPoints', 'projectedPoints', 'Proj Pts', (row) => (
+        <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+          {row.projectedPoints.toFixed(1)}
+        </span>
+      )),
+      projNumCol(
+        'finishRange',
+        'p10Position',
+        '10th–90th',
+        (row) => <span className="text-slate-700 dark:text-slate-300">{row.finishRangeLabel}</span>,
+        `${compactNumCls} whitespace-nowrap`,
+      ),
+      projNumCol('titlePct', 'titlePct', '1st %', (row) => (
+        <span
+          className={
+            row.titlePct > 0
+              ? 'font-semibold text-slate-900 dark:text-white'
+              : 'text-slate-500 dark:text-slate-400'
+          }
+        >
+          {row.titlePct}%
+        </span>
+      )),
+      projNumCol('topZonePct', 'topZonePct', projectionZoneConfig.topZoneLabel, (row) => (
+        <span
+          className={
+            row.topZonePct >= 50
+              ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+              : 'text-slate-700 dark:text-slate-300'
+          }
+        >
+          {row.topZonePct}%
+        </span>
+      )),
     ];
 
     if (projectionZoneConfig.hasPlayoffs) {
-      cols.push({
-        id: 'playoffPct',
-        header: renderProjSortHeader('playoffPct', 'PO %', true),
-        align: 'right',
-        headerClassName: compactNumHeaderCls,
-        cellClassName: compactNumCls,
-        ariaSort:
-          projSortKey === 'playoffPct' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
-        render: (row) => (
+      cols.push(
+        projNumCol('playoffPct', 'playoffPct', 'PO %', (row) => (
           <span
             className={
               row.playoffPct >= 25
@@ -1034,30 +918,30 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           >
             {row.playoffPct}%
           </span>
-        ),
-      });
+        )),
+      );
     }
 
-    cols.push({
-      id: 'relegationPct',
-      header: renderProjSortHeader('relegationPct', 'Rel %', true),
-      align: 'right',
-      headerClassName: '!pl-1 !pr-2 !py-1',
-      cellClassName: '!pl-1 !pr-2',
-      ariaSort:
-        projSortKey === 'relegationPct' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => (
-        <span
-          className={
-            row.relegationPct >= 50
-              ? 'font-semibold text-rose-700 dark:text-rose-400'
-              : 'text-slate-700 dark:text-slate-300'
-          }
-        >
-          {row.relegationPct}%
-        </span>
+    cols.push(
+      projNumCol(
+        'relegationPct',
+        'relegationPct',
+        'Rel %',
+        (row) => (
+          <span
+            className={
+              row.relegationPct >= 50
+                ? 'font-semibold text-rose-700 dark:text-rose-400'
+                : 'text-slate-700 dark:text-slate-300'
+            }
+          >
+            {row.relegationPct}%
+          </span>
+        ),
+        '!pl-1 !pr-2',
+        '!pl-1 !pr-2 !py-1',
       ),
-    });
+    );
 
     return cols;
   }, [projectionZoneConfig, projSortKey, projSortAsc]);
@@ -1190,26 +1074,15 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       key: BargainSortKey,
       label: string,
       alignRight = false,
-    ): React.ReactNode => {
-      const isActive = bargainSortKey === key;
-      return (
-        <button
-          type="button"
-          onClick={() => handleBargainSort(key)}
-          className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] px-1 py-0.5 font-medium hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
-            alignRight ? 'justify-end ml-auto' : ''
-          }`}
-        >
-          <span>{label}</span>
-          {isActive &&
-            (bargainSortAsc ? (
-              <ArrowUp aria-hidden="true" className="w-3 h-3 shrink-0" />
-            ) : (
-              <ArrowDown aria-hidden="true" className="w-3 h-3 shrink-0" />
-            ))}
-        </button>
+    ): React.ReactNode =>
+      renderSortButton(
+        label,
+        bargainSortKey === key,
+        bargainSortAsc,
+        () => handleBargainSort(key),
+        alignRight,
+        false,
       );
-    };
 
     return [
       {
@@ -1831,7 +1704,9 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                 columns={columns}
                 rows={sortedRows}
                 dense
-                getRowKey={(row) => `${row.position}-${row.clubUid ?? row.clubName}`}
+                getRowKey={(row) =>
+                  `${row.position}-${normalizeClubUid(row.clubUid) ?? row.clubName}`
+                }
                 containerClassName="overflow-x-auto"
                 rowClassName={(row) => {
                   const zoneCls = getZoneBorderClass(row.zone);

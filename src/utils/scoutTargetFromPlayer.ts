@@ -4,6 +4,7 @@
  */
 
 import { formatNation } from './displayValue';
+import { normalizePlayerNameKey, normalizePlayerUid } from './playerIdentity';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 
@@ -16,21 +17,35 @@ export function buildScoutTargetFromPlayer(
   player: PlayerRecord,
   scoutPool: readonly RecruitmentTarget[],
 ): RecruitmentTarget {
-  const matched = scoutPool.find(
-    (target) =>
-      (typeof player.uid === 'number' && target.uid === player.uid) ||
-      target.name.trim().toLowerCase() === player.name.trim().toLowerCase(),
-  );
+  const playerUid = normalizePlayerUid(player.uid);
+  const playerNameKey = normalizePlayerNameKey(player.name);
+  const matched = scoutPool.find((target) => {
+    const targetUid = normalizePlayerUid(target.uid);
+    if (playerUid !== null && targetUid !== null && targetUid === playerUid) {
+      return true;
+    }
+    return playerNameKey.length > 0 && normalizePlayerNameKey(target.name) === playerNameKey;
+  });
   if (matched) return matched;
 
+  const normalizedExpires = (player.expires || '').trim().toLowerCase();
+  const isFreeAgent =
+    normalizedExpires.includes('free') || normalizedExpires.includes('unattached');
+  const contractExpiryMonths =
+    typeof player.contractExpiryMonths === 'number' &&
+    Number.isFinite(player.contractExpiryMonths) &&
+    player.contractExpiryMonths >= 0
+      ? player.contractExpiryMonths
+      : 0;
+
   return {
-    uid: player.uid || 0,
+    uid: playerUid ?? 0,
     name: player.name,
     age: player.age,
     nationality: formatNation(player.nation),
     primaryPosition: player.position,
-    isFreeAgent: player.wagePw === 0 || (player.expires || '').toLowerCase().includes('free'),
-    contractExpiryMonths: player.contractExpiryMonths ?? 6,
+    isFreeAgent,
+    contractExpiryMonths,
     expires: player.expires,
     demandedWageEur: player.wagePw || 0,
     scoutBadges: player.scoutBadges,
