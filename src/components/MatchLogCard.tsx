@@ -17,6 +17,7 @@ import { DisclosureButton } from './DisclosureButton';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
@@ -26,6 +27,8 @@ import {
   formatCompactMatchStatsSummary,
   formatMatchScoreBadgeLabel,
   getCupOutcomeNote,
+  MANAGER_NOTE_MAX_LENGTH,
+  normalizeManagerNote,
   normalizeMatchFormation,
 } from '../utils/matchScopeHelpers';
 import { MISSING_VALUE } from '../utils/formatting';
@@ -63,6 +66,7 @@ interface MatchEditDraft {
   passCompletion: string;
   shotsFor: string;
   shotsAgainst: string;
+  managerNote: string;
 }
 
 function createDraftFromMatch(m: MatchLogEntry): MatchEditDraft {
@@ -78,6 +82,7 @@ function createDraftFromMatch(m: MatchLogEntry): MatchEditDraft {
     passCompletion: m.passCompletion !== null ? String(m.passCompletion) : '',
     shotsFor: m.shotsFor && m.shotsFor !== '—' ? m.shotsFor : '',
     shotsAgainst: m.shotsAgainst && m.shotsAgainst !== '—' ? m.shotsAgainst : '',
+    managerNote: m.managerNote ?? '',
   };
 }
 
@@ -93,7 +98,8 @@ function isMatchDraftDirty(draft: MatchEditDraft, initial: MatchEditDraft): bool
     draft.possession !== initial.possession ||
     draft.passCompletion !== initial.passCompletion ||
     draft.shotsFor !== initial.shotsFor ||
-    draft.shotsAgainst !== initial.shotsAgainst
+    draft.shotsAgainst !== initial.shotsAgainst ||
+    draft.managerNote !== initial.managerNote
   );
 }
 
@@ -134,6 +140,15 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
   const { isDemoMode, sessionResetNonce } = useWorkspaceSession();
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<MatchEditDraft>(() => createDraftFromMatch(m));
+  const [isQuickEditingNote, setIsQuickEditingNote] = useState(false);
+  const [quickNoteDraft, setQuickNoteDraft] = useState(m.managerNote ?? '');
+  const quickNoteInputRef = useRef<HTMLInputElement | null>(null);
+  const { registerTarget: registerNoteFocusTarget, requestFocus: requestNoteFocus } =
+    useInlineFocusHandoff();
+  const editNoteButtonRef = useMemo(
+    () => registerNoteFocusTarget('edit-note-btn'),
+    [registerNoteFocusTarget],
+  );
   const initialDraft = useMemo(() => createDraftFromMatch(m), [m]);
   const isDraftDirty = useMemo(() => isMatchDraftDirty(draft, initialDraft), [draft, initialDraft]);
   const discardConfirm = useInlineConfirm<boolean>({
@@ -155,6 +170,12 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
   }, [m, isEditing]);
 
   useEffect(() => {
+    if (!isQuickEditingNote) {
+      setQuickNoteDraft(m.managerNote ?? '');
+    }
+  }, [m.managerNote, isQuickEditingNote]);
+
+  useEffect(() => {
     if ((!isEditing || !isDraftDirty) && discardConfirm.armed) {
       cancelDiscardConfirm({ restoreFocus: false, silent: true });
     }
@@ -167,6 +188,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
       cancelDiscardConfirm({ restoreFocus: false, silent: true });
       setIsEditing(false);
       setDraft(createDraftFromMatch(m));
+      setIsQuickEditingNote(false);
+      setQuickNoteDraft(m.managerNote ?? '');
     }
   }, [isDemoMode, sessionResetNonce, m, cancelDiscardConfirm]);
 
@@ -229,9 +252,44 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     } else {
       delete nextMatch.formation;
     }
+    const normalizedNote = normalizeManagerNote(draft.managerNote);
+    if (normalizedNote) {
+      nextMatch.managerNote = normalizedNote;
+    } else {
+      delete nextMatch.managerNote;
+    }
     discardConfirm.cancel({ restoreFocus: false, silent: true });
     onUpdateMatch(nextMatch);
     setIsEditing(false);
+  };
+
+  const handleOpenQuickNote = () => {
+    setQuickNoteDraft(m.managerNote ?? '');
+    setIsQuickEditingNote(true);
+    requestAnimationFrame(() => {
+      quickNoteInputRef.current?.focus();
+    });
+  };
+
+  const handleCancelQuickNote = () => {
+    requestNoteFocus('edit-note-btn');
+    setQuickNoteDraft(m.managerNote ?? '');
+    setIsQuickEditingNote(false);
+  };
+
+  const handleSaveQuickNote = (event: React.SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!onUpdateMatch) return;
+    const normalizedNote = normalizeManagerNote(quickNoteDraft);
+    const nextMatch: MatchLogEntry = { ...m };
+    if (normalizedNote) {
+      nextMatch.managerNote = normalizedNote;
+    } else {
+      delete nextMatch.managerNote;
+    }
+    requestNoteFocus('edit-note-btn');
+    onUpdateMatch(nextMatch);
+    setIsQuickEditingNote(false);
   };
 
   const hasXg = typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number';
@@ -539,6 +597,94 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
         </DisclosureButton>
       </div>
 
+      {/* One-Line Manager Note Strip (read & inline quick-edit states) */}
+      {(Boolean(m.managerNote) || Boolean(onUpdateMatch)) &&
+        (isQuickEditingNote && onUpdateMatch ? (
+          <form
+            onSubmit={handleSaveQuickNote}
+            data-purpose="inline-manager-note-form"
+            className="rounded-lg border border-emerald-500/60 surface-recessed px-3 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <Pencil
+                className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                aria-hidden="true"
+              />
+              <span className="type-label text-slate-500 dark:text-slate-400 shrink-0">
+                Manager Note:
+              </span>
+              <input
+                ref={quickNoteInputRef}
+                type="text"
+                maxLength={MANAGER_NOTE_MAX_LENGTH}
+                aria-label="Manager Note"
+                value={quickNoteDraft}
+                onChange={(e) => setQuickNoteDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    handleCancelQuickNote();
+                  }
+                }}
+                placeholder="One-line tactical takeaway (max 160 chars)..."
+                className="flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+              />
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-mono type-meta tabular-nums text-slate-500 dark:text-slate-400">
+                {quickNoteDraft.length}/{MANAGER_NOTE_MAX_LENGTH}
+              </span>
+              <PrimaryButton type="submit" size="sm">
+                Save
+              </PrimaryButton>
+              <button
+                type="button"
+                onClick={handleCancelQuickNote}
+                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div
+            data-purpose="manager-note-strip"
+            className="rounded-lg border surface-recessed px-3 py-2 flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Pencil
+                className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0"
+                aria-hidden="true"
+              />
+              <span className="type-label text-slate-500 dark:text-slate-400 shrink-0">
+                Manager Note:
+              </span>
+              {m.managerNote ? (
+                <span
+                  title={m.managerNote}
+                  className="text-xs text-slate-800 dark:text-slate-200 truncate"
+                >
+                  {m.managerNote}
+                </span>
+              ) : (
+                <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  Add a one-line match takeaway...
+                </span>
+              )}
+            </div>
+            {onUpdateMatch && (
+              <button
+                ref={editNoteButtonRef}
+                type="button"
+                onClick={handleOpenQuickNote}
+                className="min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                {m.managerNote ? 'Edit Note' : 'Add Note'}
+              </button>
+            )}
+          </div>
+        ))}
+
       {/* Inline Edit Match Details Form */}
       {isEditing && onUpdateMatch && (
         <form
@@ -717,6 +863,23 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 onChange={(e) => setDraft((prev) => ({ ...prev, shotsAgainst: e.target.value }))}
                 placeholder="e.g. 7 (2)"
                 className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+              />
+            </label>
+
+            <label className="block space-y-1 col-span-2 sm:col-span-3 lg:col-span-5">
+              <span className="flex items-center justify-between gap-2 type-meta font-medium text-slate-600 dark:text-slate-400">
+                <span>Manager Note</span>
+                <span className="font-mono tabular-nums">
+                  {draft.managerNote.length}/{MANAGER_NOTE_MAX_LENGTH}
+                </span>
+              </span>
+              <input
+                type="text"
+                maxLength={MANAGER_NOTE_MAX_LENGTH}
+                value={draft.managerNote}
+                onChange={(e) => setDraft((prev) => ({ ...prev, managerNote: e.target.value }))}
+                placeholder="One-line tactical takeaway (max 160 chars)..."
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
           </div>

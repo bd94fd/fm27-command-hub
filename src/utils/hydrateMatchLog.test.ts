@@ -567,3 +567,71 @@ test('R255: same opponent with matching score on different dates does not collid
   assert.equal(sameDateDifferentFormat.matches[0].tacticalAudit, 'October audit');
   assert.equal(sameDateDifferentFormat.matches[0].formation, '4-3-3');
 });
+
+test('R882: user-authored managerNote survives .fm save re-hydration alongside formation and enforces 160-char single-line limit', () => {
+  const longNote = `Inverted RB shut down their left half-space\nafter 60m sub. ${'x'.repeat(200)}`;
+  const existingWithNote = logEntry({
+    id: 'match-note-1',
+    date: '10/10/2026',
+    opponent: 'Arsenal',
+    venue: 'H',
+    result: 'W',
+    score: '3 - 1',
+    formation: '4-3-3 DM Wide',
+    managerNote: longNote,
+  });
+  const existingWithBlankNote = logEntry({
+    id: 'match-note-2',
+    date: '17/10/2026',
+    opponent: 'Liverpool',
+    venue: 'H',
+    result: 'D',
+    score: '1 - 1',
+    managerNote: '   \n  ',
+  });
+
+  const { matches } = buildMatchLog({
+    decoded: decodedWith([
+      played({
+        dateIso: '2026-10-10',
+        dateDmy: '10/10/2026',
+        opponent: 'Arsenal',
+        venue: 'H',
+        result: 'W',
+        score: '3 - 1',
+      }),
+      played({
+        dateIso: '2026-10-17',
+        dateDmy: '17/10/2026',
+        opponent: 'Liverpool',
+        venue: 'H',
+        result: 'D',
+        score: '1 - 1',
+      }),
+      played({
+        dateIso: '2026-10-24',
+        dateDmy: '24/10/2026',
+        opponent: 'Chelsea',
+        venue: 'A',
+        result: 'W',
+        score: '2 - 0',
+      }),
+    ]),
+    currentMatches: [existingWithNote, existingWithBlankNote],
+  });
+
+  const arsenal = matches.find((m) => m.opponent === 'Arsenal');
+  const liverpool = matches.find((m) => m.opponent === 'Liverpool');
+  const chelsea = matches.find((m) => m.opponent === 'Chelsea');
+
+  assert.equal(arsenal?.formation, '4-3-3 DM Wide');
+  assert.ok(arsenal?.managerNote);
+  assert.equal(arsenal.managerNote.length, 160);
+  assert.equal(arsenal.managerNote.includes('\n'), false);
+  assert.ok(
+    arsenal.managerNote.startsWith('Inverted RB shut down their left half-space after 60m sub.'),
+  );
+
+  assert.equal(liverpool?.managerNote, undefined);
+  assert.equal(chelsea?.managerNote, undefined);
+});

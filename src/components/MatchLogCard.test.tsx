@@ -557,4 +557,113 @@ describe('MatchLogCard interactive handlers', () => {
     assert.match(text, /Notice:.*Mezzala/);
     await harness.flushMicrotasks(5);
   });
+
+  test('R882: inline Manager Note quick-edit adds, updates, clears, cancels on Escape, enforces 160-char limit, and syncs with MatchEditDraft', async () => {
+    const saved: MatchLogEntry[] = [];
+    const baseMatch = makeComponentMatch({ id: 'match-note-ui', managerNote: undefined });
+
+    const { rerender } = render(
+      <MatchLogCard
+        match={baseMatch}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={false}
+        onToggleDebrief={() => {}}
+        debrief={null}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+        onUpdateMatch={(updated) => saved.push(updated)}
+      />,
+    );
+
+    // Initially prompts to add a one-line takeaway
+    const addBtn = screen.getByRole('button', { name: 'Add Note' });
+    fireEvent.click(addBtn);
+
+    const quickInput = screen.getByRole('textbox', { name: 'Manager Note' }) as HTMLInputElement;
+    assert.equal(quickInput.maxLength, 160);
+    fireEvent.change(quickInput, {
+      target: { value: '  Inverted RB shut down their left half-space after 60m sub.  ' },
+    });
+    // Cancel via Escape does not save
+    fireEvent.keyDown(quickInput, { key: 'Escape' });
+    assert.equal(saved.length, 0);
+
+    // Re-open and save
+    fireEvent.click(screen.getByRole('button', { name: 'Add Note' }));
+    const quickInput2 = screen.getByRole('textbox', { name: 'Manager Note' });
+    fireEvent.change(quickInput2, {
+      target: { value: 'Inverted RB shut down their left half-space after 60m sub.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    assert.equal(saved.length, 1);
+    assert.equal(
+      saved[0].managerNote,
+      'Inverted RB shut down their left half-space after 60m sub.',
+    );
+
+    // Rerender with saved note -> displays read state with Edit Note button
+    rerender(
+      <MatchLogCard
+        match={saved[0]}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={false}
+        onToggleDebrief={() => {}}
+        debrief={null}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+        onUpdateMatch={(updated) => saved.push(updated)}
+      />,
+    );
+    assert.ok(
+      screen.getByText('Inverted RB shut down their left half-space after 60m sub.'),
+      'Expected saved manager note to display on card',
+    );
+
+    // Clear note via quick-edit removes managerNote property
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Note' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Manager Note' }), {
+      target: { value: '   ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    assert.equal(saved.length, 2);
+    assert.equal(saved[1].managerNote, undefined);
+
+    // Full MatchEditDraft edit form also edits and saves managerNote
+    const editButtons = screen.getAllByRole('button', { name: 'Edit' });
+    fireEvent.click(editButtons[0]);
+    const form = harness.document.querySelector('form[data-purpose="inline-edit-panel"]');
+    assert.ok(form, 'Expected full inline edit form to open');
+    const draftNoteInput = form.querySelector(
+      'input[placeholder*="One-line tactical takeaway"]',
+    ) as HTMLInputElement | null;
+    assert.ok(draftNoteInput, 'Expected Manager Note input inside MatchEditDraft form');
+    fireEvent.change(draftNoteInput, { target: { value: 'Pressed their CBs aggressively.' } });
+    fireEvent.submit(form);
+
+    assert.equal(saved.length, 3);
+    assert.equal(saved[2].managerNote, 'Pressed their CBs aggressively.');
+
+    // Read-only card (without onUpdateMatch) shows existing note without Edit Note button
+    rerender(
+      <MatchLogCard
+        match={saved[2]}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={false}
+        onToggleDebrief={() => {}}
+        debrief={null}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+      />,
+    );
+    assert.ok(screen.getByText('Pressed their CBs aggressively.'));
+    assert.equal(screen.queryByRole('button', { name: 'Edit Note' }), null);
+    await harness.flushMicrotasks(5);
+  });
 });

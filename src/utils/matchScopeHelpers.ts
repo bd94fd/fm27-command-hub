@@ -699,6 +699,17 @@ export interface FormationSplitRow extends MatchSplitRecord {
   isUntagged: boolean;
 }
 
+export const MANAGER_NOTE_MAX_LENGTH = 160;
+
+export function normalizeManagerNote(note?: string | null): string | undefined {
+  if (typeof note !== 'string') return undefined;
+  const collapsed = note.replace(/[\r\n\t]+/g, ' ').trim();
+  if (!collapsed) return undefined;
+  return collapsed.length > MANAGER_NOTE_MAX_LENGTH
+    ? collapsed.slice(0, MANAGER_NOTE_MAX_LENGTH).trimEnd()
+    : collapsed;
+}
+
 export function normalizeMatchFormation(formation?: string | null): string | undefined {
   const trimmed = (formation ?? '').trim();
   if (!trimmed || trimmed.toLowerCase() === UNTAGGED_FORMATION.toLowerCase()) {
