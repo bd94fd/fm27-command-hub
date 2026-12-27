@@ -25,6 +25,7 @@ import {
   buildSquadTransferAudit,
   ClubFinancialInput,
   ClubLeagueContextInput,
+  PlayerTransferAdvice,
   TransferActionVerdict,
 } from '../utils/transferAudit';
 import {
@@ -45,8 +46,8 @@ import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
 import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
-import { buildLoanWatchSummary } from '../utils/loanWatch';
-import { evaluateSellHighTiming } from '../utils/sellHighTiming';
+import { buildLoanWatchSummary, type LoanWatchSummary } from '../utils/loanWatch';
+import { evaluateSellHighTiming, type SellHighTimingReport } from '../utils/sellHighTiming';
 import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionArchive';
 import { useRoleWeightProfiles } from '../hooks/useRoleWeightProfiles';
 import { isActiveClubPlayer } from '../utils/loanSemantics';
@@ -69,6 +70,47 @@ import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierCon
 import { useRelegatedClubRaids } from '../hooks/useRelegatedClubRaids';
 import type { RelegatedClubRaidEntry } from '../utils/relegatedClubRaids';
 import type { DecisionsFocusSection, SectionFocusRequest } from '../utils/managerActionRadar';
+
+const EMPTY_FILTERED_ADVICE: PlayerTransferAdvice[] = [];
+
+const EMPTY_VERDICT_COUNTS: Record<TransferActionVerdict, number> = {
+  'Renew Now': 0,
+  'Protect Youth Asset': 0,
+  'Sell / Transfer List': 0,
+  'Replace Before Selling': 0,
+  'Loan Out': 0,
+  'Let Expire': 0,
+  Hold: 0,
+};
+
+const EMPTY_CONTRACT_HORIZON_SUMMARY = {
+  critical6m: [] as PlayerTransferAdvice[],
+  warning12m: [] as PlayerTransferAdvice[],
+  watch18m: [] as PlayerTransferAdvice[],
+  secure18mPlus: [] as PlayerTransferAdvice[],
+  wageAtRisk12m: 0,
+  keyAssetsAtRisk: [] as PlayerTransferAdvice[],
+  projectedWageFreed: 0,
+  activeList: [] as PlayerTransferAdvice[],
+};
+
+const EMPTY_LOAN_WATCH: LoanWatchSummary = {
+  loansOut: [],
+  loansIn: [],
+  totalActive: 0,
+  urgentCount: 0,
+  contractRiskCount: 0,
+  headline: '',
+};
+
+const EMPTY_SELL_HIGH_REPORT: SellHighTimingReport = {
+  candidates: [],
+  multiSaveCandidates: [],
+  clubPeerMedian: null,
+  eligiblePeerCount: 0,
+  hasMultiSaveHistory: false,
+  totalSignalsEvaluated: 4,
+};
 
 const SquadAdviceView = createRetryableLazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
@@ -609,7 +651,11 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     };
   }, [competitionRules, players]);
 
+  const isAuditView = view === 'audit';
+  const isDecisionsView = view === 'decisions';
+
   const filteredAdvice = useMemo(() => {
+    if (!isAuditView) return EMPTY_FILTERED_ADVICE;
     const q = deferredSearch.trim().toLowerCase();
     return scopedPlayerAdvice.filter((item) => {
       if (verdictFilter !== 'ALL' && item.verdict !== verdictFilter) {
@@ -624,9 +670,10 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         item.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [scopedPlayerAdvice, verdictFilter, deferredSearch]);
+  }, [isAuditView, scopedPlayerAdvice, verdictFilter, deferredSearch]);
 
   const scopedCountsByVerdict = useMemo(() => {
+    if (!isAuditView) return EMPTY_VERDICT_COUNTS;
     const counts: Record<TransferActionVerdict, number> = {
       'Renew Now': 0,
       'Protect Youth Asset': 0,
@@ -640,10 +687,11 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       counts[item.verdict] += 1;
     }
     return counts;
-  }, [scopedPlayerAdvice]);
+  }, [isAuditView, scopedPlayerAdvice]);
 
   // Phase 2.3 (v3.0): Longer-term contract horizon (12-18m / 18m+) alongside Expiring Soon (<=12m)
   const contractHorizonSummary = useMemo(() => {
+    if (!isDecisionsView) return EMPTY_CONTRACT_HORIZON_SUMMARY;
     const critical6m: typeof audit.playerAdvice = [];
     const warning12m: typeof audit.playerAdvice = [];
     const watch18m: typeof audit.playerAdvice = [];
@@ -693,7 +741,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       projectedWageFreed,
       activeList,
     };
-  }, [audit.playerAdvice, contractHorizonTier]);
+  }, [isDecisionsView, audit.playerAdvice, contractHorizonTier]);
 
   const planClubKey = useMemo(
     () => (clubName ? resolveChatClubKey(clubName, null) : sessionClubKey),
@@ -819,34 +867,41 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   }, [scoutedTargets, agentQuotes]);
 
   const loanWatch = useMemo(
-    () => buildLoanWatchSummary({ players, loansOut, saveDate, fastSync }),
-    [players, loansOut, saveDate, fastSync],
+    () =>
+      isDecisionsView
+        ? buildLoanWatchSummary({ players, loansOut, saveDate, fastSync })
+        : EMPTY_LOAN_WATCH,
+    [isDecisionsView, players, loansOut, saveDate, fastSync],
   );
 
   const progressionArchive = useDeferredProgressionArchive({
     storage: sessionStorage,
-    enabled: players.length > 0,
+    enabled: isDecisionsView && players.length > 0,
     sessionResetNonce,
     snapshotResetNonce,
   });
 
   const sellHighReport = useMemo(
     () =>
-      evaluateSellHighTiming({
-        players,
-        saveDate,
-        progressionArchive,
-        clubName,
-      }),
-    [players, saveDate, progressionArchive, clubName],
+      isDecisionsView
+        ? evaluateSellHighTiming({
+            players,
+            saveDate,
+            progressionArchive,
+            clubName,
+          })
+        : EMPTY_SELL_HIGH_REPORT,
+    [isDecisionsView, players, saveDate, progressionArchive, clubName],
   );
+
+  const loansOutBadgeCount = isDecisionsView ? loanWatch.loansOut.length : (loansOut?.length ?? 0);
 
   const decisionsSummary = useMemo(
     () =>
       buildTransferDecisionsSummary({
         scopedPlayerAdvice,
         audit,
-        loansOutCount: loanWatch.loansOut.length,
+        loansOutCount: loansOutBadgeCount,
         sellHighCount: sellHighReport.candidates.length,
         expiringPlayerCount: contractCentre.playerCount,
         expiringStaffCount: contractCentre.staffCount,
@@ -856,7 +911,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     [
       scopedPlayerAdvice,
       audit,
-      loanWatch.loansOut.length,
+      loansOutBadgeCount,
       sellHighReport.candidates.length,
       contractCentre.playerCount,
       contractCentre.staffCount,
@@ -1083,26 +1138,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   const hasTransfersSubTabs =
     players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0 || view === 'raids';
 
-  const headerSharedProps = {
-    clubName,
-    saveDate,
-    youthReservesCount,
-    includeYouthInAudit,
-    setIncludeYouthInAudit,
-    firstTeamPlayers,
-    players,
-    transferWindows,
-    activeTransferOffers,
-    agreedDeals,
-    postDealBudgetLedger,
-    financialRunway,
-    audit,
-    registrationCheck,
-    competitionRules,
-    thinPositions,
-    successionGapPositions,
-    view,
-    setView: (nextView: AuditView) => {
+  const handleHeaderSetView = useCallback(
+    (nextView: AuditView) => {
       if (nextView === 'shortlist') {
         setShortlistDrilldown((prev) => ({
           tier: 'ALL',
@@ -1112,25 +1149,83 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       }
       handleSelectView(nextView);
     },
-    scopedPlayerAdvice,
-    expiringPlayerCount: contractCentre.playerCount,
-    expiringStaffCount: contractCentre.staffCount,
-    decisionsCount: decisionsSummary.totalActionableCount,
-    scoutedTargets,
-    trackedTargets,
-    relegatedClubsCount: relegatedRaidsState.relegatedClubsCount,
-    tabIdPrefix: 'transfers-views',
-    showSubTabs: hasTransfersSubTabs,
-    onOpenKnowledgeBase,
-  } as const;
-  const clubStrategyPanel =
-    players.length > 0 ? (
-      <RecruitmentHeader
-        {...headerSharedProps}
-        layoutMode="rail"
-        hideRailHeading={view === 'shortlist'}
-      />
-    ) : undefined;
+    [handleSelectView],
+  );
+
+  const headerSharedProps = useMemo(
+    () => ({
+      clubName,
+      saveDate,
+      youthReservesCount,
+      includeYouthInAudit,
+      setIncludeYouthInAudit,
+      firstTeamPlayers,
+      players,
+      transferWindows,
+      activeTransferOffers,
+      agreedDeals,
+      postDealBudgetLedger,
+      financialRunway,
+      audit,
+      registrationCheck,
+      competitionRules,
+      thinPositions,
+      successionGapPositions,
+      view,
+      setView: handleHeaderSetView,
+      scopedPlayerAdvice,
+      expiringPlayerCount: contractCentre.playerCount,
+      expiringStaffCount: contractCentre.staffCount,
+      decisionsCount: decisionsSummary.totalActionableCount,
+      scoutedTargets,
+      trackedTargets,
+      relegatedClubsCount: relegatedRaidsState.relegatedClubsCount,
+      tabIdPrefix: 'transfers-views' as const,
+      showSubTabs: hasTransfersSubTabs,
+      onOpenKnowledgeBase,
+    }),
+    [
+      clubName,
+      saveDate,
+      youthReservesCount,
+      includeYouthInAudit,
+      firstTeamPlayers,
+      players,
+      transferWindows,
+      activeTransferOffers,
+      agreedDeals,
+      postDealBudgetLedger,
+      financialRunway,
+      audit,
+      registrationCheck,
+      competitionRules,
+      thinPositions,
+      successionGapPositions,
+      view,
+      handleHeaderSetView,
+      scopedPlayerAdvice,
+      contractCentre.playerCount,
+      contractCentre.staffCount,
+      decisionsSummary.totalActionableCount,
+      scoutedTargets,
+      trackedTargets,
+      relegatedRaidsState.relegatedClubsCount,
+      hasTransfersSubTabs,
+      onOpenKnowledgeBase,
+    ],
+  );
+
+  const clubStrategyPanel = useMemo(
+    () =>
+      players.length > 0 ? (
+        <RecruitmentHeader
+          {...headerSharedProps}
+          layoutMode="rail"
+          hideRailHeading={view === 'shortlist'}
+        />
+      ) : undefined,
+    [players.length, headerSharedProps, view],
+  );
 
   return (
     <div className="space-y-3">

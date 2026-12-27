@@ -1216,4 +1216,79 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
     assert.equal(warningView.queryByRole('button', { name: 'Open Finance Sandbox' }), null);
     warningView.unmount();
   });
+
+  test('R872: gates off-tab decisions memos on Shortlist view while preserving Decisions badge count', () => {
+    const squad = makeComponentSquad();
+    let loanOutClubReads = 0;
+    const spiedLoanOut = {
+      uid: 77701,
+      name: 'Loaned Prospect',
+      position: 'M (C)',
+      age: 20,
+      abilityStars: 3.0,
+      potentialStars: 4.5,
+      loanClub: 'Partner FC',
+      loanClubUid: 9001,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 3,
+    };
+    Object.defineProperty(spiedLoanOut, 'loanClub', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        loanOutClubReads += 1;
+        return 'Partner FC';
+      },
+    });
+
+    const storage = createMemoryStorage();
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:r872-loans"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CompareTrayProvider>
+            <RecruitmentWorkspace
+              players={squad}
+              cases={[]}
+              shortlists={[]}
+              saveDate="14/03/2027"
+              clubName="KVV Zelzate"
+              loansOut={[
+                spiedLoanOut as unknown as NonNullable<
+                  React.ComponentProps<typeof RecruitmentWorkspace>['loansOut']
+                >[number],
+              ]}
+              externalViewRequest={{ view: 'shortlist', requestId: 872 }}
+              onAddCase={() => {}}
+              onUpdateCase={() => {}}
+              onDeleteCase={() => {}}
+              onCreateShortlist={() => {}}
+              onDeleteShortlist={() => {}}
+              onRemoveFromShortlist={() => {}}
+              onSelectPlayer={() => {}}
+            />
+          </CompareTrayProvider>
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    // Decisions badge still reflects the loaned-out player count without running buildLoanWatchSummary
+    const decisionsTab = view.getByRole('tab', { name: /Decisions/i });
+    assert.match(decisionsTab.textContent ?? '', /\d+/);
+    assert.equal(
+      loanOutClubReads,
+      0,
+      'Off-tab Shortlist view must skip buildLoanWatchSummary until Decisions opens',
+    );
+
+    // Switching to Decisions runs buildLoanWatchSummary
+    fireEvent.click(decisionsTab);
+    assert.ok(loanOutClubReads > 0, 'Switching to Decisions tab must evaluate loan watch');
+    view.unmount();
+  });
 });

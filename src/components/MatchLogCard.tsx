@@ -36,17 +36,19 @@ interface MatchLogCardProps {
   seasonLabel: string;
   compBucket: 'league' | 'cup' | 'friendly';
   isDebriefOpen: boolean;
-  onToggleDebrief: () => void;
+  onToggleDebrief: (matchId: string) => void;
   debrief: PostMatchDebriefData | null;
   hasAiDebrief: boolean;
   isLoadingAi: boolean;
   aiError?: string;
-  onRequestAiDebrief: () => void;
-  onDismissAiError?: () => void;
+  onRequestAiDebrief: (match: MatchLogEntry) => void;
+  onDismissAiError?: (matchId: string) => void;
   onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;
   onDeleteMatch?: (matchId: string) => void;
   formationSuggestions?: string[];
 }
+
+const EMPTY_FORMATION_SUGGESTIONS: string[] = [];
 
 interface MatchEditDraft {
   opponent: string;
@@ -106,7 +108,7 @@ function parseOptionalNumber(raw: string): number | null {
  * Surfaces Result/Score, xG Battle & delta, Shots, Possession, and Pass %
  * in a clean 2×2 mobile / 4-column desktop KPI block with 44px touch targets.
  */
-export const MatchLogCard: React.FC<MatchLogCardProps> = ({
+const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
   match: m,
   seasonLabel,
   compBucket,
@@ -120,8 +122,11 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
   onDismissAiError,
   onUpdateMatch,
   onDeleteMatch,
-  formationSuggestions = [],
+  formationSuggestions = EMPTY_FORMATION_SUGGESTIONS,
 }) => {
+  const handleToggleDebriefClick = () => onToggleDebrief(m.id);
+  const handleRequestAiDebriefClick = () => onRequestAiDebrief(m);
+  const handleDismissAiErrorClick = () => onDismissAiError?.(m.id);
   const debriefPanelId = useId();
   const editPanelId = useId();
   const formationListId = useId();
@@ -395,7 +400,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               <DisclosureButton
                 expanded={isDebriefOpen}
                 controlsId={debrief ? debriefPanelId : undefined}
-                onClick={onToggleDebrief}
+                onClick={handleToggleDebriefClick}
                 className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap max-w-full ${
                   isDebriefOpen
                     ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
@@ -480,7 +485,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             <DisclosureButton
               expanded={isDebriefOpen}
               controlsId={debrief ? debriefPanelId : undefined}
-              onClick={onToggleDebrief}
+              onClick={handleToggleDebriefClick}
               className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 shrink-0 cursor-pointer"
             >
               <span>{isDebriefOpen ? 'Hide' : 'Debrief'}</span>
@@ -519,7 +524,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
         <DisclosureButton
           expanded={isDebriefOpen}
           controlsId={debrief ? debriefPanelId : undefined}
-          onClick={onToggleDebrief}
+          onClick={handleToggleDebriefClick}
           className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
             isDebriefOpen
               ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
@@ -781,7 +786,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 <PrimaryButton
                   size="sm"
                   disabled={isLoadingAi}
-                  onClick={onRequestAiDebrief}
+                  onClick={handleRequestAiDebriefClick}
                   className="whitespace-nowrap"
                 >
                   {isLoadingAi ? 'Analysing…' : 'Deep AI Debrief'}
@@ -793,9 +798,9 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           {aiError && (
             <InlineAiErrorBanner
               message={aiError}
-              onRetry={onRequestAiDebrief}
+              onRetry={handleRequestAiDebriefClick}
               retryDisabled={isLoadingAi}
-              onDismiss={onDismissAiError ?? (() => {})}
+              onDismiss={handleDismissAiErrorClick}
             />
           )}
 
@@ -884,3 +889,5 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
     </div>
   );
 };
+
+export const MatchLogCard = React.memo(MatchLogCardInner);

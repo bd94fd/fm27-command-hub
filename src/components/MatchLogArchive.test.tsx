@@ -392,21 +392,11 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
 
     const toggleBtn = screen.getByRole('button', { name: /Expand Analytics/i });
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
-    assert.equal(toggleBtn.getAttribute('aria-controls'), 'match-analytics-desktop-panel');
+    assert.equal(toggleBtn.getAttribute('aria-controls'), null);
     assert.equal(toggleBtn.className.includes('min-h-[32px]'), true);
     assert.equal(toggleBtn.className.includes('[@media(pointer:coarse)]:min-h-[44px]'), true);
 
-    const detailsPanel = harness.document.getElementById('match-analytics-desktop-panel');
-    assert.ok(detailsPanel);
-    assert.equal(detailsPanel.className.includes('desktop-shell:block'), false);
-    const innerHeading = detailsPanel.querySelector('h2');
-    assert.ok(innerHeading, 'Expected inner Match Analytics h2 for mobile viewports');
-    assert.equal(innerHeading.textContent?.trim(), 'Match Analytics');
-    assert.equal(
-      innerHeading.className.includes('desktop-shell:hidden'),
-      true,
-      'Inner Match Analytics heading must hide on desktop to avoid duplicating the desktop strip h2',
-    );
+    assert.equal(harness.document.getElementById('match-analytics-desktop-panel'), null);
 
     // Sample Club subtitle does not say "No save loaded yet"
     assert.doesNotMatch(firstRender.container.textContent ?? '', /No save loaded yet/i);
@@ -416,7 +406,18 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     fireEvent.click(toggleBtn);
     const hideBtn = screen.getByRole('button', { name: /Hide Analytics/i });
     assert.equal(hideBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(hideBtn.getAttribute('aria-controls'), 'match-analytics-desktop-panel');
+    const detailsPanel = harness.document.getElementById('match-analytics-desktop-panel');
+    assert.ok(detailsPanel);
     assert.equal(detailsPanel.className.includes('desktop-shell:block'), true);
+    const innerHeading = detailsPanel.querySelector('h2');
+    assert.ok(innerHeading, 'Expected inner Match Analytics h2 for mobile viewports');
+    assert.equal(innerHeading.textContent?.trim(), 'Match Analytics');
+    assert.equal(
+      innerHeading.className.includes('desktop-shell:hidden'),
+      true,
+      'Inner Match Analytics heading must hide on desktop to avoid duplicating the desktop strip h2',
+    );
     assert.match(
       harness.window.localStorage.getItem('fm27_view_prefs_v1') ?? '',
       /"matchesDesktopAnalytics":"expanded"/,
@@ -1018,6 +1019,9 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       />,
     );
 
+    // R872: Match Analytics panel mounts on demand when expanded
+    fireEvent.click(screen.getByRole('button', { name: /Expand Analytics/i }));
+
     const friendliesCard = screen.getByRole('button', { name: /Friendlies.*0 GP/i });
     const scopeGrid = friendliesCard.parentElement;
     assert.ok(scopeGrid, 'Expected competition scope card grid');
@@ -1102,6 +1106,83 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
         delete (globalThis as { navigator?: unknown }).navigator;
       }
     }
+  });
+
+  test('R872: isolates MatchLogCard debrief toggles and preserves opponent scope on Trends when match list unmounts', () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+
+    let siblingScoreReads = 0;
+    const match1 = {
+      ...baseMatch,
+      id: 'r872-m1',
+      eventNumber: 1,
+      date: '10/08/2026',
+      opponent: 'Club NXT',
+      venue: 'H' as const,
+      result: 'W' as const,
+      score: '2 - 0',
+      keyNotes: 'First match notes',
+    };
+    const match2 = {
+      ...baseMatch,
+      id: 'r872-m2',
+      eventNumber: 2,
+      date: '17/08/2026',
+      opponent: 'Anderlecht',
+      venue: 'A' as const,
+      result: 'D' as const,
+      score: '1 - 1',
+      keyNotes: 'Second match notes',
+    };
+    Object.defineProperty(match2, 'score', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        siblingScoreReads += 1;
+        return '1 - 1';
+      },
+    });
+
+    const view = render(
+      <CurrencyProvider currencySymbol="€">
+        <MatchLogArchive
+          matches={[match1, match2]}
+          clubName="KVV Zelzate"
+          saveDate={hydrated.saveDateLabel}
+          importCoverage="full_save"
+        />
+      </CurrencyProvider>,
+    );
+
+    // Desktop analytics panel starts unmounted and desktop toggle omits aria-controls
+    assert.equal(harness.document.getElementById('match-analytics-desktop-panel'), null);
+    const analyticsToggle = view.getByRole('button', { name: /Expand Analytics/i });
+    assert.equal(analyticsToggle.getAttribute('aria-controls'), null);
+
+    // Expanding debrief on match 1 must not re-render unchanged sibling match 2
+    const readsAfterMount = siblingScoreReads;
+    assert.ok(readsAfterMount > 0);
+    const debriefButtons = view.getAllByRole('button', { name: /Debrief/i });
+    fireEvent.click(debriefButtons[0]!);
+    assert.equal(
+      siblingScoreReads,
+      readsAfterMount,
+      'Toggling debrief on one match must not re-render unchanged sibling MatchLogCard rows',
+    );
+
+    // Apply opponent filter via Conquest Dex, then switch to Trends -> match list unmounts while opponent scope stays intact
+    fireEvent.click(view.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(view.getByRole('button', { name: 'Club NXT' }));
+    assert.ok(view.getByText(/Filtered to Club NXT/i));
+
+    fireEvent.click(view.getByRole('tab', { name: /Trends/i }));
+    assert.equal(harness.document.getElementById('matches-views-panel-matches'), null);
+    assert.ok(
+      view.getAllByText(/vs Club NXT/i).length > 0,
+      'Active opponent scope label must stay intact on Trends after match list unmounts',
+    );
   });
 
   test('R800: renders Opponent Conquest Dex with filters, sorting, Nemesis spotlight, streak chips, and click-to-filter match log', async () => {

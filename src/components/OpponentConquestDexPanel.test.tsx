@@ -295,4 +295,51 @@ describe('OpponentConquestDexPanel (R840 WCAG semantics)', () => {
     const beatenBadge = within(beatenTr as HTMLElement).getByText('Beaten');
     assert.match(beatenBadge.className, /\bbg-emerald-/);
   });
+
+  test('R872: skips row filtering and sorting while collapsed and runs them when expanded', () => {
+    const summary = makeSummary(4);
+    let statusReads = 0;
+    const spiedRow: OpponentConquestRow = { ...summary.rows[0]! };
+    Object.defineProperty(spiedRow, 'status', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        statusReads += 1;
+        return 'beaten';
+      },
+    });
+    const spiedSummary: OpponentConquestSummary = {
+      ...summary,
+      rows: [spiedRow, ...summary.rows.slice(1)],
+    };
+
+    const { rerender } = render(
+      <OpponentConquestDexPanel
+        summary={spiedSummary}
+        activeOpponentKey={null}
+        onToggleOpponentFilter={() => {}}
+        expanded={false}
+        onToggleExpanded={() => {}}
+      />,
+    );
+
+    assert.equal(
+      statusReads,
+      0,
+      'Collapsed OpponentConquestDexPanel must skip row filtering and sorting',
+    );
+
+    rerender(
+      <OpponentConquestDexPanel
+        summary={spiedSummary}
+        activeOpponentKey={null}
+        onToggleOpponentFilter={() => {}}
+        expanded={true}
+        onToggleExpanded={() => {}}
+      />,
+    );
+
+    assert.ok(statusReads > 0, 'Expanding OpponentConquestDexPanel must filter and sort rows');
+    assert.ok(screen.getByRole('button', { name: 'Club 02' }));
+  });
 });

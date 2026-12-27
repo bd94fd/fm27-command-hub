@@ -28,6 +28,9 @@ import type { PlayerAdviceItem, SquadAudit } from './recruitmentTypes';
 import {
   buildPlanMovesFromWindowPlan,
   buildWindowTransferPlan,
+  countFlaggedPositionalGaps,
+  resolveBaseSpendingRoom,
+  resolveBudgetStatus,
   type WindowPlanBudgetStatus,
   type WindowPlanDealRoute,
 } from '../../utils/windowTransferPlanner';
@@ -155,7 +158,17 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   const sessionKey = `${clubKey}::${isDemoMode}::${sessionResetNonce}`;
   const lastSessionKeyRef = useRef<string>(sessionKey);
   const plannerToggleRef = useRef<HTMLButtonElement | null>(null);
-  const pendingAutoBuildRef = useRef<{ hadOverrides: boolean } | null>(null);
+  const pendingTelemetryRef = useRef<
+    | { kind: 'auto_build'; hadOverrides: boolean }
+    | { kind: 'alternative_picked'; bucketCode: PositionBucketCode }
+    | {
+        kind: 'exits_toggled';
+        action: WindowPlanExitToggleActionValue;
+        scope: WindowPlanExitToggleScopeValue;
+      }
+    | null
+  >(null);
+  const [telemetryNonce, setTelemetryNonce] = useState(0);
   const { registerTarget, requestFocus } = useInlineFocusHandoff({
     fallbackRef: plannerToggleRef,
   });
@@ -193,7 +206,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     setExpandedSlot(null);
     setIncludedExitIds(new Set());
     setExportStatus(null);
-    pendingAutoBuildRef.current = null;
+    pendingTelemetryRef.current = null;
   }, [sessionKey]);
 
   useEffect(() => {
@@ -211,21 +224,21 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     });
   }, [isDemoMode, clubKey, storage]);
 
-  const buildPlan = (nextOverrides = overrides, nextIncludedExitIds = includedExitIds) =>
-    buildWindowTransferPlan({
-      audit,
-      shortlistByBucketCode,
-      moveOnItems,
-      postDealBudgetLedger,
-      overrides: nextOverrides,
-      includedExitIds: nextIncludedExitIds,
-      currencySymbol,
-    });
-
   const plan = useMemo(
-    () => buildPlan(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- inputs match buildPlan closure
+    () =>
+      isPlannerExpanded
+        ? buildWindowTransferPlan({
+            audit,
+            shortlistByBucketCode,
+            moveOnItems,
+            postDealBudgetLedger,
+            overrides,
+            includedExitIds,
+            currencySymbol,
+          })
+        : null,
     [
+      isPlannerExpanded,
       audit,
       shortlistByBucketCode,
       moveOnItems,
@@ -236,25 +249,50 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     ],
   );
 
-  const allExitsIncluded =
-    plan.suggestedExits.length > 0 && plan.includedExitCount === plan.suggestedExits.length;
+  const collapsedRoom = useMemo(
+    () =>
+      isPlannerExpanded ? null : resolveBaseSpendingRoom(audit, postDealBudgetLedger).baseRoom,
+    [isPlannerExpanded, audit, postDealBudgetLedger],
+  );
+
+  const collapsedGapCount = useMemo(
+    () => (isPlannerExpanded ? 0 : countFlaggedPositionalGaps(audit.positionalNeeds ?? [])),
+    [isPlannerExpanded, audit.positionalNeeds],
+  );
+
+  const allExitsIncluded = Boolean(
+    plan && plan.suggestedExits.length > 0 && plan.includedExitCount === plan.suggestedExits.length,
+  );
   const confirmResetKey = sessionKey;
 
-  const captureAutoBuild = (targetPlan: typeof plan, hadOverrides: boolean) => {
-    captureEvent('window_transfer_plan_auto_built', {
-      filled_slot_count: targetPlan.filledSlotCount,
-      total_slot_count: targetPlan.slots.length,
-      budget_status: targetPlan.budgetStatus,
-      had_overrides: hadOverrides,
-    });
-  };
-
   useEffect(() => {
-    if (!shortlistAuditReady || !pendingAutoBuildRef.current) return;
-    const pending = pendingAutoBuildRef.current;
-    pendingAutoBuildRef.current = null;
-    captureAutoBuild(plan, pending.hadOverrides);
-  }, [shortlistAuditReady, plan]);
+    const pending = pendingTelemetryRef.current;
+    if (!pending || !plan) return;
+    if (pending.kind === 'auto_build' && !shortlistAuditReady) return;
+    pendingTelemetryRef.current = null;
+    if (pending.kind === 'auto_build') {
+      captureEvent('window_transfer_plan_auto_built', {
+        filled_slot_count: plan.filledSlotCount,
+        total_slot_count: plan.slots.length,
+        budget_status: plan.budgetStatus,
+        had_overrides: pending.hadOverrides,
+      });
+    } else if (pending.kind === 'alternative_picked') {
+      captureEvent('window_transfer_plan_alternative_picked', {
+        position_bucket: pending.bucketCode,
+        budget_status: plan.budgetStatus,
+      });
+    } else {
+      captureEvent('window_transfer_plan_exits_toggled', {
+        enabled: plan.includedExitCount > 0,
+        suggested_exit_count: plan.suggestedExits.length,
+        included_exit_count: plan.includedExitCount,
+        action: pending.action,
+        scope: pending.scope,
+        budget_status: plan.budgetStatus,
+      });
+    }
+  }, [shortlistAuditReady, plan, telemetryNonce]);
 
   const handleAutoBuild = () => {
     const priorOverrides = { ...overrides };
@@ -267,11 +305,8 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     setExpandedSlot(null);
     setExportStatus(null);
     setIsPlannerExpanded(true);
-    if (!shortlistAuditReady) {
-      pendingAutoBuildRef.current = { hadOverrides };
-    } else {
-      captureAutoBuild(hadOverrides ? buildPlan({}) : plan, hadOverrides);
-    }
+    pendingTelemetryRef.current = { kind: 'auto_build', hadOverrides };
+    setTelemetryNonce((n) => n + 1);
     if (hadOverrides) {
       let undone = false;
       const overrideWord = overrideCount === 1 ? 'override' : 'overrides';
@@ -286,15 +321,12 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
 
   const handlePickAlternative = (bucketCode: PositionBucketCode, candidateKey: string) => {
     const nextOverrides = { ...overrides, [bucketCode]: candidateKey };
-    const nextPlan = buildPlan(nextOverrides);
     requestFocus(`slot-swap-${bucketCode}`);
     setOverrides(nextOverrides);
     setExpandedSlot(null);
     setExportStatus(null);
-    captureEvent('window_transfer_plan_alternative_picked', {
-      position_bucket: bucketCode,
-      budget_status: nextPlan.budgetStatus,
-    });
+    pendingTelemetryRef.current = { kind: 'alternative_picked', bucketCode };
+    setTelemetryNonce((n) => n + 1);
   };
 
   const applyIncludedExits = (
@@ -302,17 +334,10 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     action: WindowPlanExitToggleActionValue,
     scope: WindowPlanExitToggleScopeValue,
   ) => {
-    const nextPlan = buildPlan(overrides, nextIds);
     setIncludedExitIds(nextIds);
     setExportStatus(null);
-    captureEvent('window_transfer_plan_exits_toggled', {
-      enabled: nextPlan.includedExitCount > 0,
-      suggested_exit_count: nextPlan.suggestedExits.length,
-      included_exit_count: nextPlan.includedExitCount,
-      action,
-      scope,
-      budget_status: nextPlan.budgetStatus,
-    });
+    pendingTelemetryRef.current = { kind: 'exits_toggled', action, scope };
+    setTelemetryNonce((n) => n + 1);
   };
 
   const handleToggleExit = (playerId: string) => {
@@ -327,6 +352,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   };
 
   const handleToggleAllExits = () => {
+    if (!plan) return;
     const action: WindowPlanExitToggleActionValue = allExitsIncluded ? 'exclude' : 'include';
     const nextIds =
       action === 'exclude'
@@ -336,6 +362,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
   };
 
   const handleExportToSandbox = () => {
+    if (!plan) return;
     const moves = buildPlanMovesFromWindowPlan(plan, {
       maxMoves: PLAN_MAX_MOVES,
       makeId: () => makePlanMoveId(),
@@ -395,21 +422,39 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
     }
   };
 
-  const cashStarting = plan.effectiveStartingRoom.transferCash;
-  const cashRemaining = plan.remainingRoom.transferCash;
-  const cashUsedPct = computeUsagePercent(plan.totalTransferSpend, cashStarting);
+  const cashStarting = plan
+    ? plan.effectiveStartingRoom.transferCash
+    : (collapsedRoom?.transferCash ?? null);
+  const cashRemaining = plan
+    ? plan.remainingRoom.transferCash
+    : (collapsedRoom?.transferCash ?? null);
+  const cashUsedPct = computeUsagePercent(plan ? plan.totalTransferSpend : 0, cashStarting);
   const cashOver = cashRemaining !== null && cashRemaining < 0;
 
-  const wageStarting = plan.effectiveStartingRoom.weeklyWageRoom;
-  const wageRemaining = plan.remainingRoom.weeklyWageRoom;
-  const wageUsedPct = computeUsagePercent(plan.totalWeeklyWageAdded, wageStarting);
+  const wageStarting = plan
+    ? plan.effectiveStartingRoom.weeklyWageRoom
+    : (collapsedRoom?.weeklyWageRoom ?? null);
+  const wageRemaining = plan
+    ? plan.remainingRoom.weeklyWageRoom
+    : (collapsedRoom?.weeklyWageRoom ?? null);
+  const wageUsedPct = computeUsagePercent(plan ? plan.totalWeeklyWageAdded : 0, wageStarting);
   const wageOver = wageRemaining !== null && wageRemaining < 0;
 
-  const exportableMoveCount = plan.filledSlotCount + plan.includedExitCount;
+  const budgetStatusInfo = plan
+    ? { status: plan.budgetStatus, label: plan.budgetStatusLabel }
+    : resolveBudgetStatus(
+        { transferCash: cashStarting, weeklyWageRoom: wageStarting },
+        { transferCash: cashRemaining, weeklyWageRoom: wageRemaining },
+      );
+
+  const exportableMoveCount = plan ? plan.filledSlotCount + plan.includedExitCount : 0;
   const hasManualOverrides = Object.keys(overrides).length > 0;
   const bodyId = `${baseId}-body`;
-  const filledSlotsSummary =
-    plan.slots.length === 0
+  const filledSlotsSummary = !plan
+    ? collapsedGapCount === 0
+      ? '0 squad gaps flagged'
+      : `${collapsedGapCount} squad ${collapsedGapCount === 1 ? 'gap' : 'gaps'} flagged`
+    : plan.slots.length === 0
       ? '0 squad gaps flagged'
       : !shortlistAuditReady
         ? `${plan.slots.length} squad ${plan.slots.length === 1 ? 'gap' : 'gaps'} flagged`
@@ -499,8 +544,8 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
       </div>
 
       <FilterResultsStatus
-        message={`Shared Window Budget ${plan.budgetStatusLabel}: ${plan.includedExitCount} of ${plan.suggestedExits.length} suggested sales included, transfer cash ${formatRemainingCash(cashRemaining, currencySymbol)}, wage room ${formatRemainingWage(wageRemaining, currencySymbol)}.`}
-        changeKey={`${plan.includedExitCount}|${plan.budgetStatus}|${cashRemaining ?? 'na'}|${wageRemaining ?? 'na'}`}
+        message={`Shared Window Budget ${budgetStatusInfo.label}: ${plan ? plan.includedExitCount : 0} of ${plan ? plan.suggestedExits.length : 0} suggested sales included, transfer cash ${formatRemainingCash(cashRemaining, currencySymbol)}, wage room ${formatRemainingWage(wageRemaining, currencySymbol)}.`}
+        changeKey={`${plan ? plan.includedExitCount : 0}|${budgetStatusInfo.status}|${cashRemaining ?? 'na'}|${wageRemaining ?? 'na'}`}
         testId="window-plan-budget-live-status"
       />
 
@@ -518,12 +563,12 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               {filledSlotsSummary}
             </span>
             <StatusBadge
-              tone={getBudgetStatusTone(plan.budgetStatus)}
+              tone={getBudgetStatusTone(budgetStatusInfo.status)}
               size="sm"
               wrap
               data-testid="window-plan-budget-status"
             >
-              {plan.budgetStatusLabel}
+              {budgetStatusInfo.label}
             </StatusBadge>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
@@ -570,7 +615,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
       )}
 
       {/* Expanded full-width planner body */}
-      {isPlannerExpanded && (
+      {isPlannerExpanded && plan && (
         <div id={bodyId} data-testid="window-plan-body" className="space-y-3 min-w-0">
           {/* Horizontal Shared Window Budget strip */}
           <div

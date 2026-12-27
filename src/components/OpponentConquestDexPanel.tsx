@@ -24,6 +24,7 @@ import {
   NEMESIS_MIN_MEETINGS,
   sortOpponentConquestRows,
   type OpponentConquestFilter,
+  type OpponentConquestRow,
   type OpponentConquestSortKey,
   type OpponentConquestSummary,
 } from '../utils/opponentConquest';
@@ -70,7 +71,9 @@ function formatSignedGoalDiff(goalDiff: number): string {
   return goalDiff > 0 ? `+${goalDiff}` : String(goalDiff);
 }
 
-export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> = ({
+const EMPTY_CONQUEST_ROWS: OpponentConquestRow[] = [];
+
+const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = ({
   summary,
   activeOpponentKey,
   onToggleOpponentFilter,
@@ -88,12 +91,14 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
 
   const sortedRows = useMemo(
     () =>
-      sortOpponentConquestRows(
-        filterOpponentConquestRows(summary.rows, statusFilter),
-        sortBy,
-        sortDir,
-      ),
-    [summary.rows, statusFilter, sortBy, sortDir],
+      expanded
+        ? sortOpponentConquestRows(
+            filterOpponentConquestRows(summary.rows, statusFilter),
+            sortBy,
+            sortDir,
+          )
+        : EMPTY_CONQUEST_ROWS,
+    [expanded, summary.rows, statusFilter, sortBy, sortDir],
   );
   const displayedRows = showAllRows ? sortedRows : sortedRows.slice(0, DEFAULT_VISIBLE_ROWS);
 
@@ -543,3 +548,5 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
     </section>
   );
 };
+
+export const OpponentConquestDexPanel = React.memo(OpponentConquestDexPanelInner);

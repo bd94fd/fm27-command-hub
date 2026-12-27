@@ -159,7 +159,8 @@ test('R220: MatchLogArchive renders Venue and Formation filter pills and breakdo
     }),
   );
 
-  assert.match(html, /data-purpose="match-splits-breakdown"/);
+  // R872: MatchSplitsBreakdown stays unmounted until Match Analytics is expanded
+  assert.doesNotMatch(html, /data-purpose="match-splits-breakdown"/);
   assert.match(html, /data-purpose="venue-filter"/);
   assert.match(html, /data-purpose="formation-filter"/);
   assert.match(html, /Untagged/);
