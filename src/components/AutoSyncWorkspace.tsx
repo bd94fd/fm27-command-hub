@@ -3045,6 +3045,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 shortlistOverlayTargets={shortlistOverlayTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
                 onOpenShortlistTarget={onOpenShortlistTarget}
+                onSelectPlayer={onSelectPlayer}
               />,
               { rows: 5 },
             )}

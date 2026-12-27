@@ -215,7 +215,13 @@ export type CommandPaletteCategoryValue =
   | 'settings';
 export type CommandPaletteInputMethodValue = 'keyboard' | 'pointer';
 type LeagueReportViewModeValue =
-  'standings' | 'finances' | 'all' | 'projections' | 'charts' | 'bargain_markets';
+  | 'standings'
+  | 'finances'
+  | 'all'
+  | 'projections'
+  | 'charts'
+  | 'bargain_markets'
+  | 'player_leaders';
 type MentoringMapActionValue = 'view_mode_changed' | 'group_filter_changed';
 type MentoringMapViewModeValue = 'chart' | 'list';
 type MentoringMapGroupScopeValue = 'all' | 'group';

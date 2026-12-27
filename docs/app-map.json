@@ -644,7 +644,15 @@
       "parent": "sync/league",
       "component": "LeagueReportPanel",
       "file": "src/components/LeagueReportPanel.tsx",
-      "subViews": ["standings", "finances", "all", "projections", "charts", "bargain_markets"],
+      "subViews": [
+        "standings",
+        "finances",
+        "all",
+        "projections",
+        "charts",
+        "bargain_markets",
+        "player_leaders"
+      ],
       "extras": ["RivalSquadDrawer", "Season Trajectory & Poisson odds"],
       "description": "6 StandingsViewMode sub-views covering league standings, finances, all-stats, Monte Carlo projections, season charts, and cross-league Bargain Markets (R715)."
     },

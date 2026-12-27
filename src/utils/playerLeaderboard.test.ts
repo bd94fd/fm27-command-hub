@@ -1,0 +1,450 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import type { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget, RecruitmentTargetSeasonStats } from '../types/fmSave';
+import { MISSING_VALUE } from './formatting';
+import {
+  buildPlayerLeaderboard,
+  formatPlayerLeaderboardMetricValue,
+  getPlayerLeaderboardMetricValue,
+  normalizePlayerLeaderboardRows,
+  PLAYER_LEADERBOARD_METRICS,
+  PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS,
+  PLAYER_LEADERBOARD_SCOPES,
+} from './playerLeaderboard';
+
+function makePlayer(
+  overrides: Partial<PlayerRecord> & { id: string; name: string; position: string },
+): PlayerRecord {
+  return {
+    number: 9,
+    apps: '18',
+    minutes: 1500,
+    rating: 7.4,
+    goals: 10,
+    xG: 7.5,
+    xGPer90: 0.45,
+    assists: 4,
+    xA: 3.1,
+    xAPer90: 0.19,
+    drbPer90: 1.5,
+    prPassesPer90: 4.2,
+    hdrPct: 50,
+    intPer90: 1.1,
+    tckPct: 70,
+    personality: 'Balanced',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '2028',
+    nation: 'ENG',
+    wagePw: 25_000,
+    status: 'Starter',
+    squadUnit: 'First Team',
+    ipRole: 'Advanced Forward',
+    oopRole: 'Pressing Forward',
+    notes: '',
+    attributes: { finishing: 15, pace: 15 },
+    ...overrides,
+  };
+}
+
+function makeTarget(
+  overrides: Partial<RecruitmentTarget> & { uid: number; name: string; primaryPosition: string },
+  seasonStats?: Partial<RecruitmentTargetSeasonStats> | null,
+): RecruitmentTarget {
+  const defaultStats: RecruitmentTargetSeasonStats = {
+    minutes: 1800,
+    starts: 20,
+    subApps: 0,
+    averageRating: 7.5,
+    goals: 12,
+    expectedGoals: 8.0,
+    assists: 6,
+    expectedAssists: 4.5,
+    keyPasses: 40,
+    tacklesCompleted: 30,
+    interceptions: 20,
+    goalsPer90: 0.6,
+    assistsPer90: 0.3,
+    xGPer90: 0.4,
+    xAPer90: 0.23,
+    keyPassesPer90: 2.0,
+    tacklesIntPer90: 2.5,
+    goalsMinusXg: 4.0,
+    assistsMinusXa: 1.5,
+    leaguePeerMedianRating: 7.0,
+    ratingVsLeaguePeer: 0.5,
+  };
+  return {
+    age: 25,
+    nationality: 'ENG',
+    currentClub: 'Rival FC',
+    clubCountry: 'England',
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    demandedWageEur: 30_000,
+    attributes: { finishing: 15 },
+    seasonStats: seasonStats === null ? null : { ...defaultStats, ...seasonStats },
+    ...overrides,
+  };
+}
+
+describe('R881 playerLeaderboard selector', () => {
+  test('exposes expected scopes, 8 metrics, and minimum-minutes presets', () => {
+    assert.deepEqual(
+      PLAYER_LEADERBOARD_SCOPES.map((s) => s.id),
+      ['everyone', 'my_club', 'external'],
+    );
+    assert.equal(PLAYER_LEADERBOARD_METRICS.length, 8);
+    assert.deepEqual([...PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS], [0, 270, 450, 900, 1350]);
+  });
+
+  test('merges own-club and external players and deduplicates colliding UIDs in favor of own-club', () => {
+    const own1 = makePlayer({ id: 'p1', uid: 1001, name: 'Bukayo Saka', position: 'AMR' });
+    const ownNoUid = makePlayer({ id: 'p2', name: 'Kai Havertz', position: 'ST' });
+    const collidingExternal = makeTarget({
+      uid: 1001,
+      name: 'Bukayo Saka (Shortlist Dup)',
+      primaryPosition: 'AMR',
+      currentClub: 'Arsenal',
+    });
+    const ext1 = makeTarget({
+      uid: 2001,
+      name: 'Bryan Mbeumo',
+      primaryPosition: 'ST',
+      currentClub: 'Brentford',
+    });
+    const extDup = makeTarget({
+      uid: 2001,
+      name: 'Bryan Mbeumo Duplicate',
+      primaryPosition: 'ST',
+      currentClub: 'Brentford',
+    });
+
+    const rows = normalizePlayerLeaderboardRows({
+      players: [own1, ownNoUid],
+      externalTargets: [collidingExternal, ext1, extDup],
+      clubName: 'Arsenal',
+      competitionName: 'Premier League',
+    });
+
+    assert.equal(rows.length, 3);
+    const saka = rows.find((r) => r.uid === 1001);
+    assert.ok(saka);
+    assert.equal(saka.source, 'my_club');
+    assert.equal(saka.name, 'Bukayo Saka');
+    assert.equal(saka.clubName, 'Arsenal');
+    assert.equal(saka.playerRecord?.id, 'p1');
+    assert.equal(saka.recruitmentTarget, null);
+
+    const mbeumo = rows.find((r) => r.uid === 2001);
+    assert.ok(mbeumo);
+    assert.equal(mbeumo.source, 'external');
+    assert.equal(mbeumo.clubName, 'Brentford');
+    assert.equal(mbeumo.recruitmentTarget?.uid, 2001);
+    assert.equal(mbeumo.playerRecord, null);
+  });
+
+  test('computes own-club per-90 rates, goalsMinusXg, and position-group median peer rating delta', () => {
+    const ownFwd = makePlayer({
+      id: 'f1',
+      uid: 101,
+      name: 'Own Striker',
+      position: 'ST',
+      minutes: 900,
+      goals: 10,
+      xG: 6.5,
+      assists: 5,
+      rating: 7.6,
+      intPer90: 0.7,
+    });
+    const zeroMinFwd = makePlayer({
+      id: 'f2',
+      uid: 102,
+      name: 'Bench Striker',
+      position: 'ST',
+      minutes: 0,
+      goals: 0,
+      xG: 0,
+      assists: 0,
+      rating: null,
+      intPer90: 0,
+    });
+    const extFwd1 = makeTarget(
+      { uid: 201, name: 'Rival Striker A', primaryPosition: 'ST' },
+      { minutes: 900, averageRating: 7.2, ratingVsLeaguePeer: 0.1 },
+    );
+    const extFwd2 = makeTarget(
+      { uid: 202, name: 'Rival Striker B', primaryPosition: 'ST' },
+      { minutes: 900, averageRating: 7.0, ratingVsLeaguePeer: -0.1 },
+    );
+
+    const rows = normalizePlayerLeaderboardRows({
+      players: [ownFwd, zeroMinFwd],
+      externalTargets: [extFwd1, extFwd2],
+      clubName: 'Arsenal',
+    });
+
+    const striker = rows.find((r) => r.uid === 101)!;
+    assert.equal(striker.goalsPer90, 1.0);
+    assert.equal(striker.assistsPer90, 0.5);
+    assert.equal(striker.goalsMinusXg, 3.5);
+    assert.equal(striker.tacklesIntPer90, 0.7);
+    assert.equal(striker.keyPassesPer90, null);
+    // FWD ratings are [7.6, 7.2, 7.0] -> median is 7.2 -> delta is +0.40
+    assert.equal(striker.ratingVsLeaguePeer, 0.4);
+
+    const bench = rows.find((r) => r.uid === 102)!;
+    assert.equal(bench.minutes, 0);
+    assert.equal(bench.goalsPer90, null);
+    assert.equal(bench.assistsPer90, null);
+    assert.equal(bench.goalsMinusXg, null);
+    assert.equal(bench.ratingVsLeaguePeer, null);
+    assert.equal(bench.tacklesIntPer90, null);
+  });
+
+  test('computes fallback per-90 and peer deltas on external targets when precomputed rates are null', () => {
+    const ext = makeTarget(
+      {
+        uid: 301,
+        name: 'Fallback External',
+        primaryPosition: 'MC',
+        currentClub: '',
+        isFreeAgent: true,
+        clubCountry: null,
+      },
+      {
+        minutes: 900,
+        goals: 5,
+        expectedGoals: 3.5,
+        assists: 4,
+        keyPasses: 20,
+        tacklesCompleted: 15,
+        interceptions: 15,
+        averageRating: 7.35,
+        goalsPer90: null,
+        assistsPer90: null,
+        goalsMinusXg: null,
+        keyPassesPer90: null,
+        tacklesIntPer90: null,
+        ratingVsLeaguePeer: null,
+        leaguePeerMedianRating: 7.0,
+      },
+    );
+    const noStatsExt = makeTarget(
+      { uid: 302, name: 'No Stats External', primaryPosition: 'DC', currentClub: '' },
+      null,
+    );
+
+    const rows = normalizePlayerLeaderboardRows({
+      players: [],
+      externalTargets: [ext, noStatsExt],
+      clubName: '',
+    });
+
+    const row = rows.find((r) => r.uid === 301)!;
+    assert.equal(row.clubName, 'Free Agent');
+    assert.equal(row.goalsPer90, 0.5);
+    assert.equal(row.assistsPer90, 0.4);
+    assert.equal(row.goalsMinusXg, 1.5);
+    assert.equal(row.keyPassesPer90, 2.0);
+    assert.equal(row.tacklesIntPer90, 3.0);
+    assert.ok(Math.abs((row.ratingVsLeaguePeer ?? 0) - 0.35) < 1e-6);
+
+    const emptyRow = rows.find((r) => r.uid === 302)!;
+    assert.equal(emptyRow.clubName, 'External');
+    assert.equal(emptyRow.minutes, 0);
+    assert.equal(emptyRow.goalsPer90, null);
+  });
+
+  test('filters by scope, position group, and minMinutes, and sorts null metrics last across all 8 presets', () => {
+    const ownFwd = makePlayer({
+      id: 'p1',
+      uid: 11,
+      name: 'Own Forward',
+      position: 'ST',
+      minutes: 1200,
+      goals: 12,
+      xG: 8.0,
+      assists: 6,
+      rating: 7.6,
+      intPer90: 0.6,
+    });
+    const ownMid = makePlayer({
+      id: 'p2',
+      uid: 12,
+      name: 'Own Midfielder',
+      position: 'MC',
+      minutes: 300,
+      goals: 1,
+      xG: 1.5,
+      assists: 2,
+      rating: 7.1,
+      intPer90: 2.2,
+    });
+    const extFwd = makeTarget(
+      { uid: 21, name: 'Rival Forward', primaryPosition: 'ST', currentClub: 'Brentford' },
+      {
+        minutes: 1500,
+        goals: 15,
+        expectedGoals: 10.0,
+        goalsPer90: 0.9,
+        assistsPer90: 0.25,
+        goalsMinusXg: 5.0,
+        averageRating: 7.5,
+        ratingVsLeaguePeer: 0.45,
+        keyPassesPer90: 1.8,
+        tacklesIntPer90: 1.2,
+      },
+    );
+    const extDef = makeTarget(
+      { uid: 22, name: 'Rival Defender', primaryPosition: 'DC', currentClub: 'Chelsea' },
+      {
+        minutes: 1400,
+        goals: 2,
+        expectedGoals: 1.5,
+        goalsPer90: 0.13,
+        assistsPer90: 0.06,
+        goalsMinusXg: 0.5,
+        averageRating: 7.3,
+        ratingVsLeaguePeer: 0.25,
+        keyPassesPer90: 0.4,
+        tacklesIntPer90: 4.5,
+      },
+    );
+
+    const everyoneResult = buildPlayerLeaderboard({
+      players: [ownFwd, ownMid],
+      externalTargets: [extFwd, extDef],
+      clubName: 'Arsenal',
+      competitionName: 'Premier League',
+      scope: 'everyone',
+      positionGroup: 'ALL',
+      minMinutes: 450,
+      metric: 'finishing_vs_xg',
+    });
+
+    assert.equal(everyoneResult.totalCandidates, 4);
+    assert.equal(everyoneResult.ownClubTotal, 2);
+    assert.equal(everyoneResult.externalTotal, 2);
+    // ownMid filtered out (< 450 mins)
+    assert.equal(everyoneResult.rows.length, 3);
+    assert.deepEqual(
+      everyoneResult.rows.map((r) => [r.rank, r.name]),
+      [
+        [1, 'Rival Forward'],
+        [2, 'Own Forward'],
+        [3, 'Rival Defender'],
+      ],
+    );
+    assert.equal(everyoneResult.summary.topWindowSize, 3);
+    assert.equal(everyoneResult.summary.ownClubInTopCount, 1);
+    assert.equal(everyoneResult.summary.ownClubTopSharePct, 33);
+
+    // Scope: my_club
+    const myClubOnly = buildPlayerLeaderboard({
+      players: [ownFwd, ownMid],
+      externalTargets: [extFwd, extDef],
+      clubName: 'Arsenal',
+      scope: 'my_club',
+      positionGroup: 'ALL',
+      minMinutes: 0,
+      metric: 'top_scorers',
+    });
+    assert.deepEqual(
+      myClubOnly.rows.map((r) => r.name),
+      ['Own Forward', 'Own Midfielder'],
+    );
+
+    // Scope: external + DEF filter
+    const extDefOnly = buildPlayerLeaderboard({
+      players: [ownFwd, ownMid],
+      externalTargets: [extFwd, extDef],
+      clubName: 'Arsenal',
+      scope: 'external',
+      positionGroup: 'DEF',
+      minMinutes: 450,
+      metric: 'defensive_output',
+    });
+    assert.deepEqual(
+      extDefOnly.rows.map((r) => r.name),
+      ['Rival Defender'],
+    );
+
+    // Key Passes/90: own-club has null keyPassesPer90 -> must sort to the bottom
+    const keyPasses = buildPlayerLeaderboard({
+      players: [ownFwd],
+      externalTargets: [extFwd, extDef],
+      clubName: 'Arsenal',
+      scope: 'everyone',
+      positionGroup: 'ALL',
+      minMinutes: 450,
+      metric: 'key_passes_per_90',
+    });
+    assert.deepEqual(
+      keyPasses.rows.map((r) => r.name),
+      ['Rival Forward', 'Rival Defender', 'Own Forward'],
+    );
+    assert.equal(keyPasses.rows[2].primaryValue, null);
+
+    // Verify all 8 metrics return values cleanly via getPlayerLeaderboardMetricValue
+    for (const preset of PLAYER_LEADERBOARD_METRICS) {
+      const res = buildPlayerLeaderboard({
+        players: [ownFwd],
+        externalTargets: [extFwd],
+        clubName: 'Arsenal',
+        scope: 'everyone',
+        positionGroup: 'ALL',
+        minMinutes: 450,
+        metric: preset.id,
+      });
+      assert.equal(res.rows.length, 2);
+      assert.equal(
+        res.rows[0].primaryValue,
+        getPlayerLeaderboardMetricValue(res.rows[0], preset.id),
+      );
+    }
+  });
+
+  test('formats all metrics accurately and returns MISSING_VALUE for null/NaN', () => {
+    assert.equal(formatPlayerLeaderboardMetricValue('top_scorers', 14), '14');
+    assert.equal(formatPlayerLeaderboardMetricValue('top_scorers', null), MISSING_VALUE);
+    assert.equal(formatPlayerLeaderboardMetricValue('goals_per_90', 0.642), '0.64');
+    assert.equal(formatPlayerLeaderboardMetricValue('assists_per_90', 0.31), '0.31');
+    assert.equal(formatPlayerLeaderboardMetricValue('finishing_vs_xg', 4.24), '+4.2');
+    assert.equal(formatPlayerLeaderboardMetricValue('finishing_vs_xg', -0.64), '-0.6');
+    assert.equal(formatPlayerLeaderboardMetricValue('finishing_vs_xg', 0), '0.0');
+    assert.equal(formatPlayerLeaderboardMetricValue('peer_adjusted_rating', 0.48), '+0.48');
+    assert.equal(formatPlayerLeaderboardMetricValue('peer_adjusted_rating', -0.08), '-0.08');
+    assert.equal(formatPlayerLeaderboardMetricValue('peer_adjusted_rating', 0), '0.00');
+    assert.equal(formatPlayerLeaderboardMetricValue('average_rating', 7.58), '7.58');
+    assert.equal(
+      formatPlayerLeaderboardMetricValue('key_passes_per_90', Number.NaN),
+      MISSING_VALUE,
+    );
+    assert.equal(formatPlayerLeaderboardMetricValue('defensive_output', 3.15), '3.15');
+  });
+
+  test('enforces Zero Raw CA/PA strictly in playerLeaderboard.ts and LeaguePlayerLeadersView.tsx', () => {
+    const selectorSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/utils/playerLeaderboard.ts'),
+      'utf8',
+    );
+    const viewSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/LeaguePlayerLeadersView.tsx'),
+      'utf8',
+    );
+    const forbidden =
+      /\b(?:current_ability|potential_ability|currentAbility|potentialAbility|rawCa|rawPa)\b/i;
+    assert.doesNotMatch(selectorSrc, forbidden);
+    assert.doesNotMatch(viewSrc, forbidden);
+  });
+});

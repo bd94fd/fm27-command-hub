@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
@@ -19,6 +20,7 @@ import type {
   CompetitionRegistrationRules,
   DivisionBenchmarks,
   LeagueTableRow,
+  RecruitmentTarget,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { LeagueReportPanel } from './LeagueReportPanel';
@@ -2069,5 +2071,279 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       expectedDescription: 'Bargain Markets league/nation search input',
     });
     assert.equal(searchInput.value, '');
+  });
+
+  test('R881: Player Leaders view merges own-club and external players, filters by scope/position/minutes, switches metrics, and supports one-click drilldown', async () => {
+    const selectedPlayers: PlayerRecord[] = [];
+    const openedTargets: RecruitmentTarget[] = [];
+
+    const ownStriker = makePlayer({
+      id: 'own-saka',
+      uid: 9001,
+      name: 'Bukayo Saka',
+      position: 'ST',
+      minutes: 1890,
+      rating: 7.64,
+      goals: 13,
+      xG: 8.8,
+      assists: 7,
+      intPer90: 0.9,
+    });
+    const ownDefender = makePlayer({
+      id: 'own-saliba',
+      uid: 9002,
+      name: 'William Saliba',
+      position: 'DC',
+      minutes: 1800,
+      rating: 7.42,
+      goals: 2,
+      xG: 1.5,
+      assists: 1,
+      intPer90: 2.8,
+    });
+    const ownLowMin = makePlayer({
+      id: 'own-youth',
+      uid: 9003,
+      name: 'Youth Prospect',
+      position: 'MC',
+      minutes: 180,
+      rating: 6.9,
+      goals: 0,
+      xG: 0.2,
+      assists: 0,
+      intPer90: 1.1,
+    });
+
+    const dupOwnAsExternal: RecruitmentTarget = {
+      uid: 9001,
+      name: 'Bukayo Saka (Dup)',
+      age: 23,
+      nationality: 'ENG',
+      primaryPosition: 'ST',
+      currentClub: 'Arsenal',
+      isFreeAgent: false,
+      contractExpiryMonths: 36,
+      demandedWageEur: 200_000,
+      attributes: { finishing: 16 },
+      seasonStats: {
+        minutes: 1890,
+        starts: 21,
+        subApps: 0,
+        averageRating: 7.64,
+        goals: 13,
+        expectedGoals: 8.8,
+        assists: 7,
+        expectedAssists: 5.5,
+        keyPasses: 50,
+        tacklesCompleted: 20,
+        interceptions: 15,
+        goalsPer90: 0.62,
+        assistsPer90: 0.33,
+        xGPer90: 0.42,
+        xAPer90: 0.26,
+        keyPassesPer90: 2.38,
+        tacklesIntPer90: 1.67,
+        goalsMinusXg: 4.2,
+        assistsMinusXa: 1.5,
+        leaguePeerMedianRating: 7.1,
+        ratingVsLeaguePeer: 0.54,
+      },
+    };
+
+    const extStriker: RecruitmentTarget = {
+      uid: 9101,
+      name: 'Bryan Mbeumo',
+      age: 25,
+      nationality: 'CMR',
+      primaryPosition: 'ST',
+      currentClub: 'Brentford',
+      clubCountry: 'England',
+      isFreeAgent: false,
+      contractExpiryMonths: 18,
+      demandedWageEur: 90_000,
+      attributes: { finishing: 15 },
+      seasonStats: {
+        minutes: 1980,
+        starts: 22,
+        subApps: 0,
+        averageRating: 7.58,
+        goals: 14,
+        expectedGoals: 9.4,
+        assists: 5,
+        expectedAssists: 4.1,
+        keyPasses: 42,
+        tacklesCompleted: 18,
+        interceptions: 14,
+        goalsPer90: 0.64,
+        assistsPer90: 0.23,
+        xGPer90: 0.43,
+        xAPer90: 0.19,
+        keyPassesPer90: 1.91,
+        tacklesIntPer90: 1.45,
+        goalsMinusXg: 4.6,
+        assistsMinusXa: 0.9,
+        leaguePeerMedianRating: 7.06,
+        ratingVsLeaguePeer: 0.52,
+      },
+    };
+
+    const extMidfielder: RecruitmentTarget = {
+      uid: 9102,
+      name: 'Cole Palmer',
+      age: 22,
+      nationality: 'ENG',
+      primaryPosition: 'AMC',
+      currentClub: 'Chelsea',
+      clubCountry: 'England',
+      isFreeAgent: false,
+      contractExpiryMonths: 48,
+      demandedWageEur: 140_000,
+      attributes: { passing: 17 },
+      seasonStats: {
+        minutes: 1920,
+        starts: 22,
+        subApps: 0,
+        averageRating: 7.72,
+        goals: 14,
+        expectedGoals: 10.6,
+        assists: 9,
+        expectedAssists: 7.4,
+        keyPasses: 68,
+        tacklesCompleted: 16,
+        interceptions: 12,
+        goalsPer90: 0.66,
+        assistsPer90: 0.42,
+        xGPer90: 0.5,
+        xAPer90: 0.35,
+        keyPassesPer90: 3.19,
+        tacklesIntPer90: 1.31,
+        goalsMinusXg: 3.4,
+        assistsMinusXa: 1.6,
+        leaguePeerMedianRating: 7.28,
+        ratingVsLeaguePeer: 0.44,
+      },
+    };
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Arsenal"
+          players={[ownStriker, ownDefender, ownLowMin]}
+          leagueStanding={{
+            competitionName: 'Premier League',
+            position: 2,
+            totalTeams: 20,
+            played: 22,
+            won: 14,
+            drawn: 5,
+            lost: 3,
+            goalsFor: 44,
+            goalsAgainst: 20,
+            goalDiff: 24,
+            points: 47,
+            nextOpponentStanding: null,
+            top5: [],
+            rows: make16ClubRows().slice(0, 4),
+          }}
+          divisionBenchmarks={SAMPLE_BENCHMARKS}
+          shortlistOverlayTargets={[dupOwnAsExternal, extStriker, extMidfielder]}
+          onSelectPlayer={(player) => selectedPlayers.push(player)}
+          onOpenShortlistTarget={(target) => openedTargets.push(target)}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Switch to Player Leaders view mode
+    fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+
+    await waitFor(() => {
+      assert.ok(screen.getByTestId('player-leaders-panel'));
+      assert.ok(screen.getByTestId('player-leaders-table'));
+      assert.ok(screen.getByTestId('player-leaders-summary-card'));
+    });
+
+    // Deduplication: Bukayo Saka appears once as My Club, never as "(Dup)"
+    assert.ok(screen.queryByText('Bukayo Saka (Dup)') === null);
+    assert.ok(screen.getByText('Bryan Mbeumo'));
+    assert.ok(screen.getByText('Cole Palmer'));
+    // Youth Prospect (180') is filtered out by default Min 450'
+    assert.ok(screen.queryByText('Youth Prospect') === null);
+
+    // Own-club row highlight & Top 10 summary card
+    const summaryCard = screen.getByTestId('player-leaders-summary-card');
+    assert.match(summaryCard.textContent ?? '', /2 of 4/);
+    assert.match(summaryCard.textContent ?? '', /50% share/);
+
+    // Clicking own-club player triggers onSelectPlayer
+    fireEvent.click(screen.getByRole('button', { name: 'Bukayo Saka' }));
+    assert.equal(selectedPlayers.length, 1);
+    assert.equal(selectedPlayers[0].id, 'own-saka');
+
+    // Clicking external player triggers onOpenShortlistTarget
+    fireEvent.click(screen.getByRole('button', { name: 'Bryan Mbeumo' }));
+    assert.equal(openedTargets.length, 1);
+    assert.equal(openedTargets[0].uid, 9101);
+
+    // Clicking own-club row inside Top 10 summary card also triggers onSelectPlayer
+    fireEvent.click(screen.getByRole('button', { name: /#2 Bukayo Saka/ }));
+    assert.equal(selectedPlayers.length, 2);
+
+    // Switch scope to My Club -> external players disappear
+    fireEvent.click(screen.getByRole('button', { name: 'My Club' }));
+    assert.ok(screen.queryByText('Bryan Mbeumo') === null);
+    assert.ok(screen.getByText('William Saliba'));
+
+    // Switch scope to External -> own-club players disappear
+    fireEvent.click(screen.getByRole('button', { name: 'External' }));
+    assert.ok(screen.queryByText('William Saliba') === null);
+    assert.ok(screen.getByText('Cole Palmer'));
+
+    // Switch back to Everyone & filter position to MID + switch to Key Passes/90
+    fireEvent.click(screen.getByRole('button', { name: 'Everyone' }));
+    fireEvent.click(screen.getByRole('button', { name: 'MID' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Key Passes/90' }));
+    assert.ok(screen.getByText('Cole Palmer'));
+    assert.ok(screen.queryByText('Bryan Mbeumo') === null);
+
+    // Change minimum minutes to 0 -> Youth Prospect appears with missing KP/90 (--)
+    const minMinutesSelect = screen.getByLabelText('Minimum minutes') as HTMLSelectElement;
+    fireEvent.change(minMinutesSelect, { target: { value: '0' } });
+    assert.ok(screen.getByText('Youth Prospect'));
+
+    // Empty filter state -> GK has 0 matching players, Reset filters restores Everyone / All / 0'
+    fireEvent.click(screen.getByRole('button', { name: 'GK' }));
+    assert.ok(screen.getByTestId('player-leaders-empty'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    assert.ok(screen.getByTestId('player-leaders-table'));
+    assert.ok(screen.getByText('Bryan Mbeumo'));
+
+    // Switch through remaining metric presets to verify sorting & rendering
+    fireEvent.click(screen.getByRole('button', { name: 'Top Scorers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Goals/90' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Assists/90' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Peer-Adjusted Rating' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Average Rating' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Defensive Output' }));
+    assert.ok(screen.getByTestId('player-leaders-table'));
+  });
+
+  test('R881: Player Leaders renders graceful empty state when no players or external targets are loaded', async () => {
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Arsenal"
+          players={[]}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          shortlistOverlayTargets={[]}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+    await waitFor(() => {
+      assert.ok(screen.getByTestId('player-leaders-no-data'));
+      assert.ok(screen.getByText('No player statistics loaded'));
+    });
   });
 });

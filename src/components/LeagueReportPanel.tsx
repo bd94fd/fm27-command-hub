@@ -56,12 +56,22 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
+import type { PlayerLeaderboardMetric, PlayerLeaderboardScope } from '../utils/playerLeaderboard';
+import type { PositionGroupFilter } from '../utils/positionGroup';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { getStatusBadgeClass } from '../design/statusTokens';
 
 const RivalSquadDrawer = createRetryableLazy(() =>
   import('./RivalSquadDrawer').then((m) => ({ default: m.RivalSquadDrawer })),
+);
+
+const LeaguePlayerLeadersView = createRetryableLazy(() =>
+  import('./LeaguePlayerLeadersView').then((m) => ({ default: m.LeaguePlayerLeadersView })),
+);
+
+const PlayerLeadersSummaryCard = createRetryableLazy(() =>
+  import('./LeaguePlayerLeadersView').then((m) => ({ default: m.PlayerLeadersSummaryCard })),
 );
 
 export interface LeagueReportPanelProps {
@@ -89,10 +99,17 @@ export interface LeagueReportPanelProps {
   shortlistOverlayTargets?: readonly RecruitmentTarget[];
   onToggleTrackTarget?: (target: RecruitmentTarget) => void;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
+  onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
 type StandingsViewMode =
-  'standings' | 'finances' | 'all' | 'projections' | 'charts' | 'bargain_markets';
+  | 'standings'
+  | 'finances'
+  | 'all'
+  | 'projections'
+  | 'charts'
+  | 'bargain_markets'
+  | 'player_leaders';
 
 const STANDINGS_VIEW_MODES: ReadonlyArray<{
   readonly id: StandingsViewMode;
@@ -104,6 +121,7 @@ const STANDINGS_VIEW_MODES: ReadonlyArray<{
   { id: 'projections', label: 'Projections' },
   { id: 'charts', label: 'Season Charts' },
   { id: 'bargain_markets', label: 'Bargain Markets' },
+  { id: 'player_leaders', label: 'Player Leaders' },
 ];
 
 type BargainPositionFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
@@ -289,10 +307,15 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     shortlistOverlayTargets,
     onToggleTrackTarget,
     onOpenShortlistTarget,
+    onSelectPlayer,
   }) => {
     const { currencySymbol } = useCurrency();
     const [scope, setScope] = useState<LeagueComparisonScope>('firstTeam');
     const [viewMode, setViewMode] = useState<StandingsViewMode>('standings');
+    const [leadersScope, setLeadersScope] = useState<PlayerLeaderboardScope>('everyone');
+    const [leadersPosGroup, setLeadersPosGroup] = useState<PositionGroupFilter>('ALL');
+    const [leadersMinMinutes, setLeadersMinMinutes] = useState<number>(450);
+    const [leadersMetric, setLeadersMetric] = useState<PlayerLeaderboardMetric>('finishing_vs_xg');
     const [sortKey, setSortKey] = useState<SortKey>('position');
     const [sortAsc, setSortAsc] = useState<boolean>(true);
     const [projSortKey, setProjSortKey] = useState<ProjectionSortKey>('projectedPoints');
@@ -1292,7 +1315,17 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           ? 'Season Trajectory'
           : viewMode === 'bargain_markets'
             ? 'Bargain Markets'
-            : competitionName;
+            : viewMode === 'player_leaders'
+              ? 'Player Leaders'
+              : competitionName;
+
+    const handleResetLeadersFilters = useCallback(() => {
+      setLeadersScope('everyone');
+      setLeadersPosGroup('ALL');
+      setLeadersMinMinutes(0);
+    }, []);
+
+    const playerLeadersSubtitle = `${competitionName} · Own squad & external targets`;
 
     const projectionsSubtitle = `${competitionName}${
       projection?.hasFullSchedule
@@ -1346,6 +1379,13 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5"
                   >
                     {bargainMarketsSubtitle}
+                  </p>
+                ) : viewMode === 'player_leaders' ? (
+                  <p
+                    title={playerLeadersSubtitle}
+                    className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5"
+                  >
+                    {playerLeadersSubtitle}
                   </p>
                 ) : normalizedStandings.totalTeams > 0 ? (
                   <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">
@@ -1718,6 +1758,38 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   telemetrySource="league_report"
                 />
               )
+            ) : viewMode === 'player_leaders' ? (
+              <React.Suspense
+                fallback={
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    data-surface="elevated"
+                    className="surface-elevated border rounded-xl p-6 text-xs text-slate-600 dark:text-slate-400"
+                  >
+                    Loading Player Leaders…
+                  </div>
+                }
+              >
+                <LeaguePlayerLeadersView
+                  players={players}
+                  externalTargets={shortlistOverlayTargets}
+                  clubName={clubName}
+                  competitionName={competitionName}
+                  scope={leadersScope}
+                  positionGroup={leadersPosGroup}
+                  minMinutes={leadersMinMinutes}
+                  metric={leadersMetric}
+                  onScopeChange={setLeadersScope}
+                  onPositionGroupChange={setLeadersPosGroup}
+                  onMinMinutesChange={setLeadersMinMinutes}
+                  onMetricChange={setLeadersMetric}
+                  onResetFilters={handleResetLeadersFilters}
+                  onSelectPlayer={onSelectPlayer}
+                  onOpenShortlistTarget={onOpenShortlistTarget}
+                  emptyStateActions={emptyStateActions}
+                />
+              </React.Suspense>
             ) : sortedRows.length > 0 ? (
               <div
                 data-surface="elevated"
@@ -1768,6 +1840,32 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
 
           {/* Right Column: Market Comparison (Bargain Markets) or Squad Benchmarks */}
           <div className="lg:col-span-4 space-y-4">
+            {viewMode === 'player_leaders' && (
+              <React.Suspense
+                fallback={
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    data-surface="recessed"
+                    className="surface-recessed border rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400"
+                  >
+                    Loading squad summary…
+                  </div>
+                }
+              >
+                <PlayerLeadersSummaryCard
+                  players={players}
+                  externalTargets={shortlistOverlayTargets}
+                  clubName={clubName}
+                  competitionName={competitionName}
+                  scope={leadersScope}
+                  positionGroup={leadersPosGroup}
+                  minMinutes={leadersMinMinutes}
+                  metric={leadersMetric}
+                  onSelectPlayer={onSelectPlayer}
+                />
+              </React.Suspense>
+            )}
             {viewMode === 'bargain_markets' && hasQualifyingBargainMarkets && selectedBargainRow ? (
               <section
                 aria-label="Selected market comparison"
