@@ -101,33 +101,45 @@ export interface PostMatchDebriefData {
 }
 
 export function buildDeterministicPostMatchDebrief(m: MatchLogEntry): PostMatchDebriefData {
-  const xgFor = typeof m.xGFor === 'number' ? m.xGFor : null;
-  const xgAg = typeof m.xGAgainst === 'number' ? m.xGAgainst : null;
-  const poss = typeof m.possession === 'number' ? m.possession : null;
-  const passPct = typeof m.passCompletion === 'number' ? m.passCompletion : null;
+  const finite = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? v : null;
+  const xgFor = finite(m.xGFor);
+  const xgAg = finite(m.xGAgainst);
+  const poss = finite(m.possession);
+  const passPct = finite(m.passCompletion);
 
   const [gf, ga] = parseScoreGoals(m.score);
 
-  const aetTag = m.wentToExtraTime ? ' AET' : '';
+  const scoreTag = `${m.score}${m.wentToExtraTime ? ' AET' : ''}`;
   const cupNote = getCupOutcomeNote(m);
-  const xgDiff = xgFor !== null && xgAg !== null ? xgFor - xgAg : gf - ga;
-  const headlineVerdict =
-    m.result === 'W'
-      ? xgDiff >= 0.4
-        ? `Dominant ${m.score}${aetTag} win vs ${m.opponent} (+${xgDiff.toFixed(2)} xG margin).`
-        : `Clinical ${m.score}${aetTag} win vs ${m.opponent} overcoming tight xG margins.`
-      : m.result === 'D'
-        ? xgDiff >= 0.5
-          ? `Frustrating ${m.score}${aetTag} draw vs ${m.opponent} despite creating +${xgDiff.toFixed(2)} xG superiority.`
-          : `Hard-fought ${m.score}${aetTag} draw vs ${m.opponent} (${m.venue === 'H' ? 'Home' : 'Away'}).`
-        : xgDiff > 0.2
-          ? `Unlucky ${m.score}${aetTag} defeat vs ${m.opponent} despite winning the xG battle (${xgFor?.toFixed(2) ?? gf} vs ${xgAg?.toFixed(2) ?? ga}).`
-          : `Deserved ${m.score}${aetTag} defeat vs ${m.opponent}; defensive transition structure conceded high-quality chances.`;
+  const venueLabel = m.venue === 'H' ? 'Home' : 'Away';
+  const baseDraw = `Hard-fought ${scoreTag} draw vs ${m.opponent} (${venueLabel}).`;
+  let headlineVerdict: string;
+  if (xgFor !== null && xgAg !== null) {
+    const xgDiff = xgFor - xgAg;
+    headlineVerdict =
+      m.result === 'W'
+        ? xgDiff >= 0.4
+          ? `Dominant ${scoreTag} win vs ${m.opponent} (+${xgDiff.toFixed(2)} xG margin).`
+          : `Clinical ${scoreTag} win vs ${m.opponent} overcoming tight xG margins.`
+        : m.result === 'D'
+          ? xgDiff >= 0.5
+            ? `Frustrating ${scoreTag} draw vs ${m.opponent} despite creating +${xgDiff.toFixed(2)} xG superiority.`
+            : baseDraw
+          : xgDiff > 0.2
+            ? `Unlucky ${scoreTag} defeat vs ${m.opponent} despite winning the xG battle (${xgFor.toFixed(2)} vs ${xgAg.toFixed(2)}).`
+            : `Deserved ${scoreTag} defeat vs ${m.opponent}; defensive transition structure conceded high-quality chances.`;
+  } else {
+    headlineVerdict =
+      m.result === 'D'
+        ? baseDraw
+        : `${scoreTag} ${m.result === 'W' ? 'win' : 'defeat'} vs ${m.opponent} (${venueLabel}).`;
+  }
 
   const xgAndExecutionAudit = [
     xgFor !== null && xgAg !== null
       ? `xG: ${xgFor.toFixed(2)} For vs ${xgAg.toFixed(2)} Against (Finishing delta ${(gf - xgFor >= 0 ? '+' : '') + (gf - xgFor).toFixed(2)}G)`
-      : `Scoreline: ${m.score}${aetTag}`,
+      : `Scoreline: ${scoreTag}`,
     cupNote,
     m.shotsFor && m.shotsFor !== '—'
       ? `Shots: ${m.shotsFor} vs ${m.shotsAgainst || MISSING_VALUE}`

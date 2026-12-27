@@ -142,7 +142,7 @@ import {
   shouldRunPreFlightAnalystValidation,
   buildPreFlightFailureSignature,
   shouldShowPreFlightWarningBanner,
-} from '../utils/analystFeedHelpers';
+} from '../utils/analystPreflightHelpers';
 import { AnalystComposer, type AnalystComposerHandle } from './analyst/AnalystComposer';
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
 import { SectionHeading } from './ui/SectionHeading';

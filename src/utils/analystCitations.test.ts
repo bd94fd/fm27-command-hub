@@ -193,7 +193,10 @@ test('Analyst reply footer renders the grounded-in chips and copy text', () => {
     /<AnalystInlineMarkdown\s+text=\{aiBriefing\.governanceAndPromisesAudit\}/,
   );
   assert.match(journeyPanel, /<AnalystInlineMarkdown\s+text=\{item\}/);
-  assert.match(journeyPanel, /<AnalystInlineMarkdown\s+text=\{act\}/);
+  assert.match(
+    journeyPanel,
+    /<AnalystInlineMarkdown\s+text=\{normalizeImmediateClickText\(act\)\}/,
+  );
   assert.match(journeyPanel, /Notice: \{aiBriefing\.accuracyWarnings\.join\(/);
   assert.match(journeyPanel, /Grounded in/);
 });

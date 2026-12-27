@@ -14,7 +14,7 @@ import {
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import type { ChatTurnPayload } from '../../services/chatStorage';
-import { AnalystChatFeed } from './AnalystChatFeed';
+import { AnalystChatFeed, buildMarkdownTableLabel } from './AnalystChatFeed';
 
 const SAMPLE_TURNS: ChatTurnPayload[] = [
   {
@@ -448,5 +448,52 @@ describe('AnalystChatFeed accessibility and semantic list rendering (R320)', () 
     assert.ok(topItems[0].querySelector('ul'), 'First numbered item should contain nested <ul>');
     assert.ok(topItems[1].querySelector('ol'), 'Second numbered item should contain nested <ol>');
     assert.equal(topItems[2].getAttribute('value'), '3');
+  });
+
+  test('R865: renders nested formatting inside <del> and <a>, supports titled links and asymmetric triple emphasis, and flattens table labels', () => {
+    const richTurns: ChatTurnPayload[] = [
+      {
+        id: 'turn-r865-md',
+        role: 'assistant',
+        analysisMarkdown:
+          'Drop ~~**Mezzala**~~, open [**FM27 Guide**](https://example.com/guide "FM27 Title"), and read ***bold** and italic* plus ***italic* and bold**.',
+      },
+    ];
+
+    const { container } = render(
+      <AnalystChatFeed
+        turns={richTurns}
+        isSending={false}
+        copiedId={null}
+        displayManagerLabel="Manager"
+        feedEndRef={createRef<HTMLDivElement>()}
+        onCopyTurn={() => {}}
+        onAsk={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const delStrong = container.querySelector('del strong');
+    assert.equal(delStrong?.textContent, 'Mezzala');
+
+    const link = container.querySelector('a');
+    assert.ok(link, 'Expected titled link to render as <a>');
+    assert.equal(link.getAttribute('href'), 'https://example.com/guide');
+    assert.equal(link.getAttribute('title'), 'FM27 Title');
+    assert.equal(link.querySelector('strong')?.textContent, 'FM27 Guide');
+
+    const renderedText = container.textContent ?? '';
+    assert.equal(renderedText.includes('*'), false, 'Expected zero stray asterisks');
+    assert.equal(renderedText.includes('~~'), false, 'Expected zero raw strikethrough markers');
+    assert.equal(renderedText.includes('https://'), false, 'Expected zero leaked URLs');
+
+    assert.equal(
+      buildMarkdownTableLabel([
+        '[**Role**](https://example.com/roles "FM27 Roles")',
+        '~~**Legacy**~~',
+        '***Fit** Score*',
+      ]),
+      'Role, Legacy, Fit Score',
+    );
   });
 });

@@ -27,7 +27,7 @@ import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { StorageLike } from '../utils/browserStorage';
 import { isDeveloperDiagnosticsEnabled } from '../utils/developerDiagnostics';
 import { mergeAnalystCitations } from '../utils/analystCitations';
-import { buildPreFlightFailureSignature } from '../utils/analystFeedHelpers';
+import { buildPreFlightFailureSignature } from '../utils/analystPreflightHelpers';
 import type { PreFlightPayloadValidationResult } from '../utils/analystPayload';
 import type { AnalystChatResponse } from '../utils/analystResponse';
 import {
