@@ -2680,6 +2680,100 @@ class TestR780SaveMapperAccuracy(unittest.TestCase):
         self.assertEqual(by_opp["Rival B"].get("position"), "GK")
         self.assertNotIn("position", by_opp["Rival C"])
 
+    def test_r859_step_league_table_emits_none_for_non_positive_club_uid(self) -> None:
+        from types import SimpleNamespace
+
+        rows = [
+            SimpleNamespace(
+                position=1,
+                club_uid=100,
+                club_name="Managed FC",
+                played=10,
+                won=7,
+                drawn=2,
+                lost=1,
+                goals_for=20,
+                goals_against=8,
+                points=23,
+                form="WWDWW",
+            ),
+            SimpleNamespace(
+                position=2,
+                club_uid=0,
+                club_name="Zero UID FC",
+                played=10,
+                won=6,
+                drawn=2,
+                lost=2,
+                goals_for=18,
+                goals_against=10,
+                points=20,
+                form="WDWLW",
+            ),
+            SimpleNamespace(
+                position=3,
+                club_uid=None,
+                club_name="None UID FC",
+                played=10,
+                won=5,
+                drawn=3,
+                lost=2,
+                goals_for=15,
+                goals_against=11,
+                points=18,
+                form="DWWDL",
+            ),
+            SimpleNamespace(
+                position=4,
+                club_uid=-7,
+                club_name="Negative UID FC",
+                played=10,
+                won=4,
+                drawn=2,
+                lost=4,
+                goals_for=12,
+                goals_against=14,
+                points=14,
+                form="LWDWL",
+            ),
+            SimpleNamespace(
+                position=5,
+                club_uid=42,
+                club_name="Positive Rival FC",
+                played=10,
+                won=3,
+                drawn=3,
+                lost=4,
+                goals_for=10,
+                goals_against=15,
+                points=12,
+                form="DLLWD",
+            ),
+        ]
+        lt = SimpleNamespace(
+            competition_id=11,
+            competition_name="First Division",
+            rows=rows,
+        )
+        mapper.step_close()
+        mapper._STATE["save"] = SimpleNamespace(league_tables=lambda: [lt])
+        mapper._STATE["club_uid"] = 100
+        mapper._STATE["club_division_id"] = 11
+        mapper._STATE["comp_name_by_id"] = {11: "First Division"}
+        try:
+            mapper.step_league_table()
+            ls = mapper._STATE["league_standing"]
+            self.assertIsNotNone(ls)
+            assert ls is not None
+            by_name = {r["clubName"]: r["clubUid"] for r in ls["rows"]}
+            self.assertEqual(by_name["Managed FC"], 100)
+            self.assertIsNone(by_name["Zero UID FC"])
+            self.assertIsNone(by_name["None UID FC"])
+            self.assertIsNone(by_name["Negative UID FC"])
+            self.assertEqual(by_name["Positive Rival FC"], 42)
+        finally:
+            mapper.step_close()
+
 
 if __name__ == "__main__":
     unittest.main()

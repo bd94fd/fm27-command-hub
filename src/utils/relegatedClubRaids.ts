@@ -11,6 +11,7 @@
 
 import type { SaveHistoryPoint } from '../services/saveCache';
 import type { CompactDivisionClubSnapshot, RivalPlayerSummary } from '../types/fmSave';
+import { normalizeClubUid } from './clubKey';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
@@ -45,8 +46,9 @@ function clubPresentInList(
   club: CompactDivisionClubSnapshot,
   list: readonly CompactDivisionClubSnapshot[],
 ): boolean {
-  if (typeof club.clubUid === 'number' && Number.isFinite(club.clubUid)) {
-    if (list.some((c) => c.clubUid === club.clubUid)) return true;
+  const clubUid = normalizeClubUid(club.clubUid);
+  if (clubUid !== null) {
+    if (list.some((c) => normalizeClubUid(c.clubUid) === clubUid)) return true;
   }
   const key = normClubKey(club.clubName);
   if (!key) return false;

@@ -9,6 +9,7 @@
 
 import type { MatchLogEntry } from '../types/fm27';
 import type { LeagueTableRow } from '../types/fmSave';
+import { normalizeClubUid } from './clubKey';
 import { parseFmDate } from './fmDate';
 import { computeMedian, formatDisplayDate } from './formatting';
 import {
@@ -230,12 +231,10 @@ export function buildSeasonDataGraphics(input: SeasonDataGraphicsInput): SeasonD
   const rawRows = Array.isArray(input.leagueRows) ? input.leagueRows : [];
   const validRows = rawRows.filter(
     (r) =>
-      typeof r.played === 'number' &&
       Number.isFinite(r.played) &&
       r.played > 0 &&
-      typeof r.goalsFor === 'number' &&
+      Number.isFinite(r.points) &&
       Number.isFinite(r.goalsFor) &&
-      typeof r.goalsAgainst === 'number' &&
       Number.isFinite(r.goalsAgainst),
   );
 
@@ -258,17 +257,24 @@ export function buildSeasonDataGraphics(input: SeasonDataGraphicsInput): SeasonD
   }
 
   const normalizedTarget = normalizeClubName(clubName);
-  const attackDefenceScatter: AttackDefenceClubPoint[] = validRows.map((r, idx) => ({
-    id: r.clubUid !== null && Number.isFinite(r.clubUid) ? `club-${r.clubUid}` : `row-${idx}`,
-    clubName: r.clubName,
-    clubUid: r.clubUid,
-    position: r.position,
-    played: r.played,
-    goalsFor: r.goalsFor,
-    goalsAgainst: r.goalsAgainst,
-    points: r.points,
-    isManagedClub: normalizeClubName(r.clubName) === normalizedTarget,
-  }));
+  const seenScatterIds = new Set<string>();
+  const attackDefenceScatter: AttackDefenceClubPoint[] = validRows.map((r, idx) => {
+    const validUid = normalizeClubUid(r.clubUid);
+    const candidateId = validUid !== null ? `club-${validUid}` : `row-${idx}`;
+    const id = seenScatterIds.has(candidateId) ? `row-${idx}` : candidateId;
+    seenScatterIds.add(id);
+    return {
+      id,
+      clubName: r.clubName,
+      clubUid: r.clubUid,
+      position: r.position,
+      played: r.played,
+      goalsFor: r.goalsFor,
+      goalsAgainst: r.goalsAgainst,
+      points: r.points,
+      isManagedClub: normalizeClubName(r.clubName) === normalizedTarget,
+    };
+  });
 
   const rawMedGf =
     attackDefenceScatter.length > 0

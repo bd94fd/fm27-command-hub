@@ -323,4 +323,26 @@ describe('bestXiPitch (R716)', () => {
     // Fewer than 11 eligible players returns null
     assert.equal(compareBestXiFormations(squad.slice(0, 5)), null);
   });
+
+  test('R859: selectBestXiLineup renders 11 distinct players when multiple candidates have uid 0 and ignores arrivalUids 0', () => {
+    const baseSquad = makeFullSquad().slice(0, 11);
+    const withZeroUids = baseSquad.map((p, idx) => (idx < 4 ? { ...p, uid: 0 } : p));
+
+    const lineup = selectBestXiLineup(withZeroUids, {
+      tacticFormation: '4-3-3 DM Wide',
+      arrivalUids: new Set([0]),
+    });
+
+    assert.ok(lineup, 'should return a valid 11-slot BestXiLineup instead of null');
+    assert.equal(lineup.slots.length, 11);
+    const uniqueNames = new Set(lineup.slots.map((s) => s.name));
+    assert.equal(uniqueNames.size, 11, 'every starter must be distinct');
+    const zeroUidStarters = lineup.slots.filter((s) => s.uid === 0);
+    assert.equal(zeroUidStarters.length, 4);
+    for (const starter of zeroUidStarters) {
+      assert.equal(starter.isNewArrival, false, 'uid 0 starter must not match arrivalUids 0');
+    }
+    assert.equal(lineup.hasNewArrivals, false);
+    assert.equal(lineup.newArrivalCount, 0);
+  });
 });

@@ -366,13 +366,27 @@ export function buildSeasonRecapMarkdown(
 
   const dg = report.dataGraphics;
   const hasMonthlyPoints = Boolean(dg && dg.monthlyPoints.length > 0);
-  const hasRollingPpg = Boolean(dg && dg.rollingPeakPpg !== null && dg.rollingLowPpg !== null);
+  const finiteOrNull = (v: number | null | undefined): number | null =>
+    Number.isFinite(v) ? (v as number) : null;
+  const rollingPeakPpg = finiteOrNull(dg?.rollingPeakPpg);
+  const rollingLowPpg = finiteOrNull(dg?.rollingLowPpg);
+  const leagueAvgPpg = finiteOrNull(dg?.leagueAvgPpg);
+  const leagueLeaderPpg = finiteOrNull(dg?.leagueLeaderPpg);
+  const hasRollingPpg = rollingPeakPpg !== null && rollingLowPpg !== null;
   const hasScatter = Boolean(dg && dg.attackDefenceScatter.length > 0);
   if (dg && (hasMonthlyPoints || hasRollingPpg || hasScatter)) {
     lines.push('## Season Data Graphics Summary', '');
-    if (hasRollingPpg && dg.rollingPeakPpg !== null && dg.rollingLowPpg !== null) {
+    if (rollingPeakPpg !== null && rollingLowPpg !== null) {
+      const benchmarkParts: string[] = [];
+      if (leagueAvgPpg !== null) {
+        benchmarkParts.push(`League Avg: ${leagueAvgPpg.toFixed(2)} PPG`);
+      }
+      if (leagueLeaderPpg !== null) {
+        benchmarkParts.push(`Leader: ${leagueLeaderPpg.toFixed(2)} PPG`);
+      }
+      const benchmarkSuffix = benchmarkParts.length > 0 ? ` (${benchmarkParts.join(', ')})` : '';
       lines.push(
-        `- **6-Match Rolling PPG Range:** Peak ${dg.rollingPeakPpg.toFixed(2)} PPG · Low ${dg.rollingLowPpg.toFixed(2)} PPG${dg.leagueAvgPpg !== null ? ` (League Avg: ${dg.leagueAvgPpg.toFixed(2)} PPG` : ''}${dg.leagueLeaderPpg !== null ? `, Leader: ${dg.leagueLeaderPpg.toFixed(2)} PPG)` : dg.leagueAvgPpg !== null ? ')' : ''}`,
+        `- **6-Match Rolling PPG Range:** Peak ${rollingPeakPpg.toFixed(2)} PPG · Low ${rollingLowPpg.toFixed(2)} PPG${benchmarkSuffix}`,
         '',
       );
     }

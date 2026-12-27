@@ -870,3 +870,125 @@ test('R697: playerBadgeFormatters leaf module formats training plan and pressing
     '9.5/90',
   );
 });
+
+test('R859: buildClubGovernanceState normalizes captainUid/viceCaptainUid 0 to null without matching uid 0 players', () => {
+  const zeroUidPlayer = {
+    id: 'p-zero',
+    uid: 0,
+    name: 'Undecoded Youth',
+    position: 'M (C)',
+    age: 18,
+  } as unknown as PlayerRecord;
+
+  const bothZero = buildClubGovernanceState(
+    {
+      meta: { clubName: 'Test FC', gameDateDmy: '15/09/2026' },
+      governance: {
+        captaincy: { captainUid: 0, viceCaptainUid: 0 },
+      },
+    } as unknown as DecodedFmSavePayload,
+    [zeroUidPlayer],
+  );
+  assert.equal(bothZero.captaincy, null);
+
+  const captainZeroVcValid = buildClubGovernanceState(
+    {
+      meta: { clubName: 'Test FC', gameDateDmy: '15/09/2026' },
+      governance: {
+        captaincy: { captainUid: 0, viceCaptainUid: 501 },
+      },
+    } as unknown as DecodedFmSavePayload,
+    [
+      zeroUidPlayer,
+      {
+        id: 'p-vc',
+        uid: 501,
+        name: 'Real Vice',
+        position: 'D (C)',
+        age: 27,
+      } as unknown as PlayerRecord,
+    ],
+  );
+  assert.ok(captainZeroVcValid.captaincy);
+  assert.equal(captainZeroVcValid.captaincy.captainUid, null);
+  assert.equal(captainZeroVcValid.captaincy.captainName, null);
+  assert.equal(captainZeroVcValid.captaincy.viceCaptainUid, 501);
+  assert.equal(captainZeroVcValid.captaincy.viceCaptainName, 'Real Vice');
+});
+
+test('R859: buildLastMatchTacticBlueprint resolves multiple uid 0 starters and substitutes by name without playersByUid collision', () => {
+  const players = [
+    {
+      id: 'z1',
+      uid: 0,
+      name: 'Keeper Zero',
+      position: 'GK',
+      age: 22,
+      attributes: { reflexes: 15, handling: 14 },
+    },
+    {
+      id: 'z2',
+      uid: 0,
+      name: 'Striker Zero',
+      position: 'ST (C)',
+      age: 21,
+      attributes: { finishing: 16, pace: 15 },
+    },
+    {
+      id: 'z3',
+      uid: 0,
+      name: 'Bench Zero',
+      position: 'M (C)',
+      age: 19,
+      attributes: { passing: 14 },
+    },
+  ] as unknown as PlayerRecord[];
+
+  const decoded = {
+    meta: { clubName: 'Test FC', gameDateDmy: '15/09/2026' },
+    tactics: [
+      {
+        name: 'Primary 4-3-3',
+        formation: '4-3-3',
+        mentality: 'Positive',
+        slots: [
+          { slotIndex: 0, position: 'GK', playerUid: 0, playerName: 'Keeper Zero' },
+          { slotIndex: 1, position: 'ST', playerUid: 0, playerName: 'Striker Zero' },
+        ],
+      },
+    ],
+    selections: {
+      starters: [
+        { slot: 0, playerUid: 0, playerName: 'Keeper Zero' },
+        { slot: 1, playerUid: 0, playerName: 'Striker Zero' },
+      ],
+      substitutes: [{ slot: 1, playerUid: 0, playerName: 'Bench Zero' }],
+    },
+    playerMatchStats: {
+      '0': [
+        {
+          date: '2026-09-14',
+          opponent: 'Rival FC',
+          rating: 9.2,
+          minutes: 90,
+          goals: 3,
+          assists: 0,
+        },
+      ],
+    },
+  } as unknown as DecodedFmSavePayload;
+
+  const blueprint = buildLastMatchTacticBlueprint(decoded, players, 0);
+  assert.ok(blueprint);
+  assert.equal(blueprint.starters[0].playerName, 'Keeper Zero');
+  assert.equal(blueprint.starters[0].playerUid, null);
+  assert.equal(blueprint.starters[0].lastMatchRating, null);
+  assert.equal(blueprint.starters[1].playerName, 'Striker Zero');
+  assert.equal(blueprint.starters[1].playerUid, null);
+  assert.equal(blueprint.starters[1].lastMatchRating, null);
+  assert.equal(blueprint.substitutes.length, 1);
+  assert.equal(blueprint.substitutes[0].playerName, 'Bench Zero');
+  assert.equal(blueprint.substitutes[0].playerUid, null);
+  assert.equal(blueprint.substitutes[0].position, 'M (C)');
+  assert.equal(blueprint.substitutes[0].lastMatchRating, null);
+});

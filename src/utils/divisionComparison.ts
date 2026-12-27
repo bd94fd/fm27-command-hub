@@ -16,6 +16,7 @@ import type {
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { readPlayerAttribute } from './attributeValidity';
+import { normalizeClubUid } from './clubKey';
 import { FM27_ATTRIBUTE_LABELS, type PlayerAttributeKey } from './fm27AttributeRegistry';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -345,8 +346,9 @@ export function findDivisionClubSummary(
 ): DivisionClubSummary | null {
   const summaries = divisionBenchmarks?.clubSummaries;
   if (!Array.isArray(summaries) || summaries.length === 0) return null;
-  if (typeof row.clubUid === 'number' && Number.isFinite(row.clubUid)) {
-    const byUid = summaries.find((s) => s.clubUid === row.clubUid);
+  const rowUid = normalizeClubUid(row.clubUid);
+  if (rowUid !== null) {
+    const byUid = summaries.find((s) => normalizeClubUid(s.clubUid) === rowUid);
     if (byUid) return byUid;
   }
   const byName = summaries.find((s) => clubNamesMatch(s.clubName, row.clubName));
@@ -381,14 +383,11 @@ export function normalizeStandingRows(options: {
   const resolvedNextOpponent =
     nextOpponentName?.trim() || leagueStanding.nextOpponentStanding?.clubName?.trim() || null;
 
+  const validManagedClubUid = normalizeClubUid(managedClubUid);
   const isManaged = (rowUid: number | null, rowClub: string): boolean => {
-    if (
-      typeof managedClubUid === 'number' &&
-      Number.isFinite(managedClubUid) &&
-      typeof rowUid === 'number' &&
-      Number.isFinite(rowUid)
-    ) {
-      return managedClubUid === rowUid;
+    const validRowUid = normalizeClubUid(rowUid);
+    if (validManagedClubUid !== null && validRowUid !== null) {
+      return validManagedClubUid === validRowUid;
     }
     return Boolean(managedClubName && clubNamesMatch(rowClub, managedClubName));
   };
@@ -398,28 +397,17 @@ export function normalizeStandingRows(options: {
     return clubNamesMatch(rowClub, resolvedNextOpponent);
   };
 
+  const finOrNull = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? v : null;
+
   const attachClubMeta = (clubUid: number | null, clubName: string) => {
     const summary = findDivisionClubSummary({ clubUid, clubName }, divisionBenchmarks);
     const rosterCount = summary?.roster?.length ?? 0;
     return {
-      reputation:
-        summary && typeof summary.reputation === 'number' && Number.isFinite(summary.reputation)
-          ? summary.reputation
-          : null,
-      squadValue:
-        summary && typeof summary.squadValue === 'number' && Number.isFinite(summary.squadValue)
-          ? summary.squadValue
-          : null,
-      weeklyWageBill:
-        summary &&
-        typeof summary.weeklyWageBill === 'number' &&
-        Number.isFinite(summary.weeklyWageBill)
-          ? summary.weeklyWageBill
-          : null,
-      avgAge:
-        summary && typeof summary.avgAge === 'number' && Number.isFinite(summary.avgAge)
-          ? summary.avgAge
-          : null,
+      reputation: finOrNull(summary?.reputation),
+      squadValue: finOrNull(summary?.squadValue),
+      weeklyWageBill: finOrNull(summary?.weeklyWageBill),
+      avgAge: finOrNull(summary?.avgAge),
       rosterCount,
       hasRivalDrilldown: rosterCount > 0,
     };

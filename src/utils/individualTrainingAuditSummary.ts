@@ -12,6 +12,7 @@ import type { IndividualTrainingIntensity } from '../types/fmSave';
 import { readPlayerAttribute } from './attributeValidity';
 import { getCanonicalAttributeLabel, type PlayerAttributeKey } from './fm27AttributeRegistry';
 import { isActiveClubPlayer } from './loanSemantics';
+import { normalizePlayerNameKey, normalizePlayerUid } from './playerIdentity';
 import { classifyPositionSlot } from './recruitmentHelpers';
 
 export interface ActiveInjuryLike {
@@ -170,18 +171,16 @@ function matchPlayerInjuries(
   activeInjuries?: readonly ActiveInjuryLike[] | null,
 ): ActiveInjuryLike[] {
   if (!Array.isArray(activeInjuries) || activeInjuries.length === 0) return [];
-  const normalizedName = player.name.trim().toLowerCase();
+  const playerUid = normalizePlayerUid(player.uid);
+  const normalizedName = normalizePlayerNameKey(player.name);
   return activeInjuries.filter((injury) => {
-    if (
-      typeof player.uid === 'number' &&
-      Number.isFinite(player.uid) &&
-      typeof injury.playerUid === 'number' &&
-      Number.isFinite(injury.playerUid)
-    ) {
-      return injury.playerUid === player.uid;
+    const injuryUid = normalizePlayerUid(injury.playerUid);
+    if (playerUid !== null && injuryUid !== null) {
+      return injuryUid === playerUid;
     }
-    if (typeof injury.playerName === 'string' && injury.playerName.trim().length > 0) {
-      return injury.playerName.trim().toLowerCase() === normalizedName;
+    const injuryName = normalizePlayerNameKey(injury.playerName);
+    if (injuryName.length > 0 && normalizedName.length > 0) {
+      return injuryName === normalizedName;
     }
     return false;
   });

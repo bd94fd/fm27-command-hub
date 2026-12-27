@@ -16,6 +16,21 @@ const EMPTY_PLACEHOLDER_CLUBS = new Set([
 ]);
 
 /**
+ * Type guard returning true only for valid positive finite integer club UIDs.
+ */
+export function isValidClubUid(uid: unknown): uid is number {
+  return Number.isInteger(uid) && (uid as number) > 0;
+}
+
+/**
+ * Normalizes a candidate club UID to a positive finite integer, or `null`
+ * when missing, zero, negative, fractional, `NaN`, or `Infinity`.
+ */
+export function normalizeClubUid(uid: unknown): number | null {
+  return isValidClubUid(uid) ? uid : null;
+}
+
+/**
  * Resolves a stable, normalized club key for per-club persistence.
  * Uses the normalized club name when available so CSV + .fm imports for the
  * same club share one continuous scope, falling back to clubUid or 'general'.
@@ -34,8 +49,9 @@ export function resolveClubKey(clubName?: string | null, clubUid?: number | null
     }
   }
 
-  if (typeof clubUid === 'number' && Number.isFinite(clubUid) && clubUid > 0) {
-    return `club-uid:${Math.trunc(clubUid)}`;
+  const validClubUid = normalizeClubUid(clubUid);
+  if (validClubUid !== null) {
+    return `club-uid:${validClubUid}`;
   }
 
   return 'general';

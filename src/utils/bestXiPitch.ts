@@ -10,6 +10,7 @@
 
 import { FORMATION_SLOT_COORDS, type FormationSlotCoord } from './formationCoords';
 import { escapeHtml as escapeBestXiHtml } from './formatting';
+import { buildPlayerIdentityKey, normalizePlayerUid } from './playerIdentity';
 
 export { escapeBestXiHtml };
 
@@ -255,29 +256,15 @@ function computePositionFitScore(flags: ParsedPositionFlags, bucket: SlotBucket)
   }
 }
 
+const fin0 = (v: unknown): number => (Number.isFinite(v) ? (v as number) : 0);
+
 function computePerformanceScore(candidate: BestXiCandidateInput): number {
-  const rating =
-    typeof candidate.rating === 'number' &&
-    Number.isFinite(candidate.rating) &&
-    candidate.rating > 0
-      ? candidate.rating
-      : null;
-  const minutes =
-    typeof candidate.minutes === 'number' && Number.isFinite(candidate.minutes)
-      ? Math.max(0, candidate.minutes)
-      : 0;
-  const goals =
-    typeof candidate.goals === 'number' && Number.isFinite(candidate.goals)
-      ? Math.max(0, candidate.goals)
-      : 0;
-  const assists =
-    typeof candidate.assists === 'number' && Number.isFinite(candidate.assists)
-      ? Math.max(0, candidate.assists)
-      : 0;
-  const ability =
-    typeof candidate.ability === 'number' && Number.isFinite(candidate.ability)
-      ? Math.max(0, Math.min(5, candidate.ability))
-      : 0;
+  const rawRating = fin0(candidate.rating);
+  const rating = rawRating > 0 ? rawRating : null;
+  const minutes = Math.max(0, fin0(candidate.minutes));
+  const goals = Math.max(0, fin0(candidate.goals));
+  const assists = Math.max(0, fin0(candidate.assists));
+  const ability = Math.max(0, Math.min(5, fin0(candidate.ability)));
 
   // Rating dominates when available; minutes and G/A reward regulars; visible star ability breaks ties.
   const ratingScore = rating !== null ? (rating - 5.5) * 18 : 0;
@@ -297,8 +284,9 @@ export function selectBestXiLineup(
 ): BestXiLineup | null {
   const eligible = candidates
     .filter((c) => c && !c.onTrial && typeof c.uid === 'number' && Number.isFinite(c.uid))
-    .map((c) => ({
+    .map((c, idx) => ({
       candidate: c,
+      identityKey: buildPlayerIdentityKey(c.uid, c.name, idx),
       flags: parsePositionFlags(c.position),
       perfScore: computePerformanceScore(c),
     }));
@@ -329,7 +317,7 @@ export function selectBestXiLineup(
     (a, b) => a.priority - b.priority || a.originalIndex - b.originalIndex,
   );
 
-  const usedUids = new Set<number>();
+  const usedKeys = new Set<string>();
   const assignedByIndex = new Map<number, BestXiSlotPlayer>();
   let totalScoreSum = 0;
 
@@ -338,7 +326,7 @@ export function selectBestXiLineup(
     let bestTotal = -Infinity;
 
     for (const item of eligible) {
-      if (usedUids.has(item.candidate.uid)) continue;
+      if (usedKeys.has(item.identityKey)) continue;
       const fit = computePositionFitScore(item.flags, slot.bucket);
       const total = fit + item.perfScore;
       if (
@@ -353,9 +341,10 @@ export function selectBestXiLineup(
     if (!bestItem) return null;
     totalScoreSum += bestTotal;
     const c = bestItem.candidate;
-    usedUids.add(c.uid);
-    const cleanRating =
-      typeof c.rating === 'number' && Number.isFinite(c.rating) && c.rating > 0 ? c.rating : null;
+    usedKeys.add(bestItem.identityKey);
+    const validUid = normalizePlayerUid(c.uid);
+    const rawRating = fin0(c.rating);
+    const cleanRating = rawRating > 0 ? rawRating : null;
     assignedByIndex.set(slot.originalIndex, {
       slotId: slot.coord.slotId,
       label: slot.coord.label,
@@ -366,10 +355,10 @@ export function selectBestXiLineup(
       shortName: formatShortPitchName(c.name),
       position: c.position,
       rating: cleanRating,
-      minutes: typeof c.minutes === 'number' && Number.isFinite(c.minutes) ? c.minutes : 0,
-      goals: typeof c.goals === 'number' && Number.isFinite(c.goals) ? c.goals : 0,
-      assists: typeof c.assists === 'number' && Number.isFinite(c.assists) ? c.assists : 0,
-      isNewArrival: arrivalUids.has(c.uid),
+      minutes: fin0(c.minutes),
+      goals: fin0(c.goals),
+      assists: fin0(c.assists),
+      isNewArrival: validUid !== null && arrivalUids.has(validUid),
     });
   }
 

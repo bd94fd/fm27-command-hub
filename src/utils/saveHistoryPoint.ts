@@ -10,6 +10,7 @@ import type {
   FormerPlayerRecord,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload, HydratedSaveState } from './fmSaveHydrator';
+import { normalizeClubUid } from './clubKey';
 
 /** The part of a save history point that comes from the save itself. */
 export interface SaveHistoryPointDraft {
@@ -85,8 +86,9 @@ export function buildCompactDivisionClubs(
   const summaryByUid = new Map<number, (typeof summaries)[number]>();
   const summaryByName = new Map<string, (typeof summaries)[number]>();
   for (const s of summaries) {
-    if (typeof s.clubUid === 'number' && Number.isFinite(s.clubUid)) {
-      summaryByUid.set(s.clubUid, s);
+    const validUid = normalizeClubUid(s.clubUid);
+    if (validUid !== null) {
+      summaryByUid.set(validUid, s);
     }
     const norm = s.clubName.trim().toLowerCase();
     if (norm) summaryByName.set(norm, s);
@@ -95,11 +97,12 @@ export function buildCompactDivisionClubs(
   const rows = decoded.leagueStanding?.rows ?? [];
   if (rows.length > 0) {
     return rows.map((row) => {
+      const validRowUid = normalizeClubUid(row.clubUid);
       const matched =
-        (typeof row.clubUid === 'number' ? summaryByUid.get(row.clubUid) : undefined) ??
+        (validRowUid !== null ? summaryByUid.get(validRowUid) : undefined) ??
         summaryByName.get(row.clubName.trim().toLowerCase());
       return {
-        clubUid: row.clubUid,
+        clubUid: validRowUid,
         clubName: row.clubName,
         position: row.position,
         reputation: matched?.reputation ?? null,
@@ -111,7 +114,7 @@ export function buildCompactDivisionClubs(
 
   if (summaries.length > 0) {
     return summaries.map((s) => ({
-      clubUid: s.clubUid,
+      clubUid: normalizeClubUid(s.clubUid),
       clubName: s.clubName,
       position: null,
       reputation: s.reputation ?? null,

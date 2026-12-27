@@ -62,8 +62,9 @@ test('an unmatched player becomes a scout target built from the squad row', () =
   assert.equal(result.isFreeAgent, false);
 });
 
-test('a player on no wage counts as a free agent', () => {
-  assert.equal(buildScoutTargetFromPlayer(player({ wagePw: 0 }), []).isFreeAgent, true);
+test('a player on zero wage without free-agent expiry text is not marked as a free agent', () => {
+  const result = buildScoutTargetFromPlayer(player({ wagePw: 0 }), []);
+  assert.equal(result.isFreeAgent, false);
 });
 
 test('a player with a free-transfer expiry counts as a free agent', () => {
@@ -71,12 +72,37 @@ test('a player with a free-transfer expiry counts as a free agent', () => {
   assert.equal(result.isFreeAgent, true);
 });
 
-test('a missing expiry defaults the contract length to six months', () => {
+test('a missing expiry does not fabricate a six-month contract length', () => {
   const result = buildScoutTargetFromPlayer(player({ contractExpiryMonths: undefined }), []);
-  assert.equal(result.contractExpiryMonths, 6);
+  assert.equal(result.contractExpiryMonths, 0);
 });
 
 test('a player with no uid falls back to zero so the row still renders', () => {
   const result = buildScoutTargetFromPlayer(player({ uid: undefined }), []);
   assert.equal(result.uid, 0);
+});
+
+test('R859: a uid 0 squad player does not match an unrelated uid 0 scout pool entry and falls back to name', () => {
+  const unrelatedPoolEntry = target({ uid: 0, name: 'Unrelated Striker', primaryPosition: 'ST' });
+  const sameNamePoolEntry = target({ uid: 0, name: 'Squad Midfielder', primaryPosition: 'M (C)' });
+  const squadMid = player({
+    uid: 0,
+    name: 'Squad Midfielder',
+    position: 'M (C)',
+    wagePw: 0,
+    expires: '30/06/2028',
+    contractExpiryMonths: undefined,
+  });
+
+  const unmatched = buildScoutTargetFromPlayer(squadMid, [unrelatedPoolEntry]);
+  assert.notEqual(unmatched, unrelatedPoolEntry);
+  assert.equal(unmatched.name, 'Squad Midfielder');
+  assert.equal(unmatched.isFreeAgent, false);
+  assert.equal(unmatched.contractExpiryMonths, 0);
+
+  const matchedByName = buildScoutTargetFromPlayer(squadMid, [
+    unrelatedPoolEntry,
+    sameNamePoolEntry,
+  ]);
+  assert.equal(matchedByName, sameNamePoolEntry);
 });

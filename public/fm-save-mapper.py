@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=104"
+MAPPER_CACHE_BUSTER = "?v=105"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -10805,9 +10805,11 @@ def step_league_table() -> str:
                 if isinstance(raw_form, (list, tuple))
                 else ([ch for ch in str(raw_form).upper() if ch in ("W", "D", "L")][:5] if raw_form else [])
             )
+            raw_club_uid = _int(getattr(r, "club_uid", None), None)
+            row_club_uid = raw_club_uid if raw_club_uid is not None and raw_club_uid > 0 else None
             full_rows.append({
                 "position": int(getattr(r, "position", 0)),
-                "clubUid": _int(getattr(r, "club_uid", None), 0) or 0,
+                "clubUid": row_club_uid,
                 "clubName": getattr(r, "club_name", "Club"),
                 "played": int(getattr(r, "played", 0)),
                 "won": int(getattr(r, "won", 0)),

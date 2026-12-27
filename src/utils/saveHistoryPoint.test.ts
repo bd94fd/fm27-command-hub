@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildBinaryDiffSnapshot,
+  buildCompactDivisionClubs,
   buildSaveHistoryPointDraft,
   countPromisesAtRisk,
   parseLeaguePosition,
@@ -115,4 +116,84 @@ test('R764: buildSaveHistoryPointDraft persists transferBudgetRemaining when dec
 
   const draft = buildSaveHistoryPointDraft(hydrated, decoded);
   assert.equal(draft.transferBudgetRemaining, 14_500_000);
+});
+
+test('R859: buildCompactDivisionClubs keeps distinct club data for clubUid 0 and stores null clubUid', () => {
+  const decoded = {
+    meta: { clubName: 'Alpha FC', gameDateDmy: '15/08/2027' },
+    leagueStanding: {
+      competitionName: 'First Division',
+      position: 1,
+      totalTeams: 2,
+      played: 10,
+      points: 20,
+      goalDiff: 5,
+      rows: [
+        {
+          position: 1,
+          clubUid: 0,
+          clubName: 'Alpha FC',
+          played: 10,
+          won: 6,
+          drawn: 2,
+          lost: 2,
+          goalsFor: 15,
+          goalsAgainst: 10,
+          goalDifference: 5,
+          points: 20,
+          form: [],
+        },
+        {
+          position: 2,
+          clubUid: 0,
+          clubName: 'Beta United',
+          played: 10,
+          won: 5,
+          drawn: 2,
+          lost: 3,
+          goalsFor: 12,
+          goalsAgainst: 11,
+          goalDifference: 1,
+          points: 17,
+          form: [],
+        },
+      ],
+    },
+    divisionBenchmarks: {
+      competitionName: 'First Division',
+      scope: 'division',
+      clubCount: 2,
+      byPositionGroup: {},
+      clubSummaries: [
+        {
+          clubUid: 0,
+          clubName: 'Alpha FC',
+          reputation: 6500,
+          weeklyWageBill: 80_000,
+          roster: [{ uid: 10, name: 'Alpha Star', position: 'ST' }],
+        },
+        {
+          clubUid: 0,
+          clubName: 'Beta United',
+          reputation: 4200,
+          weeklyWageBill: 35_000,
+          roster: [{ uid: 20, name: 'Beta Keeper', position: 'GK' }],
+        },
+      ],
+    },
+  } as unknown as DecodedFmSavePayload;
+
+  const clubs = buildCompactDivisionClubs(decoded);
+  assert.equal(clubs.length, 2);
+  assert.equal(clubs[0].clubName, 'Alpha FC');
+  assert.equal(clubs[0].clubUid, null);
+  assert.equal(clubs[0].reputation, 6500);
+  assert.equal(clubs[0].weeklyWageBill, 80_000);
+  assert.equal(clubs[0].roster?.[0]?.name, 'Alpha Star');
+
+  assert.equal(clubs[1].clubName, 'Beta United');
+  assert.equal(clubs[1].clubUid, null);
+  assert.equal(clubs[1].reputation, 4200);
+  assert.equal(clubs[1].weeklyWageBill, 35_000);
+  assert.equal(clubs[1].roster?.[0]?.name, 'Beta Keeper');
 });

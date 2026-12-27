@@ -178,30 +178,18 @@ export function renderRollingPpgWaveSvgString(data: SeasonDataGraphics): string 
     .map((p, i) => `${xForIdx(i).toFixed(1)},${yForPpg(p.rollingPpg).toFixed(1)}`)
     .join(' ');
 
+  const leagueLeaderPpg = Number.isFinite(data.leagueLeaderPpg) ? data.leagueLeaderPpg : null;
+  const leagueAvgPpg = Number.isFinite(data.leagueAvgPpg) ? data.leagueAvgPpg : null;
+  const rollingPeakPpg = Number.isFinite(data.rollingPeakPpg) ? data.rollingPeakPpg : null;
+
+  const hLine = (ppg: number, color: string, widthStr?: string, dash?: string) => {
+    const y = yForPpg(ppg).toFixed(1);
+    return svgLine(padL, y, width - padR, y, color, widthStr, dash);
+  };
   const leaderLine =
-    data.leagueLeaderPpg !== null
-      ? svgLine(
-          padL,
-          yForPpg(data.leagueLeaderPpg).toFixed(1),
-          width - padR,
-          yForPpg(data.leagueLeaderPpg).toFixed(1),
-          CHART_COLORS.amber[400],
-          '1.2',
-          '4 3',
-        )
-      : '';
+    leagueLeaderPpg !== null ? hLine(leagueLeaderPpg, CHART_COLORS.amber[400], '1.2', '4 3') : '';
   const avgLine =
-    data.leagueAvgPpg !== null
-      ? svgLine(
-          padL,
-          yForPpg(data.leagueAvgPpg).toFixed(1),
-          width - padR,
-          yForPpg(data.leagueAvgPpg).toFixed(1),
-          CHART_COLORS.slate[400],
-          '1.2',
-          '3 3',
-        )
-      : '';
+    leagueAvgPpg !== null ? hLine(leagueAvgPpg, CHART_COLORS.slate[400], '1.2', '3 3') : '';
 
   const dots = data.rollingPpg
     .map(
@@ -211,11 +199,11 @@ export function renderRollingPpgWaveSvgString(data: SeasonDataGraphics): string 
     .join('');
 
   const subtitle =
-    data.rollingPeakPpg !== null
-      ? `Peak ${data.rollingPeakPpg.toFixed(2)} PPG${data.leagueAvgPpg !== null ? ` · League avg ${data.leagueAvgPpg.toFixed(2)}` : ''}`
+    rollingPeakPpg !== null
+      ? `Peak ${rollingPeakPpg.toFixed(2)} PPG${leagueAvgPpg !== null ? ` · League avg ${leagueAvgPpg.toFixed(2)}` : ''}`
       : 'Rolling 6-match form';
 
-  const svg = `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="6-match rolling points per game wave">${svgLine(padL, yForPpg(3).toFixed(1), width - padR, yForPpg(3).toFixed(1), CHART_COLORS.slate[800])}${svgLine(padL, yForPpg(1.5).toFixed(1), width - padR, yForPpg(1.5).toFixed(1), CHART_COLORS.slate[800])}${svgLine(padL, yForPpg(0).toFixed(1), width - padR, yForPpg(0).toFixed(1), CHART_COLORS.slate[700])}${svgText(padL - 6, (yForPpg(3) + 4).toFixed(1), '3.0', 'end')}${svgText(padL - 6, (yForPpg(1.5) + 4).toFixed(1), '1.5', 'end')}${svgText(padL - 6, (yForPpg(0) + 4).toFixed(1), '0.0', 'end')}${leaderLine}${avgLine}<polyline fill="none" stroke="${CHART_COLORS.emerald[400]}" stroke-width="2" points="${pointsAttr}" />${dots}${svgText(padL, height - 8, `M${data.rollingPpg[0]?.matchNumber ?? 6}`)}${svgText(width - padR, height - 8, `M${data.rollingPpg[data.rollingPpg.length - 1]?.matchNumber ?? data.competitiveCount}`, 'end')}</svg>`;
+  const svg = `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="6-match rolling points per game wave">${hLine(3, CHART_COLORS.slate[800])}${hLine(1.5, CHART_COLORS.slate[800])}${hLine(0, CHART_COLORS.slate[700])}${svgText(padL - 6, (yForPpg(3) + 4).toFixed(1), '3.0', 'end')}${svgText(padL - 6, (yForPpg(1.5) + 4).toFixed(1), '1.5', 'end')}${svgText(padL - 6, (yForPpg(0) + 4).toFixed(1), '0.0', 'end')}${leaderLine}${avgLine}<polyline fill="none" stroke="${CHART_COLORS.emerald[400]}" stroke-width="2" points="${pointsAttr}" />${dots}${svgText(padL, height - 8, `M${data.rollingPpg[0]?.matchNumber ?? 6}`)}${svgText(width - padR, height - 8, `M${data.rollingPpg[data.rollingPpg.length - 1]?.matchNumber ?? data.competitiveCount}`, 'end')}</svg>`;
 
   return wrapSvgCard('6-Match Rolling PPG Wave', subtitle, svg);
 }

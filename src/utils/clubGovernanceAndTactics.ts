@@ -40,6 +40,7 @@ import {
 import type { StorageLike } from './browserStorage';
 import { decodeFm27TeamInstructionsFromBytes } from './fm27NativeBinaryDecoder';
 import { readValidAttribute } from './attributeValidity';
+import { normalizePlayerNameKey, normalizePlayerUid } from './playerIdentity';
 import {
   doesPlayerMatchRolePositionGroup,
   getRolePositionFamiliarity,
@@ -536,17 +537,12 @@ export function buildClubGovernanceState(
     : [];
 
   const rawCap = rawGov?.captaincy;
-  const rawCapUid =
-    rawCap && typeof rawCap.captainUid === 'number' && Number.isFinite(rawCap.captainUid)
-      ? rawCap.captainUid
-      : null;
-  const rawVcUid =
-    rawCap && typeof rawCap.viceCaptainUid === 'number' && Number.isFinite(rawCap.viceCaptainUid)
-      ? rawCap.viceCaptainUid
-      : null;
+  const rawCapUid = normalizePlayerUid(rawCap?.captainUid);
+  const rawVcUid = normalizePlayerUid(rawCap?.viceCaptainUid);
   const lookupSquadName = (uid: number | null): string | null => {
-    if (uid === null) return null;
-    const match = players.find((pl) => pl.uid === uid);
+    const validUid = normalizePlayerUid(uid);
+    if (validUid === null) return null;
+    const match = players.find((pl) => normalizePlayerUid(pl.uid) === validUid);
     return match?.name?.trim() || null;
   };
   const captaincy: CaptaincyAssignment | null =
@@ -692,19 +688,18 @@ export function formatCaptaincySummary(
   const capName = typeof captaincy.captainName === 'string' ? captaincy.captainName.trim() : '';
   const vcName =
     typeof captaincy.viceCaptainName === 'string' ? captaincy.viceCaptainName.trim() : '';
+  const capUid = normalizePlayerUid(captaincy.captainUid);
+  const vcUid = normalizePlayerUid(captaincy.viceCaptainUid);
   const parts: string[] = [];
   if (capName) {
     parts.push(`Captain: ${capName}`);
-  } else if (typeof captaincy.captainUid === 'number' && Number.isFinite(captaincy.captainUid)) {
-    parts.push(`Captain: #${captaincy.captainUid}`);
+  } else if (capUid !== null) {
+    parts.push(`Captain: #${capUid}`);
   }
   if (vcName) {
     parts.push(`Vice-Captain: ${vcName}`);
-  } else if (
-    typeof captaincy.viceCaptainUid === 'number' &&
-    Number.isFinite(captaincy.viceCaptainUid)
-  ) {
-    parts.push(`Vice-Captain: #${captaincy.viceCaptainUid}`);
+  } else if (vcUid !== null) {
+    parts.push(`Vice-Captain: #${vcUid}`);
   }
   return parts.length > 0 ? parts.join(' · ') : null;
 }
@@ -870,14 +865,18 @@ export function buildLastMatchTacticBlueprint(
   const playersByUid = new Map<number, PlayerRecord>();
   const playersByName = new Map<string, PlayerRecord>();
   for (const p of players) {
-    if (typeof p.uid === 'number') playersByUid.set(p.uid, p);
-    playersByName.set(p.name.trim().toLowerCase(), p);
+    const validUid = normalizePlayerUid(p.uid);
+    if (validUid !== null) playersByUid.set(validUid, p);
+    const nameKey = normalizePlayerNameKey(p.name);
+    if (nameKey) playersByName.set(nameKey, p);
   }
 
   const findLastMatchStat = (uid?: number | null) => {
-    if (uid == null || !decoded?.playerMatchStats) return null;
+    const validUid = normalizePlayerUid(uid);
+    if (validUid === null || !decoded?.playerMatchStats) return null;
     const list =
-      decoded.playerMatchStats[String(uid)] || decoded.playerMatchStats[uid as unknown as string];
+      decoded.playerMatchStats[String(validUid)] ||
+      decoded.playerMatchStats[validUid as unknown as string];
     if (!Array.isArray(list) || list.length === 0) return null;
     if (latestMatch) {
       // player_match_stats is stored chronologically (oldest -> newest); search newest first
@@ -920,16 +919,17 @@ export function buildLastMatchTacticBlueprint(
 
   const starters: TacticSlotAssignment[] = (chosenTactic.slots || []).map((sl, idx) => {
     const selStarter = rawSel?.starters?.[idx];
-    const pUid = sl.playerUid ?? selStarter?.playerUid ?? null;
+    const pUid = normalizePlayerUid(sl.playerUid) ?? normalizePlayerUid(selStarter?.playerUid);
     const pName =
       sl.playerName ||
       selStarter?.playerName ||
-      (pUid != null ? playersByUid.get(pUid)?.name : null) ||
+      (pUid !== null ? playersByUid.get(pUid)?.name : null) ||
       null;
     const matchedPlayer =
-      (pUid != null ? playersByUid.get(pUid) : undefined) ||
-      (pName ? playersByName.get(pName.trim().toLowerCase()) : undefined);
-    const lmStat = findLastMatchStat(pUid ?? matchedPlayer?.uid ?? null);
+      (pUid !== null ? playersByUid.get(pUid) : undefined) ||
+      (pName ? playersByName.get(normalizePlayerNameKey(pName)) : undefined);
+    const matchedUid = normalizePlayerUid(matchedPlayer?.uid);
+    const lmStat = findLastMatchStat(pUid ?? matchedUid);
 
     const ipBucket = getSlotPositionBucket(sl.position);
     const oopBucket = getSlotPositionBucket(sl.outOfPossessionPosition || sl.position);
@@ -972,7 +972,7 @@ export function buildLastMatchTacticBlueprint(
     return {
       ...sl,
       slotIndex: sl.slotIndex ?? idx,
-      playerUid: pUid ?? matchedPlayer?.uid ?? null,
+      playerUid: pUid ?? matchedUid,
       playerName: pName ?? matchedPlayer?.name ?? null,
       inPossessionRole: resolvedRoles.ipRole,
       outOfPossessionRole: resolvedRoles.oopRole,
@@ -1009,16 +1009,17 @@ export function buildLastMatchTacticBlueprint(
 
   const substitutes: LastMatchTacticSubstitute[] = (rawSel?.substitutes || [])
     .map((sub, idx): LastMatchTacticSubstitute | null => {
-      const pUid = sub.playerUid ?? null;
+      const pUid = normalizePlayerUid(sub.playerUid);
       const matchedPlayer =
-        (pUid != null ? playersByUid.get(pUid) : undefined) ||
-        (sub.playerName ? playersByName.get(sub.playerName.trim().toLowerCase()) : undefined);
-      const lmStat = findLastMatchStat(pUid ?? matchedPlayer?.uid ?? null);
+        (pUid !== null ? playersByUid.get(pUid) : undefined) ||
+        (sub.playerName ? playersByName.get(normalizePlayerNameKey(sub.playerName)) : undefined);
+      const matchedUid = normalizePlayerUid(matchedPlayer?.uid);
+      const lmStat = findLastMatchStat(pUid ?? matchedUid);
       const name = sub.playerName || matchedPlayer?.name || '';
       if (!name) return null;
       return {
         slot: sub.slot ?? idx + 1,
-        playerUid: pUid ?? matchedPlayer?.uid ?? null,
+        playerUid: pUid ?? matchedUid,
         playerName: name,
         position: matchedPlayer?.position,
         lastMatchRating: lmStat?.rating ?? null,
