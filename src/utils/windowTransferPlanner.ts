@@ -432,7 +432,22 @@ function buildSuggestedExits(
   );
 }
 
-function resolveBaseSpendingRoom(
+export function countFlaggedPositionalGaps(
+  positionalNeeds: readonly PositionalSigningNeed[],
+): number {
+  let count = 0;
+  for (const need of positionalNeeds) {
+    const isEmpty = need.currentCount === 0 && need.effectiveReadyCount === 0;
+    const isThin =
+      need.status === 'Need Signing' || isEmpty || need.effectiveReadyCount < need.idealMin;
+    if (isThin || need.hasSuccessionGap) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export function resolveBaseSpendingRoom(
   audit: WindowTransferPlannerInput['audit'],
   postDealBudgetLedger?: PostDealBudgetLedger | null,
 ): { baseRoom: SpendingRoom; usesReconciledLedger: boolean } {
@@ -458,7 +473,7 @@ function resolveBaseSpendingRoom(
   };
 }
 
-function resolveBudgetStatus(
+export function resolveBudgetStatus(
   startingRoom: SpendingRoom,
   remainingRoom: SpendingRoom,
 ): { status: WindowPlanBudgetStatus; label: string } {

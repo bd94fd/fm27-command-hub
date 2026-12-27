@@ -29,7 +29,7 @@ interface SquadDataTableProps {
   someSelected?: boolean;
 }
 
-export const SquadDataTable: React.FC<SquadDataTableProps> = ({
+const SquadDataTableInner: React.FC<SquadDataTableProps> = ({
   activePreset,
   activeColumns,
   sortBy,
@@ -102,10 +102,6 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
     };
   }, [updateScrollCue, activeColumns.length, visibleRows.length]);
 
-  const stickyShadowCls = scrollState.canScrollLeft
-    ? 'shadow-[6px_0_12px_-4px_rgba(2,6,23,0.65)]'
-    : '';
-
   const scrollHintLabel =
     scrollState.canScrollLeft && scrollState.canScrollRight
       ? '← Pinned Player · Swipe →'
@@ -125,7 +121,8 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
       stickyLeft: true,
       stickyLeftClassName: hasSelection ? 'left-11' : 'left-0',
       ariaSort: sortBy === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none',
-      headerClassName: `pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-200 dark:border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow ${stickyShadowCls}`,
+      headerClassName:
+        'squad-sticky-player-cell pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-200 dark:border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow',
       header: (
         <button
           type="button"
@@ -140,7 +137,8 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           )}
         </button>
       ),
-      cellClassName: `bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-200 dark:border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow ${stickyShadowCls}`,
+      cellClassName:
+        'squad-sticky-player-cell bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-200 dark:border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow',
       render: (row) => {
         const p = row.player;
         const roleSubline = [p.ipRole, p.oopRole].filter(Boolean).join(' / ');
@@ -327,9 +325,43 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
     showRolesSubline,
     sortBy,
     sortDir,
-    stickyShadowCls,
     visibleRowIds,
   ]);
+
+  const dataTableElement = useMemo(
+    () => (
+      <DataTable
+        bare
+        label="Squad list"
+        caption="Squad list. Press Enter on a player row to open the profile."
+        columns={columns}
+        rows={visibleRows}
+        getRowKey={(row) => row.player.id}
+        scrollContainerRef={scrollContainerRef}
+        onScroll={updateScrollCue}
+        containerClassName="overflow-x-auto overflow-y-auto max-h-[75vh]"
+        tableClassName="w-full text-left border-collapse"
+        theadClassName="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs type-label text-slate-600 dark:text-slate-400"
+        tbodyClassName="divide-y divide-slate-200 dark:divide-slate-800 text-xs"
+        rowTabIndex={onSelectPlayer ? 0 : undefined}
+        rowAriaHasPopup={onSelectPlayer ? 'dialog' : undefined}
+        onRowClick={onSelectPlayer ? (row) => onSelectPlayer(row.player) : undefined}
+        onRowKeyDown={
+          onSelectPlayer
+            ? (e, row) => {
+                if (!shouldActivateRowFromKey(e)) return;
+                e.preventDefault();
+                onSelectPlayer(row.player);
+              }
+            : undefined
+        }
+        rowClassName={`group hover:bg-slate-50 dark:hover:bg-slate-800/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-400 transition ${
+          onSelectPlayer ? 'cursor-pointer' : ''
+        }`}
+      />
+    ),
+    [columns, visibleRows, onSelectPlayer, updateScrollCue],
+  );
 
   return (
     <div className="space-y-1.5">
@@ -347,7 +379,10 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
         </div>
       )}
 
-      <div className="relative rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div
+        data-scrolled-left={scrollState.canScrollLeft ? 'true' : undefined}
+        className="relative rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden"
+      >
         {/* Right-edge fade cue whenever more columns exist off-screen */}
         {scrollState.canScrollRight && (
           <div
@@ -356,36 +391,10 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           />
         )}
 
-        <DataTable
-          bare
-          label="Squad list"
-          caption="Squad list. Press Enter on a player row to open the profile."
-          columns={columns}
-          rows={visibleRows}
-          getRowKey={(row) => row.player.id}
-          scrollContainerRef={scrollContainerRef}
-          onScroll={updateScrollCue}
-          containerClassName="overflow-x-auto overflow-y-auto max-h-[75vh]"
-          tableClassName="w-full text-left border-collapse"
-          theadClassName="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs type-label text-slate-600 dark:text-slate-400"
-          tbodyClassName="divide-y divide-slate-200 dark:divide-slate-800 text-xs"
-          rowTabIndex={onSelectPlayer ? 0 : undefined}
-          rowAriaHasPopup={onSelectPlayer ? 'dialog' : undefined}
-          onRowClick={onSelectPlayer ? (row) => onSelectPlayer(row.player) : undefined}
-          onRowKeyDown={
-            onSelectPlayer
-              ? (e, row) => {
-                  if (!shouldActivateRowFromKey(e)) return;
-                  e.preventDefault();
-                  onSelectPlayer(row.player);
-                }
-              : undefined
-          }
-          rowClassName={`group hover:bg-slate-50 dark:hover:bg-slate-800/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-400 transition ${
-            onSelectPlayer ? 'cursor-pointer' : ''
-          }`}
-        />
+        {dataTableElement}
       </div>
     </div>
   );
 };
+
+export const SquadDataTable = React.memo(SquadDataTableInner);

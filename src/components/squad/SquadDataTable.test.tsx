@@ -250,4 +250,79 @@ describe('SquadDataTable interactive controls', () => {
     const stickyCell = nameEl.closest('td');
     assert.ok(stickyCell?.className.includes('sm:max-w-[240px]'));
   });
+
+  test('R872: sets data-scrolled-left="true" on horizontal scroll without re-rendering table rows', () => {
+    const baseRows = buildEnrichedSquadRows([
+      makePlayer({ id: 'p1', uid: 101, name: 'Sam Peeters', notes: 'Key striker' }),
+    ]);
+    let noteReads = 0;
+    const spiedRow: EnrichedSquadRow = { ...baseRows[0]! };
+    Object.defineProperty(spiedRow, 'cleanNote', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        noteReads += 1;
+        return 'Key striker';
+      },
+    });
+    const rows: EnrichedSquadRow[] = [spiedRow];
+    const activeColumns = ['pos', 'age', 'wage'] as const;
+    const noopSort = () => {};
+    const noopSelect = () => {};
+
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadDataTable
+            activePreset={SQUAD_VIEW_PRESETS[0]!}
+            activeColumns={[...activeColumns]}
+            sortBy="name"
+            sortDir="asc"
+            handleHeaderSortClick={noopSort}
+            visibleRows={rows}
+            onSelectPlayer={noopSelect}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    const stickyCell = screen.getByText('Sam Peeters').closest('td');
+    assert.ok(stickyCell?.className.includes('squad-sticky-player-cell'));
+
+    const scrollContainer = container.querySelector('.overflow-x-auto') as HTMLDivElement | null;
+    assert.ok(scrollContainer);
+    const scrollWrapper = scrollContainer.parentElement;
+    assert.ok(scrollWrapper);
+    Object.defineProperty(scrollContainer, 'clientWidth', { value: 400, configurable: true });
+    Object.defineProperty(scrollContainer, 'scrollWidth', { value: 900, configurable: true });
+    Object.defineProperty(scrollContainer, 'scrollLeft', {
+      value: 0,
+      writable: true,
+      configurable: true,
+    });
+
+    assert.equal(scrollWrapper.getAttribute('data-scrolled-left'), null);
+    const readsAfterMount = noteReads;
+    assert.ok(readsAfterMount > 0);
+
+    // Scroll right past 4px threshold -> sets data-scrolled-left="true" without re-rendering rows
+    scrollContainer.scrollLeft = 100;
+    fireEvent.scroll(scrollContainer);
+    assert.equal(scrollWrapper.getAttribute('data-scrolled-left'), 'true');
+    assert.equal(
+      noteReads,
+      readsAfterMount,
+      'Horizontal scroll must not rebuild columns or re-render DataTable rows',
+    );
+
+    // Scroll back to 0 -> clears data-scrolled-left without re-rendering rows
+    scrollContainer.scrollLeft = 0;
+    fireEvent.scroll(scrollContainer);
+    assert.equal(scrollWrapper.getAttribute('data-scrolled-left'), null);
+    assert.equal(
+      noteReads,
+      readsAfterMount,
+      'Returning scrollLeft to 0 must not re-render DataTable rows',
+    );
+  });
 });

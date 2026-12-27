@@ -113,7 +113,9 @@ interface SquadListViewProps {
   onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
 }
 
-export const SquadListView: React.FC<SquadListViewProps> = ({
+const EMPTY_SHORTLISTS: ShortlistRecord[] = [];
+
+const SquadListViewInner: React.FC<SquadListViewProps> = ({
   youthReservesCount,
   firstTeamCount,
   players,
@@ -178,7 +180,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
   handleHeaderSortClick,
   setVisibleRowLimit,
   clubName,
-  shortlists = [],
+  shortlists = EMPTY_SHORTLISTS,
   onCreateShortlist,
   onAddPlayersToShortlist,
 }) => {
@@ -441,3 +443,5 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
     </div>
   );
 };
+
+export const SquadListView = React.memo(SquadListViewInner);

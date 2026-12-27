@@ -432,4 +432,72 @@ describe('SquadListView interactive flows', () => {
     fireEvent.click(screen.getByRole('button', { name: /Clear Filters/i }));
     assert.equal(resetCalls, 1);
   });
+
+  test('R872: toggling filtersOpen and columnsOpen does not re-render SquadDataTable or SquadCardsList', () => {
+    const players = [
+      makePlayer('p1', 101, 'Sam Peeters'),
+      makePlayer('p2', 102, 'Lukas De Vries', 'D (C)'),
+    ];
+    const baseProps = buildViewProps(players);
+    let noteReads = 0;
+    const spiedFirstRow: EnrichedSquadRow = { ...baseProps.visibleRows[0]! };
+    Object.defineProperty(spiedFirstRow, 'cleanNote', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        noteReads += 1;
+        return 'R872 stable note';
+      },
+    });
+    const spiedRows = [spiedFirstRow, baseProps.visibleRows[1]!];
+
+    // 1. Table mode: toggling filtersOpen and columnsOpen keeps SquadDataTable memoized
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadListView
+            {...baseProps}
+            displayMode="table"
+            filteredRows={spiedRows}
+            visibleRows={spiedRows}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    const tableReadsAfterMount = noteReads;
+    assert.ok(tableReadsAfterMount > 0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Columns/i }));
+    assert.equal(
+      noteReads,
+      tableReadsAfterMount,
+      'Toggling filtersOpen/columnsOpen must not re-render memoized SquadDataTable',
+    );
+
+    // 2. Cards mode: toggling filtersOpen keeps SquadCardsList memoized
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadListView
+            {...baseProps}
+            displayMode="cards"
+            filteredRows={spiedRows}
+            visibleRows={spiedRows}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    const cardsReadsAfterMount = noteReads;
+    assert.ok(cardsReadsAfterMount > tableReadsAfterMount);
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
+    assert.equal(
+      noteReads,
+      cardsReadsAfterMount,
+      'Toggling filtersOpen must not re-render memoized SquadCardsList',
+    );
+  });
 });

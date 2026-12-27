@@ -3616,4 +3616,101 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       );
     });
   });
+
+  test('R872: unmounts chat panel off-tab while preserving unsent composer drafts and pendingPrompt values on return', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const squad = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave();
+    let clearedPendingPromptCount = 0;
+
+    const { rerender } = render(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={squad}
+        clubName="Arsenal FC"
+        currentSaveDate={hydrated.saveDateLabel}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'Check our 62m pressing trigger' } });
+    assert.equal(textarea.value, 'Check our 62m pressing trigger');
+
+    // Switch away to League sub-tab -> Analyst chat panel and composer must unmount
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={squad}
+        clubName="Arsenal FC"
+        currentSaveDate={hydrated.saveDateLabel}
+        hydratedFmSave={hydrated}
+        panel="league"
+        onAddMatch={() => {}}
+      />,
+    );
+    assert.equal(
+      screen.queryByRole('textbox'),
+      null,
+      'AnalystComposer must unmount when switching off the Analyst chat sub-tab',
+    );
+    assert.equal(harness.document.getElementById('hub-panel-analyst'), null);
+
+    // Return to Analyst sub-tab -> unsent draft is restored
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={squad}
+        clubName="Arsenal FC"
+        currentSaveDate={hydrated.saveDateLabel}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+    const restoredTextarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+    assert.equal(
+      restoredTextarea.value,
+      'Check our 62m pressing trigger',
+      'Unsent composer draft must be preserved across off-tab unmount/remount',
+    );
+
+    // Switch back to League, then deliver a pendingPrompt -> switches to chat with pendingPrompt loaded
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={squad}
+        clubName="Arsenal FC"
+        currentSaveDate={hydrated.saveDateLabel}
+        hydratedFmSave={hydrated}
+        panel="league"
+        onAddMatch={() => {}}
+      />,
+    );
+    assert.equal(screen.queryByRole('textbox'), null);
+
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={squad}
+        clubName="Arsenal FC"
+        currentSaveDate={hydrated.saveDateLabel}
+        hydratedFmSave={hydrated}
+        panel="league"
+        pendingPrompt="Review our away defensive transitions"
+        onClearPendingPrompt={() => {
+          clearedPendingPromptCount += 1;
+        }}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      const promptTextarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+      assert.equal(promptTextarea.value, 'Review our away defensive transitions');
+    });
+    assert.equal(clearedPendingPromptCount, 1);
+  });
 });

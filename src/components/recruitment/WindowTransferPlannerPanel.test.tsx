@@ -564,10 +564,13 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
     assert.equal(toggleBtn.getAttribute('aria-controls'), null);
     assert.ok(view.getByTestId('window-plan-summary-bar'));
-    assert.equal(view.getByTestId('window-plan-filled-summary').textContent, '2/2 slots filled');
+    assert.equal(
+      view.getByTestId('window-plan-filled-summary').textContent,
+      '2 squad gaps flagged',
+    );
     assert.equal(view.getByTestId('window-plan-budget-status').textContent, 'On Track');
-    assert.match(view.getByTestId('window-plan-summary-cash').textContent ?? '', /£7\.70M/);
-    assert.match(view.getByTestId('window-plan-summary-wage').textContent ?? '', /£12\.0K\/wk/);
+    assert.match(view.getByTestId('window-plan-summary-cash').textContent ?? '', /£14\.50M/);
+    assert.match(view.getByTestId('window-plan-summary-wage').textContent ?? '', /£42\.0K\/wk/);
     assert.equal(view.queryByTestId('window-plan-body'), null);
 
     // All 5 existing collapsible queues remain intact
@@ -878,9 +881,12 @@ describe('WindowTransferPlannerPanel inside TransferDecisionsView (R766)', () =>
       </WorkspaceSessionProvider>,
     );
 
-    // Collapsed summary reflects Tight status before expanding
-    assert.equal(view.getByTestId('window-plan-filled-summary').textContent, '1/2 slots filled');
-    assert.equal(view.getByTestId('window-plan-budget-status').textContent, 'Tight');
+    // Collapsed summary shows flagged gaps without running the solver before expanding
+    assert.equal(
+      view.getByTestId('window-plan-filled-summary').textContent,
+      '2 squad gaps flagged',
+    );
+    assert.equal(view.getByTestId('window-plan-budget-status').textContent, 'On Track');
 
     // Expand planner to inspect slot warnings, manual override, and storage error feedback
     fireEvent.click(view.getByTestId('window-plan-toggle-btn'));
@@ -2494,5 +2500,119 @@ describe('R851 WindowTransferPlannerPanel cross-tab sync and session resets', ()
       null,
     );
     omittedView.unmount();
+  });
+
+  test('R872: skips solver while collapsed and emits telemetry from post-render effect without synchronous double-solving', async () => {
+    resetTelemetryStateForTests();
+    const captured: Array<{ event: string; props: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r872_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, props) => {
+            captured.push({ event, props: props ?? {} });
+          },
+        }),
+      },
+    );
+
+    try {
+      const storage = createMemoryStorage();
+      const { audit, shortlistByBucketCode: baseShortlist, moveOnItems } = makePlannerFixtures();
+      let shortlistScoreReads = 0;
+      const baseAlt1 = baseShortlist.ST![0]!;
+      const spiedAlt1: ShortlistTargetAdvice = { ...baseAlt1 };
+      Object.defineProperty(spiedAlt1, 'priorityScore', {
+        enumerable: true,
+        configurable: true,
+        get() {
+          shortlistScoreReads += 1;
+          return baseAlt1.priorityScore;
+        },
+      });
+      const shortlistByBucketCode: Record<string, ShortlistTargetAdvice[]> = {
+        ST: [spiedAlt1, baseShortlist.ST![1]!],
+      };
+
+      const view = render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:r872-solver"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CurrencyProvider currencySymbol="£">
+            <WindowTransferPlannerPanel
+              audit={audit}
+              shortlistByBucketCode={shortlistByBucketCode}
+              moveOnItems={moveOnItems}
+              defaultExpanded={false}
+            />
+          </CurrencyProvider>
+        </WorkspaceSessionProvider>,
+      );
+
+      // Collapsed initial render must not invoke buildWindowTransferPlan
+      assert.equal(
+        shortlistScoreReads,
+        0,
+        'Collapsed WindowTransferPlannerPanel must not run buildWindowTransferPlan',
+      );
+      assert.equal(
+        view.getByTestId('window-plan-filled-summary').textContent,
+        '1 squad gap flagged',
+      );
+
+      // Expanding runs the solver once
+      fireEvent.click(view.getByTestId('window-plan-toggle-btn'));
+      const readsPerSingleSolve = shortlistScoreReads;
+      assert.ok(readsPerSingleSolve > 0, 'Expanding planner must run buildWindowTransferPlan');
+
+      // Pick alternative -> solver runs once (not synchronously + in useMemo) and emits telemetry
+      fireEvent.click(view.getByTestId('window-plan-swap-btn-ST'));
+      const beforePick = shortlistScoreReads;
+      fireEvent.click(view.getByTestId('window-plan-pick-ST-1'));
+      assert.equal(
+        shortlistScoreReads - beforePick,
+        readsPerSingleSolve,
+        'Picking an alternative must run buildWindowTransferPlan once, not twice',
+      );
+      assert.ok(
+        captured.some((e) => e.event === 'window_transfer_plan_alternative_picked'),
+        'Expected window_transfer_plan_alternative_picked telemetry event',
+      );
+
+      // Toggle exits -> solver runs once and emits telemetry
+      const beforeExits = shortlistScoreReads;
+      fireEvent.click(view.getByTestId('window-plan-sales-toggle'));
+      assert.equal(
+        shortlistScoreReads - beforeExits,
+        readsPerSingleSolve,
+        'Toggling exits must run buildWindowTransferPlan once, not twice',
+      );
+      assert.ok(
+        captured.some((e) => e.event === 'window_transfer_plan_exits_toggled'),
+        'Expected window_transfer_plan_exits_toggled telemetry event',
+      );
+
+      // Auto-build (via inline Reset confirmation) -> solver runs once and emits telemetry
+      fireEvent.click(view.getByRole('button', { name: /Reset to Auto-build/i }));
+      const beforeAutoBuild = shortlistScoreReads;
+      fireEvent.click(view.getByRole('button', { name: /Confirm Reset/i }));
+      assert.equal(
+        shortlistScoreReads - beforeAutoBuild,
+        readsPerSingleSolve,
+        'Auto-build must run buildWindowTransferPlan once, not twice',
+      );
+      assert.ok(
+        captured.some((e) => e.event === 'window_transfer_plan_auto_built'),
+        'Expected window_transfer_plan_auto_built telemetry event',
+      );
+
+      view.unmount();
+    } finally {
+      resetTelemetryStateForTests();
+    }
   });
 });

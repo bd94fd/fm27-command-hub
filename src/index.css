@@ -474,6 +474,11 @@
   cursor: pointer;
 }
 
+/* SquadDataTable pinned Player column shadow driven by horizontal scroll attribute (R872) */
+[data-scrolled-left='true'] .squad-sticky-player-cell {
+  box-shadow: 6px 0 12px -4px rgba(2, 6, 23, 0.65);
+}
+
 /* Global reduced-motion compliance for Android/desktop accessibility preferences */
 @media (prefers-reduced-motion: reduce) {
   html {

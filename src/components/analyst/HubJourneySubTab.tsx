@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { InlineLazyFallback, LazyBoundary } from '../LazyBoundary';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
@@ -180,57 +180,68 @@ export interface HubLeagueSubTabProps {
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
 }
 
-export const HubLeagueSubTab: React.FC<HubLeagueSubTabProps> = ({
-  clubName,
-  decodedSavePayload,
-  hydratedFmSave,
-  players,
-  customSlots,
-  snapshotResetNonce,
-  leagueRelegatedClubsCount,
-  onOpenRelegatedRaids,
-  onNavigate,
-  onAskAnalyst,
-  onRequestImport,
-  onRequestFullSync,
-  onTrySampleClub,
-  isLoadingSampleClub,
-  trackedTargets,
-  shortlistOverlayTargets,
-  onToggleTrackTarget,
-  onOpenShortlistTarget,
-}) => (
-  <LeagueReportPanel
-    key={snapshotResetNonce}
-    clubName={decodedSavePayload?.meta?.clubName || clubName || 'Your Club'}
-    clubUid={decodedSavePayload?.clubUid ?? null}
-    players={players}
-    leagueStanding={decodedSavePayload?.leagueStanding ?? null}
-    divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
-    crossLeagueValueIndex={
-      hydratedFmSave?.crossLeagueValueIndex ?? decodedSavePayload?.crossLeagueValueIndex ?? null
-    }
-    upcomingFixtures={decodedSavePayload?.upcomingFixtures ?? null}
-    competitionRules={hydratedFmSave?.competitionRules ?? null}
-    startingXiIds={customSlots
-      .map((slot) => slot.playerId)
-      .filter((id): id is string => Boolean(id))}
-    agreedDeals={hydratedFmSave?.agreedDeals ?? decodedSavePayload?.agreedDeals ?? null}
-    wagePayrollWeekly={decodedSavePayload?.finances?.wagePayrollWeekly ?? null}
-    wageBudgetWeekly={decodedSavePayload?.finances?.wageBudgetWeekly ?? null}
-    saveDate={hydratedFmSave?.saveDateLabel ?? null}
-    relegatedClubsCount={leagueRelegatedClubsCount}
-    onOpenRelegatedRaids={
-      onOpenRelegatedRaids ?? (onNavigate ? () => onNavigate('recruitment') : undefined)
-    }
-    onAskAnalyst={onAskAnalyst}
-    onRequestImport={onRequestImport}
-    onRequestFullSync={onRequestFullSync}
-    onTrySampleClub={onTrySampleClub}
-    isLoadingSampleClub={isLoadingSampleClub}
-    trackedTargets={trackedTargets}
-    shortlistOverlayTargets={shortlistOverlayTargets}
-    onToggleTrackTarget={onToggleTrackTarget}
-    onOpenShortlistTarget={onOpenShortlistTarget}
-  />
+export const HubLeagueSubTab: React.FC<HubLeagueSubTabProps> = React.memo(
+  ({
+    clubName,
+    decodedSavePayload,
+    hydratedFmSave,
+    players,
+    customSlots,
+    snapshotResetNonce,
+    leagueRelegatedClubsCount,
+    onOpenRelegatedRaids,
+    onNavigate,
+    onAskAnalyst,
+    onRequestImport,
+    onRequestFullSync,
+    onTrySampleClub,
+    isLoadingSampleClub,
+    trackedTargets,
+    shortlistOverlayTargets,
+    onToggleTrackTarget,
+    onOpenShortlistTarget,
+  }) => {
+    const startingXiIds = useMemo(
+      () => customSlots.map((slot) => slot.playerId).filter((id): id is string => Boolean(id)),
+      [customSlots],
+    );
+    const handleFallbackRelegatedRaids = useCallback(() => {
+      onNavigate?.('recruitment');
+    }, [onNavigate]);
+
+    return (
+      <LeagueReportPanel
+        key={snapshotResetNonce}
+        clubName={decodedSavePayload?.meta?.clubName || clubName || 'Your Club'}
+        clubUid={decodedSavePayload?.clubUid ?? null}
+        players={players}
+        leagueStanding={decodedSavePayload?.leagueStanding ?? null}
+        divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
+        crossLeagueValueIndex={
+          hydratedFmSave?.crossLeagueValueIndex ?? decodedSavePayload?.crossLeagueValueIndex ?? null
+        }
+        upcomingFixtures={decodedSavePayload?.upcomingFixtures ?? null}
+        competitionRules={hydratedFmSave?.competitionRules ?? null}
+        startingXiIds={startingXiIds}
+        agreedDeals={hydratedFmSave?.agreedDeals ?? decodedSavePayload?.agreedDeals ?? null}
+        wagePayrollWeekly={decodedSavePayload?.finances?.wagePayrollWeekly ?? null}
+        wageBudgetWeekly={decodedSavePayload?.finances?.wageBudgetWeekly ?? null}
+        saveDate={hydratedFmSave?.saveDateLabel ?? null}
+        relegatedClubsCount={leagueRelegatedClubsCount}
+        onOpenRelegatedRaids={
+          onOpenRelegatedRaids ?? (onNavigate ? handleFallbackRelegatedRaids : undefined)
+        }
+        onAskAnalyst={onAskAnalyst}
+        onRequestImport={onRequestImport}
+        onRequestFullSync={onRequestFullSync}
+        onTrySampleClub={onTrySampleClub}
+        isLoadingSampleClub={isLoadingSampleClub}
+        trackedTargets={trackedTargets}
+        shortlistOverlayTargets={shortlistOverlayTargets}
+        onToggleTrackTarget={onToggleTrackTarget}
+        onOpenShortlistTarget={onOpenShortlistTarget}
+      />
+    );
+  },
 );
+HubLeagueSubTab.displayName = 'HubLeagueSubTab';

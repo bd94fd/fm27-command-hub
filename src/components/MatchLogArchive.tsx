@@ -67,6 +67,12 @@ import {
 } from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 
+const EMPTY_VENUE_SPLITS = buildVenueSplits([]);
+const EMPTY_FORMATION_SPLITS = buildFormationSplits([]);
+const EMPTY_OPPONENT_CONQUEST_SUMMARY = buildOpponentConquestSummary([]);
+const EMPTY_MOMENTUM_SUMMARY = buildMatchMomentumSummary([]);
+const EMPTY_SEASON_CHRONICLE: ReturnType<typeof buildSeasonChronicle> = [];
+
 const MatchXgMomentumChart = createRetryableLazy(() =>
   import('./charts/MatchXgMomentumChart').then((m) => ({
     default: m.MatchXgMomentumChart,
@@ -319,157 +325,179 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       return next;
     });
   };
-  const handleToggleDesktopAnalytics = () =>
-    toggleDesktopPref(setShowDesktopAnalytics, 'matchesDesktopAnalytics');
-  const handleToggleDesktopConquestDex = () =>
-    toggleDesktopPref(setShowDesktopConquestDex, 'matchesDesktopConquestDex');
+  const handleToggleDesktopAnalytics = useCallback(
+    () => toggleDesktopPref(setShowDesktopAnalytics, 'matchesDesktopAnalytics'),
+    [],
+  );
+  const handleToggleDesktopConquestDex = useCallback(
+    () => toggleDesktopPref(setShowDesktopConquestDex, 'matchesDesktopConquestDex'),
+    [],
+  );
 
-  const handleDismissAiDebriefError = (matchId: string) => {
+  const handleDismissAiDebriefError = useCallback((matchId: string) => {
     setAiDebriefErrorByMatchId((prev) => {
       if (!(matchId in prev)) return prev;
       const next = { ...prev };
       delete next[matchId];
       return next;
     });
-  };
+  }, []);
 
-  const handleRequestAiDebrief = async (m: MatchLogEntry) => {
-    const setDebriefError = (msg: string) =>
-      setAiDebriefErrorByMatchId((prev) => ({ ...prev, [m.id]: msg }));
-    if (isDeviceOffline()) {
-      setDebriefError(
-        formatAiErrorMessage(
-          new ApiResponseError('Device is offline', {
-            status: 0,
-            kind: 'network',
-            retryable: true,
-            reason: 'Device is offline',
-          }),
-          { surface: 'match-debrief' },
-        ),
-      );
-      return;
-    }
-    const { signal, isCurrent, didTimeout, finish } = beginDebriefRequest();
-    setLoadingAiMatchId(m.id);
-    handleDismissAiDebriefError(m.id);
-    captureEvent('ai_match_debrief_requested', {
-      has_tactic_summary: Boolean(activeTacticSummary),
-    });
-    const trimOpt = (v?: string | null) => (typeof v === 'string' && v.trim()) || undefined;
-    const rawBuild = trimOpt(activeBuild);
+  const handleToggleDebrief = useCallback((matchId: string) => {
+    setOpenDebriefMatchId((curr) => (curr === matchId ? null : matchId));
+  }, []);
 
-    try {
-      const res = await hubAuthFetch('/api/fm27/match-debrief', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal,
-        body: JSON.stringify({
-          clubName: clubName || 'Managed Club',
-          currencySymbol,
-          activeShape: trimOpt(activeShape),
-          activeTacticSummary: trimOpt(activeTacticSummary),
-          activeBuild: rawBuild && !/^unknown$/i.test(rawBuild) ? rawBuild : undefined,
-          divisionLevel: trimOpt(divisionLevel),
-          squadProfileSummary: trimOpt(squadProfileSummary),
-          activePlaybookRules: trimOpt(activePlaybookRules),
-          matchSummary: {
-            date: m.date,
-            competition: m.competition,
-            opponent: m.opponent,
-            venue: m.venue,
-            result: m.result,
-            score: m.score,
-            xGFor: m.xGFor,
-            xGAgainst: m.xGAgainst,
-            possession: m.possession,
-            passCompletion: m.passCompletion,
-            shotsFor: m.shotsFor,
-            shotsAgainst: m.shotsAgainst,
-            cccFor: m.cccFor,
-            cccAgainst: m.cccAgainst,
-          },
-        }),
-      });
-      if (!isCurrent()) return;
-      if (res.status === 404) {
-        captureEvent('ai_match_debrief_failed', {
-          reason: 'endpoint_not_found',
-          http_status: 404,
-        });
-        setDebriefError(formatAiErrorMessage({ status: 404 }, { surface: 'match-debrief' }));
+  const handleRequestAiDebrief = useCallback(
+    async (m: MatchLogEntry) => {
+      const setDebriefError = (msg: string) =>
+        setAiDebriefErrorByMatchId((prev) => ({ ...prev, [m.id]: msg }));
+      if (isDeviceOffline()) {
+        setDebriefError(
+          formatAiErrorMessage(
+            new ApiResponseError('Device is offline', {
+              status: 0,
+              kind: 'network',
+              retryable: true,
+              reason: 'Device is offline',
+            }),
+            { surface: 'match-debrief' },
+          ),
+        );
         return;
       }
-      const [{ parseMatchDebriefResponse }, rawData] = await Promise.all([
-        import('../utils/analystResponse'),
-        parseJsonApiResponse<unknown>(
-          res,
-          'Live AI Match Debrief could not complete this request.',
-        ),
-      ]);
-      if (!isCurrent()) return;
-      const parsed = parseMatchDebriefResponse(rawData);
-      if (parsed) {
-        const debriefProse = [
-          parsed.headlineVerdict,
-          parsed.xgAndExecutionAudit,
-          ...parsed.primaryTacticalFlaws,
-          ...parsed.subOptimalRoleCombinations,
-          ...parsed.inGameAdjustmentRecommendations,
-        ]
-          .filter(Boolean)
-          .join('\n');
-        const sourceCitations = mergeAnalystCitations(parsed.sourceCitations, debriefProse);
-        const mergedAccuracyWarnings = mergeFm27AccuracyWarnings(
-          parsed.accuracyWarnings,
-          debriefProse,
-          { expectedCurrencySymbol: currencySymbol },
-        );
-        setAiDebriefByMatchId((prev) => ({
-          ...prev,
-          [m.id]: {
-            ...parsed,
-            sourceCitations: sourceCitations.length ? sourceCitations : undefined,
-            accuracyWarnings: mergedAccuracyWarnings.length ? mergedAccuracyWarnings : undefined,
-            source: 'Tactical Analyst',
-          },
-        }));
-        captureEvent('ai_match_debrief_completed', {
-          flaw_count: parsed.primaryTacticalFlaws.length,
-          recommendation_count: parsed.inGameAdjustmentRecommendations.length,
-          citation_count: sourceCitations.length,
-        });
-      } else {
-        captureEvent('ai_match_debrief_incomplete');
-        setDebriefError(
-          'AI debrief response was incomplete — showing deterministic Playbook audit.',
-        );
-      }
-    } catch (err) {
-      if (!isCurrent()) return;
-      const timedOut = didTimeout();
-      if (!timedOut && (signal.aborted || isAbortError(err))) return;
-      const effectiveError = timedOut
-        ? new ApiResponseError('The AI request timed out before finishing.', {
-            status: 408,
-            kind: 'http',
-            retryable: true,
-            reason: 'Client request timeout',
-          })
-        : err;
-      const classified = classifyAiFailure(effectiveError);
-      captureEvent('ai_match_debrief_failed', {
-        reason: classified.reason,
-        http_status: classified.httpStatus,
+      const { signal, isCurrent, didTimeout, finish } = beginDebriefRequest();
+      setLoadingAiMatchId(m.id);
+      handleDismissAiDebriefError(m.id);
+      captureEvent('ai_match_debrief_requested', {
+        has_tactic_summary: Boolean(activeTacticSummary),
       });
-      setDebriefError(formatAiErrorMessage(effectiveError, { surface: 'match-debrief' }));
-    } finally {
-      finish();
-      if (isCurrent()) {
-        setLoadingAiMatchId(null);
+      const trimOpt = (v?: string | null) => (typeof v === 'string' && v.trim()) || undefined;
+      const rawBuild = trimOpt(activeBuild);
+
+      try {
+        const res = await hubAuthFetch('/api/fm27/match-debrief', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal,
+          body: JSON.stringify({
+            clubName: clubName || 'Managed Club',
+            currencySymbol,
+            activeShape: trimOpt(activeShape),
+            activeTacticSummary: trimOpt(activeTacticSummary),
+            activeBuild: rawBuild && !/^unknown$/i.test(rawBuild) ? rawBuild : undefined,
+            divisionLevel: trimOpt(divisionLevel),
+            squadProfileSummary: trimOpt(squadProfileSummary),
+            activePlaybookRules: trimOpt(activePlaybookRules),
+            matchSummary: {
+              date: m.date,
+              competition: m.competition,
+              opponent: m.opponent,
+              venue: m.venue,
+              result: m.result,
+              score: m.score,
+              xGFor: m.xGFor,
+              xGAgainst: m.xGAgainst,
+              possession: m.possession,
+              passCompletion: m.passCompletion,
+              shotsFor: m.shotsFor,
+              shotsAgainst: m.shotsAgainst,
+              cccFor: m.cccFor,
+              cccAgainst: m.cccAgainst,
+            },
+          }),
+        });
+        if (!isCurrent()) return;
+        if (res.status === 404) {
+          captureEvent('ai_match_debrief_failed', {
+            reason: 'endpoint_not_found',
+            http_status: 404,
+          });
+          setDebriefError(formatAiErrorMessage({ status: 404 }, { surface: 'match-debrief' }));
+          return;
+        }
+        const [{ parseMatchDebriefResponse }, rawData] = await Promise.all([
+          import('../utils/analystResponse'),
+          parseJsonApiResponse<unknown>(
+            res,
+            'Live AI Match Debrief could not complete this request.',
+          ),
+        ]);
+        if (!isCurrent()) return;
+        const parsed = parseMatchDebriefResponse(rawData);
+        if (parsed) {
+          const debriefProse = [
+            parsed.headlineVerdict,
+            parsed.xgAndExecutionAudit,
+            ...parsed.primaryTacticalFlaws,
+            ...parsed.subOptimalRoleCombinations,
+            ...parsed.inGameAdjustmentRecommendations,
+          ]
+            .filter(Boolean)
+            .join('\n');
+          const sourceCitations = mergeAnalystCitations(parsed.sourceCitations, debriefProse);
+          const mergedAccuracyWarnings = mergeFm27AccuracyWarnings(
+            parsed.accuracyWarnings,
+            debriefProse,
+            { expectedCurrencySymbol: currencySymbol },
+          );
+          setAiDebriefByMatchId((prev) => ({
+            ...prev,
+            [m.id]: {
+              ...parsed,
+              sourceCitations: sourceCitations.length ? sourceCitations : undefined,
+              accuracyWarnings: mergedAccuracyWarnings.length ? mergedAccuracyWarnings : undefined,
+              source: 'Tactical Analyst',
+            },
+          }));
+          captureEvent('ai_match_debrief_completed', {
+            flaw_count: parsed.primaryTacticalFlaws.length,
+            recommendation_count: parsed.inGameAdjustmentRecommendations.length,
+            citation_count: sourceCitations.length,
+          });
+        } else {
+          captureEvent('ai_match_debrief_incomplete');
+          setDebriefError(
+            'AI debrief response was incomplete — showing deterministic Playbook audit.',
+          );
+        }
+      } catch (err) {
+        if (!isCurrent()) return;
+        const timedOut = didTimeout();
+        if (!timedOut && (signal.aborted || isAbortError(err))) return;
+        const effectiveError = timedOut
+          ? new ApiResponseError('The AI request timed out before finishing.', {
+              status: 408,
+              kind: 'http',
+              retryable: true,
+              reason: 'Client request timeout',
+            })
+          : err;
+        const classified = classifyAiFailure(effectiveError);
+        captureEvent('ai_match_debrief_failed', {
+          reason: classified.reason,
+          http_status: classified.httpStatus,
+        });
+        setDebriefError(formatAiErrorMessage(effectiveError, { surface: 'match-debrief' }));
+      } finally {
+        finish();
+        if (isCurrent()) {
+          setLoadingAiMatchId(null);
+        }
       }
-    }
-  };
+    },
+    [
+      activeBuild,
+      activePlaybookRules,
+      activeShape,
+      activeTacticSummary,
+      beginDebriefRequest,
+      clubName,
+      currencySymbol,
+      divisionLevel,
+      handleDismissAiDebriefError,
+      squadProfileSummary,
+    ],
+  );
 
   const activeSeason =
     selectedSeason === 'ALL' || (selectedSeason && seasons.includes(selectedSeason))
@@ -503,16 +531,63 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     );
   }, [seasonScopedMatches, activeCompFilter]);
 
-  const venueSplits = useMemo(() => buildVenueSplits(seasonAndCompMatches), [seasonAndCompMatches]);
+  const isMobileViewport = useIsMobileViewport('compact');
+  const [mobileSection, setMobileSection] = useState<MatchesPanel>(() =>
+    externalViewRequest?.requestId ? externalViewRequest.view : 'matches',
+  );
+  const lastHandledViewRequestIdRef = useRef<number>(externalViewRequest?.requestId ?? 0);
+  useEffect(() => {
+    if (
+      !externalViewRequest?.requestId ||
+      externalViewRequest.requestId === lastHandledViewRequestIdRef.current
+    ) {
+      return;
+    }
+    lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
+    setMobileSection(externalViewRequest.view);
+  }, [externalViewRequest]);
+  useSubtabTelemetry({
+    workspace: 'matches',
+    activeSubtab: mobileSection,
+    emitOnMount: Boolean(externalViewRequest?.requestId),
+  });
+  const handleSelectMobileSection = useCallback(
+    (next: MatchesPanel) => {
+      setMobileSection(next);
+      setShowMobileSummary(false);
+      onViewChange?.(next);
+    },
+    [onViewChange],
+  );
+  const shouldMountTrends =
+    matches.length === 0
+      ? false
+      : matches.length < 2
+        ? !isMobileViewport
+        : mobileSection === 'trends';
+  const shouldMountMatchList = matches.length < 2 || mobileSection === 'matches';
+  const shouldMountAnalyticsPanel = showDesktopAnalytics || showMobileSummary;
+  const needsOpponentConquestSummary = shouldMountMatchList || opponentFilter !== null;
+
+  const venueSplits = useMemo(
+    () => (shouldMountAnalyticsPanel ? buildVenueSplits(seasonAndCompMatches) : EMPTY_VENUE_SPLITS),
+    [shouldMountAnalyticsPanel, seasonAndCompMatches],
+  );
 
   const formationSplits = useMemo(
-    () => buildFormationSplits(seasonAndCompMatches),
-    [seasonAndCompMatches],
+    () =>
+      shouldMountAnalyticsPanel
+        ? buildFormationSplits(seasonAndCompMatches)
+        : EMPTY_FORMATION_SPLITS,
+    [shouldMountAnalyticsPanel, seasonAndCompMatches],
   );
 
   const opponentConquestSummary = useMemo(
-    () => buildOpponentConquestSummary(seasonAndCompMatches),
-    [seasonAndCompMatches],
+    () =>
+      needsOpponentConquestSummary
+        ? buildOpponentConquestSummary(seasonAndCompMatches)
+        : EMPTY_OPPONENT_CONQUEST_SUMMARY,
+    [needsOpponentConquestSummary, seasonAndCompMatches],
   );
 
   const activeOpponentRow = opponentFilter
@@ -548,56 +623,67 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     );
   }, [seasonAndCompMatches, venueFilter, effectiveFormationFilter, effectiveOpponentFilter]);
 
-  const emitOpponentFilterTelemetry = (
-    action: 'apply' | 'clear',
-    source: ConquestDexFilterSourceValue,
-    targetKey: string | null,
-    visibleCount: number,
-  ) => {
-    const row = targetKey
-      ? opponentConquestSummary.rows.find((entry) => entry.normalizedKey === targetKey)
-      : undefined;
-    captureEvent('conquest_dex_opponent_filter_changed', {
-      action,
-      source,
-      is_nemesis: Boolean(
-        row && opponentConquestSummary.nemesis?.normalizedKey === row.normalizedKey,
-      ),
-      ...(row ? { opponent_status: row.status } : {}),
-      visible_count: visibleCount,
-    });
-  };
+  const emitOpponentFilterTelemetry = useCallback(
+    (
+      action: 'apply' | 'clear',
+      source: ConquestDexFilterSourceValue,
+      targetKey: string | null,
+      visibleCount: number,
+    ) => {
+      const row = targetKey
+        ? opponentConquestSummary.rows.find((entry) => entry.normalizedKey === targetKey)
+        : undefined;
+      captureEvent('conquest_dex_opponent_filter_changed', {
+        action,
+        source,
+        is_nemesis: Boolean(
+          row && opponentConquestSummary.nemesis?.normalizedKey === row.normalizedKey,
+        ),
+        ...(row ? { opponent_status: row.status } : {}),
+        visible_count: visibleCount,
+      });
+    },
+    [opponentConquestSummary],
+  );
 
-  const countMatchesForOpponent = (nextOpponentKey: string | null) =>
-    seasonAndCompMatches.filter(
-      (m) =>
-        matchesVenueFilter(m, venueFilter) &&
-        matchesFormationFilter(m, effectiveFormationFilter) &&
-        matchesOpponentFilter(m, nextOpponentKey),
-    ).length;
+  const countMatchesForOpponent = useCallback(
+    (nextOpponentKey: string | null) =>
+      seasonAndCompMatches.filter(
+        (m) =>
+          matchesVenueFilter(m, venueFilter) &&
+          matchesFormationFilter(m, effectiveFormationFilter) &&
+          matchesOpponentFilter(m, nextOpponentKey),
+      ).length,
+    [seasonAndCompMatches, venueFilter, effectiveFormationFilter],
+  );
 
-  const handleToggleOpponentFilter = (
-    normalizedKey: string,
-    source: ConquestDexFilterSourceValue = 'table_row',
-  ) => {
-    const isActivating = opponentFilter !== normalizedKey;
-    const nextKey = isActivating ? normalizedKey : null;
-    setOpponentFilter(nextKey);
-    if (isActivating) {
-      setShowDesktopConquestDex(false);
-    }
-    emitOpponentFilterTelemetry(
-      isActivating ? 'apply' : 'clear',
-      source,
-      normalizedKey,
-      countMatchesForOpponent(nextKey),
-    );
-  };
+  const handleToggleOpponentFilter = useCallback(
+    (normalizedKey: string, source: ConquestDexFilterSourceValue = 'table_row') => {
+      const isActivating = opponentFilter !== normalizedKey;
+      const nextKey = isActivating ? normalizedKey : null;
+      setOpponentFilter(nextKey);
+      if (isActivating) {
+        setShowDesktopConquestDex(false);
+      }
+      emitOpponentFilterTelemetry(
+        isActivating ? 'apply' : 'clear',
+        source,
+        normalizedKey,
+        countMatchesForOpponent(nextKey),
+      );
+    },
+    [opponentFilter, emitOpponentFilterTelemetry, countMatchesForOpponent],
+  );
 
   const {
     registerTarget: registerOpponentFilterFocusTarget,
     requestFocus: requestOpponentFilterFocus,
   } = useInlineFocusHandoff();
+
+  const conquestDexToggleRef = useMemo(
+    () => registerOpponentFilterFocusTarget('conquest-dex-toggle'),
+    [registerOpponentFilterFocusTarget],
+  );
 
   const handleClearOpponentFilter = (
     source: Exclude<ConquestDexFilterSourceValue, 'table_row' | 'nemesis_spotlight'>,
@@ -617,40 +703,6 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
 
   // A long career holds hundreds of matches. Rendering every card at once puts
   // thousands of nodes in the DOM and blocks the main thread on a phone.
-  const isMobileViewport = useIsMobileViewport('compact');
-  const [mobileSection, setMobileSection] = useState<MatchesPanel>(() =>
-    externalViewRequest?.requestId ? externalViewRequest.view : 'matches',
-  );
-  const lastHandledViewRequestIdRef = useRef<number>(externalViewRequest?.requestId ?? 0);
-  useEffect(() => {
-    if (
-      !externalViewRequest?.requestId ||
-      externalViewRequest.requestId === lastHandledViewRequestIdRef.current
-    ) {
-      return;
-    }
-    lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
-    setMobileSection(externalViewRequest.view);
-  }, [externalViewRequest]);
-  useSubtabTelemetry({
-    workspace: 'matches',
-    activeSubtab: mobileSection,
-    emitOnMount: Boolean(externalViewRequest?.requestId),
-  });
-  const handleSelectMobileSection = useCallback(
-    (next: MatchesPanel) => {
-      setMobileSection(next);
-      setShowMobileSummary(false);
-      onViewChange?.(next);
-    },
-    [onViewChange],
-  );
-  const shouldMountTrends =
-    matches.length === 0
-      ? false
-      : matches.length < 2
-        ? !isMobileViewport
-        : mobileSection === 'trends';
   useInnerTabSwipe(['matches', 'trends'] as const, mobileSection, handleSelectMobileSection);
   useEffect(() => {
     setShowMobileSummary(false);
@@ -665,7 +717,21 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     effectiveFormationFilter,
     effectiveOpponentFilter,
   ]);
-  const visibleMatches = takeLeadingWindow(filteredMatches, visibleMatchLimit);
+  const visibleMatches = useMemo(
+    () => takeLeadingWindow(filteredMatches, visibleMatchLimit),
+    [filteredMatches, visibleMatchLimit],
+  );
+  const visibleMatchEntries = useMemo(
+    () =>
+      shouldMountMatchList
+        ? visibleMatches.map((m) => ({
+            match: m,
+            seasonLabel: getFootballSeasonLabel(m.date),
+            compBucket: classifyMatchEntryBucket(m, seasonScopedMatches),
+          }))
+        : [],
+    [shouldMountMatchList, visibleMatches, seasonScopedMatches],
+  );
 
   const filteredXgStats = useMemo(() => {
     let count = 0;
@@ -721,16 +787,18 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const [chronicleScope, setChronicleScope] = useState<MatchCompetitionFilter>('competitive');
 
   const momentumSummary = useMemo(
-    () => buildMatchMomentumSummary(filteredMatches),
-    [filteredMatches],
+    () => (shouldMountTrends ? buildMatchMomentumSummary(filteredMatches) : EMPTY_MOMENTUM_SUMMARY),
+    [shouldMountTrends, filteredMatches],
   );
 
   const seasonChronicle = useMemo(
     () =>
-      buildSeasonChronicle(
-        matches.filter((m) => matchesEntryCompetitionFilter(m, chronicleScope, matches)),
-      ),
-    [matches, chronicleScope],
+      shouldMountTrends
+        ? buildSeasonChronicle(
+            matches.filter((m) => matchesEntryCompetitionFilter(m, chronicleScope, matches)),
+          )
+        : EMPTY_SEASON_CHRONICLE,
+    [shouldMountTrends, matches, chronicleScope],
   );
 
   const activeScopeLabel = `${[
@@ -873,7 +941,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         <button
           type="button"
           aria-expanded={showDesktopAnalytics}
-          aria-controls="match-analytics-desktop-panel"
+          aria-controls={showDesktopAnalytics ? 'match-analytics-desktop-panel' : undefined}
           onClick={handleToggleDesktopAnalytics}
           className="inline-flex items-center gap-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
@@ -886,174 +954,178 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         </button>
       </div>
 
-      <div id="match-analytics-desktop-panel" className={desktopAnalyticsPanelClass}>
-        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <SectionHeading
-                level={2}
-                scale="section"
-                className="desktop-shell:hidden text-slate-900 dark:text-white"
-              >
-                Match Analytics
-              </SectionHeading>
-              <span className="desktop-shell:hidden rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
-                {activeScopeLabel}
-              </span>
+      {shouldMountAnalyticsPanel && (
+        <div id="match-analytics-desktop-panel" className={desktopAnalyticsPanelClass}>
+          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <SectionHeading
+                  level={2}
+                  scale="section"
+                  className="desktop-shell:hidden text-slate-900 dark:text-white"
+                >
+                  Match Analytics
+                </SectionHeading>
+                <span className="desktop-shell:hidden rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  {activeScopeLabel}
+                </span>
+              </div>
+              <p className="hidden sm:block type-body text-slate-500 dark:text-slate-400 mt-1">
+                Select League, Cup, or Friendlies below to filter the xG chart, momentum story, and
+                match log together.
+              </p>
             </div>
-            <p className="hidden sm:block type-body text-slate-500 dark:text-slate-400 mt-1">
-              Select League, Cup, or Friendlies below to filter the xG chart, momentum story, and
-              match log together.
-            </p>
+            {liveLeagueRecord && (
+              <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-mono text-slate-700 dark:text-slate-200 font-semibold">
+                {liveLeagueRecord}
+              </span>
+            )}
           </div>
-          {liveLeagueRecord && (
-            <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-mono text-slate-700 dark:text-slate-200 font-semibold">
-              {liveLeagueRecord}
-            </span>
-          )}
-        </div>
 
-        {/* Clickable Competition Scope Cards (stacked below sm, 3-up from sm upward) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-xs">
-          {(
-            [
-              {
-                id: 'league' as const,
-                label: 'League',
-                rec: seasonScopeBreakdown.league,
-                activeCls:
-                  'border-emerald-600 bg-emerald-50 dark:border-emerald-500/60 dark:bg-emerald-950/35',
-                idleCls:
-                  'surface-elevated hover:border-emerald-500/50 dark:hover:border-emerald-500/35',
-                accent: 'text-emerald-700 dark:text-emerald-300',
-              },
-              {
-                id: 'cup' as const,
-                label: 'Cup',
-                rec: seasonScopeBreakdown.cup,
-                activeCls: 'border-sky-600 bg-sky-50 dark:border-sky-500/60 dark:bg-sky-950/35',
-                idleCls: 'surface-elevated hover:border-sky-500/50 dark:hover:border-sky-500/35',
-                accent: 'text-sky-700 dark:text-sky-300',
-              },
-              {
-                id: 'friendly' as const,
-                label: 'Friendlies',
-                rec: seasonScopeBreakdown.friendly,
-                activeCls:
-                  'border-amber-600 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-950/25',
-                idleCls:
-                  'surface-elevated hover:border-amber-500/50 dark:hover:border-amber-500/35',
-                accent: 'text-amber-700 dark:text-amber-300',
-              },
-            ] as const
-          ).map((card) => {
-            const isActive = activeCompFilter === card.id;
-            return (
-              <ToggleButton
-                key={card.id}
-                pressed={isActive}
-                onClick={() =>
-                  setCompFilter((curr) => (curr === card.id ? 'competitive' : card.id))
-                }
-                className={`min-h-[44px] rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
-                  isActive ? card.activeCls : card.idleCls
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1 type-label">
-                  <span className={`truncate ${card.accent}`}>{card.label}</span>
-                  <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-200 shrink-0">
-                    {card.rec.played}
-                  </span>
-                </div>
-                {card.rec.played === 0 ? (
-                  <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">0 GP</div>
-                ) : (
-                  <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums text-xs sm:text-sm">
-                    <span className="text-slate-900 dark:text-white font-semibold">
-                      {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:
-                      {card.rec.goalsAgainst})
-                    </span>
-                    <span className="type-meta text-slate-600 dark:text-slate-300">
-                      {card.rec.xgDiff !== null
-                        ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
-                        : 'No xG'}
+          {/* Clickable Competition Scope Cards (stacked below sm, 3-up from sm upward) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-xs">
+            {(
+              [
+                {
+                  id: 'league' as const,
+                  label: 'League',
+                  rec: seasonScopeBreakdown.league,
+                  activeCls:
+                    'border-emerald-600 bg-emerald-50 dark:border-emerald-500/60 dark:bg-emerald-950/35',
+                  idleCls:
+                    'surface-elevated hover:border-emerald-500/50 dark:hover:border-emerald-500/35',
+                  accent: 'text-emerald-700 dark:text-emerald-300',
+                },
+                {
+                  id: 'cup' as const,
+                  label: 'Cup',
+                  rec: seasonScopeBreakdown.cup,
+                  activeCls: 'border-sky-600 bg-sky-50 dark:border-sky-500/60 dark:bg-sky-950/35',
+                  idleCls: 'surface-elevated hover:border-sky-500/50 dark:hover:border-sky-500/35',
+                  accent: 'text-sky-700 dark:text-sky-300',
+                },
+                {
+                  id: 'friendly' as const,
+                  label: 'Friendlies',
+                  rec: seasonScopeBreakdown.friendly,
+                  activeCls:
+                    'border-amber-600 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-950/25',
+                  idleCls:
+                    'surface-elevated hover:border-amber-500/50 dark:hover:border-amber-500/35',
+                  accent: 'text-amber-700 dark:text-amber-300',
+                },
+              ] as const
+            ).map((card) => {
+              const isActive = activeCompFilter === card.id;
+              return (
+                <ToggleButton
+                  key={card.id}
+                  pressed={isActive}
+                  onClick={() =>
+                    setCompFilter((curr) => (curr === card.id ? 'competitive' : card.id))
+                  }
+                  className={`min-h-[44px] rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
+                    isActive ? card.activeCls : card.idleCls
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 type-label">
+                    <span className={`truncate ${card.accent}`}>{card.label}</span>
+                    <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-200 shrink-0">
+                      {card.rec.played}
                     </span>
                   </div>
-                )}
-              </ToggleButton>
-            );
-          })}
+                  {card.rec.played === 0 ? (
+                    <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">0 GP</div>
+                  ) : (
+                    <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums text-xs sm:text-sm">
+                      <span className="text-slate-900 dark:text-white font-semibold">
+                        {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:
+                        {card.rec.goalsAgainst})
+                      </span>
+                      <span className="type-meta text-slate-600 dark:text-slate-300">
+                        {card.rec.xgDiff !== null
+                          ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
+                          : 'No xG'}
+                      </span>
+                    </div>
+                  )}
+                </ToggleButton>
+              );
+            })}
+          </div>
+
+          {/* 4-Card Synced KPI Strip */}
+          {filteredMatches.length > 0 && (
+            <KpiStrip columns={4}>
+              <KpiTile
+                label="Record & Pace"
+                value={`${wins}W-${draws}D-${losses}L`}
+                sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
+                sublabelClassName="font-mono tabular-nums text-emerald-700 dark:text-emerald-300"
+              />
+              <KpiTile
+                label="Goals & Clean Sheets"
+                value={
+                  <>
+                    {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
+                    <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+                      ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
+                      {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
+                    </span>
+                  </>
+                }
+                sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
+                sublabelClassName="font-mono tabular-nums text-sky-700 dark:text-sky-300"
+              />
+              <KpiTile
+                label="xG & Finishing"
+                value={
+                  filteredXgStats.count > 0
+                    ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
+                    : '--'
+                }
+                valueClassName={
+                  filteredXgStats.count > 0 ? undefined : 'text-slate-500 dark:text-slate-400'
+                }
+                sublabel={
+                  filteredXgStats.count > 0
+                    ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
+                    : 'No xG tracked'
+                }
+                sublabelClassName={
+                  filteredXgStats.count > 0
+                    ? `font-mono tabular-nums ${
+                        desktopXgDiff >= 0
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-rose-700 dark:text-rose-300'
+                      }`
+                    : 'text-slate-500 dark:text-slate-400'
+                }
+              />
+              <KpiTile
+                label="Home vs Away"
+                value={`H: ${filteredXgStats.homeRecord}`}
+                sublabel={`A: ${filteredXgStats.awayRecord}`}
+                sublabelClassName="font-mono tabular-nums text-slate-600 dark:text-slate-300"
+              />
+            </KpiStrip>
+          )}
+
+          {/* Venue & Formation Breakdown Panel */}
+          {seasonAndCompMatches.length > 0 && (
+            <MatchSplitsBreakdown
+              venueSplits={venueSplits}
+              formationSplits={formationSplits}
+              activeVenueFilter={venueFilter}
+              activeFormationFilter={effectiveFormationFilter}
+              onToggleVenueFilter={(v) => setVenueFilter((curr) => (curr === v ? 'all' : v))}
+              onToggleFormationFilter={(f) =>
+                setFormationFilter((curr) => (curr === f ? 'all' : f))
+              }
+            />
+          )}
         </div>
-
-        {/* 4-Card Synced KPI Strip */}
-        {filteredMatches.length > 0 && (
-          <KpiStrip columns={4}>
-            <KpiTile
-              label="Record & Pace"
-              value={`${wins}W-${draws}D-${losses}L`}
-              sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
-              sublabelClassName="font-mono tabular-nums text-emerald-700 dark:text-emerald-300"
-            />
-            <KpiTile
-              label="Goals & Clean Sheets"
-              value={
-                <>
-                  {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
-                  <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-                    ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
-                    {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
-                  </span>
-                </>
-              }
-              sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
-              sublabelClassName="font-mono tabular-nums text-sky-700 dark:text-sky-300"
-            />
-            <KpiTile
-              label="xG & Finishing"
-              value={
-                filteredXgStats.count > 0
-                  ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
-                  : '--'
-              }
-              valueClassName={
-                filteredXgStats.count > 0 ? undefined : 'text-slate-500 dark:text-slate-400'
-              }
-              sublabel={
-                filteredXgStats.count > 0
-                  ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
-                  : 'No xG tracked'
-              }
-              sublabelClassName={
-                filteredXgStats.count > 0
-                  ? `font-mono tabular-nums ${
-                      desktopXgDiff >= 0
-                        ? 'text-emerald-700 dark:text-emerald-300'
-                        : 'text-rose-700 dark:text-rose-300'
-                    }`
-                  : 'text-slate-500 dark:text-slate-400'
-              }
-            />
-            <KpiTile
-              label="Home vs Away"
-              value={`H: ${filteredXgStats.homeRecord}`}
-              sublabel={`A: ${filteredXgStats.awayRecord}`}
-              sublabelClassName="font-mono tabular-nums text-slate-600 dark:text-slate-300"
-            />
-          </KpiStrip>
-        )}
-
-        {/* Venue & Formation Breakdown Panel */}
-        {seasonAndCompMatches.length > 0 && (
-          <MatchSplitsBreakdown
-            venueSplits={venueSplits}
-            formationSplits={formationSplits}
-            activeVenueFilter={venueFilter}
-            activeFormationFilter={effectiveFormationFilter}
-            onToggleVenueFilter={(v) => setVenueFilter((curr) => (curr === v ? 'all' : v))}
-            onToggleFormationFilter={(f) => setFormationFilter((curr) => (curr === f ? 'all' : f))}
-          />
-        )}
-      </div>
+      )}
     </div>
   );
 
@@ -1219,411 +1291,411 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             )}
           </div>
         )}
-        <div
-          {...(matches.length >= 2 ? getTabPanelProps('matches-views', 'matches') : {})}
-          data-surface="elevated"
-          className={`${matches.length < 2 || mobileSection === 'matches' ? 'block' : 'hidden'} min-w-0 overflow-x-clip p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4`}
-        >
-          <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
-            <div className="min-w-0">
-              <SectionHeading
-                level={2}
-                scale="section"
-                className="text-slate-900 dark:text-slate-100"
-              >
-                {clubName && clubName !== '--'
-                  ? `${clubName} · Match Log by Season & Competition`
-                  : 'Match Log by Season & Competition'}
-              </SectionHeading>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                {liveSaveFileName || matches.length > 0
-                  ? `${
-                      liveSaveFileName
-                        ? `Synced from ${liveSaveFileName}`
-                        : isDemoMode
-                          ? `${clubName && clubName !== '--' ? `${clubName} sample` : 'Sample Club'} match log`
-                          : `${matches.length} loaded ${matches.length === 1 ? 'match' : 'matches'}`
-                    } · Separated by season (Jul–Jun) and competition`
-                  : importCoverage === 'squad_view'
-                    ? 'Squad view loaded. Import a full .fm save to fill in results, scorers, and fixture history.'
-                    : 'No save loaded yet. Import your save to fill in results and scorers.'}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
-              {liveLeagueRecord && (
-                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-200 font-semibold">
-                  League Table Only: {liveLeagueRecord}
-                </span>
-              )}
-              {filteredMatches.length > 0 && (
-                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-200">
-                  {`${formatCompetitionFilterLabel(activeCompFilter)} (${filteredMatches.length} GP${
-                    activeCompFilter === 'all' &&
-                    seasonScopeBreakdown.league.played > 0 &&
-                    seasonScopeBreakdown.league.played !== filteredMatches.length
-                      ? ` · ${seasonScopeBreakdown.league.played} League`
-                      : ''
-                  })`}
-                  {`: ${wins}W-${draws}D-${losses}L`}
-                  {filteredXgStats.count > 0
-                    ? ` · xG ${filteredXgStats.totalXgFor.toFixed(2)}-${filteredXgStats.totalXgAgainst.toFixed(2)}${
-                        filteredXgStats.count < filteredMatches.length
-                          ? ` (${filteredXgStats.count}/${filteredMatches.length} tracked)`
-                          : ''
-                      }`
-                    : ''}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Compact Upcoming Run-In strip alongside played match history */}
-          {upcomingRunInSummary.items.length > 0 && (
-            <FixtureRunInStrip summary={upcomingRunInSummary} compact headingLevel={2} />
-          )}
-
-          {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}
-          {matches.length > 0 && (
-            <div className="min-w-0 max-w-full flex flex-nowrap overflow-x-auto no-scrollbar desktop-shell:flex-wrap desktop-shell:overflow-visible items-center desktop-shell:justify-between gap-1.5 sm:gap-3 pb-0.5">
-              <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
-                <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
-                  <Calendar className="w-3.5 h-3.5" /> Season:
-                </span>
-                {[...seasons, ...(seasons.length > 1 ? ['ALL'] : [])].map((s) => (
-                  <ToggleButton
-                    key={s}
-                    pressed={activeSeason === s}
-                    onClick={() => handleSelectSeason(s)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                      activeSeason === s
-                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {s === 'ALL' ? 'All Seasons' : `${s}${s === currentSeason ? ' (Current)' : ''}`}
-                  </ToggleButton>
-                ))}
+        {shouldMountMatchList && (
+          <div
+            {...(matches.length >= 2 ? getTabPanelProps('matches-views', 'matches') : {})}
+            data-surface="elevated"
+            className="block min-w-0 overflow-x-clip p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4"
+          >
+            <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="min-w-0">
+                <SectionHeading
+                  level={2}
+                  scale="section"
+                  className="text-slate-900 dark:text-slate-100"
+                >
+                  {clubName && clubName !== '--'
+                    ? `${clubName} · Match Log by Season & Competition`
+                    : 'Match Log by Season & Competition'}
+                </SectionHeading>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  {liveSaveFileName || matches.length > 0
+                    ? `${
+                        liveSaveFileName
+                          ? `Synced from ${liveSaveFileName}`
+                          : isDemoMode
+                            ? `${clubName && clubName !== '--' ? `${clubName} sample` : 'Sample Club'} match log`
+                            : `${matches.length} loaded ${matches.length === 1 ? 'match' : 'matches'}`
+                      } · Separated by season (Jul–Jun) and competition`
+                    : importCoverage === 'squad_view'
+                      ? 'Squad view loaded. Import a full .fm save to fill in results, scorers, and fixture history.'
+                      : 'No save loaded yet. Import your save to fill in results and scorers.'}
+                </p>
               </div>
-
-              <span
-                aria-hidden="true"
-                className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
-              >
-                |
-              </span>
-
-              <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
-                <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
-                  <Filter className="w-3.5 h-3.5" /> Comp:
-                </span>
-                {(
-                  [
-                    {
-                      id: 'competitive',
-                      label: 'Competitive',
-                      count: seasonScopeBreakdown.competitive.played,
-                    },
-                    { id: 'league', label: 'League', count: seasonScopeBreakdown.league.played },
-                    { id: 'cup', label: 'Cup', count: seasonScopeBreakdown.cup.played },
-                    {
-                      id: 'friendly',
-                      label: 'Friendlies',
-                      count: seasonScopeBreakdown.friendly.played,
-                    },
-                    { id: 'all', label: 'All', count: seasonScopeBreakdown.all.played },
-                  ] as const
-                ).map((c) => (
-                  <ToggleButton
-                    key={c.id}
-                    pressed={activeCompFilter === c.id}
-                    onClick={() => setCompFilter(c.id)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                      activeCompFilter === c.id
-                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {c.label} <span className="font-mono type-meta opacity-75">({c.count})</span>
-                  </ToggleButton>
-                ))}
-              </div>
-
-              <span
-                aria-hidden="true"
-                className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
-              >
-                |
-              </span>
-
-              <div
-                className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
-                data-purpose="venue-filter"
-              >
-                <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
-                  Venue:
-                </span>
-                {(
-                  [
-                    { id: 'all', label: 'All' },
-                    { id: 'H', label: 'Home' },
-                    { id: 'A', label: 'Away' },
-                  ] as const
-                ).map((v) => (
-                  <ToggleButton
-                    key={v.id}
-                    pressed={venueFilter === v.id}
-                    onClick={() => setVenueFilter(v.id)}
-                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                      venueFilter === v.id
-                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {v.label}
-                  </ToggleButton>
-                ))}
-              </div>
-
-              {(availableFormations.length > 0 || hasUntaggedMatches) && (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
-                  >
-                    |
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                {liveLeagueRecord && (
+                  <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-200 font-semibold">
+                    League Table Only: {liveLeagueRecord}
                   </span>
-
-                  <div
-                    className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
-                    data-purpose="formation-filter"
-                  >
-                    <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
-                      Formation:
-                    </span>
-                    {[
-                      { id: 'all', label: 'All', minW: true },
-                      ...availableFormations.map((f) => ({ id: f, label: f, minW: false })),
-                      ...(hasUntaggedMatches
-                        ? [{ id: UNTAGGED_FORMATION, label: UNTAGGED_FORMATION, minW: false }]
-                        : []),
-                    ].map((opt) => (
-                      <ToggleButton
-                        key={opt.id}
-                        pressed={effectiveFormationFilter === opt.id}
-                        onClick={() => setFormationFilter(opt.id)}
-                        className={`${
-                          opt.minW
-                            ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center'
-                            : 'min-h-[44px] desktop-shell:min-h-[36px]'
-                        } rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                          effectiveFormationFilter === opt.id
-                            ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                            : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {opt.label}
-                      </ToggleButton>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Opponent Conquest Dex & Nemesis Panel */}
-          {matches.length > 0 && (
-            <OpponentConquestDexPanel
-              summary={opponentConquestSummary}
-              activeOpponentKey={effectiveOpponentFilter}
-              onToggleOpponentFilter={handleToggleOpponentFilter}
-              expanded={showDesktopConquestDex}
-              onToggleExpanded={handleToggleDesktopConquestDex}
-              toggleButtonRef={registerOpponentFilterFocusTarget('conquest-dex-toggle')}
-            />
-          )}
-
-          {/* Active Opponent Filter Clear Bar (outside collapsible Conquest Dex) */}
-          {effectiveOpponentFilter && activeOpponentRow && filteredMatches.length > 0 && (
-            <div
-              data-purpose="opponent-filter-active-bar"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2"
-            >
-              <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-                Match Log filtered to{' '}
-                <span className="font-bold">{activeOpponentRow.opponent}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => handleClearOpponentFilter('active_filter_bar')}
-                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-white dark:bg-slate-900 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Clear opponent filter</span>
-              </button>
-            </div>
-          )}
-
-          {matches.length === 0 ? (
-            <div className="py-6">
-              {isFastSync ? (
-                <PartialSaveNotice
-                  variant="card"
-                  tone="amber"
-                  headingLevel={2}
-                  testId="match-log-fast-sync-notice"
-                  icon={<Trophy aria-hidden="true" className="h-5 w-5" />}
-                  title="Match history skipped in Fast Sync"
-                  description="Fast Sync loads your squad and tactics quickly by skipping past match logs and xG trends. Run a Full Sync of your .fm save to load results, scorers, and form."
-                  onAction={onRequestFullSync}
-                  telemetryEventName="full_sync_cta_clicked"
-                  telemetrySource="match_log_archive"
-                />
-              ) : (
-                <EmptyStatePanel
-                  copy={
-                    importCoverage === 'squad_view'
-                      ? PARTIAL_IMPORT_EMPTY_STATES.matches
-                      : EMPTY_STATES.matches
-                  }
-                  onRequestImport={onRequestImport}
-                  onTrySampleClub={onTrySampleClub}
-                  isLoadingSampleClub={isLoadingSampleClub}
-                  isColdStartHydrated={isColdStartHydrated}
-                  icon={<Trophy className="h-5 w-5" />}
-                  headingLevel={2}
-                />
-              )}
-            </div>
-          ) : filteredMatches.length === 0 ? (
-            <div className="py-6">
-              <FilteredEmptyState
-                title="No matches match these filters"
-                description="Try clearing one of the active filters or reset all filters to view your loaded matches."
-                activeFilters={(
-                  [
-                    activeSeason && activeSeason !== 'ALL'
-                      ? {
-                          label: `Season: ${activeSeason}`,
-                          tone: 'sky' as const,
-                          onRemove:
-                            seasons.length > 1 && activeSeason !== currentSeason
-                              ? () => handleSelectSeason(currentSeason)
-                              : undefined,
-                        }
-                      : null,
-                    activeCompFilter !== 'all'
-                      ? {
-                          label: `Competition: ${formatCompetitionFilterLabel(activeCompFilter)}`,
-                          tone: 'emerald' as const,
-                          onRemove: () => setCompFilter('all'),
-                        }
-                      : null,
-                    venueFilter !== 'all'
-                      ? {
-                          label: `Venue: ${venueFilter === 'H' ? 'Home' : 'Away'}`,
-                          tone: 'amber' as const,
-                          onRemove: () => setVenueFilter('all'),
-                        }
-                      : null,
-                    effectiveFormationFilter !== 'all'
-                      ? {
-                          label: `Formation: ${effectiveFormationFilter}`,
-                          tone: 'slate' as const,
-                          onRemove: () => setFormationFilter('all'),
-                        }
-                      : null,
-                    activeOpponentRow
-                      ? {
-                          label: `Opponent: ${activeOpponentRow.opponent}`,
-                          tone: 'emerald' as const,
-                          onRemove: () => handleClearOpponentFilter('empty_state_badge'),
-                        }
-                      : null,
-                  ] as Array<FilteredEmptyStateBadge | null>
-                ).filter((b): b is FilteredEmptyStateBadge => b !== null)}
-                onReset={() => {
-                  const resetVisibleCount =
-                    currentSeason === 'ALL'
-                      ? matches.length
-                      : matches.filter((m) => getFootballSeasonLabel(m.date) === currentSeason)
-                          .length;
-                  handleSelectSeason(currentSeason);
-                  setCompFilter('all');
-                  setVenueFilter('all');
-                  setFormationFilter('all');
-                  handleClearOpponentFilter('empty_state_reset', resetVisibleCount);
-                }}
-              />
-            </div>
-          ) : (
-            <div className="space-y-3" data-purpose="match-log-cards">
-              {visibleMatches.map((m) => {
-                const seasonLabel = getFootballSeasonLabel(m.date);
-                const compBucket = classifyMatchEntryBucket(m, seasonScopedMatches);
-                const isDebriefOpen = openDebriefMatchId === m.id;
-                const debrief = isDebriefOpen
-                  ? aiDebriefByMatchId[m.id] || buildDeterministicPostMatchDebrief(m)
-                  : null;
-
-                return (
-                  <MatchLogCard
-                    key={m.id}
-                    match={m}
-                    seasonLabel={seasonLabel}
-                    compBucket={compBucket}
-                    isDebriefOpen={isDebriefOpen}
-                    onToggleDebrief={() =>
-                      setOpenDebriefMatchId((curr) => (curr === m.id ? null : m.id))
-                    }
-                    debrief={debrief}
-                    hasAiDebrief={Boolean(aiDebriefByMatchId[m.id])}
-                    isLoadingAi={loadingAiMatchId === m.id}
-                    aiError={aiDebriefErrorByMatchId[m.id]}
-                    onRequestAiDebrief={() => handleRequestAiDebrief(m)}
-                    onDismissAiError={() => handleDismissAiDebriefError(m.id)}
-                    onUpdateMatch={onUpdateMatch}
-                    onDeleteMatch={onDeleteMatch}
-                    formationSuggestions={allFormationSuggestions}
-                  />
-                );
-              })}
-              {filteredMatches.length > visibleMatches.length && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                  <span className="type-meta text-slate-500 dark:text-slate-400">
-                    Showing {visibleMatches.length} of {filteredMatches.length} matches
+                )}
+                {filteredMatches.length > 0 && (
+                  <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-200">
+                    {`${formatCompetitionFilterLabel(activeCompFilter)} (${filteredMatches.length} GP${
+                      activeCompFilter === 'all' &&
+                      seasonScopeBreakdown.league.played > 0 &&
+                      seasonScopeBreakdown.league.played !== filteredMatches.length
+                        ? ` · ${seasonScopeBreakdown.league.played} League`
+                        : ''
+                    })`}
+                    {`: ${wins}W-${draws}D-${losses}L`}
+                    {filteredXgStats.count > 0
+                      ? ` · xG ${filteredXgStats.totalXgFor.toFixed(2)}-${filteredXgStats.totalXgAgainst.toFixed(2)}${
+                          filteredXgStats.count < filteredMatches.length
+                            ? ` (${filteredXgStats.count}/${filteredMatches.length} tracked)`
+                            : ''
+                        }`
+                      : ''}
                   </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVisibleMatchLimit((prev) =>
-                          nextWindowLimit(prev, MATCH_ROW_PAGE_SIZE, filteredMatches.length),
-                        )
-                      }
-                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
+                )}
+              </div>
+            </div>
+
+            {/* Compact Upcoming Run-In strip alongside played match history */}
+            {upcomingRunInSummary.items.length > 0 && (
+              <FixtureRunInStrip summary={upcomingRunInSummary} compact headingLevel={2} />
+            )}
+
+            {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}
+            {matches.length > 0 && (
+              <div className="min-w-0 max-w-full flex flex-nowrap overflow-x-auto no-scrollbar desktop-shell:flex-wrap desktop-shell:overflow-visible items-center desktop-shell:justify-between gap-1.5 sm:gap-3 pb-0.5">
+                <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
+                  <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                    <Calendar className="w-3.5 h-3.5" /> Season:
+                  </span>
+                  {[...seasons, ...(seasons.length > 1 ? ['ALL'] : [])].map((s) => (
+                    <ToggleButton
+                      key={s}
+                      pressed={activeSeason === s}
+                      onClick={() => handleSelectSeason(s)}
+                      className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        activeSeason === s
+                          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                          : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
                     >
-                      Show{' '}
-                      {Math.min(
-                        MATCH_ROW_PAGE_SIZE,
-                        filteredMatches.length - visibleMatches.length,
-                      )}{' '}
-                      More
-                    </button>
-                    {filteredMatches.length - visibleMatches.length > MATCH_ROW_PAGE_SIZE && (
+                      {s === 'ALL'
+                        ? 'All Seasons'
+                        : `${s}${s === currentSeason ? ' (Current)' : ''}`}
+                    </ToggleButton>
+                  ))}
+                </div>
+
+                <span
+                  aria-hidden="true"
+                  className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
+                >
+                  |
+                </span>
+
+                <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
+                  <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                    <Filter className="w-3.5 h-3.5" /> Comp:
+                  </span>
+                  {(
+                    [
+                      {
+                        id: 'competitive',
+                        label: 'Competitive',
+                        count: seasonScopeBreakdown.competitive.played,
+                      },
+                      { id: 'league', label: 'League', count: seasonScopeBreakdown.league.played },
+                      { id: 'cup', label: 'Cup', count: seasonScopeBreakdown.cup.played },
+                      {
+                        id: 'friendly',
+                        label: 'Friendlies',
+                        count: seasonScopeBreakdown.friendly.played,
+                      },
+                      { id: 'all', label: 'All', count: seasonScopeBreakdown.all.played },
+                    ] as const
+                  ).map((c) => (
+                    <ToggleButton
+                      key={c.id}
+                      pressed={activeCompFilter === c.id}
+                      onClick={() => setCompFilter(c.id)}
+                      className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        activeCompFilter === c.id
+                          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                          : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {c.label} <span className="font-mono type-meta opacity-75">({c.count})</span>
+                    </ToggleButton>
+                  ))}
+                </div>
+
+                <span
+                  aria-hidden="true"
+                  className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
+                >
+                  |
+                </span>
+
+                <div
+                  className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                  data-purpose="venue-filter"
+                >
+                  <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                    Venue:
+                  </span>
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'H', label: 'Home' },
+                      { id: 'A', label: 'Away' },
+                    ] as const
+                  ).map((v) => (
+                    <ToggleButton
+                      key={v.id}
+                      pressed={venueFilter === v.id}
+                      onClick={() => setVenueFilter(v.id)}
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        venueFilter === v.id
+                          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                          : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {v.label}
+                    </ToggleButton>
+                  ))}
+                </div>
+
+                {(availableFormations.length > 0 || hasUntaggedMatches) && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
+                    >
+                      |
+                    </span>
+
+                    <div
+                      className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                      data-purpose="formation-filter"
+                    >
+                      <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                        Formation:
+                      </span>
+                      {[
+                        { id: 'all', label: 'All', minW: true },
+                        ...availableFormations.map((f) => ({ id: f, label: f, minW: false })),
+                        ...(hasUntaggedMatches
+                          ? [{ id: UNTAGGED_FORMATION, label: UNTAGGED_FORMATION, minW: false }]
+                          : []),
+                      ].map((opt) => (
+                        <ToggleButton
+                          key={opt.id}
+                          pressed={effectiveFormationFilter === opt.id}
+                          onClick={() => setFormationFilter(opt.id)}
+                          className={`${
+                            opt.minW
+                              ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center'
+                              : 'min-h-[44px] desktop-shell:min-h-[36px]'
+                          } rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                            effectiveFormationFilter === opt.id
+                              ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                              : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </ToggleButton>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Opponent Conquest Dex & Nemesis Panel */}
+            {matches.length > 0 && (
+              <OpponentConquestDexPanel
+                summary={opponentConquestSummary}
+                activeOpponentKey={effectiveOpponentFilter}
+                onToggleOpponentFilter={handleToggleOpponentFilter}
+                expanded={showDesktopConquestDex}
+                onToggleExpanded={handleToggleDesktopConquestDex}
+                toggleButtonRef={conquestDexToggleRef}
+              />
+            )}
+
+            {/* Active Opponent Filter Clear Bar (outside collapsible Conquest Dex) */}
+            {effectiveOpponentFilter && activeOpponentRow && filteredMatches.length > 0 && (
+              <div
+                data-purpose="opponent-filter-active-bar"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2"
+              >
+                <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                  Match Log filtered to{' '}
+                  <span className="font-bold">{activeOpponentRow.opponent}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleClearOpponentFilter('active_filter_bar')}
+                  className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-white dark:bg-slate-900 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Clear opponent filter</span>
+                </button>
+              </div>
+            )}
+
+            {matches.length === 0 ? (
+              <div className="py-6">
+                {isFastSync ? (
+                  <PartialSaveNotice
+                    variant="card"
+                    tone="amber"
+                    headingLevel={2}
+                    testId="match-log-fast-sync-notice"
+                    icon={<Trophy aria-hidden="true" className="h-5 w-5" />}
+                    title="Match history skipped in Fast Sync"
+                    description="Fast Sync loads your squad and tactics quickly by skipping past match logs and xG trends. Run a Full Sync of your .fm save to load results, scorers, and form."
+                    onAction={onRequestFullSync}
+                    telemetryEventName="full_sync_cta_clicked"
+                    telemetrySource="match_log_archive"
+                  />
+                ) : (
+                  <EmptyStatePanel
+                    copy={
+                      importCoverage === 'squad_view'
+                        ? PARTIAL_IMPORT_EMPTY_STATES.matches
+                        : EMPTY_STATES.matches
+                    }
+                    onRequestImport={onRequestImport}
+                    onTrySampleClub={onTrySampleClub}
+                    isLoadingSampleClub={isLoadingSampleClub}
+                    isColdStartHydrated={isColdStartHydrated}
+                    icon={<Trophy className="h-5 w-5" />}
+                    headingLevel={2}
+                  />
+                )}
+              </div>
+            ) : filteredMatches.length === 0 ? (
+              <div className="py-6">
+                <FilteredEmptyState
+                  title="No matches match these filters"
+                  description="Try clearing one of the active filters or reset all filters to view your loaded matches."
+                  activeFilters={(
+                    [
+                      activeSeason && activeSeason !== 'ALL'
+                        ? {
+                            label: `Season: ${activeSeason}`,
+                            tone: 'sky' as const,
+                            onRemove:
+                              seasons.length > 1 && activeSeason !== currentSeason
+                                ? () => handleSelectSeason(currentSeason)
+                                : undefined,
+                          }
+                        : null,
+                      activeCompFilter !== 'all'
+                        ? {
+                            label: `Competition: ${formatCompetitionFilterLabel(activeCompFilter)}`,
+                            tone: 'emerald' as const,
+                            onRemove: () => setCompFilter('all'),
+                          }
+                        : null,
+                      venueFilter !== 'all'
+                        ? {
+                            label: `Venue: ${venueFilter === 'H' ? 'Home' : 'Away'}`,
+                            tone: 'amber' as const,
+                            onRemove: () => setVenueFilter('all'),
+                          }
+                        : null,
+                      effectiveFormationFilter !== 'all'
+                        ? {
+                            label: `Formation: ${effectiveFormationFilter}`,
+                            tone: 'slate' as const,
+                            onRemove: () => setFormationFilter('all'),
+                          }
+                        : null,
+                      activeOpponentRow
+                        ? {
+                            label: `Opponent: ${activeOpponentRow.opponent}`,
+                            tone: 'emerald' as const,
+                            onRemove: () => handleClearOpponentFilter('empty_state_badge'),
+                          }
+                        : null,
+                    ] as Array<FilteredEmptyStateBadge | null>
+                  ).filter((b): b is FilteredEmptyStateBadge => b !== null)}
+                  onReset={() => {
+                    const resetVisibleCount =
+                      currentSeason === 'ALL'
+                        ? matches.length
+                        : matches.filter((m) => getFootballSeasonLabel(m.date) === currentSeason)
+                            .length;
+                    handleSelectSeason(currentSeason);
+                    setCompFilter('all');
+                    setVenueFilter('all');
+                    setFormationFilter('all');
+                    handleClearOpponentFilter('empty_state_reset', resetVisibleCount);
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="space-y-3" data-purpose="match-log-cards">
+                {visibleMatchEntries.map(({ match: m, seasonLabel, compBucket }) => {
+                  const isDebriefOpen = openDebriefMatchId === m.id;
+                  const debrief = isDebriefOpen
+                    ? aiDebriefByMatchId[m.id] || buildDeterministicPostMatchDebrief(m)
+                    : null;
+
+                  return (
+                    <MatchLogCard
+                      key={m.id}
+                      match={m}
+                      seasonLabel={seasonLabel}
+                      compBucket={compBucket}
+                      isDebriefOpen={isDebriefOpen}
+                      onToggleDebrief={handleToggleDebrief}
+                      debrief={debrief}
+                      hasAiDebrief={Boolean(aiDebriefByMatchId[m.id])}
+                      isLoadingAi={loadingAiMatchId === m.id}
+                      aiError={aiDebriefErrorByMatchId[m.id]}
+                      onRequestAiDebrief={handleRequestAiDebrief}
+                      onDismissAiError={handleDismissAiDebriefError}
+                      onUpdateMatch={onUpdateMatch}
+                      onDeleteMatch={onDeleteMatch}
+                      formationSuggestions={allFormationSuggestions}
+                    />
+                  );
+                })}
+                {filteredMatches.length > visibleMatches.length && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <span className="type-meta text-slate-500 dark:text-slate-400">
+                      Showing {visibleMatches.length} of {filteredMatches.length} matches
+                    </span>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setVisibleMatchLimit(filteredMatches.length)}
-                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                        onClick={() =>
+                          setVisibleMatchLimit((prev) =>
+                            nextWindowLimit(prev, MATCH_ROW_PAGE_SIZE, filteredMatches.length),
+                          )
+                        }
+                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
                       >
-                        Show All ({filteredMatches.length})
+                        Show{' '}
+                        {Math.min(
+                          MATCH_ROW_PAGE_SIZE,
+                          filteredMatches.length - visibleMatches.length,
+                        )}{' '}
+                        More
                       </button>
-                    )}
+                      {filteredMatches.length - visibleMatches.length > MATCH_ROW_PAGE_SIZE && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleMatchLimit(filteredMatches.length)}
+                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                        >
+                          Show All ({filteredMatches.length})
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </WorkspaceViewShell>
     </div>
   );

@@ -45,6 +45,7 @@ import { evaluatePlayerMetaScore } from '../utils/metaScoreEngine';
 import {
   AvailabilityFilter,
   EMPTY_SQUAD_NUMERIC_RANGES,
+  EnrichedSquadRow,
   PersistedColumnMap,
   PositionGroupFilter,
   SQUAD_VIEW_PRESETS,
@@ -53,6 +54,7 @@ import {
   SquadNumericRangeFilters,
   SquadRoleMatchMode,
   SquadSortKey,
+  SquadSummaryStats,
   SquadUnitFilter,
   SquadViewPresetId,
   buildEnrichedSquadRows,
@@ -84,6 +86,27 @@ import { SquadListView } from './squad/SquadListView';
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { SquadSubViewSkeleton } from './WorkspaceSkeletons';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
+
+const EMPTY_EXTRA_SCORE_MAPS = {
+  roleFitById: new Map<string, number>(),
+  metaScoreById: new Map<string, number>(),
+};
+
+const EMPTY_ROLE_FILTER_FIT_MAPS = {
+  ipRoleFitById: new Map<string, number>(),
+  oopRoleFitById: new Map<string, number>(),
+};
+
+const EMPTY_ENRICHED_ROWS: EnrichedSquadRow[] = [];
+
+const EMPTY_SQUAD_SUMMARY: SquadSummaryStats = {
+  count: 0,
+  avgAge: null,
+  totalWagePw: 0,
+  bannedCount: 0,
+  injuredCount: 0,
+  expiringSoonCount: 0,
+};
 
 const SquadAnalyticsView = createRetryableLazy(() =>
   import('./squad/SquadAnalyticsView').then((m) => ({
@@ -322,15 +345,16 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     return activePreset.cardMetrics;
   }, [hasCustomColumnsForPreset, activeColumns, activePreset]);
 
-  const needsRoleFit = sortBy === 'roleFit';
-  const needsMetaScore = sortBy === 'metaScore';
+  const needsTableData = viewMode === 'table';
+  const needsRoleFit = needsTableData && sortBy === 'roleFit';
+  const needsMetaScore = needsTableData && sortBy === 'metaScore';
 
   const extraScoreMaps = useMemo(() => {
+    if (!needsTableData || (!needsRoleFit && !needsMetaScore)) {
+      return EMPTY_EXTRA_SCORE_MAPS;
+    }
     const roleFitById = new Map<string, number>();
     const metaScoreById = new Map<string, number>();
-    if (!needsRoleFit && !needsMetaScore) {
-      return { roleFitById, metaScoreById };
-    }
     for (const p of players) {
       if (needsRoleFit) {
         const dual = evaluateDualPhaseRoles(p, 1);
@@ -350,19 +374,21 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
       }
     }
     return { roleFitById, metaScoreById };
-  }, [players, needsRoleFit, needsMetaScore]);
+  }, [needsTableData, players, needsRoleFit, needsMetaScore]);
 
   const enrichedRows = useMemo(
     () =>
-      buildEnrichedSquadRows(
-        players,
-        undefined,
-        nextCompetitionName,
-        divisionBenchmarks,
-        extraScoreMaps,
-        saveDate,
-      ),
-    [players, nextCompetitionName, divisionBenchmarks, extraScoreMaps, saveDate],
+      needsTableData
+        ? buildEnrichedSquadRows(
+            players,
+            undefined,
+            nextCompetitionName,
+            divisionBenchmarks,
+            extraScoreMaps,
+            saveDate,
+          )
+        : EMPTY_ENRICHED_ROWS,
+    [needsTableData, players, nextCompetitionName, divisionBenchmarks, extraScoreMaps, saveDate],
   );
 
   const squadPoolCounts = useMemo(() => countSquadPool(players), [players]);
@@ -388,15 +414,15 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     return Array.from(years).sort();
   }, [players]);
 
-  const needsIpRoleFit = roleMatchMode === 'fit' && ipRoleFilter !== 'ALL';
-  const needsOopRoleFit = roleMatchMode === 'fit' && oopRoleFilter !== 'ALL';
+  const needsIpRoleFit = needsTableData && roleMatchMode === 'fit' && ipRoleFilter !== 'ALL';
+  const needsOopRoleFit = needsTableData && roleMatchMode === 'fit' && oopRoleFilter !== 'ALL';
 
   const roleFilterFitMaps = useMemo(() => {
+    if (!needsTableData || (!needsIpRoleFit && !needsOopRoleFit)) {
+      return EMPTY_ROLE_FILTER_FIT_MAPS;
+    }
     const ipRoleFitById = new Map<string, number>();
     const oopRoleFitById = new Map<string, number>();
-    if (!needsIpRoleFit && !needsOopRoleFit) {
-      return { ipRoleFitById, oopRoleFitById };
-    }
     const ipRoleDef = needsIpRoleFit
       ? FM27_TOUCHLINE_ROLES.find((r) => r.phase === 'in' && r.name === ipRoleFilter)
       : undefined;
@@ -418,29 +444,32 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
       }
     }
     return { ipRoleFitById, oopRoleFitById };
-  }, [players, needsIpRoleFit, needsOopRoleFit, ipRoleFilter, oopRoleFilter]);
+  }, [needsTableData, players, needsIpRoleFit, needsOopRoleFit, ipRoleFilter, oopRoleFilter]);
 
   const filteredRows = useMemo(
     () =>
-      filterAndSortSquadRows(enrichedRows, {
-        unit: effectiveUnitFilter,
-        search: deferredSearch,
-        posGroup: posFilter,
-        status: statusFilter,
-        expiryYear: expiryYearFilter,
-        availability: availabilityFilter,
-        ranges: numericRanges,
-        ipRole: ipRoleFilter,
-        oopRole: oopRoleFilter,
-        roleMatchMode,
-        roleFitMinPct,
-        ipRoleFitById: roleFilterFitMaps.ipRoleFitById,
-        oopRoleFitById: roleFilterFitMaps.oopRoleFitById,
-        attributeRules,
-        sortKey: sortBy,
-        sortDir,
-      }),
+      needsTableData
+        ? filterAndSortSquadRows(enrichedRows, {
+            unit: effectiveUnitFilter,
+            search: deferredSearch,
+            posGroup: posFilter,
+            status: statusFilter,
+            expiryYear: expiryYearFilter,
+            availability: availabilityFilter,
+            ranges: numericRanges,
+            ipRole: ipRoleFilter,
+            oopRole: oopRoleFilter,
+            roleMatchMode,
+            roleFitMinPct,
+            ipRoleFitById: roleFilterFitMaps.ipRoleFitById,
+            oopRoleFitById: roleFilterFitMaps.oopRoleFitById,
+            attributeRules,
+            sortKey: sortBy,
+            sortDir,
+          })
+        : EMPTY_ENRICHED_ROWS,
     [
+      needsTableData,
       enrichedRows,
       effectiveUnitFilter,
       deferredSearch,
@@ -491,11 +520,14 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   ]);
 
   const visibleRows = useMemo(
-    () => filteredRows.slice(0, visibleRowLimit),
-    [filteredRows, visibleRowLimit],
+    () => (needsTableData ? filteredRows.slice(0, visibleRowLimit) : EMPTY_ENRICHED_ROWS),
+    [needsTableData, filteredRows, visibleRowLimit],
   );
 
-  const summary = useMemo(() => computeSquadSummary(filteredRows), [filteredRows]);
+  const summary = useMemo(
+    () => (needsTableData ? computeSquadSummary(filteredRows) : EMPTY_SQUAD_SUMMARY),
+    [needsTableData, filteredRows],
+  );
 
   const activeSecondaryFilterCount = countActiveSecondaryFilters({
     posGroup: posFilter,
@@ -525,28 +557,31 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     }
   }, []);
 
-  const handleToggleColumn = (colId: SquadColumnId) => {
-    const current = activeColumns;
-    let next: SquadColumnId[];
-    if (current.includes(colId)) {
-      if (current.length <= 1) return; // keep at least 1 column
-      next = current.filter((c) => c !== colId);
-    } else {
-      next = [...current, colId];
-    }
-    const updatedMap: PersistedColumnMap = { ...customColumnsMap, [activePresetId]: next };
-    setCustomColumnsMap(updatedMap);
-    savePersistedSquadColumns(updatedMap, sessionStorage);
-  };
+  const handleToggleColumn = useCallback(
+    (colId: SquadColumnId) => {
+      const current = activeColumns;
+      let next: SquadColumnId[];
+      if (current.includes(colId)) {
+        if (current.length <= 1) return; // keep at least 1 column
+        next = current.filter((c) => c !== colId);
+      } else {
+        next = [...current, colId];
+      }
+      const updatedMap: PersistedColumnMap = { ...customColumnsMap, [activePresetId]: next };
+      setCustomColumnsMap(updatedMap);
+      savePersistedSquadColumns(updatedMap, sessionStorage);
+    },
+    [activeColumns, customColumnsMap, activePresetId, sessionStorage],
+  );
 
-  const handleResetPresetColumns = () => {
+  const handleResetPresetColumns = useCallback(() => {
     const updatedMap: PersistedColumnMap = { ...customColumnsMap };
     delete updatedMap[activePresetId];
     setCustomColumnsMap(updatedMap);
     savePersistedSquadColumns(updatedMap, sessionStorage);
-  };
+  }, [customColumnsMap, activePresetId, sessionStorage]);
 
-  const handleResetFilters = () => {
+  const handleResetFilters = useCallback(() => {
     setPosFilter('ALL');
     setStatusFilter('ALL');
     setExpiryYearFilter('ALL');
@@ -558,7 +593,29 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     setRoleFitMinPct(75);
     setAttributeRules([]);
     setSearch('');
-  };
+  }, []);
+
+  const handleComparePlayer = useCallback(
+    (target: PlayerRecord) => {
+      const primaryPos = (target.position || '').split(/[/,\s(]+/)[0];
+      const samePosPeer = players.find(
+        (other) =>
+          other.id !== target.id &&
+          primaryPos &&
+          (other.position || '').split(/[/,\s(]+/)[0] === primaryPos,
+      );
+      const peer = samePosPeer ?? players.find((other) => other.id !== target.id) ?? null;
+      if (compareTray) {
+        const nextTargets = [buildCompareTargetFromSquadPlayer(target, clubName)];
+        if (peer) {
+          nextTargets.push(buildCompareTargetFromSquadPlayer(peer, clubName));
+        }
+        compareTray.setTargets(nextTargets);
+      }
+      handleSelectViewMode('compare');
+    },
+    [players, compareTray, clubName, handleSelectViewMode],
+  );
 
   const handleClearProgressionSnapshots = () => {
     if (!progressionClearConfirm.armed) {
@@ -944,24 +1001,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
               filteredRows={filteredRows}
               visibleRows={visibleRows}
               onSelectPlayer={onSelectPlayer}
-              onComparePlayer={(target) => {
-                const primaryPos = (target.position || '').split(/[/,\s(]+/)[0];
-                const samePosPeer = players.find(
-                  (other) =>
-                    other.id !== target.id &&
-                    primaryPos &&
-                    (other.position || '').split(/[/,\s(]+/)[0] === primaryPos,
-                );
-                const peer = samePosPeer ?? players.find((other) => other.id !== target.id) ?? null;
-                if (compareTray) {
-                  const nextTargets = [buildCompareTargetFromSquadPlayer(target, clubName)];
-                  if (peer) {
-                    nextTargets.push(buildCompareTargetFromSquadPlayer(peer, clubName));
-                  }
-                  compareTray.setTargets(nextTargets);
-                }
-                handleSelectViewMode('compare');
-              }}
+              onComparePlayer={handleComparePlayer}
               divisionBenchmarks={divisionBenchmarks}
               lastMatchTactic={lastMatchTactic}
               governance={governance}

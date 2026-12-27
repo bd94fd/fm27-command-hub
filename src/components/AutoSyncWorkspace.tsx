@@ -724,9 +724,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     DEFAULT_CHAT_REASONING_MODE,
   );
   const composerRef = useRef<AnalystComposerHandle | null>(null);
+  const composerDraftRef = useRef<string>('');
   const { registerTarget: registerNoticeFocusTarget, requestFocus: requestNoticeFocus } =
     useInlineFocusHandoff();
-  const getComposerInput = useCallback(() => composerRef.current?.getValue() ?? '', []);
+  const handleComposerInputChange = useCallback((next: string) => {
+    composerDraftRef.current = next;
+  }, []);
+  const getComposerInput = useCallback(
+    () => composerRef.current?.getValue() ?? composerDraftRef.current,
+    [],
+  );
   const [uploadedImages, setUploadedImages] = useState<
     Array<{ base64: string; mimeType: string; name: string }>
   >([]);
@@ -755,6 +762,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const uploadControlRef = useRef<UploadController | null>(null);
   const welcomeFileInputRef = useRef<HTMLInputElement | null>(null);
   const financesFileInputRef = useRef<HTMLInputElement | null>(null);
+  const hubFallbackFileInputRef = useRef<HTMLInputElement | null>(null);
   const cancelDecodeRef = useRef<(() => void) | null>(null);
   const fmImportStateRef = useRef<{
     latestRunId: number;
@@ -998,6 +1006,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   useEffect(() => {
     if (pendingPrompt) {
+      composerDraftRef.current = pendingPrompt;
       setMobileHubView('chat');
       composerRef.current?.setValue(pendingPrompt);
       pendingPromptSourceRef.current = pendingPromptSource ?? 'other';
@@ -1148,6 +1157,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   ) => {
     const filesToRestore = restoredFmFiles ?? draft.fmFilesToSend;
     if (draft.promptText) {
+      if (!composerDraftRef.current.trim()) {
+        composerDraftRef.current = draft.promptText;
+      }
       composerRef.current?.setValue((prev) => (prev.trim().length > 0 ? prev : draft.promptText));
     }
     if (draft.imagesToSend.length > 0) {
@@ -1322,34 +1334,44 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     e.target.value = '';
   };
 
-  const openImportPicker = (entryPoint: ImportEntryPoint, inputEl: HTMLInputElement | null) => {
-    pendingImportRef.current = { entryPoint, isRetry: false };
-    if (decodeTarget === 'local') {
-      void import('../services/fmSaveReader')
-        .then((mod) => mod.warmBrowserDecoder())
-        .catch(() => {});
-    }
-    inputEl?.click();
-  };
+  const openImportPicker = useCallback(
+    (entryPoint: ImportEntryPoint, inputEl: HTMLInputElement | null) => {
+      pendingImportRef.current = { entryPoint, isRetry: false };
+      if (decodeTarget === 'local') {
+        void import('../services/fmSaveReader')
+          .then((mod) => mod.warmBrowserDecoder())
+          .catch(() => {});
+      }
+      inputEl?.click();
+    },
+    [decodeTarget],
+  );
 
   const handleWelcomeImportClick = () =>
     openImportPicker('onboarding', welcomeFileInputRef.current);
 
-  const getChatFileInput = () =>
-    document.getElementById('chat-multi-file-upload') as HTMLInputElement | null;
+  const getChatFileInput = useCallback(
+    () =>
+      (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null) ??
+      hubFallbackFileInputRef.current,
+    [],
+  );
   const setComposerNotice = useCallback(
     (message: string) => setChatError({ kind: 'composer_notice', message }),
     [],
   );
 
-  const handleHubEmptyStateImportClick = (
-    entryPoint:
-      'finances_empty_state' | 'league_empty_state' | 'journey_empty_state' | 'file_ingest',
-  ) =>
-    openImportPicker(
-      entryPoint,
-      financesFileInputRef.current ?? welcomeFileInputRef.current ?? getChatFileInput(),
-    );
+  const handleHubEmptyStateImportClick = useCallback(
+    (
+      entryPoint:
+        'finances_empty_state' | 'league_empty_state' | 'journey_empty_state' | 'file_ingest',
+    ) =>
+      openImportPicker(
+        entryPoint,
+        financesFileInputRef.current ?? welcomeFileInputRef.current ?? getChatFileInput(),
+      ),
+    [openImportPicker, getChatFileInput],
+  );
 
   useEffect(() => {
     onBusyStateChange?.(Boolean(fmDecodeStage) || isSending);
@@ -1594,6 +1616,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       payloadToRetry.promptText &&
       getComposerInput().trim() === payloadToRetry.promptText.trim()
     ) {
+      composerDraftRef.current = '';
       composerRef.current?.clear();
     }
     if (
@@ -1639,7 +1662,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     clearChatDispatchNotices();
     const currentImages = [...uploadedImages];
     const currentFmFiles = [...attachedFmFiles];
-    if (!quickPrompt) composerRef.current?.clear();
+    if (!quickPrompt) {
+      composerDraftRef.current = '';
+      composerRef.current?.clear();
+    }
     setUploadedImages([]);
     setAttachedFmFiles([]);
 
@@ -1675,6 +1701,29 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       void handleSendToAnalystRef.current(undefined, prompt, source);
     },
     [setMobileHubView],
+  );
+
+  const handleLeagueAskAnalyst = useCallback(
+    (prompt: string) => {
+      setMobileHubView('chat');
+      void handleSendToAnalystRef.current(undefined, prompt, 'league_report');
+    },
+    [setMobileHubView],
+  );
+
+  const handleLeagueRequestImport = useCallback(() => {
+    handleHubEmptyStateImportClick('league_empty_state');
+  }, [handleHubEmptyStateImportClick]);
+
+  const handleRadarNavigate = useCallback(
+    (target: NavigationDescriptor, focusSection?: ManagerActionRadarFocusSection) => {
+      onRequestSectionFocus?.(focusSection ?? null);
+      if (target.tab === 'sync' && target.panel) {
+        onPanelChange?.(target.panel);
+      }
+      onNavigate?.(target);
+    },
+    [onNavigate, onPanelChange, onRequestSectionFocus],
   );
 
   const handleJourneyAskAnalyst = useCallback(
@@ -2598,373 +2647,377 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
           </div>
         )}
 
+        {/* Hidden fallback file input when AnalystComposer is unmounted on off-chat Hub sub-tabs */}
+        {mobileHubView !== 'chat' && (
+          <input
+            ref={hubFallbackFileInputRef}
+            id="chat-multi-file-upload"
+            type="file"
+            accept={FM_IMPORT_ACCEPT}
+            multiple
+            onChange={(e) => handleFilesSelected(e, 'file_ingest')}
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+          />
+        )}
+
         {/* MAIN CHAT BODY + COMPOSER + NEXT-MATCH BRIEFING (Analyst sub-tab) */}
-        <div
-          {...getTabPanelProps('hub', 'analyst')}
-          className={
-            mobileHubView === 'chat' ? 'flex-1 min-h-0 flex flex-col desktop-shell:block' : 'hidden'
-          }
-        >
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-4 desktop-shell:overflow-visible">
-            {/* Dismissible Post-Import Quick-Start Strip */}
-            {shouldShowFirstTasksStrip({
-              hasLoadedSave,
-              dismissedFirstTasks,
-              hasNavigate: Boolean(onNavigate),
-              isReturningHydratedSave: isReturningHydratedFullSave,
-            }) && (
-              <div className="rounded-xl border surface-recessed p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <SectionHeading
-                    level={isCompactShell ? 2 : 3}
-                    scale="card"
-                    className="text-slate-700 dark:text-slate-200"
-                  >
-                    Start with your squad
-                  </SectionHeading>
-                  <IconButton
-                    aria-label="Dismiss quick-start tasks"
-                    onClick={() => {
-                      persistFirstTasksDismissed();
-                      setDismissedFirstTasks(true);
-                    }}
-                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </IconButton>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {FIRST_TASKS.map((task) => (
-                    <button
-                      key={task.id}
-                      type="button"
-                      onClick={() => onNavigate?.(task.tab)}
-                      className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 text-left transition cursor-pointer hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        {mobileHubView === 'chat' && (
+          <div
+            {...getTabPanelProps('hub', 'analyst')}
+            className="flex-1 min-h-0 flex flex-col desktop-shell:block"
+          >
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-4 desktop-shell:overflow-visible">
+              {/* Dismissible Post-Import Quick-Start Strip */}
+              {shouldShowFirstTasksStrip({
+                hasLoadedSave,
+                dismissedFirstTasks,
+                hasNavigate: Boolean(onNavigate),
+                isReturningHydratedSave: isReturningHydratedFullSave,
+              }) && (
+                <div className="rounded-xl border surface-recessed p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <SectionHeading
+                      level={isCompactShell ? 2 : 3}
+                      scale="card"
+                      className="text-slate-700 dark:text-slate-200"
                     >
-                      <span className="min-w-0">
-                        <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
-                          {task.label}
-                        </span>
-                        <span className="block type-meta leading-snug text-slate-600 dark:text-slate-400">
-                          {task.hint}
-                        </span>
-                      </span>
-                      <ChevronRight className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {/* Welcoming Empty-State Intro before a save or conversation starts */}
-            {!hasLoadedSave && turns.length === 0 && !isSending && (
-              <div className="rounded-xl border surface-recessed p-3 sm:p-4 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <Sparkles
-                    className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                    aria-hidden="true"
-                  />
-                  <SectionHeading
-                    level={isCompactShell ? 2 : 3}
-                    scale="card"
-                    className="text-slate-900 dark:text-slate-100"
-                  >
-                    Ask your FM27 Tactical Analyst
-                  </SectionHeading>
-                </div>
-                <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
-                  No save loaded yet — pick a quick prompt below for dual-phase tactics, set-piece
-                  routines, or matchday substitution plans, or attach a .fm save or squad view
-                  anytime for club-specific advice.
-                </p>
-              </div>
-            )}
-            {/* Quick-Prompt Chips (wrapped cleanly without horizontal scrollbar; hidden on mobile once chat starts) */}
-            <div
-              className={`${
-                turns.length > 0 ? 'hidden desktop-shell:flex' : 'flex'
-              } flex-wrap items-center gap-2`}
-            >
-              {(players.length > 0
-                ? [
-                    {
-                      label: 'Next Match Plan',
-                      prompt: `Give me our Pre-Match Tactical Gameplan for ${clubName || 'our club'} (${nextFixture !== '--' ? nextFixture : 'next fixture'}), including our Starting XI, Tracking Winger OOP roles, and 62m/75m substitution windows.`,
-                    },
-                    {
-                      label: 'Squad & Wage Audit',
-                      prompt: `Audit our squad at ${clubName || 'our club'}: wage budget compliance, top earners vs minutes played, youth prospects to promote, and mentoring groups.`,
-                    },
-                    {
-                      label: 'Set-Piece Leaders',
-                      prompt: `Who should be our top corner aerial threats, left/right corner takers, and fast recovery defenders?`,
-                    },
-                    {
-                      label: '62m / 75m Subs Script',
-                      prompt: `Walk me through our 62m and 75m touchline script for ${nextFixture !== '--' ? nextFixture : 'our next match'}: chasing 0-1 vs protecting 1-0.`,
-                    },
-                  ]
-                : [
-                    {
-                      label: 'Dual-Phase 4-3-3',
-                      prompt: `Explain how ${activePlaybookName} Dual-Phase 4-3-3 and 62m/75m substitution script work.`,
-                    },
-                    {
-                      label: 'Countering 3-5-2',
-                      prompt:
-                        'How do we counter a 3-5-2 wing-back system or a high-pressing 4-2-3-1 in FM27?',
-                    },
-                    {
-                      label: 'Corner Routines',
-                      prompt: 'How should I set up Attacking and Defending Corners in FM27?',
-                    },
-                    {
-                      label: '62m / 75m Subs Script',
-                      prompt:
-                        'What is the exact 62m / 75m touchline script when chasing vs protecting a lead in FM27?',
-                    },
-                  ]
-              ).map((qp) => (
-                <button
-                  key={qp.label}
-                  type="button"
-                  disabled={isSending}
-                  onClick={() => handleSendToAnalyst(undefined, qp.prompt)}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/70 hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                >
-                  {qp.label}
-                </button>
-              ))}
-            </div>
-            {players.length > 0 && (
-              <p
-                className={`${
-                  turns.length > 0 ? 'hidden desktop-shell:block' : 'block'
-                } type-meta text-slate-600 dark:text-slate-400 leading-snug`}
-              >
-                {PRIVACY_COPY.analystQuickPromptCloudNotice}
-              </p>
-            )}
-
-            {(turns.length > 0 || isSending) &&
-              lazyCard(
-                'Analyst Chat Feed',
-                'Analyst conversation',
-                'min-h-[220px]',
-                <AnalystChatFeed
-                  turns={turns}
-                  isSending={isSending}
-                  copiedId={copiedId}
-                  displayManagerLabel={displayManagerLabel}
-                  expectedCurrencySymbol={
-                    hasLoadedSave
-                      ? resolveCurrencySymbol(
-                          balance,
-                          wageSpend,
-                          hydratedFmSave?.balanceLabel,
-                          hydratedFmSave?.wageComplianceLabel,
-                          contextCurrencySymbol,
-                        )
-                      : undefined
-                  }
-                  feedEndRef={feedEndRef}
-                  onCopyTurn={handleCopyTurn}
-                  onAsk={handleAskFromFeed}
-                  onCancel={handleCancelAnalyst}
-                />,
-                { rows: 3 },
-              )}
-
-            {chatFallbackNotice && (
-              <StatusBanner
-                severity="status"
-                className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 sm:gap-3 rounded-xl border border-amber-500/35 bg-amber-50 dark:bg-amber-950/35 p-3 text-xs text-amber-900 dark:text-amber-200"
-                bodyClassName="flex items-start gap-2 min-w-0 flex-1"
-                actionsClassName="flex flex-wrap sm:flex-nowrap min-w-0 max-w-full w-full sm:w-auto sm:shrink-0 items-center justify-end gap-2 ml-auto self-end sm:self-center"
-                icon={
-                  <Zap
-                    className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
-                    aria-hidden="true"
-                  />
-                }
-                message={
-                  <p className="min-w-0 flex-1 break-words font-medium leading-snug">
-                    {chatFallbackNotice}
-                  </p>
-                }
-                actions={
-                  <>
-                    {canRetryOfflineFallback && (
-                      <ActionButton
-                        variant="warning"
-                        size="sm"
-                        disabled={isSending}
-                        onClick={() => void handleRetryLastDispatch()}
-                        className="compact-shell:min-h-[44px] max-w-full whitespace-normal text-center shadow-sm"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>Retry Live AI</span>
-                      </ActionButton>
-                    )}
-                    <button
-                      type="button"
-                      aria-label="Dismiss fallback notice"
-                      onClick={dismissToComposer(() => {
-                        setChatFallbackNotice(null);
-                        setLastFailedDispatch(null);
-                      })}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-500/15 dark:hover:bg-amber-900/50 hover:text-amber-950 dark:hover:text-amber-100 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </>
-                }
-              />
-            )}
-
-            {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {attachedFmFiles.map((fmFile) => {
-                  const isWarningChip = isWarningFmFile(fmFile);
-                  return (
-                    <div
-                      key={fmFile.id}
-                      data-attachment-tone={isWarningChip ? 'warning' : 'positive'}
-                      className={`inline-flex items-center gap-1 pl-3 pr-1 py-0.5 text-xs font-mono border rounded-md ${
-                        isWarningChip
-                          ? STATUS_TONE_CLASSES.warning.badge
-                          : STATUS_TONE_CLASSES.positive.badge
-                      }`}
-                    >
-                      {isWarningChip && (
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      )}
-                      <span>{fmFile.badgeLabel}</span>
-                      <IconButton
-                        aria-label={`Remove ${fmFile.name}`}
-                        onClick={() => handleRemoveFmFile(fmFile.id)}
-                        className={`-my-0.5 -mr-0.5 rounded-md transition-colors ${
-                          isWarningChip
-                            ? 'hover:text-amber-950 dark:hover:text-white hover:bg-amber-500/20'
-                            : 'hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20'
-                        }`}
-                      >
-                        <X className="w-3.5 h-3.5" aria-hidden="true" />
-                      </IconButton>
-                    </div>
-                  );
-                })}
-                {uploadedImages.map((img, index) => (
-                  <div
-                    key={index}
-                    className={`inline-flex items-center gap-1 pl-3 pr-1 py-0.5 text-xs font-mono border rounded-md ${STATUS_TONE_CLASSES.positive.badge}`}
-                  >
-                    <span>{img.name}</span>
+                      Start with your squad
+                    </SectionHeading>
                     <IconButton
-                      aria-label={`Remove ${img.name}`}
-                      onClick={() => handleRemoveImage(index)}
-                      className="-my-0.5 -mr-0.5 rounded-md hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20 transition-colors"
+                      aria-label="Dismiss quick-start tasks"
+                      onClick={() => {
+                        persistFirstTasksDismissed();
+                        setDismissedFirstTasks(true);
+                      }}
+                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </IconButton>
                   </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {FIRST_TASKS.map((task) => (
+                      <button
+                        key={task.id}
+                        type="button"
+                        onClick={() => onNavigate?.(task.tab)}
+                        className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 text-left transition cursor-pointer hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
+                            {task.label}
+                          </span>
+                          <span className="block type-meta leading-snug text-slate-600 dark:text-slate-400">
+                            {task.hint}
+                          </span>
+                        </span>
+                        <ChevronRight className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {/* Welcoming Empty-State Intro before a save or conversation starts */}
+              {!hasLoadedSave && turns.length === 0 && !isSending && (
+                <div className="rounded-xl border surface-recessed p-3 sm:p-4 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Sparkles
+                      className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      aria-hidden="true"
+                    />
+                    <SectionHeading
+                      level={isCompactShell ? 2 : 3}
+                      scale="card"
+                      className="text-slate-900 dark:text-slate-100"
+                    >
+                      Ask your FM27 Tactical Analyst
+                    </SectionHeading>
+                  </div>
+                  <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
+                    No save loaded yet — pick a quick prompt below for dual-phase tactics, set-piece
+                    routines, or matchday substitution plans, or attach a .fm save or squad view
+                    anytime for club-specific advice.
+                  </p>
+                </div>
+              )}
+              {/* Quick-Prompt Chips (wrapped cleanly without horizontal scrollbar; hidden on mobile once chat starts) */}
+              <div
+                className={`${
+                  turns.length > 0 ? 'hidden desktop-shell:flex' : 'flex'
+                } flex-wrap items-center gap-2`}
+              >
+                {(players.length > 0
+                  ? [
+                      {
+                        label: 'Next Match Plan',
+                        prompt: `Give me our Pre-Match Tactical Gameplan for ${clubName || 'our club'} (${nextFixture !== '--' ? nextFixture : 'next fixture'}), including our Starting XI, Tracking Winger OOP roles, and 62m/75m substitution windows.`,
+                      },
+                      {
+                        label: 'Squad & Wage Audit',
+                        prompt: `Audit our squad at ${clubName || 'our club'}: wage budget compliance, top earners vs minutes played, youth prospects to promote, and mentoring groups.`,
+                      },
+                      {
+                        label: 'Set-Piece Leaders',
+                        prompt: `Who should be our top corner aerial threats, left/right corner takers, and fast recovery defenders?`,
+                      },
+                      {
+                        label: '62m / 75m Subs Script',
+                        prompt: `Walk me through our 62m and 75m touchline script for ${nextFixture !== '--' ? nextFixture : 'our next match'}: chasing 0-1 vs protecting 1-0.`,
+                      },
+                    ]
+                  : [
+                      {
+                        label: 'Dual-Phase 4-3-3',
+                        prompt: `Explain how ${activePlaybookName} Dual-Phase 4-3-3 and 62m/75m substitution script work.`,
+                      },
+                      {
+                        label: 'Countering 3-5-2',
+                        prompt:
+                          'How do we counter a 3-5-2 wing-back system or a high-pressing 4-2-3-1 in FM27?',
+                      },
+                      {
+                        label: 'Corner Routines',
+                        prompt: 'How should I set up Attacking and Defending Corners in FM27?',
+                      },
+                      {
+                        label: '62m / 75m Subs Script',
+                        prompt:
+                          'What is the exact 62m / 75m touchline script when chasing vs protecting a lead in FM27?',
+                      },
+                    ]
+                ).map((qp) => (
+                  <button
+                    key={qp.label}
+                    type="button"
+                    disabled={isSending}
+                    onClick={() => handleSendToAnalyst(undefined, qp.prompt)}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/70 hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {qp.label}
+                  </button>
                 ))}
               </div>
-            )}
+              {players.length > 0 && (
+                <p
+                  className={`${
+                    turns.length > 0 ? 'hidden desktop-shell:block' : 'block'
+                  } type-meta text-slate-600 dark:text-slate-400 leading-snug`}
+                >
+                  {PRIVACY_COPY.analystQuickPromptCloudNotice}
+                </p>
+              )}
 
-            {/* SINCE-LAST-SAVE MANAGER ACTION RADAR CARD (R801) — hidden on mobile during active chat */}
-            {hasLoadedSave && (
-              <div
-                className={
-                  turns.length === 0
-                    ? 'block pt-1 desktop-shell:pt-0'
-                    : 'hidden desktop-shell:block desktop-shell:pt-0'
-                }
-              >
-                {lazyCard(
-                  'Manager Action Radar',
-                  'Manager action radar',
-                  'min-h-[160px]',
-                  <ManagerActionRadarCard
-                    clubName={clubName}
-                    hydrated={hydratedFmSave ?? null}
-                    players={players}
-                    staff={staff}
-                    saveDate={currentSaveDate}
-                    latestJourneyReport={latestJourneyReport}
-                    currencySymbol={resolveCurrencySymbol(
-                      balance,
-                      wageSpend,
-                      hydratedFmSave?.balanceLabel,
-                      hydratedFmSave?.wageComplianceLabel,
-                      contextCurrencySymbol,
-                    )}
-                    onNavigate={
-                      onNavigate
-                        ? (
-                            target: NavigationDescriptor,
-                            focusSection?: ManagerActionRadarFocusSection,
-                          ) => {
-                            onRequestSectionFocus?.(focusSection ?? null);
-                            if (target.tab === 'sync' && target.panel) {
-                              onPanelChange?.(target.panel);
-                            }
-                            onNavigate(target);
-                          }
+              {(turns.length > 0 || isSending) &&
+                lazyCard(
+                  'Analyst Chat Feed',
+                  'Analyst conversation',
+                  'min-h-[220px]',
+                  <AnalystChatFeed
+                    turns={turns}
+                    isSending={isSending}
+                    copiedId={copiedId}
+                    displayManagerLabel={displayManagerLabel}
+                    expectedCurrencySymbol={
+                      hasLoadedSave
+                        ? resolveCurrencySymbol(
+                            balance,
+                            wageSpend,
+                            hydratedFmSave?.balanceLabel,
+                            hydratedFmSave?.wageComplianceLabel,
+                            contextCurrencySymbol,
+                          )
                         : undefined
                     }
-                    onAskAnalyst={handleAskAnalystFromBriefing}
+                    feedEndRef={feedEndRef}
+                    onCopyTurn={handleCopyTurn}
+                    onAsk={handleAskFromFeed}
+                    onCancel={handleCancelAnalyst}
                   />,
                   { rows: 3 },
                 )}
-              </div>
-            )}
 
-            {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
-            {Boolean(decodedSavePayload?.upcomingFixtures?.[0]?.opponent?.trim()) && (
-              <div
-                className={
-                  turns.length === 0
-                    ? 'block pt-1 desktop-shell:pt-0'
-                    : 'hidden desktop-shell:block desktop-shell:pt-0'
-                }
-              >
-                {lazyCard(
-                  'Next Match Briefing',
-                  'Next match briefing',
-                  'min-h-[160px]',
-                  <NextMatchBriefingCard
-                    decodedPayload={decodedSavePayload}
-                    onAskAnalyst={handleAskAnalystFromBriefing}
-                  />,
-                  { rows: 2 },
-                )}
-              </div>
-            )}
-          </div>
+              {chatFallbackNotice && (
+                <StatusBanner
+                  severity="status"
+                  className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 sm:gap-3 rounded-xl border border-amber-500/35 bg-amber-50 dark:bg-amber-950/35 p-3 text-xs text-amber-900 dark:text-amber-200"
+                  bodyClassName="flex items-start gap-2 min-w-0 flex-1"
+                  actionsClassName="flex flex-wrap sm:flex-nowrap min-w-0 max-w-full w-full sm:w-auto sm:shrink-0 items-center justify-end gap-2 ml-auto self-end sm:self-center"
+                  icon={
+                    <Zap
+                      className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
+                      aria-hidden="true"
+                    />
+                  }
+                  message={
+                    <p className="min-w-0 flex-1 break-words font-medium leading-snug">
+                      {chatFallbackNotice}
+                    </p>
+                  }
+                  actions={
+                    <>
+                      {canRetryOfflineFallback && (
+                        <ActionButton
+                          variant="warning"
+                          size="sm"
+                          disabled={isSending}
+                          onClick={() => void handleRetryLastDispatch()}
+                          className="compact-shell:min-h-[44px] max-w-full whitespace-normal text-center shadow-sm"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Retry Live AI</span>
+                        </ActionButton>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Dismiss fallback notice"
+                        onClick={dismissToComposer(() => {
+                          setChatFallbackNotice(null);
+                          setLastFailedDispatch(null);
+                        })}
+                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-500/15 dark:hover:bg-amber-900/50 hover:text-amber-950 dark:hover:text-amber-100 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </>
+                  }
+                />
+              )}
 
-          {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
-          <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 desktop-shell:border-t-0">
-            <AnalystComposer
-              composerRef={composerRef}
-              textareaRef={registerNoticeFocusTarget('composer-input')}
-              onSubmit={handleComposerSubmit}
-              isSending={isSending}
-              isDecoding={Boolean(fmDecodeStage)}
-              hasLoadedSave={hasLoadedSave}
-              decodeTarget={decodeTarget}
-              onDecodeTargetChange={handleChangeDecodeTarget}
-              fastSync={fastSync}
-              onFastSyncToggle={handleFastSyncToggle}
-              onFilesSelected={handleFilesSelected}
-              onPasteButtonClick={handlePasteButtonClick}
-              onTextareaPaste={handleTextareaPaste}
-              syncStatusLabel={composerSyncStatus.label}
-              syncStatusWarning={composerSyncStatus.warning}
-              fullSyncRecoveryNonce={fullSyncRecoveryNonce}
-              fullSyncHighlighted={composerSyncStatus.highlighted}
-            />
+              {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {attachedFmFiles.map((fmFile) => {
+                    const isWarningChip = isWarningFmFile(fmFile);
+                    return (
+                      <div
+                        key={fmFile.id}
+                        data-attachment-tone={isWarningChip ? 'warning' : 'positive'}
+                        className={`inline-flex items-center gap-1 pl-3 pr-1 py-0.5 text-xs font-mono border rounded-md ${
+                          isWarningChip
+                            ? STATUS_TONE_CLASSES.warning.badge
+                            : STATUS_TONE_CLASSES.positive.badge
+                        }`}
+                      >
+                        {isWarningChip && (
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{fmFile.badgeLabel}</span>
+                        <IconButton
+                          aria-label={`Remove ${fmFile.name}`}
+                          onClick={() => handleRemoveFmFile(fmFile.id)}
+                          className={`-my-0.5 -mr-0.5 rounded-md transition-colors ${
+                            isWarningChip
+                              ? 'hover:text-amber-950 dark:hover:text-white hover:bg-amber-500/20'
+                              : 'hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20'
+                          }`}
+                        >
+                          <X className="w-3.5 h-3.5" aria-hidden="true" />
+                        </IconButton>
+                      </div>
+                    );
+                  })}
+                  {uploadedImages.map((img, index) => (
+                    <div
+                      key={index}
+                      className={`inline-flex items-center gap-1 pl-3 pr-1 py-0.5 text-xs font-mono border rounded-md ${STATUS_TONE_CLASSES.positive.badge}`}
+                    >
+                      <span>{img.name}</span>
+                      <IconButton
+                        aria-label={`Remove ${img.name}`}
+                        onClick={() => handleRemoveImage(index)}
+                        className="-my-0.5 -mr-0.5 rounded-md hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </IconButton>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* SINCE-LAST-SAVE MANAGER ACTION RADAR CARD (R801) — hidden on mobile during active chat */}
+              {hasLoadedSave && (
+                <div
+                  className={
+                    turns.length === 0
+                      ? 'block pt-1 desktop-shell:pt-0'
+                      : 'hidden desktop-shell:block desktop-shell:pt-0'
+                  }
+                >
+                  {lazyCard(
+                    'Manager Action Radar',
+                    'Manager action radar',
+                    'min-h-[160px]',
+                    <ManagerActionRadarCard
+                      clubName={clubName}
+                      hydrated={hydratedFmSave ?? null}
+                      players={players}
+                      staff={staff}
+                      saveDate={currentSaveDate}
+                      latestJourneyReport={latestJourneyReport}
+                      currencySymbol={resolveCurrencySymbol(
+                        balance,
+                        wageSpend,
+                        hydratedFmSave?.balanceLabel,
+                        hydratedFmSave?.wageComplianceLabel,
+                        contextCurrencySymbol,
+                      )}
+                      onNavigate={onNavigate ? handleRadarNavigate : undefined}
+                      onAskAnalyst={handleAskAnalystFromBriefing}
+                    />,
+                    { rows: 3 },
+                  )}
+                </div>
+              )}
+
+              {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
+              {Boolean(decodedSavePayload?.upcomingFixtures?.[0]?.opponent?.trim()) && (
+                <div
+                  className={
+                    turns.length === 0
+                      ? 'block pt-1 desktop-shell:pt-0'
+                      : 'hidden desktop-shell:block desktop-shell:pt-0'
+                  }
+                >
+                  {lazyCard(
+                    'Next Match Briefing',
+                    'Next match briefing',
+                    'min-h-[160px]',
+                    <NextMatchBriefingCard
+                      decodedPayload={decodedSavePayload}
+                      onAskAnalyst={handleAskAnalystFromBriefing}
+                    />,
+                    { rows: 2 },
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
+            <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 desktop-shell:border-t-0">
+              <AnalystComposer
+                composerRef={composerRef}
+                initialMessageInput={composerDraftRef.current}
+                onMessageInputChange={handleComposerInputChange}
+                textareaRef={registerNoticeFocusTarget('composer-input')}
+                onSubmit={handleComposerSubmit}
+                isSending={isSending}
+                isDecoding={Boolean(fmDecodeStage)}
+                hasLoadedSave={hasLoadedSave}
+                decodeTarget={decodeTarget}
+                onDecodeTargetChange={handleChangeDecodeTarget}
+                fastSync={fastSync}
+                onFastSyncToggle={handleFastSyncToggle}
+                onFilesSelected={handleFilesSelected}
+                onPasteButtonClick={handlePasteButtonClick}
+                onTextareaPaste={handleTextareaPaste}
+                syncStatusLabel={composerSyncStatus.label}
+                syncStatusWarning={composerSyncStatus.warning}
+                fullSyncRecoveryNonce={fullSyncRecoveryNonce}
+                fullSyncHighlighted={composerSyncStatus.highlighted}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* LEAGUE REPORT PANEL (League sub-tab) */}
         {mobileHubView === 'league' && (
@@ -2983,11 +3036,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 leagueRelegatedClubsCount={leagueRelegatedClubsCount}
                 onOpenRelegatedRaids={onOpenRelegatedRaids}
                 onNavigate={onNavigate}
-                onAskAnalyst={(prompt) => {
-                  setMobileHubView('chat');
-                  void handleSendToAnalyst(undefined, prompt, 'league_report');
-                }}
-                onRequestImport={() => handleHubEmptyStateImportClick('league_empty_state')}
+                onAskAnalyst={handleLeagueAskAnalyst}
+                onRequestImport={handleLeagueRequestImport}
                 onRequestFullSync={onRequestFullSync}
                 onTrySampleClub={hasLoadedSave ? undefined : onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
