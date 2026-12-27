@@ -1,20 +1,4 @@
 {
   "description": "R513/R592 per-file line, branch, and function coverage ratchet manifest. Legacy files below their tier perFileMinLines/perFileMinBranches/perFileMinFunctions floor are pinned to their recorded integer baseline; regressions below baseline fail, and metrics reaching their tier floor must be removed to lock in the improvement.",
-  "files": {
-    "src/types/fmSave.ts": {
-      "branches": 66
-    },
-    "src/utils/pitchTacticHelpers.ts": {
-      "branches": 72
-    },
-    "src/utils/playerRoleChartProfile.ts": {
-      "branches": 67
-    },
-    "src/utils/staffActionPlan.ts": {
-      "functions": 75
-    },
-    "src/utils/uploadMetrics.ts": {
-      "branches": 70
-    }
-  }
+  "files": {}
 }

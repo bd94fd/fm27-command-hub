@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { PlayerRecord } from '../types/fm27';
 import { buildPlayerCardSignals } from './mobilePlayerCardSignals';
-import { buildPlayerRoleChartProfile } from './playerRoleChartProfile';
+import { buildPlayerRoleChartProfile, resolveRoleKeySliceKeys } from './playerRoleChartProfile';
 
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -218,4 +218,196 @@ test('R136/R187: MobilePlayerCard, SquadCardsList, EngineTab & SelectionCompareD
   const engineTab = readSrc('src/components/player-detail/EngineTab.tsx');
   assert.match(engineTab, /buildPlayerRoleChartProfile/);
   assert.match(engineTab, /More visuals/);
+});
+
+test('R887: resolveRoleKeySliceKeys and buildPlayerRoleChartProfile cover all role keywords, attribute fallbacks, steady output, and watch-outs', () => {
+  // Position group and role keyword matrix
+  assert.deepEqual(resolveRoleKeySliceKeys('GK', 'Sweeper Keeper', 'Goalkeeper'), [
+    'xGPreventedPer90',
+    'savesPer90',
+    'rating',
+    'prPassesPer90',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('FWD', 'Centre Forward', 'Pressing Forward'), [
+    'xGPer90',
+    'goalsPer90',
+    'pressuresPer90',
+    'rating',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('FWD', 'Inside Forward', 'Wide Outlet'), [
+    'xGPer90',
+    'xAPer90',
+    'drbPer90',
+    'rating',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('FWD', 'Winger', 'Tracking Winger'), [
+    'xGPer90',
+    'xAPer90',
+    'drbPer90',
+    'rating',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('FWD', 'Wide Creator', 'Tracking Forward'), [
+    'xGPer90',
+    'xAPer90',
+    'drbPer90',
+    'rating',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('FWD', 'Poacher', 'Central Outlet'), [
+    'xGPer90',
+    'goalsPer90',
+    'xAPer90',
+    'rating',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('DEF', 'Wing-Back', 'Full-Back'), [
+    'tckPct',
+    'intPer90',
+    'xAPer90',
+    'pressuresPer90',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('DEF', 'Ball-Playing CB', 'Centre-Back'), [
+    'tckPct',
+    'intPer90',
+    'prPassesPer90',
+    'rating',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('MID', 'Deep-Lying Playmaker', 'Screening DM'), [
+    'xAPer90',
+    'prPassesPer90',
+    'drbPer90',
+    'rating',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('MID', 'Channel Midfielder', 'Central Midfielder'), [
+    'xAPer90',
+    'prPassesPer90',
+    'drbPer90',
+    'rating',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('MID', 'Attacking Midfielder', 'Central Midfielder'), [
+    'xAPer90',
+    'prPassesPer90',
+    'drbPer90',
+    'rating',
+  ]);
+  assert.deepEqual(resolveRoleKeySliceKeys('MID', 'Box-to-Box Midfielder', 'Screening DM'), [
+    'prPassesPer90',
+    'pressuresPer90',
+    'intPer90',
+    'tckPct',
+  ]);
+
+  // Attributes fallback with zeroed attributes produces empty strengths and blank role fallbacks
+  const bareDef = makePlayer({
+    id: 'def-bare',
+    position: 'DC',
+    minutes: 0,
+    apps: '0',
+    ipRole: '',
+    oopRole: '',
+    attributes: {} as PlayerRecord['attributes'],
+  });
+  const bareDefProfile = buildPlayerRoleChartProfile(bareDef, [bareDef], null, '   ', '   ');
+  assert.equal(bareDefProfile.mode, 'attributes_fallback');
+  assert.equal(bareDefProfile.roleLabel, 'DC');
+  assert.deepEqual(bareDefProfile.strengths, []);
+
+  // Same IP and OOP role collapses roleLabel to single role
+  const bareGk = makePlayer({
+    id: 'gk-bare',
+    position: 'GK',
+    minutes: 0,
+    apps: '0',
+    attributes: {} as PlayerRecord['attributes'],
+  });
+  const gkSameRole = buildPlayerRoleChartProfile(
+    bareGk,
+    [bareGk],
+    null,
+    'Goalkeeper',
+    'Goalkeeper',
+  );
+  assert.equal(gkSameRole.roleLabel, 'Goalkeeper');
+  assert.deepEqual(gkSameRole.strengths, []);
+
+  const bareFwd = makePlayer({
+    id: 'fwd-bare',
+    position: 'ST',
+    minutes: 0,
+    apps: '0',
+    attributes: {} as PlayerRecord['attributes'],
+  });
+  assert.deepEqual(
+    buildPlayerRoleChartProfile(bareFwd, [bareFwd], null, 'Poacher', '').strengths,
+    [],
+  );
+
+  const bareMid = makePlayer({
+    id: 'mid-bare',
+    position: 'MC',
+    minutes: 0,
+    apps: '0',
+    attributes: {} as PlayerRecord['attributes'],
+  });
+  assert.deepEqual(
+    buildPlayerRoleChartProfile(bareMid, [bareMid], null, 'Midfielder', '').strengths,
+    [],
+  );
+
+  // Steady-output headline (no >= 65th pct slice) + watch-out message (<= 40th pct slice)
+  const lowMid = makePlayer({
+    id: 'm-low',
+    name: 'Steady Mid',
+    position: 'MC',
+    minutes: 900,
+    rating: 6.4,
+    prPassesPer90: 1.0,
+    pressuresAttempted: 40,
+    pressuresCompleted: 10,
+    intPer90: 0.2,
+    tckPct: 45,
+    xG: 0.2,
+    xA: 0.2,
+    drbPer90: 0.2,
+  });
+  const highMid1 = makePlayer({
+    id: 'm-hi-1',
+    name: 'Elite Mid 1',
+    position: 'MC',
+    minutes: 900,
+    rating: 7.6,
+    prPassesPer90: 8.0,
+    pressuresAttempted: 260,
+    pressuresCompleted: 110,
+    intPer90: 2.5,
+    tckPct: 88,
+    xG: 3.0,
+    xA: 5.0,
+    drbPer90: 2.5,
+  });
+  const highMid2 = makePlayer({
+    id: 'm-hi-2',
+    name: 'Elite Mid 2',
+    position: 'MC',
+    minutes: 900,
+    rating: 7.4,
+    prPassesPer90: 7.0,
+    pressuresAttempted: 220,
+    pressuresCompleted: 90,
+    intPer90: 2.1,
+    tckPct: 82,
+    xG: 2.5,
+    xA: 4.0,
+    drbPer90: 2.0,
+  });
+  const steadyAndWatchOut = buildPlayerRoleChartProfile(
+    lowMid,
+    [lowMid, highMid1, highMid2],
+    null,
+    'Box-to-Box Midfielder',
+    'Screening DM',
+  );
+  assert.equal(steadyAndWatchOut.mode, 'match_output');
+  assert.match(steadyAndWatchOut.headline, /^Steady Box-to-Box Midfielder output/);
+  assert.deepEqual(steadyAndWatchOut.strengths, []);
+  assert.ok(steadyAndWatchOut.watchOut);
+  assert.match(steadyAndWatchOut.watchOut, /^Watch-out for Box-to-Box Midfielder:/);
 });

@@ -75,11 +75,13 @@ function makePlayer(
   };
 }
 
+let nextTargetUid = 10_000;
+
 function makeTarget(
   overrides: Partial<RecruitmentTarget> & { name: string; primaryPosition: string },
 ): RecruitmentTarget {
   return {
-    uid: Math.floor(Math.random() * 100000),
+    uid: ++nextTargetUid,
     age: 22,
     nationality: 'Belgium',
     isFreeAgent: true,

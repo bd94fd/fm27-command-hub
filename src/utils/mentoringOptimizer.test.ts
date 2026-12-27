@@ -18,9 +18,11 @@ import {
   type MentoringTrioScoringMember,
 } from './mentoringOptimizer.ts';
 
+let nextPlayerId = 0;
+
 function mkPlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
-    id: `p-${Math.random().toString(36).slice(2, 7)}`,
+    id: `p-${++nextPlayerId}`,
     number: 10,
     name: 'Test Player',
     position: 'MC',

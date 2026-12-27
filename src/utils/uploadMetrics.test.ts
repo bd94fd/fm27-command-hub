@@ -6,6 +6,7 @@ import {
   formatBytesMb,
   formatEtaSeconds,
   formatTransferSpeed,
+  isNavigatorOffline,
 } from './uploadMetrics.ts';
 import {
   attachBeforeUnloadGuard,
@@ -197,4 +198,112 @@ test('attachBeforeUnloadGuard attaches and detaches beforeunload protection clea
 
   detach();
   assert.equal(handlers.length, 0);
+});
+
+test('R887: uploadController waitUntilResumed handles caller abort and fast paths cleanly', async () => {
+  const ctrl = createUploadController();
+
+  // Fast path when not paused
+  assert.equal(await ctrl.waitUntilResumed(), 'resumed');
+
+  // Already-aborted signal rejects immediately
+  const preAborted = new AbortController();
+  preAborted.abort();
+  await assert.rejects(() => ctrl.waitUntilResumed(preAborted.signal), /CANCELLED_BY_USER/);
+
+  // Aborting while paused rejects and unregisters waiter cleanly
+  ctrl.pause('manual');
+  // Duplicate manual pause is a no-op
+  ctrl.pause('manual');
+  const inFlightAbort = new AbortController();
+  const waitPromise = ctrl.waitUntilResumed(inFlightAbort.signal);
+  inFlightAbort.abort();
+  await assert.rejects(() => waitPromise, /CANCELLED_BY_USER/);
+
+  // Resume when paused works; second resume when already unpaused is a no-op
+  ctrl.resume();
+  ctrl.resume();
+  assert.equal(ctrl.getState().paused, false);
+
+  // Local fallback fast path when already requested
+  ctrl.requestLocalFallback();
+  ctrl.requestLocalFallback();
+  assert.equal(await ctrl.waitUntilResumed(), 'fallback');
+  // Pause/resume are ignored once local fallback is requested
+  ctrl.pause('manual');
+  assert.equal(ctrl.isPaused(), false);
+});
+
+test('R887: createUploadSpeedTracker covers byte-regression rebasing, 10s window eviction, short-window guards, reset, formatting edge cases, and isNavigatorOffline', () => {
+  const totalBytes = 20 * 1024 * 1024;
+  const tracker = createUploadSpeedTracker(totalBytes, 1_000);
+
+  // Short-window guard (< 150ms) returns null speed/ETA
+  const tooFast = tracker.record(1024 * 1024, 1_050);
+  assert.equal(tooFast.bytesPerSec, null);
+  assert.equal(tooFast.etaSec, null);
+
+  // Byte-regression rebases samples and returns null speed/ETA
+  const rebased = tracker.record(512 * 1024, 2_000);
+  assert.equal(rebased.bytesPerSec, null);
+  assert.equal(rebased.etaSec, null);
+
+  // Push samples across >10s window to trigger window eviction loop
+  tracker.record(2 * 1024 * 1024, 4_000);
+  tracker.record(4 * 1024 * 1024, 8_000);
+  tracker.record(6 * 1024 * 1024, 12_000);
+  const evicted = tracker.record(10 * 1024 * 1024, 16_000);
+  assert.equal(evicted.percent, 50);
+  assert.ok(evicted.bytesPerSec !== null && evicted.bytesPerSec > 0);
+  assert.ok(evicted.etaSec !== null && evicted.etaSec >= 1);
+
+  // Reaching 100% yields etaSec === 0
+  const finished = tracker.record(totalBytes, 17_000);
+  assert.equal(finished.percent, 100);
+  assert.equal(finished.etaSec, 0);
+
+  // Duplicate pause/resume while paused or not paused are safe no-ops
+  tracker.markResumed(17_500);
+  tracker.markPaused(18_000);
+  tracker.markPaused(19_000);
+  const whilePaused = tracker.record(totalBytes, 19_500);
+  assert.equal(whilePaused.etaSec, 0);
+  tracker.markResumed(20_000);
+
+  // Reset clears state and handles 0-byte total cleanly
+  tracker.reset(0, 30_000);
+  const zeroTotal = tracker.record(0, 30_500);
+  assert.equal(zeroTotal.percent, 100);
+  assert.equal(zeroTotal.bytesPerSec, null);
+  assert.equal(zeroTotal.etaSec, null);
+
+  // Formatting edge cases
+  assert.equal(formatTransferSpeed(12 * 1024 * 1024), '12 MB/s');
+  assert.equal(formatTransferSpeed(0), null);
+  assert.equal(formatTransferSpeed(Number.NaN), null);
+  assert.equal(formatEtaSeconds(120), '~2m left');
+  assert.equal(formatEtaSeconds(-5), null);
+  assert.equal(formatEtaSeconds(Number.NaN), null);
+
+  // isNavigatorOffline checks navigator.onLine === false
+  const originalNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false },
+      configurable: true,
+    });
+    assert.equal(isNavigatorOffline(), true);
+
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: true },
+      configurable: true,
+    });
+    assert.equal(isNavigatorOffline(), false);
+  } finally {
+    if (originalNavigatorDesc) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigatorDesc);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  }
 });

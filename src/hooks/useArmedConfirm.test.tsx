@@ -150,60 +150,70 @@ describe('useArmedConfirm & ArmedConfirmButton (R580)', () => {
     }
   });
 
-  test('auto-disarms after timeoutMs elapses', async () => {
-    let confirmed = 0;
-    render(
-      <HookFixture
-        timeoutMs={60}
-        onConfirm={() => {
-          confirmed += 1;
-        }}
-      />,
-    );
+  test('auto-disarms after timeoutMs elapses', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      let confirmed = 0;
+      render(
+        <HookFixture
+          timeoutMs={60}
+          onConfirm={() => {
+            confirmed += 1;
+          }}
+        />,
+      );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Item' }));
-    assert.ok(screen.getByRole('button', { name: 'Confirm Action' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Item' }));
+      assert.ok(screen.getByRole('button', { name: 'Confirm Action' }));
 
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 110));
-    });
+      act(() => {
+        t.mock.timers.tick(60);
+      });
 
-    assert.equal(confirmed, 0);
-    assert.ok(screen.getByRole('button', { name: 'Delete Item' }));
-    assert.equal(screen.getByTestId('armed-status').textContent, 'Destructive action cancelled.');
+      assert.equal(confirmed, 0);
+      assert.ok(screen.getByRole('button', { name: 'Delete Item' }));
+      assert.equal(screen.getByTestId('armed-status').textContent, 'Destructive action cancelled.');
+    } finally {
+      t.mock.timers.reset();
+    }
   });
 
-  test('cleans up pending timeout timer and Escape listener on unmount', async () => {
+  test('cleans up pending timeout timer and Escape listener on unmount', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     let confirmed = 0;
     let windowEscapesAfterUnmount = 0;
     const onAfter = (e: KeyboardEvent) => {
       if (e.key === 'Escape') windowEscapesAfterUnmount += 1;
     };
 
-    const view = render(
-      <HookFixture
-        timeoutMs={50}
-        onConfirm={() => {
-          confirmed += 1;
-        }}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Item' }));
-    view.unmount();
-
-    window.addEventListener('keydown', onAfter, false);
     try {
-      fireEvent.keyDown(window, { key: 'Escape' });
-      assert.equal(windowEscapesAfterUnmount, 1);
+      const view = render(
+        <HookFixture
+          timeoutMs={50}
+          onConfirm={() => {
+            confirmed += 1;
+          }}
+        />,
+      );
 
-      // Waiting past timeoutMs after unmount must not trigger state-update warnings
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 90));
-      });
-      assert.equal(confirmed, 0);
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Item' }));
+      view.unmount();
+
+      window.addEventListener('keydown', onAfter, false);
+      try {
+        fireEvent.keyDown(window, { key: 'Escape' });
+        assert.equal(windowEscapesAfterUnmount, 1);
+
+        // Waiting past timeoutMs after unmount must not trigger state-update warnings
+        act(() => {
+          t.mock.timers.tick(90);
+        });
+        assert.equal(confirmed, 0);
+      } finally {
+        window.removeEventListener('keydown', onAfter, false);
+      }
     } finally {
-      window.removeEventListener('keydown', onAfter, false);
+      t.mock.timers.reset();
     }
   });
 
