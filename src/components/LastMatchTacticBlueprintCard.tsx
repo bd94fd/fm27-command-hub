@@ -43,6 +43,7 @@ import {
   normalizeBlueprintStartersToSynergySlots,
 } from '../utils/tacticalSynergyEngine';
 import { StatusBadge } from './ui/StatusBadge';
+import type { SemanticTone } from '../design/statusTokens';
 import { captureEvent } from '../utils/telemetry';
 
 interface LastMatchTacticBlueprintCardProps {
@@ -63,34 +64,34 @@ function formatRoleSourceBadge(
   source?: TacticRoleResolutionSource,
   confidence?: number,
   showDiagnostics = false,
-): { label: string; className: string } {
+): { label: string; tone: SemanticTone } {
   if (source === 'dictionary_decoded') {
     return {
       label: showDiagnostics ? 'Binary Decoded' : 'From Save',
-      className: 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300',
+      tone: 'positive',
     };
   }
   if (source === 'confirmed') {
     return {
       label: 'Confirmed',
-      className: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+      tone: 'positive',
     };
   }
   if (source === 'fingerprint_matched') {
     return {
       label: 'Auto-Matched',
-      className: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
+      tone: 'info',
     };
   }
   if (source === 'save_decoded') {
     return {
       label: showDiagnostics ? 'Auto-Decoded (.fm)' : 'From Save',
-      className: 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300',
+      tone: 'positive',
     };
   }
   return {
     label: `Worked Out${confidence ? ` · ${confidence}%` : ''}`,
-    className: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
+    tone: 'warning',
   };
 }
 
@@ -494,16 +495,12 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
                         ch.support === 'Watch'
                       ? 'Watch'
                       : 'Healthy';
-                const badgeCls =
-                  worst === 'Healthy'
-                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                    : worst === 'Watch'
-                      ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
-                      : 'border-rose-500/40 bg-rose-500/10 text-rose-300';
+                const badgeTone: SemanticTone =
+                  worst === 'Healthy' ? 'positive' : worst === 'Watch' ? 'warning' : 'critical';
                 return (
-                  <span key={ch.channel} className={`px-2 py-0.5 rounded-md border ${badgeCls}`}>
+                  <StatusBadge key={ch.channel} tone={badgeTone} size="sm" wrap={false}>
                     {ch.channel}: {worst}
-                  </span>
+                  </StatusBadge>
                 );
               })}
             </div>
@@ -707,11 +704,9 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
                     <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <div className="type-label text-emerald-400">In Possession · {ipPos}</div>
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${ipBadge.className}`}
-                        >
+                        <StatusBadge tone={ipBadge.tone} wrap={false} className="font-mono">
                           {ipBadge.label}
-                        </span>
+                        </StatusBadge>
                       </div>
 
                       <div className="text-sm font-semibold text-white">{ipRole}</div>
@@ -807,11 +802,9 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
                     <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <div className="type-label text-sky-400">Out of Possession · {oopPos}</div>
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${oopBadge.className}`}
-                        >
+                        <StatusBadge tone={oopBadge.tone} wrap={false} className="font-mono">
                           {oopBadge.label}
-                        </span>
+                        </StatusBadge>
                       </div>
 
                       <div className="text-sm font-semibold text-white">{oopRole}</div>

@@ -30,6 +30,7 @@ import {
 } from '../utils/matchScopeHelpers';
 import { MISSING_VALUE } from '../utils/formatting';
 import { formatDisplayDate } from '../utils/dateFormat';
+import { getStatusBadgeClass } from '../design/statusTokens';
 
 interface MatchLogCardProps {
   match: MatchLogEntry;
@@ -236,12 +237,9 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
   const hasXg = typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number';
   const xgDelta = hasXg ? Number(((m.xGFor ?? 0) - (m.xGAgainst ?? 0)).toFixed(2)) : null;
 
-  const resultBadge =
-    m.result === 'W'
-      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-      : m.result === 'D'
-        ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40'
-        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40';
+  const resultBadge = getStatusBadgeClass(
+    m.result === 'W' ? 'positive' : m.result === 'D' ? 'warning' : 'critical',
+  );
 
   const resultHairlineBorder =
     m.result === 'W'

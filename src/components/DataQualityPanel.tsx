@@ -7,20 +7,17 @@ import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { DisclosureButton } from './DisclosureButton';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import type { SemanticTone } from '../design/statusTokens';
 
 interface DataQualityPanelProps {
   report?: SaveDataQualityReport | null;
   decodedSave?: DecodedFmSavePayload | null;
 }
 
-function scoreTone(score: number): string {
-  if (score >= 98) {
-    return 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40';
-  }
-  if (score >= 90) {
-    return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40';
-  }
-  return 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40';
+function scoreTone(score: number): SemanticTone {
+  if (score >= 98) return 'positive';
+  if (score >= 90) return 'warning';
+  return 'critical';
 }
 
 const DataQualityTile: React.FC<{
@@ -83,13 +80,14 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
             {report.fileName} · {formatDisplayDate(report.saveDate)}
           </p>
         </div>
-        <span
-          className={`rounded-md border px-2 py-0.5 font-mono type-meta font-semibold tabular-nums ${scoreTone(
-            report.scorePct,
-          )}`}
+        <StatusBadge
+          tone={scoreTone(report.scorePct)}
+          size="sm"
+          wrap={false}
+          className="font-mono tabular-nums"
         >
           {report.scorePct}% complete
-        </span>
+        </StatusBadge>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

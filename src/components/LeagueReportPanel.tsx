@@ -57,6 +57,7 @@ import { DataTable, type DataTableColumn } from './DataTable';
 import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { getStatusBadgeClass } from '../design/statusTokens';
 
 const RivalSquadDrawer = createRetryableLazy(() =>
   import('./RivalSquadDrawer').then((m) => ({ default: m.RivalSquadDrawer })),
@@ -216,22 +217,21 @@ function getZoneBadge(zone: StandingsZone): ZoneBadgeMeta | null {
     return {
       code: 'P',
       label: 'Promotion',
-      className:
-        'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30',
+      className: `border ${getStatusBadgeClass('positive')}`,
     };
   }
   if (zone === 'playoff') {
     return {
       code: 'PO',
       label: 'Playoffs',
-      className: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30',
+      className: `border ${getStatusBadgeClass('warning')}`,
     };
   }
   if (zone === 'relegation') {
     return {
       code: 'R',
       label: 'Relegation',
-      className: 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30',
+      className: `border ${getStatusBadgeClass('critical')}`,
     };
   }
   return null;

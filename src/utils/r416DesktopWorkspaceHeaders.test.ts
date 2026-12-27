@@ -36,7 +36,7 @@ test('R416: WorkspaceHeaderRow and WorkspaceViewShell support single-row desktop
   assert.match(html, /data-view-shell="workspace"/);
   assert.match(
     html,
-    /data-surface="strip" class="surface-strip pb-2 sm:pb-2\.5 min-w-0 hidden desktop-shell:block"/,
+    /data-surface="strip" class="surface-strip pb-2 sm:pb-3 min-w-0 hidden desktop-shell:block"/,
   );
   assert.match(
     html,

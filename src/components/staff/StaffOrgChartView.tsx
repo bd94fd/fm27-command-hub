@@ -21,6 +21,7 @@ import {
   buildStaffOrgChart,
 } from '../../utils/staffOrgChart';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 
 interface StaffOrgChartViewProps {
   staff: StaffRecord[];
@@ -44,10 +45,15 @@ const StarsBadge: React.FC<{ stars: number | null }> = ({ stars }) =>
       {MISSING_VALUE}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono text-xs font-bold text-amber-300 shrink-0">
-      <Star className="h-3 w-3" />
+    <StatusBadge
+      tone="warning"
+      size="sm"
+      wrap={false}
+      icon={<Star className="h-3 w-3" />}
+      className="font-mono font-bold shrink-0"
+    >
       {formatStars(stars)}
-    </span>
+    </StatusBadge>
   );
 
 const PersonButton: React.FC<{
@@ -64,7 +70,7 @@ const PersonButton: React.FC<{
       onClick={onSelect}
       className={`w-full min-h-11 text-left px-3 py-2 rounded-lg transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
         emphasis
-          ? 'bg-slate-950/60 border border-sky-500/30 hover:bg-slate-950/85'
+          ? 'surface-recessed border border-sky-500/30 hover:bg-slate-800/70'
           : 'hover:bg-slate-800/70'
       }`}
     >
@@ -118,7 +124,7 @@ const DepartmentCard: React.FC<{
       aria-labelledby={`org-dept-${department.id}`}
       className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden"
     >
-      <div className="px-3.5 py-3 border-b border-slate-800 flex items-start justify-between gap-2">
+      <div className="px-4 py-3 border-b border-slate-800 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <SectionHeading
             level={2}
@@ -207,12 +213,9 @@ const DepartmentCard: React.FC<{
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <span className="type-label text-slate-400">Not filled</span>
             {department.missingRoles.map((role) => (
-              <span
-                key={role}
-                className="rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 type-meta font-semibold text-amber-200"
-              >
+              <StatusBadge key={role} tone="warning" wrap={false} className="font-semibold">
                 {role}
-              </span>
+              </StatusBadge>
             ))}
           </div>
         )}
@@ -257,7 +260,7 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
   const staffById = useMemo(() => new Map(staff.map((member) => [member.id, member])), [staff]);
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2 flex flex-wrap items-center gap-y-1 text-xs divide-x divide-slate-800">
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2 flex flex-wrap items-center gap-y-1 text-xs divide-x divide-slate-800">
         <div className="flex items-center gap-1.5 pr-3 text-slate-300">
           <Users className="h-3.5 w-3.5 text-sky-400 shrink-0" />
           <span className="font-mono font-bold text-white tabular-nums">
@@ -273,7 +276,7 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-sky-500/30 bg-sky-950/20 px-3.5 py-3">
+      <div className="rounded-2xl border border-sky-500/30 bg-sky-950/20 px-4 py-3">
         <div className="type-label text-sky-300 flex items-center gap-1.5">
           <Network className="h-3.5 w-3.5 shrink-0" />
           How these reporting lines are worked out

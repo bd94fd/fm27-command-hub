@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { pitchBadgeClass, tierBadgeClass } from '../../utils/playerDetailFormat';
+import { pitchBadgeClass } from '../../utils/playerDetailFormat';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { PITCH_ROWS, getPositionScore } from '../../utils/pitchFamiliarity';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
 import type { PlayerRecord } from '../../types/fm27';
@@ -24,7 +25,7 @@ function RoleList({
   accent: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4 space-y-2.5">
+    <div className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4 space-y-3">
       <SectionHeading level={3} scale="card" className={accent}>
         {title}
       </SectionHeading>
@@ -35,13 +36,14 @@ function RoleList({
             className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs"
           >
             <span className="font-medium text-slate-200 min-w-0 truncate">{r.role.name}</span>
-            <span
-              className={`rounded-md border px-2 py-0.5 type-meta font-mono font-semibold shrink-0 ${tierBadgeClass(
-                r.tier,
-              )}`}
+            <StatusBadge
+              tone={r.tier === 'Natural Fit' ? 'positive' : r.tier === 'Solid' ? 'info' : 'warning'}
+              size="sm"
+              wrap={false}
+              className="font-mono shrink-0"
             >
               {r.fitPct}% · {r.tier}
-            </span>
+            </StatusBadge>
           </div>
         ))}
       </div>
@@ -52,11 +54,11 @@ function RoleList({
 export function RolesTab({ player, analysis }: RolesTabProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-      <div className="rounded-xl border border-emerald-900/50 bg-linear-to-b from-emerald-950/40 to-slate-950 p-3.5 sm:p-4 space-y-3">
+      <div className="rounded-xl border border-emerald-900/50 bg-linear-to-b from-emerald-950/40 to-slate-950 p-3 sm:p-4 space-y-3">
         <SectionHeading level={3} scale="card" className="text-emerald-300 text-center">
           FM27 Positional Familiarity Map
         </SectionHeading>
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {PITCH_ROWS.map((row, rIdx) => (
             <div key={rIdx} className="flex items-center justify-center gap-2 sm:gap-3">
               {row.map((pos) => {
@@ -93,7 +95,7 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
           accent="text-sky-400"
         />
 
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4">
+        <div className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4">
           <SectionHeading level={3} scale="card" className="text-slate-400 mb-1.5">
             Scout &amp; Tactical Notes
           </SectionHeading>

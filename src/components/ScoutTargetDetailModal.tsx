@@ -984,17 +984,12 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                       <span className="text-emerald-300 font-bold">{ax.targetVal}</span>
                       <span className="text-slate-500">/</span>
                       <span className="text-sky-300">{ax.starterVal}</span>
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 type-meta font-bold ${
-                          ax.delta > 0
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : ax.delta < 0
-                              ? 'bg-rose-500/20 text-rose-300'
-                              : 'bg-slate-800 text-slate-400'
-                        }`}
+                      <StatusBadge
+                        tone={ax.delta > 0 ? 'positive' : ax.delta < 0 ? 'critical' : 'neutral'}
+                        wrap={false}
                       >
                         {ax.delta > 0 ? `+${ax.delta}` : ax.delta}
-                      </span>
+                      </StatusBadge>
                     </div>
                   </div>
                 ))}

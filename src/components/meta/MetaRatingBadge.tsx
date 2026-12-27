@@ -168,7 +168,7 @@ const MetaExplainer: React.FC<{
         )}
       </div>
 
-      <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+      <section className="rounded-lg border border-slate-800 surface-recessed p-3">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <SectionHeading level={sectionHeadingLevel} className="text-slate-300">
             What the score measures
@@ -226,7 +226,7 @@ const MetaExplainer: React.FC<{
         </div>
       </section>
 
-      <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+      <section className="rounded-lg border border-slate-800 surface-recessed p-3">
         <SectionHeading level={sectionHeadingLevel} className="text-slate-300">
           How it differs from other scores
         </SectionHeading>
@@ -249,7 +249,7 @@ const MetaExplainer: React.FC<{
         </dl>
       </section>
 
-      <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+      <section className="rounded-lg border border-slate-800 surface-recessed p-3">
         <SectionHeading level={sectionHeadingLevel} className="text-slate-300">
           Tier legend
         </SectionHeading>
@@ -408,7 +408,7 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
           if (!supportsHover() || pinned) return;
           scheduleClose();
         }}
-        className={`rounded-md border px-2.5 sm:px-2 py-0.5 min-h-[44px] desktop-shell:min-h-[26px] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 transition ${getStatusInteractiveBadgeClass(
+        className={`rounded-md border px-3 sm:px-2 py-0.5 min-h-[44px] desktop-shell:min-h-[26px] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 transition ${getStatusInteractiveBadgeClass(
           getMetaTierTone(meta.tier),
         )} ${className}`}
         title={`Meta tier: ${meta.tier} — tap or hover to see how the Meta rating works`}
@@ -438,7 +438,7 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
                 width,
                 maxHeight: position.maxHeight,
               }}
-              className="z-[70] overflow-y-auto overscroll-contain rounded-xl border border-slate-700 bg-slate-900 shadow-2xl p-3.5 focus:outline-none"
+              className="z-[70] overflow-y-auto overscroll-contain rounded-xl border border-slate-700 bg-slate-900 shadow-2xl p-4 focus:outline-none"
             >
               <MetaExplainer player={player} meta={meta} onClose={close} showCloseButton />
             </div>,

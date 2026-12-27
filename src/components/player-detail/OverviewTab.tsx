@@ -7,17 +7,13 @@ import { AlertTriangle, CheckCircle2, TrendingUp } from 'lucide-react';
 import { PercentilePizzaChart } from '../charts/PlayerRadarAndPizzaCharts';
 import { PlayerOverviewKpiStrip } from '../PlayerModalMobileStrip';
 import { MetricInfoPopover } from '../MetricInfoPopover';
-import {
-  attrColorClass,
-  durabilityBadgeClass,
-  tierBadgeClass,
-} from '../../utils/playerDetailFormat';
+import { attrColorClass, durabilityBadgeClass } from '../../utils/playerDetailFormat';
 import { formatAge } from '../../utils/displayValue';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import { MISSING_VALUE, formatStarRating } from '../../utils/formatting';
 import { formatPlayerTrainingPlanBadge } from '../../utils/playerBadgeFormatters';
 import { StatusBadge } from '../ui/StatusBadge';
-import { getClubDnaFitTone } from '../../design/statusTokens';
+import { getClubDnaFitTone, getDurabilityTone, type SemanticTone } from '../../design/statusTokens';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
 import type {
@@ -340,13 +336,19 @@ export function OverviewTab({
           <div className="rounded-xl surface-recessed p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="type-label text-emerald-400">Best In-Possession (IP) Role</span>
-              <span
-                className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierBadgeClass(
-                  analysis.bestIpRole.tier,
-                )}`}
+              <StatusBadge
+                tone={
+                  analysis.bestIpRole.tier === 'Natural Fit'
+                    ? 'positive'
+                    : analysis.bestIpRole.tier === 'Solid'
+                      ? 'info'
+                      : 'warning'
+                }
+                size="sm"
+                wrap={false}
               >
                 {analysis.bestIpRole.fitPct}% · {analysis.bestIpRole.tier}
-              </span>
+              </StatusBadge>
             </div>
             <div className="text-sm font-bold text-white">{analysis.bestIpRole.role.name}</div>
             <RoleFitExplainability fit={analysis.bestIpRole} />
@@ -367,13 +369,19 @@ export function OverviewTab({
           <div className="rounded-xl surface-recessed p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="type-label text-sky-400">Best Out-of-Possession (OOP) Role</span>
-              <span
-                className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierBadgeClass(
-                  analysis.bestOopRole.tier,
-                )}`}
+              <StatusBadge
+                tone={
+                  analysis.bestOopRole.tier === 'Natural Fit'
+                    ? 'positive'
+                    : analysis.bestOopRole.tier === 'Solid'
+                      ? 'info'
+                      : 'warning'
+                }
+                size="sm"
+                wrap={false}
               >
                 {analysis.bestOopRole.fitPct}% · {analysis.bestOopRole.tier}
-              </span>
+              </StatusBadge>
             </div>
             <div className="text-sm font-bold text-white">{analysis.bestOopRole.role.name}</div>
             <RoleFitExplainability fit={analysis.bestOopRole} />
@@ -399,11 +407,25 @@ export function OverviewTab({
               <span>Durability &amp; Workload</span>
               <MetricInfoPopover metricId="durability" />
             </span>
-            <span
-              className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${durabilityBadgeClass(analysis.physical.durability.tier)}`}
+            <StatusBadge
+              tone={((): SemanticTone => {
+                const t = analysis.physical.durability.tier;
+                if (
+                  t === 'Ironman' ||
+                  t === 'Reliable' ||
+                  t === 'Manage Load' ||
+                  t === 'Fragile' ||
+                  t === 'Unrated'
+                ) {
+                  return getDurabilityTone(t);
+                }
+                return 'critical';
+              })()}
+              size="sm"
+              wrap={false}
             >
               {analysis.physical.durability.tier}
-            </span>
+            </StatusBadge>
           </div>
           <div className="heading-card text-white">{analysis.physical.durability.headline}</div>
           <p className="type-body text-slate-400 leading-relaxed">

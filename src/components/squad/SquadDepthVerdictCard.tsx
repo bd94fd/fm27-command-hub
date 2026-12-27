@@ -6,6 +6,7 @@
 import React, { useMemo } from 'react';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import {
   buildThreeTierSquadDepth,
@@ -19,17 +20,11 @@ export interface SquadDepthVerdictCardProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
-function verdictBadgeClass(verdict: DepthTierVerdict): string {
-  if (verdict === 'strong') {
-    return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
-  }
-  if (verdict === 'no_youth') {
-    return 'border-sky-500/40 bg-sky-500/15 text-sky-300';
-  }
-  if (verdict === 'thin_backup') {
-    return 'border-amber-500/40 bg-amber-500/15 text-amber-300';
-  }
-  return 'border-rose-500/40 bg-rose-500/15 text-rose-300';
+function verdictBadgeTone(verdict: DepthTierVerdict): SemanticTone {
+  if (verdict === 'strong') return 'positive';
+  if (verdict === 'no_youth') return 'info';
+  if (verdict === 'thin_backup') return 'warning';
+  return 'critical';
 }
 
 export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
@@ -115,13 +110,14 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
                   {row.label}
                 </span>
               </div>
-              <span
-                className={`rounded-md border px-2 py-0.5 type-meta font-semibold shrink-0 ${verdictBadgeClass(
-                  row.verdict,
-                )}`}
+              <StatusBadge
+                tone={verdictBadgeTone(row.verdict)}
+                size="sm"
+                wrap={false}
+                className="shrink-0"
               >
                 {row.verdictLabel}
-              </span>
+              </StatusBadge>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">

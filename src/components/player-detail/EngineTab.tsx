@@ -7,6 +7,8 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { KpiStrip, KpiTile } from '../KpiTile';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import { getDurabilityTone, type SemanticTone } from '../../design/statusTokens';
 import {
   AttributeRadarChart,
   PlayerProgressionSparkline,
@@ -16,7 +18,6 @@ import { OutputPercentilePizzaChart } from '../charts/OutputPercentilePizzaChart
 import { buildPlayerProgressionSeries } from '../../utils/progressionDiff';
 import { useDeferredProgressionArchive } from '../../hooks/useDeferredProgressionArchive';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
-import { durabilityBadgeClass } from '../../utils/playerDetailFormat';
 import { buildPlayerRoleChartProfile } from '../../utils/playerRoleChartProfile';
 import type { PlayerCardAnalysis } from '../../utils/playerCardAnalysis';
 import type { PlayerRecord } from '../../types/fm27';
@@ -79,7 +80,7 @@ export function EngineTab({
   );
 
   return (
-    <div className="space-y-3.5 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Role-Personalised Verdict Banner (R136) */}
       <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-3 sm:p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -91,9 +92,9 @@ export function EngineTab({
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span>Role Profile · {roleProfile.roleLabel}</span>
           </SectionHeading>
-          <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 type-meta font-mono font-semibold text-emerald-200">
+          <StatusBadge tone="positive" wrap={false} className="font-mono font-semibold">
             {roleProfile.positionGroup}
-          </span>
+          </StatusBadge>
         </div>
         <p className="text-xs sm:text-sm font-semibold text-white leading-snug">
           {roleProfile.headline}
@@ -103,7 +104,7 @@ export function EngineTab({
             {roleProfile.strengths.map((item) => (
               <span
                 key={item}
-                className="rounded-md border border-emerald-500/30 bg-slate-950/60 px-2 py-0.5 type-meta text-emerald-200"
+                className="rounded-md border border-emerald-500/30 surface-recessed px-2 py-0.5 type-meta text-emerald-200"
               >
                 {item}
               </span>
@@ -120,9 +121,9 @@ export function EngineTab({
         <KpiTile
           label="Physical"
           badge={
-            <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 type-meta font-semibold text-emerald-300">
+            <StatusBadge tone="positive" wrap={false} className="font-semibold">
               {analysis.physical.tier}
-            </span>
+            </StatusBadge>
           }
           value={
             analysis.physical.score !== null ? `${analysis.physical.score}/100` : MISSING_VALUE
@@ -156,13 +157,25 @@ export function EngineTab({
         <KpiTile
           label="Durability"
           badge={
-            <span
-              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${durabilityBadgeClass(
-                analysis.physical.durability.tier,
-              )}`}
+            <StatusBadge
+              tone={((): SemanticTone => {
+                const t = analysis.physical.durability.tier;
+                if (
+                  t === 'Ironman' ||
+                  t === 'Reliable' ||
+                  t === 'Manage Load' ||
+                  t === 'Fragile' ||
+                  t === 'Unrated'
+                ) {
+                  return getDurabilityTone(t);
+                }
+                return 'critical';
+              })()}
+              wrap={false}
+              className="font-semibold"
             >
               {analysis.physical.durability.tier}
-            </span>
+            </StatusBadge>
           }
           value={
             <>
@@ -190,7 +203,7 @@ export function EngineTab({
         type="button"
         onClick={() => setShowMoreVisuals((prev) => !prev)}
         aria-expanded={showMoreVisuals}
-        className="sm:hidden w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        className="sm:hidden w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
       >
         <span>More visuals &amp; teammate radar</span>
         <span className="inline-flex items-center gap-1 type-meta font-mono text-emerald-300">
@@ -205,7 +218,7 @@ export function EngineTab({
 
       <div className={showMoreVisuals ? 'space-y-4' : 'hidden sm:block space-y-4'}>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 flex items-center justify-center min-w-0">
+          <div className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4 flex items-center justify-center min-w-0">
             <RolePercentilePizzaChart
               player={player}
               squadPlayers={squadPlayers}
@@ -214,7 +227,7 @@ export function EngineTab({
               highlightedPrimaryKeys={highlightedPrimaryKeys}
             />
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 flex flex-col items-center justify-center space-y-2 min-w-0">
+          <div className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4 flex flex-col items-center justify-center space-y-2 min-w-0">
             <div className="w-full flex flex-wrap items-center justify-between gap-2">
               <SectionHeading level={3} scale="card" className="text-slate-200">
                 6-Axis Comparison Radar
@@ -224,7 +237,7 @@ export function EngineTab({
                   value={comparePlayerId}
                   onChange={(e) => onComparePlayerChange(e.target.value)}
                   aria-label="Compare with teammate"
-                  className="w-full sm:w-auto sm:max-w-[210px] min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200"
+                  className="w-full sm:w-auto sm:max-w-[210px] min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-slate-200"
                 >
                   {analysis.squadDepth?.bestTeammate && (
                     <option value="__AUTO__">

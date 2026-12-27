@@ -97,11 +97,11 @@ export const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
   return (
     <div
       data-view-shell="workspace"
-      className={`space-y-2.5 sm:space-y-3 min-w-0 ${className}`.trim()}
+      className={`space-y-2 sm:space-y-3 min-w-0 ${className}`.trim()}
     >
       <div
         data-surface="strip"
-        className={`surface-strip pb-2 sm:pb-2.5 min-w-0 ${headerClassName}`.trim()}
+        className={`surface-strip pb-2 sm:pb-3 min-w-0 ${headerClassName}`.trim()}
       >
         {header}
       </div>
@@ -118,7 +118,7 @@ export const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
           <aside
             aria-label={railLabel}
             data-surface="recessed"
-            className={`min-w-0 surface-recessed rounded-xl border p-3 sm:p-3.5 space-y-3 ${railClassName}`.trim()}
+            className={`min-w-0 surface-recessed rounded-xl border p-3 sm:p-4 space-y-3 ${railClassName}`.trim()}
           >
             {rail}
           </aside>

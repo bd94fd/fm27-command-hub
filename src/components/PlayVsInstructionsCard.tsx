@@ -13,6 +13,8 @@ import {
 } from '../utils/tacticalPlayAndDepth';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
+import type { SemanticTone } from '../design/statusTokens';
 
 export interface PlayVsInstructionsCardProps {
   matches: MatchLogEntry[];
@@ -24,19 +26,13 @@ export interface PlayVsInstructionsCardProps {
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
-function statusPillClass(
+function statusPillTone(
   status: InstructionCheckStatus | 'insufficient_sample' | 'fast_sync',
-): string {
-  if (status === 'aligned') {
-    return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
-  }
-  if (status === 'drifting' || status === 'fast_sync') {
-    return 'border-amber-500/40 bg-amber-500/15 text-amber-300';
-  }
-  if (status === 'mismatch') {
-    return 'border-rose-500/40 bg-rose-500/15 text-rose-300';
-  }
-  return 'border-slate-700 bg-slate-900/70 text-slate-300';
+): SemanticTone {
+  if (status === 'aligned') return 'positive';
+  if (status === 'drifting' || status === 'fast_sync') return 'warning';
+  if (status === 'mismatch') return 'critical';
+  return 'neutral';
 }
 
 function statusLabel(status: InstructionCheckStatus | 'insufficient_sample' | 'fast_sync'): string {
@@ -67,21 +63,17 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
   return (
     <section
       aria-label="Play vs Instructions tactical check"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 sm:p-4 space-y-3"
+      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3 sm:p-4 space-y-3"
     >
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
               Play vs Instructions
             </SectionHeading>
-            <span
-              className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${statusPillClass(
-                headerStatus,
-              )}`}
-            >
+            <StatusBadge tone={statusPillTone(headerStatus)} size="sm" wrap={false}>
               {statusLabel(headerStatus)}
-            </span>
+            </StatusBadge>
             {report.hasEnoughData && (
               <span className="type-meta text-slate-500 dark:text-slate-400">
                 {report.sampleSize} competitive matches
@@ -99,7 +91,7 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
               type="button"
               onClick={() => onOpenKnowledgeBase('dual-phase pressing')}
               aria-label="FM27 Why — Open FM27 Knowledge Base for Dual-Phase Tactics & Pressing"
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
               <span>FM27 Why</span>
@@ -124,7 +116,7 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
               type="button"
               onClick={() => setExpandedOnMobile((v) => !v)}
               aria-expanded={expandedOnMobile}
-              className="md:hidden min-h-[44px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="md:hidden min-h-[44px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <span>{expandedOnMobile ? 'Hide' : 'Details'}</span>
               {expandedOnMobile ? (
@@ -153,24 +145,24 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
         <div
           className={`${
             expandedOnMobile ? 'grid' : 'hidden md:grid'
-          } grid-cols-1 sm:grid-cols-2 gap-2.5`}
+          } grid-cols-1 sm:grid-cols-2 gap-3`}
         >
           {report.checks.map((check) => (
             <div
               key={check.id}
-              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-1.5"
+              className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="heading-card text-slate-900 dark:text-slate-100">
                   {check.title}
                 </span>
-                <span
-                  className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold shrink-0 ${statusPillClass(
-                    check.status,
-                  )}`}
+                <StatusBadge
+                  tone={statusPillTone(check.status)}
+                  wrap={false}
+                  className="font-semibold shrink-0"
                 >
                   {statusLabel(check.status)}
-                </span>
+                </StatusBadge>
               </div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono text-slate-500 dark:text-slate-400">
                 <span>Set: {check.instructionLabel}</span>

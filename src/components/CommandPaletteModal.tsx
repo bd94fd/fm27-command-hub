@@ -843,7 +843,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
       alignTopDesktop
       bodyClassName="p-2"
       customHeader={
-        <div className="flex items-center gap-2.5 px-4 py-2.5">
+        <div className="flex items-center gap-3 px-4 py-3">
           <Search className="h-4 w-4 text-emerald-400 shrink-0" />
           <input
             ref={inputRef}
@@ -924,13 +924,13 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
                 aria-selected={isSelected}
                 onMouseEnter={() => setActiveIndex(idx)}
                 onClick={() => handleSelectItem(item, idx, 'pointer')}
-                className={`w-full min-h-[44px] flex items-start justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${
+                className={`w-full min-h-[44px] flex items-start justify-between gap-3 rounded-xl px-3 py-2 text-left transition cursor-pointer ${
                   isSelected
                     ? 'bg-emerald-500/20 border border-emerald-500/40 text-white'
                     : 'border border-transparent hover:bg-slate-800/70 text-slate-200'
                 }`}
               >
-                <div className="flex items-start gap-2.5 min-w-0">
+                <div className="flex items-start gap-3 min-w-0">
                   <span className="mt-0.5 shrink-0">{renderCategoryIcon(item.category)}</span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -947,7 +947,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
                   </div>
                 </div>
                 {item.badge && (
-                  <span className="shrink-0 rounded-md bg-slate-950/85 border border-slate-700 px-2 py-0.5 font-mono type-meta font-semibold text-emerald-300">
+                  <span className="shrink-0 rounded-md surface-recessed border border-slate-700 px-2 py-0.5 font-mono type-meta font-semibold text-emerald-300">
                     {item.badge}
                   </span>
                 )}

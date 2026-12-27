@@ -218,15 +218,13 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                                     ({formatAge(m.target.age)}y · {m.bestIpRole} {m.ipRoleFitPct}%)
                                   </span>
                                 </span>
-                                <span
-                                  className={`shrink-0 rounded-md px-1.5 py-0.5 type-meta font-bold ${
-                                    m.isActionable
-                                      ? 'bg-emerald-500/20 text-emerald-300'
-                                      : 'bg-amber-500/20 text-amber-300'
-                                  }`}
+                                <StatusBadge
+                                  tone={m.isActionable ? 'positive' : 'warning'}
+                                  wrap={false}
+                                  className="shrink-0"
                                 >
                                   {m.tierLabel}
-                                </span>
+                                </StatusBadge>
                               </div>
                               <div className="type-meta text-slate-400 truncate mt-0.5">
                                 {m.budget.feeLabel} · {m.character.personalityLabel}
