@@ -852,6 +852,7 @@ export async function clearSaveHistoryPoints(): Promise<boolean> {
  */
 export async function clearAllSaveCache(): Promise<boolean> {
   invalidateSaveHistoryPointsCache();
+  if (!resolveIndexedDbFactory()) return true;
   let clearedChronicle = false;
   const ok = await runWithSaveCacheDb((db) => {
     const includeChronicle = hasChronicleStore(db);

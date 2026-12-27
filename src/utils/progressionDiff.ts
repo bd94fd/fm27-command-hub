@@ -1091,11 +1091,11 @@ export function captureProgressionSnapshot(
 
 /**
  * Clears the progression snapshot archive from storage.
- * Returns true if the archive entry was removed, or false when storage is unavailable or throws.
+ * Returns true if the archive entry was removed or storage is unavailable, or false when removeItem throws.
  */
 export function clearProgressionArchive(storage?: StorageLike | null): boolean {
   const store = storage === undefined ? resolveBrowserStorage() : storage;
-  if (!store) return false;
+  if (!store) return true;
   try {
     store.removeItem(FM27_PROGRESSION_ARCHIVE_KEY);
     progressionArchiveCache.delete(store);

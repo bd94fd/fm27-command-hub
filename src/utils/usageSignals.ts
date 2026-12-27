@@ -103,9 +103,10 @@ export function clearReturnSignals(
   storage: UsageStorage | null = resolveDevicePreferenceStorage(),
 ): boolean {
   clearTabAnalyticsStorage();
+  if (!storage) return true;
   try {
-    storage?.removeItem(RETURN_SIGNAL_STORAGE_KEY);
-    return Boolean(storage);
+    storage.removeItem(RETURN_SIGNAL_STORAGE_KEY);
+    return true;
   } catch {
     return false;
   }

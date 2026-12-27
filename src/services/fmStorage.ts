@@ -72,16 +72,18 @@ const CORE_RESET_STORAGE_KEYS = [
 /** Zero-import synchronous fallback sweep for offline reset / error-boundary recovery. */
 export function clearCoreLocalStorageFallback(
   keys: readonly string[] = CORE_RESET_STORAGE_KEYS,
-): void {
+): boolean {
   const storage = resolvePersistentBrowserStorage();
-  if (!storage) return;
+  if (!storage) return true;
+  let allCleared = true;
   for (const key of keys) {
     try {
       storage.removeItem(key);
     } catch {
-      // Ignore blocked or read-only storage errors during best-effort cleanup.
+      allCleared = false;
     }
   }
+  return allCleared;
 }
 
 export const CURRENT_SCHEMA_VERSION = 3;
@@ -1509,26 +1511,29 @@ export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersiste
   });
 }
 
-export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
+export async function clearPersistedFmStateFromIndexedDb(): Promise<boolean> {
   await cancelAndDrainQueuedIdbWrites();
   lastPersistedHydratedRef = undefined;
-  await runFm27IdbTx<void>(undefined, (db, resolve) => {
+  if (!resolveIndexedDbFactory()) return true;
+  return runFm27IdbTx<boolean>(false, (db, resolve) => {
     const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
     const store = tx.objectStore(IDB_STORE_NAME);
     store.delete(FM27_STORAGE_KEY);
     store.delete(FM27_HYDRATED_SAVE_KEY);
-    tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = tx.onabort = () => resolve(false);
   });
 }
 
 /**
  * Completely wipe stored save memory to return to clean "Awaiting .fm Save" state.
  */
-export async function clearPersistedFmState(): Promise<void> {
+export async function clearPersistedFmState(): Promise<boolean> {
   localWriteSequence += 1;
-  clearCoreLocalStorageFallback();
+  const localCleared = clearCoreLocalStorageFallback();
+  let idbCleared = false;
   try {
-    await clearPersistedFmStateFromIndexedDb();
+    idbCleared = await clearPersistedFmStateFromIndexedDb();
   } catch (err) {
     warnStorage('clear IndexedDB', err);
   }
@@ -1540,6 +1545,7 @@ export async function clearPersistedFmState(): Promise<void> {
   ] as const) {
     await notifyCrossTab(storeId, { revision: 0, action: 'clear' });
   }
+  return localCleared && idbCleared;
 }
 
 function loadRecruitmentTargetList(

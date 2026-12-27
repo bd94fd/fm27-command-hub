@@ -394,13 +394,13 @@ export function notifySameTabCompanionStores(
 
 /**
  * Removes every companion store key listed in COMPANION_STORE_REGISTRY from
- * browser storage. Returns `false` if storage is unavailable or any removal
- * fails, while continuing to clear remaining keys.
+ * browser storage. Returns `false` if any removal fails, while continuing to
+ * clear remaining keys (returns `true` when storage is unavailable).
  */
 export function clearAllCompanionStores(
   storage: StorageLike | null = resolveBrowserStorage(),
 ): boolean {
-  if (!storage) return false;
+  if (!storage) return true;
   const shouldBroadcast = !isMemoryStorage(storage);
   let allCleared = true;
   for (const entry of COMPANION_STORE_REGISTRY) {

@@ -156,6 +156,23 @@ export function saveTacticRoleOverride(
   return current;
 }
 
+export function clearAllTacticRoleOverrides(
+  storage: StorageLike | null = resolveBrowserStorage(),
+): boolean {
+  if (!storage) return true;
+  try {
+    storage.removeItem(STORAGE_KEY);
+    notifyGovernanceStoreUpdated('tacticRoleOverrides', storage);
+    if (!isMemoryStorage(storage)) {
+      publishCrossTabUpdate('tacticRoleOverrides', { revision: 0, action: 'clear' });
+    }
+    return true;
+  } catch (err) {
+    warnOverrideWriteFailure(isQuotaExceededError(err));
+    return false;
+  }
+}
+
 export function clearTacticRoleOverrides(
   tacticKey?: string,
   storage: StorageLike | null = resolveBrowserStorage(),
@@ -164,15 +181,7 @@ export function clearTacticRoleOverrides(
     if (!storage) {
       warnOverrideWriteFailure(false);
     } else {
-      try {
-        storage.removeItem(STORAGE_KEY);
-        notifyGovernanceStoreUpdated('tacticRoleOverrides', storage);
-        if (!isMemoryStorage(storage)) {
-          publishCrossTabUpdate('tacticRoleOverrides', { revision: 0, action: 'clear' });
-        }
-      } catch (err) {
-        warnOverrideWriteFailure(isQuotaExceededError(err));
-      }
+      clearAllTacticRoleOverrides(storage);
     }
     return { bySlot: {}, byFingerprint: {} };
   }

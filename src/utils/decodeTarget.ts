@@ -7,7 +7,7 @@ export const DECODE_TARGET_STORAGE_KEY = 'fm27_decode_target_v1';
 export function clearDecodeTarget(
   storage: Pick<StorageLike, 'removeItem'> | null = resolveBrowserStorage(),
 ): boolean {
-  if (!storage) return false;
+  if (!storage) return true;
   try {
     storage.removeItem(DECODE_TARGET_STORAGE_KEY);
     return true;

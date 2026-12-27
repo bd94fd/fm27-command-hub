@@ -329,8 +329,8 @@ test('buildPlayerProgressionSeries tracks chronological star ratings and net att
   assert.equal(buildPlayerProgressionSeries(undefined, [s1, s2]).length, 0);
 });
 
-test('clearProgressionArchive returns false when storage is unavailable or removeItem throws', () => {
-  assert.equal(clearProgressionArchive(null), false);
+test('clearProgressionArchive distinguishes unavailable storage from throwing removeItem', () => {
+  assert.equal(clearProgressionArchive(null), true);
 
   const throwingStore: StorageLike = {
     getItem: () => null,

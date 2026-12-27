@@ -15,16 +15,24 @@ import { COMPANION_STORE_REGISTRY } from '../services/companionStores.ts';
 import { CROSS_TAB_IDB_BEACON_KEYS } from '../services/crossTabSync.ts';
 import {
   clearCoreLocalStorageFallback,
+  clearPersistedFmState,
+  clearPersistedFmStateFromIndexedDb,
   FM27_STORAGE_KEY,
   FM27_TRACKED_TARGETS_KEY,
 } from '../services/fmStorage.ts';
+import { clearAllChatHistory } from '../services/chatStorage.ts';
+import { clearAllSaveCache } from '../services/saveCache.ts';
 import {
   FM27_DICTIONARY_STORAGE_KEY,
   createSeedFm27BinaryDictionary,
   loadFm27BinaryDictionary,
   upsertRoleDictionaryMapping,
 } from '../utils/fm27BinaryDictionary.ts';
-import { saveTacticRoleOverride } from '../utils/fm27TacticRoleInference.ts';
+import {
+  clearAllTacticRoleOverrides,
+  clearTacticRoleOverrides,
+  saveTacticRoleOverride,
+} from '../utils/fm27TacticRoleInference.ts';
 import { COLUMN_PREFS_STORAGE_KEY, savePersistedSquadColumns } from '../utils/squadViewHelpers.ts';
 import {
   RECENT_VIEWS_KEY,
@@ -959,5 +967,389 @@ test('R723: useClearAllData guards re-entrancy, cancels armed state in Demo Mode
     view.unmount();
   } finally {
     harness.cleanup();
+  }
+});
+
+test('R855: runClearAllData rejects false-returning clearers across IndexedDB and localStorage helpers while still executing remaining steps', async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const depFailureCases: Array<{
+      name: string;
+      deps: Parameters<typeof runClearAllData>[1];
+    }> = [
+      {
+        name: 'clearAllSaveCache',
+        deps: { clearSaveCache: async () => false },
+      },
+      {
+        name: 'clearAllCompanionStores',
+        deps: { clearCompanionStores: () => false },
+      },
+      {
+        name: 'clearProgressionArchive',
+        deps: { clearProgression: () => false },
+      },
+      {
+        name: 'clearViewPreferences',
+        deps: { clearViewPrefs: () => false },
+      },
+      {
+        name: 'clearRecentViews',
+        deps: { clearRecentViews: () => false },
+      },
+      {
+        name: 'clearFm27BuildMemory',
+        deps: { clearBuildMemory: () => false },
+      },
+      {
+        name: 'clearAllChatHistory',
+        deps: { clearChatHistory: () => false },
+      },
+      {
+        name: 'clearAllTacticRoleOverrides',
+        deps: { clearTacticOverrides: () => false },
+      },
+    ];
+
+    for (const tc of depFailureCases) {
+      let cleared = false;
+      let resetNonce = false;
+      let toastShown = false;
+      let resumed = false;
+      let persistedCalls = 0;
+      const errors: string[] = [];
+
+      const ok = await runClearAllData(
+        {
+          pauseAutosave: () => {},
+          cancelPendingRestore: () => {},
+          resumeAutosave: () => {
+            resumed = true;
+          },
+          onCleared: () => {
+            cleared = true;
+          },
+          onResetNonce: () => {
+            resetNonce = true;
+          },
+          showToast: () => {
+            toastShown = true;
+          },
+        },
+        {
+          clearPersisted: async () => {
+            persistedCalls += 1;
+            return true;
+          },
+          ...tc.deps,
+          notifyError: (msg) => errors.push(msg),
+          scheduleResume: (fn) => fn(),
+        },
+      );
+
+      assert.equal(ok, false, `${tc.name} returning false must fail runClearAllData`);
+      assert.equal(cleared, false, `${tc.name}: onCleared must not run`);
+      assert.equal(resetNonce, false, `${tc.name}: onResetNonce must not run`);
+      assert.equal(toastShown, false, `${tc.name}: success toast must not show`);
+      assert.equal(resumed, true, `${tc.name}: resumeAutosave must run in finally`);
+      assert.equal(persistedCalls, 2, `${tc.name}: trailing clearPersisted must still run`);
+      assert.equal(errors.length, 1, `${tc.name}: error toast must be emitted`);
+    }
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test('R855: trailing localStorage clearers (returnSignals, firstTasksDismissed, decodeTarget) and beacon fallback failures reject clearAllBrowserStorage', async () => {
+  const originalWarn = console.warn;
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  console.warn = () => {};
+
+  const failingKeys = [
+    RETURN_SIGNAL_STORAGE_KEY,
+    FM27_FIRST_TASKS_DISMISSED_KEY,
+    DECODE_TARGET_STORAGE_KEY,
+    CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
+  ];
+
+  try {
+    for (const failingKey of failingKeys) {
+      const store = new Map<string, string>([
+        [RETURN_SIGNAL_STORAGE_KEY, '2026-12-01|2026-12-10|1'],
+        [FM27_FIRST_TASKS_DISMISSED_KEY, '1'],
+        [DECODE_TARGET_STORAGE_KEY, 'server'],
+        [CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory, '{"action":"clear"}'],
+      ]);
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: {
+          localStorage: {
+            getItem: (key: string) => store.get(key) ?? null,
+            setItem: (key: string, value: string) => void store.set(key, String(value)),
+            removeItem: (key: string) => {
+              if (key === failingKey) throw new Error(`Blocked removeItem for ${key}`);
+              store.delete(key);
+            },
+          },
+        },
+      });
+
+      let cleared = false;
+      let resumed = false;
+      const errors: string[] = [];
+      const ok = await runClearAllData(
+        {
+          pauseAutosave: () => {},
+          cancelPendingRestore: () => {},
+          resumeAutosave: () => {
+            resumed = true;
+          },
+          onCleared: () => {
+            cleared = true;
+          },
+          onResetNonce: () => {},
+          showToast: () => {},
+        },
+        {
+          clearPersisted: async () => true,
+          notifyError: (msg) => errors.push(msg),
+          scheduleResume: (fn) => fn(),
+        },
+      );
+
+      assert.equal(ok, false, `removeItem failure on ${failingKey} must fail runClearAllData`);
+      assert.equal(cleared, false);
+      assert.equal(resumed, true);
+      assert.equal(errors.length, 1);
+    }
+  } finally {
+    console.warn = originalWarn;
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  }
+});
+
+test('R855: IndexedDB tx.onerror and tx.onabort in clearPersistedFmStateFromIndexedDb propagate false through clearPersistedFmState and runClearAllData', async () => {
+  const originalWarn = console.warn;
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  console.warn = () => {};
+
+  const makeFailingIdb = (mode: 'error' | 'abort') => {
+    const fakeDb = {
+      objectStoreNames: { contains: () => true },
+      transaction: () => {
+        const tx: {
+          objectStore: () => { clear: () => void; delete: () => void };
+          oncomplete: (() => void) | null;
+          onerror: (() => void) | null;
+          onabort: (() => void) | null;
+        } = {
+          objectStore: () => ({ clear: () => {}, delete: () => {} }),
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+        };
+        queueMicrotask(() => {
+          if (mode === 'error') tx.onerror?.();
+          else tx.onabort?.();
+        });
+        return tx;
+      },
+      close: () => {},
+    };
+    return {
+      open: () => {
+        const req: {
+          result: typeof fakeDb;
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onupgradeneeded: (() => void) | null;
+          onblocked: (() => void) | null;
+        } = {
+          result: fakeDb,
+          onsuccess: null,
+          onerror: null,
+          onupgradeneeded: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    };
+  };
+
+  try {
+    for (const mode of ['error', 'abort'] as const) {
+      const store = new Map<string, string>();
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: {
+          localStorage: {
+            getItem: (key: string) => store.get(key) ?? null,
+            setItem: (key: string, value: string) => void store.set(key, String(value)),
+            removeItem: (key: string) => void store.delete(key),
+          },
+          indexedDB: makeFailingIdb(mode),
+        },
+      });
+
+      assert.equal(await clearPersistedFmStateFromIndexedDb(), false);
+      assert.equal(await clearPersistedFmState(), false);
+
+      let cleared = false;
+      let toastShown = false;
+      let resumed = false;
+      const errors: string[] = [];
+      const ok = await runClearAllData(
+        {
+          pauseAutosave: () => {},
+          cancelPendingRestore: () => {},
+          resumeAutosave: () => {
+            resumed = true;
+          },
+          onCleared: () => {
+            cleared = true;
+          },
+          onResetNonce: () => {},
+          showToast: () => {
+            toastShown = true;
+          },
+        },
+        {
+          clearSaveCache: async () => true,
+          notifyError: (msg) => errors.push(msg),
+          scheduleResume: (fn) => fn(),
+        },
+      );
+
+      assert.equal(ok, false, `IDB tx.${mode} must fail runClearAllData`);
+      assert.equal(cleared, false);
+      assert.equal(toastShown, false);
+      assert.equal(resumed, true);
+      assert.equal(errors.length, 1);
+    }
+  } finally {
+    console.warn = originalWarn;
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  }
+});
+
+test('R855: clearAllChatHistory, clearCoreLocalStorageFallback, clearAllTacticRoleOverrides, and clearAllSaveCache return accurate booleans and aggregate multiple failures', async () => {
+  const originalWarn = console.warn;
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  console.warn = () => {};
+
+  const throwingStorage = {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {
+      throw new Error('Read-only storage');
+    },
+  };
+
+  try {
+    // Unavailable storage APIs return true (not misclassified as clear failures)
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {},
+    });
+    assert.equal(clearAllChatHistory(null), true);
+    assert.equal(clearCoreLocalStorageFallback(), true);
+    assert.equal(clearAllTacticRoleOverrides(null), true);
+    assert.equal(await clearAllSaveCache(), true);
+    assert.equal(await clearPersistedFmStateFromIndexedDb(), true);
+
+    // Throwing removeItem returns false while clearTacticRoleOverrides still returns StoredTacticRoleOverrides
+    assert.equal(clearAllChatHistory(throwingStorage), false);
+    assert.equal(clearAllTacticRoleOverrides(throwingStorage), false);
+    assert.deepEqual(clearTacticRoleOverrides(undefined, throwingStorage), {
+      bySlot: {},
+      byFingerprint: {},
+    });
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { localStorage: throwingStorage },
+    });
+    assert.equal(clearCoreLocalStorageFallback(), false);
+
+    // Multiple failures across clearers still execute all remaining steps and throw AggregateError
+    const ran: string[] = [];
+    let caught: unknown;
+    try {
+      await clearAllBrowserStorage({
+        clearPersisted: async () => {
+          ran.push('persisted');
+          return true;
+        },
+        clearProgression: () => {
+          ran.push('progression');
+          return false;
+        },
+        clearChatHistory: () => {
+          ran.push('chat');
+          return clearAllChatHistory(throwingStorage);
+        },
+        clearSaveCache: async () => {
+          ran.push('saveCache');
+          return true;
+        },
+        clearCompanionStores: () => {
+          ran.push('companion');
+          return true;
+        },
+        clearTacticOverrides: () => {
+          ran.push('overrides');
+          return clearAllTacticRoleOverrides(throwingStorage);
+        },
+        clearViewPrefs: () => {
+          ran.push('viewPrefs');
+          return true;
+        },
+        clearRecentViews: () => {
+          ran.push('recentViews');
+          return true;
+        },
+        clearBuildMemory: () => {
+          ran.push('buildMemory');
+          return true;
+        },
+      });
+    } catch (err) {
+      caught = err;
+    }
+
+    assert.ok(
+      caught instanceof AggregateError,
+      'multiple teardown failures must throw AggregateError',
+    );
+    assert.ok(caught.errors.length >= 3);
+    assert.deepEqual(ran, [
+      'persisted',
+      'progression',
+      'chat',
+      'saveCache',
+      'companion',
+      'overrides',
+      'viewPrefs',
+      'recentViews',
+      'buildMemory',
+      'persisted',
+    ]);
+  } finally {
+    console.warn = originalWarn;
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
   }
 });

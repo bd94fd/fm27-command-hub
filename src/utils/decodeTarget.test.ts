@@ -74,7 +74,7 @@ test('R485: clearDecodeTarget removes stored preference safely and handles missi
   assert.equal(removed, true);
   assert.equal(store.has(DECODE_TARGET_STORAGE_KEY), false);
 
-  assert.equal(clearDecodeTarget(null), false);
+  assert.equal(clearDecodeTarget(null), true);
   assert.equal(
     clearDecodeTarget({
       removeItem: () => {
