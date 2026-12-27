@@ -105,8 +105,8 @@ export async function resetBrowserState(client, url) {
       })()`,
     )
     .catch(() => null);
-  await client.send('Page.reload', { ignoreCache: true });
-  await client.waitFor(
+  await reloadAndWait(
+    client,
     `(() => {
       const main = document.querySelector('main[data-active-tab]');
       if (!main) return false;
@@ -152,10 +152,22 @@ export async function seedAndReload(client, seedJson, label = 'seeded campaign h
   await reloadAndWaitHydrated(client, label);
 }
 
-export async function reloadAndWaitHydrated(client, label = 'seeded campaign reload hydration') {
+export async function reloadAndWait(
+  client,
+  predicateExpr,
+  { timeout = 20000, interval = 200, label = 'post-reload readiness' } = {},
+) {
   await client.evaluate(`window.__fm27ReloadPending = true; true;`).catch(() => null);
   await client.send('Page.reload', { ignoreCache: true });
-  await client.waitFor(`!window.__fm27ReloadPending && Boolean(${SEEDED_HYDRATED_EXPR})`, {
+  return client.waitFor(`!window.__fm27ReloadPending && Boolean(${predicateExpr})`, {
+    timeout,
+    interval,
+    label,
+  });
+}
+
+export async function reloadAndWaitHydrated(client, label = 'seeded campaign reload hydration') {
+  return reloadAndWait(client, SEEDED_HYDRATED_EXPR, {
     timeout: 20000,
     interval: 200,
     label,

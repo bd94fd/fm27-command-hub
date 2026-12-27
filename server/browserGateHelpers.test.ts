@@ -4,12 +4,13 @@
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import {
   cleanJsonDownloads,
+  createNetworkRequestTracker,
   validateJsonBackupFile,
   waitForJsonDownload,
 } from '../scripts/lib/browser.mjs';
@@ -19,6 +20,11 @@ import {
   recordRequiredCheck,
   reportMatrixResults,
 } from '../scripts/lib/device-matrix-helpers.mjs';
+import {
+  reloadAndWait,
+  reloadAndWaitHydrated,
+  SEEDED_HYDRATED_EXPR,
+} from '../scripts/lib/e2e-scenarios/helpers.mjs';
 
 describe('browser-gate shared helpers (R773)', () => {
   test('reportMatrixResults sets exitCode=1 on profile failure in both --json and text modes while printing valid JSON', () => {
@@ -234,5 +240,183 @@ describe('browser-gate shared helpers (R773)', () => {
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+});
+
+function findExecutableRawPageReloadCalls(source: string): string[] {
+  // Strip block comments and line comments so documentation references never trigger false positives.
+  const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const matches: string[] = [];
+  const callRe = /(?:\.\s*send|\bsend)\s*\(\s*['"`]Page\.reload['"`]/g;
+  for (const match of withoutComments.matchAll(callRe)) {
+    matches.push(match[0]);
+  }
+  return matches;
+}
+
+describe('R889 reload sentinel helper, static Page.reload guard, and outbound CDP request capture', () => {
+  test('reloadAndWait sets sentinel, sends Page.reload with ignoreCache, and gates waitFor on !window.__fm27ReloadPending', async () => {
+    const calls: Array<{ fn: string; args: unknown[] }> = [];
+    const mockClient = {
+      evaluate: async (expr: string) => {
+        calls.push({ fn: 'evaluate', args: [expr] });
+        return true;
+      },
+      send: async (method: string, params?: Record<string, unknown>) => {
+        calls.push({ fn: 'send', args: [method, params] });
+        return {};
+      },
+      waitFor: async (
+        expr: string,
+        opts: { timeout?: number; interval?: number; label?: string },
+      ) => {
+        calls.push({ fn: 'waitFor', args: [expr, opts] });
+        return 'hydrated';
+      },
+    };
+
+    const result = await reloadAndWait(mockClient, 'Boolean(document.body)', {
+      label: 'custom reload check',
+    });
+
+    assert.equal(result, 'hydrated');
+    assert.equal(calls.length, 3);
+    assert.equal(calls[0].fn, 'evaluate');
+    assert.match(String(calls[0].args[0]), /window\.__fm27ReloadPending\s*=\s*true/);
+    assert.deepEqual(calls[1], {
+      fn: 'send',
+      args: ['Page.reload', { ignoreCache: true }],
+    });
+    assert.deepEqual(calls[2], {
+      fn: 'waitFor',
+      args: [
+        '!window.__fm27ReloadPending && Boolean(Boolean(document.body))',
+        { timeout: 20000, interval: 200, label: 'custom reload check' },
+      ],
+    });
+  });
+
+  test('reloadAndWait tolerates pre-reload evaluate rejection and reloadAndWaitHydrated delegates with SEEDED_HYDRATED_EXPR', async () => {
+    const calls: Array<{ fn: string; args: unknown[] }> = [];
+    const mockClient = {
+      evaluate: async () => {
+        calls.push({ fn: 'evaluate', args: [] });
+        throw new Error('navigation already in progress');
+      },
+      send: async (method: string, params?: Record<string, unknown>) => {
+        calls.push({ fn: 'send', args: [method, params] });
+        return {};
+      },
+      waitFor: async (
+        expr: string,
+        opts: { timeout?: number; interval?: number; label?: string },
+      ) => {
+        calls.push({ fn: 'waitFor', args: [expr, opts] });
+        return 1;
+      },
+    };
+
+    await reloadAndWaitHydrated(mockClient, 'post-chat reload hydration');
+
+    assert.equal(calls.length, 3);
+    assert.deepEqual(calls[1], {
+      fn: 'send',
+      args: ['Page.reload', { ignoreCache: true }],
+    });
+    assert.deepEqual(calls[2], {
+      fn: 'waitFor',
+      args: [
+        `!window.__fm27ReloadPending && Boolean(${SEEDED_HYDRATED_EXPR})`,
+        { timeout: 20000, interval: 200, label: 'post-chat reload hydration' },
+      ],
+    });
+  });
+
+  test('static contract guard bans executable raw Page.reload calls in seeded E2E scripts outside helpers.mjs', () => {
+    // Verify scanner catches executable calls and ignores comments / check description strings
+    assert.equal(
+      findExecutableRawPageReloadCalls("await client.send('Page.reload', { ignoreCache: true });")
+        .length,
+      1,
+    );
+    assert.equal(
+      findExecutableRawPageReloadCalls(
+        `/* docs: Page.reload */\n// Verify Page.reload restores state\ncheck('Page.reload preserves ?tab=staff&panel=matrix', true);`,
+      ).length,
+      0,
+    );
+
+    const repoRoot = resolve(import.meta.dirname, '..');
+    const scenariosDir = join(repoRoot, 'scripts', 'lib', 'e2e-scenarios');
+    const scenarioFiles = readdirSync(scenariosDir)
+      .filter((name) => name.endsWith('.mjs') && name !== 'helpers.mjs')
+      .map((name) => join(scenariosDir, name));
+    const scannedFiles = [join(repoRoot, 'scripts', 'e2e-seeded.mjs'), ...scenarioFiles];
+
+    const violations: string[] = [];
+    for (const filePath of scannedFiles) {
+      const source = readFileSync(filePath, 'utf8');
+      const rawCalls = findExecutableRawPageReloadCalls(source);
+      if (rawCalls.length > 0) {
+        violations.push(`${filePath}: ${rawCalls.join(', ')}`);
+      }
+    }
+
+    assert.deepEqual(
+      violations,
+      [],
+      'Use reloadAndWait or reloadAndWaitHydrated from scripts/lib/e2e-scenarios/helpers.mjs instead of raw Page.reload',
+    );
+  });
+
+  test('createNetworkRequestTracker records every outbound requestWillBeSent and loadingFailed while keeping requests backward-compatible', () => {
+    const tracker = createNetworkRequestTracker();
+
+    tracker.onRequestWillBeSent({
+      requestId: 'req-1',
+      request: { url: 'http://localhost:12000/assets/index.js', method: 'GET' },
+      type: 'Script',
+    });
+    tracker.onResponseReceived({
+      requestId: 'req-1',
+      response: { url: 'http://localhost:12000/assets/index.js', status: 200 },
+    });
+
+    // Aborted / unreachable third-party beacon never emits Network.responseReceived
+    tracker.onRequestWillBeSent({
+      requestId: 'req-2',
+      request: { url: 'https://eu.i.posthog.com/e/', method: 'POST' },
+      type: 'Fetch',
+    });
+    tracker.onLoadingFailed({
+      requestId: 'req-2',
+      errorText: 'net::ERR_NAME_NOT_RESOLVED',
+      canceled: false,
+    });
+
+    assert.deepEqual(tracker.requests, [
+      { url: 'http://localhost:12000/assets/index.js', status: 200 },
+    ]);
+    assert.equal(tracker.outboundRequests.length, 2);
+    assert.deepEqual(tracker.outboundRequests[0], {
+      requestId: 'req-1',
+      url: 'http://localhost:12000/assets/index.js',
+      method: 'GET',
+      type: 'Script',
+      status: 200,
+      failed: false,
+      errorText: null,
+      canceled: false,
+    });
+    assert.deepEqual(tracker.outboundRequests[1], {
+      requestId: 'req-2',
+      url: 'https://eu.i.posthog.com/e/',
+      method: 'POST',
+      type: 'Fetch',
+      status: null,
+      failed: true,
+      errorText: 'net::ERR_NAME_NOT_RESOLVED',
+      canceled: false,
+    });
   });
 });

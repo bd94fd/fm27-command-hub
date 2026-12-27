@@ -61,6 +61,8 @@ import {
   openTransfersShortlistSubTab,
   readHydratedSummary,
   readShortlistTargetPinState,
+  reloadAndWait,
+  reloadAndWaitHydrated,
   resetBrowserState,
   SEEDED_HYDRATED_EXPR,
   SEEDED_SHORTLIST_TARGET,
@@ -783,12 +785,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
           { timeout: 8000, interval: 100, label: 'Analyst chat localStorage flush before reload' },
         )
         .catch(() => false);
-      await client.send('Page.reload', { ignoreCache: true });
-      await client.waitFor(SEEDED_HYDRATED_EXPR, {
-        timeout: 20000,
-        interval: 200,
-        label: 'post-chat reload hydration',
-      });
+      await reloadAndWaitHydrated(client, 'post-chat reload hydration');
       await selectTabDeterministic(client, 'Hub');
       const persistedInUi = Boolean(
         await client
@@ -877,12 +874,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     let shortlistReloadOk = false;
     let shortlistReloadDetail = '';
     if (shortlistPinOk) {
-      await client.send('Page.reload', { ignoreCache: true });
-      await client.waitFor(SEEDED_HYDRATED_EXPR, {
-        timeout: 20000,
-        interval: 200,
-        label: 'post-shortlist reload hydration',
-      });
+      await reloadAndWaitHydrated(client, 'post-shortlist reload hydration');
       const reopenedShortlist = await openTransfersShortlistSubTab(client);
       const reloadedPinState = reopenedShortlist
         ? await readShortlistTargetPinState(client, SEEDED_SHORTLIST_TARGET)
@@ -1050,12 +1042,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
         )
         .catch(() => false);
 
-      await client.send('Page.reload', { ignoreCache: true });
-      await client.waitFor(SEEDED_HYDRATED_EXPR, {
-        timeout: 20000,
-        interval: 200,
-        label: 'post-restore reload hydration',
-      });
+      await reloadAndWaitHydrated(client, 'post-restore reload hydration');
       await selectTabDeterministic(client, 'Hub');
       const restoredChatInUi = Boolean(
         await client
@@ -1371,8 +1358,8 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     await client.evaluate(
       `localStorage.setItem(${JSON.stringify(STATE_KEY)}, '{corrupt-seeded-e2e-json'); true;`,
     );
-    await client.send('Page.reload', { ignoreCache: true });
-    await client.waitFor(
+    await reloadAndWait(
+      client,
       `(() => {
         const main = document.querySelector('main[data-active-tab]');
         if (!main) return false;

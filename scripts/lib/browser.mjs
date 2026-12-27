@@ -852,6 +852,64 @@ export async function withFetchStub(client, options, fn) {
 }
 
 /**
+ * Tracks both completed HTTP responses (`requests`, preserving `{ url, status }`
+ * for backward compatibility with `scripts/e2e-smoke.mjs`) and every attempted
+ * outbound request (`outboundRequests` from `Network.requestWillBeSent`,
+ * annotated with response status and `Network.loadingFailed` details).
+ */
+export function createNetworkRequestTracker() {
+  const requests = [];
+  const outboundRequests = [];
+  const outboundById = new Map();
+
+  const onRequestWillBeSent = (params = {}) => {
+    const { requestId, request, type } = params;
+    const entry = {
+      requestId: requestId ?? null,
+      url: request?.url ?? '',
+      method: request?.method ?? 'GET',
+      type: type ?? null,
+      status: null,
+      failed: false,
+      errorText: null,
+      canceled: false,
+    };
+    outboundRequests.push(entry);
+    if (requestId) {
+      outboundById.set(requestId, entry);
+    }
+    return entry;
+  };
+
+  const onResponseReceived = (params = {}) => {
+    const { requestId, response } = params;
+    if (!response) return;
+    requests.push({ url: response.url, status: response.status });
+    if (requestId && outboundById.has(requestId)) {
+      outboundById.get(requestId).status = response.status;
+    }
+  };
+
+  const onLoadingFailed = (params = {}) => {
+    const { requestId, errorText, canceled } = params;
+    if (requestId && outboundById.has(requestId)) {
+      const entry = outboundById.get(requestId);
+      entry.failed = true;
+      entry.errorText = errorText ?? 'loadingFailed';
+      entry.canceled = Boolean(canceled);
+    }
+  };
+
+  return {
+    requests,
+    outboundRequests,
+    onRequestWillBeSent,
+    onResponseReceived,
+    onLoadingFailed,
+  };
+}
+
+/**
  * Connects to a specific CDP page target object (from `/json/list` or
  * `Target.createTarget`).
  */
@@ -868,7 +926,8 @@ async function connectToTarget(cdp, page, { listeners = [], closeTarget = null }
   const httpErrorDetails = [];
   const failingRequests = new Map();
   const pendingBodyReads = new Set();
-  const requests = [];
+  const networkTracker = createNetworkRequestTracker();
+  const { requests, outboundRequests } = networkTracker;
   let nextId = 0;
 
   const send = (method, params = {}) =>
@@ -919,9 +978,12 @@ async function connectToTarget(cdp, page, { listeners = [], closeTarget = null }
         { uncaught: true },
       );
     }
+    if (message.method === 'Network.requestWillBeSent') {
+      networkTracker.onRequestWillBeSent(message.params);
+    }
     if (message.method === 'Network.responseReceived') {
       const { requestId, response } = message.params;
-      requests.push({ url: response.url, status: response.status });
+      networkTracker.onResponseReceived(message.params);
       if (response.status >= 400) {
         const line = `${response.status} ${response.url.slice(0, 140)}`;
         const countBefore = httpErrors.length;
@@ -950,6 +1012,7 @@ async function connectToTarget(cdp, page, { listeners = [], closeTarget = null }
       }
     }
     if (message.method === 'Network.loadingFailed') {
+      networkTracker.onLoadingFailed(message.params);
       const requestId = message.params?.requestId;
       if (requestId) {
         failingRequests.delete(requestId);
@@ -1105,6 +1168,7 @@ async function connectToTarget(cdp, page, { listeners = [], closeTarget = null }
     httpErrorDetails,
     waitForHttpErrorBodies,
     requests,
+    outboundRequests,
     close,
   };
 
