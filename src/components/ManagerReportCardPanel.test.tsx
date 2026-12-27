@@ -333,4 +333,23 @@ describe('ManagerReportCardPanel (R834)', () => {
     assert.match(lowBadge.className, /\bbg-slate-/);
     assert.doesNotMatch(lowBadge.className, /\bbg-emerald-/);
   });
+
+  test('R875: wraps grade tile and overall manager grade heading row cleanly under mobile text zoom', () => {
+    render(<ManagerReportCardPanel reportCard={makeFullReportCard()} clubName="KVV Zelzate" />);
+
+    const heading = screen.getByRole('heading', {
+      level: 3,
+      name: /84 \/ 100 Overall Manager Grade/i,
+    });
+    assert.match(heading.className, /\bmin-w-0\b/);
+    assert.match(heading.className, /\bbreak-words\b/);
+
+    const headingRow = heading.parentElement as HTMLElement;
+    const textCol = headingRow.parentElement as HTMLElement;
+    const tileAndTextRow = textCol.parentElement as HTMLElement;
+
+    assert.match(tileAndTextRow.className, /\bflex-wrap\b/);
+    assert.match(textCol.className, /\bmin-w-\[min\(100%,12rem\)\]/);
+    assert.match(textCol.className, /\bmax-w-full\b/);
+  });
 });

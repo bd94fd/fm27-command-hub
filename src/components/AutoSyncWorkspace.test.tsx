@@ -3713,4 +3713,43 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     });
     assert.equal(clearedPendingPromptCount, 1);
   });
+
+  test('R875: mobile Analyst chat card expands without clipping, enforces 180px scroll body floor, and prevents banner heading crush', () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const squad = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: squad });
+
+    const { container } = render(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={squad}
+        staff={hydrated.updatedStaff}
+        clubName={hydrated.decodedPayload?.meta.clubName}
+        currentSaveDate={hydrated.saveDateLabel}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const chatCard = container.querySelector('[data-surface="elevated"]') as HTMLElement;
+    assert.ok(chatCard, 'Expected elevated chat card');
+    assert.match(chatCard.className, /\boverflow-x-clip\b/);
+    assert.doesNotMatch(chatCard.className, /\boverflow-hidden\b/);
+    assert.match(chatCard.className, /\bmin-h-fit\b/);
+
+    const tabPanel = container.querySelector('[role="tabpanel"]') as HTMLElement;
+    assert.ok(tabPanel, 'Expected analyst tabpanel');
+    const scrollBody = tabPanel.firstElementChild as HTMLElement;
+    assert.ok(scrollBody, 'Expected analyst scroll body');
+    assert.match(scrollBody.className, /\bmin-h-\[180px\]/);
+    assert.match(scrollBody.className, /\bdesktop-shell:min-h-0\b/);
+
+    const banner = container.querySelector('[data-mobile-section-banner="true"]') as HTMLElement;
+    assert.ok(banner, 'Expected MobileSectionBanner in mobile chat header');
+    const leftHeadingGroup = banner.firstElementChild as HTMLElement;
+    assert.ok(leftHeadingGroup, 'Expected MobileSectionBanner left heading group');
+    assert.match(leftHeadingGroup.className, /\bmin-w-\[min\(100%,12rem\)\]/);
+    assert.match(leftHeadingGroup.className, /\bmax-w-full\b/);
+  });
 });

@@ -272,4 +272,29 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     assert.equal(submits, 1);
   });
+
+  test('R875: uses 44px minimum height on short landscape viewports while keeping 44px touch targets', () => {
+    const origMatchMedia = harness.window.matchMedia;
+    harness.window.matchMedia = ((query: string) => ({
+      matches: query === '(max-height: 500px)',
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof harness.window.matchMedia;
+
+    try {
+      render(<AnalystComposer {...buildProps({ isMobileViewport: true })} />);
+      const textarea = screen.getByLabelText(
+        'Message your FM27 Tactical Analyst',
+      ) as HTMLTextAreaElement;
+      assert.match(textarea.className, /\bshort-viewport:min-h-\[44px\]/);
+      assert.equal(textarea.style.height, '44px');
+    } finally {
+      harness.window.matchMedia = origMatchMedia;
+    }
+  });
 });

@@ -119,7 +119,7 @@ test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 1
 test('R189: AutoSyncWorkspace bounds mobile chat to 100dvh flex column with collapsible mobile onboarding banner', () => {
   const workspace = readSrc('src/components/AutoSyncWorkspace.tsx');
   assert.match(workspace, /100dvh-var\(--app-header-offset/);
-  assert.match(workspace, /flex-1 min-h-0 overflow-y-auto/);
+  assert.match(workspace, /flex-1 min-h-\[180px\] desktop-shell:min-h-0 overflow-y-auto/);
   assert.match(workspace, /data-mobile-onboarding-banner="true"/);
   assert.match(workspace, /aria-controls="mobile-onboarding-details"/);
 });
@@ -282,7 +282,7 @@ test('R531: AutoSyncWorkspace aligns Hub secondary banners, Analyst chat scroll 
   assert.match(workspace, /desktop-shell:hidden p-2 border-b surface-recessed/);
   assert.match(
     workspace,
-    /flex-1 min-h-0 flex flex-col desktop-shell:block[\s\S]{0,200}flex-1 min-h-0 overflow-y-auto[\s\S]{0,120}desktop-shell:overflow-visible/,
+    /flex-1 min-h-auto desktop-shell:min-h-0 flex flex-col desktop-shell:block[\s\S]{0,200}flex-1 min-h-\[180px\] desktop-shell:min-h-0 overflow-y-auto[\s\S]{0,120}desktop-shell:overflow-visible/,
   );
 
   const levelPicker = readSrc('src/components/analyst/AnalystLevelPicker.tsx');

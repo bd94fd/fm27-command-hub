@@ -335,4 +335,36 @@ describe('CompactListToolbar R595 single-row desktop chip scroll controls', () =
       expectedDescription: 'Scroll filter chips right button',
     });
   });
+
+  test('R875: wraps toolbar controls, stacks leadingControl below desktop-shell, and guards search min-width', () => {
+    render(
+      <CompactListToolbar
+        search=""
+        onSearchChange={() => {}}
+        searchPlaceholder="Search player, club, personality, position..."
+        searchAriaLabel="Search targets"
+        sortBy="score"
+        sortDir="desc"
+        sortOptions={SORT_OPTIONS}
+        sortAriaLabel="Sort targets"
+        onSortChange={() => {}}
+        onToggleSortDir={() => {}}
+        leadingControl={<div data-testid="shortlist-heading">Your In-Game FM27 Shortlist</div>}
+        extraControl={<button type="button">Filters</button>}
+      />,
+    );
+
+    const searchInput = screen.getByLabelText('Search targets');
+    const searchWrapper = searchInput.parentElement as HTMLElement;
+    const toolbarRow = searchWrapper.parentElement as HTMLElement;
+    const leadingWrapper = screen.getByTestId('shortlist-heading').parentElement as HTMLElement;
+
+    assert.match(toolbarRow.className, /\bsm:flex-wrap\b/);
+    assert.match(searchWrapper.className, /\bsm:min-w-\[200px\]/);
+    assert.match(leadingWrapper.className, /\bw-full\b/);
+    assert.match(leadingWrapper.className, /\bbasis-full\b/);
+    assert.match(leadingWrapper.className, /\bdesktop-shell:w-auto\b/);
+    assert.match(leadingWrapper.className, /\bdesktop-shell:basis-auto\b/);
+    assert.match(leadingWrapper.className, /\bdesktop-shell:shrink-0\b/);
+  });
 });

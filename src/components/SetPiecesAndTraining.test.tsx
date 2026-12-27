@@ -1046,7 +1046,7 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     assert.doesNotMatch(scrollContainer.className, /\bmax-h-\[32rem\]\b/);
     assert.doesNotMatch(scrollContainer.className, /\boverflow-y-auto\b/);
 
-    // 2. Variant tab strip pills expose full variant.name title and widened desktop max-width
+    // 2. Variant tab strip pills expose full variant.name title, wrap cleanly on narrow/zoomed screens, and truncate at desktop width
     const variantGroup = screen.getByRole('group', { name: /Routine variants/i });
     const variantButtons = Array.from(
       variantGroup.querySelectorAll('button'),
@@ -1055,10 +1055,15 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     for (const btn of variantButtons) {
       const titleAttr = btn.getAttribute('title') ?? '';
       assert.ok(titleAttr.length > 0, 'Expected non-empty title attribute on variant pill button');
-      const labelSpan = btn.querySelector('span.truncate');
-      assert.ok(labelSpan, 'Expected truncated label span inside variant pill');
-      assert.match(labelSpan.className, /\bmax-w-48\b/);
+      assert.match(btn.className, /\bmax-w-full\b/);
+      assert.match(btn.className, /\bmin-w-0\b/);
+      const labelSpan = btn.querySelector('span');
+      assert.ok(labelSpan, 'Expected label span inside variant pill');
+      assert.match(labelSpan.className, /\bmin-w-0\b/);
+      assert.match(labelSpan.className, /\bbreak-words\b/);
+      assert.match(labelSpan.className, /\blg:truncate\b/);
       assert.match(labelSpan.className, /\blg:max-w-60\b/);
+      assert.doesNotMatch(labelSpan.className, /\bmax-w-48\b/);
       assert.doesNotMatch(labelSpan.className, /\bmax-w-\[180px\]\b/);
     }
 

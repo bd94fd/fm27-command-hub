@@ -1746,4 +1746,38 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       expectedDescription: 'All grade filter button',
     });
   });
+
+  test('R875: allows highlight action links to wrap and uses fluid auto-fit grid on competitive KPI strip', () => {
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-20"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        bankBalance={1_200_000}
+      />,
+    );
+
+    const recordLabel = screen.getByText('Record');
+    const kpiTile = recordLabel.parentElement as HTMLElement;
+    const kpiStrip = kpiTile.parentElement as HTMLElement;
+    assert.match(kpiTile.className, /\bmin-w-0\b/);
+    assert.match(
+      kpiStrip.className,
+      /grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,7\.5rem\),1fr\)\)\]/,
+    );
+    assert.match(kpiStrip.className, /\bsm:grid-cols-4\b/);
+    assert.doesNotMatch(kpiStrip.className, /\bgrid-cols-2\b/);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Squad Grades/i }));
+
+    const compareBtn = screen.getByRole('button', { name: /Compare all \d+ formations/i });
+    assert.match(compareBtn.className, /\bmax-w-full\b/);
+    assert.doesNotMatch(compareBtn.className, /\bwhitespace-nowrap\b/);
+
+    const loanBtn = screen.getByRole('button', { name: /View in Loaned Out/i });
+    assert.match(loanBtn.className, /\bmax-w-full\b/);
+    assert.doesNotMatch(loanBtn.className, /\bwhitespace-nowrap\b/);
+  });
 });

@@ -54,10 +54,15 @@ describe('R728: EmptyStateActionButtons', () => {
 
     const importBtn = screen.getByRole('button', { name: 'Import .fm Save' });
     const sampleBtn = screen.getByRole('button', { name: 'Try Sample Club' });
+    assert.match(importBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(importBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(importBtn.className, /\bmax-w-full\b/);
+    assert.doesNotMatch(importBtn.className, /\bwhitespace-nowrap\b/);
     assert.match(sampleBtn.className, /\bmin-h-\[44px\]/);
     assert.match(sampleBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
     assert.match(sampleBtn.className, /\bpy-2\b/);
-    assert.match(sampleBtn.className, /\bwhitespace-nowrap\b/);
+    assert.match(sampleBtn.className, /\bmax-w-full\b/);
+    assert.doesNotMatch(sampleBtn.className, /\bwhitespace-nowrap\b/);
 
     fireEvent.click(importBtn);
     fireEvent.click(sampleBtn);

@@ -149,7 +149,12 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    const minHeight = isMobileViewport ? 62 : 48;
+    const isShortViewport =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-height: 500px)').matches;
+    const minHeight = isShortViewport ? 44 : isMobileViewport ? 62 : 48;
+    el.rows = isShortViewport ? 1 : 2;
     el.style.height = 'auto';
     el.style.height = `${Math.min(Math.max(el.scrollHeight, minHeight), 128)}px`;
   }, [isMobileViewport, messageInput]);
@@ -323,7 +328,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           onChange={(e) => updateMessageInput(e.target.value)}
           onKeyDown={handleTextareaKeyDown}
           onPaste={onTextareaPaste}
-          className="flex-1 min-w-0 min-h-[62px] desktop-shell:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base desktop-shell:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+          className="flex-1 min-w-0 min-h-[62px] short-viewport:min-h-[44px] desktop-shell:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base desktop-shell:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
         />
 
         <PrimaryButton

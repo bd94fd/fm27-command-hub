@@ -2082,10 +2082,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         }}
         onDragLeave={() => setIsDraggingFile(false)}
         onDrop={handleDropFiles}
-        className={`rounded-2xl border surface-elevated overflow-hidden transition-colors ${
+        className={`rounded-2xl border surface-elevated transition-colors ${
           mobileHubView === 'chat'
-            ? 'flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px)))] min-h-[200px] short-viewport:min-h-[160px] desktop-shell:h-auto desktop-shell:min-h-0 desktop-shell:block'
-            : ''
+            ? 'overflow-x-clip flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px)))] min-h-fit desktop-shell:h-auto desktop-shell:min-h-0 desktop-shell:block'
+            : 'overflow-hidden'
         } ${isDraggingFile ? 'border-emerald-500 ring-2 ring-emerald-500/30' : ''}`}
       >
         {/* FIRST-ENTRY HERO (compact collapsible banner on < md so composer stays above the fold; full card on md+) */}
@@ -2666,9 +2666,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {mobileHubView === 'chat' && (
           <div
             {...getTabPanelProps('hub', 'analyst')}
-            className="flex-1 min-h-0 flex flex-col desktop-shell:block"
+            className="flex-1 min-h-auto desktop-shell:min-h-0 flex flex-col desktop-shell:block"
           >
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-4 desktop-shell:overflow-visible">
+            <div className="flex-1 min-h-[180px] desktop-shell:min-h-0 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-4 desktop-shell:overflow-visible">
               {/* Dismissible Post-Import Quick-Start Strip */}
               {shouldShowFirstTasksStrip({
                 hasLoadedSave,
