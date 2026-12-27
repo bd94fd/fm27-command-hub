@@ -2354,4 +2354,255 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R856: stale handleTrySampleClub resolve aborts before entering Demo Mode when superseded by backup restore', async () => {
+    const { resetSampleClubFixtureCacheForTests } = await import('./data/sampleClubFixture');
+    const { resetReturnSignalsStateForTests } = await import('./utils/returnSignals');
+
+    resetSampleClubFixtureCacheForTests();
+    resetReturnSignalsStateForTests();
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r856_stale_resolve' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const sampleClubJson = readRepoFile('public/sample-club-fixture.json');
+    const deferred: { resolve: ((response: Response) => void) | null } = { resolve: null };
+    let markFetchStarted: (() => void) | null = null;
+    const fetchStarted = new Promise<void>((resolve) => {
+      markFetchStarted = resolve;
+    });
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/sample-club-fixture.json')) {
+        markFetchStarted?.();
+        return new Promise<Response>((resolve) => {
+          deferred.resolve = resolve;
+        });
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    const restoreIndexedDb = installInMemoryIndexedDb(harness.window);
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+    try {
+      const trySampleButtons = await screen.findAllByRole('button', { name: /Try Sample Club/i });
+      fireEvent.click(trySampleButtons[0]!);
+      await fetchStarted;
+
+      const backupInput = harness.document.getElementById(
+        'header-backup-restore-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(backupInput, 'Expected #header-backup-restore-upload input');
+
+      const backupJson = buildFmStateBackupJson(
+        makePersistedState('Competing Restore FC', {
+          syncRevision: 3,
+          players: [
+            makePlayer('cr-1', 'Lukas Verhoeven', 'ST (C)'),
+            makePlayer('cr-2', 'Niels Maes', 'M (C)'),
+          ],
+        }),
+      );
+      const backupFile = new harness.window.File([backupJson], 'competing-backup.json', {
+        type: 'application/json',
+      });
+      fireEvent.change(backupInput, { target: { files: [backupFile] } });
+
+      await waitFor(
+        () => {
+          assert.ok(screen.queryAllByText('Competing Restore FC').length >= 1);
+          assert.ok(
+            feedbackEvents.some((m) => m.text === 'Restored campaign snapshot (2 players)'),
+            'Expected competing backup restore to complete',
+          );
+        },
+        { timeout: 5000 },
+      );
+
+      feedbackEvents.length = 0;
+      assert.ok(deferred.resolve, 'Expected pending sample club fetch resolver');
+      deferred.resolve(
+        new Response(sampleClubJson, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+        await new Promise((r) => setTimeout(r, 30));
+      });
+
+      assert.equal(
+        screen.queryAllByRole('button', { name: 'Exit Demo' }).length,
+        0,
+        'Stale sample club load must not enter Demo Mode after a competing save action',
+      );
+      assert.ok(
+        screen.queryAllByText('Competing Restore FC').length >= 1,
+        'Restored campaign must remain active after stale sample club fetch resolves',
+      );
+      assert.equal(
+        feedbackEvents.some((m) => m.text.includes('Loaded sample club')),
+        false,
+        'Stale sample club load must not emit a sample club loaded toast',
+      );
+      assert.equal(
+        posthogEvents.some((e) => e.event === 'sample_club_loaded'),
+        false,
+        'Stale sample club load must not emit sample_club_loaded telemetry',
+      );
+    } finally {
+      view.unmount();
+      restoreIndexedDb();
+      globalThis.fetch = origFetch;
+      resetSampleClubFixtureCacheForTests();
+      resetReturnSignalsStateForTests();
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R856: stale handleTrySampleClub rejection does not show error toast or report failure when superseded', async () => {
+    const { resetSampleClubFixtureCacheForTests } = await import('./data/sampleClubFixture');
+    const { resetReturnSignalsStateForTests } = await import('./utils/returnSignals');
+
+    resetSampleClubFixtureCacheForTests();
+    resetReturnSignalsStateForTests();
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const sentryCalls: Array<{ exception: unknown; context?: { tags?: Record<string, string> } }> =
+      [];
+    await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        posthogKey: 'phc_r856_stale_reject',
+      },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            sentryCalls.push({ exception, context });
+          },
+        }),
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const deferred: { reject: ((reason: Error) => void) | null } = { reject: null };
+    let markFetchStarted: (() => void) | null = null;
+    const fetchStarted = new Promise<void>((resolve) => {
+      markFetchStarted = resolve;
+    });
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/sample-club-fixture.json')) {
+        markFetchStarted?.();
+        return new Promise<Response>((_resolve, reject) => {
+          deferred.reject = reject;
+        });
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    const restoreIndexedDb = installInMemoryIndexedDb(harness.window);
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+    try {
+      const trySampleButtons = await screen.findAllByRole('button', { name: /Try Sample Club/i });
+      fireEvent.click(trySampleButtons[0]!);
+      await fetchStarted;
+
+      const backupInput = harness.document.getElementById(
+        'header-backup-restore-upload',
+      ) as HTMLInputElement | null;
+      assert.ok(backupInput, 'Expected #header-backup-restore-upload input');
+
+      const backupJson = buildFmStateBackupJson(
+        makePersistedState('Competing Reject FC', {
+          syncRevision: 3,
+          players: [makePlayer('crj-1', 'Timo Janssens', 'ST (C)')],
+        }),
+      );
+      const backupFile = new harness.window.File([backupJson], 'competing-reject-backup.json', {
+        type: 'application/json',
+      });
+      fireEvent.change(backupInput, { target: { files: [backupFile] } });
+
+      await waitFor(
+        () => {
+          assert.ok(screen.queryAllByText('Competing Reject FC').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      feedbackEvents.length = 0;
+      assert.ok(deferred.reject, 'Expected pending sample club fetch rejector');
+      deferred.reject(new Error('Stale sample club network failure'));
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+        await new Promise((r) => setTimeout(r, 30));
+      });
+
+      assert.equal(
+        screen.queryAllByRole('button', { name: 'Exit Demo' }).length,
+        0,
+        'Stale sample club failure must not enter Demo Mode',
+      );
+      assert.ok(
+        screen.queryAllByText('Competing Reject FC').length >= 1,
+        'Restored campaign must remain active after stale sample club fetch rejects',
+      );
+      assert.equal(
+        feedbackEvents.some((m) => m.tone === 'error'),
+        false,
+        'Stale sample club failure must not emit an error toast',
+      );
+      assert.equal(
+        posthogEvents.some((e) => e.event === 'sample_club_load_failed'),
+        false,
+        'Stale sample club failure must not emit sample_club_load_failed telemetry',
+      );
+      assert.equal(
+        sentryCalls.length,
+        0,
+        'Stale sample club failure must not report a Sentry exception',
+      );
+    } finally {
+      view.unmount();
+      restoreIndexedDb();
+      globalThis.fetch = origFetch;
+      resetSampleClubFixtureCacheForTests();
+      resetReturnSignalsStateForTests();
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });
