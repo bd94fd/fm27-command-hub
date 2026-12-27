@@ -93,8 +93,11 @@ test('R129: fixes Home Wage Bill wrap, Shortlist filter pills, Compare Player B 
   assert.match(compareView, /resolveComparisonWagePw\(entry\)/);
   assert.match(h2hPanel, /model\.right\.wageLabel/);
 
-  // Season Recap uses 2x2 mobile grid + full Clean Sheets label (never Clean Sh.)
-  assert.match(seasonRecap, /grid grid-cols-2 sm:grid-cols-4/);
+  // Season Recap uses fluid auto-fit mobile grid (2x2 at 100%, 1-col at 200% zoom) + full Clean Sheets label (never Clean Sh.)
+  assert.match(
+    seasonRecap,
+    /grid grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,7\.5rem\),1fr\)\)\] sm:grid-cols-4/,
+  );
   assert.match(seasonRecap, />\s*Clean Sheets\s*</);
   assert.doesNotMatch(seasonRecap, />\s*Clean Sh\.\s*</);
 

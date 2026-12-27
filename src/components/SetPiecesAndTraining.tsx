@@ -1222,15 +1222,21 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                               [activeCategoryKey]: variant.id,
                             }))
                           }
-                          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          className={`min-h-[44px] desktop-shell:min-h-[36px] max-w-full min-w-0 text-left inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                             isActive
                               ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                               : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
                           }`}
                         >
-                          <span className="truncate max-w-48 lg:max-w-60">{shortName}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono type-meta tabular-nums">{weight}</span>
+                          <span className="min-w-0 break-words lg:truncate lg:max-w-60">
+                            {shortName}
+                          </span>
+                          <span aria-hidden="true" className="shrink-0">
+                            ·
+                          </span>
+                          <span className="font-mono type-meta tabular-nums shrink-0">
+                            {weight}
+                          </span>
                         </button>
                       );
                     })}

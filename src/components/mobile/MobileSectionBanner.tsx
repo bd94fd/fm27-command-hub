@@ -41,7 +41,7 @@ export function MobileSectionBanner({
       data-mobile-section-banner="true"
       className={`desktop-shell:hidden flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 ${surfaceCls} ${className}`.trim()}
     >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1 max-w-full">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-[min(100%,12rem)] flex-1 max-w-full">
         <button
           type="button"
           onClick={onBack}

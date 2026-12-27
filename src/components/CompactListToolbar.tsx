@@ -266,12 +266,16 @@ export function CompactListToolbar<K extends string, F extends string = string>(
     >
       {/* Row 1 (mobile): full-width Search; Row 2 (mobile): optional extra control + Sort + Dir. Inline on sm+. */}
       <div
-        className={`flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 ${
+        className={`flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 ${
           inlineChips && hasChips ? 'lg:flex-1 lg:min-w-0' : ''
         }`.trim()}
       >
-        {leadingControl && <div className="min-w-0 desktop-shell:shrink-0">{leadingControl}</div>}
-        <div className="relative flex-1 min-w-0">
+        {leadingControl && (
+          <div className="w-full basis-full min-w-0 desktop-shell:w-auto desktop-shell:basis-auto desktop-shell:shrink-0">
+            {leadingControl}
+          </div>
+        )}
+        <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"

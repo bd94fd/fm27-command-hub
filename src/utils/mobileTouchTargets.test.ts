@@ -218,6 +218,15 @@ test('LoanStrategyView, SquadAdviceView, and StaffDirectory adopt target-min on 
 test('CompactListToolbar Row 2 and ShortlistView position select wrap cleanly on narrow viewports', () => {
   assert.match(
     compactListToolbarSource,
+    /flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1\.5 sm:gap-2/,
+  );
+  assert.match(
+    compactListToolbarSource,
+    /w-full basis-full min-w-0 desktop-shell:w-auto desktop-shell:basis-auto desktop-shell:shrink-0/,
+  );
+  assert.match(compactListToolbarSource, /relative flex-1 min-w-0 sm:min-w-\[200px\]/);
+  assert.match(
+    compactListToolbarSource,
     /flex flex-wrap sm:flex-nowrap items-center gap-1\.5 min-w-0 sm:shrink-0/,
   );
   assert.match(

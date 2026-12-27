@@ -488,7 +488,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           <button
             type="button"
             onClick={() => handleTabChange('best_xi', 'side_card')}
-            className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 whitespace-nowrap cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[32px] max-w-full text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
           >
             Compare all {formationCount} formations →
           </button>
@@ -528,7 +528,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           <button
             type="button"
             onClick={() => handleTabChange('loaned_out', 'side_card')}
-            className="min-h-[44px] desktop-shell:min-h-[32px] text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 whitespace-nowrap cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[32px] max-w-full text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
           >
             View in Loaned Out ({loanedOutGrades.length}) →
           </button>
@@ -598,28 +598,28 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         </div>
       </div>
 
-      {/* Compact Competitive Summary Strip (2x2 on mobile so Clean Sheets never truncates) */}
+      {/* Compact Competitive Summary Strip (fluid auto-fit holds 2x2 on 100% mobile and collapses to 1-col at 200% zoom) */}
       {report.record.played > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] sm:grid-cols-4 gap-2 text-center">
+          <div className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
             <div className="type-label uppercase text-slate-500 dark:text-slate-400">Record</div>
             <div className="mt-0.5 type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
               {report.record.wins}-{report.record.draws}-{report.record.losses}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
+          <div className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
             <div className="type-label uppercase text-slate-500 dark:text-slate-400">PPG</div>
             <div className="mt-0.5 type-kpi-value text-emerald-700 dark:text-emerald-300 tabular-nums">
               {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
+          <div className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
             <div className="type-label uppercase text-slate-500 dark:text-slate-400">Goals</div>
             <div className="mt-0.5 type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
               {report.record.goalsFor}:{report.record.goalsAgainst}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
+          <div className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
             <div className="type-label uppercase text-slate-500 dark:text-slate-400">
               Clean Sheets
             </div>

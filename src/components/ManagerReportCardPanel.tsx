@@ -142,7 +142,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
       {/* Left 8-col area: Overall Grade Banner + 6 Subject Cards */}
       <div className="lg:col-span-8 flex flex-col gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
+          <div className="flex flex-wrap items-center gap-4 min-w-0 flex-1">
             <div
               className={`w-16 h-16 rounded-xl border-2 flex items-center justify-center font-mono text-2xl font-bold shrink-0 ${gradeTileClasses(
                 reportCard.overallGrade,
@@ -151,13 +151,17 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
             >
               {reportCard.overallGrade ?? MISSING_VALUE}
             </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-[min(100%,12rem)] max-w-full space-y-1">
+              <div className="flex items-center gap-2 min-w-0">
                 <Award
                   className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
                   aria-hidden="true"
                 />
-                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+                <SectionHeading
+                  level={3}
+                  scale="card"
+                  className="text-slate-900 dark:text-white min-w-0 break-words"
+                >
                   {reportCard.statsPending
                     ? 'Manager Report Card — Fast Sync'
                     : reportCard.overallScore !== null
