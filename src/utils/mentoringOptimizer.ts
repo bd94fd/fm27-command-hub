@@ -550,22 +550,18 @@ interface PlayerSolverMeta {
   potential: number;
 }
 
-function buildPlayerSolverMeta(players: readonly PlayerRecord[]): Map<string, PlayerSolverMeta> {
-  const map = new Map<string, PlayerSolverMeta>();
-  for (const p of players) {
-    const det = readValidAttribute(p.attributes?.determination);
-    const lead = readValidAttribute(p.attributes?.leadership);
-    map.set(p.id, {
-      personalityScore: scoreVisiblePersonality(p.personality, p.attributes?.determination).score,
-      det,
-      leadership: lead ?? 10,
-      leadershipWeight: lead !== null && lead > 0 ? lead : 10,
-      unit: classifyTacticalUnit(p.position),
-      headroom: Math.max(0, p.potential - p.ability),
-      potential: p.potential,
-    });
-  }
-  return map;
+function buildPlayerSolverMetaEntry(p: PlayerRecord): PlayerSolverMeta {
+  const det = readValidAttribute(p.attributes?.determination);
+  const lead = readValidAttribute(p.attributes?.leadership);
+  return {
+    personalityScore: scoreVisiblePersonality(p.personality, p.attributes?.determination).score,
+    det,
+    leadership: lead ?? 10,
+    leadershipWeight: lead !== null && lead > 0 ? lead : 10,
+    unit: classifyTacticalUnit(p.position),
+    headroom: Math.max(0, p.potential - p.ability),
+    potential: p.potential,
+  };
 }
 
 function computeMentorWeightedDet(
@@ -678,14 +674,11 @@ export function scoreMentoringTrioBase(
   return mentorQuality + menteePriority + unitCohesion + detBonus + ratioBonus;
 }
 
-function scoreSolverTrio(
+function scoreSolverTrioBase(
   mentors: readonly PlayerRecord[],
   mentees: readonly PlayerRecord[],
-  cleanExistingSignatures: ReadonlySet<string>,
   metaById: ReadonlyMap<string, PlayerSolverMeta>,
 ): number {
-  if (!isSlipSafeTrio(mentors, mentees, metaById)) return Number.NEGATIVE_INFINITY;
-
   const mentorMetas =
     mentors.length === 1
       ? [metaById.get(mentors[0]!.id)!]
@@ -694,14 +687,19 @@ function scoreSolverTrio(
     mentees.length === 1
       ? [metaById.get(mentees[0]!.id)!]
       : [metaById.get(mentees[0]!.id)!, metaById.get(mentees[1]!.id)!];
-
-  const u0 = mentorMetas[0]!.unit;
-  const u1 = mentorMetas.length > 1 ? mentorMetas[1]!.unit : menteeMetas[0]!.unit;
-  const u2 = mentorMetas.length > 1 ? menteeMetas[0]!.unit : menteeMetas[1]!.unit;
-  if (hasIncompatibleGoalkeeperMix([u0, u1, u2])) return Number.NEGATIVE_INFINITY;
-
   const mentorDet = computeMentorWeightedDet(mentors, metaById);
-  const baseScore = scoreMentoringTrioBase(mentorMetas, menteeMetas, mentorDet);
+  return scoreMentoringTrioBase(mentorMetas, menteeMetas, mentorDet);
+}
+
+function scoreSolverTrio(
+  mentors: readonly PlayerRecord[],
+  mentees: readonly PlayerRecord[],
+  cleanExistingSignatures: ReadonlySet<string>,
+  metaById: ReadonlyMap<string, PlayerSolverMeta>,
+): number {
+  if (!isSlipSafeTrio(mentors, mentees, metaById)) return Number.NEGATIVE_INFINITY;
+
+  const baseScore = scoreSolverTrioBase(mentors, mentees, metaById);
   const stabilityBonus =
     cleanExistingSignatures.size > 0 && cleanExistingSignatures.has(trioSignature(mentors, mentees))
       ? KEEP_EXISTING_TRIO_BONUS
@@ -859,6 +857,444 @@ export function hasMentoringBadInfluences(players: readonly PlayerRecord[]): boo
   return false;
 }
 
+export interface MentoringSolverContext {
+  readonly players: readonly PlayerRecord[];
+  readonly existingGroups: readonly DecodedMentoringGroup[];
+  readonly byNormName: ReadonlyMap<string, PlayerRecord>;
+  readonly existingGroupMemberNormNames: ReadonlySet<string>;
+  readonly firstTeam: readonly PlayerRecord[];
+  readonly youthPool: readonly PlayerRecord[];
+  readonly mentorCandidates: readonly PlayerRecord[];
+  readonly mentorIdSet: ReadonlySet<string>;
+  readonly menteeCandidates: readonly PlayerRecord[];
+  readonly menteeIdSet: ReadonlySet<string>;
+  readonly metaById: ReadonlyMap<string, PlayerSolverMeta>;
+  readonly seededTrios: readonly SolverTrio[];
+  readonly seededUsedPlayerIds: ReadonlySet<string>;
+  readonly cleanExistingSignatures: ReadonlySet<string>;
+  readonly cleanExistingOrder: ReadonlyMap<string, number>;
+}
+
+interface SolvedTrioEntry {
+  readonly trio: SolverTrio;
+  readonly sig: string;
+  readonly unitLabel: string;
+  readonly score: number;
+}
+
+interface SolvedMentoringTriosResult {
+  readonly entries: readonly SolvedTrioEntry[];
+  readonly localSearchIterations: number;
+}
+
+export interface MentorMarketSimulationAssignedGroup {
+  readonly groupIndex: number;
+  readonly unitLabel: string;
+  readonly menteeIds: readonly string[];
+}
+
+export interface MentorMarketSimulationResult {
+  readonly totalScore: number;
+  readonly groupCount: number;
+  readonly assignedGroup: MentorMarketSimulationAssignedGroup | null;
+}
+
+function compareMentorCandidatesByScore(
+  a: PlayerRecord,
+  scoreA: number,
+  b: PlayerRecord,
+  scoreB: number,
+): number {
+  if (scoreB !== scoreA) return scoreB - scoreA;
+  return (
+    (b.attributes?.leadership ?? 0) - (a.attributes?.leadership ?? 0) ||
+    b.age - a.age ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+export function prepareMentoringSolverContext(
+  players: readonly PlayerRecord[],
+  existingGroups: readonly DecodedMentoringGroup[] = [],
+): MentoringSolverContext {
+  const byNormName = new Map<string, PlayerRecord>();
+  for (const p of players) {
+    byNormName.set(normalizeName(p.name), p);
+  }
+
+  const existingGroupMemberNormNames = new Set<string>();
+  for (const g of existingGroups) {
+    for (const memberName of g.members || []) {
+      existingGroupMemberNormNames.add(normalizeName(memberName));
+    }
+  }
+
+  const contractedPlayers = players.filter((p) => !p.onTrial);
+  const firstTeam = contractedPlayers.filter(isFirstTeamPool);
+  const youthPool = contractedPlayers.filter((p) => !isFirstTeamPool(p));
+
+  const metaById = new Map<string, PlayerSolverMeta>();
+  const rawMentors = firstTeam.filter((p) => isEligibleMentor(p));
+  for (const m of rawMentors) {
+    metaById.set(m.id, buildPlayerSolverMetaEntry(m));
+  }
+  const mentorCandidates = rawMentors.sort((a, b) =>
+    compareMentorCandidatesByScore(
+      a,
+      metaById.get(a.id)!.personalityScore,
+      b,
+      metaById.get(b.id)!.personalityScore,
+    ),
+  );
+
+  const mentorIdSet = new Set(mentorCandidates.map((m) => m.id));
+  const menteeCandidates = firstTeam
+    .filter((p) => !mentorIdSet.has(p.id) && isEligibleMentee(p))
+    .sort((a, b) => {
+      const headroomDiff = b.potential - b.ability - (a.potential - a.ability);
+      if (headroomDiff !== 0) return headroomDiff;
+      return b.potential - a.potential || a.age - b.age || a.id.localeCompare(b.id);
+    });
+
+  const menteeIdSet = new Set(menteeCandidates.map((y) => y.id));
+  for (const y of menteeCandidates) {
+    metaById.set(y.id, buildPlayerSolverMetaEntry(y));
+  }
+  const seededUsedPlayerIds = new Set<string>();
+  const cleanExistingSignatures = new Set<string>();
+  const cleanExistingOrder = new Map<string, number>();
+  const seededTrios: SolverTrio[] = [];
+
+  for (let egIdx = 0; egIdx < existingGroups.length; egIdx += 1) {
+    const eg = existingGroups[egIdx]!;
+    const resolved: PlayerRecord[] = [];
+    const seenInGroup = new Set<string>();
+    for (const memberName of eg.members || []) {
+      const player = byNormName.get(normalizeName(memberName));
+      if (!player || !isFirstTeamPool(player) || seenInGroup.has(player.id)) continue;
+      seenInGroup.add(player.id);
+      resolved.push(player);
+    }
+    if (resolved.length !== 3) continue;
+    if (resolved.some((p) => seededUsedPlayerIds.has(p.id))) continue;
+
+    const seededMentors = resolved.filter((p) => mentorIdSet.has(p.id));
+    const seededMentees = resolved.filter((p) => menteeIdSet.has(p.id));
+    if (
+      seededMentors.length + seededMentees.length !== 3 ||
+      seededMentors.length === 0 ||
+      seededMentees.length === 0
+    ) {
+      continue;
+    }
+    if (!isSlipSafeTrio(seededMentors, seededMentees, metaById)) continue;
+
+    const healthCheck = evaluateGroupHealth({
+      mentors: seededMentors.map((m) => toMemberSlot(m, 'mentor')),
+      mentees: seededMentees.map((y) => toMemberSlot(y, 'mentee')),
+    });
+    if (!healthCheck.isValid || healthCheck.determinationSlipRisks.length > 0) continue;
+
+    const sig = trioSignature(seededMentors, seededMentees);
+    cleanExistingSignatures.add(sig);
+    cleanExistingOrder.set(sig, egIdx);
+    seededTrios.push({ mentors: seededMentors, mentees: seededMentees });
+    for (const p of resolved) seededUsedPlayerIds.add(p.id);
+  }
+
+  return {
+    players,
+    existingGroups,
+    byNormName,
+    existingGroupMemberNormNames,
+    firstTeam,
+    youthPool,
+    mentorCandidates,
+    mentorIdSet,
+    menteeCandidates,
+    menteeIdSet,
+    metaById,
+    seededTrios,
+    seededUsedPlayerIds,
+    cleanExistingSignatures,
+    cleanExistingOrder,
+  };
+}
+
+function unitRank(label: string): number {
+  if (label.startsWith('Defenders')) return 0;
+  if (label.startsWith('Midfielders')) return 1;
+  if (label.startsWith('Attackers')) return 2;
+  if (label.startsWith('Goalkeepers')) return 3;
+  return 4;
+}
+
+function solveMentoringTrios(
+  context: MentoringSolverContext,
+  mentorCandidates: readonly PlayerRecord[] = context.mentorCandidates,
+  metaById: ReadonlyMap<string, PlayerSolverMeta> = context.metaById,
+): SolvedMentoringTriosResult {
+  const {
+    menteeCandidates,
+    seededTrios,
+    seededUsedPlayerIds,
+    cleanExistingSignatures,
+    cleanExistingOrder,
+  } = context;
+
+  const usedPlayerIds = new Set<string>(seededUsedPlayerIds);
+  const trios: SolverTrio[] = seededTrios.map((t) => ({
+    mentors: [...t.mentors],
+    mentees: [...t.mentees],
+  }));
+
+  // Constructive slip-safe trio builder (uncapped)
+  while (true) {
+    const remMentors = mentorCandidates.filter((m) => !usedPlayerIds.has(m.id));
+    const remMentees = menteeCandidates.filter((y) => !usedPlayerIds.has(y.id));
+    if (
+      remMentors.length === 0 ||
+      remMentees.length === 0 ||
+      remMentors.length + remMentees.length < 3
+    ) {
+      break;
+    }
+
+    const capAfter = (dM: number, dY: number) =>
+      Math.min(
+        remMentors.length - dM,
+        remMentees.length - dY,
+        Math.floor((remMentors.length + remMentees.length - 3) / 3),
+      );
+
+    const can12 = remMentors.length >= 1 && remMentees.length >= 2;
+    const can21 = remMentors.length >= 2 && remMentees.length >= 1;
+    const cap12 = can12 ? capAfter(1, 2) : -1;
+    const cap21 = can21 ? capAfter(2, 1) : -1;
+
+    let chosen: SolverTrio | null = null;
+    const tryPick = (shape: '1m2y' | '2m1y') =>
+      pickBestConstructiveTrio(remMentors, remMentees, shape, cleanExistingSignatures, metaById);
+    if (cap12 > cap21) {
+      chosen = tryPick('1m2y') ?? (can21 ? tryPick('2m1y') : null);
+    } else if (cap21 > cap12) {
+      chosen = tryPick('2m1y') ?? (can12 ? tryPick('1m2y') : null);
+    } else {
+      const c12 = can12 ? tryPick('1m2y') : null;
+      const c21 = can21 ? tryPick('2m1y') : null;
+      chosen =
+        c12 && c21
+          ? scoreSolverTrio(c12.mentors, c12.mentees, cleanExistingSignatures, metaById) >=
+            scoreSolverTrio(c21.mentors, c21.mentees, cleanExistingSignatures, metaById)
+            ? c12
+            : c21
+          : (c12 ?? c21);
+    }
+
+    if (!chosen) break;
+    trios.push(chosen);
+    for (const m of chosen.mentors) usedPlayerIds.add(m.id);
+    for (const y of chosen.mentees) usedPlayerIds.add(y.id);
+  }
+
+  // Bounded deterministic local-search swaps (cached per-trio scores, zero-allocation inner loop)
+  const unassigned = {
+    mentors: mentorCandidates.filter((m) => !usedPlayerIds.has(m.id)),
+    mentees: menteeCandidates.filter((y) => !usedPlayerIds.has(y.id)),
+  };
+  const scoreTrio = (t: SolverTrio) =>
+    scoreSolverTrio(t.mentors, t.mentees, cleanExistingSignatures, metaById);
+  const trioScores: number[] = trios.map((t) => scoreTrio(t));
+
+  let localSearchIterations = 0;
+  for (let iter = 0; iter < MAX_LOCAL_SEARCH_ITERATIONS; iter += 1) {
+    localSearchIterations += 1;
+    let bestDelta = 1e-6;
+    let bestKind: 0 | 1 | 2 = 0;
+    let bestKey: 'mentees' | 'mentors' = 'mentees';
+    let bestI = -1;
+    let bestJ = -1;
+    let bestAi = -1;
+    let bestBj = -1;
+    let bestScoreI = 0;
+    let bestScoreJ = 0;
+
+    for (let i = 0; i < trios.length; i += 1) {
+      const ti = trios[i]!;
+      const scoreI = trioScores[i]!;
+      for (const key of ['mentees', 'mentors'] as const) {
+        const listI = ti[key];
+        const lenI = listI.length;
+        for (let j = i + 1; j < trios.length; j += 1) {
+          const tj = trios[j]!;
+          const listJ = tj[key];
+          const lenJ = listJ.length;
+          const basePair = scoreI + trioScores[j]!;
+          for (let ai = 0; ai < lenI; ai += 1) {
+            const origI = listI[ai]!;
+            for (let bj = 0; bj < lenJ; bj += 1) {
+              const origJ = listJ[bj]!;
+              listI[ai] = origJ;
+              listJ[bj] = origI;
+              const nextScoreI = scoreTrio(ti);
+              const nextScoreJ = Number.isFinite(nextScoreI)
+                ? scoreTrio(tj)
+                : Number.NEGATIVE_INFINITY;
+              listI[ai] = origI;
+              listJ[bj] = origJ;
+              const delta = nextScoreI + nextScoreJ - basePair;
+              if (delta > bestDelta) {
+                bestDelta = delta;
+                bestKind = 1;
+                bestKey = key;
+                bestI = i;
+                bestJ = j;
+                bestAi = ai;
+                bestBj = bj;
+                bestScoreI = nextScoreI;
+                bestScoreJ = nextScoreJ;
+              }
+            }
+          }
+        }
+        const pool = unassigned[key];
+        const poolLen = pool.length;
+        for (let ai = 0; ai < lenI; ai += 1) {
+          const origI = listI[ai]!;
+          for (let u = 0; u < poolLen; u += 1) {
+            listI[ai] = pool[u]!;
+            const nextScoreI = scoreTrio(ti);
+            listI[ai] = origI;
+            const delta = nextScoreI - scoreI;
+            if (delta > bestDelta) {
+              bestDelta = delta;
+              bestKind = 2;
+              bestKey = key;
+              bestI = i;
+              bestAi = ai;
+              bestBj = u;
+              bestScoreI = nextScoreI;
+            }
+          }
+        }
+      }
+    }
+
+    if (bestKind === 0) break;
+    if (bestKind === 1) {
+      const listI = trios[bestI]![bestKey];
+      const listJ = trios[bestJ]![bestKey];
+      const tmp = listI[bestAi]!;
+      listI[bestAi] = listJ[bestBj]!;
+      listJ[bestBj] = tmp;
+      trioScores[bestI] = bestScoreI;
+      trioScores[bestJ] = bestScoreJ;
+    } else {
+      const listI = trios[bestI]![bestKey];
+      const pool = unassigned[bestKey];
+      const tmp = listI[bestAi]!;
+      listI[bestAi] = pool[bestBj]!;
+      pool[bestBj] = tmp;
+      trioScores[bestI] = bestScoreI;
+    }
+  }
+
+  // Precompute sort keys once per trio
+  const sortEntries = trios
+    .map((trio, idx) => {
+      const sig = trioSignature(trio.mentors, trio.mentees);
+      const existingOrder = cleanExistingOrder.get(sig);
+      const kept = existingOrder !== undefined ? 0 : 1;
+      const unitLabel = resolveTrioUnitLabel(trio.mentors, trio.mentees);
+      return {
+        trio,
+        sig,
+        kept,
+        existingOrder: existingOrder ?? 0,
+        rank: unitRank(unitLabel),
+        score: trioScores[idx]!,
+        unitLabel,
+      };
+    })
+    .sort((a, b) => {
+      if (a.kept !== b.kept) return a.kept - b.kept;
+      if (a.kept === 0) return a.existingOrder - b.existingOrder;
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      const scoreDiff = b.score - a.score;
+      if (Math.abs(scoreDiff) > 1e-6) return scoreDiff;
+      return a.sig.localeCompare(b.sig);
+    });
+
+  return {
+    entries: sortEntries,
+    localSearchIterations,
+  };
+}
+
+/**
+ * Lightweight mentor market simulation reusing a prepared squad solver context (R873).
+ * Skips unused bad-influence alerts, existing-group audits, lifecycle alerts, youth promotion,
+ * and evaluateGroupHealth while producing identical trio scores, rankings, and group labels.
+ */
+export function simulateMentorMarketCandidate(
+  context: MentoringSolverContext,
+  candidate: PlayerRecord,
+): MentorMarketSimulationResult {
+  const candidateNormName = normalizeName(candidate.name);
+  let solved: SolvedMentoringTriosResult;
+  let activeMetaById: ReadonlyMap<string, PlayerSolverMeta>;
+
+  if (context.existingGroupMemberNormNames.has(candidateNormName)) {
+    const fullContext = prepareMentoringSolverContext(
+      [...context.players, candidate],
+      context.existingGroups,
+    );
+    activeMetaById = fullContext.metaById;
+    solved = solveMentoringTrios(fullContext);
+  } else if (!candidate.onTrial && isFirstTeamPool(candidate) && isEligibleMentor(candidate)) {
+    const candidateMeta = buildPlayerSolverMetaEntry(candidate);
+    const nextMetaById = new Map(context.metaById);
+    nextMetaById.set(candidate.id, candidateMeta);
+    const nextMentors = context.mentorCandidates.slice();
+    const insertAt = nextMentors.findIndex(
+      (existing) =>
+        compareMentorCandidatesByScore(
+          candidate,
+          candidateMeta.personalityScore,
+          existing,
+          context.metaById.get(existing.id)!.personalityScore,
+        ) < 0,
+    );
+    nextMentors.splice(insertAt === -1 ? nextMentors.length : insertAt, 0, candidate);
+
+    activeMetaById = nextMetaById;
+    solved = solveMentoringTrios(context, nextMentors, nextMetaById);
+  } else {
+    activeMetaById = context.metaById;
+    solved = solveMentoringTrios(context);
+  }
+
+  let totalBase = 0;
+  let assignedGroup: MentorMarketSimulationAssignedGroup | null = null;
+  for (let i = 0; i < solved.entries.length; i += 1) {
+    const entry = solved.entries[i]!;
+    totalBase += scoreSolverTrioBase(entry.trio.mentors, entry.trio.mentees, activeMetaById);
+    if (assignedGroup === null && entry.trio.mentors.some((m) => m.id === candidate.id)) {
+      assignedGroup = {
+        groupIndex: i + 1,
+        unitLabel: entry.unitLabel,
+        menteeIds: entry.trio.mentees.map((y) => y.id),
+      };
+    }
+  }
+
+  return {
+    totalScore: Math.round(totalBase * 10) / 10,
+    groupCount: solved.entries.length,
+    assignedGroup,
+  };
+}
+
 export function buildMentoringOptimizationPlan(
   players: PlayerRecord[],
   existingGroups: DecodedMentoringGroup[] = [],
@@ -878,10 +1314,17 @@ export function buildMentoringOptimizationPlan(
     };
   }
 
-  const byNormName = new Map<string, PlayerRecord>();
-  for (const p of players) {
-    byNormName.set(normalizeName(p.name), p);
-  }
+  const solverContext = prepareMentoringSolverContext(players, existingGroups);
+  const {
+    byNormName,
+    firstTeam,
+    youthPool,
+    mentorCandidates,
+    mentorIdSet,
+    menteeCandidates,
+    menteeIdSet,
+    cleanExistingSignatures,
+  } = solverContext;
 
   const activeGroupByMember = new Map<string, string>();
   for (const g of existingGroups) {
@@ -890,10 +1333,6 @@ export function buildMentoringOptimizationPlan(
       activeGroupByMember.set(normalizeName(m), groupTitle);
     }
   }
-
-  const contractedPlayers = players.filter((p) => !p.onTrial);
-  const firstTeam = contractedPlayers.filter(isFirstTeamPool);
-  const youthPool = contractedPlayers.filter((p) => !isFirstTeamPool(p));
 
   // 1. Bad influences among senior First Team players
   const badInfluences: BadInfluenceAlert[] = firstTeam
@@ -1015,217 +1454,14 @@ export function buildMentoringOptimizationPlan(
   });
 
   // 3. Deterministic, bounded local-search solver for exact 3-player slip-safe trios (uncapped)
-  const mentorCandidates = firstTeam
-    .filter((p) => isEligibleMentor(p))
-    .sort((a, b) => {
-      const sa = scoreVisiblePersonality(a.personality, a.attributes?.determination).score;
-      const sb = scoreVisiblePersonality(b.personality, b.attributes?.determination).score;
-      if (sb !== sa) return sb - sa;
-      return (
-        (b.attributes?.leadership ?? 0) - (a.attributes?.leadership ?? 0) ||
-        b.age - a.age ||
-        a.id.localeCompare(b.id)
-      );
-    });
+  const { entries: solvedEntries, localSearchIterations } = solveMentoringTrios(solverContext);
+  const trios = solvedEntries.map((entry) => entry.trio);
 
-  const mentorIdSet = new Set(mentorCandidates.map((m) => m.id));
-  const menteeCandidates = firstTeam
-    .filter((p) => !mentorIdSet.has(p.id) && isEligibleMentee(p))
-    .sort((a, b) => {
-      const headroomDiff = b.potential - b.ability - (a.potential - a.ability);
-      if (headroomDiff !== 0) return headroomDiff;
-      return b.potential - a.potential || a.age - b.age || a.id.localeCompare(b.id);
-    });
-
-  const menteeIdSet = new Set(menteeCandidates.map((y) => y.id));
-  const metaById = buildPlayerSolverMeta([...mentorCandidates, ...menteeCandidates]);
-  const usedPlayerIds = new Set<string>();
-  const cleanExistingSignatures = new Set<string>();
-  const cleanExistingOrder = new Map<string, number>();
-  const trios: SolverTrio[] = [];
-
-  // 3a. Seed from clean active 3-player groups in existingGroups
-  for (let egIdx = 0; egIdx < existingGroups.length; egIdx += 1) {
-    const eg = existingGroups[egIdx]!;
-    const resolved: PlayerRecord[] = [];
-    const seenInGroup = new Set<string>();
-    for (const memberName of eg.members || []) {
-      const player = byNormName.get(normalizeName(memberName));
-      if (!player || !isFirstTeamPool(player) || seenInGroup.has(player.id)) continue;
-      seenInGroup.add(player.id);
-      resolved.push(player);
-    }
-    if (resolved.length !== 3) continue;
-    if (resolved.some((p) => usedPlayerIds.has(p.id))) continue;
-
-    const seededMentors = resolved.filter((p) => mentorIdSet.has(p.id));
-    const seededMentees = resolved.filter((p) => menteeIdSet.has(p.id));
-    if (
-      seededMentors.length + seededMentees.length !== 3 ||
-      seededMentors.length === 0 ||
-      seededMentees.length === 0
-    ) {
-      continue;
-    }
-    if (!isSlipSafeTrio(seededMentors, seededMentees, metaById)) continue;
-
-    const healthCheck = evaluateGroupHealth({
-      mentors: seededMentors.map((m) => toMemberSlot(m, 'mentor')),
-      mentees: seededMentees.map((y) => toMemberSlot(y, 'mentee')),
-    });
-    if (!healthCheck.isValid || healthCheck.determinationSlipRisks.length > 0) continue;
-
-    const sig = trioSignature(seededMentors, seededMentees);
-    cleanExistingSignatures.add(sig);
-    cleanExistingOrder.set(sig, egIdx);
-    trios.push({ mentors: seededMentors, mentees: seededMentees });
-    for (const p of resolved) usedPlayerIds.add(p.id);
-  }
-
-  // 3b. Constructive slip-safe trio builder (uncapped)
-  while (true) {
-    const remMentors = mentorCandidates.filter((m) => !usedPlayerIds.has(m.id));
-    const remMentees = menteeCandidates.filter((y) => !usedPlayerIds.has(y.id));
-    if (
-      remMentors.length === 0 ||
-      remMentees.length === 0 ||
-      remMentors.length + remMentees.length < 3
-    ) {
-      break;
-    }
-
-    const capAfter = (dM: number, dY: number) =>
-      Math.min(
-        remMentors.length - dM,
-        remMentees.length - dY,
-        Math.floor((remMentors.length + remMentees.length - 3) / 3),
-      );
-
-    const can12 = remMentors.length >= 1 && remMentees.length >= 2;
-    const can21 = remMentors.length >= 2 && remMentees.length >= 1;
-    const cap12 = can12 ? capAfter(1, 2) : -1;
-    const cap21 = can21 ? capAfter(2, 1) : -1;
-
-    let chosen: SolverTrio | null = null;
-    const tryPick = (shape: '1m2y' | '2m1y') =>
-      pickBestConstructiveTrio(remMentors, remMentees, shape, cleanExistingSignatures, metaById);
-    if (cap12 > cap21) {
-      chosen = tryPick('1m2y') ?? (can21 ? tryPick('2m1y') : null);
-    } else if (cap21 > cap12) {
-      chosen = tryPick('2m1y') ?? (can12 ? tryPick('1m2y') : null);
-    } else {
-      const c12 = can12 ? tryPick('1m2y') : null;
-      const c21 = can21 ? tryPick('2m1y') : null;
-      chosen =
-        c12 && c21
-          ? scoreSolverTrio(c12.mentors, c12.mentees, cleanExistingSignatures, metaById) >=
-            scoreSolverTrio(c21.mentors, c21.mentees, cleanExistingSignatures, metaById)
-            ? c12
-            : c21
-          : (c12 ?? c21);
-    }
-
-    if (!chosen) break;
-    trios.push(chosen);
-    for (const m of chosen.mentors) usedPlayerIds.add(m.id);
-    for (const y of chosen.mentees) usedPlayerIds.add(y.id);
-  }
-
-  // 3c. Bounded deterministic local-search swaps (hard-blocking Det slips, rewarding stability)
-  const unassigned = {
-    mentors: mentorCandidates.filter((m) => !usedPlayerIds.has(m.id)),
-    mentees: menteeCandidates.filter((y) => !usedPlayerIds.has(y.id)),
-  };
-  const scoreTrio = (t: SolverTrio) =>
-    scoreSolverTrio(t.mentors, t.mentees, cleanExistingSignatures, metaById);
-
-  let localSearchIterations = 0;
-  for (let iter = 0; iter < MAX_LOCAL_SEARCH_ITERATIONS; iter += 1) {
-    localSearchIterations += 1;
-    let bestDelta = 1e-6;
-    let bestApply: (() => void) | null = null;
-
-    for (let i = 0; i < trios.length; i += 1) {
-      const ti = trios[i]!;
-      const scoreI = scoreTrio(ti);
-      for (const key of ['mentees', 'mentors'] as const) {
-        for (let j = i + 1; j < trios.length; j += 1) {
-          const tj = trios[j]!;
-          const basePair = scoreI + scoreTrio(tj);
-          for (let ai = 0; ai < ti[key].length; ai += 1) {
-            for (let bj = 0; bj < tj[key].length; bj += 1) {
-              const nextI = [...ti[key]];
-              const nextJ = [...tj[key]];
-              nextI[ai] = tj[key][bj]!;
-              nextJ[bj] = ti[key][ai]!;
-              const delta =
-                scoreTrio({ ...ti, [key]: nextI }) + scoreTrio({ ...tj, [key]: nextJ }) - basePair;
-              if (delta > bestDelta) {
-                bestDelta = delta;
-                bestApply = () => {
-                  ti[key] = nextI;
-                  tj[key] = nextJ;
-                };
-              }
-            }
-          }
-        }
-        const pool = unassigned[key];
-        for (let ai = 0; ai < ti[key].length; ai += 1) {
-          for (let u = 0; u < pool.length; u += 1) {
-            const nextList = [...ti[key]];
-            const replaced = ti[key][ai]!;
-            nextList[ai] = pool[u]!;
-            const delta = scoreTrio({ ...ti, [key]: nextList }) - scoreI;
-            if (delta > bestDelta) {
-              bestDelta = delta;
-              bestApply = () => {
-                ti[key] = nextList;
-                pool[u] = replaced;
-              };
-            }
-          }
-        }
-      }
-    }
-
-    if (!bestApply) break;
-    bestApply();
-  }
-
-  const unitRank = (label: string): number => {
-    if (label.startsWith('Defenders')) return 0;
-    if (label.startsWith('Midfielders')) return 1;
-    if (label.startsWith('Attackers')) return 2;
-    if (label.startsWith('Goalkeepers')) return 3;
-    return 4;
-  };
-
-  trios.sort((a, b) => {
-    const sigA = trioSignature(a.mentors, a.mentees);
-    const sigB = trioSignature(b.mentors, b.mentees);
-    const keptA = cleanExistingOrder.has(sigA) ? 0 : 1;
-    const keptB = cleanExistingOrder.has(sigB) ? 0 : 1;
-    if (keptA !== keptB) return keptA - keptB;
-    if (keptA === 0)
-      return (cleanExistingOrder.get(sigA) ?? 0) - (cleanExistingOrder.get(sigB) ?? 0);
-    const labelA = resolveTrioUnitLabel(a.mentors, a.mentees);
-    const labelB = resolveTrioUnitLabel(b.mentors, b.mentees);
-    const rankDiff = unitRank(labelA) - unitRank(labelB);
-    if (rankDiff !== 0) return rankDiff;
-    const scoreDiff =
-      scoreSolverTrio(b.mentors, b.mentees, cleanExistingSignatures, metaById) -
-      scoreSolverTrio(a.mentors, a.mentees, cleanExistingSignatures, metaById);
-    if (Math.abs(scoreDiff) > 1e-6) return scoreDiff;
-    return sigA.localeCompare(sigB);
-  });
-
-  const recommendedGroups: RecommendedMentoringGroup[] = trios.map((trio, idx) => {
+  const recommendedGroups: RecommendedMentoringGroup[] = solvedEntries.map((entry, idx) => {
+    const { trio, unitLabel, sig } = entry;
     const mentorSlots = trio.mentors.map((m) => toMemberSlot(m, 'mentor'));
     const menteeSlots = trio.mentees.map((y) => toMemberSlot(y, 'mentee'));
     const health = evaluateGroupHealth({ mentors: mentorSlots, mentees: menteeSlots });
-    const unitLabel = resolveTrioUnitLabel(trio.mentors, trio.mentees);
-    const sig = trioSignature(trio.mentors, trio.mentees);
     const alreadySetUp = cleanExistingSignatures.has(sig);
     const leadMentor = trio.mentors[0]!;
     const leadLabel = `${leadMentor.name} (${leadMentor.personality || 'Solid'}, Det ${readValidAttribute(leadMentor.attributes?.determination) ?? MISSING_VALUE})`;

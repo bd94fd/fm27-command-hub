@@ -22,6 +22,7 @@ import {
 } from './shortlistAdviceEngine';
 import {
   attachBidRealismToShortlistAudit,
+  attachBidRealismToShortlistAuditAsync,
   estimateTargetBid,
   evaluateSigningWillingness,
 } from './shortlistBidRealism';
@@ -818,7 +819,7 @@ test('R706: estimateTargetBid and attachBidRealismToShortlistAudit enforce Engla
   assert.match(itemU18.bidEstimate?.fifaMinorWarning ?? '', /FIFA Art\. 19.*10 Jan 2028/);
 });
 
-test('R825: attachBidRealismToShortlistAudit defines lazy enumerable getters for bidEstimate/willingness/budget/dealStructureAdvice/loanRealism without mutating upstream items', () => {
+test('R825/R873: attachBidRealismToShortlistAudit uses shared prototype getters, memoizes references, preserves base items, and serializes via toJSON', () => {
   const squad = makeComponentSquad();
   const audit = buildSquadTransferAudit(squad, '2026-08-15', {
     balanceNum: 10_000_000,
@@ -833,8 +834,14 @@ test('R825: attachBidRealismToShortlistAudit defines lazy enumerable getters for
     isLoanCandidate: true,
     transferValue: 2_000_000,
   });
+  const t3 = makeTarget({
+    uid: 82513,
+    name: 'Free Agent C',
+    isFreeAgent: true,
+    transferValue: 0,
+  });
   const baseEval = evaluateInGameShortlist({
-    shortlistTargets: [t1, t2],
+    shortlistTargets: [t1, t2, t3],
     squadPlayers: squad,
     audit,
     transferBudgetRemaining: 5_000_000,
@@ -846,24 +853,117 @@ test('R825: attachBidRealismToShortlistAudit defines lazy enumerable getters for
     managedClubReputation: 7000,
   });
 
-  const item = enriched.items[0];
-  assert.ok(item);
-  // Before accessing bidEstimate, descriptor is a lazy enumerable getter
-  const bidDescBefore = Object.getOwnPropertyDescriptor(item, 'bidEstimate');
-  assert.equal(bidDescBefore?.enumerable, true);
-  assert.equal(typeof bidDescBefore?.get, 'function');
+  const item = enriched.items.find((i) => i.target.uid === 82511)!;
+  const loanItem = enriched.items.find((i) => i.target.uid === 82512)!;
+  const freeItem = enriched.items.find((i) => i.target.uid === 82513)!;
+  const baseItem = baseEval.items.find((i) => i.target.uid === 82511)!;
+  assert.ok(item && loanItem && freeItem && baseItem);
 
-  // Accessing properties returns stable cached values and preserves spread/JSON serialization
+  // Shared prototype getters across enriched instances (no per-item defineProperty cloning)
+  const proto = Object.getPrototypeOf(item) as object;
+  assert.equal(Object.getPrototypeOf(loanItem), proto);
+  assert.equal(Object.getPrototypeOf(freeItem), proto);
+  for (const key of [
+    'bidEstimate',
+    'willingness',
+    'loanRealism',
+    'budget',
+    'dealStructureAdvice',
+  ] as const) {
+    assert.equal(Object.getOwnPropertyDescriptor(item, key), undefined);
+    assert.equal(typeof Object.getOwnPropertyDescriptor(proto, key)?.get, 'function');
+  }
+
+  // Base lazy narrative getter remains intact and unmutated
+  assert.equal(typeof Object.getOwnPropertyDescriptor(baseItem, 'headline')?.get, 'function');
+  assert.equal(baseItem.bidEstimate, undefined);
+
+  // Accessing properties returns stable cached values
   const bid1 = item.bidEstimate;
   const bid2 = item.bidEstimate;
   assert.ok(bid1);
   assert.equal(bid1, bid2, 'Repeated access to lazy bidEstimate must return cached reference');
-  assert.ok(item.willingness);
-  assert.ok(item.budget);
-  assert.equal(typeof item.dealStructureAdvice, 'string');
+  assert.equal(item.willingness, item.willingness);
+  assert.equal(item.budget, item.budget);
+  assert.equal(item.dealStructureAdvice, item.dealStructureAdvice);
   assert.equal(typeof item.headline, 'string');
+  assert.equal(freeItem.loanRealism, undefined);
 
-  const cloned = { ...item };
-  assert.equal(cloned.bidEstimate, bid1);
-  assert.equal(cloned.headline, item.headline);
+  // JSON serialization emits all plain ShortlistTargetAdvice fields via prototype toJSON()
+  const serialized = JSON.parse(JSON.stringify(item)) as ShortlistTargetAdvice;
+  assert.equal(serialized.target.uid, 82511);
+  assert.deepEqual(serialized.bidEstimate, bid1);
+  assert.equal(serialized.headline, item.headline);
+  assert.equal(serialized.dealStructureAdvice, item.dealStructureAdvice);
+  const freeSerialized = JSON.parse(JSON.stringify(freeItem)) as Record<string, unknown>;
+  assert.equal('loanRealism' in freeSerialized, false);
+});
+
+test('R873: attachBidRealismToShortlistAuditAsync matches sync output, honors cache/empty fast paths, yields across macrotasks, and cancels on AbortSignal', async () => {
+  const squad = makeComponentSquad();
+  const audit = buildSquadTransferAudit(squad, '2026-08-15', {
+    balanceNum: 20_000_000,
+    wageBudgetWeekly: 500_000,
+    wagePayrollWeekly: 300_000,
+    transferBudgetRemaining: 10_000_000,
+  });
+  const opts = {
+    audit,
+    transferBudgetRemaining: 10_000_000,
+    managedClubReputation: 7000,
+    managedClubCountry: 'England',
+    gameDateIso: '2026-08-15',
+  };
+
+  // Pre-aborted signal returns null immediately
+  const preAborted = new AbortController();
+  preAborted.abort();
+  const smallEval = evaluateInGameShortlist({
+    shortlistTargets: [makeTarget({ uid: 87301, name: 'Async Small A' })],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 10_000_000,
+  });
+  assert.equal(
+    await attachBidRealismToShortlistAuditAsync(smallEval, opts, { signal: preAborted.signal }),
+    null,
+  );
+
+  // Empty summary returns immediately
+  const emptyEval = evaluateInGameShortlist({
+    shortlistTargets: [],
+    squadPlayers: squad,
+    audit,
+  });
+  assert.equal(await attachBidRealismToShortlistAuditAsync(emptyEval, opts), emptyEval);
+
+  // Small shortlist uses sync fast path and caches summary
+  const smallAsync = await attachBidRealismToShortlistAuditAsync(smallEval, opts);
+  const smallSync = attachBidRealismToShortlistAudit(smallEval, opts);
+  assert.equal(smallAsync, smallSync);
+
+  // Large shortlist (> 500 items) executes async loop and matches sync output
+  const largeTargets = Array.from({ length: 620 }, (_, i) =>
+    makeTarget({
+      uid: 873_100 + i,
+      name: `Async Target ${i}`,
+      transferValue: 500_000 + (i % 20) * 100_000,
+      isLoanCandidate: i % 5 === 0,
+    }),
+  );
+  const largeBase = evaluateInGameShortlist({
+    shortlistTargets: largeTargets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 10_000_000,
+    managedClubCountry: 'England',
+    gameDateIso: '2026-08-15',
+  });
+  const largeAsync = await attachBidRealismToShortlistAuditAsync(largeBase, opts, {
+    sliceBudgetMs: 4,
+  });
+  assert.ok(largeAsync);
+  assert.equal(largeAsync.items.length, largeTargets.length);
+  const largeSyncCached = attachBidRealismToShortlistAudit(largeBase, opts);
+  assert.equal(largeAsync, largeSyncCached);
 });

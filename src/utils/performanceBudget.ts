@@ -32,7 +32,8 @@ export const PERFORMANCE_BUDGETS = {
     // R862: +~0.6 KB gzip from single-underscore/paired/negative-code CA/PA privacy rules, role-anchored legacy duty checks, role-bound IP/OOP assignment matchers, and scoreline-safe hidden-attribute leak scanning (totalDist, initial/shell/largest-async/font/precache unchanged).
     // R866: +~2.6 KB gzip from Fast Sync PartialSaveNotice in ShareReportModal, Fast Sync disclaimers & pending match labels in reportExport, optional fastSync v2 club share flag in shareSummary, and SharedReportView warning badge (totalDist, initial/shell/largest-async/font/precache unchanged).
     // R871: Narrowed install-time service worker precache to boot shell + offline decoder assets (113 -> 23 entries, -67% precache gzip) with CacheFirst runtime caching + post-import idle warmup; split share chunks (-30.3 KiB inc on SharedReportView), decoupled progression archive store & AI briefing modules (-42.9 KiB inc on SaveSnapshotDiffPanel), and removed squadViewHelpers formatter barrel re-exports (-21.5 to -26.8 KiB inc across lazy routes); +~9 KiB aggregate gzip dictionary overhead / +~7 KB dist from 4 split chunks + offlineWorkspaceWarmup.
-    totalDistBytes: 5_248_000,
+    // R873: +~2.5 KB dist from shared-prototype LazyBidRealismAdvice wrapper, reusable MentoringSolverContext & simulateMentorMarketCandidate, and 16ms time-sliced async Analyst shortlist/briefing/context builders (totalJsGzip, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+    totalDistBytes: 5_254_000,
     totalJsGzipBytes: 1_210_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
