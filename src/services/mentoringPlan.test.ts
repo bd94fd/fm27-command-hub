@@ -175,3 +175,100 @@ test('R449: lastObservedActiveGroups defaults to empty array for legacy records 
   assert.equal(readClubObservedMentoringGroups(storage, clubKey).length, 2);
   assert.equal(readClubMentoringPlan(storage, clubKey)?.groups.length, 1);
 });
+
+test('R854: writeClubMentoringPlan, writeClubObservedMentoringGroups, and clearClubMentoringPlan emit storage-scoped same-tab notifications in persistent and Demo Mode storage', async () => {
+  const { createMemoryStorage: createDemoMemoryStorage } =
+    await import('../utils/browserStorage.ts');
+  const { subscribeMentoringPlanUpdates } = await import('./mentoringPlan.ts');
+
+  const persistentStorage = createMemoryStorage();
+  const demoStorage = createDemoMemoryStorage();
+  const throwingStorage: WritableStorage = {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+  };
+  const clubKey = normalizeMentoringClubKey('Brighton');
+
+  let persistentCalls = 0;
+  let demoCalls = 0;
+  let throwingCalls = 0;
+
+  const unsubPersistent = subscribeMentoringPlanUpdates(() => {
+    persistentCalls += 1;
+  }, persistentStorage);
+  const unsubDemo = subscribeMentoringPlanUpdates(() => {
+    demoCalls += 1;
+  }, demoStorage);
+  const unsubThrowing = subscribeMentoringPlanUpdates(() => {
+    throwingCalls += 1;
+  }, throwingStorage);
+
+  try {
+    // 1. writeClubMentoringPlan notifies persistent storage only
+    assert.equal(
+      writeClubMentoringPlan(persistentStorage, clubKey, {
+        groups: [
+          { id: 'g1', label: 'Unit 1', mentorIds: ['m1'], menteeIds: ['y1'], applied: true },
+        ],
+        updatedAt: '2026-12-26T12:00:00.000Z',
+      }).ok,
+      true,
+    );
+    assert.equal(persistentCalls, 1);
+    assert.equal(demoCalls, 0);
+
+    // 2. writeClubObservedMentoringGroups notifies persistent storage only
+    assert.equal(
+      writeClubObservedMentoringGroups(persistentStorage, clubKey, [
+        { groupNumber: 1, label: 'Group 1', members: ['M. Caicedo', 'C. Baleba'] },
+      ]).ok,
+      true,
+    );
+    assert.equal(persistentCalls, 2);
+    assert.equal(demoCalls, 0);
+
+    // 3. clearClubMentoringPlan notifies persistent storage only
+    assert.equal(clearClubMentoringPlan(persistentStorage, clubKey).ok, true);
+    assert.equal(persistentCalls, 3);
+    assert.equal(demoCalls, 0);
+
+    // 4. Demo Mode memory storage notifies demo listeners without leaking to persistent listeners
+    assert.equal(
+      writeClubMentoringPlan(demoStorage, clubKey, {
+        groups: [
+          { id: 'g2', label: 'Demo Unit', mentorIds: ['m2'], menteeIds: ['y2'], applied: false },
+        ],
+        updatedAt: '2026-12-26T12:05:00.000Z',
+      }).ok,
+      true,
+    );
+    assert.equal(
+      writeClubObservedMentoringGroups(demoStorage, clubKey, [
+        { groupNumber: 1, label: 'Demo Group', members: ['Player A', 'Player B'] },
+      ]).ok,
+      true,
+    );
+    assert.equal(clearClubMentoringPlan(demoStorage, clubKey).ok, true);
+    assert.equal(demoCalls, 3);
+    assert.equal(persistentCalls, 3);
+
+    // 5. Failed writes/clears do not notify listeners
+    assert.equal(
+      writeClubMentoringPlan(throwingStorage, clubKey, {
+        groups: [
+          { id: 'g3', label: 'Fail Unit', mentorIds: ['m3'], menteeIds: ['y3'], applied: false },
+        ],
+        updatedAt: '2026-12-26T12:10:00.000Z',
+      }).ok,
+      false,
+    );
+    assert.equal(clearClubMentoringPlan(throwingStorage, clubKey).ok, false);
+    assert.equal(throwingCalls, 0);
+  } finally {
+    unsubPersistent();
+    unsubDemo();
+    unsubThrowing();
+  }
+});

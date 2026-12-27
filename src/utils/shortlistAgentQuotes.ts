@@ -161,8 +161,10 @@ export function validateAgentQuoteDraft(draft: AgentQuoteDraftInput): AgentQuote
 }
 
 export {
+  notifyShortlistAgentQuotesUpdated,
   readShortlistAgentQuotes,
   removeShortlistAgentQuote,
+  subscribeShortlistAgentQuotesUpdates,
   upsertShortlistAgentQuote,
   writeShortlistAgentQuotes,
 } from './shortlistAgentQuotesSchema';

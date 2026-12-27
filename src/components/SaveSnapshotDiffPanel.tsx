@@ -6,7 +6,7 @@ import {
   isDeviceOffline,
   parseJsonApiResponse,
 } from '../utils/apiResponse';
-import { captureEvent, classifyAiFailure, reportWorkflowFailure } from '../utils/telemetry';
+import { captureEvent, classifyAiFailure, reportStorageWriteFailure } from '../utils/telemetry';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { SectionHeading } from './ui/SectionHeading';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
@@ -40,7 +40,9 @@ import {
   SaveHistoryPoint,
 } from '../services/saveCache';
 import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierContext';
 import { formatAge } from '../utils/displayValue';
 import { formatDisplayDate } from '../utils/dateFormat';
 import {
@@ -64,7 +66,7 @@ import {
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
   readShortlistAgentQuotes,
-  writeShortlistAgentQuotes,
+  subscribeShortlistAgentQuotesUpdates,
 } from '../utils/shortlistAgentQuotesSchema';
 import {
   keepDismissedAgentQuoteHidden,
@@ -117,6 +119,35 @@ type TimelineMetric = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition'
 
 const EMPTY_LIVE_MATCHES: MatchLogEntry[] = [];
 
+function normalizeJourneyBriefing(
+  resolved: AiJourneyBriefingResult,
+  currencySymbol: string,
+): AiJourneyBriefingResult {
+  const prose = [
+    resolved.headline,
+    resolved.journeyArc,
+    ...resolved.whatImproved,
+    ...resolved.whatWorsened,
+    ...resolved.thingsToNote,
+    resolved.tacticalEvolution,
+    resolved.governanceAndPromisesAudit,
+    ...resolved.priorityNextActions,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const normalizedCitations = mergeAnalystCitations(resolved.sourceCitations, prose);
+  const normalizedAccuracyWarnings = mergeFm27AccuracyWarnings(resolved.accuracyWarnings, prose, {
+    expectedCurrencySymbol: currencySymbol,
+  });
+  return {
+    ...resolved,
+    ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
+    ...(normalizedAccuracyWarnings.length > 0
+      ? { accuracyWarnings: normalizedAccuracyWarnings }
+      : {}),
+  };
+}
+
 export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   refreshToken,
   liveMatches = EMPTY_LIVE_MATCHES,
@@ -132,6 +163,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   initialTab = 'summary',
 }) => {
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+  const { agentQuotes, saveAgentQuote, clearAgentQuote } = useWorkspaceRecruitmentDossier();
   const {
     listSaveHistoryPoints,
     putSaveHistoryPoint,
@@ -232,23 +264,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
   useEffect(() => {
     if (isDemoMode) return;
-    let active = true;
-    let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync')
-      .then(({ subscribeCrossTabStore }) => {
-        if (!active) return;
-        unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
-          if (!active) return;
-          void loadSnapshots();
-        });
-      })
-      .catch(() => {
-        // Non-fatal if cross-tab coordinator chunk fails to load
-      });
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
+    return subscribeCrossTabStore('snapshotHistory', () => {
+      void loadSnapshots();
+    });
   }, [isDemoMode, loadSnapshots]);
 
   const fromSnapshot = useMemo(
@@ -284,27 +302,30 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     useState<DismissedTargetRecheckReport | null>(null);
   const [reopenedRefreshNonce, setReopenedRefreshNonce] = useState(0);
 
+  const dismissReopenedItem = useCallback((uid: number) => {
+    setReopenedTargetsReport((prev) => {
+      if (!prev) return null;
+      const remaining = prev.items.filter((entry) => entry.uid !== uid);
+      return remaining.length === 0 && prev.signedIntoSquad.length === 0
+        ? null
+        : { ...prev, items: remaining };
+    });
+  }, []);
+
   const handleRestoreReopenedTarget = useCallback(
     (item: DismissedTargetRecheckItem) => {
-      const currentQuotes = readShortlistAgentQuotes(sessionStorage);
-      const { nextQuotes, action } = restoreDismissedAgentQuote(currentQuotes, item.uid);
+      const { action, updatedQuote } = restoreDismissedAgentQuote(agentQuotes, item.uid);
       if (action === 'noop') return;
-      writeShortlistAgentQuotes(nextQuotes, sessionStorage);
-      setReopenedTargetsReport((prev) => {
-        if (!prev) return null;
-        const remaining = prev.items.filter((entry) => entry.uid !== item.uid);
-        if (remaining.length === 0 && prev.signedIntoSquad.length === 0) return null;
-        return { ...prev, items: remaining };
-      });
-      setReopenedRefreshNonce((n) => n + 1);
+      if (action === 'removed') clearAgentQuote(item.uid, item.name);
+      else if (updatedQuote) saveAgentQuote(updatedQuote);
+      dismissReopenedItem(item.uid);
     },
-    [sessionStorage],
+    [agentQuotes, clearAgentQuote, dismissReopenedItem, saveAgentQuote],
   );
 
   const handleKeepReopenedTargetHidden = useCallback(
     (item: DismissedTargetRecheckItem) => {
-      const currentQuotes = readShortlistAgentQuotes(sessionStorage);
-      const { nextQuotes, updatedQuote } = keepDismissedAgentQuoteHidden(currentQuotes, {
+      const { updatedQuote } = keepDismissedAgentQuoteHidden(agentQuotes, {
         uid: item.uid,
         dismissReason: item.dismissReason,
         latestSaveDate: item.latestSaveDate || toSnapshot?.inGameDate || null,
@@ -312,17 +333,17 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         wageBudgetWeekly: toSnapshot?.wageBudgetWeekly ?? null,
       });
       if (!updatedQuote) return;
-      writeShortlistAgentQuotes(nextQuotes, sessionStorage);
-      setReopenedTargetsReport((prev) => {
-        if (!prev) return null;
-        const remaining = prev.items.filter((entry) => entry.uid !== item.uid);
-        if (remaining.length === 0 && prev.signedIntoSquad.length === 0) return null;
-        return { ...prev, items: remaining };
-      });
-      setReopenedRefreshNonce((n) => n + 1);
+      saveAgentQuote(updatedQuote);
+      dismissReopenedItem(item.uid);
     },
-    [sessionStorage, toSnapshot],
+    [agentQuotes, dismissReopenedItem, saveAgentQuote, toSnapshot],
   );
+
+  useEffect(() => {
+    return subscribeShortlistAgentQuotesUpdates(() => {
+      setReopenedRefreshNonce((n) => n + 1);
+    }, sessionStorage);
+  }, [sessionStorage]);
 
   useEffect(() => {
     if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey) {
@@ -485,37 +506,16 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               : null;
           throw new Error(serverError || 'No journey briefing returned.');
         }
-        const briefingProse = [
-          resolved.headline,
-          resolved.journeyArc,
-          ...resolved.whatImproved,
-          ...resolved.whatWorsened,
-          ...resolved.thingsToNote,
-          resolved.tacticalEvolution,
-          resolved.governanceAndPromisesAudit,
-          ...resolved.priorityNextActions,
-        ]
-          .filter(Boolean)
-          .join('\n');
-        const normalizedCitations = mergeAnalystCitations(resolved.sourceCitations, briefingProse);
-        const normalizedAccuracyWarnings = mergeFm27AccuracyWarnings(
-          resolved.accuracyWarnings,
-          briefingProse,
-          { expectedCurrencySymbol: currencySymbol },
-        );
+        const normalized = normalizeJourneyBriefing(resolved, currencySymbol);
         const withTime: AiJourneyBriefingResult = {
-          ...resolved,
-          ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
-          ...(normalizedAccuracyWarnings.length > 0
-            ? { accuracyWarnings: normalizedAccuracyWarnings }
-            : {}),
+          ...normalized,
           generatedAtIso: new Date().toISOString(),
         };
         if (!isCurrent()) return;
         setAiBriefing(withTime);
         captureEvent('ai_journey_briefing_completed', {
           trigger,
-          citation_count: normalizedCitations.length,
+          citation_count: normalized.sourceCitations?.length ?? 0,
           action_count: withTime.priorityNextActions.length,
         });
         if (!isDemoMode) {
@@ -589,34 +589,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           : null;
         if (!active) return;
         if (validCached) {
-          const cachedProse = [
-            validCached.headline,
-            validCached.journeyArc,
-            ...validCached.whatImproved,
-            ...validCached.whatWorsened,
-            ...validCached.thingsToNote,
-            validCached.tacticalEvolution,
-            validCached.governanceAndPromisesAudit,
-            ...validCached.priorityNextActions,
-          ]
-            .filter(Boolean)
-            .join('\n');
-          const normalizedCitations = mergeAnalystCitations(
-            validCached.sourceCitations,
-            cachedProse,
-          );
-          const normalizedAccuracyWarnings = mergeFm27AccuracyWarnings(
-            validCached.accuracyWarnings,
-            cachedProse,
-            { expectedCurrencySymbol: currencySymbol },
-          );
-          setAiBriefing({
-            ...validCached,
-            ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
-            ...(normalizedAccuracyWarnings.length > 0
-              ? { accuracyWarnings: normalizedAccuracyWarnings }
-              : {}),
-          });
+          setAiBriefing(normalizeJourneyBriefing(validCached, currencySymbol));
           return;
         }
         setAiBriefing(null);
@@ -647,15 +620,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   ]);
 
   const reportSnapshotStorageFailure = (stage: string, operation: 'delete' | 'restore' | 'clear') =>
-    reportWorkflowFailure({
-      scope: 'save_history.storage',
-      stage,
-      message: `Save history ${stage} failed in browser storage`,
-      event: {
-        name: 'storage_write_failed',
-        properties: { store: 'save_history', operation },
-      },
-    });
+    reportStorageWriteFailure('save_history', stage, operation);
 
   const handleDeleteSnapshot = async (cacheKey: string) => {
     const removed = snapshots.find((point) => point.cacheKey === cacheKey);
@@ -1034,83 +999,66 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           <>
             {/* Snapshot selectors */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="type-label text-slate-400">Baseline Save (From)</span>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    aria-label="Baseline snapshot"
-                    value={fromKey}
-                    onChange={(e) => {
-                      const nextKey = e.target.value;
-                      setFromKey(nextKey);
-                      captureEvent('journey_snapshot_pair_changed', {
-                        selector: 'from',
-                        snapshot_count: snapshots.length,
-                      });
-                    }}
-                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-base sm:text-xs text-slate-100"
-                  >
-                    {snapshots.map((s) => {
-                      const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
-                      return (
-                        <option key={s.cacheKey} value={s.cacheKey}>
-                          {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {fromSnapshot && (
-                    <button
-                      type="button"
-                      aria-label="Delete baseline snapshot"
-                      title="Delete baseline snapshot"
-                      onClick={() => void handleDeleteSnapshot(fromSnapshot.cacheKey)}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/95 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
+              {(
+                [
+                  {
+                    selector: 'from',
+                    label: 'Baseline Save (From)',
+                    selectAria: 'Baseline snapshot',
+                    deleteAria: 'Delete baseline snapshot',
+                    value: fromKey,
+                    setValue: setFromKey,
+                    snapshot: fromSnapshot,
+                  },
+                  {
+                    selector: 'to',
+                    label: 'Current Save (To)',
+                    selectAria: 'Comparison snapshot',
+                    deleteAria: 'Delete comparison snapshot',
+                    value: toKey,
+                    setValue: setToKey,
+                    snapshot: toSnapshot,
+                  },
+                ] as const
+              ).map(({ selector, label, selectAria, deleteAria, value, setValue, snapshot }) => (
+                <label key={selector} className="block space-y-1">
+                  <span className="type-label text-slate-400">{label}</span>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label={selectAria}
+                      value={value}
+                      onChange={(e) => {
+                        setValue(e.target.value);
+                        captureEvent('journey_snapshot_pair_changed', {
+                          selector,
+                          snapshot_count: snapshots.length,
+                        });
+                      }}
+                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-base sm:text-xs text-slate-100"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </label>
-
-              <label className="block space-y-1">
-                <span className="type-label text-slate-400">Current Save (To)</span>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    aria-label="Comparison snapshot"
-                    value={toKey}
-                    onChange={(e) => {
-                      const nextKey = e.target.value;
-                      setToKey(nextKey);
-                      captureEvent('journey_snapshot_pair_changed', {
-                        selector: 'to',
-                        snapshot_count: snapshots.length,
-                      });
-                    }}
-                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-base sm:text-xs text-slate-100"
-                  >
-                    {snapshots.map((s) => {
-                      const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
-                      return (
-                        <option key={s.cacheKey} value={s.cacheKey}>
-                          {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {toSnapshot && (
-                    <button
-                      type="button"
-                      aria-label="Delete comparison snapshot"
-                      title="Delete comparison snapshot"
-                      onClick={() => void handleDeleteSnapshot(toSnapshot.cacheKey)}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/95 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </label>
+                      {snapshots.map((s) => {
+                        const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
+                        return (
+                          <option key={s.cacheKey} value={s.cacheKey}>
+                            {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
+                          </option>
+                        );
+                      })}
+                    </select>
+                    {snapshot && (
+                      <button
+                        type="button"
+                        aria-label={deleteAria}
+                        title={deleteAria}
+                        onClick={() => void handleDeleteSnapshot(snapshot.cacheKey)}
+                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/95 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </label>
+              ))}
             </div>
 
             {!journey || !diff ? (
@@ -1552,36 +1500,24 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <div className="surface-strip p-3 space-y-1">
-                          <div className="type-label text-emerald-400">What Improved</div>
-                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                            {aiBriefing.whatImproved.map((item, idx) => (
-                              <li key={idx}>
-                                <AnalystInlineMarkdown text={item} inheritTone />
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div className="surface-strip p-3 space-y-1">
-                          <div className="type-label text-rose-400">What Worsened</div>
-                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                            {aiBriefing.whatWorsened.map((item, idx) => (
-                              <li key={idx}>
-                                <AnalystInlineMarkdown text={item} inheritTone />
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div className="surface-strip p-3 space-y-1">
-                          <div className="type-label text-amber-300">Things To Note</div>
-                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                            {aiBriefing.thingsToNote.map((item, idx) => (
-                              <li key={idx}>
-                                <AnalystInlineMarkdown text={item} inheritTone />
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
+                        {(
+                          [
+                            ['What Improved', 'text-emerald-400', aiBriefing.whatImproved],
+                            ['What Worsened', 'text-rose-400', aiBriefing.whatWorsened],
+                            ['Things To Note', 'text-amber-300', aiBriefing.thingsToNote],
+                          ] as const
+                        ).map(([heading, toneCls, items]) => (
+                          <div key={heading} className="surface-strip p-3 space-y-1">
+                            <div className={`type-label ${toneCls}`}>{heading}</div>
+                            <ul className="space-y-1 text-slate-200 list-disc pl-4">
+                              {items.map((item, idx) => (
+                                <li key={idx}>
+                                  <AnalystInlineMarkdown text={item} inheritTone />
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 type-meta">
@@ -1718,85 +1654,54 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 {/* Active Tab Content */}
                 {activeTab === 'summary' ? (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div className="surface-recessed rounded-xl p-3 space-y-2">
-                      <div className="type-label text-emerald-400">
-                        Improved ({journey.improved.length})
-                      </div>
-                      {journey.improved.length === 0 ? (
-                        <p className="text-slate-400">
-                          No major upward shifts between these two saves.
-                        </p>
-                      ) : (
-                        journey.improved.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white">{item.title}</span>
-                              {item.deltaLabel && (
-                                <span className="font-mono type-meta text-emerald-400 shrink-0">
-                                  {item.deltaLabel}
-                                </span>
-                              )}
+                    {(
+                      [
+                        [
+                          'Improved',
+                          'text-emerald-400',
+                          journey.improved,
+                          'No major upward shifts between these two saves.',
+                        ],
+                        [
+                          'Worsened',
+                          'text-rose-400',
+                          journey.worsened,
+                          'No downward regressions detected.',
+                        ],
+                        [
+                          'Things To Note',
+                          'text-amber-300',
+                          journey.thingsToNote,
+                          'No structural or governance alerts.',
+                        ],
+                      ] as const
+                    ).map(([heading, toneCls, items, emptyText]) => (
+                      <div key={heading} className="surface-recessed rounded-xl p-3 space-y-2">
+                        <div className={`type-label ${toneCls}`}>
+                          {heading} ({items.length})
+                        </div>
+                        {items.length === 0 ? (
+                          <p className="text-slate-400">{emptyText}</p>
+                        ) : (
+                          items.map((item, idx) => (
+                            <div
+                              key={idx}
+                              className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-white">{item.title}</span>
+                                {item.deltaLabel && (
+                                  <span className={`font-mono type-meta ${toneCls} shrink-0`}>
+                                    {item.deltaLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="type-body text-slate-400">{item.detail}</p>
                             </div>
-                            <p className="type-body text-slate-400">{item.detail}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <div className="surface-recessed rounded-xl p-3 space-y-2">
-                      <div className="type-label text-rose-400">
-                        Worsened ({journey.worsened.length})
+                          ))
+                        )}
                       </div>
-                      {journey.worsened.length === 0 ? (
-                        <p className="text-slate-400">No downward regressions detected.</p>
-                      ) : (
-                        journey.worsened.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white">{item.title}</span>
-                              {item.deltaLabel && (
-                                <span className="font-mono type-meta text-rose-400 shrink-0">
-                                  {item.deltaLabel}
-                                </span>
-                              )}
-                            </div>
-                            <p className="type-body text-slate-400">{item.detail}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <div className="surface-recessed rounded-xl p-3 space-y-2">
-                      <div className="type-label text-amber-300">
-                        Things To Note ({journey.thingsToNote.length})
-                      </div>
-                      {journey.thingsToNote.length === 0 ? (
-                        <p className="text-slate-400">No structural or governance alerts.</p>
-                      ) : (
-                        journey.thingsToNote.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white">{item.title}</span>
-                              {item.deltaLabel && (
-                                <span className="font-mono type-meta text-amber-300 shrink-0">
-                                  {item.deltaLabel}
-                                </span>
-                              )}
-                            </div>
-                            <p className="type-body text-slate-400">{item.detail}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
+                    ))}
                   </div>
                 ) : (
                   <div className="surface-recessed rounded-xl divide-y divide-slate-800/70 max-h-64 overflow-y-auto text-xs">
@@ -1850,14 +1755,20 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         ))
                       ))}
 
-                    {activeTab === 'risers' &&
-                      (diff.risers.length === 0 ? (
-                        <div className="p-4 text-slate-400">
-                          No star-rating risers detected between {formatDisplayDate(diff.fromDate)}{' '}
-                          and {formatDisplayDate(diff.toDate)}.
-                        </div>
-                      ) : (
-                        diff.risers.map((p) => (
+                    {(activeTab === 'risers' || activeTab === 'fallers') &&
+                      (() => {
+                        const isRisers = activeTab === 'risers';
+                        const list = isRisers ? diff.risers : diff.fallers;
+                        if (list.length === 0) {
+                          return (
+                            <div className="p-4 text-slate-400">
+                              No star-rating {isRisers ? 'risers' : 'declines'} detected between{' '}
+                              {formatDisplayDate(diff.fromDate)} and{' '}
+                              {formatDisplayDate(diff.toDate)}.
+                            </div>
+                          );
+                        }
+                        return list.map((p) => (
                           <div
                             key={p.uid}
                             className="flex items-center justify-between gap-2 px-4 py-3"
@@ -1868,9 +1779,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                 {p.position} · Age {formatAge(p.age)}
                               </span>
                             </div>
-                            <div className="font-mono text-emerald-400 shrink-0 tabular-nums">
-                              +{p.abilityDelta.toFixed(1)}★
-                              {p.potentialDelta !== 0 && (
+                            <div
+                              className={`font-mono ${isRisers ? 'text-emerald-400' : 'text-rose-400'} shrink-0 tabular-nums`}
+                            >
+                              {isRisers ? '+' : ''}
+                              {p.abilityDelta.toFixed(1)}★
+                              {isRisers && p.potentialDelta !== 0 && (
                                 <span className="ml-2 text-sky-300">
                                   Pot {p.potentialDelta > 0 ? '+' : ''}
                                   {p.potentialDelta.toFixed(1)}★
@@ -1878,33 +1792,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                               )}
                             </div>
                           </div>
-                        ))
-                      ))}
-
-                    {activeTab === 'fallers' &&
-                      (diff.fallers.length === 0 ? (
-                        <div className="p-4 text-slate-400">
-                          No star-rating declines detected between{' '}
-                          {formatDisplayDate(diff.fromDate)} and {formatDisplayDate(diff.toDate)}.
-                        </div>
-                      ) : (
-                        diff.fallers.map((p) => (
-                          <div
-                            key={p.uid}
-                            className="flex items-center justify-between gap-2 px-4 py-3"
-                          >
-                            <div className="min-w-0">
-                              <span className="font-semibold text-white">{p.name}</span>
-                              <span className="ml-2 text-slate-400">
-                                {p.position} · Age {formatAge(p.age)}
-                              </span>
-                            </div>
-                            <div className="font-mono text-rose-400 shrink-0 tabular-nums">
-                              {p.abilityDelta.toFixed(1)}★
-                            </div>
-                          </div>
-                        ))
-                      ))}
+                        ));
+                      })()}
 
                     {activeTab === 'contracts' &&
                       (diff.contractChanges.length === 0 ? (

@@ -28,7 +28,7 @@ import {
   type ManagerActionRadarResult,
   type ObservedMentoringGroupLike,
 } from '../utils/managerActionRadar';
-import { subscribeRadarDismissalsUpdates } from '../utils/managerActionRadarDismissalsSchema';
+import { subscribeGovernanceStoreUpdates } from '../utils/governanceStoreSync';
 import {
   readShortlistAgentQuotes,
   type ShortlistAgentQuoteMap,
@@ -72,7 +72,11 @@ export function useManagerActionRadar({
     if (!enabled) return;
     const bumpRevision = () => setStoreSyncRevision((rev) => rev + 1);
     const unsubs = [
-      subscribeRadarDismissalsUpdates(bumpRevision, storage),
+      subscribeGovernanceStoreUpdates(
+        ['radarDismissals', 'mentoringPlan', 'shortlistAgentQuotes'],
+        bumpRevision,
+        storage,
+      ),
       ...(storage && !isMemoryStorage(storage)
         ? (['radarDismissals', 'mentoringPlan', 'shortlistAgentQuotes'] as const).map((id) =>
             subscribeCrossTabStore(id, bumpRevision),

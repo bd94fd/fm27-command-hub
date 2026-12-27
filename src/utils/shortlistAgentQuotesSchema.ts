@@ -13,8 +13,14 @@ import {
   isMemoryStorage,
   resolveBrowserStorage,
   writeJsonStorage,
+  type ReadonlyStorage,
   type StorageWriteResult,
 } from './browserStorage';
+import {
+  notifyGovernanceStoreUpdated,
+  subscribeGovernanceStoreUpdates,
+  type SyncStorageIdentity,
+} from './governanceStoreSync';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
@@ -145,13 +151,27 @@ export function readShortlistAgentQuotes(
   }
 }
 
+export function notifyShortlistAgentQuotesUpdated(storage?: SyncStorageIdentity | null): void {
+  notifyGovernanceStoreUpdated('shortlistAgentQuotes', storage);
+}
+
+export function subscribeShortlistAgentQuotesUpdates(
+  listener: () => void,
+  storage?: ReadonlyStorage | null,
+): () => void {
+  return subscribeGovernanceStoreUpdates(['shortlistAgentQuotes'], listener, storage);
+}
+
 export function writeShortlistAgentQuotes(
   quotes: ShortlistAgentQuoteMap,
   storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
 ): StorageWriteResult {
   const result = writeJsonStorage(SHORTLIST_AGENT_QUOTES_KEY, quotes, storage);
-  if (result.ok && !isMemoryStorage(storage)) {
-    publishCrossTabUpdate('shortlistAgentQuotes');
+  if (result.ok) {
+    notifyShortlistAgentQuotesUpdated(storage);
+    if (!isMemoryStorage(storage)) {
+      publishCrossTabUpdate('shortlistAgentQuotes');
+    }
   }
   return result;
 }

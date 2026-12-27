@@ -275,3 +275,67 @@ describe('R742 cross-UID & normalized-name agent quote lookup', () => {
     assert.equal(keepActiveDate.updatedQuote?.dismissedWageBudgetWeekly, 9000);
   });
 });
+
+describe('R854 same-tab shortlistAgentQuotes sync', () => {
+  test('writeShortlistAgentQuotes notifies same-tab listeners in persistent and Demo Mode storage with strict isolation', async () => {
+    const { createMemoryStorage } = await import('./browserStorage.ts');
+    const { subscribeShortlistAgentQuotesUpdates, writeShortlistAgentQuotes } =
+      await import('./shortlistAgentQuotesSchema.ts');
+
+    const persistentBacking = new Map<string, string>();
+    const persistentStorage = {
+      getItem: (key: string) => persistentBacking.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        persistentBacking.set(key, value);
+      },
+      removeItem: (key: string) => {
+        persistentBacking.delete(key);
+      },
+    };
+    const demoStorage = createMemoryStorage();
+    const throwingStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+
+    let persistentCalls = 0;
+    let demoCalls = 0;
+    let throwingCalls = 0;
+
+    const unsubPersistent = subscribeShortlistAgentQuotesUpdates(() => {
+      persistentCalls += 1;
+    }, persistentStorage);
+    const unsubDemo = subscribeShortlistAgentQuotesUpdates(() => {
+      demoCalls += 1;
+    }, demoStorage);
+    const unsubThrowing = subscribeShortlistAgentQuotesUpdates(() => {
+      throwingCalls += 1;
+    }, throwingStorage);
+
+    try {
+      const quoteMap = { '101': makeQuote({ targetUid: 101 }) };
+      assert.equal(writeShortlistAgentQuotes(quoteMap, persistentStorage).ok, true);
+      assert.equal(persistentCalls, 1);
+      assert.equal(demoCalls, 0);
+
+      assert.equal(writeShortlistAgentQuotes(quoteMap, demoStorage).ok, true);
+      assert.equal(demoCalls, 1);
+      assert.equal(persistentCalls, 1);
+
+      // Failed writes must not notify same-tab subscribers
+      assert.equal(writeShortlistAgentQuotes(quoteMap, throwingStorage).ok, false);
+      assert.equal(throwingCalls, 0);
+
+      // Unsubscribing stops further notifications
+      unsubPersistent();
+      assert.equal(writeShortlistAgentQuotes(quoteMap, persistentStorage).ok, true);
+      assert.equal(persistentCalls, 1);
+    } finally {
+      unsubPersistent();
+      unsubDemo();
+      unsubThrowing();
+    }
+  });
+});

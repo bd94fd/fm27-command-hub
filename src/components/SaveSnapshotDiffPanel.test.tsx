@@ -25,6 +25,7 @@ import {
 } from '../services/saveCache';
 import { SaveSnapshotDiffPanel } from './SaveSnapshotDiffPanel';
 import { CurrencyProvider } from '../context/CurrencyContext';
+import type { RecruitmentDossierState } from '../hooks/useRecruitmentDossierState';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
@@ -1531,5 +1532,316 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     await act(async () => {
       await harness.flushMicrotasks(10);
     });
+  });
+
+  test('R854: SaveSnapshotDiffPanel routes Restore and Keep Hidden through RecruitmentDossierContext, prevents silent overwrites, and refreshes reopened targets on same-tab quote updates', async () => {
+    const { WorkspaceSessionProvider } = await import('../context/WorkspaceSessionContext');
+    const { RecruitmentDossierProvider } = await import('../context/RecruitmentDossierContext');
+    const { useRecruitmentDossierState } = await import('../hooks/useRecruitmentDossierState');
+    const { readShortlistAgentQuotes, writeShortlistAgentQuotes } =
+      await import('../utils/shortlistAgentQuotesSchema');
+    const { saveProgressionArchive } = await import('../utils/progressionDiff');
+    const { createMemoryStorage } = await import('../utils/browserStorage');
+    const { __resetFeedbackBusForTests, subscribeFeedback } = await import('../utils/feedbackBus');
+
+    __resetFeedbackBusForTests();
+    const toasts: string[] = [];
+    const unsubFeedback = subscribeFeedback((msg) => toasts.push(msg.text));
+
+    try {
+      const [older, newer] = makeComponentSaveHistoryPoints();
+      const olderWithBudget: SaveHistoryPoint = { ...older, wageBudgetWeekly: 100_000 };
+      const newerWithBudget: SaveHistoryPoint = { ...newer, wageBudgetWeekly: 160_000 };
+      restoreIdb = installInMemoryIndexedDb([newerWithBudget, olderWithBudget]);
+
+      const backing = new Map<string, string>();
+      const persistentStorage = {
+        getItem: (key: string) => backing.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          backing.set(key, value);
+        },
+        removeItem: (key: string) => {
+          backing.delete(key);
+        },
+      };
+
+      saveProgressionArchive(
+        [
+          {
+            saveDate: olderWithBudget.inGameDate,
+            clubName: olderWithBudget.clubName,
+            capturedAt: olderWithBudget.capturedAt,
+            players: {},
+            clubWageBudgetWeekly: 100_000,
+            shortlistTargets: {
+              701: {
+                uid: 701,
+                name: 'Luka Sucic',
+                currentClub: 'Salzburg',
+                transferValue: 5_000_000,
+                transferValueState: 'ok',
+                currentWagePw: 12_000,
+                isFreeAgent: false,
+                contractExpiryMonths: 24,
+                minReleaseClause: null,
+              },
+              702: {
+                uid: 702,
+                name: 'Roony Bardghji',
+                currentClub: 'Copenhagen',
+                transferValue: 4_000_000,
+                transferValueState: 'ok',
+                currentWagePw: 10_000,
+                isFreeAgent: false,
+                contractExpiryMonths: 24,
+                minReleaseClause: null,
+              },
+            },
+          },
+          {
+            saveDate: newerWithBudget.inGameDate,
+            clubName: newerWithBudget.clubName,
+            capturedAt: newerWithBudget.capturedAt,
+            players: {},
+            clubWageBudgetWeekly: 160_000,
+            shortlistTargets: {
+              701: {
+                uid: 701,
+                name: 'Luka Sucic',
+                currentClub: 'Free Agent',
+                transferValue: 0,
+                transferValueState: 'zero',
+                currentWagePw: 9_000,
+                isFreeAgent: true,
+                contractExpiryMonths: 0,
+                minReleaseClause: null,
+              },
+              702: {
+                uid: 702,
+                name: 'Roony Bardghji',
+                currentClub: 'Free Agent',
+                transferValue: 0,
+                transferValueState: 'zero',
+                currentWagePw: 8_000,
+                isFreeAgent: true,
+                contractExpiryMonths: 0,
+                minReleaseClause: null,
+              },
+            },
+          },
+        ],
+        persistentStorage,
+      );
+
+      writeShortlistAgentQuotes(
+        {
+          '701': {
+            targetUid: 701,
+            interest: 'not_interested',
+            dealType: 'permanent',
+            quotedWagePw: 12_000,
+            quotedFee: 5_000_000,
+            notes: 'Too costly in August',
+            updatedAt: '2026-08-01',
+            dismissReason: 'too_expensive',
+            dismissedAt: '2026-08-01',
+            dismissedSaveDate: olderWithBudget.inGameDate,
+            dismissedClubName: olderWithBudget.clubName,
+            dismissedWageBudgetWeekly: 100_000,
+          },
+          '702': {
+            targetUid: 702,
+            interest: 'not_interested',
+            dealType: 'permanent',
+            quotedWagePw: null,
+            quotedFee: null,
+            updatedAt: '2026-08-01',
+            dismissReason: 'unwilling',
+            dismissedAt: '2026-08-01',
+            dismissedSaveDate: olderWithBudget.inGameDate,
+            dismissedClubName: olderWithBudget.clubName,
+            dismissedWageBudgetWeekly: 100_000,
+          },
+        },
+        persistentStorage,
+      );
+
+      let latestDossier: RecruitmentDossierState | null = null;
+      let renderCount = 0;
+
+      const Harness = ({
+        storage,
+        isDemoMode,
+      }: {
+        storage: typeof persistentStorage;
+        isDemoMode: boolean;
+      }) => {
+        renderCount += 1;
+        const dossier = useRecruitmentDossierState({
+          storage,
+          isDemoMode,
+          sessionResetNonce: 0,
+        });
+        latestDossier = dossier;
+        return (
+          <WorkspaceSessionProvider
+            isDemoMode={isDemoMode}
+            clubKey="club:test"
+            sessionResetNonce={0}
+            storage={storage}
+          >
+            <RecruitmentDossierProvider value={dossier}>
+              <CurrencyProvider currencySymbol="£">
+                <SaveSnapshotDiffPanel refreshToken="r854-sync" />
+              </CurrencyProvider>
+            </RecruitmentDossierProvider>
+          </WorkspaceSessionProvider>
+        );
+      };
+
+      const { unmount } = render(<Harness storage={persistentStorage} isDemoMode={false} />);
+
+      await screen.findByLabelText('Baseline snapshot');
+      await waitFor(() => {
+        assert.ok(harness.animationFrame.pendingCount() > 0);
+      });
+      await act(async () => {
+        harness.animationFrame.flush();
+        await harness.flushMicrotasks(6);
+      });
+
+      // Both reopened targets appear in SaveSnapshotDiffPanel
+      assert.ok(screen.getByText(/Luka Sucic/));
+      assert.ok(screen.getByText(/Roony Bardghji/));
+
+      // 1. Restore Luka Sucic (has wage/fee/notes -> strips dismissal, flips to unsure via saveAgentQuote)
+      const rendersBeforeRestore = renderCount;
+      fireEvent.click(screen.getByRole('button', { name: 'Restore Luka Sucic' }));
+      assert.equal(latestDossier!.agentQuotes['701']?.dismissReason, undefined);
+      assert.equal(latestDossier!.agentQuotes['701']?.interest, 'unsure');
+      assert.ok(
+        renderCount - rendersBeforeRestore <= 4,
+        'Self-write must not trigger an infinite render loop',
+      );
+
+      // 2. Keep Roony Bardghji hidden (advances dismissedSaveDate via saveAgentQuote)
+      fireEvent.click(screen.getByRole('button', { name: 'Keep Roony Bardghji hidden' }));
+      assert.equal(
+        latestDossier!.agentQuotes['702']?.dismissedSaveDate,
+        newerWithBudget.inGameDate,
+      );
+
+      // 3. Subsequent Shortlist saveAgentQuote for a third target preserves both Save Journey actions
+      act(() => {
+        latestDossier!.saveAgentQuote({
+          targetUid: 703,
+          interest: 'interested',
+          dealType: 'free',
+          quotedWagePw: 4_000,
+          quotedFee: 0,
+          updatedAt: '2026-12-26',
+        });
+      });
+      const persistedAfterThird = readShortlistAgentQuotes(persistentStorage);
+      assert.equal(persistedAfterThird['701']?.dismissReason, undefined);
+      assert.equal(persistedAfterThird['701']?.interest, 'unsure');
+      assert.equal(persistedAfterThird['702']?.dismissedSaveDate, newerWithBudget.inGameDate);
+      assert.equal(persistedAfterThird['703']?.interest, 'interested');
+
+      // 4. External writeShortlistAgentQuotes (simulating fmSaveImportRuntime auto-clear) updates
+      //    useRecruitmentDossierState before the next edit without emitting a cross-tab toast
+      const afterAutoClear = { ...persistedAfterThird };
+      delete afterAutoClear['702'];
+      act(() => {
+        writeShortlistAgentQuotes(afterAutoClear, persistentStorage);
+      });
+      assert.equal(latestDossier!.agentQuotes['702'], undefined);
+      assert.equal(
+        toasts.some((t) => t.includes('another tab')),
+        false,
+        'Same-tab quote sync must not emit a cross-tab toast',
+      );
+
+      // Saving a fourth target preserves the auto-clear of 702
+      act(() => {
+        latestDossier!.saveAgentQuote({
+          targetUid: 704,
+          interest: 'unsure',
+          dealType: 'loan_1yr',
+          quotedWagePw: 2_500,
+          quotedFee: 0,
+          updatedAt: '2026-12-26',
+        });
+      });
+      const persistedAfterFourth = readShortlistAgentQuotes(persistentStorage);
+      assert.equal(persistedAfterFourth['702'], undefined);
+      assert.equal(persistedAfterFourth['704']?.dealType, 'loan_1yr');
+
+      // 5. External same-tab dismissal refreshes SaveSnapshotDiffPanel reopenedTargetsReport
+      act(() => {
+        writeShortlistAgentQuotes(
+          {
+            ...persistedAfterFourth,
+            '701': {
+              targetUid: 701,
+              interest: 'not_interested',
+              dealType: 'permanent',
+              quotedWagePw: null,
+              quotedFee: null,
+              updatedAt: '2026-08-01',
+              dismissReason: 'too_expensive',
+              dismissedAt: '2026-08-01',
+              dismissedSaveDate: olderWithBudget.inGameDate,
+              dismissedClubName: olderWithBudget.clubName,
+              dismissedWageBudgetWeekly: 100_000,
+            },
+          },
+          persistentStorage,
+        );
+      });
+      await waitFor(() => {
+        assert.ok(harness.animationFrame.pendingCount() > 0);
+      });
+      await act(async () => {
+        harness.animationFrame.flush();
+        await harness.flushMicrotasks(6);
+      });
+      assert.ok(screen.getByText(/Luka Sucic/));
+      unmount();
+
+      // 6. Demo Mode memory storage receives same-tab updates while staying isolated from persistentStorage
+      const demoStorage = createMemoryStorage();
+      let demoDossier: RecruitmentDossierState | null = null;
+      const DemoHarness = () => {
+        demoDossier = useRecruitmentDossierState({
+          storage: demoStorage,
+          isDemoMode: true,
+          sessionResetNonce: 0,
+        });
+        return null;
+      };
+      render(<DemoHarness />);
+
+      act(() => {
+        writeShortlistAgentQuotes(
+          {
+            '999': {
+              targetUid: 999,
+              interest: 'interested',
+              dealType: 'free',
+              quotedWagePw: 3_000,
+              quotedFee: 0,
+              updatedAt: '2026-12-26',
+            },
+          },
+          demoStorage,
+        );
+      });
+      assert.equal(demoDossier!.agentQuotes['999']?.interest, 'interested');
+      assert.equal(readShortlistAgentQuotes(persistentStorage)['999'], undefined);
+    } finally {
+      unsubFeedback();
+      __resetFeedbackBusForTests();
+    }
   });
 });
