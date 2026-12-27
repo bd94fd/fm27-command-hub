@@ -750,6 +750,7 @@ export function CommandHubApp({
   );
 
   const resetImportBaselineRef = useRef<(() => void) | null>(null);
+  const getImportEpochRef = useRef<(() => number) | null>(null);
   const saveLibraryControlsRef = useRef<{
     refreshIfLoaded: () => void;
     clearEntries: () => void;
@@ -817,12 +818,17 @@ export function CommandHubApp({
     loadingSampleClubRef.current = true;
     setIsLoadingSampleClub(true);
     captureEvent('sample_club_load_started');
+    const requestId = ++demoExitRequestIdRef.current;
+    const importEpoch = getImportEpochRef.current?.() ?? 0;
+    const isStaleRequest = () =>
+      demoExitRequestIdRef.current !== requestId ||
+      (getImportEpochRef.current?.() ?? 0) !== importEpoch;
     try {
-      demoExitRequestIdRef.current += 1;
       persistence.cancelPendingRestore();
       const { loadSampleClubFixture, campaignFromSampleClub } =
         await import('./data/sampleClubFixture');
       const fixture = await loadSampleClubFixture();
+      if (isStaleRequest()) return;
       enterDemoMode(campaignFromSampleClub(fixture));
       captureEvent('sample_club_loaded', { player_count: fixture.players.length });
       updateImportedScoutingTargets([]);
@@ -832,6 +838,7 @@ export function CommandHubApp({
         `Loaded sample club ${fixture.clubName} (${fixture.players.length} players) — Demo Mode active.`,
       );
     } catch (err) {
+      if (isStaleRequest()) return;
       reportWorkflowFailure({
         scope: 'onboarding.sample_club',
         stage: 'load_fixture',
@@ -966,6 +973,7 @@ export function CommandHubApp({
     journeyPromiseRef,
   });
   resetImportBaselineRef.current = resetImportBaseline;
+  getImportEpochRef.current = getImportEpoch;
 
   const handleLoadLatestTabState = useCallback(() => {
     resetImportBaseline();
