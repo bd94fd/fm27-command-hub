@@ -2,6 +2,7 @@ import {
   useId,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
@@ -133,7 +134,9 @@ export function LabeledSelect({
 }
 
 export interface LabeledInputProps
-  extends InputHTMLAttributes<HTMLInputElement>, SharedFormFieldProps {}
+  extends InputHTMLAttributes<HTMLInputElement>, SharedFormFieldProps {
+  ref?: Ref<HTMLInputElement>;
+}
 
 export function LabeledInput({
   label,
@@ -143,6 +146,7 @@ export function LabeledInput({
   labelClassName,
   hint,
   id,
+  ref,
   ...inputProps
 }: LabeledInputProps) {
   return (
@@ -155,7 +159,7 @@ export function LabeledInput({
       hint={hint}
       id={id}
     >
-      {(controlProps) => <input {...inputProps} {...controlProps} />}
+      {(controlProps) => <input ref={ref} {...inputProps} {...controlProps} />}
     </FormField>
   );
 }

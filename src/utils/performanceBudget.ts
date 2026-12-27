@@ -34,8 +34,9 @@ export const PERFORMANCE_BUDGETS = {
     // R871: Narrowed install-time service worker precache to boot shell + offline decoder assets (113 -> 23 entries, -67% precache gzip) with CacheFirst runtime caching + post-import idle warmup; split share chunks (-30.3 KiB inc on SharedReportView), decoupled progression archive store & AI briefing modules (-42.9 KiB inc on SaveSnapshotDiffPanel), and removed squadViewHelpers formatter barrel re-exports (-21.5 to -26.8 KiB inc across lazy routes); +~9 KiB aggregate gzip dictionary overhead / +~7 KB dist from 4 split chunks + offlineWorkspaceWarmup.
     // R873: +~2.5 KB dist from shared-prototype LazyBidRealismAdvice wrapper, reusable MentoringSolverContext & simulateMentorMarketCandidate, and 16ms time-sliced async Analyst shortlist/briefing/context builders (totalJsGzip, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R877: +~0.9 KB dist from canonical currency/date/decimal formatting imports across 11 drift sites, semantic Club DNA / staff star tone helpers in statusTokens.ts, and secondary outline CTA styling in drawers (totalJsGzip, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+    // R880: +~1.5 KB gzip from wiring useInlineFocusHandoff and resolveNeighborFocusKeys across 8 unmounting-control panels plus LabeledInput ref forwarding (totalDist, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     totalDistBytes: 5_256_000,
-    totalJsGzipBytes: 1_210_000,
+    totalJsGzipBytes: 1_212_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,

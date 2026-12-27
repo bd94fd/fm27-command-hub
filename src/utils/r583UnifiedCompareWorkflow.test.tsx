@@ -23,6 +23,7 @@ import {
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
@@ -514,5 +515,68 @@ describe('R583: Unified Compare Tray across Squad Compare and Shortlist', () => 
       'utf8',
     );
     assert.match(overlaysSrc, /ReplacementCompareOverlay/);
+  });
+
+  test('R880 WCAG 2.2 SC 2.4.3: Clear Tray, + 3rd, and Remove third player preserve keyboard focus', () => {
+    const squad = [
+      makePlayer({ id: 'p-1', uid: 1001, name: 'Bram Peeters' }),
+      makePlayer({ id: 'p-2', uid: 1002, name: 'Joris Vermeulen' }),
+      makePlayer({ id: 'p-3', uid: 1003, name: 'Niels De Smet' }),
+    ];
+
+    function SeededCompareHarness() {
+      const { setTargets } = useCompareTray();
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() =>
+              setTargets([
+                buildCompareTargetFromSquadPlayer(squad[0], 'KVV Zelzate'),
+                buildCompareTargetFromSquadPlayer(squad[1], 'KVV Zelzate'),
+              ])
+            }
+          >
+            Seed Tray
+          </button>
+          <SquadCompareView players={squad} clubName="KVV Zelzate" />
+        </div>
+      );
+    }
+
+    render(
+      <WorkspaceSessionProvider clubKey="kvv-zelzate" isDemoMode={false} sessionResetNonce={0}>
+        <CurrencyProvider currencySymbol="£">
+          <CompareTrayProvider>
+            <SeededCompareHarness />
+          </CompareTrayProvider>
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // 1. Seed tray and click Clear Tray -> focuses Player A slot
+    fireEvent.click(screen.getByRole('button', { name: 'Seed Tray' }));
+    const clearTrayBtn = screen.getByRole('button', { name: 'Clear Tray' });
+    activateAndAssertFocusPreserved(clearTrayBtn, {
+      label: 'activating Clear Tray',
+      expectTarget: (el) => /change Player A/i.test(el.textContent ?? ''),
+      expectedDescription: 'Player A comparison slot button',
+    });
+
+    // 2. Click + 3rd -> focuses Player C picker button
+    const addThirdBtn = screen.getByRole('button', { name: 'Add 3rd player to comparison' });
+    activateAndAssertFocusPreserved(addThirdBtn, {
+      label: 'activating + 3rd player button',
+      expectTarget: (el) => /change Player C/i.test(el.textContent ?? ''),
+      expectedDescription: 'Player C picker button',
+    });
+
+    // 3. Click Remove third player -> restores focus to + 3rd button
+    const removeThirdBtn = screen.getByRole('button', { name: 'Remove third player' });
+    activateAndAssertFocusPreserved(removeThirdBtn, {
+      label: 'activating Remove third player',
+      expectTarget: (el) => el.getAttribute('aria-label') === 'Add 3rd player to comparison',
+      expectedDescription: '+ 3rd player button',
+    });
   });
 });

@@ -52,6 +52,7 @@ import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { captureEvent, reportStorageWriteFailure } from '../utils/telemetry';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
+import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import {
   clearClubMentoringPlan,
@@ -353,6 +354,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     sessionStorage,
   ]);
 
+  const focusHandoff = useInlineFocusHandoff();
+
   const resolvedGroups = useMemo(() => {
     const mapRole = (ids: readonly string[], role: 'mentor' | 'mentee') =>
       ids
@@ -478,9 +481,41 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     captureEvent('mentoring_plan_edited', { action, group_count: groupCount });
   };
 
-  const handleReassignPlayer = (playerId: string, targetGroupId: string) => {
+  const handleReassignPlayer = (
+    playerId: string,
+    targetGroupId: string,
+    sourceGroupId?: string,
+  ) => {
     const player = playerById.get(playerId);
     if (!player) return;
+    const sourceGroup = sourceGroupId
+      ? resolvedGroups.find((group) => group.id === sourceGroupId)
+      : undefined;
+    const sourceSectionIds = sourceGroup
+      ? sourceGroup.mentors.some((m) => m.playerId === playerId)
+        ? sourceGroup.mentors.map((m) => m.playerId)
+        : sourceGroup.mentees.map((m) => m.playerId)
+      : [];
+    const neighborReassignKeys = resolveNeighborFocusKeys(
+      sourceSectionIds,
+      playerId,
+      'member-reassign:',
+    );
+    if (targetGroupId === 'unassigned') {
+      focusHandoff.requestFocus([
+        `unassigned-assign:${playerId}`,
+        ...neighborReassignKeys,
+        ...(sourceGroupId ? [`delete-group:${sourceGroupId}`] : []),
+        'edit-toggle',
+      ]);
+    } else {
+      focusHandoff.requestFocus([
+        `member-reassign:${playerId}`,
+        ...neighborReassignKeys,
+        `delete-group:${targetGroupId}`,
+        'edit-toggle',
+      ]);
+    }
     setDraftGroups((prev) => {
       let currentRole: 'mentor' | 'mentee' | null = null;
       for (const group of prev) {
@@ -511,6 +546,19 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   };
 
   const handleToggleMemberRole = (groupId: string, playerId: string) => {
+    const group = resolvedGroups.find((item) => item.id === groupId);
+    const sectionIds = group
+      ? group.mentors.some((m) => m.playerId === playerId)
+        ? group.mentors.map((m) => m.playerId)
+        : group.mentees.map((m) => m.playerId)
+      : [];
+    const neighborRoleKeys = resolveNeighborFocusKeys(sectionIds, playerId, 'member-role:');
+    focusHandoff.requestFocus([
+      `member-role:${playerId}`,
+      ...neighborRoleKeys,
+      `delete-group:${groupId}`,
+      'edit-toggle',
+    ]);
     setDraftGroups((prev) =>
       prev.map((group) => {
         if (group.id !== groupId) return group;
@@ -561,6 +609,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   const handleDeleteGroup = (groupId: string) => {
     const removedIndex = draftGroups.findIndex((group) => group.id === groupId);
     if (removedIndex === -1) return;
+    const orderedGroupIds = resolvedGroups.map((group) => group.id);
+    const neighborDeleteKeys = resolveNeighborFocusKeys(orderedGroupIds, groupId, 'delete-group:');
+    focusHandoff.requestFocus([...neighborDeleteKeys, 'edit-toggle', 'add-group']);
     const removedGroup = draftGroups[removedIndex]!;
     const removedSnapshot: EditableMentoringGroup = {
       ...removedGroup,
@@ -721,12 +772,14 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
   const handleSaveAndExit = () => {
     if (persistGroups(draftGroups, true)) {
+      focusHandoff.requestFocus(['edit-toggle']);
       setIsEditing(false);
       setShowUnsavedExitPrompt(false);
     }
   };
 
   const handleDiscardAndExit = () => {
+    focusHandoff.requestFocus(['edit-toggle']);
     renamedGroupIdsRef.current.clear();
     draftVersionRef.current += 1;
     const { hasSaved, groups: restoredGroups } = loadPersistedGroups();
@@ -903,6 +956,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           )}
           {players.length > 0 && (
             <button
+              ref={focusHandoff.registerTarget('edit-toggle')}
               type="button"
               onClick={handleToggleEditing}
               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
@@ -957,7 +1011,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setShowUnsavedExitPrompt(false)}
+              onClick={() => {
+                focusHandoff.requestFocus(['edit-toggle']);
+                setShowUnsavedExitPrompt(false);
+              }}
               className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
             >
               Keep editing
@@ -1236,6 +1293,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                               </label>
                               {isEditing && (
                                 <button
+                                  ref={focusHandoff.registerTarget(`delete-group:${g.id}`)}
                                   type="button"
                                   aria-label={`Delete group ${displayLabel}`}
                                   onClick={() => handleDeleteGroup(g.id)}
@@ -1295,6 +1353,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                       {isEditing ? (
                                         <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full w-full sm:w-auto desktop-shell:shrink-0">
                                           <button
+                                            ref={focusHandoff.registerTarget(
+                                              `member-role:${m.playerId}`,
+                                            )}
                                             type="button"
                                             aria-label={`${sec.toggleLabel}: ${m.name}`}
                                             onClick={() => handleToggleMemberRole(g.id, m.playerId)}
@@ -1307,10 +1368,13 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                             <span>{sec.toggleLabel}</span>
                                           </button>
                                           <select
+                                            ref={focusHandoff.registerTarget(
+                                              `member-reassign:${m.playerId}`,
+                                            )}
                                             aria-label={`Reassign ${m.name}`}
                                             value={g.id}
                                             onChange={(e) =>
-                                              handleReassignPlayer(m.playerId, e.target.value)
+                                              handleReassignPlayer(m.playerId, e.target.value, g.id)
                                             }
                                             className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full desktop-shell:shrink-0 rounded-md border bg-white dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 ${sec.selectCls}`}
                                           >
@@ -1415,6 +1479,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         >
                           <span>{formatMemberLabel(p)}</span>
                           <select
+                            ref={focusHandoff.registerTarget(`unassigned-assign:${p.playerId}`)}
                             aria-label={`Assign ${p.name}`}
                             value="unassigned"
                             onChange={(e) => {
@@ -1437,6 +1502,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   </div>
                   {resolvedGroups.length < MENTORING_PLAN_MAX_GROUPS && (
                     <button
+                      ref={focusHandoff.registerTarget('add-group')}
                       type="button"
                       onClick={handleAddGroup}
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"

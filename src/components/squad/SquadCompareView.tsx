@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
+import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { useSubHeaderOffset } from '../../hooks/useViewportScrollOffset';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -250,6 +251,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
       (p) => !isSameComparable(p, comparePlayerA) && !isSameComparable(p, comparePlayerB),
     );
     if (!candidate) return;
+    focusHandoff.requestFocus(['slot-c', 'slot-a', 'slot-b']);
     if (compareTrayActions) {
       const baseTargets = buildDisplayedTrayTargets();
       const nextTargets = replaceCompareTraySlot(
@@ -264,6 +266,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   };
 
   const handleRemoveThirdPlayer = () => {
+    focusHandoff.requestFocus(['add-third', 'slot-a', 'slot-b']);
     if (compareTrayActions && compareTrayTargets) {
       const baseTargets =
         compareTrayTargets.length >= 3 ? compareTrayTargets : buildDisplayedTrayTargets();
@@ -280,6 +283,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
     activePickerEntry && isPlayerRecord(activePickerEntry) ? activePickerEntry.id : undefined;
 
   const vsHeaderRef = useRef<HTMLDivElement | null>(null);
+  const focusHandoff = useInlineFocusHandoff();
   const canCompare = selectedPlayers.length >= 2;
   useSubHeaderOffset('squad-compare-vs-header', vsHeaderRef, canCompare, Boolean(comparePlayerC));
 
@@ -315,6 +319,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
     const label = isA ? 'Player A' : 'Player B';
     return (
       <button
+        ref={focusHandoff.registerTarget(isA ? 'slot-a' : 'slot-b')}
         type="button"
         onClick={() => handleOpenPicker(slot)}
         className={`min-h-[44px] min-w-0 rounded-xl border surface-recessed hover:bg-slate-800 px-3 py-2 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
@@ -365,6 +370,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    focusHandoff.requestFocus(['slot-a', 'slot-b']);
                     compareTrayActions.clear();
                     setH2hPairKey('ab');
                   }}
@@ -385,6 +391,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 </span>
                 {!comparePlayerC && players.length >= 3 && (
                   <button
+                    ref={focusHandoff.registerTarget('add-third')}
                     type="button"
                     onClick={handleAddThirdPlayer}
                     aria-label="Add 3rd player to comparison"
@@ -403,6 +410,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
             {comparePlayerC && (
               <div className="flex items-center gap-2 pt-1 border-t border-slate-800">
                 <button
+                  ref={focusHandoff.registerTarget('slot-c')}
                   type="button"
                   onClick={() => handleOpenPicker('c')}
                   className="flex-1 min-h-[44px] desktop-shell:min-h-[40px] min-w-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 surface-recessed hover:bg-slate-800 px-3 py-2 text-left cursor-pointer"

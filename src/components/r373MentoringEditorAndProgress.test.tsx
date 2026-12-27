@@ -13,6 +13,10 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import {
+  activateAndAssertFocusPreserved,
+  assertFocusNotDroppedToBody,
+} from '../test/focusPreservation';
 import type { PlayerRecord } from '../types/fm27';
 import { buildProgressionSnapshot, computeProgressionDiff } from '../utils/progressionDiff';
 import {
@@ -1955,5 +1959,137 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
       });
     });
     assert.ok(screen.getAllByDisplayValue('Demo Updated Unit').length >= 1);
+  });
+
+  test('R880 WCAG 2.2 SC 2.4.3: unsaved-exit prompt, Delete group, role toggle, and Reassign preserve keyboard focus', () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-1',
+        uid: 101,
+        name: 'Veteran Captain',
+        position: 'MC',
+        age: 29,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 17,
+          leadership: 16,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'm-2',
+        uid: 102,
+        name: 'Senior Leader',
+        position: 'DC',
+        age: 28,
+        personality: 'Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 16,
+          leadership: 15,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-1',
+        uid: 103,
+        name: 'Young Prospect A',
+        position: 'MC',
+        age: 19,
+        personality: 'Balanced',
+      }),
+      makeSquadPlayer({
+        id: 'y-2',
+        uid: 104,
+        name: 'Young Prospect B',
+        position: 'DC',
+        age: 18,
+        personality: 'Balanced',
+      }),
+      makeSquadPlayer({
+        id: 'y-3',
+        uid: 105,
+        name: 'Young Prospect C',
+        position: 'ST',
+        age: 19,
+        personality: 'Balanced',
+      }),
+    ];
+
+    render(<MentoringOptimizerCard players={squad} clubName="Focus FC" />);
+
+    // Enter edit mode
+    const editToggleBtn = screen.getByRole('button', { name: /Edit groups/i });
+    fireEvent.click(editToggleBtn);
+
+    // Ensure we have 2 groups so we can test reassign & neighbor group deletion
+    fireEvent.click(screen.getByRole('button', { name: /Add group/i }));
+
+    // 1. Role toggle moves player between Mentor and Mentee sections and focuses their new toggle button
+    const roleToggleBtn = screen.getByRole('button', { name: /Set as Mentee: Veteran Captain/i });
+    activateAndAssertFocusPreserved(roleToggleBtn, {
+      label: 'toggling Veteran Captain role to Mentee',
+      expectTarget: (el) => el.getAttribute('aria-label') === 'Set as Mentor: Veteran Captain',
+      expectedDescription: 'Veteran Captain updated role toggle button',
+    });
+
+    // 2. Reassign moves player to Unassigned Pool and focuses their new Assign select (or neighbor)
+    const reassignSelect = screen.getByLabelText('Reassign Veteran Captain') as HTMLSelectElement;
+    reassignSelect.focus();
+    fireEvent.change(reassignSelect, { target: { value: 'unassigned' } });
+    assertFocusNotDroppedToBody({
+      label: 'reassigning Veteran Captain to Unassigned',
+      expectTarget: (el) => el.getAttribute('aria-label') === 'Assign Veteran Captain',
+      expectedDescription: 'Assign Veteran Captain select in Unassigned Pool',
+    });
+
+    // 3. Delete group focuses neighbor group Delete button, then header Done editing when last group deleted
+    const deleteButtons = screen.getAllByRole('button', { name: /^Delete group /i });
+    assert.ok(deleteButtons.length >= 2, 'Expected at least 2 groups before deletion');
+    const secondDeleteLabel = deleteButtons[1].getAttribute('aria-label');
+    activateAndAssertFocusPreserved(deleteButtons[0], {
+      label: 'deleting first mentoring group',
+      expectTarget: (el) => el.getAttribute('aria-label') === secondDeleteLabel,
+      expectedDescription: `neighbor group delete button (${secondDeleteLabel})`,
+    });
+
+    // Delete remaining groups until none remain -> focuses header edit toggle
+    while (screen.queryAllByRole('button', { name: /^Delete group /i }).length > 0) {
+      const remaining = screen.getAllByRole('button', { name: /^Delete group /i });
+      const isLast = remaining.length === 1;
+      activateAndAssertFocusPreserved(remaining[0], {
+        label: isLast ? 'deleting final mentoring group' : 'deleting mentoring group',
+        expectTarget: isLast ? (el) => el === editToggleBtn : undefined,
+        expectedDescription: isLast ? 'header Done editing button' : undefined,
+      });
+    }
+
+    // 4. Unsaved-exit prompt: Keep editing returns focus to Done editing
+    fireEvent.click(editToggleBtn);
+    const keepEditingBtn = screen.getByRole('button', { name: 'Keep editing' });
+    activateAndAssertFocusPreserved(keepEditingBtn, {
+      label: 'clicking Keep editing in unsaved-exit prompt',
+      expectTarget: (el) => el === editToggleBtn,
+      expectedDescription: 'Done editing button',
+    });
+
+    // 5. Unsaved-exit prompt: Discard changes returns focus to Edit groups
+    fireEvent.click(editToggleBtn);
+    const discardBtn = screen.getByRole('button', { name: 'Discard changes' });
+    activateAndAssertFocusPreserved(discardBtn, {
+      label: 'clicking Discard changes in unsaved-exit prompt',
+      expectTarget: (el) => el === editToggleBtn,
+      expectedDescription: 'Edit groups button',
+    });
+
+    // 6. Unsaved-exit prompt: Save & exit returns focus to Edit groups
+    fireEvent.click(editToggleBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Add group/i }));
+    fireEvent.click(editToggleBtn);
+    const saveAndExitBtn = screen.getByRole('button', { name: /Save & exit/i });
+    activateAndAssertFocusPreserved(saveAndExitBtn, {
+      label: 'clicking Save & exit in unsaved-exit prompt',
+      expectTarget: (el) => el === editToggleBtn,
+      expectedDescription: 'Edit groups button',
+    });
   });
 });

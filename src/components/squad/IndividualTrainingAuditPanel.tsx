@@ -19,6 +19,7 @@ import {
 import { getPrimaryPositionCode } from '../../utils/playerCardAnalysis';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { captureEvent } from '../../utils/telemetry';
+import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import type { SemanticTone } from '../../design/statusTokens';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
@@ -122,6 +123,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   const [searchQuery, setSearchQuery] = useState<string>('');
   const prevHasSearchRef = useRef<boolean>(false);
   const deferredSearchQuery = useDeferredValue(searchQuery);
+  const focusHandoff = useInlineFocusHandoff();
 
   const rows = useMemo(
     () => auditSquadIndividualTraining(players, activeInjuries).rows,
@@ -190,6 +192,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   };
 
   const handleResetFilters = () => {
+    focusHandoff.requestFocus(['search-input', 'unit-all']);
     setUnitFilter('all');
     setFlaggedOnly(false);
     setSearchQuery('');
@@ -255,6 +258,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
               return (
                 <button
                   key={opt.id}
+                  ref={opt.id === 'all' ? focusHandoff.registerTarget('unit-all') : undefined}
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleUnitFilterChange(opt.id)}
@@ -291,6 +295,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"
           />
           <input
+            ref={focusHandoff.registerTarget('search-input')}
             type="search"
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}

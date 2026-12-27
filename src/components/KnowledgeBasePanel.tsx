@@ -33,6 +33,7 @@ import {
   type SaveCompatibilityResolution,
 } from '../utils/fm27SaveCompatibility';
 import { useModalDialog } from '../hooks/useModalDialog';
+import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { trapTabKey } from '../utils/focusTrap';
 import {
   ANALYST_LEVEL_OPTIONS,
@@ -185,6 +186,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
+  const focusHandoff = useInlineFocusHandoff({ enabled: isOpen });
 
   const entryById = useMemo(
     () => new Map(FM27_KNOWLEDGE_BASE.map((entry) => [entry.id, entry])),
@@ -239,6 +241,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   };
 
   const handleResetFilters = () => {
+    focusHandoff.requestFocus(['search-input', 'filters-toggle']);
     setQuery('');
     setSelectedCategory('All');
     setSelectedTier('All');
@@ -407,6 +410,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
                     />
                     <LabeledInput
+                      ref={focusHandoff.registerTarget('search-input')}
                       label="Search FM27 mechanics"
                       srOnlyLabel
                       type="text"
@@ -417,6 +421,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     />
                   </div>
                   <button
+                    ref={focusHandoff.registerTarget('filters-toggle')}
                     type="button"
                     aria-expanded={showFilters}
                     aria-controls={filtersPanelId}
@@ -451,8 +456,17 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     {activeFilterPills.map((pill) => (
                       <button
                         key={pill.id}
+                        ref={focusHandoff.registerTarget(`pill:${pill.id}`)}
                         type="button"
-                        onClick={pill.onRemove}
+                        onClick={() => {
+                          const orderedPillIds = activeFilterPills.map((item) => item.id);
+                          focusHandoff.requestFocus([
+                            ...resolveNeighborFocusKeys(orderedPillIds, pill.id, 'pill:'),
+                            'filters-toggle',
+                            'search-input',
+                          ]);
+                          pill.onRemove();
+                        }}
                         aria-label={pill.removeLabel}
                         className="min-h-[44px] desktop-shell:min-h-[28px] inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 type-meta font-medium text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                       >

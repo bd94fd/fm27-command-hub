@@ -6,6 +6,7 @@
 import { type ErrorInfo, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { clearAllBrowserStorage } from '../hooks/clearAllDataRuntime';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { clearCoreLocalStorageFallback } from '../services/fmStorage';
 import { isShareLinkSession } from '../hooks/useShareSummary';
 import {
@@ -339,6 +340,7 @@ export function AppErrorBoundaryFallback({
   const [confirmResetPending, setConfirmResetPending] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+  const focusHandoff = useInlineFocusHandoff({ enabled: mode === 'inline' });
 
   useEffect(() => {
     if (!confirmResetPending || typeof window === 'undefined') return;
@@ -346,11 +348,12 @@ export function AppErrorBoundaryFallback({
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
+      focusHandoff.requestFocus(['reset-cache-button', 'reload-view-button']);
       setConfirmResetPending(false);
     };
     window.addEventListener('keydown', handleConfirmEscape, true);
     return () => window.removeEventListener('keydown', handleConfirmEscape, true);
-  }, [confirmResetPending]);
+  }, [confirmResetPending, focusHandoff]);
 
   const handleCopyReport = () => {
     const report =
@@ -430,6 +433,7 @@ export function AppErrorBoundaryFallback({
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
         <button
+          ref={focusHandoff.registerTarget('reload-view-button')}
           type="button"
           onClick={onRetry}
           className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 py-2 text-xs font-semibold text-emerald-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
@@ -451,32 +455,32 @@ export function AppErrorBoundaryFallback({
           {COPY_REPORT_LABELS[copyState]}
         </button>
 
-        {confirmResetPending ? (
-          <ActionButton
-            variant="danger"
-            disabled={isResetting}
-            onClick={handleResetCacheAndReload}
-            className="border border-rose-400"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            {isResetting ? 'Resetting…' : 'Tap Again to Confirm Reset'}
-          </ActionButton>
-        ) : (
-          <button
-            type="button"
-            disabled={isResetting}
-            onClick={handleResetCacheAndReload}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold transition cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-200"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            {isResetting ? 'Resetting…' : 'Reset Local Cache & Reload'}
-          </button>
-        )}
+        <ActionButton
+          ref={focusHandoff.registerTarget('reset-cache-button')}
+          variant="danger"
+          disabled={isResetting}
+          onClick={handleResetCacheAndReload}
+          className={
+            confirmResetPending
+              ? 'border border-rose-400'
+              : 'border border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200'
+          }
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          {isResetting
+            ? 'Resetting…'
+            : confirmResetPending
+              ? 'Tap Again to Confirm Reset'
+              : 'Reset Local Cache & Reload'}
+        </ActionButton>
 
         {confirmResetPending && (
           <button
             type="button"
-            onClick={() => setConfirmResetPending(false)}
+            onClick={() => {
+              focusHandoff.requestFocus(['reset-cache-button', 'reload-view-button']);
+              setConfirmResetPending(false);
+            }}
             className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
             Cancel
