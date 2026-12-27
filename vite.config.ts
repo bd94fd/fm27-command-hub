@@ -660,7 +660,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|services[\\/]saveCacheDb\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|uploadMetrics|fmSaveUiHelpers|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|services[\\/]saveCacheDb\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -703,7 +703,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/]fmSaveReader\.ts|utils[\\/](?:fmFileImporter|fmSaveHydrator|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/]fmSaveReader\.ts|utils[\\/](?:fm27BuildMemory|fmFileImporter|fmSaveHydrator|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
