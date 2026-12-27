@@ -6,7 +6,7 @@
  * persistence, two-step per-save deletion, and Demo Mode read-only isolation.
  */
 
-import { hasErrorBoundary, seedAndReload } from './helpers.mjs';
+import { hasErrorBoundary, reloadAndWait, seedAndReload } from './helpers.mjs';
 
 const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
 const SAVE_CACHE_DB_VERSION = 4;
@@ -401,19 +401,15 @@ export async function runSaveLibraryScenario({ client, profile, args, seedJson, 
             )
             .catch(() => false);
           await new Promise((r) => setTimeout(r, 500));
-          await client.evaluate(`window.__fm27ReloadPending = true; true;`).catch(() => null);
-          await client.send('Page.reload', { ignoreCache: true });
           persistedAfterReload = Boolean(
-            await client
-              .waitFor(
-                `(() => {
-                  if (window.__fm27ReloadPending) return false;
-                  const text = ((document.querySelector('header')?.innerText || '') + ' ' + (document.querySelector('main')?.innerText || '')).replace(/\\s+/g, ' ');
-                  return text.includes(${JSON.stringify(SECOND_CLUB)});
-                })()`,
-                { timeout: 20000, interval: 200, label: 'switched career persists after reload' },
-              )
-              .catch(() => false),
+            await reloadAndWait(
+              client,
+              `(() => {
+                const text = ((document.querySelector('header')?.innerText || '') + ' ' + (document.querySelector('main')?.innerText || '')).replace(/\\s+/g, ' ');
+                return text.includes(${JSON.stringify(SECOND_CLUB)});
+              })()`,
+              { timeout: 20000, interval: 200, label: 'switched career persists after reload' },
+            ).catch(() => false),
           );
         }
 

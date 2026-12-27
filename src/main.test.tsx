@@ -17,12 +17,28 @@ import {
 import { buildShareSummary, encodeShareSummary } from './utils/shareSummary';
 import { clearLastErrorReport, getLastErrorReport } from './utils/errorReport';
 import { initTelemetry, resetTelemetryStateForTests } from './utils/telemetry';
+import {
+  resetUsageSignalStateForTests,
+  RETURN_SIGNAL_STORAGE_KEY,
+  SESSION_STARTED_STORAGE_KEY,
+} from './utils/usageSignals';
 
-// Stub Vite CSS side-effect imports (`import './index.css'`) when running in Node.
+let speedInsightsModuleLoads = 0;
+
+// Stub Vite CSS side-effect imports (`import './index.css'`) and @vercel/speed-insights/react when running in Node.
 registerHooks({
   load(url, context, nextLoad) {
     if (url.endsWith('.css')) {
       return { format: 'module', source: 'export {};', shortCircuit: true };
+    }
+    if (url.includes('@vercel/speed-insights')) {
+      speedInsightsModuleLoads += 1;
+      return {
+        format: 'module',
+        source:
+          'import React from "react"; export function SpeedInsights() { return React.createElement("div", { "data-testid": "gated-speed-insights-mounted" }); }',
+        shortCircuit: true,
+      };
     }
     return nextLoad(url, context);
   },
@@ -40,6 +56,10 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
   });
 
   test('renders initial ?share= view into #root without activating hub runtime, then activates hub runtime on demand', async () => {
+    clearLastErrorReport();
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+
     const summary = buildShareSummary({
       clubName: 'KVV Zelzate',
       saveDate: '14 Feb 2027',
@@ -55,24 +75,132 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
     rootDiv.id = 'root';
     harness.document.body.appendChild(rootDiv);
 
-    let mainMod!: typeof import('./main.tsx');
-    await act(async () => {
-      mainMod = await import('./main.tsx');
+    const windowAddedEvents: string[] = [];
+    const documentAddedEvents: string[] = [];
+    const origWindowAdd = harness.window.addEventListener.bind(harness.window);
+    const origDocAdd = harness.document.addEventListener.bind(harness.document);
+    harness.window.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      windowAddedEvents.push(type);
+      return origWindowAdd(type, listener, options);
+    }) as typeof harness.window.addEventListener;
+    harness.document.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      documentAddedEvents.push(type);
+      return origDocAdd(type, listener, options);
+    }) as typeof harness.document.addEventListener;
+
+    let idleTelemetryScheduled = 0;
+    const origIdle = harness.window.requestIdleCallback;
+    Object.defineProperty(harness.window, 'requestIdleCallback', {
+      value: (cb: IdleRequestCallback) => {
+        idleTelemetryScheduled += 1;
+        cb({ didTimeout: false, timeRemaining: () => 50 });
+        return 1;
+      },
+      configurable: true,
+      writable: true,
     });
 
-    // Initial share-link boot renders SharedReportView inside #root
-    const clubHeading = await screen.findByText('KVV Zelzate');
-    assert.ok(clubHeading);
+    const origWarn = console.warn;
+    console.warn = () => {};
 
-    // Entering the hub via the "Open FM27 Command Hub" button invokes handleEnterHub -> activateHubRuntime
-    const openHubBtn = screen.getByRole('button', { name: /Open FM27 Command Hub/i });
-    await act(async () => {
-      fireEvent.click(openHubBtn);
+    try {
+      let mainMod!: typeof import('./main.tsx');
+      await act(async () => {
+        mainMod = await import('./main.tsx');
+        await harness.flushMicrotasks(6);
+      });
+
+      // Initial share-link boot renders SharedReportView inside #root
+      const clubHeading = await screen.findByText('KVV Zelzate');
+      assert.ok(clubHeading);
+
+      // Dormancy assertions BEFORE clicking "Open FM27 Command Hub":
+      // 1. Global error reporting listeners are not registered and dispatched errors are ignored
+      assert.equal(windowAddedEvents.includes('error'), false);
+      assert.equal(windowAddedEvents.includes('unhandledrejection'), false);
+      const preClickErr = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(preClickErr, 'error', { value: new Error('pre-hub-share-error') });
+      harness.window.dispatchEvent(preClickErr);
       await harness.flushMicrotasks(6);
-    });
+      assert.equal(getLastErrorReport(), null);
 
-    // Repeat calls to activateHubRuntime are idempotent no-ops
-    assert.doesNotThrow(() => mainMod.activateHubRuntime());
+      // 2. Usage signal lifecycle listeners and analytics storage keys remain dormant
+      assert.equal(windowAddedEvents.includes('pagehide'), false);
+      assert.equal(windowAddedEvents.includes('storage'), false);
+      assert.equal(documentAddedEvents.includes('visibilitychange'), false);
+      assert.equal(harness.window.localStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      assert.equal(harness.window.sessionStorage.getItem(SESSION_STARTED_STORAGE_KEY), null);
+
+      // 3. Deferred client telemetry is not scheduled
+      harness.animationFrame.flush();
+      await harness.flushMicrotasks(4);
+      assert.equal(idleTelemetryScheduled, 0);
+
+      // 4. GatedSpeedInsights is not mounted and @vercel/speed-insights/react is not loaded
+      assert.equal(speedInsightsModuleLoads, 0);
+      assert.equal(screen.queryByTestId('gated-speed-insights-mounted'), null);
+
+      // Entering the hub via the "Open FM27 Command Hub" button invokes handleEnterHub -> activateHubRuntime
+      const openHubBtn = screen.getByRole('button', { name: /Open FM27 Command Hub/i });
+      await act(async () => {
+        fireEvent.click(openHubBtn);
+        await harness.flushMicrotasks(10);
+      });
+
+      // Activation assertions AFTER clicking "Open FM27 Command Hub":
+      // 1. Global error reporting listeners are registered and capture errors
+      assert.equal(windowAddedEvents.includes('error'), true);
+      assert.equal(windowAddedEvents.includes('unhandledrejection'), true);
+      const postClickErr = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(postClickErr, 'error', {
+        value: new Error('post-hub-activation-error'),
+      });
+      harness.window.dispatchEvent(postClickErr);
+      await waitFor(() => {
+        assert.equal(getLastErrorReport()?.error.message, 'post-hub-activation-error');
+      });
+
+      // 2. Usage signal lifecycle listeners are installed
+      await waitFor(() => {
+        assert.equal(windowAddedEvents.includes('pagehide'), true);
+        assert.equal(windowAddedEvents.includes('storage'), true);
+        assert.equal(documentAddedEvents.includes('visibilitychange'), true);
+      });
+
+      // 3. Deferred client telemetry is scheduled
+      harness.animationFrame.flush();
+      await waitFor(() => {
+        assert.ok(idleTelemetryScheduled >= 1);
+      });
+
+      // 4. GatedSpeedInsights mounts and loads @vercel/speed-insights/react
+      const mountedSpeedInsights = await screen.findByTestId('gated-speed-insights-mounted');
+      assert.ok(mountedSpeedInsights);
+      assert.ok(speedInsightsModuleLoads >= 1);
+
+      // Repeat calls to activateHubRuntime are idempotent no-ops
+      assert.doesNotThrow(() => mainMod.activateHubRuntime());
+    } finally {
+      console.warn = origWarn;
+      harness.window.addEventListener = origWindowAdd;
+      harness.document.addEventListener = origDocAdd;
+      Object.defineProperty(harness.window, 'requestIdleCallback', {
+        value: origIdle,
+        configurable: true,
+        writable: true,
+      });
+      clearLastErrorReport();
+      resetUsageSignalStateForTests();
+      resetTelemetryStateForTests();
+    }
   });
 
   test('installDeferredGlobalErrorReporting forwards window.error and unhandledrejection events', async () => {

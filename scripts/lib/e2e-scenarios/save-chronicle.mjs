@@ -9,6 +9,7 @@
 import { withFetchStub } from '../browser.mjs';
 import {
   hasErrorBoundary,
+  reloadAndWaitHydrated,
   seedAndReload,
   SEEDED_HYDRATED_EXPR,
   setInputValue,
@@ -156,12 +157,7 @@ export async function runSaveChronicleScenario({ client, profile, args, seedJson
 
   if (undoRecovered) {
     // Reload the page and confirm IndexedDB persistence
-    await client.send('Page.reload', { ignoreCache: true });
-    await client.waitFor(SEEDED_HYDRATED_EXPR, {
-      timeout: 20000,
-      interval: 200,
-      label: 'hydration after Save Chronicle reload',
-    });
+    await reloadAndWaitHydrated(client, 'hydration after Save Chronicle reload');
     await client.navigate(journeyUrl, 0);
     persistedAcrossReload = Boolean(
       await client
@@ -433,12 +429,7 @@ export async function runSaveChronicleScenario({ client, profile, args, seedJson
         }),
       },
       async () => {
-        await client.send('Page.reload', { ignoreCache: true });
-        await client.waitFor(SEEDED_HYDRATED_EXPR, {
-          timeout: 20000,
-          interval: 200,
-          label: 'hydration after R716 snapshot history seed',
-        });
+        await reloadAndWaitHydrated(client, 'hydration after R716 snapshot history seed');
 
         const formerTabClicked = Boolean(
           await client
