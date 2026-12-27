@@ -12,7 +12,7 @@ import {
   durabilityBadgeClass,
   tierBadgeClass,
 } from '../../utils/playerDetailFormat';
-import { formatAge } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/displayValue';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import { MISSING_VALUE, formatStarRating } from '../../utils/formatting';
 import { formatPlayerTrainingPlanBadge } from '../../utils/playerBadgeFormatters';

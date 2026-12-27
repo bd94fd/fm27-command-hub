@@ -1,6 +1,6 @@
 import React from 'react';
 import type { EnrichedSquadRow, SquadColumnId } from '../../utils/squadViewHelpers';
-import { formatAge } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/displayValue';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,

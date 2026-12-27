@@ -8,7 +8,7 @@ import { DataTable } from '../DataTable';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
-import { formatContractExpiry } from '../../utils/squadViewHelpers';
+import { formatContractExpiry } from '../../utils/displayValue';
 import {
   MISSING_VALUE,
   formatAnnualMoney,

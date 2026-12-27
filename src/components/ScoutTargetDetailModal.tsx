@@ -33,7 +33,7 @@ import { MobileSheetFrame } from './MobileSheetFrame';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
 import { SectionHeading } from './ui/SectionHeading';
-import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
+import { formatAge, formatContractExpiry, formatNation } from '../utils/displayValue';
 import { captureEvent } from '../utils/telemetry';
 
 export interface ScoutTargetDetailModalProps {

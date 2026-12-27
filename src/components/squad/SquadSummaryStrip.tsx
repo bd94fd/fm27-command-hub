@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { AvailabilityFilter, SquadSummaryStats } from '../../utils/squadViewHelpers';
-import { formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatWeeklyWage } from '../../utils/formatting';
 import { useCurrency } from '../../context/CurrencyContext';
 
 interface SquadSummaryStripProps {

@@ -13,7 +13,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { PlayerRecord } from '../../types/fm27';
 import { buildAgeMinutesProfile, type AgeBandId } from '../../utils/mobileAnalyticsSelectors';
-import { formatAge } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/displayValue';
 
 interface AgeMinutesCurveChartProps {
   players: readonly PlayerRecord[];

@@ -8,9 +8,9 @@ import {
   SquadAttributeFilterRule,
   SquadNumericRangeFilters,
   SquadRoleMatchMode,
-  formatWeeklyWage,
   hasActiveNumericRange,
 } from '../../utils/squadViewHelpers';
+import { formatWeeklyWage } from '../../utils/formatting';
 import { getSortOptionsForCategory } from '../../utils/squadSortCatalog';
 import { useCurrency } from '../../context/CurrencyContext';
 

@@ -11,7 +11,7 @@ import {
   formatStepTimingLabel,
 } from './fmSaveHydrator';
 import { computeWeeklyStaffPayroll, formatWeeklyStaffPayroll } from './staffRatings';
-import { MISSING_VALUE } from './squadViewHelpers';
+import { MISSING_VALUE } from './displayValue';
 import {
   FmImportScope,
   PlayerAttributes,

@@ -4,8 +4,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
+import { MISSING_VALUE } from './displayValue';
 import {
-  MISSING_VALUE,
   buildEnrichedSquadRows,
   filterAndSortSquadRows,
   readSquadSortNumericValue,

@@ -15,7 +15,7 @@ import type { LoanWatchSummary } from '../../utils/loanWatch';
 import { isShortlistLoanCandidate } from '../../utils/shortlistBidRealism';
 import { useCurrency } from '../../context/CurrencyContext';
 import { formatExactMoney, formatWeeklyWage } from '../../utils/formatting';
-import { formatAge } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/displayValue';
 import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';

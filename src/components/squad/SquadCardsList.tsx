@@ -16,15 +16,14 @@ import {
 import { resolveCompleteCardColumns } from '../../utils/squadCardColumns';
 import {
   EnrichedSquadRow,
-  formatAge,
-  formatCompactCurrency,
   SQUAD_COLUMNS,
   SquadColumnId,
   SquadSortKey,
   SquadViewPresetId,
 } from '../../utils/squadViewHelpers';
 import { formatActiveSortBadge } from '../../utils/squadSortCatalog';
-import { formatStarRating } from '../../utils/formatting';
+import { formatAge } from '../../utils/displayValue';
+import { formatCompactCurrency, formatStarRating } from '../../utils/formatting';
 import { renderColumnValue } from './squadBadges';
 import { useCurrency } from '../../context/CurrencyContext';
 import { CompareTrayToggle } from '../CompareTrayToggle';

@@ -251,8 +251,8 @@ if (fs.existsSync(assetsDir)) {
   if (!sharedReportChunk) {
     violations.push('expected standalone lazy chunk matching SharedReportView-*.js in dist/assets');
   } else {
-    // R816: +1 KiB headroom for gzip chunk-hash variance (~50.0 KiB baseline)
-    const SHARE_VIEW_MAX_INC_BYTES = 51 * 1024;
+    // R871: Split share-core-primitives, share-table-tab-primitives, and lucide-share-icons (~20.7 KiB baseline, <25 KiB target).
+    const SHARE_VIEW_MAX_INC_BYTES = 24 * 1024;
     const shareClosure = getClosure(sharedReportChunk);
     const shareTotalGzip = shareClosure.reduce(
       (sum, name) => sum + gzipBytes(path.join(assetsDir, name)),
@@ -273,14 +273,17 @@ if (fs.existsSync(assetsDir)) {
     }
     const SHARE_FORBIDDEN = [
       /^CommandHubApp-/,
+      /^hub-shared-core-/,
       /^hub-shared-storage-/,
       /^hub-boot-schemas-/,
+      /^lucide-lazy-icons-/,
       /^MobileClubHome-/,
       /^lazy-error-recovery-/,
       /^lazy-backup-transfer-/,
       /^shared-lazy-save-runtime-/,
       /^shared-lazy-save-cache-/,
       /^saveDataQuality-/,
+      /^shared-lazy-ui-primitives-/,
       /^shared-lazy-ui-(?!primitives-)/,
       /^shared-lazy-core-utils-/,
       ...SPLIT_CORE_DOMAIN_PATTERNS,
@@ -638,6 +641,9 @@ if (fs.existsSync(assetsDir)) {
       prefix: 'SquadAnalyticsView-',
       maxIncrementalGzipBytes: 172 * 1024,
       forbidden: [
+        /^squadViewHelpers-/,
+        /^fmSyncEngine-/,
+        /^shared-lazy-guidance-/,
         /^offlineBriefingEngine-/,
         /^SquadAnalyticsTable-/,
         /^shared-lazy-compare-/,
@@ -669,6 +675,7 @@ if (fs.existsSync(assetsDir)) {
       // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
       maxIncrementalGzipBytes: 153 * 1024,
       forbidden: [
+        /^squadViewHelpers-/,
         /^offlineBriefingEngine-/,
         /^SquadAnalyticsTable-/,
         /^shared-lazy-squad-views-/,
@@ -1045,8 +1052,14 @@ if (fs.existsSync(assetsDir)) {
       label: 'panel: SaveSnapshotDiffPanel',
       prefix: 'SaveSnapshotDiffPanel-',
       // R789: Isolated into its own Journey chunk so progression/role deps stay off Recap & Chronicle.
-      maxIncrementalGzipBytes: 145 * 1024,
+      // R871: Extracted scoring-free progressionArchiveStore and lazy-loaded AI briefing modules (~101.2 KiB baseline).
+      maxIncrementalGzipBytes: 110 * 1024,
       forbidden: [
+        /^shared-lazy-core-utils-/,
+        /^recruitmentHelpers-/,
+        /^fm27-roles-data-/,
+        /^shared-lazy-accuracy-check-/,
+        /^shared-lazy-analyst-markdown-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-recruitment-engines-/,
         /^shared-lazy-knowledge-base-/,
@@ -1093,6 +1106,9 @@ if (fs.existsSync(assetsDir)) {
       label: 'lazy: lazy-transfers-shortlist',
       prefix: 'lazy-transfers-shortlist-',
       forbidden: [
+        /^squadViewHelpers-/,
+        /^fmSyncEngine-/,
+        /^shared-lazy-guidance-/,
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
@@ -1105,6 +1121,9 @@ if (fs.existsSync(assetsDir)) {
       label: 'lazy: lazy-transfers-overlays',
       prefix: 'lazy-transfers-overlays-',
       forbidden: [
+        /^squadViewHelpers-/,
+        /^fmSyncEngine-/,
+        /^shared-lazy-guidance-/,
         /^lazy-transfers-shortlist-/,
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
@@ -1137,6 +1156,27 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-save-cache-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
+    },
+    {
+      label: 'lazy: lazy-player-detail-tabs',
+      prefix: 'lazy-player-detail-tabs-',
+      forbidden: [/^squadViewHelpers-/, /^offlineBriefingEngine-/, ...OVERLAY_CHUNK_PATTERNS],
+    },
+    {
+      label: 'lazy: lazy-transfer-decision-queues',
+      prefix: 'lazy-transfer-decision-queues-',
+      forbidden: [
+        /^squadViewHelpers-/,
+        /^fmSyncEngine-/,
+        /^shared-lazy-guidance-/,
+        /^offlineBriefingEngine-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'lazy: lazy-squad-training',
+      prefix: 'lazy-squad-training-',
+      forbidden: [/^squadViewHelpers-/, /^offlineBriefingEngine-/, ...OVERLAY_CHUNK_PATTERNS],
     },
   ];
 

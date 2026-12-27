@@ -5,6 +5,14 @@ import { FM27_TOUCHLINE_ROLES, scoreTouchlineRole } from './dualPhaseRoleEngine'
 import { resolveSquadUnit } from './hydratePlayerMerge';
 import {
   MISSING_VALUE,
+  formatAge,
+  formatContractExpiry,
+  formatNation,
+  formatShortContractExpiry,
+  isPlaceholderValue,
+} from './displayValue';
+import { formatCompactCurrency, formatWeeklyWage } from './formatting';
+import {
   SQUAD_COLUMNS,
   SQUAD_VIEW_PRESETS,
   buildDynamicSquadUnitOptions,
@@ -15,17 +23,10 @@ import {
   countSquadPool,
   describeSquadPool,
   filterAndSortSquadRows,
-  formatAge,
-  formatCompactCurrency,
-  formatContractExpiry,
-  formatNation,
-  formatShortContractExpiry,
-  formatWeeklyWage,
   getSquadPositionOrder,
   hasActiveNumericRange,
   hasPlayerMatchStats,
   isFirstTeamPlayer,
-  isPlaceholderValue,
   isSquadMissingMatchStats,
   resolveSquadUnitFromPlayer,
 } from './squadViewHelpers';

@@ -14,8 +14,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { COMPARE_ROWS, GK_COMPARE_ROWS } from './squadTableConfig';
-import { formatWeeklyWage } from '../../utils/squadViewHelpers';
-import { MISSING_VALUE } from '../../utils/formatting';
+import { MISSING_VALUE, formatWeeklyWage } from '../../utils/formatting';
 import { useCurrency } from '../../context/CurrencyContext';
 import {
   useOptionalCompareTrayActions,

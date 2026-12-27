@@ -248,6 +248,16 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
     );
     assert.match(
       swSrc,
+      /cacheName:["']fm-app-chunks["']/,
+      'R871: dist/sw.js must include CacheFirst runtime caching for lazy JS chunks under fm-app-chunks',
+    );
+    assert.doesNotMatch(
+      swSrc,
+      /url:["']assets\/TacticalWarRoom-[^"']+\.js["']/,
+      'R871: dist/sw.js must keep lazy workspace tab chunks out of install-time precache',
+    );
+    assert.match(
+      swSrc,
       /cacheName:["']fm-runtime-assets["'][\s\S]{0,220}maxAgeSeconds:(?:2592e3|2592000)/,
       'dist/sw.js must emit a 30-day (2592e3 / 2592000s) TTL for fm-runtime-assets',
     );
