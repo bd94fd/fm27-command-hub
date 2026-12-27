@@ -175,4 +175,45 @@ describe('R591 PlayVsInstructionsCard behavioral DOM suite', () => {
     assert.ok(mismatchPills.length >= 2);
     assert.match(mismatchPills[0].className, /border-rose-500/);
   });
+
+  test('R868: renders Fast Sync badge and PartialSaveNotice wired to onRequestFullSync when isFastSync is true and matches are empty', () => {
+    let fullSyncClicks = 0;
+
+    render(
+      <PlayVsInstructionsCard
+        matches={[]}
+        tactic={makeTactic()}
+        isFastSync={true}
+        onRequestFullSync={() => {
+          fullSyncClicks += 1;
+        }}
+      />,
+    );
+
+    const fastSyncBadge = screen.getByText('Fast Sync');
+    assert.match(fastSyncBadge.className, /border-amber-500/);
+    assert.ok(screen.queryByText('Need 3+ Matches') === null);
+    assert.ok(screen.queryByText(/0\/3 logged/i) === null);
+    assert.ok(screen.getByTestId('play-vs-instructions-fast-sync-notice'));
+    assert.ok(screen.getByText(/Match history skipped in Fast Sync/i));
+
+    fireEvent.click(screen.getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncClicks, 1);
+  });
+
+  test('R868: preserves Need 3+ Matches and 0/3 logged headline when isFastSync is false and matches are empty', () => {
+    render(
+      <PlayVsInstructionsCard
+        matches={[]}
+        tactic={makeTactic()}
+        isFastSync={false}
+        onRequestFullSync={() => {}}
+      />,
+    );
+
+    assert.ok(screen.getByText('Need 3+ Matches'));
+    assert.ok(screen.getByText(/0\/3 logged/i));
+    assert.ok(screen.queryByTestId('play-vs-instructions-fast-sync-notice') === null);
+    assert.ok(screen.queryByRole('button', { name: /Run Full Sync/i }) === null);
+  });
 });

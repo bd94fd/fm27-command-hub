@@ -412,6 +412,11 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
     useState<PersistedCustomSlotsByShape>({});
   const [localApplyOnly, setLocalApplyOnly] = useState<boolean>(false);
   const [internalSavedTacticIndex, setInternalSavedTacticIndex] = useState<number>(0);
+  const isFastSync = Boolean(
+    hydratedFmSave?.fastSync ??
+    hydratedFmSave?.decodedPayload?.fastSync ??
+    hydratedFmSave?.decodedPayload?.meta?.fastSync,
+  );
   const savedTacticsList = useMemo(
     () => hydratedFmSave?.decodedPayload?.tactics ?? [],
     [hydratedFmSave?.decodedPayload?.tactics],
@@ -940,6 +945,8 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                           matches={matches}
                           tactic={hydratedFmSave?.lastMatchTactic ?? null}
                           players={players}
+                          isFastSync={isFastSync}
+                          onRequestFullSync={onRequestFullSync}
                           onAskAnalyst={onAskAnalyst}
                           onOpenKnowledgeBase={onOpenKnowledgeBase}
                         />

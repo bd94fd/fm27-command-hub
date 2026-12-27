@@ -11,21 +11,26 @@ import {
   buildPlayVsInstructionsReport,
   type InstructionCheckStatus,
 } from '../utils/tacticalPlayAndDepth';
+import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 
 export interface PlayVsInstructionsCardProps {
   matches: MatchLogEntry[];
   tactic: LastMatchTacticBlueprint | null;
   players?: PlayerRecord[];
+  isFastSync?: boolean;
+  onRequestFullSync?: () => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
-function statusPillClass(status: InstructionCheckStatus | 'insufficient_sample'): string {
+function statusPillClass(
+  status: InstructionCheckStatus | 'insufficient_sample' | 'fast_sync',
+): string {
   if (status === 'aligned') {
     return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
   }
-  if (status === 'drifting') {
+  if (status === 'drifting' || status === 'fast_sync') {
     return 'border-amber-500/40 bg-amber-500/15 text-amber-300';
   }
   if (status === 'mismatch') {
@@ -34,10 +39,11 @@ function statusPillClass(status: InstructionCheckStatus | 'insufficient_sample')
   return 'border-slate-700 bg-slate-900/70 text-slate-300';
 }
 
-function statusLabel(status: InstructionCheckStatus | 'insufficient_sample'): string {
+function statusLabel(status: InstructionCheckStatus | 'insufficient_sample' | 'fast_sync'): string {
   if (status === 'aligned') return 'Aligned';
   if (status === 'drifting') return 'Drifting';
   if (status === 'mismatch') return 'Mismatch';
+  if (status === 'fast_sync') return 'Fast Sync';
   return 'Need 3+ Matches';
 }
 
@@ -45,6 +51,8 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
   matches,
   tactic,
   players,
+  isFastSync = false,
+  onRequestFullSync,
   onAskAnalyst,
   onOpenKnowledgeBase,
 }) => {
@@ -53,6 +61,8 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
     [matches, tactic, players],
   );
   const [expandedOnMobile, setExpandedOnMobile] = useState(false);
+  const isFastSyncPending = isFastSync && matches.length === 0;
+  const headerStatus = isFastSyncPending ? 'fast_sync' : report.overallStatus;
 
   return (
     <section
@@ -67,10 +77,10 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
             </SectionHeading>
             <span
               className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${statusPillClass(
-                report.overallStatus,
+                headerStatus,
               )}`}
             >
-              {statusLabel(report.overallStatus)}
+              {statusLabel(headerStatus)}
             </span>
             {report.hasEnoughData && (
               <span className="type-meta text-slate-500 dark:text-slate-400">
@@ -78,7 +88,9 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300">{report.headline}</p>
+          {!isFastSyncPending && (
+            <p className="text-xs text-slate-600 dark:text-slate-300">{report.headline}</p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
@@ -124,6 +136,18 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
           )}
         </div>
       </div>
+
+      {isFastSyncPending && (
+        <PartialSaveNotice
+          variant="inline"
+          tone="amber"
+          testId="play-vs-instructions-fast-sync-notice"
+          title="Match history skipped in Fast Sync"
+          description="Fast Sync skips match logs to keep decoding fast. Run Full Sync to compare your recent competitive matches against your active tactical instructions."
+          actionLabel="Run Full Sync"
+          onAction={onRequestFullSync}
+        />
+      )}
 
       {report.checks.length > 0 && (
         <div

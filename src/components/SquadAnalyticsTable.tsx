@@ -809,6 +809,10 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 recruitmentTargets={recruitmentTargets}
                 scatterState={scatterState}
                 onChangeScatterState={setScatterState}
+                missingMatchStats={missingMatchStats}
+                statsNoticeMode={statsNoticeMode}
+                isFastSync={isFastSync}
+                onRequestFullSync={onRequestFullSync}
               />
             </LazyBoundary>
           ) : viewMode === 'compare' ? (

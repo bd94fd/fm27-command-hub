@@ -23,6 +23,7 @@ import { MetricInfoPopover } from '../MetricInfoPopover';
 interface FinishingDumbbellChartProps {
   players: readonly PlayerRecord[];
   onSelectPlayer?: (player: PlayerRecord) => void;
+  isFastSync?: boolean;
 }
 
 const TREND_TONE: Record<FinishingDumbbellTrend, SemanticTone> = {
@@ -46,6 +47,7 @@ const TREND_DOT: Record<FinishingDumbbellTrend, string> = {
 export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
   players,
   onSelectPlayer,
+  isFastSync = false,
 }) => {
   const [mode, setMode] = useState<FinishingDumbbellMode>('goals');
   const dumbbellTablist = useRovingTablist<FinishingDumbbellMode>({
@@ -115,11 +117,14 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
           className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
         >
           <p className="heading-card text-slate-700 dark:text-slate-300">
-            No {mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet
+            {isFastSync
+              ? `${mode === 'goals' ? 'Goals & xG' : 'Assists & xA'} skipped in Fast Sync`
+              : `No ${mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet`}
           </p>
           <p className="type-body text-slate-500 dark:text-slate-400">
-            Once competitive matches are played in your save, clinical overperformers and cold
-            streaks appear here automatically.
+            {isFastSync
+              ? 'Fast Sync skipped season match stats to keep decoding fast. Run Full Sync to populate finishing and creativity dumbbells.'
+              : 'Once competitive matches are played in your save, clinical overperformers and cold streaks appear here automatically.'}
           </p>
         </div>
       ) : (

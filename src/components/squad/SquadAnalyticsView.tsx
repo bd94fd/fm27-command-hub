@@ -25,6 +25,7 @@ import { AgeMinutesCurveChart } from '../charts/AgeMinutesCurveChart';
 import { WageValueChart } from '../charts/WageValueAndPulseCharts';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { SquadDepthVerdictCard } from './SquadDepthVerdictCard';
+import { SquadStatsNotice } from './SquadStatsNotice';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 
 interface SquadAnalyticsViewProps {
@@ -38,6 +39,10 @@ interface SquadAnalyticsViewProps {
   recruitmentTargets?: RecruitmentTarget[];
   scatterState?: ScatterExplorerState;
   onChangeScatterState?: Dispatch<SetStateAction<ScatterExplorerState>>;
+  missingMatchStats?: boolean;
+  statsNoticeMode?: 'fast_sync' | 'preseason' | 'unavailable';
+  isFastSync?: boolean;
+  onRequestFullSync?: () => void;
 }
 
 export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
@@ -51,11 +56,17 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
   recruitmentTargets,
   scatterState,
   onChangeScatterState,
+  missingMatchStats = false,
+  statsNoticeMode,
+  isFastSync = false,
+  onRequestFullSync,
 }) => {
   const isMobileDeck = useIsMobileViewport('compact');
   const [activeDeckTab, setActiveDeckTab] = useState<AnalyticsDeckTabId>(() =>
     resolveInitialAnalyticsDeckTab(),
   );
+  const resolvedStatsNoticeMode: 'fast_sync' | 'preseason' | 'unavailable' =
+    statsNoticeMode ?? (isFastSync ? 'fast_sync' : 'preseason');
   const activeDeckIndex = Math.max(
     0,
     ANALYTICS_DECK_TABS.findIndex((tab) => tab.id === activeDeckTab),
@@ -69,6 +80,12 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
 
   return (
     <div className="space-y-4 mt-3">
+      <SquadStatsNotice
+        showStatsNotice={missingMatchStats}
+        statsNoticeMode={resolvedStatsNoticeMode}
+        onRequestFullSync={onRequestFullSync}
+      />
+
       {/* Compact mobile Chart Picker (replaces stacked tablist below desktop-shell; desktop-shell stacks all 5 charts) */}
       <div className="desktop-shell:hidden flex items-center justify-between gap-2">
         <MobileViewLensPicker
@@ -117,7 +134,11 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
             activeDeckTab === 'finishing' ? 'space-y-4' : 'hidden desktop-shell:block space-y-4'
           }
         >
-          <FinishingDumbbellChart players={players} onSelectPlayer={onSelectPlayer} />
+          <FinishingDumbbellChart
+            players={players}
+            onSelectPlayer={onSelectPlayer}
+            isFastSync={isFastSync}
+          />
           <InteractiveScatterExplorer
             players={players}
             recruitmentTargets={recruitmentTargets}
@@ -135,7 +156,11 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
       {/* 3. Pressing Leaders Per 90 */}
       {(!isMobileDeck || activeDeckTab === 'pressing') && (
         <div className={activeDeckTab === 'pressing' ? 'block' : 'hidden desktop-shell:block'}>
-          <PressingLeadersCard players={players} onSelectPlayer={onSelectPlayer} />
+          <PressingLeadersCard
+            players={players}
+            onSelectPlayer={onSelectPlayer}
+            isFastSync={isFastSync}
+          />
         </div>
       )}
 
@@ -144,7 +169,11 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
         <div
           className={activeDeckTab === 'age' ? 'space-y-4' : 'hidden desktop-shell:block space-y-4'}
         >
-          <AgeMinutesCurveChart players={players} onSelectPlayer={onSelectPlayer} />
+          <AgeMinutesCurveChart
+            players={players}
+            onSelectPlayer={onSelectPlayer}
+            isFastSync={isFastSync}
+          />
           <WageValueChart players={players} onSelectPlayer={onSelectPlayer} />
         </div>
       )}

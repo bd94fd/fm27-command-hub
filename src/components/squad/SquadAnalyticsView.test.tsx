@@ -98,4 +98,89 @@ describe('R723 SquadAnalyticsView interactions', () => {
     assert.ok(screen.getAllByText(/Pressing Leaders/i).length >= 1);
     assert.ok(screen.getAllByText(/Age/i).length >= 1);
   });
+
+  test('R868: renders SquadStatsNotice with Run Full Sync CTA and Fast Sync chart copy when isFastSync is true', () => {
+    harness.matchMedia.setMatches(() => false);
+    const players = makeComponentSquad().map((player) => ({
+      ...player,
+      minutes: 0,
+      goals: 0,
+      xG: 0,
+      assists: 0,
+      xA: 0,
+      pressuresAttempted: 0,
+      pressuresPer90: 0,
+    }));
+    const audit = buildSquadTransferAudit(players, '15/08/2026', undefined, undefined);
+    let fullSyncClicks = 0;
+
+    render(
+      <SquadAnalyticsView
+        players={players}
+        lastMatchTactic={null}
+        squadPlanner={null}
+        activeRadarPlayer={players[0] ?? null}
+        setRadarPlayerId={() => {}}
+        squadTransferAudit={audit}
+        missingMatchStats={true}
+        statsNoticeMode="fast_sync"
+        isFastSync={true}
+        onRequestFullSync={() => {
+          fullSyncClicks += 1;
+        }}
+      />,
+    );
+
+    // Top SquadStatsNotice renders with a single Run Full Sync CTA (not repeated per chart)
+    assert.ok(screen.getByText(/Fast Sync mode active/i));
+    const fullSyncButtons = screen.getAllByRole('button', { name: 'Run Full Sync' });
+    assert.equal(fullSyncButtons.length, 1);
+    fireEvent.click(fullSyncButtons[0]!);
+    assert.equal(fullSyncClicks, 1);
+
+    // Three stats-dependent charts show Fast Sync copy without false unplayed-match claims
+    assert.ok(screen.getByText(/Goals & xG skipped in Fast Sync/i));
+    assert.ok(screen.getByText(/Pressing stats were skipped during Fast Sync/i));
+    assert.ok(screen.getByText(/Fast Sync skipped season minutes; run Full Sync/i));
+    assert.ok(screen.queryByText(/No Goals or xG recorded yet/i) === null);
+    assert.ok(screen.queryByText(/No competitive pressing stats decoded yet/i) === null);
+    assert.ok(screen.queryByText(/minutes share updates once matches are played/i) === null);
+    assert.ok(screen.queryByText(/Pre-season squad mix/i) === null);
+  });
+
+  test('R868: renders preseason SquadStatsNotice without Full Sync button and preserves preseason chart copy when isFastSync is false', () => {
+    harness.matchMedia.setMatches(() => false);
+    const players = makeComponentSquad().map((player) => ({
+      ...player,
+      minutes: 0,
+      goals: 0,
+      xG: 0,
+      assists: 0,
+      xA: 0,
+      pressuresAttempted: 0,
+      pressuresPer90: 0,
+    }));
+    const audit = buildSquadTransferAudit(players, '15/08/2026', undefined, undefined);
+
+    render(
+      <SquadAnalyticsView
+        players={players}
+        lastMatchTactic={null}
+        squadPlanner={null}
+        activeRadarPlayer={players[0] ?? null}
+        setRadarPlayerId={() => {}}
+        squadTransferAudit={audit}
+        missingMatchStats={true}
+        statsNoticeMode="preseason"
+        isFastSync={false}
+        onRequestFullSync={() => {}}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Pre-season snapshot/i));
+    assert.ok(screen.queryByRole('button', { name: 'Run Full Sync' }) === null);
+    assert.ok(screen.getByText(/No Goals or xG recorded yet/i));
+    assert.ok(screen.getByText(/No competitive pressing stats decoded yet/i));
+    assert.ok(screen.getByText(/minutes share updates once matches are played/i));
+  });
 });

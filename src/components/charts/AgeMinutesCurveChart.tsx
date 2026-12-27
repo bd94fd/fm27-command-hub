@@ -18,6 +18,7 @@ import { formatAge } from '../../utils/squadViewHelpers';
 interface AgeMinutesCurveChartProps {
   players: readonly PlayerRecord[];
   onSelectPlayer?: (player: PlayerRecord) => void;
+  isFastSync?: boolean;
 }
 
 const BAND_ACCENT: Record<AgeBandId, { bar: string; tone: SemanticTone; heavyPill: string }> = {
@@ -52,9 +53,16 @@ function shortSurname(fullName: string): string {
 export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
   players,
   onSelectPlayer,
+  isFastSync = false,
 }) => {
   const profile = useMemo(() => buildAgeMinutesProfile(players), [players]);
   const hasMinutes = profile.totalMinutes > 0;
+  const peakBandCount = profile.bands.find((b) => b.id === 'peak')?.count ?? 0;
+  const veteranBandCount = profile.bands.find((b) => b.id === 'veteran')?.count ?? 0;
+  const displayVerdict =
+    !hasMinutes && isFastSync && profile.totalPlayers > 0
+      ? `Squad age mix: ${peakBandCount} peak-age players (25–28) and ${veteranBandCount} veterans (29+). Fast Sync skipped season minutes — run Full Sync to populate minutes share.`
+      : profile.verdict;
   const maxPlayerMinutes = useMemo(() => {
     let maxVal = 0;
     for (const p of players) {
@@ -75,7 +83,9 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
           <p className="type-body text-slate-500 dark:text-slate-400">
             {hasMinutes
               ? 'Share of real season minutes across football age bands — select any player'
-              : 'Squad age distribution — minutes share updates once matches are played'}
+              : isFastSync
+                ? 'Squad age distribution — Fast Sync skipped season minutes; run Full Sync to populate minutes share'
+                : 'Squad age distribution — minutes share updates once matches are played'}
           </p>
         </div>
         {profile.averageAge !== null && (
@@ -87,7 +97,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
 
       {/* Plain-English Squad Balance Verdict */}
       <div className="rounded-xl border surface-recessed px-3 py-2 text-xs text-slate-700 dark:text-slate-200">
-        {profile.verdict}
+        {displayVerdict}
       </div>
 
       {/* Four Football Age Bands */}
