@@ -192,7 +192,8 @@ if (fs.existsSync(assetsDir)) {
   );
   if (commandHubChunk) {
     // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600/R604/R641/R668/R669/R671/R672/R697/R788: Hub boot closure uses dedicated hub-boot-schemas and lucide-boot-icons (17 boot icons + runtime helpers) while keeping 12 feature schemas and 107 lazy icons off the boot path.
-    const HUB_BOOT_MAX_BYTES = 165 * 1024;
+    // R886: +~80 B gzip in hub boot closure from syncing direct npm deps (vite 8.4.6, @vitejs/plugin-react 6.4.0, lucide-react 1.96.0, posthog-js 1.467.13); 167 KiB preserves ~1.9 KiB Node 26 GITHUB_SHA headroom.
+    const HUB_BOOT_MAX_BYTES = 167 * 1024;
     const HUB_BOOT_FORBIDDEN = [
       /^MobileClubHome-/,
       /^SharedReportView-/,
