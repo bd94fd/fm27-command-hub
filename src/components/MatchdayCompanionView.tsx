@@ -14,6 +14,7 @@ import {
   classifySlotRestDefenseCategory,
 } from '../utils/restDefenseEngine';
 import { feedback } from '../utils/feedbackBus';
+import { captureEvent } from '../utils/telemetry';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import type { SemanticTone } from '../design/statusTokens';
@@ -106,6 +107,10 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
       setLocalWakeLockEnabled(nextEnabled);
     }
     onWakeLockEnabledChange?.(nextEnabled);
+    captureEvent('tactics_companion_wake_lock_toggled', {
+      enabled: nextEnabled,
+      supported: wakeLockSupported,
+    });
     if (!nextEnabled) {
       await releaseWakeLock();
       return;
@@ -137,6 +142,15 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
   }, [releaseWakeLock]);
 
   const toggleCheck = (id: string) => {
+    const nextChecked = !checkedItems[id];
+    const currentCheckedCount = Object.values(checkedItems).filter(Boolean).length;
+    const nextCheckedCount = nextChecked
+      ? currentCheckedCount + 1
+      : Math.max(0, currentCheckedCount - 1);
+    captureEvent('tactics_companion_checklist_toggled', {
+      checked: nextChecked,
+      checked_count: nextCheckedCount,
+    });
     if (onToggleCheckItem) {
       onToggleCheckItem(id);
       return;
@@ -310,6 +324,12 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
             type="button"
             onClick={() => {
               if (onResetChecklist) {
+                const clearedCount = Object.values(checkedItems).filter(Boolean).length;
+                if (clearedCount > 0) {
+                  captureEvent('tactics_companion_checklist_reset', {
+                    cleared_count: clearedCount,
+                  });
+                }
                 onResetChecklist();
                 return;
               }
@@ -319,6 +339,9 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
               }
               const clearedCount = Object.keys(previousChecked).length;
               if (clearedCount === 0) return;
+              captureEvent('tactics_companion_checklist_reset', {
+                cleared_count: clearedCount,
+              });
               setLocalCheckedItems({});
               let undone = false;
               const itemLabel = clearedCount === 1 ? 'checklist item' : 'checklist items';

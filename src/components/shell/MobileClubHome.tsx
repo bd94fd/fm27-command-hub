@@ -8,7 +8,7 @@
  * the decoded .fm save (zero fake data, zero duplicate menu tiles).
  */
 
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -38,6 +38,8 @@ import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../../types/fm27'
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { ImportCoverage } from '../../utils/sectionLabels';
 import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
+import { createLazySubscription } from '../../utils/preferenceChannel';
+import { isUsageSignalsEnabled, subscribeUsageSignalsPreference } from '../../utils/usageSignals';
 import {
   buildMobileClubHomeSummary,
   buildTodayAdminTiles,
@@ -109,6 +111,32 @@ const FORM_BADGE_TONES = {
   L: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
 } as const;
 
+let lastShownJourneyDiffCtaKey: string | null = null;
+const journeyDiffCtaPreferenceSubscription = createLazySubscription(() =>
+  subscribeUsageSignalsPreference(() => {
+    if (!isUsageSignalsEnabled()) {
+      lastShownJourneyDiffCtaKey = null;
+    }
+  }),
+);
+
+function buildMobileJourneyDiffCtaKey(
+  latestJourneyReport: DeepJourneyReport | null,
+  clubName: string,
+  saveDate: string,
+): string {
+  const reportClub = latestJourneyReport?.clubName || clubName;
+  if (latestJourneyReport) {
+    return [reportClub, latestJourneyReport.fromDate, latestJourneyReport.toDate].join('::');
+  }
+  return [reportClub, 'unread', saveDate].join('::');
+}
+
+export function resetMobileJourneyDiffCtaTrackingForTests(): void {
+  lastShownJourneyDiffCtaKey = null;
+  journeyDiffCtaPreferenceSubscription.reset();
+}
+
 export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   headingLevel,
   clubName,
@@ -152,16 +180,23 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   }, [hasSave, isColdStartHydrated, isLoadingSampleClub]);
 
   const hasJourneyDiffCta = hasSave && Boolean(latestJourneyReport || hasUnreadJourneyDiff);
-  const journeyDiffCtaShownRef = useRef(false);
+  const journeyDiffCtaKey = hasJourneyDiffCta
+    ? buildMobileJourneyDiffCtaKey(latestJourneyReport, clubName, saveDate)
+    : null;
   useEffect(() => {
-    if (!hasJourneyDiffCta) {
-      journeyDiffCtaShownRef.current = false;
+    journeyDiffCtaPreferenceSubscription.ensure();
+    if (!journeyDiffCtaKey) {
+      lastShownJourneyDiffCtaKey = null;
       return;
     }
-    if (journeyDiffCtaShownRef.current) return;
-    journeyDiffCtaShownRef.current = true;
+    if (!isUsageSignalsEnabled()) {
+      lastShownJourneyDiffCtaKey = null;
+      return;
+    }
+    if (lastShownJourneyDiffCtaKey === journeyDiffCtaKey) return;
+    lastShownJourneyDiffCtaKey = journeyDiffCtaKey;
     captureEvent('journey_diff_cta_shown', { source: 'mobile_home_tile' });
-  }, [hasJourneyDiffCta]);
+  }, [journeyDiffCtaKey]);
 
   const partialKind = isDemoMode
     ? null

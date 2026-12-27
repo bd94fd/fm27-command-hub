@@ -303,6 +303,14 @@ export type ActionRadarDomainValue =
 export type ActionRadarTargetTabValue =
   'sync' | 'tactics' | 'squad' | 'recruitment' | 'staff' | 'setpieces' | 'matches';
 export type ActionRadarPanelControlValue = 'card_collapse' | 'show_all_rows';
+export type TacticsBlueprintActionValue =
+  'tactic_switched' | 'phase_switched' | 'role_confirmed' | 'audit_requested';
+export type TacticsBlueprintPhaseValue = 'ip' | 'oop';
+export type TacticsFitViewValue = 'ranker' | 'retraining';
+export type TacticsPresetInstructionsActionValue =
+  'mentality_changed' | 'instruction_toggled' | 'loaded_from_save' | 'copied_from_save';
+export type TacticsPresetInstructionPhaseValue =
+  'inPossession' | 'inTransition' | 'outOfPossession';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -425,7 +433,12 @@ ART:act_now|soon|fyi
 ARF:all|act_now|soon|fyi
 ARD:promises|mentoring|loans|contracts|finances|shortlist|squad_staff
 ARB:sync|tactics|squad|recruitment|staff|setpieces|matches
-ARC:card_collapse|show_all_rows`;
+ARC:card_collapse|show_all_rows
+TBA:tactic_switched|phase_switched|role_confirmed|audit_requested
+TBP:ip|oop
+TFV:ranker|retraining
+TPIA:mentality_changed|instruction_toggled|loaded_from_save|copied_from_save
+TPIP:inPossession|inTransition|outOfPossession`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -529,6 +542,18 @@ tactics_best_xi_applied:filled_slot_count=i
 tactics_slots_reset:cleared_slot_count=i
 tactics_ball_sim_toggled:enabled=b
 tactics_zone_grid_toggled:enabled=b
+tactics_blueprint_toggled:expanded=b,has_last_match=b,saved_tactic_count=i
+tactics_blueprint_action:action=TBA,phase=TBP
+tactics_blueprint_overrides_reset:cleared_count=i
+tactics_companion_mode_toggled:enabled=b
+tactics_companion_wake_lock_toggled:enabled=b,supported=b
+tactics_companion_checklist_toggled:checked=b,checked_count=i
+tactics_companion_checklist_reset:cleared_count=i
+tactics_fit_drawer_toggled:expanded=b
+tactics_fit_view_changed:view=TFV,candidate_count=i
+tactics_fit_shape_applied:rank=i,is_top_ranked=b,sharpness_filter_active=b
+tactics_preset_instructions_updated:action=TPIA,phase=TPIP,active_instruction_count=i
+tactics_preset_instructions_reset:
 role_weight_editor_opened:source=RWS,has_custom_weights=b
 role_weight_profile_selected:is_default=b,profile_count=i
 role_weight_profile_created:profile_count=i
@@ -799,6 +824,33 @@ export type AnalyticsEventProperties = {
   tactics_slots_reset: { cleared_slot_count: number };
   tactics_ball_sim_toggled: { enabled: boolean };
   tactics_zone_grid_toggled: { enabled: boolean };
+  tactics_blueprint_toggled: {
+    expanded: boolean;
+    has_last_match: boolean;
+    saved_tactic_count: number;
+  };
+  tactics_blueprint_action: {
+    action: TacticsBlueprintActionValue;
+    phase?: TacticsBlueprintPhaseValue;
+  };
+  tactics_blueprint_overrides_reset: { cleared_count: number };
+  tactics_companion_mode_toggled: { enabled: boolean };
+  tactics_companion_wake_lock_toggled: { enabled: boolean; supported: boolean };
+  tactics_companion_checklist_toggled: { checked: boolean; checked_count: number };
+  tactics_companion_checklist_reset: { cleared_count: number };
+  tactics_fit_drawer_toggled: { expanded: boolean };
+  tactics_fit_view_changed: { view: TacticsFitViewValue; candidate_count: number };
+  tactics_fit_shape_applied: {
+    rank: number;
+    is_top_ranked: boolean;
+    sharpness_filter_active: boolean;
+  };
+  tactics_preset_instructions_updated: {
+    action: TacticsPresetInstructionsActionValue;
+    phase?: TacticsPresetInstructionPhaseValue;
+    active_instruction_count: number;
+  };
+  tactics_preset_instructions_reset: Record<string, never>;
   role_weight_editor_opened: {
     source: RoleWeightEditorSourceValue;
     has_custom_weights: boolean;

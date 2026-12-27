@@ -14,6 +14,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
+import { captureEvent } from '../../utils/telemetry';
 
 export type FitRetrainingDrawerView = 'ranker' | 'retraining';
 
@@ -59,6 +60,25 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
     [activeSlots],
   );
 
+  const handleViewChange = (nextView: FitRetrainingDrawerView) => {
+    if (nextView === activeView) return;
+    setActiveView(nextView);
+    captureEvent('tactics_fit_view_changed', {
+      view: nextView,
+      candidate_count:
+        nextView === 'ranker' ? rankedFormations.length : retrainingCandidates.length,
+    });
+  };
+
+  const handleApplyRankedShape = (entry: (typeof rankedFormations)[number]) => {
+    captureEvent('tactics_fit_shape_applied', {
+      rank: entry.rank,
+      is_top_ranked: entry.rank === 1,
+      sharpness_filter_active: sharpnessFilterActive,
+    });
+    onApplyShape(entry.shape);
+  };
+
   return (
     <section
       id={id}
@@ -87,7 +107,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
             <button
               type="button"
               aria-pressed={activeView === 'ranker'}
-              onClick={() => setActiveView('ranker')}
+              onClick={() => handleViewChange('ranker')}
               className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 basis-[7rem] sm:flex-initial sm:basis-auto min-w-0 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-normal text-center desktop-shell:whitespace-nowrap border ${
                 activeView === 'ranker'
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
@@ -99,7 +119,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
             <button
               type="button"
               aria-pressed={activeView === 'retraining'}
-              onClick={() => setActiveView('retraining')}
+              onClick={() => handleViewChange('retraining')}
               className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 basis-[7rem] sm:flex-initial sm:basis-auto min-w-0 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-normal text-center desktop-shell:whitespace-nowrap border ${
                 activeView === 'retraining'
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
@@ -224,7 +244,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                             <PrimaryButton
                               size="sm"
                               aria-label={`Apply ${entry.shape}`}
-                              onClick={() => onApplyShape(entry.shape)}
+                              onClick={() => handleApplyRankedShape(entry)}
                               className="min-w-[44px] desktop-shell:min-w-0"
                             >
                               Apply
@@ -233,7 +253,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                             <button
                               type="button"
                               aria-label={`Apply ${entry.shape}`}
-                              onClick={() => onApplyShape(entry.shape)}
+                              onClick={() => handleApplyRankedShape(entry)}
                               className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] desktop-shell:min-w-0 px-3 rounded-lg type-meta font-semibold transition cursor-pointer bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
                             >
                               Apply
