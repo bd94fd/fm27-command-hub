@@ -6067,4 +6067,253 @@ describe('offlineBriefingEngine', () => {
     });
     assert.match(fastSyncRecapRes.analysisMarkdown, /Fast Sync:/);
   });
+
+  it('R864: scopes multi-season Loan Watch and Season Recap fallback to the active season and applies current-turn follow-up precedence for shortlist and playbook', () => {
+    // 1) Multi-season save: 38 prior-season matches (2026-27) + 3 current-season matches (2027-28)
+    const priorSeasonMatches = Array.from({ length: 38 }, (_, idx) => ({
+      id: `r864-prior-${idx + 1}`,
+      eventNumber: idx + 1,
+      date: `2026-${String(8 + Math.floor(idx / 5)).padStart(2, '0')}-${String(1 + (idx % 25)).padStart(2, '0')}`,
+      competition: 'Challenger Pro League',
+      opponent: `Prior Rival ${idx + 1}`,
+      venue: (idx % 2 === 0 ? 'H' : 'A') as 'H' | 'A',
+      result: 'W' as const,
+      score: '2-1',
+      xGFor: 1.8,
+      xGAgainst: 0.9,
+      possession: 54,
+      shotsFor: '12 (5)',
+      shotsAgainst: '7 (3)',
+      cccFor: 2,
+      cccAgainst: 1,
+      passCompletion: 82,
+      goalTimeline: '',
+      potm: 'Squad Member 1',
+      defensiveWatchpoints: '',
+      tacticalAudit: '',
+    }));
+    const currentSeasonMatches = [1, 2, 3].map((idx) => ({
+      id: `r864-curr-${idx}`,
+      eventNumber: 38 + idx,
+      date: `2027-08-${String(10 + idx * 5).padStart(2, '0')}`,
+      competition: 'Challenger Pro League',
+      opponent: `Current Rival ${idx}`,
+      venue: 'H' as const,
+      result: 'W' as const,
+      score: '2-0',
+      xGFor: 2.1,
+      xGAgainst: 0.6,
+      possession: 57,
+      shotsFor: '14 (6)',
+      shotsAgainst: '6 (2)',
+      cccFor: 3,
+      cccAgainst: 0,
+      passCompletion: 85,
+      goalTimeline: '',
+      potm: 'Active Loanee',
+      defensiveWatchpoints: '',
+      tacticalAudit: '',
+    }));
+
+    const activeLoanee = makePlayer({
+      id: 'p-loanee-50',
+      number: 50,
+      name: 'Active Loanee',
+      position: 'M (C)',
+      minutes: 240,
+      apps: '3',
+      rating: 7.3,
+      onLoan: true,
+      wagePw: 2500,
+    });
+
+    const multiSeasonInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '28/08/2027',
+      nextFixture: 'Lommel SK (H)',
+      leagueStandingSub: '1st (9 pts)',
+      wageSpend: '€18.0K/wk',
+      balance: '€1.20M',
+      players: [
+        activeLoanee,
+        ...Array.from({ length: 12 }, (_, i) =>
+          makePlayer({ id: `p-r864-${i + 1}`, number: i + 1, name: `Squad Member ${i + 1}` }),
+        ),
+      ],
+      matches: [...priorSeasonMatches, ...currentSeasonMatches],
+      hydratedFmSave: null,
+    };
+
+    const recapFallback = buildOfflineTacticalBriefing({
+      ...multiSeasonInput,
+      userQuery: 'Give me our season recap and awards',
+    });
+    assert.match(recapFallback.analysisMarkdown, /\b3 GP\b/);
+    assert.doesNotMatch(recapFallback.analysisMarkdown, /\b41 GP\b/);
+
+    const loanWatchRes = buildOfflineTacticalBriefing({
+      ...multiSeasonInput,
+      userQuery: 'Check our active loans and loan watch verdicts',
+    });
+    assert.match(loanWatchRes.analysisMarkdown, /Active Loanee/);
+    assert.doesNotMatch(
+      loanWatchRes.analysisMarkdown,
+      /Cut \/ End Loan|Underused|41 matches/i,
+      'Active loanee with 240 mins in 3 current-season matches must not receive a false cut verdict',
+    );
+
+    // 2) Shortlist follow-up precedence: attribute re-sort + bidirectional position bucket switch
+    const shortlistTargets = [
+      {
+        uid: 86401,
+        name: 'Slow Striker',
+        primaryPosition: 'ST (C)',
+        positions: ['ST (C)'],
+        age: 24,
+        nationality: 'Belgium',
+        currentClub: 'KVC Westerlo',
+        isFreeAgent: false,
+        estimatedFee: 200_000,
+        wagePw: 1800,
+        abilityStars: 4.0,
+        potentialStars: 4.5,
+        attributes: { finishing: 16, pace: 15, stamina: 10 },
+      },
+      {
+        uid: 86402,
+        name: 'Engine Striker',
+        primaryPosition: 'ST (C)',
+        positions: ['ST (C)'],
+        age: 23,
+        nationality: 'Belgium',
+        currentClub: 'Lommel SK',
+        isFreeAgent: false,
+        estimatedFee: 200_000,
+        wagePw: 1600,
+        abilityStars: 3.5,
+        potentialStars: 4.0,
+        attributes: { finishing: 13, pace: 13, stamina: 18 },
+      },
+      {
+        uid: 86403,
+        name: 'Left Back Target',
+        primaryPosition: 'D (L)',
+        positions: ['D (L)'],
+        age: 22,
+        nationality: 'Belgium',
+        currentClub: 'Deinze',
+        isFreeAgent: false,
+        estimatedFee: 180_000,
+        wagePw: 1400,
+        abilityStars: 3.5,
+        potentialStars: 4.0,
+        attributes: { tackling: 14, pace: 15, stamina: 16 },
+      },
+    ];
+    const shortlistInput = {
+      ...multiSeasonInput,
+      trackedTargets: shortlistTargets as unknown as Parameters<
+        typeof buildOfflineTacticalBriefing
+      >[0]['trackedTargets'],
+    };
+
+    // 2a) "Show my striker shortlist" -> "Sort by stamina" keeps ST and ranks Engine Striker first
+    const sortFollowUp = buildOfflineTacticalBriefing({
+      ...shortlistInput,
+      userQuery: 'Sort by stamina',
+      priorTurnsForHistory: [
+        { id: 'u1', role: 'user', userText: 'Show my striker shortlist' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          screenDetected: 'Local Briefing — Shortlist & Recruitment',
+          analysisMarkdown: '### KVV Zelzate — Shortlist & Recruitment Briefing',
+        },
+      ],
+    });
+    assert.equal(sortFollowUp.screenDetected, 'Local Briefing — Shortlist & Recruitment');
+    assert.match(sortFollowUp.analysisMarkdown, /Filtered for \*\*ST\*\*/);
+    assert.match(sortFollowUp.analysisMarkdown, /Sorted by Requested Attribute:\*\* Stamina/);
+    const engineIdx = sortFollowUp.analysisMarkdown.indexOf('Engine Striker');
+    const slowIdx = sortFollowUp.analysisMarkdown.indexOf('Slow Striker');
+    assert.ok(engineIdx !== -1 && slowIdx !== -1 && engineIdx < slowIdx);
+    assert.equal(sortFollowUp.analysisMarkdown.indexOf('Left Back Target'), -1);
+
+    // 2b) "Show my striker shortlist" -> "What about left-backs?" switches bucket to LB
+    const lbSwitch = buildOfflineTacticalBriefing({
+      ...shortlistInput,
+      userQuery: 'What about left-backs?',
+      priorTurnsForHistory: [
+        { id: 'u1', role: 'user', userText: 'Show my striker shortlist' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          screenDetected: 'Local Briefing — Shortlist & Recruitment',
+          analysisMarkdown: '### KVV Zelzate — Shortlist & Recruitment Briefing',
+        },
+      ],
+    });
+    assert.equal(lbSwitch.screenDetected, 'Local Briefing — Shortlist & Recruitment');
+    assert.match(lbSwitch.analysisMarkdown, /Filtered for \*\*LB\*\*/);
+    assert.match(lbSwitch.analysisMarkdown, /Left Back Target/);
+    assert.equal(lbSwitch.analysisMarkdown.indexOf('Engine Striker'), -1);
+
+    // 2c) Reverse switch: "Show my left-back shortlist" -> "What about strikers?" switches bucket to ST
+    const stSwitch = buildOfflineTacticalBriefing({
+      ...shortlistInput,
+      userQuery: 'What about strikers?',
+      priorTurnsForHistory: [
+        { id: 'u1', role: 'user', userText: 'Show my left-back shortlist' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          screenDetected: 'Local Briefing — Shortlist & Recruitment',
+          analysisMarkdown: '### KVV Zelzate — Shortlist & Recruitment Briefing',
+        },
+      ],
+    });
+    assert.equal(stSwitch.screenDetected, 'Local Briefing — Shortlist & Recruitment');
+    assert.match(stSwitch.analysisMarkdown, /Filtered for \*\*ST\*\*/);
+    assert.match(stSwitch.analysisMarkdown, /Engine Striker/);
+    assert.equal(stSwitch.analysisMarkdown.indexOf('Left Back Target'), -1);
+
+    // 3) Playbook follow-up precedence searches current turn terms before prior turn text
+    const playbookFollowUp = buildOfflineTacticalBriefing({
+      ...multiSeasonInput,
+      userQuery: 'What about corners?',
+      priorTurnsForHistory: [
+        { id: 'u1', role: 'user', userText: 'Explain how Dual-Phase IP/OOP tactics work in FM27' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          screenDetected: 'Local Briefing — Playbook (tactics)',
+          analysisMarkdown: '### Dual-Phase IP/OOP Tactics',
+        },
+      ],
+    });
+    assert.ok(playbookFollowUp.analysisMarkdown.length > 0);
+
+    const emptyPlaybookFollowUp = buildOfflineTacticalBriefing({
+      clubName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+      userQuery: 'What about Squad Cost Ratio?',
+      priorTurnsForHistory: [
+        { id: 'u1', role: 'user', userText: 'Explain how Dual-Phase IP/OOP tactics work in FM27' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          screenDetected: 'Local Briefing — Playbook (tactics)',
+          analysisMarkdown: '### Dual-Phase IP/OOP Tactics',
+        },
+      ],
+    });
+    assert.match(emptyPlaybookFollowUp.analysisMarkdown, /Squad Cost Ratio|SCR/i);
+  });
 });

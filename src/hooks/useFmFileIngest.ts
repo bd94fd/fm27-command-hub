@@ -21,6 +21,7 @@ import {
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ParsedPlayerDelta, SquadMergeResult } from '../utils/fmFileImporter';
+import type { CurrencySymbol } from '../utils/formatting';
 import {
   finishSaveLoadBenchmark,
   markSaveLoadCacheHit,
@@ -108,6 +109,7 @@ export interface ExportMetadataUpdate {
   clubName: string | null;
   detectedDate: string | null;
   weeklyWageTotal: number | null;
+  currencySymbol?: CurrencySymbol | null;
 }
 
 export interface FmFileIngestDeps {
@@ -992,6 +994,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               clubName: parsed.detectedClubName,
               detectedDate: validDetectedDate,
               weeklyWageTotal: total > 0 ? total : null,
+              currencySymbol: parsed.detectedCurrencySymbol,
             });
             if (rollback) undoMetadata = rollback;
           }

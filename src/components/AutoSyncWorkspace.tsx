@@ -42,7 +42,7 @@ import {
   type SelectTabHandler,
 } from '../utils/navigationUrl';
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT } from '../utils/sectionLabels';
-import { resolveCurrencySymbol } from '../utils/formatting';
+import { resolveCurrencySymbol, type CurrencySymbol } from '../utils/formatting';
 import { resolveImportCoverage } from '../utils/emptyStateCopy';
 import {
   HubOnboardingCard,
@@ -62,6 +62,7 @@ import {
 } from '../utils/personalPlaybookMeta';
 import { isMemoryStorage } from '../utils/browserStorage';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
 import { IconButton } from './IconButton';
 import {
@@ -292,6 +293,7 @@ interface AutoSyncWorkspaceProps {
     clubName: string | null;
     detectedDate: string | null;
     weeklyWageTotal: number | null;
+    currencySymbol?: CurrencySymbol | null;
   }) => (() => void) | void;
   onAddMatch: (match: MatchLogEntry) => void;
   onApplyPlayerUpdates?: (updates: PlayerAutoUpdate[]) => Promise<string[]> | string[] | void;
@@ -483,6 +485,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     sessionResetNonce,
     storage: sessionStorage,
   } = useWorkspaceSession();
+  const { currencySymbol: contextCurrencySymbol } = useCurrency();
   const effectiveIsDemoMode = isDemoMode || sessionIsDemoMode;
   const chatClubKey = useMemo(
     () => resolveChatClubKey(clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid ?? null),
@@ -1087,6 +1090,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     balance,
     chatClubKeyRef,
     clubName,
+    currencySymbol: contextCurrencySymbol,
     currentSaveDate,
     customSlots,
     customTacticPresets,
@@ -2735,6 +2739,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                           wageSpend,
                           hydratedFmSave?.balanceLabel,
                           hydratedFmSave?.wageComplianceLabel,
+                          contextCurrencySymbol,
                         )
                       : undefined
                   }
@@ -2865,8 +2870,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     latestJourneyReport={latestJourneyReport}
                     currencySymbol={resolveCurrencySymbol(
                       balance,
+                      wageSpend,
                       hydratedFmSave?.balanceLabel,
                       hydratedFmSave?.wageComplianceLabel,
+                      contextCurrencySymbol,
                     )}
                     onNavigate={
                       onNavigate

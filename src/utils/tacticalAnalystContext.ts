@@ -284,6 +284,8 @@ export interface LiveAnalystStateInput {
   storage?: StorageLike | null;
   /** Optional prior save history points for R764 post-cutoff budget reconciliation. */
   priorSnapshots?: ReadonlyArray<SaveHistoryPoint> | null;
+  /** Optional explicit currency symbol (e.g. from structured exports without wage/balance labels). */
+  currencySymbol?: CurrencySymbol;
 }
 
 /**
@@ -2595,6 +2597,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       state.wageSpend,
       hydratedFmSave?.balanceLabel,
       hydratedFmSave?.wageComplianceLabel,
+      state.currencySymbol,
     ) ?? DEFAULT_CURRENCY_SYMBOL;
   const hasSaveOrSquad = players.length > 0 || Boolean(hydratedFmSave);
   const initialBlocks: PriorityContextBlock[] = [
