@@ -50,7 +50,6 @@ import {
   type HubOnboardingImportError,
 } from './analyst/HubOnboardingCard';
 import {
-  clearFirstTasksDismissed,
   FIRST_TASKS,
   persistFirstTasksDismissed,
   readFirstTasksDismissed,
@@ -758,7 +757,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   const lastSessionHydrationKeyRef = useRef<string>(`${effectiveIsDemoMode}::${sessionResetNonce}`);
   const lastSessionStorageRef = useRef(sessionStorage);
-  const lastDemoModeRef = useRef<boolean>(effectiveIsDemoMode);
 
   const cancelActiveFmDecode = (manual = false) => {
     const state = fmImportStateRef.current;
@@ -824,7 +822,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     };
 
     const nextSessionKey = `${effectiveIsDemoMode}::${sessionResetNonce}`;
-    const didDemoModeChange = lastDemoModeRef.current !== effectiveIsDemoMode;
     const didSessionChange =
       lastSessionHydrationKeyRef.current !== nextSessionKey ||
       lastSessionStorageRef.current !== sessionStorage;
@@ -833,7 +830,6 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       resetTransientImportState();
       lastSessionHydrationKeyRef.current = nextSessionKey;
       lastSessionStorageRef.current = sessionStorage;
-      lastDemoModeRef.current = effectiveIsDemoMode;
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
     };
     const { nextState, didResetSnapshot } = resolveClubChatHydration({
@@ -843,39 +839,29 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       lastSnapshotResetNonce: lastSnapshotResetNonceRef.current,
       loadHistory: (key) => loadClubChatHistory(key, sessionStorage),
     });
-    if (didResetSnapshot) {
-      abortActiveDispatchForContextSwitch();
-      lastSnapshotResetNonceRef.current = snapshotResetNonce;
-      syncSessionState();
-      if (nextState) setChatState(nextState);
-      setChatError(null);
-      setChatFallbackNotice(null);
-      if (effectiveIsDemoMode || didDemoModeChange) {
-        // Demo Mode entry/exit must never wipe real onboarding dismissal in persistent storage;
-        // re-hydrate from the active browser storage scope instead.
-        setDismissedFirstTasks(readFirstTasksDismissed());
-      } else {
-        clearFirstTasksDismissed();
-        setDismissedFirstTasks(false);
-      }
-      return;
-    }
-    if (didSessionChange) {
-      const activeDispatchSession = activeDispatchSessionRef.current;
-      const isDispatchAlreadyForNextSession =
-        activeDispatchSession !== null &&
-        activeDispatchSession.sessionKey === nextSessionKey &&
-        activeDispatchSession.storage === sessionStorage &&
-        (activeDispatchClubKeyRef.current === chatClubKey ||
-          activeDispatchSession.clubKey === chatClubKey);
-      if (!isDispatchAlreadyForNextSession) {
+    if (didResetSnapshot || didSessionChange) {
+      if (didResetSnapshot) {
         abortActiveDispatchForContextSwitch();
+        lastSnapshotResetNonceRef.current = snapshotResetNonce;
+      } else {
+        const activeDispatchSession = activeDispatchSessionRef.current;
+        const isDispatchAlreadyForNextSession =
+          activeDispatchSession !== null &&
+          activeDispatchSession.sessionKey === nextSessionKey &&
+          activeDispatchSession.storage === sessionStorage &&
+          (activeDispatchClubKeyRef.current === chatClubKey ||
+            activeDispatchSession.clubKey === chatClubKey);
+        if (!isDispatchAlreadyForNextSession) {
+          abortActiveDispatchForContextSwitch();
+        }
       }
       syncSessionState();
-      setChatState({
-        clubKey: chatClubKey,
-        turns: loadClubChatHistory(chatClubKey, sessionStorage),
-      });
+      setChatState(
+        nextState ?? {
+          clubKey: chatClubKey,
+          turns: loadClubChatHistory(chatClubKey, sessionStorage),
+        },
+      );
       setDismissedFirstTasks(readFirstTasksDismissed());
       if (typeof window !== 'undefined') {
         const resolved = resolveDecodeTargetState(

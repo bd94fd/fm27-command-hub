@@ -50,6 +50,7 @@ import { clearAllBrowserStorage, runClearAllData } from '../hooks/clearAllDataRu
 import { useClearAllData } from '../hooks/useClearAllData';
 import { buildLocalCacheStatusSummary, readLocalCacheDiagnostics } from './mobileNavHelpers';
 import {
+  clearFirstTasksDismissed,
   FM27_FIRST_TASKS_DISMISSED_KEY,
   persistFirstTasksDismissed,
   readFirstTasksDismissed,
@@ -76,7 +77,11 @@ import {
   DNA_STORAGE_KEY,
   loadPersistedClubDnaWeights,
 } from './clubDnaEngine';
-import { DECODE_TARGET_STORAGE_KEY } from './decodeTarget';
+import {
+  clearDecodeTarget,
+  DECODE_TARGET_STORAGE_KEY,
+  writeStoredDecodeTarget,
+} from './decodeTarget';
 import {
   buildClubGovernanceState,
   buildLastMatchTacticBlueprint,
@@ -3178,6 +3183,232 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
 
     assert.equal(realStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
     assert.equal(view.queryByText('Start with your squad'), null);
+  });
+
+  test('R850: AutoSyncWorkspace preserves dismissed onboarding checklist across non-demo snapshot resets', () => {
+    const realStorage = resolvePersistentBrowserStorage();
+    assert.ok(realStorage);
+    persistFirstTasksDismissed(realStorage);
+    assert.equal(readFirstTasksDismissed(realStorage), true);
+
+    const player = makePlayerRecord({ id: 'p-r850-1', name: 'Club Captain', age: 27 });
+    const baseProps = {
+      players: [player],
+      staff: [],
+      matches: [],
+      currentSaveDate: '15 Feb 2027',
+      clubName: 'Real FC',
+      hydratedFmSave: null,
+      onAddMatch: () => {},
+      onNavigate: () => {},
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:real-fc" sessionResetNonce={0}>
+        <AutoSyncWorkspace {...baseProps} isDemoMode={false} snapshotResetNonce={0} />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(view.queryByText('Start with your squad'), null);
+    assert.equal(realStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+
+    // Simulate save switch / .fm import / backup restore / cross-tab sync where both nonces increment
+    view.rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:other-fc" sessionResetNonce={1}>
+        <AutoSyncWorkspace
+          {...baseProps}
+          clubName="Other FC"
+          isDemoMode={false}
+          snapshotResetNonce={1}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(realStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+    assert.equal(view.queryByText('Start with your squad'), null);
+
+    // Simulate snapshotResetNonce-only increment in non-demo mode
+    view.rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:other-fc" sessionResetNonce={1}>
+        <AutoSyncWorkspace
+          {...baseProps}
+          clubName="Other FC"
+          isDemoMode={false}
+          snapshotResetNonce={2}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(realStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+    assert.equal(view.queryByText('Start with your squad'), null);
+  });
+
+  test('R850: AutoSyncWorkspace rehydrates onboarding checklist and decodeTarget after Clear All Data wipes storage', () => {
+    const realStorage = resolvePersistentBrowserStorage();
+    assert.ok(realStorage);
+    persistFirstTasksDismissed(realStorage);
+    writeStoredDecodeTarget('server', realStorage);
+
+    const player = makePlayerRecord({ id: 'p-r850-2', name: 'Reset Striker', age: 23 });
+    const baseProps = {
+      staff: [],
+      matches: [],
+      currentSaveDate: '15 Feb 2027',
+      clubName: 'Real FC',
+      hydratedFmSave: null,
+      onAddMatch: () => {},
+      onNavigate: () => {},
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:real-fc" sessionResetNonce={0}>
+        <AutoSyncWorkspace {...baseProps} players={[]} isDemoMode={false} snapshotResetNonce={0} />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(
+      view.getByRole('button', { name: 'Server decoder' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(
+      view.getByRole('button', { name: 'On this device' }).getAttribute('aria-pressed'),
+      'false',
+    );
+
+    // Matches clearAllBrowserStorage ordering: wipe keys before snapshotResetNonce increments
+    clearFirstTasksDismissed(realStorage);
+    clearDecodeTarget(realStorage);
+
+    view.rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="general" sessionResetNonce={1}>
+        <AutoSyncWorkspace
+          {...baseProps}
+          clubName="Awaiting .fm Save"
+          players={[]}
+          isDemoMode={false}
+          snapshotResetNonce={1}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(
+      view.getByRole('button', { name: 'On this device' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(
+      view.getByRole('button', { name: 'Server decoder' }).getAttribute('aria-pressed'),
+      'false',
+    );
+
+    // Loading a fresh save after Clear All Data shows the quick-start checklist again
+    view.rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:fresh-fc" sessionResetNonce={1}>
+        <AutoSyncWorkspace
+          {...baseProps}
+          clubName="Fresh FC"
+          players={[player]}
+          isDemoMode={false}
+          snapshotResetNonce={1}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.ok(view.getByText('Start with your squad'));
+  });
+
+  test('R850: AutoSyncWorkspace rehydrates and isolates decodeTarget across Demo Mode toggles with synced nonces', () => {
+    const realStorage = resolvePersistentBrowserStorage();
+    assert.ok(realStorage);
+    writeStoredDecodeTarget('server', realStorage);
+
+    const baseProps = {
+      players: [],
+      staff: [],
+      matches: [],
+      currentSaveDate: '--',
+      hydratedFmSave: null,
+      onAddMatch: () => {},
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:real-fc" sessionResetNonce={0}>
+        <AutoSyncWorkspace
+          {...baseProps}
+          clubName="Real FC"
+          isDemoMode={false}
+          snapshotResetNonce={0}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(
+      view.getByRole('button', { name: 'Server decoder' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(
+      view.getByRole('button', { name: 'On this device' }).getAttribute('aria-pressed'),
+      'false',
+    );
+
+    // Enter Demo Mode with both nonces incrementing together (CommandHubApp wiring)
+    view.rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:fc-northbridge"
+        sessionResetNonce={1}
+      >
+        <AutoSyncWorkspace
+          {...baseProps}
+          clubName="FC Northbridge"
+          isDemoMode={true}
+          snapshotResetNonce={1}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(
+      view.getByRole('button', { name: 'On this device' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(
+      view.getByRole('button', { name: 'Server decoder' }).getAttribute('aria-pressed'),
+      'false',
+    );
+
+    // Toggling decodeTarget inside Demo Mode must not overwrite real localStorage
+    fireEvent.click(view.getByRole('button', { name: 'Server decoder' }));
+    assert.equal(
+      view.getByRole('button', { name: 'Server decoder' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    fireEvent.click(view.getByRole('button', { name: 'On this device' }));
+    assert.equal(
+      view.getByRole('button', { name: 'On this device' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(realStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'server');
+
+    // Exit Demo Mode with both nonces incrementing together -> restores real 'server' preference
+    view.rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:real-fc" sessionResetNonce={2}>
+        <AutoSyncWorkspace
+          {...baseProps}
+          clubName="Real FC"
+          isDemoMode={false}
+          snapshotResetNonce={2}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(
+      view.getByRole('button', { name: 'Server decoder' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(
+      view.getByRole('button', { name: 'On this device' }).getAttribute('aria-pressed'),
+      'false',
+    );
+    assert.equal(realStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'server');
   });
 
   test('R571: AppMainContent wires session-scoped dependencies for syncPlaybookSummary and loadedPlaybookRules', () => {
