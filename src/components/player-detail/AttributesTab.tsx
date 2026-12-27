@@ -254,7 +254,7 @@ export function AttributesTab({
       </div>
 
       {/* Mobile-only attribute pillar filter so Android users don't scroll 36 rows */}
-      <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-800 surface-recessed p-1 md:hidden">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-1 rounded-xl border border-slate-800 surface-recessed p-1 md:hidden">
         {(
           [
             { id: 'all', label: 'All' },

@@ -1509,4 +1509,27 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       assert.ok(screen.getByRole('dialog', { name: /Role Weight Editor/i }));
     });
   });
+
+  test('R874: uses auto-fit wrapping grid for Opposition Defensive Block and wraps Slot Editor Fit badge without shrink-0', async () => {
+    render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+
+    // 1. Expand Opposition Overlay controls and verify Defensive Block group uses rem-based auto-fit grid
+    const oppOverlayToggle = screen.getByRole('button', { name: /Opponent Overlay|Opposition/i });
+    fireEvent.click(oppOverlayToggle);
+
+    const blockGroup = await waitFor(() =>
+      screen.getByRole('group', { name: 'Opponent defensive block height' }),
+    );
+    assert.match(blockGroup.className, /grid-cols-\[repeat\(auto-fit,minmax\(5\.5rem,1fr\)\)\]/);
+    assert.doesNotMatch(blockGroup.className, /\bgrid-cols-3\b/);
+
+    // 2. Select ST slot and verify Slot Editor Fit StatusBadge wraps cleanly without shrink-0
+    const stTile = getPitchTileBySlotPrefix(harness.document, 'ST');
+    fireEvent.click(stTile);
+
+    const fitBadge = await waitFor(() => screen.getByText(/Fit \d+% \(IP \d+% \/ OOP \d+%\)/));
+    assert.match(fitBadge.className, /\bwhitespace-normal\b/);
+    assert.doesNotMatch(fitBadge.className, /\bwhitespace-nowrap\b/);
+    assert.doesNotMatch(fitBadge.className, /\bshrink-0\b/);
+  });
 });

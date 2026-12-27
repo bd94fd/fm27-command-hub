@@ -285,7 +285,7 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
                 Contract Clauses &amp; Match Bonuses
               </SectionHeading>
               {player.contractDetails?.promisedPlayingTime && (
-                <StatusBadge tone="info" size="sm">
+                <StatusBadge tone="info" size="sm" wrap>
                   Promised: {player.contractDetails.promisedPlayingTime}
                 </StatusBadge>
               )}
@@ -373,6 +373,7 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
                             : 'neutral'
                       }
                       size="sm"
+                      wrap
                       className="font-mono"
                     >
                       {formatContractClauseSummary(clause, currencySymbol)}

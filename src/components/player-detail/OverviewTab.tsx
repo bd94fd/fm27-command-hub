@@ -160,7 +160,9 @@ export function OverviewTab({
             Scouting Verdict
           </SectionHeading>
           {analysis.squadDepth && (
-            <StatusBadge tone="neutral">{analysis.squadDepth.summary}</StatusBadge>
+            <StatusBadge tone="neutral" wrap>
+              {analysis.squadDepth.summary}
+            </StatusBadge>
           )}
         </div>
         <p className="text-sm text-slate-200 leading-relaxed">{analysis.scoutingVerdict}</p>
@@ -432,7 +434,7 @@ export function OverviewTab({
                 analysis.development.audit.intensity.livePlanLabel ??
                 formatPlayerTrainingPlanBadge(player);
               return livePlan ? (
-                <StatusBadge tone="positive" size="xs" className="font-medium">
+                <StatusBadge tone="positive" size="xs" wrap className="font-medium">
                   Live Plan: {livePlan}
                 </StatusBadge>
               ) : null;

@@ -388,4 +388,58 @@ describe('MatchdayCompanionView wake-lock, checklist, and fallback flows', () =>
     assert.deepEqual(toggled, ['kickoff']);
     assert.equal(resetCalls, 1);
   });
+
+  test('R874: wraps header, player card, set-piece, and checklist rows and enables wrapping on StatusBadges without shrink-0', () => {
+    const slot = makeSlot({
+      ipRole: 'Complete Forward',
+      oopRole: 'Splitting Outlet Centre Forward',
+      player: makePlayer({ name: 'Very Long Striker Name For Reflow' }),
+    });
+
+    render(
+      <MatchdayCompanionView
+        clubName="KVV Zelzate"
+        nextFixture="vs Club Brugge (H)"
+        activeShape="4-3-3 DM Wide"
+        slots={[slot]}
+        allPlayers={[slot.player!]}
+      />,
+    );
+
+    // Header formation badge and its flex row
+    const shapeBadge = screen.getByText('4-3-3 DM Wide');
+    assert.match(shapeBadge.className, /\bwhitespace-normal\b/);
+    assert.doesNotMatch(shapeBadge.className, /\bwhitespace-nowrap\b/);
+    const titleRow = shapeBadge.parentElement;
+    assert.ok(titleRow, 'Expected title + formation row');
+    assert.match(titleRow.className, /\bflex-wrap\b/);
+    assert.match(titleRow.className, /\bmin-w-0\b/);
+
+    // Durability badge wraps without shrink-0 inside a flex-wrap min-w-0 row
+    const durBadge = screen.getByTitle('Stamina & Natural Fitness (Durability)');
+    assert.match(durBadge.className, /\bwhitespace-normal\b/);
+    assert.doesNotMatch(durBadge.className, /\bwhitespace-nowrap\b/);
+    assert.doesNotMatch(durBadge.className, /\bshrink-0\b/);
+    const cardHeaderRow = durBadge.parentElement;
+    assert.ok(cardHeaderRow, 'Expected player card header row');
+    assert.match(cardHeaderRow.className, /\bflex-wrap\b/);
+    assert.match(cardHeaderRow.className, /\bmin-w-0\b/);
+
+    // IP / OOP role badges wrap cleanly
+    const ipBadge = screen.getByText('IP: Complete Forward');
+    const oopBadge = screen.getByText('OOP: Splitting Outlet Centre Forward');
+    assert.match(ipBadge.className, /\bwhitespace-normal\b/);
+    assert.match(oopBadge.className, /\bwhitespace-normal\b/);
+
+    // Set-piece assignment rows and checklist header wrap cleanly
+    const nearPostRow = screen.getByText('Near-Post Aerial Flick:').parentElement;
+    assert.ok(nearPostRow);
+    assert.match(nearPostRow.className, /\bflex-wrap\b/);
+    assert.match(nearPostRow.className, /\bmin-w-0\b/);
+
+    const checklistHeaderRow = screen.getByText('Select to check off in-game').parentElement;
+    assert.ok(checklistHeaderRow);
+    assert.match(checklistHeaderRow.className, /\bflex-wrap\b/);
+    assert.match(checklistHeaderRow.className, /\bmin-w-0\b/);
+  });
 });

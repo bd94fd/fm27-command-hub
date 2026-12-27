@@ -705,4 +705,78 @@ describe('PlayerDetailModal interactive component tests', () => {
       );
     });
   });
+
+  test('R874: meets 44px mobile touch target in EngineTab, uses wrapping auto-fit pillar filter in AttributesTab, and wraps Overview/Contract StatusBadges', async () => {
+    const squad = makeComponentSquad();
+    const baseStriker = squad.find((p) => p.id === 'st-1') ?? makeComponentPlayer();
+    const striker: PlayerRecord = {
+      ...baseStriker,
+      individualTrainingIntensity: 'double',
+      contractDetails: {
+        promisedPlayingTime: 'Important Player',
+        releaseClauses: [],
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+        otherClauses: [
+          {
+            category: 'wage_rise',
+            label: 'Yearly Wage Rise',
+            percentage: 10,
+          },
+        ],
+      },
+    };
+
+    renderWithProviders(
+      <PlayerDetailModal
+        player={striker}
+        squadPlayers={squad}
+        shortlists={[]}
+        isManagedClubPlayer
+        onClose={() => {}}
+        onAddRecruitment={() => {}}
+        onAddToShortlist={() => {}}
+      />,
+    );
+
+    // 1. Overview tab: Live Plan and Squad Depth StatusBadges wrap cleanly
+    const livePlanBadge = screen.getByText(/Live Plan:/i).closest('span');
+    assert.ok(livePlanBadge, 'Expected Live Plan StatusBadge on Overview tab');
+    assert.match(livePlanBadge.className, /\bwhitespace-normal\b/);
+    assert.doesNotMatch(livePlanBadge.className, /\bwhitespace-nowrap\b/);
+
+    // 2. Attributes tab: mobile pillar filter uses rem-based auto-fit wrapping grid (not fixed grid-cols-4)
+    fireEvent.click(screen.getByRole('tab', { name: /Attributes|Attrs/i }));
+    const allFilterBtn = await waitFor(() => screen.getByRole('button', { name: 'All' }));
+    const pillarFilterGrid = allFilterBtn.parentElement;
+    assert.ok(pillarFilterGrid, 'Expected pillar filter grid container');
+    assert.match(
+      pillarFilterGrid.className,
+      /grid-cols-\[repeat\(auto-fit,minmax\(5\.5rem,1fr\)\)\]/,
+    );
+    assert.doesNotMatch(pillarFilterGrid.className, /\bgrid-cols-4\b/);
+
+    // 3. Engine & Output tab: mobile disclosure button meets 44px touch target floor
+    fireEvent.click(screen.getByRole('tab', { name: /Engine|Output/i }));
+    const moreVisualsBtn = await waitFor(() =>
+      screen.getByRole('button', { name: /More visuals & teammate radar/i }),
+    );
+    const btnTokens = moreVisualsBtn.className.split(/\s+/);
+    assert.ok(btnTokens.includes('min-h-[44px]'));
+    assert.ok(btnTokens.includes('sm:hidden'));
+
+    // 4. Contract tab: promised playing time and contract clause StatusBadges wrap cleanly
+    fireEvent.click(screen.getByRole('tab', { name: /Contract/i }));
+    const promisedBadge = await waitFor(() => screen.getByText(/Promised: Important Player/i));
+    assert.match(promisedBadge.className, /\bwhitespace-normal\b/);
+    assert.doesNotMatch(promisedBadge.className, /\bwhitespace-nowrap\b/);
+
+    const clauseBadge = screen
+      .getAllByText(/Yearly Wage Rise/i)
+      .find((el: HTMLElement) => el.tagName === 'SPAN');
+    assert.ok(clauseBadge, 'Expected Yearly Wage Rise StatusBadge span');
+    assert.match(clauseBadge.className, /\bwhitespace-normal\b/);
+    assert.doesNotMatch(clauseBadge.className, /\bwhitespace-nowrap\b/);
+  });
 });

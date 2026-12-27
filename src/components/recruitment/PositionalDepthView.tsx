@@ -124,7 +124,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           ? getPositionalDepthTone('Overstocked')
                           : getPositionalDepthTone('Covered')
                   }
-                  className="font-mono tabular-nums shrink-0"
+                  className="font-mono tabular-nums"
                 >
                   {b.currentCount} Senior
                   {readyYouthCount > 0 ? ` + ${readyYouthCount} Ready` : ''} (Ideal {b.idealMin}–

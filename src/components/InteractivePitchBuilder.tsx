@@ -2812,7 +2812,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
                   <div
                     role="group"
                     aria-label="Opponent defensive block height"
-                    className="grid grid-cols-3 gap-1 bg-slate-900/95 p-1 rounded-lg border border-slate-800"
+                    className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-1 bg-slate-900/95 p-1 rounded-lg border border-slate-800"
                   >
                     {OPPONENT_BLOCK_HEIGHTS.map((block) => {
                       const active = opponentBlockHeight === block.id;
@@ -4048,7 +4048,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
                       </span>
                     </button>
                     {selectedSlot.player && (
-                      <StatusBadge tone="positive" className="font-mono shrink-0">
+                      <StatusBadge tone="positive" wrap className="font-mono">
                         Fit {selectedSlot.combinedFitPct}% (IP {selectedSlot.ipFitPct}% / OOP{' '}
                         {selectedSlot.oopFitPct}%)
                       </StatusBadge>

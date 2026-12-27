@@ -553,6 +553,24 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
     );
     assert.ok(interactiveHtml.includes('title="Details"'));
     assert.ok(interactiveHtml.includes('hover:'));
+    assert.ok(
+      interactiveHtml.includes('whitespace-normal') &&
+        interactiveHtml.includes('break-words') &&
+        interactiveHtml.includes('max-w-full') &&
+        interactiveHtml.includes('text-left'),
+      'R874: StatusBadge must wrap by default with break-words, max-w-full, and text-left',
+    );
+    assert.doesNotMatch(interactiveHtml, /\bwhitespace-nowrap\b/);
+
+    const nowrapHtml = renderToStaticMarkup(
+      React.createElement(StatusBadge, {
+        tone: 'neutral',
+        wrap: false,
+        children: 'Single Token',
+      }),
+    );
+    assert.match(nowrapHtml, /\bwhitespace-nowrap\b/);
+    assert.doesNotMatch(nowrapHtml, /\bwhitespace-normal\b/);
   });
 
   it('R236: maps positional depth, shortlist tier, loan context, and legacy colors to canonical tones', () => {

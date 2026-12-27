@@ -590,7 +590,8 @@ if (fs.existsSync(assetsDir)) {
       prefix: 'RecruitmentWorkspace-',
       // R820: +0.1 KiB inc for on-demand Club Finances drawer prop and full-width Shortlist layout.
       // R823: Redirected formatter-only squadViewHelpers imports and contractExpiryCentre staffRatings import (-32.9 KiB inc; ~4.8 KiB CI headroom over 193.2 KiB).
-      maxIncrementalGzipBytes: 198 * 1024,
+      // R874: +~10 B gzip in shared-lazy-ui-primitives from default StatusBadge wrapping (`text-left`) after R873 filled remaining headroom to 198.0 KiB.
+      maxIncrementalGzipBytes: 199 * 1024,
       forbidden: [
         /^squadViewHelpers-/,
         /^fmSyncEngine-/,
