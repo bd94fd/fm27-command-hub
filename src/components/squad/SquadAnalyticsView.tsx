@@ -174,7 +174,13 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
             onSelectPlayer={onSelectPlayer}
             isFastSync={isFastSync}
           />
-          <WageValueChart players={players} onSelectPlayer={onSelectPlayer} />
+          <WageValueChart
+            players={players}
+            lastMatchTactic={lastMatchTactic}
+            squadPlanner={squadPlanner}
+            squadTransferAudit={squadTransferAudit}
+            onSelectPlayer={onSelectPlayer}
+          />
         </div>
       )}
 
