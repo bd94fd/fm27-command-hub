@@ -41,6 +41,7 @@ import {
 } from '../services/saveCache';
 import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierContext';
 import { formatAge } from '../utils/displayValue';
 import { formatDisplayDate } from '../utils/dateFormat';
 import {
@@ -64,7 +65,7 @@ import {
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
   readShortlistAgentQuotes,
-  writeShortlistAgentQuotes,
+  subscribeShortlistAgentQuotesUpdates,
 } from '../utils/shortlistAgentQuotesSchema';
 import {
   keepDismissedAgentQuoteHidden,
@@ -117,6 +118,35 @@ type TimelineMetric = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition'
 
 const EMPTY_LIVE_MATCHES: MatchLogEntry[] = [];
 
+function normalizeJourneyBriefing(
+  resolved: AiJourneyBriefingResult,
+  currencySymbol: string,
+): AiJourneyBriefingResult {
+  const prose = [
+    resolved.headline,
+    resolved.journeyArc,
+    ...resolved.whatImproved,
+    ...resolved.whatWorsened,
+    ...resolved.thingsToNote,
+    resolved.tacticalEvolution,
+    resolved.governanceAndPromisesAudit,
+    ...resolved.priorityNextActions,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const normalizedCitations = mergeAnalystCitations(resolved.sourceCitations, prose);
+  const normalizedAccuracyWarnings = mergeFm27AccuracyWarnings(resolved.accuracyWarnings, prose, {
+    expectedCurrencySymbol: currencySymbol,
+  });
+  return {
+    ...resolved,
+    ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
+    ...(normalizedAccuracyWarnings.length > 0
+      ? { accuracyWarnings: normalizedAccuracyWarnings }
+      : {}),
+  };
+}
+
 export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   refreshToken,
   liveMatches = EMPTY_LIVE_MATCHES,
@@ -132,6 +162,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   initialTab = 'summary',
 }) => {
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+  const { agentQuotes, saveAgentQuote, clearAgentQuote } = useWorkspaceRecruitmentDossier();
   const {
     listSaveHistoryPoints,
     putSaveHistoryPoint,
@@ -284,27 +315,30 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     useState<DismissedTargetRecheckReport | null>(null);
   const [reopenedRefreshNonce, setReopenedRefreshNonce] = useState(0);
 
+  const dismissReopenedItem = useCallback((uid: number) => {
+    setReopenedTargetsReport((prev) => {
+      if (!prev) return null;
+      const remaining = prev.items.filter((entry) => entry.uid !== uid);
+      return remaining.length === 0 && prev.signedIntoSquad.length === 0
+        ? null
+        : { ...prev, items: remaining };
+    });
+  }, []);
+
   const handleRestoreReopenedTarget = useCallback(
     (item: DismissedTargetRecheckItem) => {
-      const currentQuotes = readShortlistAgentQuotes(sessionStorage);
-      const { nextQuotes, action } = restoreDismissedAgentQuote(currentQuotes, item.uid);
+      const { action, updatedQuote } = restoreDismissedAgentQuote(agentQuotes, item.uid);
       if (action === 'noop') return;
-      writeShortlistAgentQuotes(nextQuotes, sessionStorage);
-      setReopenedTargetsReport((prev) => {
-        if (!prev) return null;
-        const remaining = prev.items.filter((entry) => entry.uid !== item.uid);
-        if (remaining.length === 0 && prev.signedIntoSquad.length === 0) return null;
-        return { ...prev, items: remaining };
-      });
-      setReopenedRefreshNonce((n) => n + 1);
+      if (action === 'removed') clearAgentQuote(item.uid, item.name);
+      else if (updatedQuote) saveAgentQuote(updatedQuote);
+      dismissReopenedItem(item.uid);
     },
-    [sessionStorage],
+    [agentQuotes, clearAgentQuote, dismissReopenedItem, saveAgentQuote],
   );
 
   const handleKeepReopenedTargetHidden = useCallback(
     (item: DismissedTargetRecheckItem) => {
-      const currentQuotes = readShortlistAgentQuotes(sessionStorage);
-      const { nextQuotes, updatedQuote } = keepDismissedAgentQuoteHidden(currentQuotes, {
+      const { updatedQuote } = keepDismissedAgentQuoteHidden(agentQuotes, {
         uid: item.uid,
         dismissReason: item.dismissReason,
         latestSaveDate: item.latestSaveDate || toSnapshot?.inGameDate || null,
@@ -312,17 +346,17 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         wageBudgetWeekly: toSnapshot?.wageBudgetWeekly ?? null,
       });
       if (!updatedQuote) return;
-      writeShortlistAgentQuotes(nextQuotes, sessionStorage);
-      setReopenedTargetsReport((prev) => {
-        if (!prev) return null;
-        const remaining = prev.items.filter((entry) => entry.uid !== item.uid);
-        if (remaining.length === 0 && prev.signedIntoSquad.length === 0) return null;
-        return { ...prev, items: remaining };
-      });
-      setReopenedRefreshNonce((n) => n + 1);
+      saveAgentQuote(updatedQuote);
+      dismissReopenedItem(item.uid);
     },
-    [sessionStorage, toSnapshot],
+    [agentQuotes, dismissReopenedItem, saveAgentQuote, toSnapshot],
   );
+
+  useEffect(() => {
+    return subscribeShortlistAgentQuotesUpdates(() => {
+      setReopenedRefreshNonce((n) => n + 1);
+    }, sessionStorage);
+  }, [sessionStorage]);
 
   useEffect(() => {
     if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey) {
@@ -485,37 +519,16 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               : null;
           throw new Error(serverError || 'No journey briefing returned.');
         }
-        const briefingProse = [
-          resolved.headline,
-          resolved.journeyArc,
-          ...resolved.whatImproved,
-          ...resolved.whatWorsened,
-          ...resolved.thingsToNote,
-          resolved.tacticalEvolution,
-          resolved.governanceAndPromisesAudit,
-          ...resolved.priorityNextActions,
-        ]
-          .filter(Boolean)
-          .join('\n');
-        const normalizedCitations = mergeAnalystCitations(resolved.sourceCitations, briefingProse);
-        const normalizedAccuracyWarnings = mergeFm27AccuracyWarnings(
-          resolved.accuracyWarnings,
-          briefingProse,
-          { expectedCurrencySymbol: currencySymbol },
-        );
+        const normalized = normalizeJourneyBriefing(resolved, currencySymbol);
         const withTime: AiJourneyBriefingResult = {
-          ...resolved,
-          ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
-          ...(normalizedAccuracyWarnings.length > 0
-            ? { accuracyWarnings: normalizedAccuracyWarnings }
-            : {}),
+          ...normalized,
           generatedAtIso: new Date().toISOString(),
         };
         if (!isCurrent()) return;
         setAiBriefing(withTime);
         captureEvent('ai_journey_briefing_completed', {
           trigger,
-          citation_count: normalizedCitations.length,
+          citation_count: normalized.sourceCitations?.length ?? 0,
           action_count: withTime.priorityNextActions.length,
         });
         if (!isDemoMode) {
@@ -589,34 +602,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           : null;
         if (!active) return;
         if (validCached) {
-          const cachedProse = [
-            validCached.headline,
-            validCached.journeyArc,
-            ...validCached.whatImproved,
-            ...validCached.whatWorsened,
-            ...validCached.thingsToNote,
-            validCached.tacticalEvolution,
-            validCached.governanceAndPromisesAudit,
-            ...validCached.priorityNextActions,
-          ]
-            .filter(Boolean)
-            .join('\n');
-          const normalizedCitations = mergeAnalystCitations(
-            validCached.sourceCitations,
-            cachedProse,
-          );
-          const normalizedAccuracyWarnings = mergeFm27AccuracyWarnings(
-            validCached.accuracyWarnings,
-            cachedProse,
-            { expectedCurrencySymbol: currencySymbol },
-          );
-          setAiBriefing({
-            ...validCached,
-            ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
-            ...(normalizedAccuracyWarnings.length > 0
-              ? { accuracyWarnings: normalizedAccuracyWarnings }
-              : {}),
-          });
+          setAiBriefing(normalizeJourneyBriefing(validCached, currencySymbol));
           return;
         }
         setAiBriefing(null);
@@ -1552,36 +1538,24 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <div className="surface-strip p-3 space-y-1">
-                          <div className="type-label text-emerald-400">What Improved</div>
-                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                            {aiBriefing.whatImproved.map((item, idx) => (
-                              <li key={idx}>
-                                <AnalystInlineMarkdown text={item} inheritTone />
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div className="surface-strip p-3 space-y-1">
-                          <div className="type-label text-rose-400">What Worsened</div>
-                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                            {aiBriefing.whatWorsened.map((item, idx) => (
-                              <li key={idx}>
-                                <AnalystInlineMarkdown text={item} inheritTone />
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div className="surface-strip p-3 space-y-1">
-                          <div className="type-label text-amber-300">Things To Note</div>
-                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                            {aiBriefing.thingsToNote.map((item, idx) => (
-                              <li key={idx}>
-                                <AnalystInlineMarkdown text={item} inheritTone />
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
+                        {(
+                          [
+                            ['What Improved', 'text-emerald-400', aiBriefing.whatImproved],
+                            ['What Worsened', 'text-rose-400', aiBriefing.whatWorsened],
+                            ['Things To Note', 'text-amber-300', aiBriefing.thingsToNote],
+                          ] as const
+                        ).map(([heading, toneCls, items]) => (
+                          <div key={heading} className="surface-strip p-3 space-y-1">
+                            <div className={`type-label ${toneCls}`}>{heading}</div>
+                            <ul className="space-y-1 text-slate-200 list-disc pl-4">
+                              {items.map((item, idx) => (
+                                <li key={idx}>
+                                  <AnalystInlineMarkdown text={item} inheritTone />
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 type-meta">
@@ -1718,85 +1692,54 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 {/* Active Tab Content */}
                 {activeTab === 'summary' ? (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div className="surface-recessed rounded-xl p-3 space-y-2">
-                      <div className="type-label text-emerald-400">
-                        Improved ({journey.improved.length})
-                      </div>
-                      {journey.improved.length === 0 ? (
-                        <p className="text-slate-400">
-                          No major upward shifts between these two saves.
-                        </p>
-                      ) : (
-                        journey.improved.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white">{item.title}</span>
-                              {item.deltaLabel && (
-                                <span className="font-mono type-meta text-emerald-400 shrink-0">
-                                  {item.deltaLabel}
-                                </span>
-                              )}
+                    {(
+                      [
+                        [
+                          'Improved',
+                          'text-emerald-400',
+                          journey.improved,
+                          'No major upward shifts between these two saves.',
+                        ],
+                        [
+                          'Worsened',
+                          'text-rose-400',
+                          journey.worsened,
+                          'No downward regressions detected.',
+                        ],
+                        [
+                          'Things To Note',
+                          'text-amber-300',
+                          journey.thingsToNote,
+                          'No structural or governance alerts.',
+                        ],
+                      ] as const
+                    ).map(([heading, toneCls, items, emptyText]) => (
+                      <div key={heading} className="surface-recessed rounded-xl p-3 space-y-2">
+                        <div className={`type-label ${toneCls}`}>
+                          {heading} ({items.length})
+                        </div>
+                        {items.length === 0 ? (
+                          <p className="text-slate-400">{emptyText}</p>
+                        ) : (
+                          items.map((item, idx) => (
+                            <div
+                              key={idx}
+                              className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-white">{item.title}</span>
+                                {item.deltaLabel && (
+                                  <span className={`font-mono type-meta ${toneCls} shrink-0`}>
+                                    {item.deltaLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="type-body text-slate-400">{item.detail}</p>
                             </div>
-                            <p className="type-body text-slate-400">{item.detail}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <div className="surface-recessed rounded-xl p-3 space-y-2">
-                      <div className="type-label text-rose-400">
-                        Worsened ({journey.worsened.length})
+                          ))
+                        )}
                       </div>
-                      {journey.worsened.length === 0 ? (
-                        <p className="text-slate-400">No downward regressions detected.</p>
-                      ) : (
-                        journey.worsened.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white">{item.title}</span>
-                              {item.deltaLabel && (
-                                <span className="font-mono type-meta text-rose-400 shrink-0">
-                                  {item.deltaLabel}
-                                </span>
-                              )}
-                            </div>
-                            <p className="type-body text-slate-400">{item.detail}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <div className="surface-recessed rounded-xl p-3 space-y-2">
-                      <div className="type-label text-amber-300">
-                        Things To Note ({journey.thingsToNote.length})
-                      </div>
-                      {journey.thingsToNote.length === 0 ? (
-                        <p className="text-slate-400">No structural or governance alerts.</p>
-                      ) : (
-                        journey.thingsToNote.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white">{item.title}</span>
-                              {item.deltaLabel && (
-                                <span className="font-mono type-meta text-amber-300 shrink-0">
-                                  {item.deltaLabel}
-                                </span>
-                              )}
-                            </div>
-                            <p className="type-body text-slate-400">{item.detail}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
+                    ))}
                   </div>
                 ) : (
                   <div className="surface-recessed rounded-xl divide-y divide-slate-800/70 max-h-64 overflow-y-auto text-xs">

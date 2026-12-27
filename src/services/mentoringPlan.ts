@@ -14,6 +14,11 @@ import {
   type StorageWriteResult,
   type WritableStorage,
 } from '../utils/browserStorage';
+import {
+  notifyGovernanceStoreUpdated,
+  subscribeGovernanceStoreUpdates,
+  type SyncStorageIdentity,
+} from '../utils/governanceStoreSync';
 import { publishCrossTabUpdate } from './crossTabSync';
 import { isRecord, readCleanString } from '../utils/storeSchemaGuards';
 
@@ -161,6 +166,17 @@ export function parseMentoringPlanStore(raw: string | null): StoredMentoringPlan
   }
 }
 
+export function notifyMentoringPlanUpdated(storage?: SyncStorageIdentity | null): void {
+  notifyGovernanceStoreUpdated('mentoringPlan', storage);
+}
+
+export function subscribeMentoringPlanUpdates(
+  listener: () => void,
+  storage?: ReadonlyStorage | null,
+): () => void {
+  return subscribeGovernanceStoreUpdates(['mentoringPlan'], listener, storage);
+}
+
 export function readClubMentoringPlan(
   storage: ReadonlyStorage | null,
   clubKey: string,
@@ -182,6 +198,26 @@ export function readClubObservedMentoringGroups(
   return readClubMentoringPlan(storage, clubKey)?.lastObservedActiveGroups ?? [];
 }
 
+function readStoredMentoringPlan(storage: ReadonlyStorage): StoredMentoringPlan {
+  try {
+    return parseMentoringPlanStore(storage.getItem(MENTORING_PLAN_STORAGE_KEY));
+  } catch {
+    return { v: 1, clubs: {} };
+  }
+}
+
+function persistMentoringPlanStore(
+  storage: WritableStorage,
+  clubs: Record<string, ClubMentoringPlan>,
+): StorageWriteResult {
+  const write = writeJsonStorage(MENTORING_PLAN_STORAGE_KEY, { v: 1, clubs }, storage);
+  if (write.ok) {
+    notifyMentoringPlanUpdated(storage);
+    if (!isMemoryStorage(storage)) publishCrossTabUpdate('mentoringPlan');
+  }
+  return write;
+}
+
 export function writeClubMentoringPlan(
   storage: WritableStorage | null,
   clubKey: string,
@@ -190,12 +226,7 @@ export function writeClubMentoringPlan(
   if (!storage || !isClubKey(clubKey)) {
     return { plan: null, ok: false, quotaExceeded: false, unavailable: !storage };
   }
-  let stored: StoredMentoringPlan;
-  try {
-    stored = parseMentoringPlanStore(storage.getItem(MENTORING_PLAN_STORAGE_KEY));
-  } catch {
-    stored = { v: 1, clubs: {} };
-  }
+  const stored = readStoredMentoringPlan(storage);
 
   const existingObserved = stored.clubs[clubKey]?.lastObservedActiveGroups ?? [];
   const candidateInput: ClubMentoringPlan = {
@@ -228,14 +259,9 @@ export function writeClubMentoringPlan(
     }
   }
 
-  const next: StoredMentoringPlan = { v: 1, clubs: nextClubs };
-  const write = writeJsonStorage(MENTORING_PLAN_STORAGE_KEY, next, storage);
-  if (write.ok && !isMemoryStorage(storage)) {
-    publishCrossTabUpdate('mentoringPlan');
-  }
   return {
     plan: normalizedCandidate,
-    ...write,
+    ...persistMentoringPlanStore(storage, nextClubs),
   };
 }
 
@@ -262,21 +288,10 @@ export function clearClubMentoringPlan(
   if (!storage || !isClubKey(clubKey)) {
     return { plan: null, ok: false, quotaExceeded: false, unavailable: !storage };
   }
-  let stored: StoredMentoringPlan;
-  try {
-    stored = parseMentoringPlanStore(storage.getItem(MENTORING_PLAN_STORAGE_KEY));
-  } catch {
-    stored = { v: 1, clubs: {} };
-  }
-  const nextClubs = { ...stored.clubs };
+  const nextClubs = { ...readStoredMentoringPlan(storage).clubs };
   delete nextClubs[clubKey];
-  const next: StoredMentoringPlan = { v: 1, clubs: nextClubs };
-  const write = writeJsonStorage(MENTORING_PLAN_STORAGE_KEY, next, storage);
-  if (write.ok && !isMemoryStorage(storage)) {
-    publishCrossTabUpdate('mentoringPlan');
-  }
   return {
     plan: null,
-    ...write,
+    ...persistMentoringPlanStore(storage, nextClubs),
   };
 }

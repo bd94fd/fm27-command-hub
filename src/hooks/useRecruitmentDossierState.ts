@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
-import type { StorageLike } from '../utils/browserStorage';
+import type { StorageLike, StorageWriteResult } from '../utils/browserStorage';
 import {
   DNA_STORAGE_KEY,
   normalizeClubDnaWeights,
@@ -25,6 +25,7 @@ import {
   readShortlistAgentQuotes,
   removeShortlistAgentQuote,
   SHORTLIST_AGENT_QUOTES_KEY,
+  subscribeShortlistAgentQuotesUpdates,
   upsertShortlistAgentQuote,
   writeShortlistAgentQuotes,
   type ShortlistAgentQuote,
@@ -48,6 +49,38 @@ export interface RecruitmentDossierState {
 
 const EMPTY_QUOTES: ShortlistAgentQuoteMap = {};
 
+function reportDossierWorkflowFailure(
+  store: 'shortlist_agent_quotes' | 'club_dna_weights',
+  stage: string,
+  featureLabel: string,
+  operation: 'put' | 'delete',
+): void {
+  reportWorkflowFailure({
+    scope: `${store}.storage`,
+    stage,
+    message: `${featureLabel} ${stage.replace('_', ' ')} failed in browser storage`,
+    event: { name: 'storage_write_failed', properties: { store, operation } },
+  });
+}
+
+function reportQuoteStorageFailure(
+  result: StorageWriteResult,
+  stage: 'save_quote' | 'clear_quote',
+  operation: 'put' | 'delete',
+): void {
+  emitStorageQuotaWarning({
+    storeKey: SHORTLIST_AGENT_QUOTES_KEY,
+    featureLabel: 'Shortlist agent quotes',
+    quotaExceeded: result.quotaExceeded,
+  });
+  reportDossierWorkflowFailure(
+    'shortlist_agent_quotes',
+    stage,
+    'Shortlist agent quotes',
+    operation,
+  );
+}
+
 export function useRecruitmentDossierState({
   storage,
   isDemoMode,
@@ -63,6 +96,12 @@ export function useRecruitmentDossierState({
 
   const agentQuotesRef = useRef<ShortlistAgentQuoteMap>(agentQuotes);
   agentQuotesRef.current = agentQuotes;
+  const isSelfWritingQuotesRef = useRef(false);
+
+  const applyQuotes = useCallback((next: ShortlistAgentQuoteMap) => {
+    agentQuotesRef.current = next;
+    setAgentQuotes(next);
+  }, []);
 
   const isFirstMountRef = useRef(true);
   useEffect(() => {
@@ -72,13 +111,23 @@ export function useRecruitmentDossierState({
       return;
     }
     setClubDnaWeightsState(readPersistedClubDnaWeights(storage));
-    setAgentQuotes(readShortlistAgentQuotes(storage));
-  }, [enabled, storage, sessionResetNonce]);
+    applyQuotes(readShortlistAgentQuotes(storage));
+  }, [enabled, storage, sessionResetNonce, applyQuotes]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeShortlistAgentQuotesUpdates(() => {
+      if (isSelfWritingQuotesRef.current) return;
+      const freshQuotes = readShortlistAgentQuotes(storage);
+      if (JSON.stringify(freshQuotes) === JSON.stringify(agentQuotesRef.current)) return;
+      applyQuotes(freshQuotes);
+    }, storage);
+  }, [enabled, storage, applyQuotes]);
 
   useEffect(() => {
     if (!enabled || isDemoMode) return;
     const unsubQuotes = subscribeCrossTabStore('shortlistAgentQuotes', () => {
-      setAgentQuotes(readShortlistAgentQuotes(storage));
+      applyQuotes(readShortlistAgentQuotes(storage));
       emitFeedback({ text: 'Shortlist agent quotes updated from another tab.', tone: 'info' });
     });
     const unsubDna = subscribeCrossTabStore('clubDnaWeights', () => {
@@ -89,31 +138,30 @@ export function useRecruitmentDossierState({
       unsubQuotes();
       unsubDna();
     };
-  }, [enabled, isDemoMode, storage]);
+  }, [enabled, isDemoMode, storage, applyQuotes]);
+
+  const writeQuotesGuarded = useCallback(
+    (next: ShortlistAgentQuoteMap): StorageWriteResult => {
+      isSelfWritingQuotesRef.current = true;
+      try {
+        const result = writeShortlistAgentQuotes(next, storage);
+        return result;
+      } finally {
+        isSelfWritingQuotesRef.current = false;
+      }
+    },
+    [storage],
+  );
 
   const saveAgentQuote = useCallback(
     (quote: ShortlistAgentQuote) => {
       const prev = agentQuotesRef.current;
       const isUpdate = Object.hasOwn(prev, String(quote.targetUid));
       const next = upsertShortlistAgentQuote(prev, quote);
-      agentQuotesRef.current = next;
-      setAgentQuotes(next);
-      const result = writeShortlistAgentQuotes(next, storage);
+      applyQuotes(next);
+      const result = writeQuotesGuarded(next);
       if (!result.ok) {
-        emitStorageQuotaWarning({
-          storeKey: SHORTLIST_AGENT_QUOTES_KEY,
-          featureLabel: 'Shortlist agent quotes',
-          quotaExceeded: result.quotaExceeded,
-        });
-        reportWorkflowFailure({
-          scope: 'shortlist_agent_quotes.storage',
-          stage: 'save_quote',
-          message: 'Shortlist agent quotes save failed in browser storage',
-          event: {
-            name: 'storage_write_failed',
-            properties: { store: 'shortlist_agent_quotes', operation: 'put' },
-          },
-        });
+        reportQuoteStorageFailure(result, 'save_quote', 'put');
         return;
       }
       captureEvent('agent_quote_saved', {
@@ -124,7 +172,7 @@ export function useRecruitmentDossierState({
         is_update: isUpdate,
       });
     },
-    [storage],
+    [applyQuotes, writeQuotesGuarded],
   );
 
   const clearAgentQuote = useCallback(
@@ -133,24 +181,10 @@ export function useRecruitmentDossierState({
       const existing = prev[String(targetUid)];
       const priorQuote: ShortlistAgentQuote | null = existing ? { ...existing } : null;
       const next = removeShortlistAgentQuote(prev, targetUid);
-      agentQuotesRef.current = next;
-      setAgentQuotes(next);
-      const result = writeShortlistAgentQuotes(next, storage);
+      applyQuotes(next);
+      const result = writeQuotesGuarded(next);
       if (!result.ok) {
-        emitStorageQuotaWarning({
-          storeKey: SHORTLIST_AGENT_QUOTES_KEY,
-          featureLabel: 'Shortlist agent quotes',
-          quotaExceeded: result.quotaExceeded,
-        });
-        reportWorkflowFailure({
-          scope: 'shortlist_agent_quotes.storage',
-          stage: 'clear_quote',
-          message: 'Shortlist agent quotes clear failed in browser storage',
-          event: {
-            name: 'storage_write_failed',
-            properties: { store: 'shortlist_agent_quotes', operation: 'delete' },
-          },
-        });
+        reportQuoteStorageFailure(result, 'clear_quote', 'delete');
       } else if (priorQuote) {
         captureEvent('agent_quote_cleared');
       }
@@ -165,7 +199,7 @@ export function useRecruitmentDossierState({
         },
       );
     },
-    [saveAgentQuote, storage],
+    [applyQuotes, saveAgentQuote, writeQuotesGuarded],
   );
 
   const setClubDnaWeights = useCallback(
@@ -179,15 +213,7 @@ export function useRecruitmentDossierState({
           featureLabel: 'Club DNA weights',
           quotaExceeded: result.quotaExceeded,
         });
-        reportWorkflowFailure({
-          scope: 'club_dna_weights.storage',
-          stage: 'save_weights',
-          message: 'Club DNA weights save failed in browser storage',
-          event: {
-            name: 'storage_write_failed',
-            properties: { store: 'club_dna_weights', operation: 'put' },
-          },
-        });
+        reportDossierWorkflowFailure('club_dna_weights', 'save_weights', 'Club DNA weights', 'put');
         return;
       }
       const isDefault =

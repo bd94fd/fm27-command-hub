@@ -10,16 +10,23 @@
 
 import { resolveBrowserStorage, type ReadonlyStorage } from './browserStorage';
 
-export type GovernanceSyncStoreId = 'tacticRoleOverrides' | 'binaryDictionary' | 'radarDismissals';
+export type GovernanceSyncStoreId =
+  | 'tacticRoleOverrides'
+  | 'binaryDictionary'
+  | 'radarDismissals'
+  | 'shortlistAgentQuotes'
+  | 'mentoringPlan';
+
+export type SyncStorageIdentity = ReadonlyStorage | Pick<Storage, 'setItem'>;
 
 const sameTabListenersByStorage = new WeakMap<
-  ReadonlyStorage,
+  object,
   Map<GovernanceSyncStoreId, Set<() => void>>
 >();
 
 export function notifyGovernanceStoreUpdated(
   storeId: GovernanceSyncStoreId,
-  storage?: ReadonlyStorage | null,
+  storage?: SyncStorageIdentity | null,
 ): void {
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
   const listeners = resolved ? sameTabListenersByStorage.get(resolved)?.get(storeId) : undefined;
@@ -29,7 +36,7 @@ export function notifyGovernanceStoreUpdated(
 export function subscribeGovernanceStoreUpdates(
   storeIds: readonly GovernanceSyncStoreId[],
   listener: () => void,
-  storage?: ReadonlyStorage | null,
+  storage?: SyncStorageIdentity | null,
 ): () => void {
   const resolved = storage === undefined ? resolveBrowserStorage() : storage;
   if (!resolved || storeIds.length === 0) return () => {};

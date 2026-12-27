@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { PrimaryButton } from './ui/PrimaryButton';
@@ -60,6 +60,7 @@ import {
   normalizeMentoringClubKey,
   readClubMentoringPlan,
   readClubObservedMentoringGroups,
+  subscribeMentoringPlanUpdates,
   writeClubMentoringPlan,
   writeClubObservedMentoringGroups,
   type ClubMentoringPlan,
@@ -229,18 +230,31 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     },
   );
 
+  const isSelfWritingPlanRef = useRef(false);
+  const runSelfMentoringWrite = useCallback(<T,>(fn: () => T): T => {
+    isSelfWritingPlanRef.current = true;
+    try {
+      return fn();
+    } finally {
+      isSelfWritingPlanRef.current = false;
+    }
+  }, []);
+
   useEffect(() => {
     const stored = readClubObservedMentoringGroups(sessionStorage, clubKey);
     const storedKey = serializeObservedGroups(stored);
     if (storedKey === existingGroupsKey) return;
     setPriorObservedGroups(stored.length > 0 ? stored : []);
     if (existingGroups.length > 0) {
-      writeClubObservedMentoringGroups(sessionStorage, clubKey, existingGroups);
+      runSelfMentoringWrite(() =>
+        writeClubObservedMentoringGroups(sessionStorage, clubKey, existingGroups),
+      );
     }
   }, [
     clubKey,
     existingGroups,
     existingGroupsKey,
+    runSelfMentoringWrite,
     snapshotResetNonce,
     sessionResetNonce,
     sessionStorage,
@@ -282,20 +296,32 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     restoreFocusOnCancel: true,
   });
   const cancelResetConfirm = resetToAutoConfirm.cancel;
-  const [draftGroups, setDraftGroups] = useState<EditableMentoringGroup[]>(() => {
+  const loadPersistedGroups = () => {
     const saved = readClubMentoringPlan(sessionStorage, clubKey);
-    if (saved && saved.groups.length > 0) {
-      return savedToEditable(saved, new Set(players.map((p) => p.id)));
-    }
-    return recommendedToEditable(plan.recommendedGroups);
-  });
+    const hasSaved = Boolean(saved && saved.groups.length > 0);
+    return {
+      hasSaved,
+      groups:
+        hasSaved && saved
+          ? savedToEditable(saved, new Set(players.map((p) => p.id)))
+          : recommendedToEditable(plan.recommendedGroups),
+    };
+  };
+  const [draftGroups, setDraftGroups] = useState<EditableMentoringGroup[]>(
+    () => loadPersistedGroups().groups,
+  );
 
   useEffect(() => {
-    if (isDemoMode) return;
-    return subscribeCrossTabStore('mentoringPlan', () => {
-      setStoreSyncNonce((n) => n + 1);
-    });
-  }, [isDemoMode]);
+    const bump = () => setStoreSyncNonce((n) => n + 1);
+    const unsubSameTab = subscribeMentoringPlanUpdates(() => {
+      if (!isSelfWritingPlanRef.current) bump();
+    }, sessionStorage);
+    const unsubCrossTab = isDemoMode ? null : subscribeCrossTabStore('mentoringPlan', bump);
+    return () => {
+      unsubSameTab();
+      unsubCrossTab?.();
+    };
+  }, [isDemoMode, sessionStorage]);
 
   useEffect(() => {
     setIsEditing(false);
@@ -311,17 +337,11 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   }, [hasSavedCustomPlan, hasUnsavedChanges, cancelResetConfirm]);
 
   useEffect(() => {
-    const validIds = new Set(players.map((p) => p.id));
-    const saved = readClubMentoringPlan(sessionStorage, clubKey);
-    if (saved && saved.groups.length > 0) {
-      setDraftGroups(savedToEditable(saved, validIds));
-      setHasSavedCustomPlan(true);
-      setHasUnsavedChanges(false);
-    } else {
-      setDraftGroups(recommendedToEditable(plan.recommendedGroups));
-      setHasSavedCustomPlan(false);
-      setHasUnsavedChanges(false);
-    }
+    const { hasSaved, groups } = loadPersistedGroups();
+    setDraftGroups(groups);
+    setHasSavedCustomPlan(hasSaved);
+    setHasUnsavedChanges(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPersistedGroups reads only the listed deps
   }, [
     clubKey,
     players,
@@ -395,26 +415,34 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   const formatGroupOptionLabel = (label: string, index: number): string =>
     label.trim() || `Group ${index + 1}`;
 
-  const persistGroups = (nextGroups: EditableMentoringGroup[], showToast: boolean): boolean => {
-    const result = writeClubMentoringPlan(sessionStorage, clubKey, {
-      groups: editableToSavedGroups(nextGroups),
-      updatedAt: new Date().toISOString(),
+  const reportMentoringStorageFailure = (
+    quotaExceeded: boolean,
+    stage: string,
+    operation: 'put' | 'clear' | 'restore',
+    actionLabel: string,
+  ): void => {
+    emitStorageQuotaWarning({
+      storeKey: MENTORING_PLAN_STORAGE_KEY,
+      featureLabel: 'Mentoring plan',
+      quotaExceeded,
     });
+    reportWorkflowFailure({
+      scope: 'mentoring_plan.storage',
+      stage,
+      message: `Mentoring plan ${actionLabel} failed in browser storage`,
+      event: { name: 'storage_write_failed', properties: { store: 'mentoring_plan', operation } },
+    });
+  };
+
+  const persistGroups = (nextGroups: EditableMentoringGroup[], showToast: boolean): boolean => {
+    const result = runSelfMentoringWrite(() =>
+      writeClubMentoringPlan(sessionStorage, clubKey, {
+        groups: editableToSavedGroups(nextGroups),
+        updatedAt: new Date().toISOString(),
+      }),
+    );
     if (!result.ok) {
-      emitStorageQuotaWarning({
-        storeKey: MENTORING_PLAN_STORAGE_KEY,
-        featureLabel: 'Mentoring plan',
-        quotaExceeded: result.quotaExceeded,
-      });
-      reportWorkflowFailure({
-        scope: 'mentoring_plan.storage',
-        stage: 'save_plan',
-        message: 'Mentoring plan save failed in browser storage',
-        event: {
-          name: 'storage_write_failed',
-          properties: { store: 'mentoring_plan', operation: 'put' },
-        },
-      });
+      reportMentoringStorageFailure(result.quotaExceeded, 'save_plan', 'put', 'save');
       return false;
     }
     renamedGroupIdsRef.current.clear();
@@ -450,6 +478,21 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     return true;
   };
 
+  const capturePlanEdit = (
+    action:
+      | 'player_reassigned'
+      | 'member_role_toggled'
+      | 'group_renamed'
+      | 'group_deleted'
+      | 'applied_toggled'
+      | 'group_added'
+      | 'enter_edit'
+      | 'draft_discarded',
+    groupCount = draftGroups.length,
+  ) => {
+    captureEvent('mentoring_plan_edited', { action, group_count: groupCount });
+  };
+
   const handleReassignPlayer = (playerId: string, targetGroupId: string) => {
     const player = playerById.get(playerId);
     if (!player) return;
@@ -479,10 +522,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     });
     draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
-    captureEvent('mentoring_plan_edited', {
-      action: 'player_reassigned',
-      group_count: draftGroups.length,
-    });
+    capturePlanEdit('player_reassigned');
   };
 
   const handleToggleMemberRole = (groupId: string, playerId: string) => {
@@ -508,10 +548,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     );
     draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
-    captureEvent('mentoring_plan_edited', {
-      action: 'member_role_toggled',
-      group_count: draftGroups.length,
-    });
+    capturePlanEdit('member_role_toggled');
   };
 
   const handleRenameGroup = (groupId: string, nextLabel: string) => {
@@ -532,10 +569,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       }),
     );
     if (renamedGroupIdsRef.current.delete(groupId)) {
-      captureEvent('mentoring_plan_edited', {
-        action: 'group_renamed',
-        group_count: draftGroups.length,
-      });
+      capturePlanEdit('group_renamed');
     }
   };
 
@@ -556,10 +590,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     renamedGroupIdsRef.current.delete(groupId);
     setDraftGroups((prev) => prev.filter((group) => group.id !== groupId));
     setHasUnsavedChanges(true);
-    captureEvent('mentoring_plan_edited', {
-      action: 'group_deleted',
-      group_count: Math.max(0, draftGroups.length - 1),
-    });
+    capturePlanEdit('group_deleted', Math.max(0, draftGroups.length - 1));
 
     feedback.undo(`Deleted mentoring group "${displayLabel}"`, () => {
       if (activeClubKeyRef.current !== targetClubKey) return;
@@ -583,10 +614,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       group.id === groupId ? { ...group, applied: !group.applied } : group,
     );
     setDraftGroups(nextGroups);
-    captureEvent('mentoring_plan_edited', {
-      action: 'applied_toggled',
-      group_count: nextGroups.length,
-    });
+    capturePlanEdit('applied_toggled', nextGroups.length);
     if (isEditing || hasUnsavedChanges) {
       setHasUnsavedChanges(true);
       return;
@@ -613,18 +641,12 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     });
     draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
-    captureEvent('mentoring_plan_edited', {
-      action: 'group_added',
-      group_count: nextCount,
-    });
+    capturePlanEdit('group_added', nextCount);
   };
 
   const handleCreateFirstCustomGroup = () => {
     if (!isEditing) {
-      captureEvent('mentoring_plan_edited', {
-        action: 'enter_edit',
-        group_count: draftGroups.length,
-      });
+      capturePlanEdit('enter_edit');
     }
     setIsEditing(true);
     setExpandedOnMobile(true);
@@ -652,22 +674,11 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     const targetClubKey = clubKey;
     const targetStorage = sessionStorage;
 
-    const result = clearClubMentoringPlan(targetStorage, targetClubKey);
+    const result = runSelfMentoringWrite(() =>
+      clearClubMentoringPlan(targetStorage, targetClubKey),
+    );
     if (!result.ok && !result.unavailable) {
-      emitStorageQuotaWarning({
-        storeKey: MENTORING_PLAN_STORAGE_KEY,
-        featureLabel: 'Mentoring plan',
-        quotaExceeded: result.quotaExceeded,
-      });
-      reportWorkflowFailure({
-        scope: 'mentoring_plan.storage',
-        stage: 'clear_plan',
-        message: 'Mentoring plan clear failed in browser storage',
-        event: {
-          name: 'storage_write_failed',
-          properties: { store: 'mentoring_plan', operation: 'clear' },
-        },
-      });
+      reportMentoringStorageFailure(result.quotaExceeded, 'clear_plan', 'clear', 'clear');
     } else {
       captureEvent('mentoring_plan_reset', {
         had_saved_plan: hadSavedCustomPlan,
@@ -686,26 +697,16 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       if (activeClubKeyRef.current !== targetClubKey) return;
       let restoredToStorage = false;
       if (previousSavedPlan && previousSavedPlan.groups.length > 0) {
-        const restoreResult = writeClubMentoringPlan(
-          targetStorage,
-          targetClubKey,
-          previousSavedPlan,
+        const restoreResult = runSelfMentoringWrite(() =>
+          writeClubMentoringPlan(targetStorage, targetClubKey, previousSavedPlan),
         );
         if (!restoreResult.ok) {
-          emitStorageQuotaWarning({
-            storeKey: MENTORING_PLAN_STORAGE_KEY,
-            featureLabel: 'Mentoring plan',
-            quotaExceeded: restoreResult.quotaExceeded,
-          });
-          reportWorkflowFailure({
-            scope: 'mentoring_plan.storage',
-            stage: 'restore_plan',
-            message: 'Mentoring plan restore failed in browser storage',
-            event: {
-              name: 'storage_write_failed',
-              properties: { store: 'mentoring_plan', operation: 'restore' },
-            },
-          });
+          reportMentoringStorageFailure(
+            restoreResult.quotaExceeded,
+            'restore_plan',
+            'restore',
+            'restore',
+          );
         } else {
           restoredToStorage = true;
         }
@@ -727,10 +728,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       setIsEditing(true);
       setExpandedOnMobile(true);
       setShowUnsavedExitPrompt(false);
-      captureEvent('mentoring_plan_edited', {
-        action: 'enter_edit',
-        group_count: draftGroups.length,
-      });
+      capturePlanEdit('enter_edit');
       return;
     }
     if (hasUnsavedChanges) {
@@ -749,24 +747,16 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   };
 
   const handleDiscardAndExit = () => {
-    const validIds = new Set(players.map((p) => p.id));
-    const saved = readClubMentoringPlan(sessionStorage, clubKey);
     renamedGroupIdsRef.current.clear();
     draftVersionRef.current += 1;
-    const restoredGroups =
-      saved && saved.groups.length > 0
-        ? savedToEditable(saved, validIds)
-        : recommendedToEditable(plan.recommendedGroups);
+    const { hasSaved, groups: restoredGroups } = loadPersistedGroups();
     setDraftGroups(restoredGroups);
-    setHasSavedCustomPlan(Boolean(saved && saved.groups.length > 0));
+    setHasSavedCustomPlan(hasSaved);
     setHasUnsavedChanges(false);
     setIsEditing(false);
     setShowUnsavedExitPrompt(false);
     cancelResetConfirm({ restoreFocus: false, silent: true });
-    captureEvent('mentoring_plan_edited', {
-      action: 'draft_discarded',
-      group_count: restoredGroups.length,
-    });
+    capturePlanEdit('draft_discarded', restoredGroups.length);
   };
 
   const handleCopyPlan = async () => {
@@ -1375,33 +1365,30 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         </div>
 
                         {/* Live Group Health & Determination Slip Guard */}
-                        {g.health.status === 'invalid' ? (
+                        {g.health.status === 'invalid' ||
+                        g.health.determinationSlipRisks.length > 0 ? (
                           <div
                             role="status"
-                            className="flex items-start gap-2 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-800 dark:text-rose-300"
+                            className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs font-medium ${
+                              g.health.status === 'invalid'
+                                ? 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-300'
+                                : 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-300'
+                            }`}
                           >
                             <AlertTriangle
-                              className="h-4 w-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"
+                              className={`h-4 w-4 shrink-0 mt-0.5 ${
+                                g.health.status === 'invalid'
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
                               aria-hidden="true"
                             />
                             <div className="space-y-0.5">
-                              {g.health.warnings.map((warning) => (
-                                <div key={warning}>{warning}</div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : g.health.determinationSlipRisks.length > 0 ? (
-                          <div
-                            role="status"
-                            className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-300"
-                          >
-                            <AlertTriangle
-                              className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
-                              aria-hidden="true"
-                            />
-                            <div className="space-y-0.5">
-                              {g.health.determinationSlipRisks.map((risk) => (
-                                <div key={risk.playerId}>{risk.message}</div>
+                              {(g.health.status === 'invalid'
+                                ? g.health.warnings
+                                : g.health.determinationSlipRisks.map((risk) => risk.message)
+                              ).map((msg) => (
+                                <div key={msg}>{msg}</div>
                               ))}
                             </div>
                           </div>

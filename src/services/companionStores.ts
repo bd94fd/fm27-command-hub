@@ -378,6 +378,8 @@ const SAME_TAB_SYNC_STORES: readonly GovernanceSyncStoreId[] = [
   'tacticRoleOverrides',
   'binaryDictionary',
   'radarDismissals',
+  'shortlistAgentQuotes',
+  'mentoringPlan',
 ];
 
 export function notifySameTabCompanionStores(

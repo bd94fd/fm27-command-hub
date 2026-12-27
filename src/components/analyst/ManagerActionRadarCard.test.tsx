@@ -835,4 +835,178 @@ describe('ManagerActionRadarCard interactive component tests', () => {
     const allClearBadge = screen.getByText('All Clear');
     assert.match(allClearBadge.className, /\bbg-emerald-/);
   });
+
+  test('R854: useManagerActionRadar refreshes immediately on same-tab quote and mentoring updates in persistent and Demo Mode storage without leakage', async () => {
+    const { createMemoryStorage } = await import('../../utils/browserStorage');
+    const { writeShortlistAgentQuotes } = await import('../../utils/shortlistAgentQuotesSchema');
+    const {
+      clearClubMentoringPlan,
+      normalizeMentoringClubKey,
+      writeClubMentoringPlan,
+      writeClubObservedMentoringGroups,
+    } = await import('../../services/mentoringPlan');
+    const { replaceCompanionStores } = await import('../../services/companionStores');
+
+    const base = makeComponentHydratedSave();
+    const radarHydrated = {
+      ...base,
+      governance: {
+        clubPromises: [],
+        playerPromiseAudits: [],
+        pendingContractRenewals: [],
+        agentContractDiscussions: [],
+      },
+      decodedPayload: {
+        ...base.decodedPayload,
+        meta: {
+          ...base.decodedPayload?.meta,
+          clubName: 'Brighton',
+          saveDate: '2027-01-15',
+        },
+        finances: {
+          ...base.decodedPayload?.finances,
+          wagePayrollWeekly: 800_000,
+          wageBudgetWeekly: 1_200_000,
+        },
+        mentoring: [],
+        recruitmentTargets: [
+          {
+            uid: 801,
+            name: 'Target Reopened',
+            age: 22,
+            nationality: 'England',
+            primaryPosition: 'M (C)',
+            secondaryPositions: [],
+            currentClub: 'Free Agent',
+            personality: 'Resolute',
+            currentWagePw: 0,
+            transferValue: 0,
+            transferValueState: 'zero',
+            isFreeAgent: true,
+            contractExpiryMonths: 0,
+            expires: '',
+            demandedWageEur: 5_000,
+            attributes: {},
+          },
+        ],
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+
+    const persistentBacking = new Map<string, string>();
+    const persistentStorage = {
+      getItem: (key: string) => persistentBacking.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        persistentBacking.set(key, value);
+      },
+      removeItem: (key: string) => {
+        persistentBacking.delete(key);
+      },
+    };
+    const demoStorage = createMemoryStorage();
+    const clubKey = normalizeMentoringClubKey('Brighton');
+
+    const { unmount } = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey={clubKey}
+        sessionResetNonce={0}
+        storage={persistentStorage}
+      >
+        <ManagerActionRadarCard
+          clubName="Brighton"
+          hydrated={radarHydrated}
+          players={[]}
+          staff={[]}
+          saveDate="2027-01-15"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    // Initially clean (All Clear)
+    assert.ok(screen.getByText('All Clear'));
+
+    // 1. Same-tab writeClubObservedMentoringGroups triggers mentoring-broken alert immediately
+    act(() => {
+      writeClubObservedMentoringGroups(persistentStorage, clubKey, [
+        { groupNumber: 1, label: 'Leadership Unit', members: ['L. Dunk', 'J. van Hecke'] },
+      ]);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Manager Action Radar' }));
+    assert.ok(screen.getByTestId('radar-row-mentoring-broken'));
+
+    // 2. Same-tab writeShortlistAgentQuotes triggers shortlist-reopened alert immediately
+    act(() => {
+      writeShortlistAgentQuotes(
+        {
+          '801': {
+            targetUid: 801,
+            interest: 'not_interested',
+            dealType: 'permanent',
+            quotedWagePw: 12_000,
+            quotedFee: 2_000_000,
+            updatedAt: '2026-12-01',
+            dismissReason: 'too_expensive',
+            dismissedAt: '2026-12-01',
+            dismissedSaveDate: '2026-12-01',
+            dismissedClubName: 'Brighton',
+            dismissedWageBudgetWeekly: 700_000,
+          },
+        },
+        persistentStorage,
+      );
+    });
+    assert.ok(screen.getByTestId('radar-row-shortlist-reopened'));
+
+    // 3. Same-tab clearClubMentoringPlan removes mentoring-broken immediately
+    act(() => {
+      clearClubMentoringPlan(persistentStorage, clubKey);
+    });
+    assert.ok(screen.queryByTestId('radar-row-mentoring-broken') === null);
+    assert.ok(screen.getByTestId('radar-row-shortlist-reopened'));
+
+    // 4. Same-tab replaceCompanionStores({}) clears shortlist-reopened immediately
+    act(() => {
+      replaceCompanionStores({}, persistentStorage, { silentCrossTab: true });
+    });
+    assert.ok(screen.queryByTestId('radar-row-shortlist-reopened') === null);
+    assert.ok(screen.getByText('All Clear'));
+
+    // 5. Writing to Demo Mode storage does not affect persistent radar
+    act(() => {
+      writeClubMentoringPlan(demoStorage, clubKey, {
+        groups: [{ id: 'g1', label: 'Demo', mentorIds: ['m1'], menteeIds: ['y1'], applied: true }],
+        updatedAt: '2027-01-15T12:00:00.000Z',
+        lastObservedActiveGroups: [
+          { groupNumber: 1, label: 'Demo Group', members: ['Demo Mentor', 'Demo Mentee'] },
+        ],
+      });
+    });
+    assert.ok(screen.getByText('All Clear'));
+    unmount();
+
+    // 6. Demo Mode radar refreshes immediately on Demo Mode writes and clears
+    render(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey={clubKey}
+        sessionResetNonce={0}
+        storage={demoStorage}
+      >
+        <ManagerActionRadarCard
+          clubName="Brighton"
+          hydrated={radarHydrated}
+          players={[]}
+          staff={[]}
+          saveDate="2027-01-15"
+        />
+      </WorkspaceSessionProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Manager Action Radar' }));
+    assert.ok(screen.getByTestId('radar-row-mentoring-broken'));
+
+    act(() => {
+      clearClubMentoringPlan(demoStorage, clubKey);
+    });
+    assert.ok(screen.queryByTestId('radar-row-mentoring-broken') === null);
+  });
 });

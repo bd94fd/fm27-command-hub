@@ -1751,4 +1751,209 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R854: MentoringOptimizerCard refreshes on same-tab write, clear, and backup restore in both persistent and Demo Mode storage with strict isolation', async () => {
+    const { clearClubMentoringPlan, writeClubMentoringPlan } =
+      await import('../services/mentoringPlan');
+    const { replaceCompanionStores } = await import('../services/companionStores');
+
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-1',
+        uid: 101,
+        name: 'Veteran Leader',
+        age: 30,
+        personality: 'Model Citizen',
+        attributes: {
+          pace: 12,
+          acceleration: 12,
+          stamina: 13,
+          jumpingReach: 13,
+          determination: 18,
+          passing: 14,
+          finishing: 11,
+          tackling: 14,
+          firstTouch: 14,
+          decisions: 16,
+          workRate: 16,
+          offTheBall: 13,
+          leadership: 18,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-1',
+        uid: 102,
+        name: 'Young Prospect',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          pace: 15,
+          acceleration: 15,
+          stamina: 13,
+          jumpingReach: 11,
+          determination: 11,
+          passing: 13,
+          finishing: 12,
+          tackling: 11,
+          firstTouch: 14,
+          decisions: 12,
+          workRate: 13,
+          offTheBall: 14,
+          leadership: 8,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-2',
+        uid: 103,
+        name: 'Second Prospect',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          pace: 14,
+          acceleration: 14,
+          stamina: 13,
+          jumpingReach: 11,
+          determination: 10,
+          passing: 12,
+          finishing: 12,
+          tackling: 11,
+          firstTouch: 13,
+          decisions: 12,
+          workRate: 13,
+          offTheBall: 13,
+          leadership: 7,
+        },
+      }),
+    ];
+
+    const persistentBacking = new Map<string, string>();
+    const persistentStorage: StorageLike = {
+      getItem: (key: string) => persistentBacking.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        persistentBacking.set(key, value);
+      },
+      removeItem: (key: string) => {
+        persistentBacking.delete(key);
+      },
+    };
+    const demoStorage = createMemoryStorage();
+    const clubKey = normalizeMentoringClubKey('Sync FC');
+
+    const { unmount } = render(
+      <WorkspaceSessionProvider
+        storage={persistentStorage}
+        clubKey={clubKey}
+        isDemoMode={false}
+        sessionResetNonce={0}
+      >
+        <MentoringOptimizerCard players={squad} clubName="Sync FC" />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.ok(screen.queryByText(/Custom Plan Saved/i) === null);
+
+    // 1. External same-tab writeClubMentoringPlan refreshes mounted card immediately
+    act(() => {
+      writeClubMentoringPlan(persistentStorage, clubKey, {
+        groups: [
+          {
+            id: 'custom-1',
+            label: 'Same-Tab Custom Unit',
+            mentorIds: ['m-1'],
+            menteeIds: ['y-1', 'y-2'],
+            applied: true,
+          },
+        ],
+        updatedAt: '2026-12-26T12:00:00.000Z',
+      });
+    });
+    assert.ok(screen.getByText(/Custom Plan Saved/i));
+    fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+    assert.ok(screen.getAllByDisplayValue('Same-Tab Custom Unit').length >= 1);
+
+    // 2. Demo Mode writes do not leak into persistent card
+    act(() => {
+      writeClubMentoringPlan(demoStorage, clubKey, {
+        groups: [
+          {
+            id: 'demo-1',
+            label: 'Demo Only Unit',
+            mentorIds: ['m-1'],
+            menteeIds: ['y-1', 'y-2'],
+            applied: false,
+          },
+        ],
+        updatedAt: '2026-12-26T12:01:00.000Z',
+      });
+    });
+    assert.equal(screen.queryAllByDisplayValue('Demo Only Unit').length, 0);
+    assert.ok(screen.getAllByDisplayValue('Same-Tab Custom Unit').length >= 1);
+
+    // 3. External replaceCompanionStores refreshes mounted card
+    act(() => {
+      replaceCompanionStores(
+        {
+          mentoringPlan: {
+            v: 1,
+            clubs: {
+              [clubKey]: {
+                groups: [
+                  {
+                    id: 'backup-1',
+                    label: 'Restored Backup Unit',
+                    mentorIds: ['m-1'],
+                    menteeIds: ['y-1', 'y-2'],
+                    applied: false,
+                  },
+                ],
+                updatedAt: '2026-12-26T12:02:00.000Z',
+              },
+            },
+          },
+        },
+        persistentStorage,
+        { silentCrossTab: true },
+      );
+    });
+    assert.ok(screen.getAllByDisplayValue('Restored Backup Unit').length >= 1);
+
+    // 4. External clearClubMentoringPlan resets card back to auto recommendations
+    act(() => {
+      clearClubMentoringPlan(persistentStorage, clubKey);
+    });
+    assert.ok(screen.queryByText(/Custom Plan Saved/i) === null);
+    assert.equal(screen.queryAllByDisplayValue('Restored Backup Unit').length, 0);
+    unmount();
+
+    // 5. Demo Mode card refreshes on Demo Mode same-tab writes and clears
+    render(
+      <WorkspaceSessionProvider
+        storage={demoStorage}
+        clubKey={clubKey}
+        isDemoMode={true}
+        sessionResetNonce={0}
+      >
+        <MentoringOptimizerCard players={squad} clubName="Sync FC" />
+      </WorkspaceSessionProvider>,
+    );
+    assert.ok(screen.getByText(/Custom Plan Saved/i));
+    fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+    assert.ok(screen.getAllByDisplayValue('Demo Only Unit').length >= 1);
+
+    act(() => {
+      writeClubMentoringPlan(demoStorage, clubKey, {
+        groups: [
+          {
+            id: 'demo-2',
+            label: 'Demo Updated Unit',
+            mentorIds: ['m-1'],
+            menteeIds: ['y-1', 'y-2'],
+            applied: true,
+          },
+        ],
+        updatedAt: '2026-12-26T12:03:00.000Z',
+      });
+    });
+    assert.ok(screen.getAllByDisplayValue('Demo Updated Unit').length >= 1);
+  });
 });

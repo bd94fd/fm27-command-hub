@@ -1396,3 +1396,73 @@ test('R826: replaceCompanionStores respects silentSameTab while preserving defau
     unsubRadar();
   }
 });
+
+test('R854: replaceCompanionStores and clearAllCompanionStores notify shortlistAgentQuotes and mentoringPlan same-tab subscribers with storage isolation', async () => {
+  const { subscribeShortlistAgentQuotesUpdates } =
+    await import('../utils/shortlistAgentQuotesSchema.ts');
+  const { subscribeMentoringPlanUpdates } = await import('./mentoringPlan.ts');
+
+  const persistentStorage = createMemoryStorage();
+  const demoStorage = createDemoMemoryStorage();
+  let persistentQuotes = 0;
+  let persistentMentoring = 0;
+  let demoQuotes = 0;
+  let demoMentoring = 0;
+
+  const unsubs = [
+    subscribeShortlistAgentQuotesUpdates(() => {
+      persistentQuotes += 1;
+    }, persistentStorage),
+    subscribeMentoringPlanUpdates(() => {
+      persistentMentoring += 1;
+    }, persistentStorage),
+    subscribeShortlistAgentQuotesUpdates(() => {
+      demoQuotes += 1;
+    }, demoStorage),
+    subscribeMentoringPlanUpdates(() => {
+      demoMentoring += 1;
+    }, demoStorage),
+  ];
+
+  try {
+    // 1. silentSameTab suppresses notifications
+    assert.equal(
+      replaceCompanionStores(makeFullCompanionPayload(), persistentStorage, {
+        silentCrossTab: true,
+        silentSameTab: true,
+      }),
+      true,
+    );
+    assert.equal(persistentQuotes, 0);
+    assert.equal(persistentMentoring, 0);
+
+    // 2. Default replaceCompanionStores notifies persistent subscribers without leaking to Demo Mode
+    assert.equal(
+      replaceCompanionStores(makeFullCompanionPayload(), persistentStorage, {
+        silentCrossTab: true,
+      }),
+      true,
+    );
+    assert.equal(persistentQuotes, 1);
+    assert.equal(persistentMentoring, 1);
+    assert.equal(demoQuotes, 0);
+    assert.equal(demoMentoring, 0);
+
+    // 3. clearAllCompanionStores notifies both stores on persistent storage
+    assert.equal(clearAllCompanionStores(persistentStorage), true);
+    assert.equal(persistentQuotes, 2);
+    assert.equal(persistentMentoring, 2);
+    assert.equal(demoQuotes, 0);
+    assert.equal(demoMentoring, 0);
+
+    // 4. Demo Mode replaceCompanionStores and clearAllCompanionStores stay isolated
+    assert.equal(replaceCompanionStores(makeFullCompanionPayload(), demoStorage), true);
+    assert.equal(clearAllCompanionStores(demoStorage), true);
+    assert.equal(demoQuotes, 2);
+    assert.equal(demoMentoring, 2);
+    assert.equal(persistentQuotes, 2);
+    assert.equal(persistentMentoring, 2);
+  } finally {
+    for (const unsub of unsubs) unsub();
+  }
+});
