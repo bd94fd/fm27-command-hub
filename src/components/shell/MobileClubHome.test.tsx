@@ -1055,4 +1055,114 @@ describe('MobileClubHome interactive component tests', () => {
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
   });
+
+  test('R870: MobileClubHome Action Radar forwards typed focusSection on promises, loans, and contracts', () => {
+    const base = makeComponentHydratedSave();
+    const hydrated = {
+      ...base,
+      loansOut: [
+        {
+          name: 'Loanee A',
+          loanClub: 'Gent',
+          minutes: 15,
+          rating: 6.4,
+          parentContractMonthsLeft: 18,
+          loanMonthsLeft: 4,
+        },
+      ],
+      governance: {
+        ...base.governance,
+        playerPromiseAudits: [
+          {
+            playerId: 'p-1',
+            playerName: 'Sam Peeters',
+            promisedPlayingTime: 'Star Player',
+            actualMinutesSharePct: 14,
+            expectedMinMinutesSharePct: 75,
+            status: 'breached',
+          },
+        ],
+        clubPromises: [
+          {
+            id: 'cp-1',
+            subject: 'Improve Attacking Coaching',
+            dueDate: '2027-01-20',
+            status: 'at_risk',
+            source: 'save_binary',
+          },
+        ],
+      },
+      decodedPayload: {
+        ...base.decodedPayload,
+        meta: { ...base.decodedPayload?.meta, clubName: 'Brighton', saveDate: '2027-01-15' },
+        finances: {
+          ...base.decodedPayload?.finances,
+          wagePayrollWeekly: 1_250_000,
+          wageBudgetWeekly: 1_000_000,
+        },
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+
+    const players = makeComponentSquad().map((p, i) =>
+      i === 0 ? { ...p, expires: '30/06/2027' } : p,
+    );
+    const navigated: Array<{ target: unknown; focusSection: string | undefined }> = [];
+
+    render(
+      <MobileClubHome
+        clubName="Brighton"
+        saveDate="2027-01-15"
+        hasSave={true}
+        hydrated={hydrated}
+        players={players}
+        matches={[makeComponentMatch()]}
+        staff={[]}
+        leagueRecordLabel="12-4-2"
+        leagueStandingSub="2nd · 40 pts"
+        nextFixture="vs Arsenal"
+        balance="€25M"
+        wageSpend="€1.25M"
+        activeShape="4-3-3 DM Wide"
+        onOpenSection={() => {}}
+        onNavigate={(target, focusSection) => {
+          navigated.push({ target, focusSection });
+        }}
+        onSelectPlayer={() => {}}
+        onAskAnalystPrompt={() => {}}
+        onQuickSync={() => {}}
+        onTrySampleClub={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        onOpenShare={() => {}}
+      />,
+    );
+
+    const showMore = screen.queryByRole('button', { name: /Show \d+ more/i });
+    if (showMore) fireEvent.click(showMore);
+
+    const radarCard = screen.getByTestId('mobile-action-radar');
+    const clickRadarRow = (pattern: RegExp) => {
+      const buttons = Array.from(radarCard.querySelectorAll('button')) as HTMLButtonElement[];
+      const target = buttons.find(
+        (btn) =>
+          !btn.getAttribute('aria-label')?.startsWith('Dismiss') &&
+          pattern.test(btn.textContent ?? ''),
+      );
+      assert.ok(target, `Expected radar row matching ${pattern}`);
+      fireEvent.click(target);
+    };
+
+    clickRadarRow(/Playing-Time Promise Breached/i);
+    clickRadarRow(/Club Promise Urgent/i);
+    clickRadarRow(/Barely-Playing Loanee/i);
+    clickRadarRow(/Expiring Contracts/i);
+    clickRadarRow(/Over Wage Budget/i);
+
+    assert.deepEqual(navigated, [
+      { target: { tab: 'sync', panel: 'finances' }, focusSection: 'promises_playing_time' },
+      { target: { tab: 'sync', panel: 'finances' }, focusSection: 'promises_club' },
+      { target: { tab: 'recruitment', panel: 'decisions' }, focusSection: 'decisions_loans' },
+      { target: { tab: 'recruitment', panel: 'decisions' }, focusSection: 'decisions_expiring' },
+      { target: { tab: 'sync', panel: 'finances' }, focusSection: undefined },
+    ]);
+  });
 });

@@ -68,6 +68,7 @@ import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierContext';
 import { useRelegatedClubRaids } from '../hooks/useRelegatedClubRaids';
 import type { RelegatedClubRaidEntry } from '../utils/relegatedClubRaids';
+import type { DecisionsFocusSection, SectionFocusRequest } from '../utils/managerActionRadar';
 
 const SquadAdviceView = createRetryableLazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
@@ -201,6 +202,8 @@ interface RecruitmentWorkspaceProps {
   externalViewRequest?: { view: AuditView; requestId: number } | null;
   onViewChange?: (view: AuditView) => void;
   externalShortlistDrilldown?: ShortlistDrilldownState | null;
+  externalDecisionsFocus?: SectionFocusRequest<DecisionsFocusSection> | null;
+  onConsumeDecisionsFocus?: (requestId: number) => void;
   snapshotResetNonce?: number;
   snapshotHistoryRevision?: number;
 }
@@ -260,6 +263,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   externalViewRequest = null,
   onViewChange,
   externalShortlistDrilldown = null,
+  externalDecisionsFocus = null,
+  onConsumeDecisionsFocus,
   snapshotResetNonce = 0,
   snapshotHistoryRevision = 0,
 }) => {
@@ -1197,6 +1202,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                   onWindowPlannerOpenChange={decisionPanelHandlers.planner}
                   shortlistAuditReady={needsShortlistAudit}
                   postDealBudgetLedger={postDealBudgetLedger}
+                  focusRequest={externalDecisionsFocus}
+                  onConsumeFocusRequest={onConsumeDecisionsFocus}
                 />
               )}
 

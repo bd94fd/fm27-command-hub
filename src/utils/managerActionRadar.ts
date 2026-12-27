@@ -71,6 +71,19 @@ export type ManagerActionRadarTier = 'act_now' | 'soon' | 'fyi';
 export type ManagerActionRadarDomain =
   'promises' | 'mentoring' | 'loans' | 'contracts' | 'finances' | 'shortlist' | 'squad_staff';
 export type ManagerActionRadarTone = 'rose' | 'amber' | 'sky';
+export type FinancesFocusSection = 'promises_playing_time' | 'promises_club';
+export type DecisionsFocusSection = 'decisions_loans' | 'decisions_expiring';
+export type ManagerActionRadarFocusSection = FinancesFocusSection | DecisionsFocusSection;
+
+export interface SectionFocusRequest<S extends string = ManagerActionRadarFocusSection> {
+  section: S;
+  requestId: number;
+}
+
+export type SectionFocusNavigateHandler = (
+  target: NavigationDescriptor,
+  focusSection?: ManagerActionRadarFocusSection,
+) => void;
 
 export interface ManagerActionRadarAlert {
   id: string;
@@ -82,6 +95,7 @@ export interface ManagerActionRadarAlert {
   target: NavigationDescriptor;
   tab: ActiveTab;
   hubPanel?: HubPanel;
+  focusSection?: ManagerActionRadarFocusSection;
   ctaLabel: string;
   analystPrompt: string;
 }
@@ -175,6 +189,7 @@ function makeAlert(
   ctaLabel: string,
   analystPrompt: string,
   toneOverride?: ManagerActionRadarTone,
+  focusSection?: ManagerActionRadarFocusSection,
 ): ManagerActionRadarAlert {
   const tab: ActiveTab = target.tab === 'setpieces' ? 'tactics' : target.tab;
   const hubPanel: HubPanel | undefined = target.tab === 'sync' ? target.panel : undefined;
@@ -188,6 +203,7 @@ function makeAlert(
     target,
     tab,
     ...(hubPanel ? { hubPanel } : {}),
+    ...(focusSection ? { focusSection } : {}),
     ctaLabel,
     analystPrompt,
   };
@@ -220,6 +236,8 @@ function evaluatePromiseAlerts(
         { tab: 'sync', panel: 'finances' },
         'Open Promises',
         `Audit playing-time promises (${detail}) and suggest rotation adjustments.`,
+        undefined,
+        'promises_playing_time',
       ),
     );
   }
@@ -247,6 +265,8 @@ function evaluatePromiseAlerts(
         { tab: 'sync', panel: 'finances' },
         'Open Promises',
         `Review active club promises (${detail}) and what I must do before their deadlines.`,
+        undefined,
+        'promises_club',
       ),
     );
   }
@@ -523,6 +543,8 @@ function evaluateLoanAlerts(
         target,
         'Open Loans',
         `Review underused loanee ${underusedLead.name}${clubPart} (${underusedLead.mins} mins) and advise next step.`,
+        undefined,
+        'decisions_loans',
       ),
     );
   }
@@ -537,6 +559,8 @@ function evaluateLoanAlerts(
         target,
         'Open Loans',
         `${contractLead}'s contract expires alongside their loan. Should we renew or move on?`,
+        undefined,
+        'decisions_loans',
       ),
     );
   }
@@ -648,6 +672,7 @@ function evaluateContractAlerts(
         'Open Contracts',
         `Triage our ${exp12.allClubCount} expiring contracts (≤ 12m): renew, sell, or release?`,
         exp6.seniorCount > 0 ? 'rose' : 'amber',
+        'decisions_expiring',
       ),
     );
   }
@@ -669,6 +694,8 @@ function evaluateContractAlerts(
         target,
         'Open Contracts',
         `Review active contract negotiations (${parts.join(', ')}) against our wage structure.`,
+        undefined,
+        'decisions_expiring',
       ),
     );
   }

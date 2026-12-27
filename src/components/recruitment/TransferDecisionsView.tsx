@@ -8,7 +8,7 @@
  * the first non-empty urgent queue expanded by default.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
@@ -46,6 +46,12 @@ import type { SemanticTone } from '../../design/statusTokens';
 import { useCurrency } from '../../context/CurrencyContext';
 import { InlineLazyFallback, LazyBoundary } from '../LazyBoundary';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
+import type { DecisionsFocusSection, SectionFocusRequest } from '../../utils/managerActionRadar';
+
+const prefersReducedMotion = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const ContractExpiryCentre = createRetryableLazy(() =>
   import('./ContractExpiryCentre').then((m) => ({ default: m.ContractExpiryCentre })),
@@ -97,6 +103,8 @@ export interface TransferDecisionsViewProps {
   onWindowPlannerOpenChange?: (isOpen: boolean) => void;
   shortlistAuditReady?: boolean;
   postDealBudgetLedger?: PostDealBudgetLedger | null;
+  focusRequest?: SectionFocusRequest<DecisionsFocusSection> | null;
+  onConsumeFocusRequest?: (requestId: number) => void;
 }
 
 const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
@@ -136,9 +144,13 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
   onWindowPlannerOpenChange,
   shortlistAuditReady = true,
   postDealBudgetLedger = null,
+  focusRequest = null,
+  onConsumeFocusRequest,
 }) => {
   const { currencySymbol } = useCurrency();
   const [sellHighFilter, setSellHighFilter] = useState<'all' | 'multi'>('all');
+  const queueHeaderRefs = useRef<Partial<Record<DecisionQueueId, HTMLElement | null>>>({});
+  const lastHandledFocusIdRef = useRef<number | null>(null);
   const buildDefaultQueues = (defaultQueue: DecisionQueueId): Record<DecisionQueueId, boolean> => ({
     expiring: defaultQueue === 'expiring',
     sell_high: defaultQueue === 'sell_high',
@@ -153,6 +165,27 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
   useEffect(() => {
     setOpenQueues(buildDefaultQueues(decisions.defaultOpenQueue));
   }, [decisions.defaultOpenQueue]);
+
+  useEffect(() => {
+    if (!focusRequest || focusRequest.requestId <= 0) return;
+    if (lastHandledFocusIdRef.current === focusRequest.requestId) return;
+    lastHandledFocusIdRef.current = focusRequest.requestId;
+
+    const targetQueue: DecisionQueueId =
+      focusRequest.section === 'decisions_loans' ? 'loans' : 'expiring';
+    setOpenQueues((prev) => ({ ...prev, [targetQueue]: true }));
+    if (targetQueue === 'loans') {
+      onLoansQueueOpenChange?.(true);
+    }
+    const headerEl = queueHeaderRefs.current[targetQueue];
+    if (headerEl && typeof headerEl.scrollIntoView === 'function') {
+      headerEl.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+        block: 'start',
+      });
+    }
+    onConsumeFocusRequest?.(focusRequest.requestId);
+  }, [focusRequest, onLoansQueueOpenChange, onConsumeFocusRequest]);
 
   const toggleQueue = (id: DecisionQueueId) => {
     const controlled = id === 'gaps' ? gapsQueueOpen : id === 'loans' ? loansQueueOpen : undefined;
@@ -533,7 +566,13 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
               ? loansQueueOpen
               : openQueues[queue.id];
         return (
-          <section key={queue.id} className="overflow-hidden">
+          <section
+            key={queue.id}
+            ref={(el) => {
+              queueHeaderRefs.current[queue.id] = el;
+            }}
+            className="overflow-hidden"
+          >
             <SectionHeading level={2} scale="section" className="m-0">
               <button
                 type="button"

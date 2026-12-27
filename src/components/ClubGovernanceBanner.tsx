@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DisclosureButton } from './DisclosureButton';
 import {
   AlertTriangle,
@@ -28,6 +28,12 @@ import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
+import type { FinancesFocusSection, SectionFocusRequest } from '../utils/managerActionRadar';
+
+const prefersReducedMotion = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface ClubGovernanceBannerProps {
   governance: ClubGovernanceState | null | undefined;
@@ -35,6 +41,8 @@ interface ClubGovernanceBannerProps {
   saveDate?: string | null;
   extractionManifest?: FmExtractionManifest | null;
   developerDiagnosticsEnabled?: boolean;
+  focusRequest?: SectionFocusRequest<FinancesFocusSection> | null;
+  onConsumeFocusRequest?: (requestId: number) => void;
   onAskAnalyst?: (prompt: string) => void;
   onRequestFullSync?: () => void;
   onSelectPlayer?: (playerId: string) => void;
@@ -46,6 +54,8 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   saveDate = null,
   extractionManifest = null,
   developerDiagnosticsEnabled = false,
+  focusRequest = null,
+  onConsumeFocusRequest,
   onAskAnalyst,
   onRequestFullSync,
   onSelectPlayer,
@@ -55,6 +65,9 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   const [showAudit, setShowAudit] = useState(false);
   const [showAllObjectives, setShowAllObjectives] = useState(false);
   const [showAllPromises, setShowAllPromises] = useState(false);
+  const activePromisesRef = useRef<HTMLDivElement | null>(null);
+  const playingTimeSectionRef = useRef<HTMLDivElement | null>(null);
+  const lastHandledFocusIdRef = useRef<number | null>(null);
   const panelIdPrefix = useId();
   const promisesPanelId = `${panelIdPrefix}-promises`;
   const auditPanelId = `${panelIdPrefix}-extraction-coverage`;
@@ -64,6 +77,44 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
     () => (players.length > 0 ? buildCaptaincyAudit(players, saveDate) : null),
     [players, saveDate],
   );
+  const clubPromisesCount = Array.isArray(governance?.clubPromises)
+    ? governance.clubPromises.length
+    : 0;
+  const playerPromiseAuditsCount = Array.isArray(governance?.playerPromiseAudits)
+    ? governance.playerPromiseAudits.length
+    : 0;
+
+  useEffect(() => {
+    if (!governance || !focusRequest || focusRequest.requestId <= 0) return;
+    if (lastHandledFocusIdRef.current === focusRequest.requestId) return;
+    lastHandledFocusIdRef.current = focusRequest.requestId;
+
+    const behavior: ScrollBehavior = prefersReducedMotion() ? 'instant' : 'smooth';
+    if (focusRequest.section === 'promises_playing_time') {
+      if (playerPromiseAuditsCount > 0) {
+        setShowPromises(true);
+      }
+      const target = playingTimeSectionRef.current;
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior, block: 'start' });
+      }
+    } else if (focusRequest.section === 'promises_club') {
+      if (clubPromisesCount > 5) {
+        setShowAllPromises(true);
+      }
+      const target = activePromisesRef.current;
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior, block: 'start' });
+      }
+    }
+    onConsumeFocusRequest?.(focusRequest.requestId);
+  }, [
+    governance,
+    focusRequest,
+    playerPromiseAuditsCount,
+    clubPromisesCount,
+    onConsumeFocusRequest,
+  ]);
 
   if (!governance) return null;
 
@@ -453,6 +504,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
 
             {clubPromises.length > 0 && (
               <div
+                ref={activePromisesRef}
                 data-testid="governance-active-promises-card"
                 className={`rounded-lg border surface-recessed p-3 space-y-1.5${subCardSpanClass('promises')}`}
               >
@@ -539,7 +591,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       })()}
 
       {/* Expandable Playing-Time Promise Audit & Extraction Coverage */}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div ref={playingTimeSectionRef} className="flex flex-wrap items-center gap-2 pt-1">
         {playerPromiseAudits.length > 0 && (
           <DisclosureButton
             expanded={showPromises}
