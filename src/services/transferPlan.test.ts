@@ -1,6 +1,7 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_TRANSFER_PLAN_CLUB_KEY,
   PLAN_MAX_MOVES,
   PLAN_STORAGE_KEY,
   clearPlanMoves,
@@ -385,4 +386,105 @@ test('R797: savePlanMoves and clearPlanMoves report storage failures via reportW
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
   }
+});
+
+test('R853: savePlanMoves for another club preserves unmigrated legacy v1 moves under the default club key', () => {
+  installStorage();
+  const legacyMove = move({ id: 'legacy-1', playerName: 'Legacy Target', fee: 350_000 });
+  const clubBMove = move({ id: 'b1', playerName: 'Club B Keeper', position: 'GK', fee: 200_000 });
+  storage.set(PLAN_STORAGE_KEY, JSON.stringify({ version: 1, moves: [legacyMove] }));
+
+  assert.equal(savePlanMoves([clubBMove], 'club:beta'), true);
+
+  const rawAfterSave = storage.get(PLAN_STORAGE_KEY);
+  assert.ok(rawAfterSave);
+  const parsed = JSON.parse(rawAfterSave) as { version: number; clubs: Record<string, PlanMove[]> };
+  assert.equal(parsed.version, 2);
+  assert.deepEqual(parsed.clubs[DEFAULT_TRANSFER_PLAN_CLUB_KEY], [legacyMove]);
+  assert.deepEqual(parsed.clubs['club:beta'], [clubBMove]);
+  assert.deepEqual(loadPlanMoves(DEFAULT_TRANSFER_PLAN_CLUB_KEY), [legacyMove]);
+  assert.deepEqual(loadPlanMoves('club:beta'), [clubBMove]);
+});
+
+test('R853: savePlanMoves with an empty list for another club preserves unmigrated legacy v1 moves', () => {
+  installStorage();
+  const legacyMove = move({ id: 'legacy-1', playerName: 'Legacy Target', fee: 350_000 });
+  storage.set(PLAN_STORAGE_KEY, JSON.stringify({ version: 1, moves: [legacyMove] }));
+
+  assert.equal(savePlanMoves([], 'club:beta'), true);
+
+  const rawAfterSave = storage.get(PLAN_STORAGE_KEY);
+  assert.ok(rawAfterSave);
+  const parsed = JSON.parse(rawAfterSave) as { version: number; clubs: Record<string, PlanMove[]> };
+  assert.equal(parsed.version, 2);
+  assert.deepEqual(parsed.clubs, { [DEFAULT_TRANSFER_PLAN_CLUB_KEY]: [legacyMove] });
+  assert.deepEqual(loadPlanMoves(DEFAULT_TRANSFER_PLAN_CLUB_KEY), [legacyMove]);
+  assert.deepEqual(loadPlanMoves('club:beta'), []);
+});
+
+test('R853: clearPlanMoves for another club preserves unmigrated legacy v1 moves in v2 format', () => {
+  installStorage();
+  const legacyMove = move({ id: 'legacy-1', playerName: 'Legacy Target', fee: 350_000 });
+  storage.set(PLAN_STORAGE_KEY, JSON.stringify({ version: 1, moves: [legacyMove] }));
+
+  let observedOtherClubMoves: PlanMove[] | null = null;
+  const unsub = subscribeTransferPlanUpdates(() => {
+    observedOtherClubMoves = loadPlanMoves('club:beta');
+  });
+
+  try {
+    clearPlanMoves('club:beta');
+  } finally {
+    unsub();
+  }
+
+  const rawAfterClear = storage.get(PLAN_STORAGE_KEY);
+  assert.ok(rawAfterClear);
+  const parsed = JSON.parse(rawAfterClear) as {
+    version: number;
+    clubs: Record<string, PlanMove[]>;
+  };
+  assert.equal(parsed.version, 2);
+  assert.deepEqual(parsed.clubs, { [DEFAULT_TRANSFER_PLAN_CLUB_KEY]: [legacyMove] });
+  assert.deepEqual(observedOtherClubMoves, []);
+  assert.deepEqual(loadPlanMoves(DEFAULT_TRANSFER_PLAN_CLUB_KEY), [legacyMove]);
+  assert.deepEqual(loadPlanMoves('club:beta'), []);
+});
+
+test('R853: clearPlanMoves for DEFAULT_TRANSFER_PLAN_CLUB_KEY removes an unmigrated v1 store cleanly', () => {
+  installStorage();
+  const legacyMove = move({ id: 'legacy-1', playerName: 'Legacy Target', fee: 350_000 });
+  storage.set(PLAN_STORAGE_KEY, JSON.stringify({ version: 1, moves: [legacyMove] }));
+
+  clearPlanMoves(DEFAULT_TRANSFER_PLAN_CLUB_KEY);
+
+  assert.equal(storage.has(PLAN_STORAGE_KEY), false);
+  assert.deepEqual(loadPlanMoves(DEFAULT_TRANSFER_PLAN_CLUB_KEY), []);
+});
+
+test('R853: clearPlanMoves with no club key removes an unmigrated v1 store cleanly', () => {
+  installStorage();
+  const legacyMove = move({ id: 'legacy-1', playerName: 'Legacy Target', fee: 350_000 });
+  storage.set(PLAN_STORAGE_KEY, JSON.stringify({ version: 1, moves: [legacyMove] }));
+
+  clearPlanMoves();
+
+  assert.equal(storage.has(PLAN_STORAGE_KEY), false);
+  assert.deepEqual(loadPlanMoves(), []);
+});
+
+test('R853: clearPlanMoves against an empty or invalid legacy v1 store removes the storage key cleanly', () => {
+  installStorage();
+  storage.set(PLAN_STORAGE_KEY, JSON.stringify({ version: 1, moves: [] }));
+
+  clearPlanMoves('club:beta');
+  assert.equal(storage.has(PLAN_STORAGE_KEY), false);
+
+  storage.set(
+    PLAN_STORAGE_KEY,
+    JSON.stringify({ version: 1, moves: [{ kind: 'teleport', playerName: 'Invalid' }] }),
+  );
+
+  clearPlanMoves('club:beta');
+  assert.equal(storage.has(PLAN_STORAGE_KEY), false);
 });
