@@ -16,6 +16,7 @@ import {
   formatClubMoney,
   formatCompactWeeklyWage,
   formatCurrencyBadge,
+  formatDisplayDate,
 } from '../utils/formatting';
 import { SharedTacticsPitchView } from './share/SharedTacticsPitchView';
 import { SharedShortlistView } from './share/SharedShortlistView';
@@ -155,7 +156,9 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
           </SectionHeading>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span>
-              {clubSummary.saveDate || 'Save date not shared'}
+              {clubSummary.saveDate
+                ? formatDisplayDate(clubSummary.saveDate)
+                : 'Save date not shared'}
               {clubSummary.created ? ` · shared ${clubSummary.created}` : ''}
             </span>
             <StatusBadge tone="neutral" data-testid="shared-currency-badge">

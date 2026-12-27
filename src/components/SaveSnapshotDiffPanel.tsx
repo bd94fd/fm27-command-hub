@@ -1399,7 +1399,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         <span>Reopened Targets ({reopenedTargetsReport.items.length})</span>
                       </SectionHeading>
                       <span className="type-meta font-mono tabular-nums text-slate-300">
-                        {journey.fromDate} → {journey.toDate}
+                        {formatDisplayDate(journey.fromDate)} → {formatDisplayDate(journey.toDate)}
                       </span>
                     </div>
                     {reopenedTargetsReport.items.length > 0 && (
@@ -1476,7 +1476,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     <div>
                       <div className="heading-card text-white flex flex-wrap items-center gap-1.5">
                         <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-                        AI Career Journey Narrative ({journey.fromDate} → {journey.toDate})
+                        AI Career Journey Narrative ({formatDisplayDate(journey.fromDate)} →{' '}
+                        {formatDisplayDate(journey.toDate)})
                       </div>
                       <p className="type-body text-slate-400">
                         Deep scouting, tactical &amp; governance review separating League, Cup &amp;
@@ -1511,7 +1512,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           onClick={() => {
                             captureEvent('journey_analyst_handoff', { kind: 'journey_summary' });
                             onAskAnalyst(
-                              `Review my Save-to-Save Career Journey (${journey.fromDate} -> ${journey.toDate}, ${journey.toSeason}). Separate League, Cup, and Friendlies clearly — what improved, what worsened, which players stepped up or dropped off, and what should we adjust next?`,
+                              `Review my Save-to-Save Career Journey (${formatDisplayDate(journey.fromDate)} -> ${formatDisplayDate(journey.toDate)}, ${journey.toSeason}). Separate League, Cup, and Friendlies clearly — what improved, what worsened, which players stepped up or dropped off, and what should we adjust next?`,
                             );
                           }}
                           className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition-colors whitespace-nowrap"
@@ -1802,7 +1803,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     {activeTab === 'stats' &&
                       (journey.playerStatDeltas.length === 0 ? (
                         <div className="p-4 text-slate-400">
-                          No match-stat changes recorded between {diff.fromDate} and {diff.toDate}.
+                          No match-stat changes recorded between {formatDisplayDate(diff.fromDate)}{' '}
+                          and {formatDisplayDate(diff.toDate)}.
                         </div>
                       ) : (
                         journey.playerStatDeltas.map((p) => (
@@ -1851,7 +1853,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     {activeTab === 'risers' &&
                       (diff.risers.length === 0 ? (
                         <div className="p-4 text-slate-400">
-                          No star-rating risers detected between {diff.fromDate} and {diff.toDate}.
+                          No star-rating risers detected between {formatDisplayDate(diff.fromDate)}{' '}
+                          and {formatDisplayDate(diff.toDate)}.
                         </div>
                       ) : (
                         diff.risers.map((p) => (
@@ -1881,8 +1884,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     {activeTab === 'fallers' &&
                       (diff.fallers.length === 0 ? (
                         <div className="p-4 text-slate-400">
-                          No star-rating declines detected between {diff.fromDate} and {diff.toDate}
-                          .
+                          No star-rating declines detected between{' '}
+                          {formatDisplayDate(diff.fromDate)} and {formatDisplayDate(diff.toDate)}.
                         </div>
                       ) : (
                         diff.fallers.map((p) => (

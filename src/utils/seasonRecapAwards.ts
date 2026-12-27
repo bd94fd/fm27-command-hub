@@ -18,6 +18,7 @@ import type {
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
+  formatDisplayDate,
   formatExactWeeklyWage,
   formatStarRating,
   formatWeeklyWage,
@@ -562,7 +563,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       title: 'Statement Result',
       winnerName: `${bm.score} vs ${bm.opponent} (${bm.venue})`,
       position: null,
-      statHighlight: `${bm.competition} · ${bm.date}`,
+      statHighlight: `${bm.competition} · ${formatDisplayDate(bm.date)}`,
       rationale:
         typeof bm.xGFor === 'number' &&
         Number.isFinite(bm.xGFor) &&

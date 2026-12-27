@@ -11,6 +11,7 @@
 import React, { useState } from 'react';
 import { BarChart3, Crosshair, Flame, TrendingUp } from 'lucide-react';
 import { CHART_COLORS } from '../design/chartTokens';
+import { formatDisplayDate } from '../utils/formatting';
 import type { SeasonDataGraphics } from '../utils/seasonDataGraphics';
 import { ChartPointInspector } from './charts/ChartPointInspector';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
@@ -223,7 +224,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                 </span>
                 <span className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums">
                   {activeGoalMargin.score} ({formatMargin(activeGoalMargin.margin)}) ·{' '}
-                  {activeGoalMargin.date}
+                  {formatDisplayDate(activeGoalMargin.date)}
                 </span>
               </div>
             )}

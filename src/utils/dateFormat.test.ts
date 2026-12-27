@@ -6,6 +6,12 @@ import {
   formatDisplayDate as formattingDisplayDate,
   formatShortChartDate as formattingShortChartDate,
 } from './formatting';
+import type { MatchLogEntry } from '../types/fm27';
+import { buildOpponentConquestSummary } from './opponentConquest';
+import { buildSeasonDataGraphics } from './seasonDataGraphics';
+import { buildNextMatchBriefing } from './nextMatchBriefing';
+import { buildManagerActionRadar } from './managerActionRadar';
+import { checkFormattingSource } from '../../scripts/check-formatting-contract.mjs';
 
 test('formatDisplayDate normalizes ISO, DMY, timestamps, and text dates to YYYY-MM-DD', () => {
   assert.equal(formatDisplayDate('2027-06-30'), '2027-06-30');
@@ -45,4 +51,116 @@ test('formatting.ts re-exports canonical formatDisplayDate and formatShortChartD
   assert.equal(formattingShortChartDate, formatShortChartDate);
   assert.equal(doesDateRangeSpanYears(['2026-11-15', '2027-01-10']), true);
   assert.equal(formatShortChartDate('2027-06-30', true), "30 Jun '27");
+});
+
+test('R845: desktop data builders normalize DMY and text dates to canonical YYYY-MM-DD', () => {
+  const sampleMatches = [
+    {
+      id: 'm-1',
+      date: '14/02/2027',
+      competition: 'Premier League',
+      opponent: 'Aston Villa',
+      venue: 'H',
+      score: '3-0',
+      result: 'W',
+      xGFor: 2.4,
+      xGAgainst: 0.4,
+    },
+    {
+      id: 'm-2',
+      date: '8 Feb 2027',
+      competition: 'Premier League',
+      opponent: 'Chelsea',
+      venue: 'A',
+      score: '1-2',
+      result: 'L',
+      xGFor: 1.1,
+      xGAgainst: 1.8,
+    },
+  ] as unknown as MatchLogEntry[];
+
+  const conquest = buildOpponentConquestSummary(sampleMatches);
+  const villaRow = conquest.rows.find((row) => row.opponent === 'Aston Villa');
+  const chelseaRow = conquest.rows.find((row) => row.opponent === 'Chelsea');
+  assert.equal(villaRow?.lastFacedDate, '2027-02-14');
+  assert.equal(chelseaRow?.lastFacedDate, '2027-02-08');
+
+  const graphics = buildSeasonDataGraphics({
+    matches: sampleMatches,
+    clubName: 'Test FC',
+    saveDate: '2027-02-21',
+  });
+  assert.deepEqual(
+    graphics.goalMargins.map((pt) => pt.date),
+    ['2027-02-08', '2027-02-14'],
+  );
+
+  const briefing = buildNextMatchBriefing({
+    upcomingFixtures: [
+      {
+        dateDmy: '21/02/2027',
+        dateIso: '2027-02-21',
+        opponent: 'Arsenal',
+        venue: 'H',
+        competition: 'Premier League',
+      },
+    ],
+    leagueStanding: null,
+  });
+  assert.equal(briefing?.dateLabel, '2027-02-21');
+
+  const briefingDmyOnly = buildNextMatchBriefing({
+    upcomingFixtures: [
+      {
+        dateDmy: '21/02/2027',
+        dateIso: '',
+        opponent: 'Arsenal',
+        venue: 'A',
+        competition: 'FA Cup',
+      },
+    ],
+    leagueStanding: null,
+  });
+  assert.equal(briefingDmyOnly?.dateLabel, '2027-02-21');
+
+  const radar = buildManagerActionRadar({
+    hydrated: null,
+    players: [],
+    staff: [],
+    saveDate: '21/02/2027',
+    latestJourneyReport: { fromDate: '14/02/2027' } as Parameters<
+      typeof buildManagerActionRadar
+    >[0]['latestJourneyReport'],
+  });
+  assert.equal(radar.sinceLabel, 'Compared with 2027-02-14');
+});
+
+test('R845: check-formatting-contract flags raw date renders in components while allowing formatted dates and non-display keys', () => {
+  const badComponent = [
+    '<span>{m.dateDmy}</span>',
+    '<p>{report.saveDate}</p>',
+    'const msg = `From ${hydrated.saveDateLabel}`;',
+    'const span = <span>{progressionDiff.baselineSaveDate}</span>;',
+    'const range = `${journey.fromDate} → ${journey.toDate}`;',
+    'const nem = `Last faced ${nem.lastFacedDate}`;',
+  ].join('\n');
+  const badHits: string[] = checkFormattingSource(badComponent, 'src/components/DemoCard.tsx');
+  assert.equal(badHits.length, 6);
+  for (const hit of badHits) {
+    assert.match(hit, /\[raw-date-display\]/);
+  }
+
+  const goodComponent = [
+    '<li key={`${m.dateDmy}-${idx}`}>{formatDisplayDate(m.dateDmy)}</li>',
+    '<span>{formatShortChartDate(first.saveDate, includeYear)}</span>',
+    '<Child saveDate={payload.saveDate} fromDate={state.fromDate} toDate={state.toDate} />',
+    'const refreshKey = `${hydrated?.saveDateLabel || ""}-${count}`;',
+  ].join('\n');
+  assert.deepEqual(checkFormattingSource(goodComponent, 'src/components/DemoCard.tsx'), []);
+
+  // Scoped to src/components/ only — raw fields in src/utils/ builders/schemas do not trigger raw-date-display.
+  assert.deepEqual(
+    checkFormattingSource('const key = `${snap.saveDate}-${m.dateDmy}`;', 'src/utils/helper.ts'),
+    [],
+  );
 });

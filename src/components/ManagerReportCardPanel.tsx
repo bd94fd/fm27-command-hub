@@ -94,7 +94,7 @@ function renderSubjectCard(subject: ManagerSubjectGrade): React.ReactNode {
             </div>
           ) : (
             <StatusBadge tone="neutral" size="sm">
-              N/A
+              {MISSING_VALUE}
             </StatusBadge>
           )}
         </div>

@@ -109,6 +109,17 @@ export function formatAnnualMoney(
   return `${formatExactMoney(amount, currencySymbol)}/yr`;
 }
 
+/** Compact annual currency amount (`£10.14M/yr`, `£520K/yr`, or `MISSING_VALUE`). */
+export function formatCompactAnnualMoney(
+  amount: number | null | undefined,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): string {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) {
+    return MISSING_VALUE;
+  }
+  return `${formatClubMoney(amount, currencySymbol)}/yr`;
+}
+
 /** Exact monthly currency amount (`£40,000/mo`, `-€12,500/mo`, or `MISSING_VALUE`). */
 export function formatMonthlyMoney(
   amount: number | null | undefined,

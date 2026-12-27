@@ -8,6 +8,7 @@ import {
   formatAnnualMoney,
   formatCappedMarketValueLabel,
   formatClubMoney,
+  formatCompactAnnualMoney,
   formatCompactCurrency,
   formatCompactMoney,
   formatCompactWeeklyWage,
@@ -29,6 +30,7 @@ import {
   resolveCurrencySymbol,
 } from './formatting';
 import { formatDynamicCurrency } from '../components/charts/chartScaleHelpers';
+import { checkFormattingSource } from '../../scripts/check-formatting-contract.mjs';
 
 test('resolveCurrencySymbol detects €, $, £ from save labels and falls back to £', () => {
   assert.equal(resolveCurrencySymbol('€12.4M', '€248K/wk'), '€');
@@ -61,6 +63,16 @@ test('formatExactMoney and formatAnnualMoney format whole numbers with symbol an
 
   assert.equal(formatAnnualMoney(520_000, '€'), '€520,000/yr');
   assert.equal(formatAnnualMoney(null, '€'), MISSING_VALUE);
+
+  assert.equal(formatCompactAnnualMoney(10_140_000, '£'), '£10.14M/yr');
+  assert.equal(formatCompactAnnualMoney(520_000, '€'), '€520K/yr');
+  assert.equal(formatCompactAnnualMoney(950, '$'), '$950/yr');
+  assert.equal(formatCompactAnnualMoney(0, '£'), '£0/yr');
+  assert.equal(formatCompactAnnualMoney(-520_000, '€'), '-€520K/yr');
+  assert.equal(formatCompactAnnualMoney(null, '£'), MISSING_VALUE);
+  assert.equal(formatCompactAnnualMoney(undefined, '€'), MISSING_VALUE);
+  assert.equal(formatCompactAnnualMoney(Number.NaN, '$'), MISSING_VALUE);
+  assert.equal(formatCompactAnnualMoney(Number.POSITIVE_INFINITY, '£'), MISSING_VALUE);
 });
 
 test('formatCompactWeeklyWage / formatWeeklyWage formats weekly wages with /wk and respects currency symbol', () => {
@@ -256,11 +268,11 @@ function findUnapprovedExactWeeklyWageCalls(source: string): Array<{ line: numbe
   );
   const lines = withoutBlockComments.split('\n');
   const violations: Array<{ line: number; text: string }> = [];
-  const exactCallRe = /\b(?:formatExactWeeklyWage|formatWeeklyAmount)\s*\(/;
+  const exactCallRe = /\b(?:formatExactWeeklyWage|formatWeeklyAmount|formatAnnualMoney)\s*\(/;
   for (let i = 0; i < lines.length; i += 1) {
     const codeOnly = lines[i].replace(/\/\/.*$/, '');
     if (!exactCallRe.test(codeOnly)) continue;
-    // Allow exact weekly formatters strictly inside hover tooltip expressions (`title` / `valueTitle` / `Exact:`)
+    // Allow exact weekly/annual formatters strictly inside hover tooltip expressions (`title` / `valueTitle` / `Exact:`)
     // within the same statement (stop scanning backward at statement terminators `;`).
     const contextLines: string[] = [codeOnly];
     for (let j = i - 1; j >= Math.max(0, i - 4); j -= 1) {
@@ -280,16 +292,17 @@ function findUnapprovedExactWeeklyWageCalls(source: string): Array<{ line: numbe
   return violations;
 }
 
-test('R703: primary desktop views do not mix exact weekly wage formatters outside approved hover tooltips', () => {
+test('R703/R845: primary desktop views do not mix exact weekly or annual currency formatters outside approved hover tooltips', () => {
   const synthetic = [
     "const tooltip = `Exact: ${formatExactWeeklyWage(260_000, '£')}`;",
-    "const okTitle = <span title={`Exact: ${formatExactWeeklyWage(12_000, '€')}`}>€12.0K/wk</span>;",
+    "const okTitle = <span title={`Exact: ${formatExactWeeklyWage(12_000, '€')} (${formatAnnualMoney(624_000, '€')})`}>€12.0K/wk</span>;",
     "const badDisplay = <span>{formatExactWeeklyWage(260_000, '£')}</span>;",
     "const badAmount = formatWeeklyAmount(10_000, '£');",
+    "const badAnnual = <span>{formatAnnualMoney(520_000, '£')}</span>;",
   ].join('\n');
   assert.deepEqual(
     findUnapprovedExactWeeklyWageCalls(synthetic).map((hit) => hit.line),
-    [3, 4],
+    [3, 4, 5],
   );
 
   const guardedDesktopViews = [
@@ -297,9 +310,13 @@ test('R703: primary desktop views do not mix exact weekly wage formatters outsid
     '../components/StaffDirectory.tsx',
     '../components/recruitment/ShortlistView.tsx',
     '../components/recruitment/ContractExpiryCentre.tsx',
+    '../components/ScoutTargetDetailModal.tsx',
+    '../components/player-detail/ContractTab.tsx',
     './clubFinances.ts',
     './staffRatings.ts',
     './transferAudit.ts',
+    './projectedWageRoom.ts',
+    './shortlistAdviceEngine.ts',
   ];
   for (const rel of guardedDesktopViews) {
     const src = readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -307,9 +324,31 @@ test('R703: primary desktop views do not mix exact weekly wage formatters outsid
     assert.deepEqual(
       hits,
       [],
-      `Expected zero unapproved formatExactWeeklyWage/formatWeeklyAmount calls in ${rel}, found: ${JSON.stringify(hits)}`,
+      `Expected zero unapproved formatExactWeeklyWage/formatWeeklyAmount/formatAnnualMoney calls in ${rel}, found: ${JSON.stringify(hits)}`,
     );
   }
+});
+
+test('R845: check-formatting-contract catches JSX N/A, lowercase n/a, ternary em-dash, and single-arg formatCompactAnnualMoney while allowing defensive checks', () => {
+  const badSource = [
+    '<StatusBadge>N/A</StatusBadge>',
+    'const label = "Mins n/a";',
+    "const slot = count === 0 ? '—' : 'R1';",
+    'const annual = formatCompactAnnualMoney(520_000);',
+  ].join('\n');
+  const badHits: string[] = checkFormattingSource(badSource, 'src/components/SamplePanel.tsx');
+  assert.equal(badHits.length, 4);
+  assert.match(badHits[0], /\[non-canonical-na\]/);
+  assert.match(badHits[1], /\[non-canonical-na\]/);
+  assert.match(badHits[2], /\[non-canonical-em-dash-fallback\]/);
+  assert.match(badHits[3], /\[single-arg-money-formatter\]/);
+
+  const goodSource = [
+    "if (raw === 'N/A' || raw.toLowerCase() === 'n/a') return MISSING_VALUE;",
+    'const ok = <StatusBadge>{MISSING_VALUE}</StatusBadge>;',
+    'const annual = formatCompactAnnualMoney(520_000, currencySymbol);',
+  ].join('\n');
+  assert.deepEqual(checkFormattingSource(goodSource, 'src/components/SamplePanel.tsx'), []);
 });
 
 test('R778: formatOrdinal normalizes negative and fractional inputs and handles English teen suffixes', () => {

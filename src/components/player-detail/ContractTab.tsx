@@ -12,7 +12,9 @@ import { formatContractExpiry } from '../../utils/squadViewHelpers';
 import {
   MISSING_VALUE,
   formatAnnualMoney,
+  formatCompactAnnualMoney,
   formatExactMoney,
+  formatExactWeeklyWage,
   formatMarketValue,
   formatStarRating,
   formatWeeklyWage,
@@ -178,9 +180,18 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-slate-400">Weekly / Annual:</span>
-            <span className="font-mono text-slate-200 text-right tabular-nums">
+            <span
+              title={
+                player.wagePw > 0 &&
+                analysis.contractStanding.annualWage !== null &&
+                analysis.contractStanding.annualWage > 0
+                  ? `Exact: ${formatExactWeeklyWage(player.wagePw, currencySymbol)} (${formatAnnualMoney(analysis.contractStanding.annualWage, currencySymbol)})`
+                  : undefined
+              }
+              className="font-mono text-slate-200 text-right tabular-nums"
+            >
               {formatWeeklyWage(player.wagePw, currencySymbol)} (
-              {formatAnnualMoney(analysis.contractStanding.annualWage, currencySymbol)})
+              {formatCompactAnnualMoney(analysis.contractStanding.annualWage, currencySymbol)})
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2">

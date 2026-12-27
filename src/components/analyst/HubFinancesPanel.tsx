@@ -954,7 +954,10 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
               <div className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                 Projected Wage Room After ≤{projectedWageRoom.maxMonths}m Leavers
               </div>
-              <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+              <span
+                title={`Exact: ${projectedWageRoom.expiringReliefWeekly > 0 ? '+' : ''}${formatExactWeeklyWage(projectedWageRoom.expiringReliefWeekly, payrollCurrency)}`}
+                className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums"
+              >
                 {projectedWageRoom.expiringReliefLabel} unbanked relief (
                 {projectedWageRoom.expiringCount} expiring)
               </span>
@@ -964,7 +967,14 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Current Wage Room
                 </div>
-                <div className="font-mono text-xs sm:text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                <div
+                  title={
+                    projectedWageRoom.currentWageRoomWeekly !== null
+                      ? `Exact: ${formatSignedWeeklyWageDelta(projectedWageRoom.currentWageRoomWeekly, payrollCurrency)}`
+                      : undefined
+                  }
+                  className="font-mono text-xs sm:text-sm font-bold text-slate-900 dark:text-white tabular-nums"
+                >
                   {projectedWageRoom.currentWageRoomLabel}
                 </div>
               </div>
@@ -972,7 +982,14 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   After ≤{projectedWageRoom.maxMonths}m Expiring Contracts
                 </div>
-                <div className="font-mono text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                <div
+                  title={
+                    projectedWageRoom.projectedWageRoomWeekly !== null
+                      ? `Exact: ${formatSignedWeeklyWageDelta(projectedWageRoom.projectedWageRoomWeekly, payrollCurrency)}`
+                      : undefined
+                  }
+                  className="font-mono text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums"
+                >
                   {projectedWageRoom.projectedWageRoomLabel}
                 </div>
               </div>
@@ -980,9 +997,14 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             {projectedWageRoom.topExpiringEarners.length > 0 && (
               <div className="type-meta text-slate-600 dark:text-slate-400">
                 Largest expiring deals:{' '}
-                {projectedWageRoom.topExpiringEarners
-                  .map((e) => `${e.name} (${e.wageLabel})`)
-                  .join(' · ')}
+                {projectedWageRoom.topExpiringEarners.map((e, idx) => (
+                  <React.Fragment key={e.id}>
+                    {idx > 0 ? ' · ' : ''}
+                    <span title={`Exact: ${formatExactWeeklyWage(e.wagePw, payrollCurrency)}`}>
+                      {e.name} ({e.wageLabel})
+                    </span>
+                  </React.Fragment>
+                ))}
                 {projectedWageRoom.expiringMissingWageCount > 0
                   ? ` · ${projectedWageRoom.expiringMissingWageCount} without listed wage excluded`
                   : ''}

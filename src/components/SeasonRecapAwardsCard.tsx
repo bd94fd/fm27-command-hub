@@ -33,6 +33,7 @@ import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import { feedback } from '../utils/feedbackBus';
+import { formatDisplayDate } from '../utils/formatting';
 import type { ManagerFinancesSnapshot } from '../utils/managerReportCard';
 import {
   buildSeasonRecapPrompt,
@@ -549,7 +550,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               Season Recap &amp; Awards
             </SectionHeading>
             <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 font-mono type-meta text-slate-300">
-              {report.saveDate}
+              {formatDisplayDate(report.saveDate)}
             </span>
           </div>
           <p className="text-xs text-slate-700 dark:text-slate-200 font-medium">

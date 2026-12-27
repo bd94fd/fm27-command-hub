@@ -17,6 +17,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { assignRef, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
+import { formatDisplayDate } from '../utils/formatting';
 import {
   filterOpponentConquestRows,
   formatOpponentHomeAwayLabel,
@@ -311,7 +312,9 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                         GD)
                       </span>{' '}
                       · Winless in {nem.played} meetings
-                      {nem.lastFacedDate ? ` · Last faced ${nem.lastFacedDate}` : ''}
+                      {nem.lastFacedDate
+                        ? ` · Last faced ${formatDisplayDate(nem.lastFacedDate)}`
+                        : ''}
                     </span>
                   </div>
                 </ToggleButton>

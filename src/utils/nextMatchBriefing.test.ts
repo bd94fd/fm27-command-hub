@@ -39,7 +39,7 @@ test('buildNextMatchBriefing builds opponent briefing and prompt from decoded sa
   assert.ok(briefing);
   assert.equal(briefing.opponentName, 'KSC Lokeren');
   assert.equal(briefing.venueLabel, 'Home');
-  assert.equal(briefing.dateLabel, '29/11/2026');
+  assert.equal(briefing.dateLabel, '2026-11-29');
   assert.equal(briefing.opponentStandingLabel, '3rd · 27 pts (14 played · GD +9)');
   assert.match(briefing.suggestedPrompt, /Home match vs KSC Lokeren/);
 });
@@ -208,7 +208,7 @@ test('R588: buildNextMatchBriefing handles competition/date fallbacks and missin
       },
       expectedVenue: 'Home',
       expectedCompetition: 'Challenger Pro League',
-      expectedDate: '26/12/2026',
+      expectedDate: '2026-12-26',
       expectedStanding: '6th · 25 pts (15 played)',
     },
     {
@@ -229,7 +229,7 @@ test('R588: buildNextMatchBriefing handles competition/date fallbacks and missin
       },
       expectedVenue: 'Away',
       expectedCompetition: 'Challenger Pro League',
-      expectedDate: '03/01/2027',
+      expectedDate: '2027-01-03',
       expectedStanding: null,
     },
     {
@@ -250,7 +250,7 @@ test('R588: buildNextMatchBriefing handles competition/date fallbacks and missin
       },
       expectedVenue: 'Home',
       expectedCompetition: 'Challenger Pro League',
-      expectedDate: '10/01/2027',
+      expectedDate: '2027-01-10',
       expectedStanding: null,
     },
     {
@@ -265,7 +265,7 @@ test('R588: buildNextMatchBriefing handles competition/date fallbacks and missin
       standing: null,
       expectedVenue: 'Away',
       expectedCompetition: 'Challenger Pro League',
-      expectedDate: '17/01/2027',
+      expectedDate: '2027-01-17',
       expectedStanding: null,
     },
   ];

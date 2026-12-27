@@ -6,6 +6,7 @@
 import React from 'react';
 import { AlertTriangle, ArrowRight, Info, Loader2, Upload } from 'lucide-react';
 import type { BackupComparisonSummary, PendingBackupRestore } from '../hooks/useBackupTransfer';
+import { formatDisplayDate } from '../utils/formatting';
 import { DestructiveConfirmModalShell } from './DestructiveConfirmModalShell';
 import { SectionHeading } from './ui/SectionHeading';
 import { PrimaryButton } from './ui/PrimaryButton';
@@ -77,7 +78,7 @@ function ComparisonCard({
         <SectionHeading level={3} scale="card" className="text-white truncate">
           {summary.clubName}
         </SectionHeading>
-        <p className="text-xs text-slate-400">Save date: {summary.saveDate}</p>
+        <p className="text-xs text-slate-400">Save date: {formatDisplayDate(summary.saveDate)}</p>
       </div>
 
       <ul

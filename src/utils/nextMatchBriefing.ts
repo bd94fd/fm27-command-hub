@@ -8,7 +8,7 @@
  */
 
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
-import { formatOrdinal } from './formatting';
+import { formatDisplayDate, formatOrdinal } from './formatting';
 
 export interface NextMatchBriefing {
   opponentName: string;
@@ -29,7 +29,7 @@ export function buildNextMatchBriefing(
   const opponentName = next.opponent.trim();
   const venueLabel: 'Home' | 'Away' = next.venue === 'A' ? 'Away' : 'Home';
   const competition = (next.competition || 'League').trim();
-  const dateLabel = (next.dateDmy || next.dateIso || '--').trim();
+  const dateLabel = formatDisplayDate(next.dateIso || next.dateDmy);
 
   const standing = decoded?.leagueStanding?.nextOpponentStanding ?? null;
   let opponentStandingLabel: string | null = null;

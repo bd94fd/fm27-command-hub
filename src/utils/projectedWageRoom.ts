@@ -4,9 +4,9 @@
  *
  * R146: Pure Projected Wage Room After End-of-Season Leavers selector.
  * Reuses `resolvePlayerContractMonthsLeft` (contractExpiryHelper.ts),
- * `projectFinanceScenario` (financeScenarios.ts), and `formatWeeklyAmount`
- * (clubFinances.ts) so Finances, Transfers, and the live AI Analyst quote
- * identical numbers.
+ * `projectFinanceScenario` (financeScenarios.ts), and canonical compact
+ * weekly wage formatters (formatting.ts) so Finances, Transfers, and the
+ * live AI Analyst quote identical numbers.
  *
  * Strictly decoded save facts only (never merges user-intent plans or
  * guesses future incoming deals), zero raw CA/PA, and explicitly marks
@@ -26,7 +26,15 @@ import {
   resolveClubWeeklyWageShare,
   resolveIncomingLoanMonthsLeft,
 } from './loanSemantics';
-import { formatClubMoney, formatWeeklyAmount } from './moneyFormat';
+import {
+  type CurrencySymbol,
+  MISSING_VALUE,
+  formatCompactWeeklyWage,
+  formatCompactWeeklyWageOrZero,
+  formatSignedWeeklyWageDelta,
+  resolveCurrencySymbol,
+} from './formatting';
+import { formatClubMoney } from './moneyFormat';
 
 export interface ProjectedWageRoomInput {
   players: ReadonlyArray<
@@ -87,20 +95,23 @@ export interface ProjectedWageRoomSummary {
   unbankedNote: string;
 }
 
-function formatHeadroomRoomLabel(roomWeekly: number | null, currencySymbol: string): string {
-  if (roomWeekly === null || !Number.isFinite(roomWeekly)) return '--';
+function formatHeadroomRoomLabel(
+  roomWeekly: number | null,
+  currencySymbol: CurrencySymbol,
+): string {
+  if (roomWeekly === null || !Number.isFinite(roomWeekly)) return MISSING_VALUE;
   const rounded = Math.round(roomWeekly);
-  if (rounded === 0) return `On cap (${currencySymbol}0/wk)`;
+  if (rounded === 0) return `On cap (${formatCompactWeeklyWageOrZero(0, currencySymbol)})`;
   if (rounded > 0) {
-    return `+${formatWeeklyAmount(rounded, currencySymbol)} under cap`;
+    return `${formatSignedWeeklyWageDelta(rounded, currencySymbol, 'compact')} under cap`;
   }
-  return `-${formatWeeklyAmount(Math.abs(rounded), currencySymbol)} over cap`;
+  return `${formatSignedWeeklyWageDelta(rounded, currencySymbol, 'compact')} over cap`;
 }
 
 export function buildProjectedWageRoomSummary(
   input: ProjectedWageRoomInput,
 ): ProjectedWageRoomSummary {
-  const currencySymbol = input.currencySymbol || '£';
+  const currencySymbol = resolveCurrencySymbol(input.currencySymbol);
   const maxMonths = input.maxMonths ?? EXPIRING_CONTRACT_WINDOW_MONTHS;
 
   let expiringCount = 0;
@@ -126,7 +137,7 @@ export function buildProjectedWageRoomSummary(
           id: p.id,
           name: p.name,
           wagePw: wage,
-          wageLabel: formatWeeklyAmount(wage, currencySymbol),
+          wageLabel: formatCompactWeeklyWage(wage, currencySymbol),
           monthsLeft,
         });
       }
@@ -149,8 +160,8 @@ export function buildProjectedWageRoomSummary(
   );
   const agreedIncomingLabel =
     agreedIncomingWeekly > 0
-      ? `-${formatWeeklyAmount(agreedIncomingWeekly, currencySymbol)}`
-      : formatWeeklyAmount(0, currencySymbol);
+      ? `-${formatCompactWeeklyWage(agreedIncomingWeekly, currencySymbol)}`
+      : formatCompactWeeklyWageOrZero(0, currencySymbol);
   const agreedIncomingTransferFees = agreedIncomingDeals.reduce(
     (sum, d) =>
       sum +
@@ -206,8 +217,8 @@ export function buildProjectedWageRoomSummary(
 
   const expiringReliefLabel =
     expiringReliefWeekly > 0
-      ? `+${formatWeeklyAmount(expiringReliefWeekly, currencySymbol)}`
-      : formatWeeklyAmount(0, currencySymbol);
+      ? `+${formatCompactWeeklyWage(expiringReliefWeekly, currencySymbol)}`
+      : formatCompactWeeklyWageOrZero(0, currencySymbol);
 
   const unbankedNote =
     agreedIncomingCount > 0
@@ -258,12 +269,13 @@ export function formatProjectedWageRoomForAnalyst(
       ? ` (top: ${summary.topExpiringEarners.map((e) => `${e.name} ${e.wageLabel}`).join(', ')})`
       : '';
   if (summary.agreedIncomingCount > 0) {
+    const currencySymbol = resolveCurrencySymbol(summary.currencySymbol);
     const dealList = summary.agreedIncomingDeals
       .slice(0, 4)
       .map((d) => {
         const wageTxt =
           typeof d.weeklyWage === 'number' && d.weeklyWage > 0
-            ? formatWeeklyAmount(d.weeklyWage, summary.currencySymbol)
+            ? formatCompactWeeklyWage(d.weeklyWage, currencySymbol)
             : 'wage tbd';
         const dateTxt = d.transferDate ? ` on ${d.transferDate}` : '';
         return `${d.playerName} (${d.dealType}, ${wageTxt}${dateTxt})`;
