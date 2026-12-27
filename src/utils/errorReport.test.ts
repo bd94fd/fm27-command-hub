@@ -1075,4 +1075,25 @@ describe('error report redaction', () => {
       }
     }
   });
+
+  it('R847: redacts set-piece routine and pack filenames (.fmf, .acspr, .dcspr, .afkspr, .dfkspr, .tispr) across bare, quoted, path-prefixed, and uppercase forms', () => {
+    const raw = [
+      'export failed for kvv-zelzate-set-pieces-pack.fmf',
+      'quoted "KVV Zelzate Attacking Corners.acspr" and \'KVV Zelzate Defending Corners.dcspr\'',
+      'path /Users/alice/Downloads/Wrexham AFC Free Kick.afkspr and C:\\Users\\bob\\Arsenal Def FK.DFKSPR',
+      'throw-in routine liverpool_long_throw.tispr and PACK_FINAL.FMF',
+    ].join('\n');
+
+    const redacted = redactSensitiveText(raw);
+
+    assert.doesNotMatch(
+      redacted,
+      /kvv-zelzate|KVV Zelzate|Wrexham AFC|Arsenal Def FK|liverpool_long_throw|PACK_FINAL|\.(?:fmf|acspr|dcspr|afkspr|dfkspr|tispr)\b/i,
+    );
+    assert.match(redacted, /export failed for <export-file>/);
+    assert.match(redacted, /quoted "<export-file>" and '<export-file>'/);
+    assert.match(redacted, /\/<user>\/Downloads\/<export-file>/);
+    assert.match(redacted, /C:\\<user>\\<export-file>/);
+    assert.match(redacted, /throw-in routine <export-file> and <export-file>/);
+  });
 });

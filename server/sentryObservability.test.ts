@@ -1011,3 +1011,91 @@ test('R835: scrubServerSentryEventForPrivacy strips server_name, request.env, an
     assert.equal(scrubServerSentryEventForPrivacy(poisoned), null);
   }
 });
+
+test('R847: server Sentry scrubbers sanitize contexts.trace.description and stack frame URLs, strip http.response.header.* attributes, and redact set-piece filenames', () => {
+  const scrubbedEvent = scrubServerSentryEventForPrivacy({
+    message:
+      'Set piece decode error on kvv-zelzate-set-pieces-pack.fmf and attacking_near.acspr and defending_box.dcspr',
+    exception: {
+      values: [
+        {
+          type: 'Error',
+          value: 'Bad routine files: fk_att.afkspr, fk_def.dfkspr, throw_in.tispr',
+          stacktrace: {
+            frames: [
+              {
+                filename: 'https://hub.example.com/assets/worker.js?share=CANARY_SHARE#stack',
+                abs_path: 'https://hub.example.com/Users/alice/bundle.js?token=secret123#frag',
+                function: 'parseRoutine ? runA : runB',
+                context_line: 'return cond ? "#ok" : fallback;',
+              },
+            ],
+          },
+        },
+      ],
+    },
+    contexts: {
+      trace: {
+        trace_id: '0123456789abcdef0123456789abcdef',
+        span_id: '0123456789abcdef',
+        description: 'POST /api/fm27/decode-save?share=CANARY_SHARE&email=mgr@example.com#top',
+        data: {
+          'http.route': '/api/fm27/decode-save',
+          'http.response.status_code': 500,
+          'http.response.header.set-cookie': 'sid=top-secret-cookie',
+          'HTTP.RESPONSE.HEADER.Set-Cookie': 'sid=upper-secret-cookie',
+          'http.request.header.authorization': 'Bearer secret-bearer',
+        },
+      },
+    },
+  }) as Record<string, unknown> | null;
+
+  assert.ok(scrubbedEvent);
+  assert.equal(
+    scrubbedEvent.message,
+    'Set piece decode error on <export-file> and <export-file> and <export-file>',
+  );
+
+  const exceptionValues = (scrubbedEvent.exception as { values: Array<Record<string, unknown>> })
+    .values;
+  assert.equal(
+    exceptionValues[0].value,
+    'Bad routine files: <export-file>, <export-file>, <export-file>',
+  );
+  const frame = (exceptionValues[0].stacktrace as { frames: Array<Record<string, unknown>> })
+    .frames[0];
+  assert.equal(frame.filename, 'https://hub.example.com/assets/worker.js');
+  assert.equal(frame.abs_path, 'https://hub.example.com/<user>/bundle.js');
+  assert.equal(frame.function, 'parseRoutine ? runA : runB');
+  assert.equal(frame.context_line, 'return cond ? "#ok" : fallback;');
+
+  const trace = (scrubbedEvent.contexts as Record<string, Record<string, unknown>>).trace;
+  assert.equal(trace.description, 'POST /api/fm27/decode-save');
+  const traceData = trace.data as Record<string, unknown>;
+  assert.equal(traceData['http.route'], '/api/fm27/decode-save');
+  assert.equal(traceData['http.response.status_code'], 500);
+  assert.equal('http.response.header.set-cookie' in traceData, false);
+  assert.equal('HTTP.RESPONSE.HEADER.Set-Cookie' in traceData, false);
+  assert.equal('http.request.header.authorization' in traceData, false);
+
+  const scrubbedSpan = scrubServerSentrySpanForPrivacy({
+    name: 'POST /api/fm27/decode-save?share=CANARY_SHARE',
+    attributes: {
+      'http.response.status_code': 200,
+      'http.response.header.set-cookie': 'sid=span-cookie',
+      'HTTP.RESPONSE.HEADER.Location': 'https://hub.example.com/?share=CANARY_SHARE',
+      'http.request.header.cookie': 'sid=req-cookie',
+    },
+  });
+  assert.equal(scrubbedSpan.name, 'POST /api/fm27/decode-save');
+  assert.equal(scrubbedSpan.attributes['http.response.status_code'], 200);
+  assert.equal('http.response.header.set-cookie' in scrubbedSpan.attributes, false);
+  assert.equal('HTTP.RESPONSE.HEADER.Location' in scrubbedSpan.attributes, false);
+  assert.equal('http.request.header.cookie' in scrubbedSpan.attributes, false);
+
+  const serialized = JSON.stringify({ scrubbedEvent, scrubbedSpan });
+  assert.doesNotMatch(
+    serialized,
+    /CANARY_SHARE|top-secret-cookie|upper-secret-cookie|span-cookie|req-cookie|secret-bearer|kvv-zelzate|attacking_near\.acspr|defending_box\.dcspr|fk_att\.afkspr|fk_def\.dfkspr|throw_in\.tispr/,
+  );
+});

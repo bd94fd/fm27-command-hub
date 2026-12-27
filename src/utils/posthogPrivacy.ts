@@ -14,7 +14,7 @@ import type { PostHogEventLike, PostHogInitOptions } from './telemetry';
 const splitPipe = (list: string): readonly string[] => list.split('|');
 
 const POSTHOG_STRIPPED_METADATA_LIST = splitPipe(
-  '$raw_user_agent|$device_model|$device_id|$session_id|$window_id|$ip',
+  '$raw_user_agent|$device_model|$device_id|$session_id|$window_id|$ip|$timezone|$timezone_offset|$browser_language|$browser_language_prefix|$referrer|$referring_domain|$session_entry_referrer|$session_entry_referring_domain|$initial_referrer|$initial_referring_domain',
 );
 
 export const POSTHOG_PROPERTY_DENYLIST: readonly string[] = [
@@ -31,11 +31,8 @@ const POSTHOG_STRIPPED_METADATA_KEYS = new Set<string>(POSTHOG_STRIPPED_METADATA
 
 const POSTHOG_URL_PROPERTY_KEYS = new Set([
   '$current_url',
-  '$referrer',
   '$session_entry_url',
-  '$session_entry_referrer',
   '$initial_current_url',
-  '$initial_referrer',
 ]);
 const POSTHOG_DYNAMIC_URL_KEY_PATTERN = /(?:url|referrer)/i;
 
