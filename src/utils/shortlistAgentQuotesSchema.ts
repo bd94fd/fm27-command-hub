@@ -8,15 +8,14 @@
  * backups (`companionStores.ts`) without pulling analysis engines into backup chunks.
  */
 
-import { publishCrossTabUpdate } from '../services/crossTabSync';
 import {
-  isMemoryStorage,
   resolveBrowserStorage,
   writeJsonStorage,
   type ReadonlyStorage,
   type StorageWriteResult,
 } from './browserStorage';
 import {
+  notifyAndPublishStoreUpdated,
   notifyGovernanceStoreUpdated,
   subscribeGovernanceStoreUpdates,
   type SyncStorageIdentity,
@@ -167,12 +166,7 @@ export function writeShortlistAgentQuotes(
   storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
 ): StorageWriteResult {
   const result = writeJsonStorage(SHORTLIST_AGENT_QUOTES_KEY, quotes, storage);
-  if (result.ok) {
-    notifyShortlistAgentQuotesUpdated(storage);
-    if (!isMemoryStorage(storage)) {
-      publishCrossTabUpdate('shortlistAgentQuotes');
-    }
-  }
+  if (result.ok) notifyAndPublishStoreUpdated('shortlistAgentQuotes', storage);
   return result;
 }
 

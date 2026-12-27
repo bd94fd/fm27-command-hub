@@ -11,7 +11,14 @@ import React, {
 } from 'react';
 import { WindowVirtualizer } from 'virtua';
 import { useCurrency } from '../../context/CurrencyContext';
+import {
+  classifyImportFileKind,
+  trackImportFileRejected,
+  trackImportStarted,
+} from '../../utils/activationFunnel';
 import { formatDisplayDate } from '../../utils/dateFormat';
+import { captureEvent, reportWorkflowFailure } from '../../utils/telemetry';
+import { trackFeatureOpen } from '../../utils/usageSignals';
 import {
   MISSING_VALUE,
   formatExactWeeklyWage,
@@ -60,7 +67,6 @@ import {
 import { CompactListToolbar } from '../CompactListToolbar';
 import { DisclosureButton } from '../DisclosureButton';
 import { SlideOverDrawerShell } from '../ui/SlideOverDrawerShell';
-import { captureEvent } from '../../utils/telemetry';
 import { useOptionalCompareTrayTargets } from '../../context/CompareTrayContext';
 
 const RATIONALE_FALLBACK_CLAMP_CHARS = 115;
@@ -1966,15 +1972,9 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           mapParsedPlayersToRecruitmentTargets,
           mergeRecruitmentTargetsByName,
         },
-        { classifyImportFileKind, trackImportFileRejected, trackImportStarted },
-        { trackFeatureOpen },
-        { captureEvent, reportWorkflowFailure },
         { resolveSquadViewFileFormat, trackSquadViewImported },
       ] = await Promise.all([
         import('../../utils/fmFileImporter'),
-        import('../../utils/activationFunnel'),
-        import('../../utils/usageSignals'),
-        import('../../utils/telemetry'),
         import('../../utils/returnSignals'),
       ]);
       outerFileFormat = files[0] ? resolveSquadViewFileFormat(files[0].name) : 'txt';
@@ -2098,25 +2098,19 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
       const suffix = failedFiles.length > 0 ? ` Skipped: ${formatFailures()}.` : '';
       feedback.success(`Imported ${label} into Recruitment Shortlist.${suffix}`);
     } catch (err) {
-      void import('../../utils/telemetry')
-        .then(({ reportWorkflowFailure }) => {
-          reportWorkflowFailure({
-            scope: 'recruitment.shortlist_import',
-            stage: 'unexpected_error',
-            error: err,
-            context: { fileType: outerFileFormat },
-            event: {
-              name: 'squad_view_import_failed',
-              properties: {
-                file_format: outerFileFormat,
-                failure_reason: 'unexpected_error',
-              },
-            },
-          });
-        })
-        .catch(() => {
-          // Telemetry fallback must never interrupt UI error feedback.
-        });
+      reportWorkflowFailure({
+        scope: 'recruitment.shortlist_import',
+        stage: 'unexpected_error',
+        error: err,
+        context: { fileType: outerFileFormat },
+        event: {
+          name: 'squad_view_import_failed',
+          properties: {
+            file_format: outerFileFormat,
+            failure_reason: 'unexpected_error',
+          },
+        },
+      });
       feedback.error('Could not import the selected scouting view files. Please try again.');
     } finally {
       setIsImportingScouting(false);

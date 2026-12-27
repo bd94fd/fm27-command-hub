@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { RelegatedClubRaidsReport } from '../utils/relegatedClubRaids';
 
 export interface UseRelegatedClubRaidsOptions {
@@ -118,23 +119,9 @@ export function useRelegatedClubRaids({
 
   useEffect(() => {
     if (!enabled || isDemoMode) return;
-    let active = true;
-    let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync')
-      .then(({ subscribeCrossTabStore }) => {
-        if (!active) return;
-        unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
-          if (!active) return;
-          void loadRaids();
-        });
-      })
-      .catch(() => {
-        // Non-fatal if cross-tab coordinator chunk fails to load
-      });
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
+    return subscribeCrossTabStore('snapshotHistory', () => {
+      void loadRaids();
+    });
   }, [enabled, isDemoMode, loadRaids]);
 
   return state;

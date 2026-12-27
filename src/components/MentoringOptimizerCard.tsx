@@ -127,6 +127,14 @@ function savedToEditable(
   }));
 }
 
+function cloneEditableGroup(group: EditableMentoringGroup): EditableMentoringGroup {
+  return {
+    ...group,
+    mentorIds: [...group.mentorIds],
+    menteeIds: [...group.menteeIds],
+  };
+}
+
 function editableToSavedGroups(groups: readonly EditableMentoringGroup[]): SavedMentoringGroup[] {
   return groups.map((g, idx) => ({
     id: g.id,
@@ -427,6 +435,14 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     reportStorageWriteFailure('mentoring_plan', stage, operation);
   };
 
+  const resetDraftFlags = (savedCustom: boolean) => {
+    renamedGroupIdsRef.current.clear();
+    draftVersionRef.current += 1;
+    setHasSavedCustomPlan(savedCustom);
+    setHasUnsavedChanges(false);
+    setShowUnsavedExitPrompt(false);
+  };
+
   const persistGroups = (nextGroups: EditableMentoringGroup[], showToast: boolean): boolean => {
     const result = runSelfMentoringWrite(() =>
       writeClubMentoringPlan(sessionStorage, clubKey, {
@@ -438,7 +454,6 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       reportMentoringStorageFailure(result.quotaExceeded, 'save_plan', 'put');
       return false;
     }
-    renamedGroupIdsRef.current.clear();
     captureEvent('mentoring_plan_saved', {
       group_count: nextGroups.length,
       applied_count: nextGroups.filter((group) => group.applied).length,
@@ -448,10 +463,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     if (cleared) {
       setDraftGroups(recommendedToEditable(plan.recommendedGroups));
     }
-    setHasSavedCustomPlan(!cleared);
-    setHasUnsavedChanges(false);
-    setShowUnsavedExitPrompt(false);
-    draftVersionRef.current += 1;
+    resetDraftFlags(!cleared);
     if (showToast) {
       emitFeedback({
         text: cleared
@@ -562,11 +574,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     const removedIndex = draftGroups.findIndex((group) => group.id === groupId);
     if (removedIndex === -1) return;
     const removedGroup = draftGroups[removedIndex]!;
-    const removedSnapshot: EditableMentoringGroup = {
-      ...removedGroup,
-      mentorIds: [...removedGroup.mentorIds],
-      menteeIds: [...removedGroup.menteeIds],
-    };
+    const removedSnapshot = cloneEditableGroup(removedGroup);
     const displayLabel = removedGroup.label.trim() || `Group ${removedIndex + 1}`;
     const wasUnsaved = hasUnsavedChanges;
     const targetClubKey = clubKey;
@@ -648,11 +656,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       return;
     }
 
-    const previousDraftGroups = draftGroups.map((group) => ({
-      ...group,
-      mentorIds: [...group.mentorIds],
-      menteeIds: [...group.menteeIds],
-    }));
+    const previousDraftGroups = draftGroups.map(cloneEditableGroup);
     const previousSavedPlan = readClubMentoringPlan(sessionStorage, clubKey);
     const hadSavedCustomPlan = hasSavedCustomPlan;
     const hadUnsavedChanges = hasUnsavedChanges;
@@ -670,12 +674,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         group_count: previousDraftGroups.length,
       });
     }
-    renamedGroupIdsRef.current.clear();
-    draftVersionRef.current += 1;
     setDraftGroups(recommendedToEditable(plan.recommendedGroups));
-    setHasSavedCustomPlan(false);
-    setHasUnsavedChanges(false);
-    setShowUnsavedExitPrompt(false);
+    resetDraftFlags(false);
     resetToAutoConfirm.complete('Mentoring plan reset to auto recommendations.');
 
     feedback.undo('Mentoring plan reset to auto recommendations', () => {
@@ -727,14 +727,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   };
 
   const handleDiscardAndExit = () => {
-    renamedGroupIdsRef.current.clear();
-    draftVersionRef.current += 1;
     const { hasSaved, groups: restoredGroups } = loadPersistedGroups();
     setDraftGroups(restoredGroups);
-    setHasSavedCustomPlan(hasSaved);
-    setHasUnsavedChanges(false);
+    resetDraftFlags(hasSaved);
     setIsEditing(false);
-    setShowUnsavedExitPrompt(false);
     cancelResetConfirm({ restoreFocus: false, silent: true });
     capturePlanEdit('draft_discarded', restoredGroups.length);
   };

@@ -1865,17 +1865,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         (() => {
                           const counts = {
                             all: diff.formerPlayers.length,
-                            at_new_club: diff.formerPlayers.filter(
-                              (p) => p.status === 'at_new_club',
-                            ).length,
-                            on_loan: diff.formerPlayers.filter((p) => p.status === 'on_loan')
-                              .length,
-                            free_agent: diff.formerPlayers.filter((p) => p.status === 'free_agent')
-                              .length,
-                            retired_or_removed: diff.formerPlayers.filter(
-                              (p) => p.status === 'retired_or_removed',
-                            ).length,
+                            at_new_club: 0,
+                            on_loan: 0,
+                            free_agent: 0,
+                            retired_or_removed: 0,
                           };
+                          for (const p of diff.formerPlayers) counts[p.status] += 1;
                           const visibleFormer =
                             formerFilter === 'all'
                               ? diff.formerPlayers

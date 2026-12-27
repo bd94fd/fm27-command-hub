@@ -30,6 +30,7 @@ import type { SeasonRecapInput, SeasonRecapReport } from '../utils/seasonRecapAw
 import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
 import type { EnrichedChronicleChapter, enrichChronicleChapters } from '../utils/saveChronicle';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import {
@@ -519,24 +520,12 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || kind !== 'save_chronicle' || isDemoMode) return;
-    let active = true;
-    let unsubChronicle: (() => void) | null = null;
-    let unsubSnapshots: (() => void) | null = null;
-    void import('../services/crossTabSync')
-      .then(({ subscribeCrossTabStore }) => {
-        if (!active) return;
-        const bump = () => {
-          if (!active) return;
-          setIdbSyncNonce((nonce) => nonce + 1);
-        };
-        unsubChronicle = subscribeCrossTabStore('chronicleChapters', bump);
-        unsubSnapshots = subscribeCrossTabStore('snapshotHistory', bump);
-      })
-      .catch(() => {});
+    const bump = () => setIdbSyncNonce((nonce) => nonce + 1);
+    const unsubChronicle = subscribeCrossTabStore('chronicleChapters', bump);
+    const unsubSnapshots = subscribeCrossTabStore('snapshotHistory', bump);
     return () => {
-      active = false;
-      unsubChronicle?.();
-      unsubSnapshots?.();
+      unsubChronicle();
+      unsubSnapshots();
     };
   }, [isOpen, kind, isDemoMode]);
 

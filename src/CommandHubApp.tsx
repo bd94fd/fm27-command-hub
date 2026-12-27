@@ -57,6 +57,7 @@ import { useClearAllData } from './hooks/useClearAllData';
 import { useSavePersistence, type CrossTabConflict } from './hooks/useSavePersistence';
 import { useFmSaveImport, type PartialRecoveryPreview } from './hooks/useFmSaveImport';
 import type { ExternalFmFileRequest } from './hooks/useFmFileIngest';
+import { subscribeCrossTabStore } from './services/crossTabSync';
 import { useSaveLibrary } from './hooks/useSaveLibrary';
 import { useCampaignState } from './hooks/useCampaignState';
 import type { RestorePersistedCampaignOptions } from './utils/campaignState';
@@ -398,27 +399,16 @@ export function CommandHubApp({
   const isDemoModeRef = useRef<boolean>(isDemoMode);
   isDemoModeRef.current = isDemoMode;
 
-  useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
-    let cancelled = false;
-    void import('./services/crossTabSync')
-      .then(({ subscribeCrossTabStore }) => {
-        if (cancelled) return;
-        unsubscribe = subscribeCrossTabStore('importedScoutingTargets', () => {
-          if (isDemoModeRef.current) return;
-          updateImportedScoutingTargets(
-            loadImportedScoutingTargets(resolvePersistentBrowserStorage()),
-          );
-        });
-      })
-      .catch(() => {
-        // Non-fatal if cross-tab coordinator chunk fails to load
-      });
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
-  }, [updateImportedScoutingTargets]);
+  useEffect(
+    () =>
+      subscribeCrossTabStore('importedScoutingTargets', () => {
+        if (isDemoModeRef.current) return;
+        updateImportedScoutingTargets(
+          loadImportedScoutingTargets(resolvePersistentBrowserStorage()),
+        );
+      }),
+    [updateImportedScoutingTargets],
+  );
   const [isRestoredFromMemory, setIsRestoredFromMemory] = useState<boolean>(false);
   const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
   const [crossTabConflict, setCrossTabConflict] = useState<CrossTabConflict | null>(null);

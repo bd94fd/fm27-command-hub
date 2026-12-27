@@ -11,6 +11,7 @@ import type { SaveLibraryEntry } from '../services/saveCache';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import type { ApplyDecodedSaveOptions } from './fmSaveImportRuntime';
 import type { FeedbackTone } from '../utils/feedbackBus';
+import { clearPersistedFmState } from '../services/fmStorage';
 import { captureEvent, reportStorageWriteFailure, reportWorkflowFailure } from '../utils/telemetry';
 
 export interface SaveLibraryRuntimeDeps {
@@ -22,17 +23,16 @@ export interface SaveLibraryRuntimeDeps {
 }
 
 export async function loadDefaultSaveLibraryDeps(): Promise<SaveLibraryRuntimeDeps> {
-  const [saveCacheMod, validationMod, storageMod] = await Promise.all([
+  const [saveCacheMod, validationMod] = await Promise.all([
     import('../services/saveCache'),
     import('../utils/fmSaveValidation'),
-    import('../services/fmStorage'),
   ]);
   return {
     listSaveLibraryEntries: saveCacheMod.listSaveLibraryEntries,
     loadCachedSaveByKey: saveCacheMod.loadCachedSaveByKey,
     deleteSaveLibraryEntry: saveCacheMod.deleteSaveLibraryEntry,
     assertValidDecodedFmSavePayload: validationMod.assertValidDecodedFmSavePayload,
-    clearPersistedFmState: storageMod.clearPersistedFmState,
+    clearPersistedFmState,
   };
 }
 

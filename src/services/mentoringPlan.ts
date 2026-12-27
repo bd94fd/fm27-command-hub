@@ -8,18 +8,17 @@
  */
 
 import {
-  isMemoryStorage,
   writeJsonStorage,
   type ReadonlyStorage,
   type StorageWriteResult,
   type WritableStorage,
 } from '../utils/browserStorage';
 import {
+  notifyAndPublishStoreUpdated,
   notifyGovernanceStoreUpdated,
   subscribeGovernanceStoreUpdates,
   type SyncStorageIdentity,
 } from '../utils/governanceStoreSync';
-import { publishCrossTabUpdate } from './crossTabSync';
 import { isRecord, readCleanString } from '../utils/storeSchemaGuards';
 
 export type { ReadonlyStorage as ReadableStorage, WritableStorage };
@@ -211,10 +210,7 @@ function persistMentoringPlanStore(
   clubs: Record<string, ClubMentoringPlan>,
 ): StorageWriteResult {
   const write = writeJsonStorage(MENTORING_PLAN_STORAGE_KEY, { v: 1, clubs }, storage);
-  if (write.ok) {
-    notifyMentoringPlanUpdated(storage);
-    if (!isMemoryStorage(storage)) publishCrossTabUpdate('mentoringPlan');
-  }
+  if (write.ok) notifyAndPublishStoreUpdated('mentoringPlan', storage);
   return write;
 }
 

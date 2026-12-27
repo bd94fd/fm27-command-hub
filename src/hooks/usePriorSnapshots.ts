@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { SaveHistoryPoint } from '../services/saveCache';
 
 export interface UsePriorSnapshotsOptions {
@@ -47,23 +48,9 @@ export function usePriorSnapshots(
 
   useEffect(() => {
     if (!enabled || isDemoMode || overrideSnapshots !== undefined) return;
-    let active = true;
-    let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync')
-      .then(({ subscribeCrossTabStore }) => {
-        if (!active) return;
-        unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
-          if (!active) return;
-          setCrossTabRevision((prev) => prev + 1);
-        });
-      })
-      .catch(() => {
-        // Cross-tab sync is optional; same-tab snapshotHistoryRevision remains active.
-      });
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
+    return subscribeCrossTabStore('snapshotHistory', () => {
+      setCrossTabRevision((prev) => prev + 1);
+    });
   }, [enabled, isDemoMode, overrideSnapshots]);
 
   useEffect(() => {

@@ -12,10 +12,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
-import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { PlayerRecord, StaffRecord } from '../types/fm27';
-import { isMemoryStorage } from '../utils/browserStorage';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { CurrencySymbol } from '../utils/formatting';
 import {
@@ -28,7 +26,7 @@ import {
   type ManagerActionRadarResult,
   type ObservedMentoringGroupLike,
 } from '../utils/managerActionRadar';
-import { subscribeGovernanceStoreUpdates } from '../utils/governanceStoreSync';
+import { subscribeStoreUpdates } from '../utils/governanceStoreSync';
 import {
   readShortlistAgentQuotes,
   type ShortlistAgentQuoteMap,
@@ -51,6 +49,8 @@ export interface UseManagerActionRadarReturn {
   restoreDismissed: () => void;
 }
 
+const RADAR_SYNC_STORES = ['radarDismissals', 'mentoringPlan', 'shortlistAgentQuotes'] as const;
+
 export function useManagerActionRadar({
   enabled,
   clubName,
@@ -70,22 +70,11 @@ export function useManagerActionRadar({
 
   useEffect(() => {
     if (!enabled) return;
-    const bumpRevision = () => setStoreSyncRevision((rev) => rev + 1);
-    const unsubs = [
-      subscribeGovernanceStoreUpdates(
-        ['radarDismissals', 'mentoringPlan', 'shortlistAgentQuotes'],
-        bumpRevision,
-        storage,
-      ),
-      ...(storage && !isMemoryStorage(storage)
-        ? (['radarDismissals', 'mentoringPlan', 'shortlistAgentQuotes'] as const).map((id) =>
-            subscribeCrossTabStore(id, bumpRevision),
-          )
-        : []),
-    ];
-    return () => {
-      for (const unsub of unsubs) unsub();
-    };
+    return subscribeStoreUpdates(
+      RADAR_SYNC_STORES,
+      () => setStoreSyncRevision((rev) => rev + 1),
+      storage,
+    );
   }, [enabled, storage]);
 
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() =>

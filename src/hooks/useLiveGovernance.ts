@@ -7,8 +7,8 @@ import { useEffect, useState } from 'react';
 import type { ClubGovernanceState, LastMatchTacticBlueprint } from '../types/fmSave';
 import type { PlayerRecord } from '../types/fm27';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
-import { isMemoryStorage, resolveBrowserStorage, type StorageLike } from '../utils/browserStorage';
-import { subscribeGovernanceStoreUpdates } from '../utils/governanceStoreSync';
+import type { StorageLike } from '../utils/browserStorage';
+import { subscribeStoreUpdates } from '../utils/governanceStoreSync';
 
 interface LiveGovernanceOptions {
   hydratedFmSave: HydratedSaveState | null;
@@ -56,38 +56,16 @@ export function useLiveGovernance({
         : selectedSavedTacticIndex;
   const isNonZeroMultiTacticSlot = tacticsCount > 1 && syncClampedTacticIndex > 0;
 
-  useEffect(() => {
-    const resolvedStorage = storage === undefined ? resolveBrowserStorage() : storage;
-    const bumpRevision = () => setStoreSyncRevision((rev) => rev + 1);
-    const unsubSameTab = subscribeGovernanceStoreUpdates(
-      ['tacticRoleOverrides', 'binaryDictionary'],
-      bumpRevision,
-      resolvedStorage,
-    );
-
-    let cancelled = false;
-    let unsubOverridesCrossTab: (() => void) | null = null;
-    let unsubDictionaryCrossTab: (() => void) | null = null;
-
-    if (resolvedStorage && !isMemoryStorage(resolvedStorage)) {
-      void import('../services/crossTabSync')
-        .then(({ subscribeCrossTabStore }) => {
-          if (cancelled) return;
-          unsubOverridesCrossTab = subscribeCrossTabStore('tacticRoleOverrides', bumpRevision);
-          unsubDictionaryCrossTab = subscribeCrossTabStore('binaryDictionary', bumpRevision);
-        })
-        .catch(() => {
-          // Cross-tab sync is optional; same-tab updates remain active.
-        });
-    }
-
-    return () => {
-      cancelled = true;
-      unsubSameTab();
-      unsubOverridesCrossTab?.();
-      unsubDictionaryCrossTab?.();
-    };
-  }, [storage]);
+  useEffect(
+    () =>
+      subscribeStoreUpdates(
+        ['tacticRoleOverrides', 'binaryDictionary'],
+        () => setStoreSyncRevision((rev) => rev + 1),
+        storage,
+        true,
+      ),
+    [storage],
+  );
 
   useEffect(() => {
     if (!hydratedFmSave?.decodedPayload) {

@@ -12,6 +12,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { loadTrackedScoutTargets, type FmHubPersistedState } from '../services/fmStorage';
 import { feedback } from '../utils/feedbackBus';
 import type {
@@ -125,26 +126,15 @@ export function useCampaignState(): CampaignStateOwner {
     loadTrackedScoutTargets(),
   );
 
-  useEffect(() => {
-    let active = true;
-    let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync')
-      .then(({ subscribeCrossTabStore }) => {
-        if (!active) return;
-        unsubscribe = subscribeCrossTabStore('trackedTargets', () => {
-          if (campaignRef.current.isDemoMode) return;
-          setTrackedTargets(loadTrackedScoutTargets());
-          feedback.info('Shortlist updated from another tab.');
-        });
-      })
-      .catch(() => {
-        // Non-fatal if cross-tab coordinator chunk fails to load
-      });
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
-  }, []);
+  useEffect(
+    () =>
+      subscribeCrossTabStore('trackedTargets', () => {
+        if (campaignRef.current.isDemoMode) return;
+        setTrackedTargets(loadTrackedScoutTargets());
+        feedback.info('Shortlist updated from another tab.');
+      }),
+    [],
+  );
   const [saveDate, setSaveDate] = useState<string>(opening.saveDate);
   const [nextFixture, setNextFixture] = useState<string>(opening.nextFixture);
   const [leagueStandingSub, setLeagueStandingSub] = useState<string>(opening.leagueStandingSub);
