@@ -97,11 +97,24 @@ test('R231: privacy disclosure copy is centralized and shared across AppHeader, 
   // and distinguishes user-initiated AI Analyst and Server Decode features.
   assert.match(PRIVACY_COPY.neverSentSummary, /usage signals or error reports/i);
   assert.match(PRIVACY_COPY.neverSentSummary, /AI Analyst/);
+  assert.match(PRIVACY_COPY.neverSentSummary, /club save summary/i);
+  assert.match(PRIVACY_COPY.neverSentSummary, /raw CA\/PA/i);
   assert.match(PRIVACY_COPY.neverSentSummary, /Server Decode/);
   assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /AI Analyst/);
+  assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /club save summary/i);
+  assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /raw CA\/PA/i);
   assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /Server Decode/);
   assert.match(PRIVACY_COPY.commandPaletteOffSubtitle, /error reports/i);
   assert.match(PRIVACY_COPY.commandPaletteBrowserOptOutSubtitle, /error reports/i);
+
+  // R869: Shared inline cloud disclosure notices for AI Analyst composer and quick-prompt chips
+  assert.match(PRIVACY_COPY.analystCloudNotice, /club save summary/i);
+  assert.match(PRIVACY_COPY.analystCloudNotice, /raw CA\/PA removed/i);
+  assert.match(PRIVACY_COPY.analystCloudNotice, /cloud AI/i);
+  assert.match(PRIVACY_COPY.analystCloudNotice, /\.fm file decode stays on-device/i);
+  assert.match(PRIVACY_COPY.analystQuickPromptCloudNotice, /club save summary/i);
+  assert.match(PRIVACY_COPY.analystQuickPromptCloudNotice, /raw CA\/PA removed/i);
+  assert.match(PRIVACY_COPY.analystQuickPromptCloudNotice, /cloud AI/i);
 
   // R477: Command Palette subtitles wrap up to two lines with native tooltips
   assert.match(paletteSrc, /maxWidthClass="sm:max-w-2xl"/);

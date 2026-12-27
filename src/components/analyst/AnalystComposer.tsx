@@ -5,6 +5,7 @@ import { assignRef } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { DECODE_HELP } from '../../utils/onboardingCopy';
+import { PRIVACY_COPY } from '../../utils/privacyCopy';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 import { DisclosureButton } from '../DisclosureButton';
 import { PrimaryButton } from '../ui/PrimaryButton';
@@ -339,6 +340,9 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
 
       {hasLoadedSave && (
         <div className="space-y-1.5">
+          <p className="type-meta text-slate-600 dark:text-slate-400 leading-snug">
+            {PRIVACY_COPY.analystCloudNotice}
+          </p>
           <div className="flex items-center justify-between gap-2 type-meta">
             <button
               type="button"

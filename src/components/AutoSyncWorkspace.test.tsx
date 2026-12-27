@@ -41,6 +41,7 @@ import {
 import { resetActivationFunnelStateForTests } from '../utils/activationFunnel';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
+import { PRIVACY_COPY } from '../utils/privacyCopy';
 import { AutoSyncWorkspace } from './AutoSyncWorkspace';
 import { FinanceScenarioPanel } from './FinanceScenarioPanel';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
@@ -3557,5 +3558,62 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     } finally {
       process.off('unhandledRejection', onUnhandled);
     }
+  });
+
+  test('R869: renders inline quick-prompt cloud caption only when players are loaded and still submits chips immediately', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    harness.fetchStub.respondJson('/api/fm27/tactical-chat', {
+      analysisMarkdown: 'Start high against Chelsea.',
+      sourceCitations: ['Squad'],
+    });
+
+    const { rerender } = render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        clubName="Arsenal FC"
+        currentSaveDate="14/03/2027"
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    assert.ok(
+      screen.queryByText(PRIVACY_COPY.analystQuickPromptCloudNotice) === null,
+      'Quick-prompt cloud caption must stay hidden when players is empty',
+    );
+    assert.ok(
+      screen.queryByText(PRIVACY_COPY.analystCloudNotice) === null,
+      'Composer cloud notice must stay hidden when no save is loaded',
+    );
+
+    const squad = makeComponentSquad();
+    rerender(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={squad}
+        clubName="Arsenal FC"
+        currentSaveDate="14/03/2027"
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    assert.ok(
+      screen.getByText(PRIVACY_COPY.analystQuickPromptCloudNotice),
+      'Expected quick-prompt cloud caption when players.length > 0',
+    );
+    assert.ok(
+      screen.getByText(PRIVACY_COPY.analystCloudNotice),
+      'Expected composer cloud notice when players.length > 0',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next Match Plan' }));
+    await waitFor(() => {
+      assert.ok(
+        harness.fetchStub.calls.some((call) => call.url.includes('/api/fm27/tactical-chat')),
+        'Clicking a save-aware quick-prompt chip should submit immediately',
+      );
+    });
   });
 });
