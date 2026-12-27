@@ -4,9 +4,11 @@
  */
 import React from 'react';
 import { ArrowDownLeft, ArrowUpRight, Eye, Sparkles } from 'lucide-react';
+import type { SemanticTone } from '../../design/statusTokens';
 import type { LoanWatchItem, LoanWatchSummary, LoanWatchTone } from '../../utils/loanWatch';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 
 interface LoanWatchSectionProps {
   summary: LoanWatchSummary;
@@ -15,13 +17,12 @@ interface LoanWatchSectionProps {
   onRequestFullSync?: () => void;
 }
 
-const TONE_CLS: Record<LoanWatchTone, string> = {
-  emerald: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  sky: 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300',
-  amber: 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  rose: 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300',
-  slate:
-    'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400',
+const LOAN_TONE_TO_SEMANTIC: Readonly<Record<LoanWatchTone, SemanticTone>> = {
+  emerald: 'positive',
+  sky: 'info',
+  amber: 'warning',
+  rose: 'critical',
+  slate: 'neutral',
 };
 
 function LoanCard({
@@ -55,14 +56,12 @@ function LoanCard({
       </span>
     );
   return (
-    <li className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-3 space-y-1.5 min-w-0">
+    <li className="rounded-xl border surface-recessed p-3 space-y-1.5 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {nameEl}
-        <span
-          className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${TONE_CLS[item.tone]}`}
-        >
+        <StatusBadge tone={LOAN_TONE_TO_SEMANTIC[item.tone]} size="sm">
           {item.verdict}
-        </span>
+        </StatusBadge>
       </div>
       <div className="type-meta text-slate-600 dark:text-slate-300 break-words">
         {clubLabel} {item.otherClub ?? '--'} · {ends} · {item.wageSplitLabel}
@@ -74,9 +73,9 @@ function LoanCard({
         </div>
       )}
       {item.contractExpiresWithLoan && (
-        <span className="inline-block rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 type-meta font-semibold text-rose-700 dark:text-rose-300">
+        <StatusBadge tone="critical" size="sm">
           Contract ends with loan
-        </span>
+        </StatusBadge>
       )}
       <p className="type-body text-slate-500 dark:text-slate-400 leading-relaxed">{item.reason}</p>
     </li>

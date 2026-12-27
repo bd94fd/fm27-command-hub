@@ -21,7 +21,7 @@ const STRIP_COLS: Record<2 | 3 | 4, string> = {
 
 export const KpiStrip: React.FC<KpiStripProps> = ({ columns = 4, className = '', children }) => (
   <div className="@container">
-    <div className={`grid ${STRIP_COLS[columns]} gap-2 sm:gap-2.5 ${className}`.trim()}>
+    <div className={`grid ${STRIP_COLS[columns]} gap-2 sm:gap-3 ${className}`.trim()}>
       {children}
     </div>
   </div>
@@ -58,7 +58,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
   className = '',
 }) => (
   <div
-    className={`rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 sm:p-3.5 min-w-0 flex flex-col justify-between ${className}`.trim()}
+    className={`rounded-xl border surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between ${className}`.trim()}
   >
     <div className="flex items-center justify-between gap-1.5 min-w-0">
       <div className="flex items-center gap-1.5 min-w-0 flex-1 type-label text-slate-500 dark:text-slate-400 leading-tight">

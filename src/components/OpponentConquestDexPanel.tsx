@@ -218,7 +218,7 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
             {summary.beatenCount} / {summary.totalOpponents} Clubs Beaten
           </span>
           {nem && (
-            <StatusBadge tone="warning" size="sm" className="desktop-shell:shrink-0">
+            <StatusBadge tone="critical" size="sm" className="desktop-shell:shrink-0">
               Nemesis: {nem.opponent} ({nem.wins}W-{nem.draws}D-{nem.losses}L)
             </StatusBadge>
           )}
@@ -294,15 +294,15 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                   className={`w-full h-full min-h-[44px] desktop-shell:min-h-[32px] text-left rounded-lg border px-3 py-2 flex items-center gap-3 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     isNemesisActive
                       ? 'border-emerald-500/50 bg-emerald-500/15 ring-1 ring-emerald-500/40'
-                      : 'border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15 hover:border-amber-500/60'
+                      : 'border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/15 hover:border-rose-500/60'
                   }`}
                 >
                   <AlertTriangle
-                    className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0"
+                    className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0"
                     aria-hidden="true"
                   />
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                    <span className="type-label text-amber-700 dark:text-amber-300">
+                    <span className="type-label text-rose-700 dark:text-rose-300">
                       Nemesis Spotlight
                     </span>
                     <span className="text-xs text-slate-800 dark:text-slate-100 break-words">
@@ -479,7 +479,14 @@ export const OpponentConquestDexPanel: React.FC<OpponentConquestDexPanelProps> =
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap">
                           <StatusBadge
-                            tone={row.status === 'beaten' ? 'positive' : 'critical'}
+                            tone={
+                              row.status === 'beaten'
+                                ? 'positive'
+                                : (nem && row.normalizedKey === nem.normalizedKey) ||
+                                    row.played >= NEMESIS_MIN_MEETINGS
+                                  ? 'critical'
+                                  : 'warning'
+                            }
                             size="sm"
                           >
                             {row.status === 'beaten' ? 'Beaten' : 'Not Yet Beaten'}

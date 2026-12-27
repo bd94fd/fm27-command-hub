@@ -8,7 +8,9 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import type { SemanticTone } from '../../design/statusTokens';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import type { PlayerRecord } from '../../types/fm27';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import {
@@ -23,10 +25,10 @@ interface FinishingDumbbellChartProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
-const TREND_BADGE: Record<FinishingDumbbellTrend, string> = {
-  hot: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
-  cold: 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40',
-  par: 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+const TREND_TONE: Record<FinishingDumbbellTrend, SemanticTone> = {
+  hot: 'positive',
+  cold: 'critical',
+  par: 'neutral',
 };
 
 const TREND_BAR: Record<FinishingDumbbellTrend, string> = {
@@ -66,7 +68,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
   const expectedLabel = mode === 'goals' ? 'xG' : 'xA';
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3.5">
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1">
@@ -82,7 +84,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
 
         <div
           {...dumbbellTablist.getTablistProps()}
-          className="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 p-1 gap-1"
+          className="inline-flex rounded-xl border surface-recessed p-1 gap-1"
         >
           <button
             {...dumbbellTablist.getTabProps('goals', 0)}
@@ -110,7 +112,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
       {rows.length === 0 ? (
         <div
           {...dumbbellTablist.getPanelProps(mode)}
-          className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1"
+          className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
         >
           <p className="heading-card text-slate-700 dark:text-slate-300">
             No {mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet
@@ -134,7 +136,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
                 key={row.player.id}
                 type="button"
                 onClick={() => onSelectPlayer?.(row.player)}
-                className="w-full min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/40 px-3 py-2.5 text-left space-y-2 transition cursor-pointer"
+                className="w-full min-h-[56px] rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 text-left space-y-2 transition cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0 flex items-center gap-1.5">
@@ -149,11 +151,9 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
                     <span className="type-meta text-slate-600 dark:text-slate-300">
                       {row.actual} {actualLabel} / {row.expected.toFixed(1)} {expectedLabel}
                     </span>
-                    <span
-                      className={`rounded-md border px-1.5 py-0.5 type-meta font-bold ${TREND_BADGE[row.trend]}`}
-                    >
+                    <StatusBadge tone={TREND_TONE[row.trend]} className="font-mono">
                       {signedDelta}
-                    </span>
+                    </StatusBadge>
                   </div>
                 </div>
 
@@ -167,7 +167,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
                   {/* Expected hollow dot */}
                   <span
                     aria-hidden="true"
-                    className="absolute w-3 h-3 -ml-1.5 rounded-full border-2 border-slate-500 dark:border-slate-300 bg-white dark:bg-slate-950"
+                    className="absolute w-3 h-3 -ml-1.5 rounded-full border-2 border-slate-500 dark:border-slate-300 bg-white dark:bg-slate-900"
                     style={{ left: `${expectedPct}%` }}
                   />
                   {/* Actual solid dot */}

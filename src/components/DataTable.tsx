@@ -71,8 +71,8 @@ export function DataTable<T>({
   bare = false,
   dense = false,
 }: DataTableProps<T>) {
-  const padClass = dense ? 'px-2.5 py-1.5' : 'px-3 py-2.5';
-  const headPadClass = dense ? 'px-2.5 py-2' : 'px-3 py-2.5';
+  const padClass = dense ? 'px-2 py-1.5' : 'px-3 py-2';
+  const headPadClass = dense ? 'px-2 py-2' : 'px-3 py-2';
   const theadRef = useRef<HTMLTableSectionElement | null>(null);
   const [measuredTheadHeight, setMeasuredTheadHeight] = useState<number>(0);
 

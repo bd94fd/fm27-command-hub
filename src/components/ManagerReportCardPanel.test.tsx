@@ -309,4 +309,28 @@ describe('ManagerReportCardPanel (R834)', () => {
     assert.equal(fastSyncHeading.textContent?.includes('Grade'), false);
     assert.equal(fastSyncHeading.textContent?.includes('--'), false);
   });
+
+  test('R846: renders style archetype badge with neutral tone across both A and F overall grades', () => {
+    const highGradeCard = makeFullReportCard();
+    const { rerender } = render(
+      <ManagerReportCardPanel reportCard={highGradeCard} clubName="KVV Zelzate" />,
+    );
+    const highBadge = screen.getByText('Academy Architect');
+    assert.match(highBadge.className, /\bbg-slate-/);
+    assert.doesNotMatch(highBadge.className, /\bbg-emerald-/);
+
+    const lowGradeCard: ManagerReportCard = {
+      ...highGradeCard,
+      overallScore: 32,
+      overallGrade: 'F',
+      fingerprint: {
+        ...highGradeCard.fingerprint,
+        archetype: 'Win-Now Tactician',
+      },
+    };
+    rerender(<ManagerReportCardPanel reportCard={lowGradeCard} clubName="KVV Zelzate" />);
+    const lowBadge = screen.getByText('Win-Now Tactician');
+    assert.match(lowBadge.className, /\bbg-slate-/);
+    assert.doesNotMatch(lowBadge.className, /\bbg-emerald-/);
+  });
 });

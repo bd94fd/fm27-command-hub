@@ -320,7 +320,11 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
               {radar.urgentCount} Act Now
             </StatusBadge>
           ) : radar.counts.all > 0 ? (
-            <StatusBadge tone="warning" size="sm" className="font-mono tabular-nums">
+            <StatusBadge
+              tone={radar.counts.soon > 0 ? 'warning' : 'info'}
+              size="sm"
+              className="font-mono tabular-nums"
+            >
               {radar.counts.all} Active
             </StatusBadge>
           ) : (

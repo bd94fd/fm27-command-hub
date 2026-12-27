@@ -66,7 +66,7 @@ describe('R472: mobile touch targets, desktop-shell breakpoints, and modal chrom
     const staffDir = readRepoFile('src/components/StaffDirectory.tsx');
     assert.match(staffDir, /className="hidden desktop-shell:block"/);
     assert.match(staffDir, /hideAt="none"\s+className="desktop-shell:hidden"/);
-    assert.match(staffDir, /desktop-shell:hidden space-y-2\.5/);
+    assert.match(staffDir, /desktop-shell:hidden space-y-3/);
 
     const squadCompare = readRepoFile('src/components/squad/SquadCompareView.tsx');
     assert.match(squadCompare, /className="desktop-shell:hidden w-full"/);

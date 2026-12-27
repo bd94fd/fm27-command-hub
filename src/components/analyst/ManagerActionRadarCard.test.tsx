@@ -752,4 +752,87 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       expectedDescription: 'first restored alert button',
     });
   });
+
+  test('R846: preserves highest active severity tone on expanded header badge (fyi -> info, soon -> warning, actNow -> critical, 0 -> positive)', () => {
+    const base = makeComponentHydratedSave();
+
+    // 1. FYI-only save: pendingContractRenewals emits a single FYI alert
+    const fyiOnlyHydrated = {
+      ...base,
+      governance: {
+        clubPromises: [],
+        playerPromiseAudits: [],
+        pendingContractRenewals: [{ playerName: 'Midfielder' }],
+        agentContractDiscussions: [],
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+
+    const { rerender } = render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={fyiOnlyHydrated}
+        players={[]}
+        staff={[]}
+        saveDate="2027-01-15"
+      />,
+    );
+
+    // Collapsed FYI badge uses info (sky)
+    const collapsedFyi = screen.getByTestId('radar-fyi-badge');
+    assert.match(collapsedFyi.className, /\bbg-sky-/);
+
+    // Expand -> expanded header badge stays info (sky), NOT warning (amber)
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Manager Action Radar' }));
+    const expandedFyiBadge = screen.getByText(/1 Active/);
+    assert.match(expandedFyiBadge.className, /\bbg-sky-/);
+    assert.doesNotMatch(expandedFyiBadge.className, /\bbg-amber-/);
+
+    // 2. Soon-only save (no actNow): staff expiring soon emits a Soon alert
+    rerender(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={fyiOnlyHydrated}
+        players={[]}
+        staff={[makeComponentStaff({ expires: '30/05/2027' })]}
+        saveDate="2027-01-15"
+      />,
+    );
+    const expandedSoonBadge = screen.getByText(/\d+ Active/);
+    assert.match(expandedSoonBadge.className, /\bbg-amber-/);
+
+    // 3. Act Now save -> critical (rose)
+    rerender(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={makeRichHydratedSave()}
+        players={makeComponentSquad()}
+        staff={[]}
+        saveDate="2027-01-15"
+      />,
+    );
+    const expandedCriticalBadge = screen.getByTestId('radar-urgent-badge');
+    assert.match(expandedCriticalBadge.className, /\bbg-rose-/);
+
+    // 4. Zero alerts -> positive (emerald)
+    const cleanHydrated = {
+      ...base,
+      governance: {
+        clubPromises: [],
+        playerPromiseAudits: [],
+        pendingContractRenewals: [],
+        agentContractDiscussions: [],
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+    rerender(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={cleanHydrated}
+        players={[]}
+        staff={[]}
+        saveDate="2027-01-15"
+      />,
+    );
+    const allClearBadge = screen.getByText('All Clear');
+    assert.match(allClearBadge.className, /\bbg-emerald-/);
+  });
 });

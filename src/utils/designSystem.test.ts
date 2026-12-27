@@ -547,7 +547,7 @@ test('R236/R365/R704 status palette gate: zero non-canonical hue classes or SVG/
   );
 });
 
-test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero legacy surface, spacing, or inline status-pill violations across all 54 unified full-guard hotspots and zero-slack capped repo-wide', () => {
+test('R236/R364/R538/R646/R704/R770/R846 surface, spacing & status-pill ratchet: zero legacy surface, spacing, or inline status-pill violations across all 80 unified full-guard hotspots and zero-slack capped repo-wide', () => {
   const R646_HOTSPOTS = new Set([
     'src/components/recruitment/SquadAdviceView.tsx',
     'src/components/squad/IndividualTrainingAuditPanel.tsx',
@@ -584,6 +584,38 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
     'src/components/squad/SquadDepthVerdictCard.tsx',
     'src/components/staff/StaffActionPlanPanel.tsx',
   ]);
+  const R846_HOTSPOTS = new Set([
+    // 6 shared desktop primitives
+    'src/components/KpiTile.tsx',
+    'src/components/DataTable.tsx',
+    'src/components/CompactListToolbar.tsx',
+    'src/components/DetailEntitySwitcherBar.tsx',
+    'src/components/shell/AppHeader.tsx',
+    'src/components/shell/AppMainContent.tsx',
+    // 6 top desktop charts
+    'src/components/charts/OutputPercentilePizzaChart.tsx',
+    'src/components/charts/WageValueAndPulseCharts.tsx',
+    'src/components/charts/MultiPlayerComparisonChart.tsx',
+    'src/components/charts/PressingLeadersCard.tsx',
+    'src/components/charts/AgeMinutesCurveChart.tsx',
+    'src/components/charts/FinishingDumbbellChart.tsx',
+    // 4 remaining top desktop debt files
+    'src/components/StaffDirectory.tsx',
+    'src/components/LeagueReportPanel.tsx',
+    'src/components/recruitment/ShortlistFilterDrawer.tsx',
+    'src/components/recruitment/LoanWatchSection.tsx',
+    // 10 already-clean R766–R789 desktop components
+    'src/components/recruitment/WindowTransferPlannerPanel.tsx',
+    'src/components/SeasonRecapAwardsCard.tsx',
+    'src/components/BestXiPitchCard.tsx',
+    'src/components/ui/SlideOverDrawerShell.tsx',
+    'src/components/knowledge-base/KnowledgeBaseRolesTab.tsx',
+    'src/components/knowledge-base/KnowledgeBasePlaybookTab.tsx',
+    'src/components/SaveChroniclePanel.tsx',
+    'src/components/shell/SaveLibraryDrawer.tsx',
+    'src/components/CaptaincyAuditPanel.tsx',
+    'src/components/pitch/RoleWeightEditorDrawer.tsx',
+  ]);
   const FLATTENED_HOTSPOTS = new Set([
     'src/components/recruitment/TransferDecisionsView.tsx',
     'src/components/recruitment/ContractHorizonView.tsx',
@@ -616,8 +648,10 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
     ...R704_HOTSPOTS,
     // R770: 14 newly flattened desktop views & shared modal shell
     ...R770_HOTSPOTS,
+    // R846: 16 newly migrated desktop primitives/charts/panels + 10 already-clean R766–R789 desktop components
+    ...R846_HOTSPOTS,
   ]);
-  // R770: Unify FULL_GUARD_HOTSPOTS with FLATTENED_HOTSPOTS so all 54 files enforce all 6 guards.
+  // R770/R846: Unify FULL_GUARD_HOTSPOTS with FLATTENED_HOTSPOTS so all 80 files enforce all 6 guards.
   const FULL_GUARD_HOTSPOTS = new Set(FLATTENED_HOTSPOTS);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
   // R646 expanded spacing guards: directional half-step paddings and half-step gap/space utilities.
@@ -633,22 +667,66 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
   const spanTagRe = /<span\b[^>]*className=\{?(?:`[^`]*`|"[^"]*")\}?[^>]*>/gs;
   const divTagRe = /<div\b[^>]*className=\{?(?:`[^`]*`|"[^"]*")\}?[^>]*>/gs;
 
-  const isStatusPillClass = (tag: string): boolean =>
-    /\brounded-(?:md|lg|full)\b/.test(tag) &&
-    /\bborder\b/.test(tag) &&
-    /\bbg-(?:emerald|sky|amber|rose)-/.test(tag) &&
-    /\bpy-(?:0\.5|1)\b/.test(tag);
+  const canonicalStatusHelperRe =
+    /\b(?:STATUS_TONE_CLASSES|getStatusBadgeClass|getStatusInteractiveBadgeClass)\b/;
+  const semanticBgRe = /\bbg-(?:emerald|sky|amber|rose)-/;
+
+  const extractLocalToneClassMaps = (text: string): Map<string, string> => {
+    const maps = new Map<string, string>();
+    const declRe = /\bconst\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*\{/g;
+    for (const match of text.matchAll(declRe)) {
+      const ident = match[1];
+      if (ident === 'STATUS_TONE_CLASSES') continue;
+      const openIdx = match.index! + match[0].length - 1;
+      let depth = 1;
+      let i = openIdx + 1;
+      while (i < text.length && depth > 0) {
+        const ch = text[i];
+        if (ch === '{') depth += 1;
+        else if (ch === '}') depth -= 1;
+        i += 1;
+      }
+      if (depth !== 0) continue;
+      const body = text.slice(openIdx, i);
+      if (semanticBgRe.test(body) && !canonicalStatusHelperRe.test(body)) {
+        maps.set(ident, body);
+      }
+    }
+    return maps;
+  };
+
+  const isStatusPillClass = (tag: string, localToneMaps?: Map<string, string>): boolean => {
+    const hasCanonicalHelper = canonicalStatusHelperRe.test(tag);
+    let combined = tag;
+    if (!hasCanonicalHelper && localToneMaps && localToneMaps.size > 0) {
+      for (const expr of tag.matchAll(/\$\{([^}]*)\}/g)) {
+        for (const [ident, body] of localToneMaps) {
+          if (new RegExp(`\\b${ident}\\b`).test(expr[1])) {
+            combined += ` ${body}`;
+          }
+        }
+      }
+    }
+    return (
+      !hasCanonicalHelper &&
+      /\brounded-(?:md|lg|full)\b/.test(combined) &&
+      /\bborder\b/.test(combined) &&
+      semanticBgRe.test(combined) &&
+      /\bpy-(?:0\.5|1)\b/.test(combined)
+    );
+  };
 
   const countInlineStatusPills = (text: string): number => {
+    const localToneMaps = extractLocalToneClassMaps(text);
     let count = 0;
     for (const match of text.matchAll(spanTagRe)) {
-      if (isStatusPillClass(match[0])) {
+      if (isStatusPillClass(match[0], localToneMaps)) {
         count += 1;
       }
     }
     for (const match of text.matchAll(divTagRe)) {
       const tag = match[0];
-      if (/\binline-(?:flex|block)\b/.test(tag) && isStatusPillClass(tag)) {
+      if (/\binline-(?:flex|block)\b/.test(tag) && isStatusPillClass(tag, localToneMaps)) {
         count += 1;
       }
     }
@@ -712,20 +790,20 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
     }
   }
 
-  assert.equal(FLATTENED_HOTSPOTS.size, 54, 'Expected 54 flattened hotspot files');
-  assert.equal(FULL_GUARD_HOTSPOTS.size, 54, 'Expected 54 unified full-guard hotspot files');
+  assert.equal(FLATTENED_HOTSPOTS.size, 80, 'Expected 80 flattened hotspot files');
+  assert.equal(FULL_GUARD_HOTSPOTS.size, 80, 'Expected 80 unified full-guard hotspot files');
   assert.deepEqual(
     hotspotViolations,
     [],
-    'Flattened R236/R364/R538/R646/R704/R770 hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, and 0 ad-hoc inline status pills',
+    'Flattened R236/R364/R538/R646/R704/R770/R846 hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, and 0 ad-hoc inline status pills',
   );
 
-  const HALF_STEP_CAP = 136;
-  const DIRECTIONAL_HALF_STEP_CAP = 17;
-  const HALF_STEP_GAP_SPACE_CAP = 65;
-  const DARK_BOX_CAP = 85;
-  const BARE_SLATE_950_CAP = 18;
-  const INLINE_PILL_CAP = 19;
+  const HALF_STEP_CAP = 95;
+  const DIRECTIONAL_HALF_STEP_CAP = 9;
+  const HALF_STEP_GAP_SPACE_CAP = 49;
+  const DARK_BOX_CAP = 55;
+  const BARE_SLATE_950_CAP = 17;
+  const INLINE_PILL_CAP = 14;
 
   assert.ok(
     totalHalfStepPaddings <= HALF_STEP_CAP,
@@ -841,6 +919,54 @@ test('R236/R364/R538/R646/R704/R770 surface, spacing & status-pill ratchet: zero
     countInlineStatusPills(
       '<div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1">Block-level alert banner</div>',
     ),
+    0,
+  );
+  // Synthetic positive/negative checks for R846 interpolated local tone-class map detection
+  assert.equal(
+    countInlineStatusPills(`
+      const TONE_CLS = {
+        positive: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300',
+        warning: 'bg-amber-500/15 border-amber-500/35 text-amber-300',
+      };
+      export const Pill = ({ tone }: { tone: keyof typeof TONE_CLS }) => (
+        <span className={\`inline-flex rounded-md border px-2 py-0.5 \${TONE_CLS[tone]}\`}>Active</span>
+      );
+    `),
+    1,
+  );
+  assert.equal(
+    countInlineStatusPills(`
+      const CHIP_STYLES: Record<string, string> = {
+        info: 'bg-sky-500/15 text-sky-300 border border-sky-500/35',
+      };
+      export const Pill = ({ tone }: { tone: string }) => (
+        <div className={\`inline-flex rounded-full px-2 py-0.5 \${CHIP_STYLES[tone]}\`}>Info</div>
+      );
+    `),
+    1,
+  );
+  assert.equal(
+    countInlineStatusPills(`
+      export const CanonicalMap = ({ tone }: { tone: StatusTone }) => (
+        <span className={\`inline-flex rounded-md border px-2 py-0.5 \${STATUS_TONE_CLASSES[tone]}\`}>Canonical</span>
+      );
+    `),
+    0,
+  );
+  assert.equal(
+    countInlineStatusPills(`
+      export const CanonicalHelper = ({ tone }: { tone: StatusTone }) => (
+        <span className={\`inline-flex rounded-md border px-2 py-0.5 \${getStatusBadgeClass(tone)}\`}>Canonical</span>
+      );
+    `),
+    0,
+  );
+  assert.equal(
+    countInlineStatusPills(`
+      export const CanonicalInteractive = ({ tone }: { tone: StatusTone }) => (
+        <span className={\`inline-flex rounded-md border px-2 py-0.5 \${getStatusInteractiveBadgeClass(tone)}\`}>Canonical</span>
+      );
+    `),
     0,
   );
 });

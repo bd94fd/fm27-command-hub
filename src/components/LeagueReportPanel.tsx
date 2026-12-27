@@ -694,24 +694,24 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               </span>
             )}
             {row.isManagedClub && (
-              <span className="shrink-0 px-1.5 py-0.5 rounded-md text-xs font-medium whitespace-nowrap bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+              <StatusBadge tone="positive" className="shrink-0 font-medium">
                 <span className={isAllView ? 'hidden sm:inline' : ''}>Your Club</span>
                 {isAllView && (
                   <span className="sm:hidden" aria-hidden="true">
                     You
                   </span>
                 )}
-              </span>
+              </StatusBadge>
             )}
             {row.isNextOpponent && (
-              <span className="shrink-0 px-1.5 py-0.5 rounded-md text-xs font-medium whitespace-nowrap bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+              <StatusBadge tone="warning" className="shrink-0 font-medium">
                 <span className={isAllView ? 'hidden sm:inline' : ''}>Next Opponent</span>
                 {isAllView && (
                   <span className="sm:hidden" aria-hidden="true">
                     Next
                   </span>
                 )}
-              </span>
+              </StatusBadge>
             )}
           </div>
         );
@@ -859,8 +859,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       header: 'Form',
       align: 'right',
       numeric: false,
-      headerClassName: '!pl-1.5 !pr-2.5 !py-1',
-      cellClassName: 'whitespace-nowrap !pl-1.5 !pr-2.5',
+      headerClassName: '!pl-1.5 !pr-3 !py-1',
+      cellClassName: 'whitespace-nowrap !pl-1.5 !pr-3',
       render: (row) =>
         row.form.length > 0 ? (
           <div className="inline-flex items-center justify-end gap-0.5">
@@ -1536,7 +1536,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
 
           {/* Home & Away Split Summary Pills */}
           {isTableView && (leagueStanding?.homeSplit || leagueStanding?.awaySplit) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {leagueStanding.homeSplit && (
                 <div
                   data-surface="elevated"
@@ -2034,7 +2034,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             <section
               aria-label="Squad versus division benchmarks"
               data-surface="recessed"
-              className="surface-recessed border rounded-xl p-4 space-y-3.5"
+              className="surface-recessed border rounded-xl p-4 space-y-4"
             >
               <div className="space-y-2">
                 <div className="min-w-0">
@@ -2148,7 +2148,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                       <div
                         key={grp.group}
                         data-surface="elevated"
-                        className="surface-elevated border rounded-xl p-3 space-y-2.5"
+                        className="surface-elevated border rounded-xl p-3 space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
@@ -2184,7 +2184,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                         </div>
 
                         {grp.attributes.length > 0 ? (
-                          <div className="space-y-2.5">
+                          <div className="space-y-3">
                             {grp.attributes.map((attr) => {
                               const isPositive = (attr.delta ?? 0) >= 0;
                               const barWidthPct =

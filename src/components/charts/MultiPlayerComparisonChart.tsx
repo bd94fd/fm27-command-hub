@@ -41,7 +41,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 
   if (players.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+      <div className="rounded-xl border surface-recessed p-4 text-center text-xs text-slate-400">
         Select 1 to 3 players to compare.
       </div>
     );
@@ -60,13 +60,13 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
         {!controlledMode && (
           <div
             {...modeTablist.getTablistProps()}
-            className="inline-flex rounded-xl border border-slate-800 bg-slate-950/85 p-1"
+            className="inline-flex rounded-xl border surface-recessed p-1"
           >
             {modeTabs.map((tab, index) => (
               <button
                 key={tab.id}
                 {...modeTablist.getTabProps(tab.id, index)}
-                className={`min-h-[44px] desktop-shell:min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[44px] desktop-shell:min-h-[38px] px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   mode === tab.id
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                     : 'text-slate-400 hover:text-slate-200 border border-transparent'
@@ -83,7 +83,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
           {players.map((p, idx) => (
             <span
               key={p.id}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-slate-200"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-3 py-1 text-slate-200"
             >
               <span
                 className="h-2.5 w-2.5 rounded-full shrink-0"
@@ -237,7 +237,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 
           <div aria-live="polite" aria-atomic="true" className="w-full">
             {activeAxis ? (
-              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
+              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-900/95 px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-white">{activeAxis.label}</span>
                 <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
                   {players.map((p, idx) => (
@@ -274,10 +274,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
         <div {...(!controlledMode ? modeTablist.getPanelProps('pizza') : {})} className="space-y-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {pizzaSlices.map((slice) => (
-              <div
-                key={slice.key}
-                className="rounded-lg border border-slate-800/90 bg-slate-950/60 p-2.5 space-y-1.5"
-              >
+              <div key={slice.key} className="rounded-lg border surface-recessed p-3 space-y-1.5">
                 <div className="flex items-center justify-between type-meta">
                   <span className="font-semibold text-slate-200">{slice.label}</span>
                   <span className="type-label text-slate-500 uppercase tracking-wider">
@@ -328,7 +325,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
           {barMetrics.map((metric) => (
             <div
               key={metric.key}
-              className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 space-y-1.5"
+              className="rounded-lg border surface-recessed px-3 py-2 space-y-1.5"
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-200">{metric.label}</span>

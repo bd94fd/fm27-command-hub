@@ -207,4 +207,92 @@ describe('OpponentConquestDexPanel (R840 WCAG semantics)', () => {
       expectedDescription: 'All status filter button',
     });
   });
+
+  test('R846: renders single-draw Unbeaten rows as warning while escalating Nemesis Spotlight and nemesis rows to critical', () => {
+    const nemesisRow = makeRow(1, {
+      opponent: 'Anderlecht',
+      normalizedKey: 'anderlecht',
+      played: 3,
+      wins: 0,
+      draws: 1,
+      losses: 2,
+      goalDiff: -3,
+      status: 'unbeaten',
+      homeConquered: false,
+      awayConquered: false,
+    });
+    const singleDrawRow = makeRow(2, {
+      opponent: 'Westerlo',
+      normalizedKey: 'westerlo',
+      played: 1,
+      wins: 0,
+      draws: 1,
+      losses: 0,
+      goalDiff: 0,
+      status: 'unbeaten',
+      homeConquered: false,
+      awayConquered: false,
+    });
+    const beatenRow = makeRow(3, {
+      opponent: 'Gent',
+      normalizedKey: 'gent',
+      played: 2,
+      wins: 2,
+      draws: 0,
+      losses: 0,
+      goalDiff: 4,
+      status: 'beaten',
+    });
+
+    const summary: OpponentConquestSummary = {
+      rows: [nemesisRow, singleDrawRow, beatenRow],
+      totalOpponents: 3,
+      beatenCount: 1,
+      unbeatenCount: 2,
+      awayConqueredCount: 1,
+      totalMatches: 6,
+      longestUnbeatenStreak: 2,
+      longestWinlessStreak: 2,
+      nemesis: nemesisRow,
+    };
+
+    const { container } = render(
+      <OpponentConquestDexPanel
+        summary={summary}
+        activeOpponentKey={null}
+        onToggleOpponentFilter={() => {}}
+        expanded={true}
+        onToggleExpanded={() => {}}
+      />,
+    );
+
+    // Collapsed summary strip Nemesis badge uses critical (rose)
+    const summaryNemesisBadge = screen.getByText(/Nemesis: Anderlecht/);
+    assert.match(summaryNemesisBadge.className, /\bbg-rose-/);
+
+    // Expanded Nemesis Spotlight banner uses critical (rose), not amber
+    const spotlightBtn = container.querySelector('[data-purpose="nemesis-spotlight"]');
+    assert.ok(spotlightBtn);
+    assert.match(spotlightBtn.className, /\bbg-rose-/);
+    assert.doesNotMatch(spotlightBtn.className, /\bbg-amber-/);
+
+    // Nemesis row (3 meetings winless) renders Not Yet Beaten with critical (rose)
+    const nemesisTr = container.querySelector('tr[data-opponent-row="anderlecht"]');
+    assert.ok(nemesisTr);
+    const nemesisBadge = within(nemesisTr as HTMLElement).getByText('Not Yet Beaten');
+    assert.match(nemesisBadge.className, /\bbg-rose-/);
+
+    // Single-draw row (0W-1D-0L) renders Not Yet Beaten with warning (amber), not rose
+    const singleDrawTr = container.querySelector('tr[data-opponent-row="westerlo"]');
+    assert.ok(singleDrawTr);
+    const singleDrawBadge = within(singleDrawTr as HTMLElement).getByText('Not Yet Beaten');
+    assert.match(singleDrawBadge.className, /\bbg-amber-/);
+    assert.doesNotMatch(singleDrawBadge.className, /\bbg-rose-/);
+
+    // Beaten row renders Beaten with positive (emerald)
+    const beatenTr = container.querySelector('tr[data-opponent-row="gent"]');
+    assert.ok(beatenTr);
+    const beatenBadge = within(beatenTr as HTMLElement).getByText('Beaten');
+    assert.match(beatenBadge.className, /\bbg-emerald-/);
+  });
 });

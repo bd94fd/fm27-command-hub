@@ -605,7 +605,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
     <WorkspaceViewShell
       header={staffShellHeader}
       bareContent
-      contentClassName="flex flex-col gap-2.5 sm:gap-3"
+      contentClassName="flex flex-col gap-3"
     >
       {/* Mobile-only 1-line tap-to-expand Backroom Summary bar (sits below sub-tabs on phones) */}
       <MobileSummaryBar
@@ -621,7 +621,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
         }
       />
 
-      <div className={showMobileSummary ? 'desktop-shell:hidden space-y-2.5' : 'hidden'}>
+      <div className={showMobileSummary ? 'desktop-shell:hidden space-y-3' : 'hidden'}>
         <StaffMetrics kpi={kpi} />
 
         <StaffActionPlanPanel
@@ -752,7 +752,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                         key={`m-${s.id}`}
                         type="button"
                         onClick={() => onSelectStaff(s)}
-                        className="w-full min-h-[44px] text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 hover:border-emerald-500/45 active:bg-slate-50 dark:active:bg-slate-800/70 transition space-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="w-full min-h-[44px] text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2 hover:border-emerald-500/45 active:bg-slate-50 dark:active:bg-slate-800/70 transition space-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
@@ -817,7 +817,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                       const remaining = filtered.length - mobileStaffLimit;
                       const nextStep = Math.min(8, remaining);
                       return (
-                        <div className="p-3 flex flex-wrap items-center justify-between gap-2 bg-slate-950/60">
+                        <div className="p-3 flex flex-wrap items-center justify-between gap-2 surface-recessed">
                           <span className="text-xs text-slate-400">
                             Showing {mobileStaffLimit} of {filtered.length} staff
                           </span>
@@ -900,7 +900,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
             </div>
 
             {realVacancies.length > 0 && (
-              <details className="rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2.5 text-xs">
+              <details className="rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-2 text-xs">
                 <summary className="target-min py-2 cursor-pointer list-none flex items-center justify-between gap-2 font-semibold text-slate-300 hover:text-white">
                   <span className="inline-flex items-center gap-1.5">
                     <Briefcase className="h-3.5 w-3.5 text-sky-400" />
@@ -970,7 +970,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                 return (
                   <div
                     key={row.key}
-                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-2.5 space-y-1.5 min-w-0"
+                    className="rounded-xl border surface-recessed p-2 sm:p-3 space-y-1.5 min-w-0"
                   >
                     <div className="type-label text-slate-400 break-words">{row.group}</div>
                     <div className="flex items-start justify-between gap-1.5">

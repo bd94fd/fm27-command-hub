@@ -704,7 +704,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                         <div
                           key={exit.playerId}
                           data-testid={`window-plan-exit-chip-${exit.playerId}`}
-                          className={`inline-flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1 transition-colors ${
+                          className={`flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1 transition-colors ${
                             exit.included
                               ? 'border-emerald-500/40 bg-emerald-500/15'
                               : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70'

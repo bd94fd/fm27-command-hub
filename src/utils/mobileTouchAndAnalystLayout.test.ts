@@ -155,7 +155,7 @@ test('R246: MobileSectionBanner, AnalystLevelPicker, and AppHeader prevent sub-3
   const header = readSrc('src/components/shell/AppHeader.tsx');
   assert.match(header, /text-xs min-\[360px\]:text-sm sm:text-lg/);
   assert.match(header, /hidden min-\[360px\]:block/);
-  assert.match(header, /px-2 min-\[360px\]:px-2\.5/);
+  assert.match(header, /px-2 min-\[360px\]:px-3/);
 });
 
 test('R246: MobileViewLensPicker eliminates stacked mobile tablists and Squad toolbar stacks cleanly on < sm', () => {

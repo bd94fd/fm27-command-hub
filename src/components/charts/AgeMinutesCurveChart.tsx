@@ -8,7 +8,9 @@
  */
 
 import React, { useMemo } from 'react';
+import type { SemanticTone } from '../../design/statusTokens';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import type { PlayerRecord } from '../../types/fm27';
 import { buildAgeMinutesProfile, type AgeBandId } from '../../utils/mobileAnalyticsSelectors';
 import { formatAge } from '../../utils/squadViewHelpers';
@@ -18,25 +20,25 @@ interface AgeMinutesCurveChartProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
-const BAND_ACCENT: Record<AgeBandId, { bar: string; badge: string; heavyPill: string }> = {
+const BAND_ACCENT: Record<AgeBandId, { bar: string; tone: SemanticTone; heavyPill: string }> = {
   developing: {
     bar: 'bg-sky-500',
-    badge: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35',
+    tone: 'info',
     heavyPill: 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200',
   },
   rising: {
     bar: 'bg-sky-500',
-    badge: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35',
+    tone: 'info',
     heavyPill: 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200',
   },
   peak: {
     bar: 'bg-emerald-500',
-    badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35',
+    tone: 'positive',
     heavyPill: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200',
   },
   veteran: {
     bar: 'bg-amber-500',
-    badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35',
+    tone: 'warning',
     heavyPill: 'border-amber-500/50 bg-amber-500/15 text-amber-900 dark:text-amber-200',
   },
 };
@@ -64,7 +66,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
   }, [players]);
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3.5">
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
@@ -77,14 +79,14 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
           </p>
         </div>
         {profile.averageAge !== null && (
-          <span className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-mono font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+          <span className="rounded-lg border border-slate-200 dark:border-slate-700 surface-recessed px-3 py-1 text-xs font-mono font-bold text-slate-800 dark:text-slate-200 tabular-nums">
             Avg {profile.averageAge.toFixed(1)}y
           </span>
         )}
       </div>
 
       {/* Plain-English Squad Balance Verdict */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-700 dark:text-slate-200">
+      <div className="rounded-xl border surface-recessed px-3 py-2 text-xs text-slate-700 dark:text-slate-200">
         {profile.verdict}
       </div>
 
@@ -94,17 +96,12 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
           const accent = BAND_ACCENT[band.id];
           const sharePct = hasMinutes ? band.minutesSharePct : band.squadSharePct;
           return (
-            <div
-              key={band.id}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 space-y-2"
-            >
+            <div key={band.id} className="rounded-xl border surface-recessed p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`rounded-md border px-2 py-0.5 type-meta font-bold shrink-0 ${accent.badge}`}
-                  >
+                  <StatusBadge tone={accent.tone} size="sm" className="shrink-0">
                     {band.rangeLabel}
-                  </span>
+                  </StatusBadge>
                   <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
                     {band.label}
                   </span>
@@ -136,7 +133,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
                         key={p.id}
                         type="button"
                         onClick={() => onSelectPlayer?.(p)}
-                        className={`min-h-[44px] desktop-shell:min-h-[38px] px-2.5 py-1 rounded-lg border type-meta font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                        className={`min-h-[44px] desktop-shell:min-h-[38px] px-3 py-1 rounded-lg border type-meta font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                           isHeavyRegular
                             ? accent.heavyPill
                             : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40'
