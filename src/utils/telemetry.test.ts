@@ -5007,4 +5007,148 @@ describe('telemetry', () => {
       /CANARY_TOKEN|secret-cookie|should-not-leak|kvv-zelzate|corner_near\.acspr|KVV Zelzate Corners\.dcspr/,
     );
   });
+
+  test('R848: allows all three Tactics surface events and drops free-text or invalid properties', () => {
+    const newEvents = [
+      'tactics_blueprint_toggled',
+      'tactics_blueprint_action',
+      'tactics_blueprint_overrides_reset',
+      'tactics_companion_mode_toggled',
+      'tactics_companion_wake_lock_toggled',
+      'tactics_companion_checklist_toggled',
+      'tactics_companion_checklist_reset',
+      'tactics_fit_drawer_toggled',
+      'tactics_fit_view_changed',
+      'tactics_fit_shape_applied',
+      'tactics_preset_instructions_updated',
+      'tactics_preset_instructions_reset',
+    ] as const;
+
+    for (const event of newEvents) {
+      assert.equal(
+        isAllowListedAnalyticsEvent(event),
+        true,
+        `Expected ${event} to be allow-listed`,
+      );
+    }
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_blueprint_toggled', {
+        expanded: true,
+        has_last_match: true,
+        saved_tactic_count: 3,
+        tactic_name: 'KVV Zelzate Gegenpress',
+        opponent: 'Club Brugge',
+      }),
+      { expanded: true, has_last_match: true, saved_tactic_count: 3 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_blueprint_action', {
+        action: 'role_confirmed',
+        phase: 'oop',
+        player_name: 'Kevin De Bruyne',
+      }),
+      { action: 'role_confirmed', phase: 'oop' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('tactics_blueprint_action', {
+        action: 'invalid_action',
+        phase: 'invalid_phase',
+      }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_blueprint_overrides_reset', {
+        cleared_count: 4,
+        club_name: 'KVV Zelzate',
+      }),
+      { cleared_count: 4 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_companion_mode_toggled', {
+        enabled: true,
+        fixture: 'vs Lommel',
+      }),
+      { enabled: true },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_companion_wake_lock_toggled', {
+        enabled: true,
+        supported: false,
+      }),
+      { enabled: true, supported: false },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_companion_checklist_toggled', {
+        checked: true,
+        checked_count: 2,
+        item_label: 'Check opponent wingers',
+      }),
+      { checked: true, checked_count: 2 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_companion_checklist_reset', {
+        cleared_count: 3,
+      }),
+      { cleared_count: 3 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_fit_drawer_toggled', {
+        expanded: true,
+        formation: '4-3-3 DM Wide',
+      }),
+      { expanded: true },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_fit_view_changed', {
+        view: 'retraining',
+        candidate_count: 5,
+        club: 'KVV Zelzate',
+      }),
+      { view: 'retraining', candidate_count: 5 },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('tactics_fit_view_changed', {
+        view: 'other',
+        candidate_count: -1,
+      }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_fit_shape_applied', {
+        rank: 1,
+        is_top_ranked: true,
+        sharpness_filter_active: false,
+        shape: '4-2-3-1 DM AM Wide',
+      }),
+      { rank: 1, is_top_ranked: true, sharpness_filter_active: false },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_preset_instructions_updated', {
+        action: 'instruction_toggled',
+        phase: 'inPossession',
+        active_instruction_count: 6,
+        instruction_label: 'Work Ball Into Box',
+        mentality: 'Positive',
+      }),
+      { action: 'instruction_toggled', phase: 'inPossession', active_instruction_count: 6 },
+    );
+
+    assert.equal(
+      sanitizeAnalyticsProperties('tactics_preset_instructions_reset', {
+        preset_name: 'Home Control',
+      }),
+      undefined,
+    );
+  });
 });

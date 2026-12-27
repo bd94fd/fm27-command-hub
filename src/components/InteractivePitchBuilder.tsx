@@ -2111,6 +2111,12 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
       mentality: savedTacticInstructions.mentality,
       teamInstructions: savedTacticInstructions.teamInstructions,
     });
+    const ti = savedTacticInstructions.teamInstructions;
+    captureEvent('tactics_preset_instructions_updated', {
+      action: 'loaded_from_save',
+      active_instruction_count:
+        ti.inPossession.length + ti.inTransition.length + ti.outOfPossession.length,
+    });
     let undone = false;
     feedback.undo(`Loaded save instructions into "${presetLabel}"`, () => {
       if (undone) return;
@@ -2138,6 +2144,12 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
     updatePresetInstructionsForId(targetPresetId, {
       mentality: savedTacticInstructions.mentality,
       teamInstructions: savedTacticInstructions.teamInstructions,
+    });
+    const ti = savedTacticInstructions.teamInstructions;
+    captureEvent('tactics_preset_instructions_updated', {
+      action: 'copied_from_save',
+      active_instruction_count:
+        ti.inPossession.length + ti.inTransition.length + ti.outOfPossession.length,
     });
     if (didCopySlots && savedTacticLineup) {
       const copiedSlots: PersistedCustomSlot[] = savedTacticLineup.slots.map((slot) => ({
@@ -2180,6 +2192,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
       mentality: undefined,
       teamInstructions: undefined,
     });
+    captureEvent('tactics_preset_instructions_reset');
     let undone = false;
     feedback.undo(`Reset team instructions for "${presetLabel}"`, () => {
       if (undone) return;
@@ -2840,9 +2853,11 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
 
           {/* Formation Fit & Retraining Drawer Toggle (collapsed by default, mutually exclusive with Setup) */}
           <DisclosureButton
-            onClick={() =>
-              setActiveDrawer((prev) => (prev === 'fit-retraining' ? 'none' : 'fit-retraining'))
-            }
+            onClick={() => {
+              const nextExpanded = !showFitRetrainingDrawer;
+              setActiveDrawer(nextExpanded ? 'fit-retraining' : 'none');
+              captureEvent('tactics_fit_drawer_toggled', { expanded: nextExpanded });
+            }}
             expanded={showFitRetrainingDrawer}
             controlsId={fitRetrainingDrawerId}
             className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-3 desktop-shell:px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${

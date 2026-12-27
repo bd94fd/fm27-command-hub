@@ -28,16 +28,18 @@ import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetr
 import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 import { HubOnboardingCard } from '../analyst/HubOnboardingCard';
 import { EmptyStatePanel } from '../EmptyStatePanel';
-import { MobileClubHome } from './MobileClubHome';
+import { MobileClubHome, resetMobileJourneyDiffCtaTrackingForTests } from './MobileClubHome';
 
 describe('MobileClubHome interactive component tests', () => {
   let harness: ComponentTestHarness;
 
   beforeEach(() => {
     harness = createComponentTestHarness({ width: 390, height: 844 });
+    resetMobileJourneyDiffCtaTrackingForTests();
   });
 
   afterEach(() => {
+    resetMobileJourneyDiffCtaTrackingForTests();
     harness.cleanup();
   });
 
@@ -961,6 +963,94 @@ describe('MobileClubHome interactive component tests', () => {
       surface: 'mobile_home',
       restored_count: 1,
     });
+
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  });
+
+  test('R848: deduplicates journey_diff_cta_shown across remounts by report key and unread-only fallback', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r848_mobile_home_test_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const baseProps = {
+      clubName: 'KVV Zelzate',
+      saveDate: '14/03/2027',
+      hasSave: true,
+      hydrated: null,
+      players: [],
+      matches: [],
+      staff: [],
+      leagueRecordLabel: '2nd',
+      leagueStandingSub: '48 pts',
+      nextFixture: 'vs Lommel SK (H)',
+      balance: '£2.4M',
+      wageSpend: '£18.5K/wk',
+      activeShape: '4-3-3 DM Wide',
+      onOpenSection: () => {},
+      onSelectPlayer: () => {},
+      onAskAnalystPrompt: () => {},
+      onQuickSync: () => {},
+      onOpenKnowledgeBase: () => {},
+      onOpenShare: () => {},
+    };
+
+    const shownCount = () =>
+      captured.filter((entry) => entry.event === 'journey_diff_cta_shown').length;
+
+    // Unread-only fallback (no latestJourneyReport object) deduplicates across remounts
+    const first = render(<MobileClubHome {...baseProps} hasUnreadJourneyDiff />);
+    assert.equal(shownCount(), 1);
+    first.unmount();
+
+    const second = render(<MobileClubHome {...baseProps} hasUnreadJourneyDiff />);
+    assert.equal(shownCount(), 1);
+    second.unmount();
+
+    // New save date changes the unread-only fallback key and emits once
+    const third = render(
+      <MobileClubHome {...baseProps} saveDate="28/03/2027" hasUnreadJourneyDiff />,
+    );
+    assert.equal(shownCount(), 2);
+    third.unmount();
+
+    // Concrete report key (with omitted clubName falling back to clubName prop) emits once across remounts
+    const report = {
+      fromDate: '14/03/2027',
+      toDate: '28/03/2027',
+    } as NonNullable<React.ComponentProps<typeof MobileClubHome>['latestJourneyReport']>;
+    const fourth = render(
+      <MobileClubHome
+        {...baseProps}
+        saveDate="28/03/2027"
+        latestJourneyReport={report}
+        hasUnreadJourneyDiff={false}
+      />,
+    );
+    assert.equal(shownCount(), 3);
+    fourth.unmount();
+
+    const fifth = render(
+      <MobileClubHome
+        {...baseProps}
+        saveDate="28/03/2027"
+        latestJourneyReport={report}
+        hasUnreadJourneyDiff={false}
+      />,
+    );
+    assert.equal(shownCount(), 3);
+    fifth.unmount();
 
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();

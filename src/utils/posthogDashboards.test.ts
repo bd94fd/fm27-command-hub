@@ -728,6 +728,34 @@ describe('PostHog dashboard specification (R494)', () => {
       );
     }
 
+    // R848: Tactics Blueprint, Matchday Companion, Formation Fit & Preset Instructions managed tiles + destructive reset unplotted events
+    assertR714TrendsTile('fm27-tactics-blueprint-adoption', [
+      'tactics_blueprint_toggled',
+      'tactics_blueprint_action',
+    ]);
+    assertR714TrendsTile('fm27-tactics-matchday-companion-adoption', [
+      'tactics_companion_mode_toggled',
+      'tactics_companion_wake_lock_toggled',
+      'tactics_companion_checklist_toggled',
+    ]);
+    assertR714TrendsTile('fm27-tactics-fit-and-preset-instructions-adoption', [
+      'tactics_fit_drawer_toggled',
+      'tactics_fit_view_changed',
+      'tactics_fit_shape_applied',
+      'tactics_preset_instructions_updated',
+    ]);
+    for (const unplotted of [
+      'tactics_blueprint_overrides_reset',
+      'tactics_companion_checklist_reset',
+      'tactics_preset_instructions_reset',
+    ] as const) {
+      assert.ok(
+        typeof spec.unplottedEvents?.[unplotted] === 'string' &&
+          spec.unplottedEvents[unplotted].length > 0,
+        `Expected ${unplotted} to be registered in unplottedEvents`,
+      );
+    }
+
     const aiGenTile = primary.tiles.find(
       (t) => t.slug === 'fm27-server-ai-generation-by-app-version',
     );

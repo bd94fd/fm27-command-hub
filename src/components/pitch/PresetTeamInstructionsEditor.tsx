@@ -18,6 +18,7 @@ import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { captureEvent } from '../../utils/telemetry';
 
 export interface PresetTeamInstructionsEditorProps {
   presetName: string;
@@ -90,7 +91,17 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
 
   const handleToggle = (phase: InstructionPhase, label: string) => {
     if (readOnly) return;
-    onChangeTeamInstructions(toggleTeamInstruction(currentInstructions, phase, label));
+    const nextInstructions = toggleTeamInstruction(currentInstructions, phase, label);
+    const nextActiveCount =
+      nextInstructions.inPossession.length +
+      nextInstructions.inTransition.length +
+      nextInstructions.outOfPossession.length;
+    captureEvent('tactics_preset_instructions_updated', {
+      action: 'instruction_toggled',
+      phase,
+      active_instruction_count: nextActiveCount,
+    });
+    onChangeTeamInstructions(nextInstructions);
   };
 
   return (
@@ -133,7 +144,15 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
               <select
                 id={mentalitySelectId}
                 value={activeMentality}
-                onChange={(e) => onChangeMentality(e.target.value)}
+                onChange={(e) => {
+                  const nextMentality = e.target.value;
+                  if (nextMentality === activeMentality) return;
+                  captureEvent('tactics_preset_instructions_updated', {
+                    action: 'mentality_changed',
+                    active_instruction_count: totalActiveCount,
+                  });
+                  onChangeMentality(nextMentality);
+                }}
                 className="bg-transparent border-0 p-0 pr-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 focus:outline-none focus:ring-0 cursor-pointer min-h-[44px] desktop-shell:min-h-[30px]"
               >
                 {FM27_MENTALITY_OPTIONS.map((opt) => (

@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
+import { captureEvent } from '../utils/telemetry';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary } from './LazyBoundary';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
@@ -789,7 +790,16 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                               aria-expanded={showLastMatchBlueprint}
                               aria-controls="last-match-tactic-blueprint-panel"
                               className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
-                              onClick={() => setShowLastMatchBlueprint((prev) => !prev)}
+                              onClick={() => {
+                                const nextExpanded = !showLastMatchBlueprint;
+                                setShowLastMatchBlueprint(nextExpanded);
+                                captureEvent('tactics_blueprint_toggled', {
+                                  expanded: nextExpanded,
+                                  has_last_match: Boolean(lmt),
+                                  saved_tactic_count:
+                                    hydratedFmSave.decodedPayload?.tactics?.length ?? 0,
+                                });
+                              }}
                             >
                               <div className="min-w-0 flex-1 flex items-center gap-3">
                                 <Shield
@@ -1028,7 +1038,11 @@ const TacticsTouchlineToggleButton: React.FC = () => {
   return (
     <ToggleButton
       pressed={companionMode}
-      onClick={() => setCompanionMode((v) => !v)}
+      onClick={() => {
+        const nextEnabled = !companionMode;
+        setCompanionMode(nextEnabled);
+        captureEvent('tactics_companion_mode_toggled', { enabled: nextEnabled });
+      }}
       className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg type-meta font-bold border transition cursor-pointer whitespace-nowrap ${
         companionMode
           ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-md'

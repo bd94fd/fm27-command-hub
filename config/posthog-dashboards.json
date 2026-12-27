@@ -28,6 +28,9 @@
     "tactics_slots_swapped": "Low-signal pitch drag-swap micro-interaction; slot updates and Best XI are plotted.",
     "tactics_best_xi_previewed": "Low-signal preview toggle; tactics_best_xi_applied tracks actual adoption.",
     "tactics_slots_reset": "Destructive pitch clear maintenance event.",
+    "tactics_blueprint_overrides_reset": "Destructive tactic blueprint role-override reset maintenance event.",
+    "tactics_companion_checklist_reset": "Destructive Matchday Companion checklist reset maintenance event.",
+    "tactics_preset_instructions_reset": "Destructive preset team instructions reset maintenance event.",
     "recruitment_case_updated": "Low-signal deal stage/notes edit; recruitment_case_created tracks pipeline adoption.",
     "recruitment_case_deleted": "Destructive recruitment case maintenance event.",
     "recruitment_shortlist_deleted": "Destructive custom shortlist maintenance event.",
@@ -3780,6 +3783,162 @@
                   "kind": "EventsNode",
                   "event": "action_radar_alert_dismissed",
                   "name": "Action Radar alert dismissed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-tactics-blueprint-adoption",
+          "name": "Tactics workflow: Last Match Tactic Blueprint engagement",
+          "description": "Tracks tactics_blueprint_toggled and tactics_blueprint_action totals across blueprint expand/collapse, tactic/phase switches, role confirmations, and AI Analyst audits.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-tactics-blueprint-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_blueprint_toggled",
+                  "name": "Blueprint toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_blueprint_action",
+                  "name": "Blueprint action",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-tactics-matchday-companion-adoption",
+          "name": "Tactics workflow: Matchday Companion Mode adoption",
+          "description": "Tracks tactics_companion_mode_toggled, tactics_companion_wake_lock_toggled, and tactics_companion_checklist_toggled totals.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-tactics-matchday-companion-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_companion_mode_toggled",
+                  "name": "Companion mode toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_companion_wake_lock_toggled",
+                  "name": "Wake lock toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_companion_checklist_toggled",
+                  "name": "Checklist item toggled",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-tactics-fit-and-preset-instructions-adoption",
+          "name": "Tactics workflow: Formation Fit drawer & Preset Team Instructions",
+          "description": "Tracks tactics_fit_drawer_toggled, tactics_fit_view_changed, tactics_fit_shape_applied, and tactics_preset_instructions_updated totals.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-tactics-fit-and-preset-instructions-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_fit_drawer_toggled",
+                  "name": "Fit drawer toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_fit_view_changed",
+                  "name": "Fit drawer view changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_fit_shape_applied",
+                  "name": "Ranked shape applied",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_preset_instructions_updated",
+                  "name": "Preset instructions updated",
                   "math": "total"
                 }
               ],

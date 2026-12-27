@@ -43,6 +43,7 @@ import {
   normalizeBlueprintStartersToSynergySlots,
 } from '../utils/tacticalSynergyEngine';
 import { StatusBadge } from './ui/StatusBadge';
+import { captureEvent } from '../utils/telemetry';
 
 interface LastMatchTacticBlueprintCardProps {
   decodedPayload?: DecodedFmSavePayload | null;
@@ -112,10 +113,21 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
   const [internalTacticIdx, setInternalTacticIdx] = useState(0);
   const selectedTacticIdx = controlledTacticIdx ?? internalTacticIdx;
   const setSelectedTacticIdx = (idx: number) => {
+    if (idx !== selectedTacticIdx) {
+      captureEvent('tactics_blueprint_action', { action: 'tactic_switched' });
+    }
     setInternalTacticIdx(idx);
     onSelectTacticIdx?.(idx);
   };
   const [phaseView, setPhaseView] = useState<'ip' | 'oop'>('ip');
+  const handlePhaseViewChange = (nextPhase: 'ip' | 'oop') => {
+    if (nextPhase === phaseView) return;
+    setPhaseView(nextPhase);
+    captureEvent('tactics_blueprint_action', {
+      action: 'phase_switched',
+      phase: nextPhase,
+    });
+  };
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
   const [overrideNonce, setOverrideNonce] = useState(0);
 
@@ -226,6 +238,10 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
       sessionStorage,
     );
     setOverrideNonce((n) => n + 1);
+    captureEvent('tactics_blueprint_action', {
+      action: 'role_confirmed',
+      phase,
+    });
   };
 
   const handleResetOverrides = () => {
@@ -238,6 +254,10 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
     clearTacticRoleOverrides(tacticKey, activeStorage);
     setOverrideNonce((n) => n + 1);
     if (previousTacticSlotCount === 0) return;
+
+    captureEvent('tactics_blueprint_overrides_reset', {
+      cleared_count: previousTacticSlotCount,
+    });
 
     const targetTacticKey = tacticKey;
     const roleLabel = previousTacticSlotCount === 1 ? 'role lock' : 'role locks';
@@ -266,6 +286,7 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
 
   const handleAuditTactic = () => {
     if (!onAskAnalyst) return;
+    captureEvent('tactics_blueprint_action', { action: 'audit_requested' });
     onAskAnalyst(
       `Audit my exact last-game / active FM27 tactic "${blueprint.tacticName}" (IP ${blueprint.inPossessionFormation} / OOP ${blueprint.outOfPossessionFormation}, ${blueprint.mentality} mentality, ${blueprint.styleName}). Check every starter's IP & OOP role, decoded In-Possession / Transition / Out-of-Possession instructions, and ${VERIFIED_FM27_PATCH_LABEL} risks (especially Holding Full-Back pressing, wide OOP Tracking Winger cover, and counter transitions). Give me the top 3 concrete tactical improvements.`,
     );
@@ -357,7 +378,7 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
           <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900/95 p-0.5">
             <ToggleButton
               pressed={phaseView === 'ip'}
-              onClick={() => setPhaseView('ip')}
+              onClick={() => handlePhaseViewChange('ip')}
               className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md type-meta font-semibold transition-colors ${
                 phaseView === 'ip'
                   ? 'bg-emerald-500/20 text-emerald-300'
@@ -368,7 +389,7 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
             </ToggleButton>
             <ToggleButton
               pressed={phaseView === 'oop'}
-              onClick={() => setPhaseView('oop')}
+              onClick={() => handlePhaseViewChange('oop')}
               className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md type-meta font-semibold transition-colors ${
                 phaseView === 'oop'
                   ? 'bg-sky-500/20 text-sky-300'

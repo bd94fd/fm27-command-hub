@@ -13,22 +13,27 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { MobileSubTabBar } from '../components/mobile/MobileSubTabBar';
-import { MobileClubHome } from '../components/shell/MobileClubHome';
+import {
+  MobileClubHome,
+  resetMobileJourneyDiffCtaTrackingForTests,
+} from '../components/shell/MobileClubHome';
 import { AutoSyncWorkspace } from '../components/AutoSyncWorkspace';
 import type { DeepJourneyReport } from '../services/saveCache';
 import { initTelemetry, resetTelemetryStateForTests } from './telemetry';
-import { resetUsageSignalStateForTests } from './usageSignals';
+import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from './usageSignals';
 
 describe('R566: Save Journey diff CTA indicators & telemetry', () => {
   let harness: ComponentTestHarness;
 
   beforeEach(() => {
     harness = createComponentTestHarness();
+    resetMobileJourneyDiffCtaTrackingForTests();
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
   });
 
   afterEach(() => {
+    resetMobileJourneyDiffCtaTrackingForTests();
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
     harness.cleanup();
@@ -147,6 +152,96 @@ describe('R566: Save Journey diff CTA indicators & telemetry', () => {
       ).length,
       2,
     );
+  });
+
+  test('R848: MobileClubHome deduplicates journey_diff_cta_shown across unmounts/remounts and re-emits on new report or opt-out reset', async () => {
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r848_mobile_home_dedupe_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const reportOne = {
+      clubName: 'KVV Zelzate',
+      fromDate: '01/08/2027',
+      toDate: '15/09/2027',
+    } as unknown as DeepJourneyReport;
+    const reportTwo = {
+      clubName: 'KVV Zelzate',
+      fromDate: '15/09/2027',
+      toDate: '01/10/2027',
+    } as unknown as DeepJourneyReport;
+
+    const baseProps = {
+      clubName: 'KVV Zelzate',
+      saveDate: '15/09/2027',
+      hasSave: true,
+      hydrated: null,
+      latestJourneyReport: reportOne,
+      hasUnreadJourneyDiff: true,
+      players: [],
+      matches: [],
+      staff: [],
+      leagueRecordLabel: '1st',
+      leagueStandingSub: '12 pts',
+      nextFixture: 'vs Knokke (H)',
+      balance: '£1.4M',
+      wageSpend: '£9.8K/wk',
+      activeShape: '4-3-3 DM Wide',
+      onOpenSection: () => {},
+      onSelectPlayer: () => {},
+      onAskAnalystPrompt: () => {},
+      onQuickSync: () => {},
+      onOpenKnowledgeBase: () => {},
+      onOpenShare: () => {},
+    };
+
+    const countShown = () =>
+      posthogCalls.filter(
+        (c) => c.event === 'journey_diff_cta_shown' && c.properties?.source === 'mobile_home_tile',
+      ).length;
+
+    // First mount emits once
+    const first = render(<MobileClubHome {...baseProps} />);
+    assert.equal(countShown(), 1);
+
+    // Unmount and remount with same report (unread true and unread false) must NOT re-emit
+    first.unmount();
+    const second = render(<MobileClubHome {...baseProps} hasUnreadJourneyDiff={false} />);
+    assert.equal(countShown(), 1);
+    second.unmount();
+    const third = render(<MobileClubHome {...baseProps} hasUnreadJourneyDiff={true} />);
+    assert.equal(countShown(), 1);
+
+    // A new report with updated dates emits a fresh impression
+    third.unmount();
+    const fourth = render(
+      <MobileClubHome {...baseProps} saveDate="01/10/2027" latestJourneyReport={reportTwo} />,
+    );
+    assert.equal(countShown(), 2);
+
+    // Disabling usage signals clears the module key so re-enabling + remounting re-emits
+    fourth.unmount();
+    setUsageSignalsEnabled(false);
+    const fifth = render(
+      <MobileClubHome {...baseProps} saveDate="01/10/2027" latestJourneyReport={reportTwo} />,
+    );
+    assert.equal(countShown(), 2);
+    fifth.unmount();
+
+    setUsageSignalsEnabled(true);
+    const sixth = render(
+      <MobileClubHome {...baseProps} saveDate="01/10/2027" latestJourneyReport={reportTwo} />,
+    );
+    assert.equal(countShown(), 3);
+    sixth.unmount();
   });
 
   test('AutoSyncWorkspace emits deduplicated journey_diff_cta_shown for hub_tab only when unread badge is visible', async () => {
