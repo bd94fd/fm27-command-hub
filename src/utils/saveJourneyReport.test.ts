@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { buildDeepJourneyReport, diffSaveHistoryPoints } from './saveJourneyReport.ts';
+import {
+  buildCareerTrajectoryTimeline,
+  buildDeepJourneyReport,
+  diffSaveHistoryPoints,
+} from './saveJourneyReport.ts';
 import {
   buildDeepJourneyReport as reexportedReport,
   diffSaveHistoryPoints as reexportedDiff,
@@ -1228,4 +1232,64 @@ test('R861: saveJourneyReport excludes zero/non-finite rating, ability, potentia
   assert.equal(zeroRatingScorer.ratingFrom, null);
   assert.equal(zeroRatingScorer.ratingTo, 7.2);
   assert.equal(zeroRatingScorer.ratingDelta, null);
+});
+
+test('R883: JourneyTimelinePoint carries clubName/divisionName and buildCareerTrajectoryTimeline preserves multi-club history with one new-club save', () => {
+  const wrexham1 = snap({
+    cacheKey: 'wrx-1',
+    clubName: 'Wrexham AFC',
+    divisionName: 'National League',
+    inGameDate: '01/08/2025',
+    capturedAt: '2025-08-01T10:00:00.000Z',
+    leaguePosition: 3,
+    points: 18,
+  });
+  const wrexham2 = snap({
+    cacheKey: 'wrx-2',
+    clubName: 'Wrexham AFC',
+    divisionName: 'National League',
+    inGameDate: '15/05/2026',
+    capturedAt: '2026-05-15T10:00:00.000Z',
+    leaguePosition: 1,
+    points: 98,
+  });
+  const coventry1 = snap({
+    cacheKey: 'cov-1',
+    clubName: 'Coventry City',
+    divisionName: 'Championship',
+    inGameDate: '10/01/2029',
+    capturedAt: '2029-01-10T10:00:00.000Z',
+    leaguePosition: 7,
+    points: 42,
+  });
+
+  // Single-club buildDeepJourneyReport includes clubName and divisionName on timeline points
+  const singleReport = buildDeepJourneyReport(wrexham1, wrexham2, [wrexham1, wrexham2, coventry1]);
+  assert.equal(singleReport.timeline.length, 2);
+  assert.equal(singleReport.timeline[0].clubName, 'Wrexham AFC');
+  assert.equal(singleReport.timeline[0].divisionName, 'National League');
+
+  // Opt-in cross-club timeline in buildDeepJourneyReport
+  const crossReport = buildDeepJourneyReport(
+    wrexham1,
+    wrexham2,
+    [coventry1, wrexham2, wrexham1],
+    [],
+    undefined,
+    { includeAllClubsTimeline: true },
+  );
+  assert.deepEqual(
+    crossReport.timeline.map((p) => [p.clubName, p.divisionName]),
+    [
+      ['Wrexham AFC', 'National League'],
+      ['Wrexham AFC', 'National League'],
+      ['Coventry City', 'Championship'],
+    ],
+  );
+
+  // Career trajectory works even when current club (Coventry) has only 1 snapshot
+  const careerTimeline = buildCareerTrajectoryTimeline([coventry1, wrexham2, wrexham1]);
+  assert.equal(careerTimeline.length, 3);
+  assert.equal(careerTimeline[2].clubName, 'Coventry City');
+  assert.equal(careerTimeline[2].divisionName, 'Championship');
 });

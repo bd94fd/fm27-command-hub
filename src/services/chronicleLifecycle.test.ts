@@ -594,3 +594,62 @@ test('R424: createChronicleStorageAdapter isolates Demo Mode in memory without t
     env.restore();
   }
 });
+
+test('R883: ChronicleStorageAdapter.listAllChapters lists all clubs in real IndexedDB and Demo Mode with strict isolation', async () => {
+  const env = installChronicleLifecycleEnv();
+  try {
+    const realAdapter = createChronicleStorageAdapter({
+      isDemoMode: false,
+      storage: null,
+      sessionResetNonce: 0,
+    });
+    assert.equal(
+      await realAdapter.putChapter(
+        makeChapter({ id: 'wrexham-1', clubScope: 'Wrexham AFC', sortOrder: 0 }),
+      ),
+      true,
+    );
+    assert.equal(
+      await realAdapter.putChapter(
+        makeChapter({ id: 'coventry-1', clubScope: 'Coventry City', sortOrder: 0 }),
+      ),
+      true,
+    );
+    const allReal = await realAdapter.listAllChapters();
+    assert.deepEqual(
+      allReal.map((c) => c.id),
+      ['coventry-1', 'wrexham-1'],
+    );
+
+    const openCountBeforeDemo = env.getIdbOpenCount();
+    const memoryStorage = createMemoryStorage();
+    const demoAdapter = createChronicleStorageAdapter({
+      isDemoMode: true,
+      storage: memoryStorage,
+      sessionResetNonce: 7,
+    });
+    assert.deepEqual(await demoAdapter.listAllChapters(), []);
+    assert.equal(
+      await demoAdapter.putChapter(
+        makeChapter({ id: 'demo-b', clubScope: 'Club B', sortOrder: 0 }),
+      ),
+      true,
+    );
+    assert.equal(
+      await demoAdapter.putChapter(
+        makeChapter({ id: 'demo-a', clubScope: 'Club A', sortOrder: 0 }),
+      ),
+      true,
+    );
+    const allDemo = await demoAdapter.listAllChapters();
+    assert.deepEqual(
+      allDemo.map((c) => c.id),
+      ['demo-a', 'demo-b'],
+    );
+    // Zero IndexedDB or localStorage touches from Demo Mode listAllChapters
+    assert.equal(env.getIdbOpenCount(), openCountBeforeDemo);
+    assert.equal(env.localMap.size, 0);
+  } finally {
+    env.restore();
+  }
+});

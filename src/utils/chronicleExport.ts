@@ -16,7 +16,7 @@ import type {
 import type { ManagerReportCard } from './managerReportCard';
 import type { OpponentConquestSummary } from './opponentConquest';
 import type { SeasonDataGraphics } from './seasonDataGraphics';
-import type { EnrichedChronicleChapter } from './saveChronicle';
+import type { CareerClubSpell, ChronicleScope, EnrichedChronicleChapter } from './saveChronicle';
 import { formatBestXiMarkdownTable, renderBestXiPitchSvgString } from './bestXiPitch';
 import {
   renderAttackDefenceScatterSvgString,
@@ -28,6 +28,16 @@ import {
 import { MISSING_VALUE, escapeHtml } from './formatting';
 
 export { escapeHtml };
+
+function formatOrdinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const mod10 = n % 10;
+  if (mod10 === 1) return `${n}st`;
+  if (mod10 === 2) return `${n}nd`;
+  if (mod10 === 3) return `${n}rd`;
+  return `${n}th`;
+}
 
 function slugPart(raw: string, fallback: string): string {
   const cleaned = raw
@@ -524,76 +534,267 @@ export interface SaveChronicleExportInput {
   chapters: ReadonlyArray<EnrichedChronicleChapter>;
   recap?: SeasonRecapReport | null;
   isDemoMode?: boolean;
+  scope?: ChronicleScope;
+  careerSpells?: ReadonlyArray<CareerClubSpell>;
+}
+
+function formatSpellFinishLabel(spell: CareerClubSpell): string {
+  if (spell.finalLeaguePosition === null) return MISSING_VALUE;
+  const pos = formatOrdinal(spell.finalLeaguePosition);
+  return spell.finalPoints !== null ? `${pos} (${spell.finalPoints} pts)` : pos;
+}
+
+function renderRoadToHereHtml(spells: ReadonlyArray<CareerClubSpell>): string {
+  if (spells.length === 0) return '';
+  const cards = spells
+    .map((spell) => {
+      const badges = [
+        ...spell.milestones.map(
+          (m) =>
+            `<span class="badge${m.tone !== 'slate' ? ` badge-${m.tone}` : ''}">${escapeHtml(m.label)}</span>`,
+        ),
+        ...(spell.isCurrent ? ['<span class="badge badge-sky">Current Club</span>'] : []),
+      ].join('');
+      return `<article class="panel"><div class="eyebrow">${escapeHtml(spell.seasonSpanLabel)}</div><h3>${escapeHtml(spell.clubName)}</h3><div class="meta">${escapeHtml(spell.divisionSpanLabel ?? 'Club Spell')} · Finish: ${escapeHtml(formatSpellFinishLabel(spell))}</div>${badges ? `<div class="badges">${badges}</div>` : ''}</article>`;
+    })
+    .join('');
+  return `<section class="card"><div class="eyebrow">Road to Here · ${spells.length} ${spells.length === 1 ? 'Club Spell' : 'Club Spells'}</div><h2>Career Progression</h2><div class="awards">${cards}</div></section>`;
+}
+
+function groupChaptersByClubSpell(
+  chapters: ReadonlyArray<EnrichedChronicleChapter>,
+  spells: ReadonlyArray<CareerClubSpell>,
+): Array<{
+  key: string;
+  heading: string;
+  division: string | null;
+  items: EnrichedChronicleChapter[];
+}> {
+  const groups: Array<{
+    key: string;
+    heading: string;
+    division: string | null;
+    items: EnrichedChronicleChapter[];
+  }> = [];
+  const spellMetaByScope = new Map<string, { clubName: string; division: string | null }>();
+  for (const spell of spells) {
+    spellMetaByScope.set(spell.clubScope, {
+      clubName: spell.clubName,
+      division: spell.divisionSpanLabel,
+    });
+  }
+  const byScope = new Map<string, EnrichedChronicleChapter[]>();
+  for (const item of chapters) {
+    const scope = item.chapter.clubScope;
+    const list = byScope.get(scope);
+    if (list) list.push(item);
+    else byScope.set(scope, [item]);
+  }
+  const seenScopes = new Set<string>();
+  for (const spell of spells) {
+    if (seenScopes.has(spell.clubScope)) continue;
+    const items = byScope.get(spell.clubScope);
+    if (!items || items.length === 0) continue;
+    seenScopes.add(spell.clubScope);
+    groups.push({
+      key: spell.id,
+      heading: spell.clubName,
+      division: spell.divisionSpanLabel,
+      items,
+    });
+  }
+  for (const [scope, items] of byScope.entries()) {
+    if (seenScopes.has(scope)) continue;
+    const meta = spellMetaByScope.get(scope);
+    groups.push({
+      key: scope,
+      heading: meta?.clubName || items[0]?.clubName || scope,
+      division: meta?.division ?? items[0]?.divisionName ?? null,
+      items,
+    });
+  }
+  return groups;
+}
+
+function renderChapterCardHtml(item: EnrichedChronicleChapter, showClubTag: boolean): string {
+  const { chapter, record: r } = item;
+  const clubPrefix =
+    showClubTag && item.clubName
+      ? `${escapeHtml(item.clubName)}${item.divisionName ? ` · ${escapeHtml(item.divisionName)}` : ''} · `
+      : '';
+  return `<article class="card"><div class="eyebrow">${clubPrefix}${escapeHtml(chapter.kicker || 'Chapter')} · ${escapeHtml(item.dateRangeLabel)}</div><h2>${escapeHtml(chapter.title || 'Untitled Chapter')}</h2>${chapter.pullQuote.trim() ? `<blockquote>"${escapeHtml(chapter.pullQuote.trim())}"</blockquote>` : ''}${renderParagraphsHtml(chapter.body)}${
+    item.milestones.length > 0
+      ? `<div class="badges">${item.milestones
+          .map(
+            (m) =>
+              `<span class="badge${m.tone !== 'slate' ? ` badge-${m.tone}` : ''}">${escapeHtml(m.label)}</span>`,
+          )
+          .join('')}</div>`
+      : ''
+  }<div class="kpis">${renderKpi(
+    'League Finish',
+    item.leagueFinish
+      ? `#${item.leagueFinish.position}${item.leagueFinish.points !== null ? ` · ${item.leagueFinish.points} pts` : ''}`
+      : '--',
+  )}${renderKpi(
+    'Goals For / Ag',
+    r.played > 0 ? `${r.goalsFor} : ${r.goalsAgainst}` : '--',
+  )}${renderKpi('Clean Sheets', r.played > 0 ? r.cleanSheets : '--')}</div>${
+    item.bestXi ? renderBestXiPitchSvgString(item.bestXi, { title: 'Chapter Best XI' }) : ''
+  }${
+    item.arrivals.length > 0 || item.departures.length > 0
+      ? `<div class="cols">${renderTransferPanelHtml('Key Arrivals', item.arrivals)}${renderTransferPanelHtml('Key Departures', item.departures)}</div>`
+      : ''
+  }</article>`;
 }
 
 export function buildSaveChronicleHtml(input: SaveChronicleExportInput): string {
   const isDemoMode = Boolean(input.isDemoMode);
+  const isAllClubs = input.scope === 'all';
+  const careerSpells = input.careerSpells ?? [];
+  const roadToHereHtml = isAllClubs ? renderRoadToHereHtml(careerSpells) : '';
   const recapBannerHtml =
     input.recap && input.recap.hasData
       ? `<section class="card"><div class="eyebrow">Current Season Snapshot · ${escapeHtml(input.recap.saveDate)}</div><h2>${escapeHtml(input.recap.headline)}</h2>${renderRecordKpisHtml(input.recap.record)}</section>`
       : '';
 
-  const chaptersHtml =
-    input.chapters.length === 0
-      ? `<section class="card"><p class="meta">No chronicle chapters written yet.</p></section>`
-      : input.chapters
-          .map((item) => {
-            const { chapter, record: r } = item;
-            return `<article class="card"><div class="eyebrow">${escapeHtml(chapter.kicker || 'Chapter')} · ${escapeHtml(item.dateRangeLabel)}</div><h2>${escapeHtml(chapter.title || 'Untitled Chapter')}</h2>${chapter.pullQuote.trim() ? `<blockquote>"${escapeHtml(chapter.pullQuote.trim())}"</blockquote>` : ''}${renderParagraphsHtml(chapter.body)}${
-              item.milestones.length > 0
-                ? `<div class="badges">${item.milestones
-                    .map(
-                      (m) =>
-                        `<span class="badge${m.tone !== 'slate' ? ` badge-${m.tone}` : ''}">${escapeHtml(m.label)}</span>`,
-                    )
-                    .join('')}</div>`
-                : ''
-            }<div class="kpis">${renderKpi(
-              'League Finish',
-              item.leagueFinish
-                ? `#${item.leagueFinish.position}${item.leagueFinish.points !== null ? ` · ${item.leagueFinish.points} pts` : ''}`
-                : '--',
-            )}${renderKpi(
-              'Goals For / Ag',
-              r.played > 0 ? `${r.goalsFor} : ${r.goalsAgainst}` : '--',
-            )}${renderKpi('Clean Sheets', r.played > 0 ? r.cleanSheets : '--')}</div>${
-              item.bestXi
-                ? renderBestXiPitchSvgString(item.bestXi, { title: 'Chapter Best XI' })
-                : ''
-            }${
-              item.arrivals.length > 0 || item.departures.length > 0
-                ? `<div class="cols">${renderTransferPanelHtml('Key Arrivals', item.arrivals)}${renderTransferPanelHtml('Key Departures', item.departures)}</div>`
-                : ''
-            }</article>`;
-          })
-          .join('\n');
+  let chaptersHtml: string;
+  if (input.chapters.length === 0) {
+    chaptersHtml = `<section class="card"><p class="meta">No chronicle chapters written yet.</p></section>`;
+  } else if (isAllClubs) {
+    const grouped = groupChaptersByClubSpell(input.chapters, careerSpells);
+    chaptersHtml = grouped
+      .map(
+        (group) =>
+          `<section class="card"><div class="eyebrow">Club Spell${group.division ? ` · ${escapeHtml(group.division)}` : ''}</div><h2>${escapeHtml(group.heading)}</h2></section>${group.items
+            .map((item) => renderChapterCardHtml(item, true))
+            .join('\n')}`,
+      )
+      .join('\n');
+  } else {
+    chaptersHtml = input.chapters.map((item) => renderChapterCardHtml(item, false)).join('\n');
+  }
 
   const eyebrow = isDemoMode
     ? 'FM27 Command Hub · DEMO SAMPLE CLUB · Save Chronicle'
-    : 'FM27 Command Hub · Save Chronicle';
+    : isAllClubs
+      ? 'FM27 Command Hub · All-Clubs Save Chronicle'
+      : 'FM27 Command Hub · Save Chronicle';
   const demoBanner = isDemoMode ? DEMO_NOTICE_HTML : '';
   const fastSyncBanner = input.recap?.statsPending ? FAST_SYNC_NOTICE_HTML : '';
   const footerNote = isDemoMode
     ? `${DEMO_FOOTER_NOTE} Visible match stats, star ratings, transfers, and finances only.`
     : 'Visible match stats, star ratings, transfers, and finances only.';
 
+  const uniqueClubCount = isAllClubs
+    ? new Set([
+        ...careerSpells.map((s) => s.clubScope),
+        ...input.chapters.map((c) => c.chapter.clubScope),
+      ]).size
+    : 1;
+  const scopeMeta =
+    isAllClubs && uniqueClubCount > 0
+      ? ` · ${uniqueClubCount} ${uniqueClubCount === 1 ? 'Club' : 'Clubs'}`
+      : '';
+
   return renderHtmlDoc(
-    `${input.clubName} — Save Chronicle`,
-    `<header class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(input.clubName)}</h1><div class="meta">As of ${escapeHtml(input.saveDate)} · ${input.chapters.length} ${input.chapters.length === 1 ? 'Chapter' : 'Chapters'}</div>${demoBanner}${fastSyncBanner}</header>${recapBannerHtml}${chaptersHtml}`,
+    isAllClubs
+      ? `${input.clubName} — All-Clubs Save Chronicle`
+      : `${input.clubName} — Save Chronicle`,
+    `<header class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(input.clubName)}</h1><div class="meta">As of ${escapeHtml(input.saveDate)} · ${input.chapters.length} ${input.chapters.length === 1 ? 'Chapter' : 'Chapters'}${scopeMeta}</div>${demoBanner}${fastSyncBanner}</header>${roadToHereHtml}${recapBannerHtml}${chaptersHtml}`,
     footerNote,
   );
 }
 
+function appendChapterMarkdown(
+  lines: string[],
+  item: EnrichedChronicleChapter,
+  headingPrefix: '##' | '###',
+): void {
+  const { chapter } = item;
+  const subHeading = headingPrefix === '##' ? '###' : '####';
+  lines.push(
+    `${headingPrefix} ${chapter.title || 'Untitled Chapter'}`,
+    `_${chapter.kicker ? `${chapter.kicker} · ` : ''}${item.dateRangeLabel}_`,
+    '',
+  );
+  if (chapter.pullQuote.trim()) lines.push(`> "${chapter.pullQuote.trim()}"`, '');
+  if (chapter.body.trim()) lines.push(chapter.body.trim(), '');
+  if (item.milestones.length > 0) {
+    lines.push(
+      `${subHeading} Auto-Enriched Milestones`,
+      '',
+      ...item.milestones.map((m) => `- ${m.label}`),
+      '',
+    );
+  }
+  if (item.leagueFinish || item.record.played > 0) {
+    lines.push(`${subHeading} Snapshot Stats`, '');
+    if (item.leagueFinish) {
+      lines.push(
+        `- **League Finish:** #${item.leagueFinish.position}${item.leagueFinish.points !== null ? ` (${item.leagueFinish.points} pts)` : ''}`,
+      );
+    }
+    if (item.record.played > 0) {
+      const r = item.record;
+      lines.push(
+        `- **Record:** ${r.wins}W-${r.draws}D-${r.losses}L (${r.goalsFor}:${r.goalsAgainst}, ${r.cleanSheets} clean sheets)`,
+      );
+    }
+    lines.push('');
+  }
+  if (item.bestXi) {
+    lines.push(
+      ...formatBestXiMarkdownTable(item.bestXi, {
+        heading: `${subHeading} Chapter Best XI (${item.bestXi.formation})`,
+        includeArrivalColumn: true,
+      }),
+    );
+  }
+  appendTransferMarkdown(lines, 'Key Arrivals', item.arrivals);
+  appendTransferMarkdown(lines, 'Key Departures', item.departures);
+}
+
 export function buildSaveChronicleMarkdown(input: SaveChronicleExportInput): string {
   const isDemoMode = Boolean(input.isDemoMode);
-  const lines: string[] = [`# ${input.clubName} — Save Chronicle`, ''];
+  const isAllClubs = input.scope === 'all';
+  const careerSpells = input.careerSpells ?? [];
+  const lines: string[] = [
+    isAllClubs
+      ? `# ${input.clubName} — All-Clubs Save Chronicle`
+      : `# ${input.clubName} — Save Chronicle`,
+    '',
+  ];
   if (isDemoMode) {
     lines.push(DEMO_NOTICE_MARKDOWN, '');
   }
   if (input.recap?.statsPending) {
     lines.push(FAST_SYNC_NOTICE_MARKDOWN, '');
   }
-  lines.push(`- **As of:** ${input.saveDate}`, `- **Chapters:** ${input.chapters.length}`, '');
+  lines.push(`- **As of:** ${input.saveDate}`, `- **Chapters:** ${input.chapters.length}`);
+  if (isAllClubs && careerSpells.length > 0) {
+    lines.push(`- **Club Spells:** ${careerSpells.length}`);
+  }
+  lines.push('');
+
+  if (isAllClubs && careerSpells.length > 0) {
+    lines.push(
+      '## Road to Here',
+      '',
+      '| Club | Division | Seasons | Finish | Milestones |',
+      '| --- | --- | --- | --- | --- |',
+    );
+    for (const spell of careerSpells) {
+      const milestoneLabels = [
+        ...spell.milestones.map((m) => m.label),
+        ...(spell.isCurrent ? ['Current Club'] : []),
+      ];
+      lines.push(
+        `| ${spell.clubName} | ${spell.divisionSpanLabel ?? MISSING_VALUE} | ${spell.seasonSpanLabel} | ${formatSpellFinishLabel(spell)} | ${milestoneLabels.join(', ') || MISSING_VALUE} |`,
+      );
+    }
+    lines.push('');
+  }
 
   if (input.recap && input.recap.hasData) {
     lines.push('## Season Snapshot', '', input.recap.headline, '');
@@ -601,49 +802,17 @@ export function buildSaveChronicleMarkdown(input: SaveChronicleExportInput): str
 
   if (input.chapters.length === 0) {
     lines.push('_No chronicle chapters written yet._', '');
+  } else if (isAllClubs) {
+    const grouped = groupChaptersByClubSpell(input.chapters, careerSpells);
+    for (const group of grouped) {
+      lines.push(`## ${group.heading}${group.division ? ` (${group.division})` : ''}`, '');
+      for (const item of group.items) {
+        appendChapterMarkdown(lines, item, '###');
+      }
+    }
   } else {
     for (const item of input.chapters) {
-      const { chapter } = item;
-      lines.push(
-        `## ${chapter.title || 'Untitled Chapter'}`,
-        `_${chapter.kicker ? `${chapter.kicker} · ` : ''}${item.dateRangeLabel}_`,
-        '',
-      );
-      if (chapter.pullQuote.trim()) lines.push(`> "${chapter.pullQuote.trim()}"`, '');
-      if (chapter.body.trim()) lines.push(chapter.body.trim(), '');
-      if (item.milestones.length > 0) {
-        lines.push(
-          '### Auto-Enriched Milestones',
-          '',
-          ...item.milestones.map((m) => `- ${m.label}`),
-          '',
-        );
-      }
-      if (item.leagueFinish || item.record.played > 0) {
-        lines.push('### Snapshot Stats', '');
-        if (item.leagueFinish) {
-          lines.push(
-            `- **League Finish:** #${item.leagueFinish.position}${item.leagueFinish.points !== null ? ` (${item.leagueFinish.points} pts)` : ''}`,
-          );
-        }
-        if (item.record.played > 0) {
-          const r = item.record;
-          lines.push(
-            `- **Record:** ${r.wins}W-${r.draws}D-${r.losses}L (${r.goalsFor}:${r.goalsAgainst}, ${r.cleanSheets} clean sheets)`,
-          );
-        }
-        lines.push('');
-      }
-      if (item.bestXi) {
-        lines.push(
-          ...formatBestXiMarkdownTable(item.bestXi, {
-            heading: `### Chapter Best XI (${item.bestXi.formation})`,
-            includeArrivalColumn: true,
-          }),
-        );
-      }
-      appendTransferMarkdown(lines, 'Key Arrivals', item.arrivals);
-      appendTransferMarkdown(lines, 'Key Departures', item.departures);
+      appendChapterMarkdown(lines, item, '##');
     }
   }
 

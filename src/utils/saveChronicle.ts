@@ -20,9 +20,14 @@ import type { SeasonRecapReport } from './seasonRecapAwards';
 import { selectBestXiLineup, type BestXiLineup } from './bestXiPitch';
 import { parseSaveDateMs } from './saveJourneyTimeline';
 import { formatDisplayDate } from './dateFormat';
-import { aggregateCompetitiveMatchRecord, classifyMatchEntryBucket } from './matchScopeHelpers';
+import {
+  aggregateCompetitiveMatchRecord,
+  classifyMatchEntryBucket,
+  deriveFootballSeasonLabel,
+} from './matchScopeHelpers';
 import {
   DEFAULT_CURRENCY_SYMBOL,
+  MISSING_VALUE,
   formatClubMoney,
   formatOrdinal,
   formatSignedClubMoney,
@@ -83,8 +88,40 @@ export interface ChronicleChapterRecord {
   ppg: number | null;
 }
 
+export type ChronicleScope = 'club' | 'all';
+
+export type CareerSpellMilestoneKind = 'club_move' | 'promotion' | 'relegation' | 'title';
+
+export interface CareerSpellMilestone {
+  id: string;
+  kind: CareerSpellMilestoneKind;
+  label: string;
+  tone: ChronicleMilestoneTone;
+}
+
+export interface CareerClubSpell {
+  id: string;
+  clubName: string;
+  clubScope: string;
+  spellIndex: number;
+  divisionName: string | null;
+  divisions: string[];
+  divisionSpanLabel: string | null;
+  startDate: string;
+  endDate: string;
+  seasonSpanLabel: string;
+  snapshotCount: number;
+  finalLeaguePosition: number | null;
+  finalPoints: number | null;
+  balanceChange: ChronicleBalanceChange | null;
+  milestones: CareerSpellMilestone[];
+  isCurrent: boolean;
+}
+
 export interface EnrichedChronicleChapter {
   chapter: ChronicleChapter;
+  clubName?: string;
+  divisionName?: string | null;
   dateRangeLabel: string;
   snapshotCount: number;
   latestSnapshotDate: string | null;
@@ -102,6 +139,7 @@ export interface EnrichedChronicleChapter {
 
 export interface EnrichChronicleInput {
   clubName?: string;
+  scope?: ChronicleScope;
   chapters: ReadonlyArray<ChronicleChapter>;
   snapshots?: ReadonlyArray<SaveHistoryPoint>;
   matches?: ReadonlyArray<MatchLogEntry>;
@@ -116,7 +154,9 @@ interface TimedChronicleEntry<T> {
 }
 
 export interface IndexedChronicleData {
+  activeClubScope?: string;
   sameClubSnapshots: ReadonlyArray<TimedChronicleEntry<SaveHistoryPoint>>;
+  snapshotsByClub?: ReadonlyMap<string, ReadonlyArray<TimedChronicleEntry<SaveHistoryPoint>>>;
   competitiveMatches: ReadonlyArray<TimedChronicleEntry<MatchLogEntry>>;
 }
 
@@ -148,15 +188,265 @@ export function indexChronicleData(
   matches: ReadonlyArray<MatchLogEntry>,
 ): IndexedChronicleData {
   const targetScope = normalizeChronicleClubScope(clubName);
-  const sameClubSnapshots = snapshots
-    .filter((snap) => normalizeChronicleClubScope(snap.clubName || '') === targetScope)
+  const timedSnapshots = snapshots
     .map((item) => ({ item, dateMs: parseSaveDateMs(item.inGameDate) }))
     .sort((a, b) => a.dateMs - b.dateMs || a.item.capturedAt.localeCompare(b.item.capturedAt));
+
+  const snapshotsByClub = new Map<string, TimedChronicleEntry<SaveHistoryPoint>[]>();
+  for (const entry of timedSnapshots) {
+    const scope = normalizeChronicleClubScope(entry.item.clubName || '');
+    const bucket = snapshotsByClub.get(scope);
+    if (bucket) bucket.push(entry);
+    else snapshotsByClub.set(scope, [entry]);
+  }
+
+  const sameClubSnapshots = snapshotsByClub.get(targetScope) ?? [];
   const competitiveMatches = matches
     .filter((match) => classifyMatchEntryBucket(match, matches) !== 'friendly')
     .map((item) => ({ item, dateMs: parseSaveDateMs(item.date) }))
     .sort((a, b) => a.dateMs - b.dateMs);
-  return { sameClubSnapshots, competitiveMatches };
+  return {
+    activeClubScope: targetScope,
+    sameClubSnapshots,
+    snapshotsByClub,
+    competitiveMatches,
+  };
+}
+
+const KNOWN_DIVISION_TIER_PATTERNS: ReadonlyArray<readonly [RegExp, number]> = [
+  [/\b(?:premier league|la\s?liga|bundesliga|serie a|ligue 1|eredivisie|pro league|jupiler)\b/i, 1],
+  [
+    /\b(?:championship|2\.\s*bundesliga|serie b|ligue 2|segunda|eerste divisie|challenger pro)\b/i,
+    2,
+  ],
+  [/\b(?:league one|3\.\s*liga|serie c|national 1|eerste nationale|1ste nationale)\b/i, 3],
+  [/\b(?:league two|tweede afdeling|2de afdeling)\b/i, 4],
+  [/\b(?:national league|vanarama|conference|derde afdeling)\b/i, 5],
+];
+
+function inferDivisionTier(divisionName: string | null | undefined): number | null {
+  const trimmed = (divisionName ?? '').trim();
+  if (!trimmed) return null;
+  for (const [pattern, tier] of KNOWN_DIVISION_TIER_PATTERNS) {
+    if (pattern.test(trimmed)) return tier;
+  }
+  return null;
+}
+
+function resolveSnapshotSeason(snap: SaveHistoryPoint): string | null {
+  const explicit = (snap.seasonLabel ?? '').trim();
+  if (explicit && explicit !== 'Unknown Season') return explicit;
+  const derived = deriveFootballSeasonLabel(snap.inGameDate);
+  return derived && derived !== 'Unknown Season' ? derived : null;
+}
+
+/**
+ * Pure career-spell selector (R883).
+ * Groups all cached SaveHistoryPoint records into consecutive chronological club
+ * spells using existing clubName, divisionName, inGameDate, seasonLabel,
+ * leaguePosition, points, and balanceNum fields.
+ */
+export function selectCareerClubSpells(
+  snapshots: ReadonlyArray<SaveHistoryPoint>,
+  options?: { activeClubName?: string; currencySymbol?: CurrencySymbol },
+): CareerClubSpell[] {
+  if (snapshots.length === 0) return [];
+  const currencySymbol = options?.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
+  const activeScope = options?.activeClubName
+    ? normalizeChronicleClubScope(options.activeClubName)
+    : null;
+
+  const chronological = [...snapshots].sort((a, b) => {
+    const da = parseSaveDateMs(a.inGameDate);
+    const db = parseSaveDateMs(b.inGameDate);
+    return da !== db ? da - db : a.capturedAt.localeCompare(b.capturedAt);
+  });
+
+  const groups: Array<{ clubScope: string; snaps: SaveHistoryPoint[] }> = [];
+  for (const snap of chronological) {
+    const scope = normalizeChronicleClubScope(snap.clubName || '');
+    const last = groups[groups.length - 1];
+    if (last && last.clubScope === scope) {
+      last.snaps.push(snap);
+    } else {
+      groups.push({ clubScope: scope, snaps: [snap] });
+    }
+  }
+
+  let currentSpellIdx = groups.length - 1;
+  if (activeScope) {
+    for (let i = groups.length - 1; i >= 0; i -= 1) {
+      if (groups[i].clubScope === activeScope) {
+        currentSpellIdx = i;
+        break;
+      }
+    }
+  }
+
+  return groups.map((group, spellIndex) => {
+    const { clubScope, snaps } = group;
+    const first = snaps[0];
+    const last = snaps[snaps.length - 1];
+    const clubName =
+      [...snaps]
+        .reverse()
+        .map((s) => (s.clubName ?? '').trim())
+        .find(Boolean) ?? 'Unknown Club';
+
+    const divisions: string[] = [];
+    for (const s of snaps) {
+      const div = (s.divisionName ?? '').trim();
+      if (div && divisions[divisions.length - 1] !== div) {
+        divisions.push(div);
+      }
+    }
+    const divisionName = divisions.length > 0 ? divisions[divisions.length - 1] : null;
+    const divisionSpanLabel =
+      divisions.length > 1
+        ? `${divisions[0]} → ${divisions[divisions.length - 1]}`
+        : (divisions[0] ?? null);
+
+    const seasons: string[] = [];
+    for (const s of snaps) {
+      const season = resolveSnapshotSeason(s);
+      if (season && seasons[seasons.length - 1] !== season) {
+        seasons.push(season);
+      }
+    }
+    const startFormatted = formatDisplayDate(first.inGameDate);
+    const endFormatted = formatDisplayDate(last.inGameDate);
+    const seasonSpanLabel =
+      seasons.length > 1
+        ? `${seasons[0]}–${seasons[seasons.length - 1]}`
+        : (seasons[0] ??
+          (startFormatted !== '--' && endFormatted !== '--' && startFormatted !== endFormatted
+            ? `${startFormatted} – ${endFormatted}`
+            : startFormatted !== '--'
+              ? startFormatted
+              : MISSING_VALUE));
+
+    const latestWithPos = [...snaps]
+      .reverse()
+      .find((s) => typeof s.leaguePosition === 'number' && s.leaguePosition > 0);
+    const finalLeaguePosition = latestWithPos?.leaguePosition ?? null;
+    const finalPoints =
+      typeof latestWithPos?.points === 'number'
+        ? latestWithPos.points
+        : typeof last.points === 'number'
+          ? last.points
+          : null;
+
+    let balanceChange: ChronicleBalanceChange | null = null;
+    if (
+      first.cacheKey !== last.cacheKey &&
+      typeof first.balanceNum === 'number' &&
+      Number.isFinite(first.balanceNum) &&
+      typeof last.balanceNum === 'number' &&
+      Number.isFinite(last.balanceNum)
+    ) {
+      const delta = last.balanceNum - first.balanceNum;
+      if (delta !== 0) {
+        balanceChange = {
+          from: first.balanceNum,
+          to: last.balanceNum,
+          delta,
+          formattedDelta: formatSignedClubMoney(delta, currencySymbol),
+        };
+      }
+    }
+
+    const milestones: CareerSpellMilestone[] = [];
+    if (spellIndex > 0) {
+      milestones.push({
+        id: 'club_move',
+        kind: 'club_move',
+        label: 'Club Move',
+        tone: 'amber',
+      });
+    }
+
+    // Track per-season final snapshots inside this spell for title / promotion / relegation
+    const seasonFinalSnaps: SaveHistoryPoint[] = [];
+    for (let i = 0; i < snaps.length; i += 1) {
+      const currSeason = resolveSnapshotSeason(snaps[i]);
+      const nextSeason = i + 1 < snaps.length ? resolveSnapshotSeason(snaps[i + 1]) : null;
+      if (i === snaps.length - 1 || (currSeason && nextSeason && currSeason !== nextSeason)) {
+        seasonFinalSnaps.push(snaps[i]);
+      }
+    }
+
+    let hasTitle = false;
+    let hasPromotion = false;
+    let hasRelegation = false;
+
+    for (const seasonEnd of seasonFinalSnaps) {
+      if (seasonEnd.leaguePosition === 1) {
+        hasTitle = true;
+      }
+    }
+
+    for (let i = 1; i < snaps.length; i += 1) {
+      const prevDiv = (snaps[i - 1].divisionName ?? '').trim();
+      const nextDiv = (snaps[i].divisionName ?? '').trim();
+      if (!prevDiv || !nextDiv || prevDiv.toLowerCase() === nextDiv.toLowerCase()) continue;
+      const prevTier = inferDivisionTier(prevDiv);
+      const nextTier = inferDivisionTier(nextDiv);
+      if (prevTier !== null && nextTier !== null && prevTier !== nextTier) {
+        if (nextTier < prevTier) hasPromotion = true;
+        else hasRelegation = true;
+      } else {
+        const prevPos = snaps[i - 1].leaguePosition;
+        if (typeof prevPos === 'number' && prevPos > 0) {
+          if (prevPos <= 6) hasPromotion = true;
+          else if (prevPos >= 15) hasRelegation = true;
+        }
+      }
+    }
+
+    if (hasTitle) {
+      milestones.push({
+        id: 'title',
+        kind: 'title',
+        label: 'Title Finish',
+        tone: 'emerald',
+      });
+    }
+    if (hasPromotion) {
+      milestones.push({
+        id: 'promotion',
+        kind: 'promotion',
+        label: 'Promotion',
+        tone: 'emerald',
+      });
+    }
+    if (hasRelegation) {
+      milestones.push({
+        id: 'relegation',
+        kind: 'relegation',
+        label: 'Relegation',
+        tone: 'rose',
+      });
+    }
+
+    return {
+      id: `${clubScope}::${spellIndex}`,
+      clubName,
+      clubScope,
+      spellIndex,
+      divisionName,
+      divisions,
+      divisionSpanLabel,
+      startDate: first.inGameDate,
+      endDate: last.inGameDate,
+      seasonSpanLabel,
+      snapshotCount: snaps.length,
+      finalLeaguePosition,
+      finalPoints,
+      balanceChange,
+      milestones,
+      isCurrent: spellIndex === currentSpellIdx,
+    };
+  });
 }
 
 function toTransferHighlight(
@@ -378,8 +668,15 @@ function buildEnrichedChronicleChapter(
       })
     : null;
 
+  const resolvedClubName =
+    latestSnap?.clubName?.trim() || earliestSnap?.clubName?.trim() || undefined;
+  const resolvedDivisionName =
+    latestSnap?.divisionName?.trim() || earliestSnap?.divisionName?.trim() || null;
+
   return {
     chapter,
+    ...(resolvedClubName ? { clubName: resolvedClubName } : {}),
+    ...(resolvedDivisionName ? { divisionName: resolvedDivisionName } : {}),
     dateRangeLabel: formatChapterDateRange(chapter.startDate, chapter.endDate),
     snapshotCount: matchedSnapshots.length,
     latestSnapshotDate,
@@ -407,24 +704,63 @@ function buildEnrichedChronicleChapter(
 
 export function enrichChronicleChapters(input: EnrichChronicleInput): EnrichedChronicleChapter[] {
   const currencySymbol = input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
+  const scope: ChronicleScope = input.scope ?? 'club';
   const indexed =
     input.indexed ??
     indexChronicleData(input.clubName ?? '', input.snapshots ?? [], input.matches ?? []);
-  return [...input.chapters]
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
-    .map((chapter) => {
-      const startMs = parseSaveDateMs(chapter.startDate);
-      const endMs = parseSaveDateMs(chapter.endDate);
-      return buildEnrichedChronicleChapter(
-        chapter,
-        sliceTimedEntriesByDateBounds(indexed.sameClubSnapshots, startMs, endMs),
-        sliceTimedEntriesByDateBounds(indexed.competitiveMatches, startMs, endMs),
-        startMs,
-        endMs,
-        input.recapReport,
-        currencySymbol,
-      );
-    });
+  const activeClubScope =
+    indexed.activeClubScope ?? normalizeChronicleClubScope(input.clubName ?? '');
+
+  const orderedChapters = [...input.chapters].sort((a, b) => {
+    if (scope === 'all' && a.clubScope !== b.clubScope) {
+      const aStart = parseSaveDateMs(a.startDate) || parseSaveDateMs(a.endDate);
+      const bStart = parseSaveDateMs(b.startDate) || parseSaveDateMs(b.endDate);
+      if (aStart !== bStart) {
+        if (aStart === 0) return 1;
+        if (bStart === 0) return -1;
+        return aStart - bStart;
+      }
+      return a.createdAt.localeCompare(b.createdAt);
+    }
+    return a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt);
+  });
+
+  return orderedChapters.map((chapter) => {
+    const startMs = parseSaveDateMs(chapter.startDate);
+    const endMs = parseSaveDateMs(chapter.endDate);
+    const isActiveClub = chapter.clubScope === activeClubScope;
+    const clubSnaps =
+      scope === 'all' && indexed.snapshotsByClub
+        ? (indexed.snapshotsByClub.get(chapter.clubScope) ?? [])
+        : indexed.sameClubSnapshots;
+    const matchedSnapshots = sliceTimedEntriesByDateBounds(clubSnaps, startMs, endMs);
+    const matchedMatches = isActiveClub
+      ? sliceTimedEntriesByDateBounds(indexed.competitiveMatches, startMs, endMs)
+      : [];
+    const enriched = buildEnrichedChronicleChapter(
+      chapter,
+      matchedSnapshots,
+      matchedMatches,
+      startMs,
+      endMs,
+      isActiveClub ? input.recapReport : null,
+      currencySymbol,
+    );
+    if (!enriched.clubName) {
+      const clubFallback = isActiveClub
+        ? input.clubName?.trim()
+        : clubSnaps[clubSnaps.length - 1]?.item.clubName?.trim();
+      const divisionFallback = clubSnaps[clubSnaps.length - 1]?.item.divisionName?.trim() || null;
+      return {
+        ...enriched,
+        ...(clubFallback ? { clubName: clubFallback } : {}),
+        ...(enriched.divisionName === undefined && divisionFallback
+          ? { divisionName: divisionFallback }
+          : {}),
+      };
+    }
+    return enriched;
+  });
 }
 
 export function createDraftChronicleChapter(params: {

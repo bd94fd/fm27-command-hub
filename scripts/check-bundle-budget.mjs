@@ -1035,7 +1035,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'panel: SaveChroniclePanel',
       prefix: 'SaveChroniclePanel-',
       // R789: Split from monolithic lazy-hub-journey; dynamic-imports report/chronicle exports and isolates from SaveSnapshotDiffPanel.
-      maxIncrementalGzipBytes: 105 * 1024,
+      // R883: +~2.5 KiB inc for All Clubs scope toggle, Road to Here progression strip, and selectCareerClubSpells.
+      maxIncrementalGzipBytes: 107 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-recruitment-engines-/,

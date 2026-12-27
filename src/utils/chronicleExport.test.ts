@@ -1141,3 +1141,111 @@ test('R834: HTML and Markdown exports format Manager Style Fingerprint axes as /
   });
   assert.ok(fastChronicleMd.includes('> **Fast Sync:**'));
 });
+
+test('R883: Save Chronicle HTML and Markdown exports in All Clubs mode include Road to Here and group chapters by club spell', () => {
+  const wrexhamChapter = makeChapter({
+    chapter: {
+      ...makeChapter().chapter,
+      id: 'ch-wrx',
+      clubScope: 'wrexham afc',
+      title: 'Title Run at the Racecourse',
+      kicker: '2025/26',
+    },
+    clubName: 'Wrexham AFC',
+    divisionName: 'National League',
+  });
+  const coventryChapter = makeChapter({
+    chapter: {
+      ...makeChapter().chapter,
+      id: 'ch-cov',
+      clubScope: 'coventry city',
+      title: 'First Winter in the Championship',
+      kicker: '2028/29',
+    },
+    clubName: 'Coventry City',
+    divisionName: 'Championship',
+  });
+  const careerSpells = [
+    {
+      id: 'wrexham afc::0',
+      clubName: 'Wrexham AFC',
+      clubScope: 'wrexham afc',
+      spellIndex: 0,
+      divisionName: 'National League',
+      divisions: ['National League'],
+      divisionSpanLabel: 'National League',
+      startDate: '01/08/2025',
+      endDate: '15/05/2026',
+      seasonSpanLabel: '2025/26',
+      snapshotCount: 2,
+      finalLeaguePosition: 1,
+      finalPoints: 98,
+      balanceChange: null,
+      milestones: [
+        { id: 'title', kind: 'title' as const, label: 'Title Finish', tone: 'emerald' as const },
+      ],
+      isCurrent: false,
+    },
+    {
+      id: 'coventry city::1',
+      clubName: 'Coventry City',
+      clubScope: 'coventry city',
+      spellIndex: 1,
+      divisionName: 'Championship',
+      divisions: ['Championship'],
+      divisionSpanLabel: 'Championship',
+      startDate: '10/01/2029',
+      endDate: '10/01/2029',
+      seasonSpanLabel: '2028/29',
+      snapshotCount: 1,
+      finalLeaguePosition: 7,
+      finalPoints: 42,
+      balanceChange: null,
+      milestones: [
+        {
+          id: 'club_move',
+          kind: 'club_move' as const,
+          label: 'Club Move',
+          tone: 'amber' as const,
+        },
+      ],
+      isCurrent: true,
+    },
+  ];
+
+  const html = buildSaveChronicleHtml({
+    clubName: 'Coventry City',
+    saveDate: '10/01/2029',
+    chapters: [wrexhamChapter, coventryChapter],
+    scope: 'all',
+    careerSpells,
+  });
+  assert.ok(html.includes('All-Clubs Save Chronicle'));
+  assert.ok(html.includes('Road to Here · 2 Club Spells'));
+  assert.ok(html.includes('Wrexham AFC'));
+  assert.ok(html.includes('National League'));
+  assert.ok(html.includes('Title Finish'));
+  assert.ok(html.includes('Title Run at the Racecourse'));
+  assert.ok(html.includes('First Winter in the Championship'));
+  assert.ok(html.includes('2 Chapters · 2 Clubs'));
+  assert.ok(
+    html.indexOf('Title Run at the Racecourse') < html.indexOf('First Winter in the Championship'),
+  );
+
+  const md = buildSaveChronicleMarkdown({
+    clubName: 'Coventry City',
+    saveDate: '10/01/2029',
+    chapters: [wrexhamChapter, coventryChapter],
+    scope: 'all',
+    careerSpells,
+  });
+  assert.ok(md.includes('# Coventry City — All-Clubs Save Chronicle'));
+  assert.ok(md.includes('## Road to Here'));
+  assert.ok(
+    md.includes('| Wrexham AFC | National League | 2025/26 | 1st (98 pts) | Title Finish |'),
+  );
+  assert.ok(md.includes('## Wrexham AFC (National League)'));
+  assert.ok(md.includes('### Title Run at the Racecourse'));
+  assert.ok(md.includes('## Coventry City (Championship)'));
+  assert.ok(md.includes('### First Winter in the Championship'));
+});

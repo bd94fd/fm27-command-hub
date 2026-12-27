@@ -15,12 +15,14 @@ import {
   ArrowUp,
   BookOpen,
   ChevronDown,
+  ChevronRight,
   Database,
   Download,
   FileText,
   Plus,
   Save,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { SemanticTone } from '../design/statusTokens';
@@ -37,7 +39,10 @@ import {
   enrichChronicleChapters,
   formatOrdinal,
   indexChronicleData,
+  selectCareerClubSpells,
+  type CareerClubSpell,
   type ChronicleMilestoneTone,
+  type ChronicleScope,
   type EnrichedChronicleChapter,
 } from '../utils/saveChronicle';
 import type { SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
@@ -48,6 +53,7 @@ import { MISSING_VALUE } from '../utils/formatting';
 import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { ToggleButton } from './ToggleButton';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { InlineLazyFallback, LazyBoundary } from './LazyBoundary';
 
@@ -93,8 +99,10 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const chronicleStorage = useChronicleStorage();
-  const [chapters, setChapters] = useState<ChronicleChapter[]>([]);
-  const [snapshots, setSnapshots] = useState<SaveHistoryPoint[]>([]);
+  const [allChapters, setAllChapters] = useState<ChronicleChapter[]>([]);
+  const [allSnapshots, setAllSnapshots] = useState<SaveHistoryPoint[]>([]);
+  const [chronicleScope, setChronicleScope] = useState<ChronicleScope>('club');
+  const [selectedSpellId, setSelectedSpellId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'dirty'>('saved');
@@ -102,6 +110,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   const [draft, setDraft] = useState<ChronicleChapter | null>(null);
   const draftIdRef = useRef<string | null>(null);
   const dirtyRef = useRef<boolean>(false);
+  const pendingDraftsRef = useRef<Map<string, ChronicleChapter>>(new Map());
   const loadRequestIdRef = useRef<number>(0);
   const addChapterButtonRef = useRef<HTMLButtonElement | null>(null);
   const chapterButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -109,34 +118,35 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     { kind: 'chapter'; id: string } | { kind: 'add-button' } | null
   >(null);
 
+  const activeClubScope = useMemo(() => normalizeChronicleClubScope(clubName), [clubName]);
+
   const loadData = useCallback(
     async (snapshotsOnly = false) => {
       const requestId = ++loadRequestIdRef.current;
-      const scope = (loaded: SaveHistoryPoint[]) => {
-        if (chronicleStorage.isDemoMode) return [];
-        const target = normalizeChronicleClubScope(clubName);
-        return loaded.filter((snap) => normalizeChronicleClubScope(snap.clubName || '') === target);
-      };
+      const filterSnapshots = (loaded: SaveHistoryPoint[]) =>
+        chronicleStorage.isDemoMode ? [] : loaded;
       if (snapshotsOnly) {
         const loadedSnapshots = await chronicleStorage.listHistoryPoints();
         if (requestId !== loadRequestIdRef.current) return;
-        setSnapshots(scope(loadedSnapshots));
+        setAllSnapshots(filterSnapshots(loadedSnapshots));
         return;
       }
       setLoading(true);
       const [loadedChapters, loadedSnapshots] = await Promise.all([
-        chronicleStorage.listChapters(clubName),
+        chronicleStorage.listAllChapters(),
         chronicleStorage.listHistoryPoints(),
       ]);
       if (requestId !== loadRequestIdRef.current) return;
-      setChapters(loadedChapters);
-      setSnapshots(scope(loadedSnapshots));
-      setSelectedId((prev) =>
-        prev && loadedChapters.some((c) => c.id === prev) ? prev : (loadedChapters[0]?.id ?? ''),
-      );
+      setAllChapters(loadedChapters);
+      setAllSnapshots(filterSnapshots(loadedSnapshots));
+      setSelectedId((prev) => {
+        if (prev && loadedChapters.some((c) => c.id === prev)) return prev;
+        const firstClubChapter = loadedChapters.find((c) => c.clubScope === activeClubScope);
+        return firstClubChapter?.id ?? loadedChapters[0]?.id ?? '';
+      });
       setLoading(false);
     },
-    [clubName, chronicleStorage],
+    [activeClubScope, chronicleStorage],
   );
 
   useEffect(() => {
@@ -170,25 +180,47 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     isFastSync: Boolean(isFastSync),
   });
 
+  const careerSpells = useMemo<CareerClubSpell[]>(
+    () => selectCareerClubSpells(allSnapshots, { activeClubName: clubName, currencySymbol }),
+    [allSnapshots, clubName, currencySymbol],
+  );
+
+  const activeSpell = useMemo<CareerClubSpell | null>(
+    () => (selectedSpellId ? (careerSpells.find((s) => s.id === selectedSpellId) ?? null) : null),
+    [careerSpells, selectedSpellId],
+  );
+
+  const scopedChapters = useMemo<ChronicleChapter[]>(() => {
+    if (chronicleScope === 'club') {
+      return allChapters.filter((c) => c.clubScope === activeClubScope);
+    }
+    if (activeSpell) {
+      return allChapters.filter((c) => c.clubScope === activeSpell.clubScope);
+    }
+    return allChapters;
+  }, [allChapters, chronicleScope, activeClubScope, activeSpell]);
+
   const indexedChronicleData = useMemo(
-    () => indexChronicleData(clubName, snapshots, matches),
-    [clubName, snapshots, matches],
+    () => indexChronicleData(clubName, allSnapshots, matches),
+    [clubName, allSnapshots, matches],
   );
 
   const enrichWithIndex = useCallback(
     (list: ReadonlyArray<ChronicleChapter>) =>
       enrichChronicleChapters({
+        clubName,
+        scope: chronicleScope,
         chapters: list,
         recapReport,
         currencySymbol,
         indexed: indexedChronicleData,
       }),
-    [recapReport, currencySymbol, indexedChronicleData],
+    [clubName, chronicleScope, recapReport, currencySymbol, indexedChronicleData],
   );
 
   const baseEnrichedChapters = useMemo<EnrichedChronicleChapter[]>(
-    () => enrichWithIndex(chapters),
-    [enrichWithIndex, chapters],
+    () => enrichWithIndex(scopedChapters),
+    [enrichWithIndex, scopedChapters],
   );
 
   const enrichedChapters = useMemo<EnrichedChronicleChapter[]>(() => {
@@ -206,10 +238,25 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   const selectedEnriched =
     enrichedChapters.find((item) => item.chapter.id === selectedId) ?? enrichedChapters[0] ?? null;
 
-  // Sync editor draft when switching selected chapter or reloading persisted chapters,
-  // without clobbering unsaved edits made to the same chapter before passive effects flush.
+  const activeClubSnapshotCount = indexedChronicleData.sameClubSnapshots.length;
+  const displayedSnapshotCount =
+    chronicleScope === 'all'
+      ? activeSpell
+        ? activeSpell.snapshotCount
+        : allSnapshots.length
+      : activeClubSnapshotCount;
+
+  const totalUniqueClubs = useMemo(() => {
+    const scopes = new Set<string>();
+    for (const spell of careerSpells) scopes.add(spell.clubScope);
+    for (const ch of allChapters) scopes.add(ch.clubScope);
+    return scopes.size;
+  }, [careerSpells, allChapters]);
+
+  // Sync editor draft when switching selected chapter, scope, or reloading persisted chapters,
+  // without clobbering unsaved edits made to the same chapter (or stashed drafts across scopes).
   useEffect(() => {
-    const active = chapters.find((c) => c.id === selectedId) ?? chapters[0] ?? null;
+    const active = scopedChapters.find((c) => c.id === selectedId) ?? scopedChapters[0] ?? null;
     if (dirtyRef.current && active && draftIdRef.current === active.id) {
       setDraft((prev) =>
         prev && prev.id === active.id && prev.sortOrder !== active.sortOrder
@@ -218,11 +265,19 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       );
       return;
     }
+    const stashed = active ? pendingDraftsRef.current.get(active.id) : undefined;
+    if (stashed) {
+      draftIdRef.current = stashed.id;
+      setDraft(stashed);
+      dirtyRef.current = true;
+      setSaveState('dirty');
+      return;
+    }
     draftIdRef.current = active?.id ?? null;
     setDraft(active);
     dirtyRef.current = false;
     setSaveState('saved');
-  }, [selectedId, chapters]);
+  }, [selectedId, scopedChapters]);
 
   // Apply queued focus target after chapter deletion commits to the DOM (WCAG 2.2 SC 2.4.3)
   useEffect(() => {
@@ -248,7 +303,8 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       };
       const ok = await chronicleStorage.putChapter(stamped);
       if (ok) {
-        setChapters((prev) => prev.map((c) => (c.id === stamped.id ? stamped : c)));
+        setAllChapters((prev) => prev.map((c) => (c.id === stamped.id ? stamped : c)));
+        pendingDraftsRef.current.delete(stamped.id);
         dirtyRef.current = false;
         setSaveState('saved');
         captureEvent('chronicle_chapter_saved', {
@@ -265,6 +321,31 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     [chronicleStorage],
   );
 
+  const handleSelectScope = (nextScope: ChronicleScope) => {
+    if (nextScope === chronicleScope) return;
+    if (draft && dirtyRef.current) {
+      pendingDraftsRef.current.set(draft.id, draft);
+    }
+    setChronicleScope(nextScope);
+    if (nextScope === 'club') {
+      setSelectedSpellId(null);
+    }
+  };
+
+  const handleToggleSpell = (spell: CareerClubSpell) => {
+    if (selectedSpellId === spell.id) {
+      setSelectedSpellId(null);
+      return;
+    }
+    if (draft && dirtyRef.current) {
+      pendingDraftsRef.current.set(draft.id, draft);
+    }
+    if (chronicleScope === 'club' && spell.clubScope !== activeClubScope) {
+      setChronicleScope('all');
+    }
+    setSelectedSpellId(spell.id);
+  };
+
   const handleSelectChapter = async (nextId: string) => {
     if (nextId === selectedId) return;
     if (draft && dirtyRef.current) {
@@ -277,11 +358,18 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     if (draft && dirtyRef.current) {
       await persistChapter(draft);
     }
-    const earliestSnapDate = indexedChronicleData.sameClubSnapshots.find(
+    const targetClubName =
+      chronicleScope === 'all' && activeSpell ? activeSpell.clubName : clubName;
+    const targetClubScope = normalizeChronicleClubScope(targetClubName);
+    const clubChapters = allChapters.filter((c) => c.clubScope === targetClubScope);
+    const targetClubSnaps =
+      indexedChronicleData.snapshotsByClub?.get(targetClubScope) ??
+      indexedChronicleData.sameClubSnapshots;
+    const earliestSnapDate = targetClubSnaps.find(
       (s) => s.item.inGameDate && s.item.inGameDate !== '--',
     )?.item.inGameDate;
     const defaultStart =
-      chapters.length === 0 && earliestSnapDate
+      clubChapters.length === 0 && earliestSnapDate
         ? earliestSnapDate
         : saveDate !== '--'
           ? saveDate
@@ -289,20 +377,20 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     const defaultEnd = saveDate !== '--' ? saveDate : '';
 
     const created = createDraftChronicleChapter({
-      clubName,
-      existingCount: chapters.length,
+      clubName: targetClubName,
+      existingCount: clubChapters.length,
       defaultStartDate: defaultStart,
       defaultEndDate: defaultEnd,
     });
     const ok = await chronicleStorage.putChapter(created);
     if (ok) {
-      setChapters((prev) => [...prev, created]);
+      setAllChapters((prev) => [...prev, created]);
       setSelectedId(created.id);
       draftIdRef.current = created.id;
       setDraft(created);
       dirtyRef.current = false;
       setSaveState('saved');
-      captureEvent('chronicle_chapter_created', { chapter_count: chapters.length + 1 });
+      captureEvent('chronicle_chapter_created', { chapter_count: clubChapters.length + 1 });
       feedback.success('Chapter added to Save Chronicle.');
     } else {
       reportChronicleStorageFailure('create_chapter', 'put');
@@ -311,9 +399,13 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   };
 
   const handleDeleteChapter = async (id: string) => {
-    const previousChapters = chapters.map((c) => ({ ...(draft && c.id === draft.id ? draft : c) }));
-    const deletedChapter = previousChapters.find((c) => c.id === id);
-    const previousOrderIds = previousChapters.map((c) => c.id);
+    const previousAll = allChapters.map((c) => ({ ...(draft && c.id === draft.id ? draft : c) }));
+    const deletedChapter = previousAll.find((c) => c.id === id);
+    const deletedScope = deletedChapter?.clubScope ?? activeClubScope;
+    const previousClubOrderIds = previousAll
+      .filter((c) => c.clubScope === deletedScope)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+      .map((c) => c.id);
     const previousSelectedId = selectedId;
 
     const ok = await chronicleStorage.deleteChapter(id);
@@ -322,6 +414,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       feedback.error('Could not delete chapter from browser storage.');
       return;
     }
+    pendingDraftsRef.current.delete(id);
     const renderedIds = enrichedChapters.map((item) => item.chapter.id);
     const deletedIndex = renderedIds.indexOf(id);
     const remainingIds = renderedIds.filter((cid) => cid !== id);
@@ -333,11 +426,11 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       ? { kind: 'chapter', id: nextFocusChapterId }
       : { kind: 'add-button' };
 
-    const remaining = chapters.filter((c) => c.id !== id);
-    setChapters(remaining);
-    captureEvent('chronicle_chapter_deleted', { remaining_count: remaining.length });
+    const remainingAll = allChapters.filter((c) => c.id !== id);
+    setAllChapters(remainingAll);
+    captureEvent('chronicle_chapter_deleted', { remaining_count: remainingIds.length });
     if (selectedId === id) {
-      setSelectedId(nextFocusChapterId ?? remaining[0]?.id ?? '');
+      setSelectedId(nextFocusChapterId ?? remainingAll[0]?.id ?? '');
     }
     if (!deletedChapter) {
       feedback.success('Chapter removed from Save Chronicle.');
@@ -354,49 +447,67 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         feedback.error('Could not restore chapter in browser storage.');
         return;
       }
-      const reordered = await chronicleStorage.saveChaptersOrder(clubName, previousOrderIds);
+      const reordered = await chronicleStorage.saveChaptersOrder(
+        deletedScope,
+        previousClubOrderIds,
+      );
       if (!reordered) {
         reportChronicleStorageFailure('undo_reorder_chapters', 'reorder');
         feedback.error('Chapter restored, but original order could not be saved.');
       }
-      setChapters((prev) => {
-        const byId = new Map(prev.map((c) => [c.id, c]));
+      setAllChapters((prev) => {
+        const otherClubs = prev.filter((c) => c.clubScope !== deletedScope);
+        const byId = new Map(
+          prev.filter((c) => c.clubScope === deletedScope).map((c) => [c.id, c]),
+        );
         byId.set(deletedChapter.id, deletedChapter);
-        const ordered = previousOrderIds.flatMap((oid) => {
+        const ordered = previousClubOrderIds.flatMap((oid) => {
           const c = byId.get(oid);
           return c ? (byId.delete(oid), [c]) : [];
         });
-        return [...ordered, ...byId.values()].map((c, sortOrder) => ({ ...c, sortOrder }));
+        const restoredClub = [...ordered, ...byId.values()].map((c, sortOrder) => ({
+          ...c,
+          sortOrder,
+        }));
+        return [...otherClubs, ...restoredClub];
       });
       setSelectedId(previousSelectedId);
-      captureEvent('chronicle_chapter_restored', { chapter_count: previousChapters.length });
+      captureEvent('chronicle_chapter_restored', { chapter_count: previousClubOrderIds.length });
     });
   };
 
   const handleMoveChapter = async (id: string, direction: -1 | 1) => {
-    const idx = chapters.findIndex((c) => c.id === id);
-    const targetIdx = idx + direction;
-    if (idx < 0 || targetIdx < 0 || targetIdx >= chapters.length) return;
-    let baseChapters = chapters;
+    const movedTarget = allChapters.find((c) => c.id === id);
+    if (!movedTarget) return;
+    const targetScope = movedTarget.clubScope;
+    let baseAll = allChapters;
     if (draft && dirtyRef.current) {
       const savedDraft = await persistChapter(draft);
       if (!savedDraft) return;
-      baseChapters = chapters.map((c) => (c.id === savedDraft.id ? savedDraft : c));
+      baseAll = allChapters.map((c) => (c.id === savedDraft.id ? savedDraft : c));
     }
-    const reordered = [...baseChapters];
-    const [moved] = reordered.splice(idx, 1);
-    reordered.splice(targetIdx, 0, moved);
-    const withOrder = reordered.map((c, index) => ({ ...c, sortOrder: index }));
+    const clubChapters = baseAll
+      .filter((c) => c.clubScope === targetScope)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
+    const idx = clubChapters.findIndex((c) => c.id === id);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= clubChapters.length) return;
+
+    const reorderedClub = [...clubChapters];
+    const [moved] = reorderedClub.splice(idx, 1);
+    reorderedClub.splice(targetIdx, 0, moved);
+    const withOrder = reorderedClub.map((c, index) => ({ ...c, sortOrder: index }));
     const ok = await chronicleStorage.saveChaptersOrder(
-      clubName,
+      targetScope,
       withOrder.map((c) => c.id),
     );
     if (!ok) {
-      setChapters(baseChapters);
+      setAllChapters(baseAll);
       reportChronicleStorageFailure('reorder_chapters', 'reorder');
       feedback.error('Could not save chapter order.');
     } else {
-      setChapters(withOrder);
+      const updatedById = new Map(withOrder.map((c) => [c.id, c]));
+      setAllChapters(baseAll.map((c) => updatedById.get(c.id) ?? c));
       captureEvent('chronicle_chapter_reordered', {
         direction: direction < 0 ? 'up' : 'down',
         chapter_count: withOrder.length,
@@ -408,7 +519,12 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     key: K,
     value: ChronicleChapter[K],
   ) => {
-    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, [key]: value };
+      pendingDraftsRef.current.set(next.id, next);
+      return next;
+    });
     dirtyRef.current = true;
     setSaveState('dirty');
   };
@@ -460,6 +576,8 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         chapters: enrichedChapters,
         recap: recapReport.hasData ? recapReport : null,
         isDemoMode,
+        scope: chronicleScope,
+        careerSpells: chronicleScope === 'all' ? careerSpells : undefined,
       };
       const content = isHtml
         ? buildSaveChronicleHtml(payload)
@@ -647,8 +765,37 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
           <SectionHeading level={2} scale="section" className="text-sky-700 dark:text-sky-300">
             Save Chronicle
           </SectionHeading>
+          <div
+            role="group"
+            aria-label="Chronicle scope"
+            className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5"
+          >
+            {(
+              [
+                ['club', 'This Club'],
+                ['all', 'All Clubs'],
+              ] as const
+            ).map(([scopeKey, label]) => {
+              const active = chronicleScope === scopeKey;
+              return (
+                <ToggleButton
+                  key={scopeKey}
+                  pressed={active}
+                  onClick={() => handleSelectScope(scopeKey)}
+                  className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
+                      : 'border border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {label}
+                </ToggleButton>
+              );
+            })}
+          </div>
           <StatusBadge tone="neutral">
-            {chapters.length} {chapters.length === 1 ? 'Chapter' : 'Chapters'}
+            {scopedChapters.length} {scopedChapters.length === 1 ? 'Chapter' : 'Chapters'}
+            {chronicleScope === 'all' && totalUniqueClubs > 1 ? ` · ${totalUniqueClubs} Clubs` : ''}
           </StatusBadge>
         </div>
 
@@ -670,6 +817,101 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         </div>
       </div>
 
+      {/* Road to Here Progression Strip (shown when multi-club spells exist or in All Clubs mode) */}
+      {!loading &&
+        careerSpells.length > 0 &&
+        (careerSpells.length > 1 || chronicleScope === 'all') && (
+          <section
+            aria-label="Road to Here"
+            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="type-label uppercase text-slate-600 dark:text-slate-400">
+                  Road to Here
+                </span>
+                <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums">
+                  {careerSpells.length} {careerSpells.length === 1 ? 'Spell' : 'Spells'}
+                </span>
+              </div>
+              {activeSpell && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSpellId(null)}
+                  className="min-h-[44px] desktop-shell:min-h-[28px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-sky-500/60 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Show all spells</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col lg:flex-row lg:items-stretch gap-3 overflow-x-auto pb-1">
+              {careerSpells.map((spell, idx) => {
+                const isSpellSelected = selectedSpellId === spell.id;
+                const finishText =
+                  spell.finalLeaguePosition !== null
+                    ? `${formatOrdinal(spell.finalLeaguePosition)}${
+                        spell.finalPoints !== null ? ` (${spell.finalPoints} pts)` : ''
+                      }`
+                    : MISSING_VALUE;
+                return (
+                  <React.Fragment key={spell.id}>
+                    {idx > 0 && (
+                      <div
+                        className="hidden lg:flex items-center justify-center text-slate-400 shrink-0"
+                        aria-hidden="true"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </div>
+                    )}
+                    <ToggleButton
+                      pressed={isSpellSelected}
+                      onClick={() => handleToggleSpell(spell)}
+                      className={`flex-1 min-w-[210px] min-h-[44px] rounded-xl border p-3 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                        isSpellSelected
+                          ? 'border-sky-500 bg-sky-500/15 text-slate-900 dark:text-slate-100'
+                          : spell.isCurrent
+                            ? 'border-sky-500/50 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:border-sky-500'
+                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:border-sky-500/50'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {spell.clubName}
+                          </div>
+                          {spell.divisionSpanLabel && (
+                            <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                              {spell.divisionSpanLabel}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-1 shrink-0">
+                          {spell.milestones.map((m) => (
+                            <StatusBadge key={m.id} tone={MILESTONE_TONE_TO_SEMANTIC[m.tone]}>
+                              {m.label}
+                            </StatusBadge>
+                          ))}
+                          {spell.isCurrent && <StatusBadge tone="info">Current Club</StatusBadge>}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 font-mono type-meta tabular-nums">
+                        <span className="text-slate-600 dark:text-slate-400">
+                          {spell.seasonSpanLabel}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                          {finishText}
+                        </span>
+                      </div>
+                    </ToggleButton>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
       {loading ? (
         <p className="type-body text-slate-500 dark:text-slate-400">Loading Save Chronicle…</p>
       ) : enrichedChapters.length === 0 ? (
@@ -680,13 +922,17 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0"
                 aria-hidden="true"
               />
-              <span>Write your club&apos;s story chapter by chapter</span>
+              <span>
+                {activeSpell
+                  ? `No chapters written for ${activeSpell.clubName} yet`
+                  : "Write your club's story chapter by chapter"}
+              </span>
             </div>
             <p className="type-body text-slate-600 dark:text-slate-400">
               Chapters stay in local browser storage and never modify your .fm save.{' '}
-              {snapshots.length <= 1
+              {displayedSnapshotCount <= 1
                 ? 'You can draft your first chapter now and export a recap even with a single synced snapshot.'
-                : `You have ${snapshots.length} saved checkpoints ready to track milestones and transfers.`}
+                : `You have ${displayedSnapshotCount} saved checkpoints ready to track milestones and transfers.`}
             </p>
           </div>
           {renderAddBtn('Start First Chapter', addChapterButtonRef, 'shrink-0 ')}
@@ -697,6 +943,14 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
           <section className="lg:col-span-5 space-y-3" aria-label="Chapter timeline">
             {enrichedChapters.map((item, index) => {
               const isSelected = item.chapter.id === selectedEnriched?.chapter.id;
+              const clubSiblings = allChapters
+                .filter((c) => c.clubScope === item.chapter.clubScope)
+                .sort(
+                  (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
+                );
+              const clubPos = clubSiblings.findIndex((c) => c.id === item.chapter.id);
+              const isFirstInClub = clubPos <= 0;
+              const isLastInClub = clubPos < 0 || clubPos >= clubSiblings.length - 1;
               return (
                 <article
                   key={item.chapter.id}
@@ -719,6 +973,12 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     aria-pressed={isSelected}
                     className="w-full min-h-[44px] desktop-shell:min-h-[36px] py-1 desktop-shell:py-0 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-lg"
                   >
+                    {chronicleScope === 'all' && item.clubName && (
+                      <div className="font-mono type-meta uppercase text-slate-600 dark:text-slate-400 truncate mb-0.5">
+                        {item.clubName}
+                        {item.divisionName ? ` · ${item.divisionName}` : ''}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="font-mono type-meta uppercase text-sky-700 dark:text-sky-300 truncate">
                         {item.chapter.kicker || `Chapter ${index + 1}`}
@@ -763,14 +1023,14 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                           {renderMoveBtn(
                             item.chapter.id,
                             -1,
-                            index === 0,
+                            isFirstInClub,
                             `Move ${item.chapter.title || 'chapter'} up`,
                             <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />,
                           )}
                           {renderMoveBtn(
                             item.chapter.id,
                             1,
-                            index === enrichedChapters.length - 1,
+                            isLastInClub,
                             `Move ${item.chapter.title || 'chapter'} down`,
                             <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />,
                           )}
