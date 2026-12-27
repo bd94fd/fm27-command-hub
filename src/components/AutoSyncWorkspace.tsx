@@ -840,28 +840,23 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       loadHistory: (key) => loadClubChatHistory(key, sessionStorage),
     });
     if (didResetSnapshot || didSessionChange) {
+      const active = activeDispatchSessionRef.current;
       if (didResetSnapshot) {
         abortActiveDispatchForContextSwitch();
         lastSnapshotResetNonceRef.current = snapshotResetNonce;
-      } else {
-        const activeDispatchSession = activeDispatchSessionRef.current;
-        const isDispatchAlreadyForNextSession =
-          activeDispatchSession !== null &&
-          activeDispatchSession.sessionKey === nextSessionKey &&
-          activeDispatchSession.storage === sessionStorage &&
-          (activeDispatchClubKeyRef.current === chatClubKey ||
-            activeDispatchSession.clubKey === chatClubKey);
-        if (!isDispatchAlreadyForNextSession) {
-          abortActiveDispatchForContextSwitch();
-        }
+      } else if (
+        !active ||
+        active.sessionKey !== nextSessionKey ||
+        active.storage !== sessionStorage ||
+        (activeDispatchClubKeyRef.current !== chatClubKey && active.clubKey !== chatClubKey)
+      ) {
+        abortActiveDispatchForContextSwitch();
       }
       syncSessionState();
-      setChatState(
-        nextState ?? {
-          clubKey: chatClubKey,
-          turns: loadClubChatHistory(chatClubKey, sessionStorage),
-        },
-      );
+      setChatState(() => ({
+        clubKey: chatClubKey,
+        turns: loadClubChatHistory(chatClubKey, sessionStorage),
+      }));
       setDismissedFirstTasks(readFirstTasksDismissed());
       if (typeof window !== 'undefined') {
         const resolved = resolveDecodeTargetState(
