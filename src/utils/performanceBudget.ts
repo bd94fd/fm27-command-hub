@@ -38,8 +38,9 @@ export const PERFORMANCE_BUDGETS = {
     // R881: +~20 KB dist / +~5 KB gzip from lazy LeaguePlayerLeadersView and pure playerLeaderboard selector in League Report (initial/shell/largest-async/font/precache and all route/hub-card closures unchanged).
     // R882: +~15 KB dist from collapsible SavedMatchTablesBar, dedicated fm27_saved_match_tables_v1 storage helper, and inline one-line Manager Note UI in MatchLogCard (totalJsGzip, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R883: +~15 KB dist / +~4 KB gzip from All Clubs chronicle scope, Road to Here progression strip, selectCareerClubSpells, buildCareerTrajectoryTimeline, and All Clubs HTML/Markdown export grouping (initial/shell/largest-async/font/precache unchanged).
-    totalDistBytes: 5_320_000,
-    totalJsGzipBytes: 1_228_000,
+    // R884: +~25 KB dist / +~6 KB gzip from lazy SeasonPlayerSpotlightPanel and dynamic-imported seasonPlayerCardExport PNG canvas exporter (SeasonRecapAwardsCard closure, initial/shell/largest-async/font/precache unchanged).
+    totalDistBytes: 5_345_000,
+    totalJsGzipBytes: 1_235_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,
