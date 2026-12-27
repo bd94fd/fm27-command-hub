@@ -6,7 +6,7 @@ import {
   isDeviceOffline,
   parseJsonApiResponse,
 } from '../utils/apiResponse';
-import { captureEvent, classifyAiFailure, reportWorkflowFailure } from '../utils/telemetry';
+import { captureEvent, classifyAiFailure, reportStorageWriteFailure } from '../utils/telemetry';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { SectionHeading } from './ui/SectionHeading';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
@@ -40,6 +40,7 @@ import {
   SaveHistoryPoint,
 } from '../services/saveCache';
 import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierContext';
 import { formatAge } from '../utils/displayValue';
@@ -263,23 +264,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
   useEffect(() => {
     if (isDemoMode) return;
-    let active = true;
-    let unsubscribe: (() => void) | null = null;
-    void import('../services/crossTabSync')
-      .then(({ subscribeCrossTabStore }) => {
-        if (!active) return;
-        unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
-          if (!active) return;
-          void loadSnapshots();
-        });
-      })
-      .catch(() => {
-        // Non-fatal if cross-tab coordinator chunk fails to load
-      });
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
+    return subscribeCrossTabStore('snapshotHistory', () => {
+      void loadSnapshots();
+    });
   }, [isDemoMode, loadSnapshots]);
 
   const fromSnapshot = useMemo(
@@ -633,15 +620,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   ]);
 
   const reportSnapshotStorageFailure = (stage: string, operation: 'delete' | 'restore' | 'clear') =>
-    reportWorkflowFailure({
-      scope: 'save_history.storage',
-      stage,
-      message: `Save history ${stage} failed in browser storage`,
-      event: {
-        name: 'storage_write_failed',
-        properties: { store: 'save_history', operation },
-      },
-    });
+    reportStorageWriteFailure('save_history', stage, operation);
 
   const handleDeleteSnapshot = async (cacheKey: string) => {
     const removed = snapshots.find((point) => point.cacheKey === cacheKey);
@@ -1020,83 +999,66 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           <>
             {/* Snapshot selectors */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="type-label text-slate-400">Baseline Save (From)</span>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    aria-label="Baseline snapshot"
-                    value={fromKey}
-                    onChange={(e) => {
-                      const nextKey = e.target.value;
-                      setFromKey(nextKey);
-                      captureEvent('journey_snapshot_pair_changed', {
-                        selector: 'from',
-                        snapshot_count: snapshots.length,
-                      });
-                    }}
-                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-base sm:text-xs text-slate-100"
-                  >
-                    {snapshots.map((s) => {
-                      const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
-                      return (
-                        <option key={s.cacheKey} value={s.cacheKey}>
-                          {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {fromSnapshot && (
-                    <button
-                      type="button"
-                      aria-label="Delete baseline snapshot"
-                      title="Delete baseline snapshot"
-                      onClick={() => void handleDeleteSnapshot(fromSnapshot.cacheKey)}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/95 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
+              {(
+                [
+                  {
+                    selector: 'from',
+                    label: 'Baseline Save (From)',
+                    selectAria: 'Baseline snapshot',
+                    deleteAria: 'Delete baseline snapshot',
+                    value: fromKey,
+                    setValue: setFromKey,
+                    snapshot: fromSnapshot,
+                  },
+                  {
+                    selector: 'to',
+                    label: 'Current Save (To)',
+                    selectAria: 'Comparison snapshot',
+                    deleteAria: 'Delete comparison snapshot',
+                    value: toKey,
+                    setValue: setToKey,
+                    snapshot: toSnapshot,
+                  },
+                ] as const
+              ).map(({ selector, label, selectAria, deleteAria, value, setValue, snapshot }) => (
+                <label key={selector} className="block space-y-1">
+                  <span className="type-label text-slate-400">{label}</span>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label={selectAria}
+                      value={value}
+                      onChange={(e) => {
+                        setValue(e.target.value);
+                        captureEvent('journey_snapshot_pair_changed', {
+                          selector,
+                          snapshot_count: snapshots.length,
+                        });
+                      }}
+                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-base sm:text-xs text-slate-100"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </label>
-
-              <label className="block space-y-1">
-                <span className="type-label text-slate-400">Current Save (To)</span>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    aria-label="Comparison snapshot"
-                    value={toKey}
-                    onChange={(e) => {
-                      const nextKey = e.target.value;
-                      setToKey(nextKey);
-                      captureEvent('journey_snapshot_pair_changed', {
-                        selector: 'to',
-                        snapshot_count: snapshots.length,
-                      });
-                    }}
-                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-base sm:text-xs text-slate-100"
-                  >
-                    {snapshots.map((s) => {
-                      const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
-                      return (
-                        <option key={s.cacheKey} value={s.cacheKey}>
-                          {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {toSnapshot && (
-                    <button
-                      type="button"
-                      aria-label="Delete comparison snapshot"
-                      title="Delete comparison snapshot"
-                      onClick={() => void handleDeleteSnapshot(toSnapshot.cacheKey)}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/95 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </label>
+                      {snapshots.map((s) => {
+                        const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
+                        return (
+                          <option key={s.cacheKey} value={s.cacheKey}>
+                            {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
+                          </option>
+                        );
+                      })}
+                    </select>
+                    {snapshot && (
+                      <button
+                        type="button"
+                        aria-label={deleteAria}
+                        title={deleteAria}
+                        onClick={() => void handleDeleteSnapshot(snapshot.cacheKey)}
+                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/95 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </label>
+              ))}
             </div>
 
             {!journey || !diff ? (
@@ -1793,14 +1755,20 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         ))
                       ))}
 
-                    {activeTab === 'risers' &&
-                      (diff.risers.length === 0 ? (
-                        <div className="p-4 text-slate-400">
-                          No star-rating risers detected between {formatDisplayDate(diff.fromDate)}{' '}
-                          and {formatDisplayDate(diff.toDate)}.
-                        </div>
-                      ) : (
-                        diff.risers.map((p) => (
+                    {(activeTab === 'risers' || activeTab === 'fallers') &&
+                      (() => {
+                        const isRisers = activeTab === 'risers';
+                        const list = isRisers ? diff.risers : diff.fallers;
+                        if (list.length === 0) {
+                          return (
+                            <div className="p-4 text-slate-400">
+                              No star-rating {isRisers ? 'risers' : 'declines'} detected between{' '}
+                              {formatDisplayDate(diff.fromDate)} and{' '}
+                              {formatDisplayDate(diff.toDate)}.
+                            </div>
+                          );
+                        }
+                        return list.map((p) => (
                           <div
                             key={p.uid}
                             className="flex items-center justify-between gap-2 px-4 py-3"
@@ -1811,9 +1779,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                 {p.position} · Age {formatAge(p.age)}
                               </span>
                             </div>
-                            <div className="font-mono text-emerald-400 shrink-0 tabular-nums">
-                              +{p.abilityDelta.toFixed(1)}★
-                              {p.potentialDelta !== 0 && (
+                            <div
+                              className={`font-mono ${isRisers ? 'text-emerald-400' : 'text-rose-400'} shrink-0 tabular-nums`}
+                            >
+                              {isRisers ? '+' : ''}
+                              {p.abilityDelta.toFixed(1)}★
+                              {isRisers && p.potentialDelta !== 0 && (
                                 <span className="ml-2 text-sky-300">
                                   Pot {p.potentialDelta > 0 ? '+' : ''}
                                   {p.potentialDelta.toFixed(1)}★
@@ -1821,33 +1792,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                               )}
                             </div>
                           </div>
-                        ))
-                      ))}
-
-                    {activeTab === 'fallers' &&
-                      (diff.fallers.length === 0 ? (
-                        <div className="p-4 text-slate-400">
-                          No star-rating declines detected between{' '}
-                          {formatDisplayDate(diff.fromDate)} and {formatDisplayDate(diff.toDate)}.
-                        </div>
-                      ) : (
-                        diff.fallers.map((p) => (
-                          <div
-                            key={p.uid}
-                            className="flex items-center justify-between gap-2 px-4 py-3"
-                          >
-                            <div className="min-w-0">
-                              <span className="font-semibold text-white">{p.name}</span>
-                              <span className="ml-2 text-slate-400">
-                                {p.position} · Age {formatAge(p.age)}
-                              </span>
-                            </div>
-                            <div className="font-mono text-rose-400 shrink-0 tabular-nums">
-                              {p.abilityDelta.toFixed(1)}★
-                            </div>
-                          </div>
-                        ))
-                      ))}
+                        ));
+                      })()}
 
                     {activeTab === 'contracts' &&
                       (diff.contractChanges.length === 0 ? (

@@ -50,7 +50,7 @@ import { DisclosureButton } from './DisclosureButton';
 import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
-import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
+import { captureEvent, reportStorageWriteFailure } from '../utils/telemetry';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import {
@@ -354,15 +354,14 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   ]);
 
   const resolvedGroups = useMemo(() => {
+    const mapRole = (ids: readonly string[], role: 'mentor' | 'mentee') =>
+      ids
+        .map((id) => playerById.get(id))
+        .filter((p): p is PlayerRecord => Boolean(p))
+        .map((p) => toMemberSlot(p, role));
     return draftGroups.map((group) => {
-      const mentors = group.mentorIds
-        .map((id) => playerById.get(id))
-        .filter((p): p is PlayerRecord => Boolean(p))
-        .map((p) => toMemberSlot(p, 'mentor'));
-      const mentees = group.menteeIds
-        .map((id) => playerById.get(id))
-        .filter((p): p is PlayerRecord => Boolean(p))
-        .map((p) => toMemberSlot(p, 'mentee'));
+      const mentors = mapRole(group.mentorIds, 'mentor');
+      const mentees = mapRole(group.menteeIds, 'mentee');
       const health = evaluateGroupHealth({ mentors, mentees });
       return {
         ...group,
@@ -419,19 +418,13 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     quotaExceeded: boolean,
     stage: string,
     operation: 'put' | 'clear' | 'restore',
-    actionLabel: string,
   ): void => {
     emitStorageQuotaWarning({
       storeKey: MENTORING_PLAN_STORAGE_KEY,
       featureLabel: 'Mentoring plan',
       quotaExceeded,
     });
-    reportWorkflowFailure({
-      scope: 'mentoring_plan.storage',
-      stage,
-      message: `Mentoring plan ${actionLabel} failed in browser storage`,
-      event: { name: 'storage_write_failed', properties: { store: 'mentoring_plan', operation } },
-    });
+    reportStorageWriteFailure('mentoring_plan', stage, operation);
   };
 
   const persistGroups = (nextGroups: EditableMentoringGroup[], showToast: boolean): boolean => {
@@ -442,7 +435,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       }),
     );
     if (!result.ok) {
-      reportMentoringStorageFailure(result.quotaExceeded, 'save_plan', 'put', 'save');
+      reportMentoringStorageFailure(result.quotaExceeded, 'save_plan', 'put');
       return false;
     }
     renamedGroupIdsRef.current.clear();
@@ -451,27 +444,19 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       applied_count: nextGroups.filter((group) => group.applied).length,
       cleared_to_auto: nextGroups.length === 0,
     });
-    if (nextGroups.length === 0) {
+    const cleared = nextGroups.length === 0;
+    if (cleared) {
       setDraftGroups(recommendedToEditable(plan.recommendedGroups));
-      setHasSavedCustomPlan(false);
-      setHasUnsavedChanges(false);
-      setShowUnsavedExitPrompt(false);
-      draftVersionRef.current += 1;
-      if (showToast) {
-        emitFeedback({
-          text: 'Cleared custom mentoring plan and restored auto recommendations',
-          tone: 'success',
-        });
-      }
-      return true;
     }
-    setHasSavedCustomPlan(true);
+    setHasSavedCustomPlan(!cleared);
     setHasUnsavedChanges(false);
     setShowUnsavedExitPrompt(false);
     draftVersionRef.current += 1;
     if (showToast) {
       emitFeedback({
-        text: `Saved mentoring plan (${nextGroups.length} group${nextGroups.length === 1 ? '' : 's'})`,
+        text: cleared
+          ? 'Cleared custom mentoring plan and restored auto recommendations'
+          : `Saved mentoring plan (${nextGroups.length} group${nextGroups.length === 1 ? '' : 's'})`,
         tone: 'success',
       });
     }
@@ -678,7 +663,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       clearClubMentoringPlan(targetStorage, targetClubKey),
     );
     if (!result.ok && !result.unavailable) {
-      reportMentoringStorageFailure(result.quotaExceeded, 'clear_plan', 'clear', 'clear');
+      reportMentoringStorageFailure(result.quotaExceeded, 'clear_plan', 'clear');
     } else {
       captureEvent('mentoring_plan_reset', {
         had_saved_plan: hadSavedCustomPlan,
@@ -701,12 +686,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           writeClubMentoringPlan(targetStorage, targetClubKey, previousSavedPlan),
         );
         if (!restoreResult.ok) {
-          reportMentoringStorageFailure(
-            restoreResult.quotaExceeded,
-            'restore_plan',
-            'restore',
-            'restore',
-          );
+          reportMentoringStorageFailure(restoreResult.quotaExceeded, 'restore_plan', 'restore');
         } else {
           restoredToStorage = true;
         }
@@ -1199,6 +1179,13 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   {resolvedGroups.map((g, idx) => {
                     const detRange = getGroupDetRange(g.mentors, g.mentees);
                     const displayLabel = formatGroupOptionLabel(g.label, idx);
+                    const sizeText = `(${g.health.totalPlayers} player${g.health.totalPlayers === 1 ? '' : 's'} · ${
+                      g.health.isUndersized
+                        ? 'Undersized (<3)'
+                        : g.health.totalPlayers === 3
+                          ? 'Trio valid'
+                          : '3+ valid'
+                    })`;
                     return (
                       <article
                         key={g.id}
@@ -1220,28 +1207,14 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                     className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[140px] flex-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100"
                                   />
                                   <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
-                                    ({g.health.totalPlayers} player
-                                    {g.health.totalPlayers === 1 ? '' : 's'} ·{' '}
-                                    {g.health.isUndersized
-                                      ? 'Undersized (<3)'
-                                      : g.health.totalPlayers === 3
-                                        ? 'Trio valid'
-                                        : '3+ valid'}
-                                    )
+                                    {sizeText}
                                   </span>
                                 </div>
                               ) : (
                                 <span className="font-semibold text-slate-900 dark:text-slate-100">
                                   Group {idx + 1} · {displayLabel}{' '}
                                   <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">
-                                    ({g.health.totalPlayers} player
-                                    {g.health.totalPlayers === 1 ? '' : 's'} ·{' '}
-                                    {g.health.isUndersized
-                                      ? 'Undersized (<3)'
-                                      : g.health.totalPlayers === 3
-                                        ? 'Trio valid'
-                                        : '3+ valid'}
-                                    )
+                                    {sizeText}
                                   </span>
                                 </span>
                               )}

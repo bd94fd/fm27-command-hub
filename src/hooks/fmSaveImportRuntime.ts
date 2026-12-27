@@ -14,7 +14,7 @@ import { finishSaveLoadBenchmark, markSaveLoadStage } from '../utils/saveLoadBen
 import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
 import { recordFm27BuildRun } from '../utils/fm27BuildMemory';
 import { trackFmSaveImported } from '../utils/returnSignals';
-import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
+import { captureEvent, reportStorageWriteFailure } from '../utils/telemetry';
 import { trackFeatureOpen } from '../utils/usageSignals';
 import type { BackgroundSyncStatus } from '../components/shell/backgroundSync';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
@@ -460,14 +460,9 @@ export function createFmSaveImportController(
         })
         .catch((err) => {
           console.warn('Failed to persist FM27 save history point:', err);
-          reportWorkflowFailure({
+          reportStorageWriteFailure('save_history', 'put', 'put', {
             scope: 'fm_save.history_persist',
-            stage: 'put',
             error: err,
-            event: {
-              name: 'storage_write_failed',
-              properties: { store: 'save_history', operation: 'put' },
-            },
           });
           emitFeedback({
             text: 'Save history could not be stored on this device (storage may be full) — live analytics are unaffected',

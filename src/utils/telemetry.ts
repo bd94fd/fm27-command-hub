@@ -533,6 +533,24 @@ export function reportWorkflowFailure<E extends AnalyticsEventName = AnalyticsEv
   }
 }
 
+export function reportStorageWriteFailure(
+  store: AnalyticsEventProperties['storage_write_failed']['store'],
+  stage: string,
+  operation: AnalyticsEventProperties['storage_write_failed']['operation'],
+  options?: { scope?: string; message?: string; error?: unknown },
+): void {
+  reportWorkflowFailure({
+    scope: options?.scope ?? `${store}.storage`,
+    stage,
+    error: options?.error,
+    message: options?.message ?? `${store} ${stage} failed in browser storage`,
+    event: {
+      name: 'storage_write_failed',
+      properties: { store, operation },
+    },
+  });
+}
+
 export function normalizeEnvValue(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();

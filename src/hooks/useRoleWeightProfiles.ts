@@ -12,7 +12,7 @@ import type { StorageLike } from '../utils/browserStorage';
 import { emitStorageQuotaWarning } from '../utils/feedbackBus';
 import {
   captureEvent,
-  reportWorkflowFailure,
+  reportStorageWriteFailure,
   type RoleWeightImportSourceValue,
 } from '../utils/telemetry';
 import {
@@ -131,15 +131,7 @@ export function useRoleWeightProfiles(
           featureLabel: 'Role weight profiles',
           quotaExceeded: result.quotaExceeded,
         });
-        reportWorkflowFailure({
-          scope: 'role_weight_profiles.storage',
-          stage,
-          message: `Role weight profiles ${stage} failed in browser storage`,
-          event: {
-            name: 'storage_write_failed',
-            properties: { store: 'role_weight_profiles', operation },
-          },
-        });
+        reportStorageWriteFailure('role_weight_profiles', stage, operation);
         return false;
       }
       storeRef.current = next;

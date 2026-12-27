@@ -5,7 +5,7 @@ import {
   type StorageLike,
 } from '../utils/browserStorage';
 import type { PlanMove, PlanMoveKind, PlanPositionGroup } from '../utils/transferPlan';
-import { reportWorkflowFailure } from '../utils/telemetry';
+import { reportStorageWriteFailure } from '../utils/telemetry';
 import { publishCrossTabUpdate } from './crossTabSync';
 
 /**
@@ -250,16 +250,7 @@ function reportTransferPlanStorageFailure(
   operation: 'put' | 'clear',
   error?: unknown,
 ): void {
-  reportWorkflowFailure({
-    scope: 'transfer_plan.storage',
-    stage,
-    error,
-    message: `Transfer plan ${stage} failed in browser storage`,
-    event: {
-      name: 'storage_write_failed',
-      properties: { store: 'transfer_plan', operation },
-    },
-  });
+  reportStorageWriteFailure('transfer_plan', stage, operation, { error });
 }
 
 export function savePlanMoves(

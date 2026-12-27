@@ -20,7 +20,7 @@ import {
   type ClubDnaPillarWeights,
 } from '../utils/clubDnaWeightsSchema';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
-import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
+import { captureEvent, reportStorageWriteFailure } from '../utils/telemetry';
 import {
   readShortlistAgentQuotes,
   removeShortlistAgentQuote,
@@ -49,20 +49,6 @@ export interface RecruitmentDossierState {
 
 const EMPTY_QUOTES: ShortlistAgentQuoteMap = {};
 
-function reportDossierWorkflowFailure(
-  store: 'shortlist_agent_quotes' | 'club_dna_weights',
-  stage: string,
-  featureLabel: string,
-  operation: 'put' | 'delete',
-): void {
-  reportWorkflowFailure({
-    scope: `${store}.storage`,
-    stage,
-    message: `${featureLabel} ${stage.replace('_', ' ')} failed in browser storage`,
-    event: { name: 'storage_write_failed', properties: { store, operation } },
-  });
-}
-
 function reportQuoteStorageFailure(
   result: StorageWriteResult,
   stage: 'save_quote' | 'clear_quote',
@@ -73,12 +59,7 @@ function reportQuoteStorageFailure(
     featureLabel: 'Shortlist agent quotes',
     quotaExceeded: result.quotaExceeded,
   });
-  reportDossierWorkflowFailure(
-    'shortlist_agent_quotes',
-    stage,
-    'Shortlist agent quotes',
-    operation,
-  );
+  reportStorageWriteFailure('shortlist_agent_quotes', stage, operation);
 }
 
 export function useRecruitmentDossierState({
@@ -213,7 +194,7 @@ export function useRecruitmentDossierState({
           featureLabel: 'Club DNA weights',
           quotaExceeded: result.quotaExceeded,
         });
-        reportDossierWorkflowFailure('club_dna_weights', 'save_weights', 'Club DNA weights', 'put');
+        reportStorageWriteFailure('club_dna_weights', 'save_weights', 'put');
         return;
       }
       const isDefault =

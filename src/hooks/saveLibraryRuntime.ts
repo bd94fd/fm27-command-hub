@@ -11,7 +11,7 @@ import type { SaveLibraryEntry } from '../services/saveCache';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import type { ApplyDecodedSaveOptions } from './fmSaveImportRuntime';
 import type { FeedbackTone } from '../utils/feedbackBus';
-import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
+import { captureEvent, reportStorageWriteFailure, reportWorkflowFailure } from '../utils/telemetry';
 
 export interface SaveLibraryRuntimeDeps {
   listSaveLibraryEntries: () => Promise<SaveLibraryEntry[]>;
@@ -213,17 +213,8 @@ export async function deleteSaveLibraryEntryRuntime({
     const deleted = await deps.deleteSaveLibraryEntry(entry.cacheKey);
     if (checkPreApplyStale()) return;
     if (!deleted) {
-      reportWorkflowFailure({
-        scope: 'save_library.storage',
-        stage: 'delete_entry',
+      reportStorageWriteFailure('save_library', 'delete_entry', 'delete', {
         message: 'Failed to delete Save Library entry from local browser storage',
-        event: {
-          name: 'storage_write_failed',
-          properties: {
-            store: 'save_library',
-            operation: 'delete',
-          },
-        },
       });
       try {
         const refreshed = await deps.listSaveLibraryEntries();

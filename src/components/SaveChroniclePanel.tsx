@@ -41,8 +41,9 @@ import {
   type EnrichedChronicleChapter,
 } from '../utils/saveChronicle';
 import type { SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { feedback } from '../utils/feedbackBus';
-import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
+import { captureEvent, reportStorageWriteFailure, reportWorkflowFailure } from '../utils/telemetry';
 import { MISSING_VALUE } from '../utils/formatting';
 import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
 import { SectionHeading } from './ui/SectionHeading';
@@ -77,16 +78,7 @@ const MILESTONE_TONE_TO_SEMANTIC: Readonly<Record<ChronicleMilestoneTone, Semant
 const reportChronicleStorageFailure = (
   stage: string,
   operation: 'put' | 'delete' | 'restore' | 'reorder',
-) =>
-  reportWorkflowFailure({
-    scope: 'save_chronicle.storage',
-    stage,
-    message: `Save chronicle ${stage} failed in browser storage`,
-    event: {
-      name: 'storage_write_failed',
-      properties: { store: 'save_chronicle', operation },
-    },
-  });
+) => reportStorageWriteFailure('save_chronicle', stage, operation);
 
 export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   clubName,
@@ -153,28 +145,15 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
   useEffect(() => {
     if (chronicleStorage.isDemoMode) return;
-    let active = true;
-    let unsubChronicle: (() => void) | null = null;
-    let unsubSnapshots: (() => void) | null = null;
-    void import('../services/crossTabSync')
-      .then(({ subscribeCrossTabStore }) => {
-        if (!active) return;
-        unsubChronicle = subscribeCrossTabStore('chronicleChapters', () => {
-          if (!active || dirtyRef.current) return;
-          void loadData();
-        });
-        unsubSnapshots = subscribeCrossTabStore('snapshotHistory', () => {
-          if (!active) return;
-          void loadData(dirtyRef.current);
-        });
-      })
-      .catch(() => {
-        // Non-fatal if cross-tab coordinator chunk fails to load
-      });
+    const unsubChronicle = subscribeCrossTabStore('chronicleChapters', () => {
+      if (!dirtyRef.current) void loadData();
+    });
+    const unsubSnapshots = subscribeCrossTabStore('snapshotHistory', () => {
+      void loadData(dirtyRef.current);
+    });
     return () => {
-      active = false;
-      unsubChronicle?.();
-      unsubSnapshots?.();
+      unsubChronicle();
+      unsubSnapshots();
     };
   }, [chronicleStorage.isDemoMode, loadData]);
 
