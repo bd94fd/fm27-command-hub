@@ -173,6 +173,11 @@ function parseTransferPlanStore(raw: string | null): ParsedTransferPlanStore {
   }
 }
 
+const resolveTransferPlanClubs = (parsed: ParsedTransferPlanStore): Record<string, PlanMove[]> =>
+  parsed.legacyMoves?.length
+    ? { [DEFAULT_TRANSFER_PLAN_CLUB_KEY]: parsed.legacyMoves }
+    : { ...parsed.clubs };
+
 export function loadPlanMoves(
   clubKey: string = DEFAULT_TRANSFER_PLAN_CLUB_KEY,
   storage: StorageLike | null = resolveBrowserStorage(),
@@ -204,12 +209,16 @@ export function loadPlanMoves(
 
 const sameTabListenersByStorage = new WeakMap<StorageLike, Set<() => void>>();
 
-function notifySameTabTransferPlanListeners(storage: StorageLike | null): void {
+function notifyTransferPlanUpdates(storage: StorageLike | null): void {
   if (!storage) return;
   const listeners = sameTabListenersByStorage.get(storage);
-  if (!listeners || listeners.size === 0) return;
-  for (const listener of [...listeners]) {
-    listener();
+  if (listeners) {
+    for (const listener of [...listeners]) {
+      listener();
+    }
+  }
+  if (!isMemoryStorage(storage)) {
+    publishCrossTabUpdate('transferPlan');
   }
 }
 
@@ -234,6 +243,23 @@ export function subscribeTransferPlanUpdates(
       sameTabListenersByStorage.delete(resolved);
     }
   };
+}
+
+function reportTransferPlanStorageFailure(
+  stage: 'save_plan_moves' | 'clear_plan_moves',
+  operation: 'put' | 'clear',
+  error?: unknown,
+): void {
+  reportWorkflowFailure({
+    scope: 'transfer_plan.storage',
+    stage,
+    error,
+    message: `Transfer plan ${stage} failed in browser storage`,
+    event: {
+      name: 'storage_write_failed',
+      properties: { store: 'transfer_plan', operation },
+    },
+  });
 }
 
 export function savePlanMoves(
@@ -266,16 +292,17 @@ export function savePlanMoves(
 
   if (!storage) return false;
 
-  let existingClubs: Record<string, PlanMove[]> = {};
+  let nextClubs: Record<string, PlanMove[]> = {};
   if (typeof storage.getItem === 'function') {
     try {
-      existingClubs = parseTransferPlanStore(storage.getItem(PLAN_STORAGE_KEY)).clubs;
+      nextClubs = resolveTransferPlanClubs(
+        parseTransferPlanStore(storage.getItem(PLAN_STORAGE_KEY)),
+      );
     } catch {
-      existingClubs = {};
+      nextClubs = {};
     }
   }
 
-  const nextClubs: Record<string, PlanMove[]> = { ...existingClubs };
   const clampedMoves = moves.slice(0, PLAN_MAX_MOVES);
   if (clampedMoves.length > 0) {
     nextClubs[targetClubKey] = clampedMoves;
@@ -294,20 +321,9 @@ export function savePlanMoves(
     storage,
   );
   if (result.ok) {
-    notifySameTabTransferPlanListeners(storage as StorageLike);
-    if (!isMemoryStorage(storage)) {
-      publishCrossTabUpdate('transferPlan');
-    }
+    notifyTransferPlanUpdates(storage as StorageLike);
   } else {
-    reportWorkflowFailure({
-      scope: 'transfer_plan.storage',
-      stage: 'save_plan_moves',
-      message: 'Transfer plan save_plan_moves failed in browser storage',
-      event: {
-        name: 'storage_write_failed',
-        properties: { store: 'transfer_plan', operation: 'put' },
-      },
-    });
+    reportTransferPlanStorageFailure('save_plan_moves', 'put');
   }
   return result.ok;
 }
@@ -322,7 +338,7 @@ export function clearPlanMoves(
     if (typeof clubKey === 'string') {
       const targetClubKey = normalizeClubKey(clubKey);
       const parsed = parseTransferPlanStore(storage.getItem(PLAN_STORAGE_KEY));
-      const nextClubs = { ...parsed.clubs };
+      const nextClubs = resolveTransferPlanClubs(parsed);
       delete nextClubs[targetClubKey];
       if (Object.keys(nextClubs).length === 0) {
         storage.removeItem(PLAN_STORAGE_KEY);
@@ -338,31 +354,11 @@ export function clearPlanMoves(
       storage.removeItem(PLAN_STORAGE_KEY);
     }
     if (!cleared) {
-      reportWorkflowFailure({
-        scope: 'transfer_plan.storage',
-        stage: 'clear_plan_moves',
-        message: 'Transfer plan clear_plan_moves failed in browser storage',
-        event: {
-          name: 'storage_write_failed',
-          properties: { store: 'transfer_plan', operation: 'clear' },
-        },
-      });
+      reportTransferPlanStorageFailure('clear_plan_moves', 'clear');
       return;
     }
-    notifySameTabTransferPlanListeners(storage);
-    if (!isMemoryStorage(storage)) {
-      publishCrossTabUpdate('transferPlan');
-    }
+    notifyTransferPlanUpdates(storage);
   } catch (error) {
-    reportWorkflowFailure({
-      scope: 'transfer_plan.storage',
-      stage: 'clear_plan_moves',
-      error,
-      message: 'Transfer plan clear_plan_moves failed in browser storage',
-      event: {
-        name: 'storage_write_failed',
-        properties: { store: 'transfer_plan', operation: 'clear' },
-      },
-    });
+    reportTransferPlanStorageFailure('clear_plan_moves', 'clear', error);
   }
 }
