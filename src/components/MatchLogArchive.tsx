@@ -1055,14 +1055,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             className="space-y-4"
           >
             <LazyBoundary
-              scopeLabel="Match xG Charts"
-              fallback={
-                <ChartStackSkeleton
-                  label="Match xG charts"
-                  cards={matches.length >= 2 ? 2 : 1}
-                  showRibbon
-                />
-              }
+              scopeLabel="Matchday xG Pulse"
+              fallback={<ChartStackSkeleton label="Matchday xG Pulse" cards={0} showRibbon />}
             >
               <MatchdayXgPulseRibbon
                 matches={filteredMatches}
@@ -1070,13 +1064,27 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 scopeLabel={activeScopeLabel}
                 headingLevel={2}
               />
+            </LazyBoundary>
+            <LazyBoundary
+              scopeLabel="Rolling xG Trend"
+              fallback={
+                <ChartStackSkeleton label="Rolling xG Trend" cards={1} showRibbon={false} />
+              }
+            >
               <RollingXgTrendChart
                 matches={filteredMatches}
                 headingLevel={matches.length > 0 ? 3 : 2}
                 includeFriendlies={activeCompFilter === 'friendly' || activeCompFilter === 'all'}
                 scopeLabel={activeScopeLabel}
               />
-              {matches.length >= 2 && (
+            </LazyBoundary>
+            {matches.length >= 2 && (
+              <LazyBoundary
+                scopeLabel="Match xG Momentum"
+                fallback={
+                  <ChartStackSkeleton label="Match xG Momentum" cards={1} showRibbon={false} />
+                }
+              >
                 <MatchXgMomentumChart
                   matches={matches}
                   saveDate={saveDate}
@@ -1089,8 +1097,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   controlledFormation={effectiveFormationFilter}
                   hideRankedListToggle
                 />
-              )}
-            </LazyBoundary>
+              </LazyBoundary>
+            )}
 
             {momentumSummary && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

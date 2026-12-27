@@ -175,6 +175,8 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     'src/components/analyst/HubJourneySubTab.tsx',
     'src/components/SeasonRecapAwardsCard.tsx',
     'src/components/SaveChroniclePanel.tsx',
+    'src/components/MatchLogArchive.tsx',
+    'src/components/recruitment/TransferDecisionsView.tsx',
   ];
   for (const relPath of guardedSubViewFiles) {
     const fileSrc = readSrc(relPath);
@@ -218,6 +220,71 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
       new RegExp(`<LazyBoundary\\b[^>]*>[\\s\\S]*?<${component}\\b[\\s\\S]*?<\\/LazyBoundary>`),
       `${component} in ${file} must be wrapped in <LazyBoundary>`,
     );
+  }
+
+  // R857: Each lazy chart in MatchLogArchive and each lazy contract panel in TransferDecisionsView
+  // must live in its own dedicated LazyBoundary without sibling lazy modules.
+  const isolatedLazyPanels: Array<{
+    file: string;
+    scopeLabel: string;
+    component: string;
+    siblingComponents: readonly string[];
+  }> = [
+    {
+      file: 'src/components/MatchLogArchive.tsx',
+      scopeLabel: 'Matchday xG Pulse',
+      component: 'MatchdayXgPulseRibbon',
+      siblingComponents: ['RollingXgTrendChart', 'MatchXgMomentumChart'],
+    },
+    {
+      file: 'src/components/MatchLogArchive.tsx',
+      scopeLabel: 'Rolling xG Trend',
+      component: 'RollingXgTrendChart',
+      siblingComponents: ['MatchdayXgPulseRibbon', 'MatchXgMomentumChart'],
+    },
+    {
+      file: 'src/components/MatchLogArchive.tsx',
+      scopeLabel: 'Match xG Momentum',
+      component: 'MatchXgMomentumChart',
+      siblingComponents: ['MatchdayXgPulseRibbon', 'RollingXgTrendChart'],
+    },
+    {
+      file: 'src/components/recruitment/TransferDecisionsView.tsx',
+      scopeLabel: 'Contract Expiry Centre',
+      component: 'ContractExpiryCentre',
+      siblingComponents: ['ContractHorizonView', 'LoanStrategyView', 'PositionalDepthView'],
+    },
+    {
+      file: 'src/components/recruitment/TransferDecisionsView.tsx',
+      scopeLabel: 'Contract Horizon',
+      component: 'ContractHorizonView',
+      siblingComponents: ['ContractExpiryCentre', 'LoanStrategyView', 'PositionalDepthView'],
+    },
+  ];
+  for (const { file, scopeLabel, component, siblingComponents } of isolatedLazyPanels) {
+    const fileSrc = readSrc(file);
+    const boundaryBlocks = fileSrc.match(/<LazyBoundary\b[\s\S]*?<\/LazyBoundary>/g) ?? [];
+    const matchingBlocks = boundaryBlocks.filter((block) =>
+      new RegExp(`<${component}\\b`).test(block),
+    );
+    assert.equal(
+      matchingBlocks.length,
+      1,
+      `${component} in ${file} must have exactly one dedicated <LazyBoundary> block`,
+    );
+    const [block] = matchingBlocks;
+    assert.match(
+      block,
+      new RegExp(`scopeLabel="${scopeLabel}"`),
+      `${component} in ${file} must declare scopeLabel="${scopeLabel}"`,
+    );
+    for (const sibling of siblingComponents) {
+      assert.doesNotMatch(
+        block,
+        new RegExp(`<${sibling}\\b`),
+        `${component} in ${file} must not share its <LazyBoundary> with sibling ${sibling}`,
+      );
+    }
   }
 
   const diffPanelSrc = readSrc('src/components/SaveSnapshotDiffPanel.tsx');

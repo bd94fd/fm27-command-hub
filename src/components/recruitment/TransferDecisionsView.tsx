@@ -195,12 +195,12 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
       tone: decisions.expiringCount > 0 ? 'critical' : 'neutral',
       icon: <CalendarClock aria-hidden="true" className="h-4 w-4 text-rose-400 shrink-0" />,
       renderBody: () => (
-        <LazyBoundary
-          scopeLabel="Contracts Expiring"
-          mode="inline"
-          fallback={<InlineLazyFallback label="Contracts Expiring" />}
-        >
-          <div className="space-y-3">
+        <div className="space-y-3">
+          <LazyBoundary
+            scopeLabel="Contract Expiry Centre"
+            mode="inline"
+            fallback={<InlineLazyFallback label="Contract Expiry Centre" />}
+          >
             <ContractExpiryCentre
               summary={contractCentre}
               onSetDecision={onSetContractDecision}
@@ -219,6 +219,12 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
               onClearAll={onClearContractPlan}
               embedded
             />
+          </LazyBoundary>
+          <LazyBoundary
+            scopeLabel="Contract Horizon"
+            mode="inline"
+            fallback={<InlineLazyFallback label="Contract Horizon" />}
+          >
             <ContractHorizonView
               contractHorizonSummary={contractHorizonSummary}
               contractHorizonTier={contractHorizonTier}
@@ -226,8 +232,8 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
               onSelectPlayer={onSelectPlayer}
               fastSync={fastSync}
             />
-          </div>
-        </LazyBoundary>
+          </LazyBoundary>
+        </div>
       ),
     },
     {

@@ -1809,3 +1809,133 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     resetUsageSignalStateForTests();
   });
 });
+
+describe('MatchLogArchive R857 LazyBoundary chart isolation', () => {
+  let harness: ComponentTestHarness;
+  let originalConsoleError: typeof console.error;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+    originalConsoleError = console.error;
+  });
+
+  afterEach(() => {
+    console.error = originalConsoleError;
+    harness.cleanup();
+  });
+
+  test('isolates a render error in RollingXgTrendChart while keeping MatchdayXgPulseRibbon and MatchXgMomentumChart mounted and interactive', async () => {
+    await Promise.all([
+      import('./charts/MatchXgMomentumChart'),
+      import('./charts/WageValueAndPulseCharts'),
+      import('./charts/RollingXgTrendChart'),
+      import('./AppErrorBoundaryFallback'),
+    ]);
+
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch, 'Fixture should provide at least 1 match');
+
+    const failingRollingMatch = {
+      ...baseMatch,
+      id: 'r857-match-1',
+      eventNumber: 1,
+      date: '07/09/2026',
+      opponent: 'Club Brugge',
+      venue: 'H' as const,
+      result: 'W' as const,
+      score: '2 - 0',
+      xGAgainst: 0.45,
+    };
+    Object.defineProperty(failingRollingMatch, 'xGFor', {
+      enumerable: true,
+      get() {
+        if ((new Error().stack ?? '').includes('rollingXgTrend')) {
+          throw new Error('Simulated RollingXgTrendChart render failure');
+        }
+        return 1.95;
+      },
+    });
+
+    const healthySecondMatch = {
+      ...baseMatch,
+      id: 'r857-match-2',
+      eventNumber: 2,
+      date: '14/09/2026',
+      opponent: 'RWDM',
+      venue: 'A' as const,
+      result: 'D' as const,
+      score: '1 - 1',
+      xGFor: 1.45,
+      xGAgainst: 1.12,
+    };
+
+    console.error = () => {};
+
+    render(
+      <MatchLogArchive
+        matches={[failingRollingMatch, healthySecondMatch]}
+        clubName={hydrated.decodedPayload?.meta.clubName ?? 'KVV Zelzate'}
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+      />,
+    );
+
+    const trendsTab = harness.document.getElementById('matches-views-tab-trends');
+    assert.ok(trendsTab, 'Expected #matches-views-tab-trends to render');
+    fireEvent.click(trendsTab);
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+
+    // RollingXgTrendChart boundary catches its error with its dedicated scopeLabel
+    await waitFor(() => {
+      const alert = harness.document.querySelector('[role="alert"]');
+      assert.ok(alert, 'Expected Rolling xG Trend LazyBoundary alert to render');
+      assert.match(
+        alert.textContent ?? '',
+        /Rolling xG Trend encountered an unexpected data issue/,
+      );
+    });
+
+    // Sibling MatchdayXgPulseRibbon stays mounted and interactive
+    const pulseHeading = screen.getByText('Matchday xG Pulse');
+    assert.ok(pulseHeading, 'Expected MatchdayXgPulseRibbon to stay mounted');
+    const pulseBarButton = screen.getByRole('button', { name: /Club Brugge 2 - 0/i });
+    fireEvent.click(pulseBarButton);
+    assert.equal(pulseBarButton.getAttribute('aria-pressed'), 'true');
+
+    // Sibling MatchXgMomentumChart stays mounted
+    assert.ok(
+      screen.getByText('Match xG Momentum & Finishing Trends'),
+      'Expected MatchXgMomentumChart to stay mounted',
+    );
+  });
+
+  test('omits MatchXgMomentumChart and its boundary when matches.length < 2', async () => {
+    await Promise.all([
+      import('./charts/WageValueAndPulseCharts'),
+      import('./charts/RollingXgTrendChart'),
+    ]);
+
+    const hydrated = makeComponentHydratedSave();
+    const singleMatch = hydrated.updatedMatches.slice(0, 1);
+
+    render(
+      <MatchLogArchive
+        matches={singleMatch}
+        clubName={hydrated.decodedPayload?.meta.clubName ?? 'KVV Zelzate'}
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+      />,
+    );
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+
+    assert.ok(screen.getByText('Matchday xG Pulse'));
+    assert.ok(screen.queryByText('Match xG Momentum & Finishing Trends') === null);
+  });
+});
