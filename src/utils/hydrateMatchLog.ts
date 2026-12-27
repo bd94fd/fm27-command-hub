@@ -1,6 +1,7 @@
 import type { MatchLogEntry } from '../types/fm27';
 import type { TeamMatchStat } from '../types/fmSave';
 import { MISSING_VALUE, isPlaceholderValue } from './displayValue';
+import { normalizeManagerNote } from './matchScopeHelpers';
 import type { DecodedFmSaveMatch, DecodedFmSavePayload } from './fmSaveHydrator';
 
 const isGenericCompetitionLabel = (label?: string | null): boolean =>
@@ -205,13 +206,16 @@ export function buildMatchLog({
         : isGenericCompetitionLabel(existing.competition)
           ? resolvedCompetition
           : existing.competition;
+      const preservedManagerNote = normalizeManagerNote(existing.managerNote);
+      const { managerNote: _ignoredManagerNote, ...existingWithoutNote } = existing;
       fmHydratedMatches.push({
-        ...existing,
+        ...existingWithoutNote,
         date: dateKey,
         competition: nextComp,
         score: safeScore,
         result: pm.result,
         ...(existing.formation ? { formation: existing.formation } : {}),
+        ...(preservedManagerNote ? { managerNote: preservedManagerNote } : {}),
         wentToExtraTime: wentToExtraTime ?? existing.wentToExtraTime,
         xGFor: existing.xGFor ?? enrichedXgFor,
         xGAgainst: existing.xGAgainst ?? enrichedXgAgainst,

@@ -48,6 +48,7 @@ import {
   matchesVenueFilter,
   MatchFormationFilter,
   MatchVenueFilter,
+  normalizeManagerNote,
   parseScoreGoals,
   summarizeMatchesByScope,
   UNTAGGED_FORMATION,
@@ -55,6 +56,19 @@ import {
 import { MatchLogCard } from './MatchLogCard';
 import { MatchSplitsBreakdown } from './MatchSplitsBreakdown';
 import { OpponentConquestDexPanel } from './OpponentConquestDexPanel';
+import { SavedMatchTablesBar } from './SavedMatchTablesBar';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { createMemoryStorage } from '../utils/browserStorage';
+import {
+  computeSavedMatchTableSummary,
+  createSavedMatchTable,
+  deleteSavedMatchTable,
+  readSavedMatchTables,
+  renameSavedMatchTable,
+  writeSavedMatchTables,
+  type SavedMatchTable,
+  type SavedMatchTableFilters,
+} from '../utils/savedMatchTables';
 import { buildOpponentConquestSummary, matchesOpponentFilter } from '../utils/opponentConquest';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { MISSING_VALUE } from '../utils/formatting';
@@ -290,6 +304,18 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const [venueFilter, setVenueFilter] = useState<MatchVenueFilter>('all');
   const [formationFilter, setFormationFilter] = useState<MatchFormationFilter>('all');
   const [opponentFilter, setOpponentFilter] = useState<string | null>(null);
+  const workspaceSession = useWorkspaceSession();
+  const fallbackDemoStorage = useMemo(
+    () => (isDemoMode && !workspaceSession.isDemoMode ? createMemoryStorage() : null),
+    [isDemoMode, workspaceSession.isDemoMode],
+  );
+  const savedTablesStorage = fallbackDemoStorage ?? workspaceSession.storage;
+  const [savedTables, setSavedTables] = useState<SavedMatchTable[]>(() =>
+    readSavedMatchTables(savedTablesStorage),
+  );
+  useEffect(() => {
+    setSavedTables(readSavedMatchTables(savedTablesStorage));
+  }, [savedTablesStorage, isDemoMode, workspaceSession.sessionResetNonce]);
   const [openDebriefMatchId, setOpenDebriefMatchId] = useState<string | null>(null);
   const [aiDebriefByMatchId, setAiDebriefByMatchId] = useState<
     Record<string, PostMatchDebriefData>
@@ -373,6 +399,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       });
       const trimOpt = (v?: string | null) => (typeof v === 'string' && v.trim()) || undefined;
       const rawBuild = trimOpt(activeBuild);
+      const normalizedManagerNote = normalizeManagerNote(m.managerNote);
 
       try {
         const res = await hubAuthFetch('/api/fm27/match-debrief', {
@@ -403,6 +430,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               shotsAgainst: m.shotsAgainst,
               cccFor: m.cccFor,
               cccAgainst: m.cccAgainst,
+              ...(normalizedManagerNote ? { managerNote: normalizedManagerNote } : {}),
             },
           }),
         });
@@ -622,6 +650,77 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         matchesOpponentFilter(m, effectiveOpponentFilter),
     );
   }, [seasonAndCompMatches, venueFilter, effectiveFormationFilter, effectiveOpponentFilter]);
+
+  const activeSavedTableFilters = useMemo<SavedMatchTableFilters>(
+    () => ({
+      season: activeSeason,
+      competition: activeCompFilter,
+      venue: venueFilter,
+      formation: effectiveFormationFilter,
+      opponent: effectiveOpponentFilter,
+    }),
+    [
+      activeSeason,
+      activeCompFilter,
+      venueFilter,
+      effectiveFormationFilter,
+      effectiveOpponentFilter,
+    ],
+  );
+
+  const savedTableSummaries = useMemo(
+    () => savedTables.map((table) => computeSavedMatchTableSummary(matches, table)),
+    [matches, savedTables],
+  );
+
+  const handleSaveCurrentView = useCallback(
+    (name: string) => {
+      const { tables, created, error } = createSavedMatchTable(savedTables, {
+        ...activeSavedTableFilters,
+        name,
+      });
+      if (!created) {
+        return { ok: false, error };
+      }
+      setSavedTables(tables);
+      writeSavedMatchTables(tables, savedTablesStorage);
+      return { ok: true };
+    },
+    [savedTables, activeSavedTableFilters, savedTablesStorage],
+  );
+
+  const handleApplySavedTable = useCallback((table: SavedMatchTable) => {
+    setSelectedSeason(table.season);
+    if (table.season) {
+      writeViewPreference(browserViewStorage(), 'matchesSeason', table.season);
+    }
+    setCompFilter(table.competition);
+    setVenueFilter(table.venue);
+    setFormationFilter(table.formation);
+    setOpponentFilter(table.opponent);
+  }, []);
+
+  const handleRenameSavedTable = useCallback(
+    (id: string, nextName: string) => {
+      setSavedTables((prev) => {
+        const next = renameSavedMatchTable(prev, id, nextName);
+        writeSavedMatchTables(next, savedTablesStorage);
+        return next;
+      });
+    },
+    [savedTablesStorage],
+  );
+
+  const handleDeleteSavedTable = useCallback(
+    (id: string) => {
+      setSavedTables((prev) => {
+        const next = deleteSavedMatchTable(prev, id);
+        writeSavedMatchTables(next, savedTablesStorage);
+        return next;
+      });
+    },
+    [savedTablesStorage],
+  );
 
   const emitOpponentFilterTelemetry = useCallback(
     (
@@ -1353,6 +1452,19 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             {/* Compact Upcoming Run-In strip alongside played match history */}
             {upcomingRunInSummary.items.length > 0 && (
               <FixtureRunInStrip summary={upcomingRunInSummary} compact headingLevel={2} />
+            )}
+
+            {/* Collapsible Saved Record Tables Bar above the filter row */}
+            {matches.length > 0 && (
+              <SavedMatchTablesBar
+                summaries={savedTableSummaries}
+                activeFilters={activeSavedTableFilters}
+                activeOpponentLabel={activeOpponentRow?.opponent ?? null}
+                onSaveCurrentView={handleSaveCurrentView}
+                onApplyTable={handleApplySavedTable}
+                onRenameTable={handleRenameSavedTable}
+                onDeleteTable={handleDeleteSavedTable}
+              />
             )}
 
             {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}

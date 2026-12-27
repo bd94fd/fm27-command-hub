@@ -284,6 +284,7 @@ export interface MatchLogEntry {
   potm: string;
   defensiveWatchpoints: string;
   tacticalAudit: string;
+  managerNote?: string;
   source?: 'FM_SAVE' | 'BASELINE' | 'CHAT';
 }
 

@@ -2150,3 +2150,261 @@ describe('R865: buildDeterministicPostMatchDebrief missing xG guard', () => {
     );
   });
 });
+
+describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 900 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  function buildSampleMatches(): MatchLogEntry[] {
+    const base = makeComponentHydratedSave().updatedMatches[0];
+    return [
+      {
+        ...base,
+        id: 'r882-m1',
+        eventNumber: 1,
+        date: '15/09/2026',
+        competition: 'Premier League',
+        opponent: 'Arsenal',
+        venue: 'H',
+        result: 'W',
+        score: '3 - 1',
+        formation: '4-3-3 DM Wide',
+        xGFor: 2.45,
+        xGAgainst: 0.88,
+        managerNote: 'Inverted RB shut down their left half-space after 60m sub.',
+      },
+      {
+        ...base,
+        id: 'r882-m2',
+        eventNumber: 2,
+        date: '22/09/2026',
+        competition: 'Premier League',
+        opponent: 'Liverpool',
+        venue: 'H',
+        result: 'D',
+        score: '1 - 1',
+        formation: '4-3-3 DM Wide',
+        xGFor: 1.42,
+        xGAgainst: 1.38,
+      },
+      {
+        ...base,
+        id: 'r882-m3',
+        eventNumber: 3,
+        date: '29/09/2026',
+        competition: 'FA Cup',
+        opponent: 'Chelsea',
+        venue: 'A',
+        result: 'L',
+        score: '0 - 2',
+        formation: '4-2-3-1',
+        xGFor: 0.7,
+        xGAgainst: 1.9,
+      },
+    ];
+  }
+
+  test('saves current view, persists across reload, restores filters with one click, recalculates on match updates, renames, and deletes with focus handoff', async () => {
+    const matches = buildSampleMatches();
+    const { unmount, rerender } = render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Arsenal"
+        saveDate="01/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+
+    // Filter to League + Home + 4-3-3 DM Wide
+    fireEvent.click(screen.getByRole('button', { name: /League \(2\)/i }));
+    const venueGroup = harness.document.querySelector(
+      '[data-purpose="venue-filter"]',
+    ) as HTMLElement;
+    fireEvent.click(within(venueGroup).getByRole('button', { name: 'Home' }));
+    const formationGroup = harness.document.querySelector(
+      '[data-purpose="formation-filter"]',
+    ) as HTMLElement;
+    fireEvent.click(within(formationGroup).getByRole('button', { name: '4-3-3 DM Wide' }));
+
+    // Open Save Current View form and save
+    fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
+    const nameInput = screen.getByLabelText('Saved record table name');
+    fireEvent.change(nameInput, { target: { value: 'Home League 4-3-3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Persisted in fm27_saved_match_tables_v1, while fm27_view_prefs_v1 stays clean
+    const rawSaved = harness.window.localStorage.getItem('fm27_saved_match_tables_v1');
+    assert.ok(rawSaved, 'Expected saved tables in fm27_saved_match_tables_v1');
+    assert.match(rawSaved, /Home League 4-3-3/);
+    assert.equal(readViewPreference(browserViewStorage(), 'matchesCompetition'), null);
+
+    // Live record shows 2 GP · 1W-1D-0L · 50% · 2.00 PPG · xGD +1.61
+    const card = harness.document.querySelector(
+      '[data-purpose="saved-record-table-card"]',
+    ) as HTMLElement;
+    assert.ok(card);
+    assert.equal(card.getAttribute('data-active'), 'true');
+    assert.match(card.textContent ?? '', /2 GP/);
+    assert.match(card.textContent ?? '', /1W-1D-0L/);
+    assert.match(card.textContent ?? '', /50%/);
+    assert.match(card.textContent ?? '', /2\.00 PPG/);
+    assert.match(card.textContent ?? '', /xGD \+1\.61/);
+
+    // Recalculates automatically when matches array updates
+    const updatedMatches: MatchLogEntry[] = [
+      ...matches,
+      {
+        ...matches[0],
+        id: 'r882-m4',
+        eventNumber: 4,
+        date: '05/10/2026',
+        opponent: 'Spurs',
+        venue: 'H',
+        result: 'W',
+        score: '2 - 0',
+        formation: '4-3-3 DM Wide',
+        xGFor: 2.0,
+        xGAgainst: 0.4,
+      },
+    ];
+    rerender(
+      <MatchLogArchive
+        matches={updatedMatches}
+        clubName="Arsenal"
+        saveDate="06/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+    assert.match(card.textContent ?? '', /3 GP/);
+    assert.match(card.textContent ?? '', /2W-1D-0L/);
+    assert.match(card.textContent ?? '', /67%/);
+    assert.match(card.textContent ?? '', /2\.33 PPG/);
+    assert.match(card.textContent ?? '', /xGD \+3\.21/);
+
+    // Unmount and remount to simulate browser reload -> filters reset, clicking saved card restores them
+    unmount();
+    render(
+      <MatchLogArchive
+        matches={updatedMatches}
+        clubName="Arsenal"
+        saveDate="06/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+    const restoredCardBtn = screen.getByRole('button', { name: /^Home League 4-3-3/i });
+    assert.equal(restoredCardBtn.getAttribute('aria-pressed'), 'false');
+    fireEvent.click(restoredCardBtn);
+    assert.equal(restoredCardBtn.getAttribute('aria-pressed'), 'true');
+
+    // Rename saved table
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Home League 4-3-3' }));
+    const renameInput = screen.getByLabelText('Rename Home League 4-3-3');
+    fireEvent.change(renameInput, { target: { value: 'Fortress 4-3-3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    assert.ok(screen.getByRole('button', { name: /^Fortress 4-3-3/i }));
+
+    // Collapse and re-expand Saved Record Tables bar
+    const toggleBtn = screen.getByRole('button', { name: /Saved Record Tables \(1\)/i });
+    fireEvent.click(toggleBtn);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByRole('button', { name: /^Fortress 4-3-3/i }), null);
+    fireEvent.click(toggleBtn);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+
+    // Delete saved table with focus preservation
+    const deleteBtn = screen.getByRole('button', { name: 'Delete Fortress 4-3-3' });
+    activateAndAssertFocusPreserved(deleteBtn, {
+      expectTarget: () => screen.getByRole('button', { name: /Save Current View/i }),
+    });
+    assert.equal(screen.queryByRole('button', { name: /^Fortress 4-3-3/i }), null);
+    await harness.flushMicrotasks(5);
+  });
+
+  test('preserves Demo Mode isolation by keeping saved record tables out of window.localStorage', async () => {
+    const matches = buildSampleMatches();
+    render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Sample Club"
+        saveDate="01/10/2026"
+        importCoverage="full_save"
+        isDemoMode={true}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
+    const nameInput = screen.getByLabelText('Saved record table name');
+    fireEvent.change(nameInput, { target: { value: 'Demo View' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    assert.ok(screen.getByRole('button', { name: /^Demo View/i }));
+    assert.equal(harness.window.localStorage.getItem('fm27_saved_match_tables_v1'), null);
+    await harness.flushMicrotasks(5);
+  });
+
+  test('includes managerNote in /api/fm27/match-debrief matchSummary when non-empty and omits it when empty', async () => {
+    const matches = buildSampleMatches();
+    harness.fetchStub.respondJson('/api/fm27/match-debrief', {
+      headlineVerdict: 'Strong tactical response.',
+      xgAndExecutionAudit: 'Controlled xG cleanly.',
+      primaryTacticalFlaws: ['Minor late-game fatigue'],
+      subOptimalRoleCombinations: ['None'],
+      inGameAdjustmentRecommendations: ['Keep inverted RB instruction'],
+    });
+
+    render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Arsenal"
+        saveDate="01/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+
+    // Open debrief on first match (has managerNote) and trigger live AI debrief
+    const debriefButtons = screen.getAllByRole('button', { name: /Post-Match Debrief/i });
+    fireEvent.click(debriefButtons[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+
+    await waitFor(() => {
+      assert.equal(
+        harness.fetchStub.calls.filter((c) => c.url.includes('/api/fm27/match-debrief')).length,
+        1,
+      );
+    });
+    const firstPayload = JSON.parse(
+      String(
+        harness.fetchStub.calls.find((c) => c.url.includes('/api/fm27/match-debrief'))?.init
+          ?.body ?? '{}',
+      ),
+    );
+    assert.equal(
+      firstPayload.matchSummary?.managerNote,
+      'Inverted RB shut down their left half-space after 60m sub.',
+    );
+
+    // Open debrief on second match (no managerNote) and trigger live AI debrief
+    fireEvent.click(debriefButtons[1]);
+    fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+
+    await waitFor(() => {
+      assert.equal(
+        harness.fetchStub.calls.filter((c) => c.url.includes('/api/fm27/match-debrief')).length,
+        2,
+      );
+    });
+    const secondCall = harness.fetchStub.calls.filter((c) =>
+      c.url.includes('/api/fm27/match-debrief'),
+    )[1];
+    const secondPayload = JSON.parse(String(secondCall?.init?.body ?? '{}'));
+    assert.equal(Object.hasOwn(secondPayload.matchSummary ?? {}, 'managerNote'), false);
+    await harness.flushMicrotasks(5);
+  });
+});

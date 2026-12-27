@@ -246,7 +246,7 @@
         {
           "id": "matches",
           "label": "Match Log",
-          "description": "Filterable match archive with competition/venue/formation splits and deterministic or AI post-match debriefs."
+          "description": "Filterable match archive with collapsible Saved Record Tables, competition/venue/formation splits, one-line per-match manager notes, and deterministic or AI post-match debriefs."
         },
         {
           "id": "trends",

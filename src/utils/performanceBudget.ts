@@ -36,7 +36,8 @@ export const PERFORMANCE_BUDGETS = {
     // R877: +~0.9 KB dist from canonical currency/date/decimal formatting imports across 11 drift sites, semantic Club DNA / staff star tone helpers in statusTokens.ts, and secondary outline CTA styling in drawers (totalJsGzip, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R880: +~1.5 KB gzip from wiring useInlineFocusHandoff and resolveNeighborFocusKeys across 8 unmounting-control panels plus LabeledInput ref forwarding (totalDist, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R881: +~20 KB dist / +~5 KB gzip from lazy LeaguePlayerLeadersView and pure playerLeaderboard selector in League Report (initial/shell/largest-async/font/precache and all route/hub-card closures unchanged).
-    totalDistBytes: 5_280_000,
+    // R882: +~15 KB dist from collapsible SavedMatchTablesBar, dedicated fm27_saved_match_tables_v1 storage helper, and inline one-line Manager Note UI in MatchLogCard (totalJsGzip, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+    totalDistBytes: 5_300_000,
     totalJsGzipBytes: 1_220_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 30_000,
