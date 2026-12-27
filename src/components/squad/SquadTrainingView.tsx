@@ -38,10 +38,12 @@ import { feedback } from '../../utils/feedbackBus';
 import { captureEvent, reportWorkflowFailure } from '../../utils/telemetry';
 import { useSubtabTelemetry } from '../../hooks/useSubtabTelemetry';
 
-const IndividualTrainingAuditPanel = createRetryableLazy(() =>
-  import('./IndividualTrainingAuditPanel').then((m) => ({
-    default: m.IndividualTrainingAuditPanel,
-  })),
+const IndividualTrainingAuditPanel = createRetryableLazy(
+  () =>
+    import('./IndividualTrainingAuditPanel').then((m) => ({
+      default: m.IndividualTrainingAuditPanel,
+    })),
+  'IndividualTrainingAuditPanel',
 );
 
 const CATEGORY_STYLES: Record<TrainingSlotCategory, { badge: string; dot: string; label: string }> =

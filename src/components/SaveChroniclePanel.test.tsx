@@ -27,6 +27,7 @@ import {
   type SaveHistoryPoint,
 } from '../services/saveCache';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import { SaveChroniclePanel } from './SaveChroniclePanel';
 import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
 import {
@@ -3116,5 +3117,75 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       assert.equal(coventryStored.length, 1);
       assert.equal(coventryStored[0].sortOrder, 0);
     });
+  });
+
+  test('R888: SaveChroniclePanel BestXiPitchCard chunk rejection triggers Chapter Best XI LazyBoundary and recovers on Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const players = [
+        makePlayer({ id: 'p-gk', uid: 1, name: 'Remko Pasveer', position: 'GK' }),
+        makePlayer({ id: 'p-dr', uid: 2, name: 'Devyne Rensch', position: 'D (R)' }),
+        makePlayer({ id: 'p-dc1', uid: 3, name: 'Josip Sutalo', position: 'D (C)' }),
+        makePlayer({ id: 'p-dc2', uid: 4, name: 'Jorrel Hato', position: 'D (C)' }),
+        makePlayer({ id: 'p-dl', uid: 5, name: 'Owen Wijndal', position: 'D (L)' }),
+        makePlayer({ id: 'p-dm', uid: 6, name: 'Jordan Henderson', position: 'DM' }),
+        makePlayer({ id: 'p-mc1', uid: 7, name: 'Kenneth Taylor', position: 'M (C)' }),
+        makePlayer({ id: 'p-mc2', uid: 8, name: 'Kian Fitz-Jim', position: 'M (C)' }),
+        makePlayer({ id: 'p-amr', uid: 9, name: 'Bertrand Traore', position: 'AM (R)' }),
+        makePlayer({ id: 'p-aml', uid: 10, name: 'Mika Godts', position: 'AM (L)' }),
+        makePlayer({ id: 'p-st', uid: 11, name: 'Brian Brobbey', position: 'ST (C)' }),
+      ];
+      const snap = createSaveHistoryPoint({
+        saveName: 'ajax_r888.fm',
+        inGameDate: '15/09/2026',
+        clubName: 'Ajax',
+        leaguePosition: 1,
+        points: 18,
+        balanceNum: 25_000_000,
+        players,
+      });
+      restoreDb = installInMemoryChronicleDb([], [snap]);
+
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'SaveChroniclePanel:BestXiPitchCard',
+        error: new Error('Simulated SaveChroniclePanel BestXiPitchCard chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="15/09/2026"
+          players={players}
+          matches={[makeMatch()]}
+          refreshToken="r888"
+        />,
+      );
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Start First Chapter/i));
+      });
+      fireEvent.click(screen.getByText(/Start First Chapter/i));
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Chapter Best XI encountered an unexpected data issue/i));
+      });
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(() => {
+        assert.equal(
+          screen.queryByText(/Chapter Best XI encountered an unexpected data issue/i),
+          null,
+        );
+        assert.ok(screen.getByTestId('chronicle-chapter-best-xi-pitch'));
+      });
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });

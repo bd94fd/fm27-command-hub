@@ -22,6 +22,7 @@ import {
   isIndexedDbSnapshotNewer,
 } from '../utils/persistedStateRecency';
 import { captureException, reportWorkflowFailure } from '../utils/telemetry';
+import { createLazyModuleLoader } from '../utils/lazyModuleCache';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 import type { CrossTabSyncMessage } from '../services/crossTabSync';
 import type { RestorePersistedCampaignOptions } from '../utils/campaignState';
@@ -31,6 +32,10 @@ export type PersistableSnapshot = Omit<FmHubPersistedState, 'version' | 'lastSyn
 export type CrossTabConflict = SaveRevisionConflict;
 type ColdStartPhase = 'hydrating' | 'ready' | 'superseded';
 const REPLACE_NULLABLE_OPTIONS: RestorePersistedCampaignOptions = { replaceNullableFields: true };
+const crossTabSyncLoader = createLazyModuleLoader(
+  () => import('../services/crossTabSync'),
+  'useSavePersistence:crossTabSync',
+);
 
 export interface ExternalSyncInfo {
   revision: number;
@@ -645,7 +650,8 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     let journeyRefreshRequestId = 0;
     let unsubscribeCampaign: (() => void) | null = null;
     let unsubscribeSnapshotHistory: (() => void) | null = null;
-    void import('../services/crossTabSync')
+    void crossTabSyncLoader
+      .load()
       .then(({ subscribeCrossTabStore }) => {
         if (!active) return;
         const isStale = () => !active || isDemoModeRef.current;

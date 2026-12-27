@@ -11,8 +11,10 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
 import { makeComponentPlayer } from '../../test/componentFixtures';
 import { parseFm27TrainerSchedule } from '../../utils/trainingPlanner';
 import { SquadTrainingView } from './SquadTrainingView';
@@ -460,6 +462,51 @@ describe('SquadTrainingView error reporting (R565)', () => {
     } finally {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R888: IndividualTrainingAuditPanel chunk rejection triggers Individual Focus & Traits Audit LazyBoundary and recovers on Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'IndividualTrainingAuditPanel',
+        error: new Error('Simulated IndividualTrainingAuditPanel chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <SquadTrainingView
+          players={[makeComponentPlayer({ id: 'p-1', name: 'Test Player', position: 'MC' })]}
+          saveDate="15/02/2027"
+          upcomingFixtures={[]}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Individual Focus & Traits/i }));
+
+      await waitFor(() => {
+        assert.ok(
+          screen.getByText(/Individual Focus & Traits Audit encountered an unexpected data issue/i),
+        );
+      });
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(() => {
+        assert.equal(
+          screen.queryByText(
+            /Individual Focus & Traits Audit encountered an unexpected data issue/i,
+          ),
+          null,
+        );
+        assert.equal(screen.queryByRole('button', { name: 'Reload View' }), null);
+      });
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
     }
   });
 });

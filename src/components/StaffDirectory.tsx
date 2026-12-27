@@ -64,8 +64,14 @@ import {
   StaffKpiSummary,
 } from '../utils/staffRatings';
 
-const JobMarketPanel = createRetryableLazy(() => import('./staff/JobMarketPanel'));
-const HireTargetsPanel = createRetryableLazy(() => import('./staff/HireTargetsPanel'));
+const JobMarketPanel = createRetryableLazy(
+  () => import('./staff/JobMarketPanel'),
+  'JobMarketPanel',
+);
+const HireTargetsPanel = createRetryableLazy(
+  () => import('./staff/HireTargetsPanel'),
+  'HireTargetsPanel',
+);
 
 export interface StaffDirectoryClubContext {
   reputation?: number | null;

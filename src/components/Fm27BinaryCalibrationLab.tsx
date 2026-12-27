@@ -76,10 +76,12 @@ import { trapTabKey } from '../utils/focusTrap';
 import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 
-const CalibrationGovernanceTab = createRetryableLazy(() =>
-  import('./calibration/CalibrationGovernanceTab').then((m) => ({
-    default: m.CalibrationGovernanceTab,
-  })),
+const CalibrationGovernanceTab = createRetryableLazy(
+  () =>
+    import('./calibration/CalibrationGovernanceTab').then((m) => ({
+      default: m.CalibrationGovernanceTab,
+    })),
+  'CalibrationGovernanceTab',
 );
 
 export type CalibrationLabTab = 'roles' | 'instructions' | 'diff' | 'governance';

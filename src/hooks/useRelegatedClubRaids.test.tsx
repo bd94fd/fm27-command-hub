@@ -17,6 +17,7 @@ import { DEMO_SNAPSHOT_HISTORY_STORAGE_KEY } from '../services/snapshotHistorySt
 import { createSaveHistoryPoint, type SaveHistoryPoint } from '../services/saveCache';
 import { makeComponentPlayer } from '../test/componentFixtures';
 import { publishCrossTabUpdate, resetCrossTabSyncForTests } from '../services/crossTabSync';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import {
   useRelegatedClubRaids,
   type UseRelegatedClubRaidsOptions,
@@ -486,5 +487,50 @@ describe('useRelegatedClubRaids (R642)', () => {
       assert.equal(latestRef.current?.toDate, '01/10/2026');
     });
     unmount();
+  });
+
+  test('R888: catches crossTabSync dynamic import rejection silently without breaking raid loads', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    const storage = createMemoryStorage();
+    const latestRef: { current: UseRelegatedClubRaidsResult | null } = { current: null };
+
+    try {
+      injectLazyModuleFault({
+        kind: 'module',
+        key: 'useRelegatedClubRaids:crossTabSync',
+        error: new Error('Offline crossTabSync chunk failure'),
+        times: 1,
+      });
+
+      const { unmount } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:kvv-zelzate"
+          storage={storage}
+          sessionResetNonce={0}
+        >
+          <HookHarness
+            options={{ enabled: true, clubName: 'KVV Zelzate', refreshKey: 'r888-fault' }}
+            onResult={(r) => {
+              latestRef.current = r;
+            }}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.equal(latestRef.current?.loading, false);
+      });
+      await harness.flushMicrotasks(10);
+      assert.deepEqual(unhandled, []);
+      unmount();
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      resetLazyModuleFaults();
+    }
   });
 });

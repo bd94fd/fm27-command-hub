@@ -5,7 +5,11 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { createLazyModuleLoader } from './lazyModuleCache';
+import {
+  createLazyModuleLoader,
+  injectLazyModuleFault,
+  resetLazyModuleFaults,
+} from './lazyModuleCache';
 
 describe('R627: createLazyModuleLoader', () => {
   test('deduplicates concurrent in-flight loads and caches resolved results', async () => {
@@ -133,5 +137,85 @@ describe('R653: createRetryableLazy hygiene', () => {
       [],
       `Expected all module-level lazy imports to use createRetryableLazy, found: ${offenders.join(', ')}`,
     );
+  });
+});
+
+describe('R888: lazyModuleCache fault-injection registry', () => {
+  test('intercepts createLazyModuleLoader by key and recovers cleanly after times exhaustion', async () => {
+    let calls = 0;
+    const loader = createLazyModuleLoader(() => {
+      calls += 1;
+      return Promise.resolve({ loaded: calls });
+    }, 'demoModule');
+
+    try {
+      // Prime cache before injecting fault to verify cacheEpoch invalidation
+      assert.deepEqual(await loader.load(), { loaded: 1 });
+      assert.equal(calls, 1);
+
+      injectLazyModuleFault({
+        kind: 'module',
+        key: 'demoModule',
+        error: new Error('Offline chunk miss'),
+        times: 1,
+      });
+
+      await assert.rejects(() => loader.load(), /Offline chunk miss/);
+      assert.equal(calls, 1);
+
+      // Retry after 1-shot fault expires succeeds cleanly
+      assert.deepEqual(await loader.load(), { loaded: 2 });
+      assert.equal(calls, 2);
+    } finally {
+      resetLazyModuleFaults();
+    }
+  });
+
+  test('supports predicate matching, error factories, default error messages, and disposer cleanup', async () => {
+    const keyed = createLazyModuleLoader(() => Promise.resolve('keyed-ok'), 'alpha:chunk');
+    const unkeyed = createLazyModuleLoader(() => Promise.resolve('unkeyed-ok'));
+
+    try {
+      // Non-matching kind/key rules are skipped; predicate rule matches
+      const disposeComponentOnly = injectLazyModuleFault({
+        kind: 'component',
+        key: 'alpha:chunk',
+      });
+      const disposeOtherKey = injectLazyModuleFault({
+        key: 'beta:chunk',
+      });
+      let factoryCalls = 0;
+      const disposePredicate = injectLazyModuleFault({
+        match: (ctx) => ctx.kind === 'module' && Boolean(ctx.key?.startsWith('alpha:')),
+        error: () => {
+          factoryCalls += 1;
+          return new Error(`Dynamic fault #${factoryCalls}`);
+        },
+        times: 2,
+      });
+
+      await assert.rejects(() => keyed.load(), /Dynamic fault #1/);
+      disposePredicate();
+      // Removing the rule early lets subsequent loads succeed immediately
+      assert.equal(await keyed.load(), 'keyed-ok');
+
+      // Default error messages include key when present and omit it when absent
+      injectLazyModuleFault({ key: 'alpha:chunk' });
+      await assert.rejects(() => keyed.load(), /Simulated lazy chunk failure: alpha:chunk/);
+
+      injectLazyModuleFault({
+        match: (ctx) => ctx.kind === 'module' && ctx.key === undefined,
+      });
+      await assert.rejects(() => unkeyed.load(), /^Error: Simulated lazy chunk failure$/);
+
+      // Zero-times rule is inert and disposer is idempotent
+      const disposeZero = injectLazyModuleFault({ key: 'alpha:chunk', times: 0 });
+      assert.equal(await keyed.load(), 'keyed-ok');
+      disposeZero();
+      disposeComponentOnly();
+      disposeOtherKey();
+    } finally {
+      resetLazyModuleFaults();
+    }
   });
 });

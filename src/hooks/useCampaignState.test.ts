@@ -12,6 +12,7 @@ import {
   type FmHubPersistedState,
 } from '../services/fmStorage.ts';
 import { resetCrossTabSyncForTests } from '../services/crossTabSync.ts';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache.ts';
 import { subscribeFeedback, type FeedbackMessage } from '../utils/feedbackBus.ts';
 import type { PlayerRecord } from '../types/fm27.ts';
 import type { RecruitmentTarget } from '../types/fmSave.ts';
@@ -905,6 +906,31 @@ test('R643: setApplyToAnalystOnly skips undo on clean exit, emits idempotent und
     assert.equal(afterStaleSaveUndo.campaign.activeShape, '4-3-3 DM Wide');
   } finally {
     unsubscribeFeedback();
+    harness.unmount();
+  }
+});
+
+test('R888: useCampaignState catches crossTabSync dynamic import rejection silently with zero unhandled rejections', async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+  const harness = createHookHarness(() => useCampaignState());
+  try {
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'useCampaignState:crossTabSync',
+      error: new Error('Offline crossTabSync chunk failure'),
+      times: 1,
+    });
+    const state = harness.render();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(Array.isArray(state.campaign.trackedTargets));
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    resetLazyModuleFaults();
     harness.unmount();
   }
 });

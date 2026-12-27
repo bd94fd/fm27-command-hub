@@ -1,5 +1,5 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { createLazyModuleLoader, createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary, OverlayBoundary } from './LazyBoundary';
 import { WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import { EmptyStatePanel } from './EmptyStatePanel';
@@ -131,6 +131,10 @@ const AgentQuoteEditorModal = createRetryableLazy(() =>
   import('./recruitment/AgentQuoteEditorModal').then((m) => ({
     default: m.AgentQuoteEditorModal,
   })),
+);
+const relegatedClubRaidsLoader = createLazyModuleLoader(
+  () => import('../utils/relegatedClubRaids'),
+  'RecruitmentWorkspace:relegatedClubRaids',
 );
 import {
   applyAgentQuotesToTargets,
@@ -1111,7 +1115,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     (club: RelegatedClubRaidEntry) => {
       if (!onAskAnalyst) return;
       captureEvent('journey_analyst_handoff', { kind: 'relegated_raid' });
-      void import('../utils/relegatedClubRaids')
+      void relegatedClubRaidsLoader
+        .load()
         .then(({ buildRelegatedClubRaidAnalystPrompt }) => {
           onAskAnalyst(
             buildRelegatedClubRaidAnalystPrompt({
