@@ -41,7 +41,15 @@ import {
   buildCompactShortlistSummaryBlock,
   SHORTLIST_FAST_PATH_TARGET_LIMIT,
 } from './shortlistAnalystContext';
-import { attachBidRealismToShortlistAudit, evaluateLoanTermsRealism } from './shortlistBidRealism';
+import {
+  attachBidRealismToShortlistAudit,
+  attachBidRealismToShortlistAuditAsync,
+  evaluateLoanTermsRealism,
+} from './shortlistBidRealism';
+import {
+  evaluateAndEnrichAnalystShortlist,
+  evaluateAndEnrichAnalystShortlistAsync,
+} from './analystRecruitmentHelpers';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 import {
   buildSquadTransferAudit,
@@ -1016,10 +1024,22 @@ describe('R790: shortlist static cache, hot scoring parity, and deferred loan re
     const squad = makeComponentSquad();
     const audit = buildSquadTransferAudit(squad, '2026-07-15');
     const baseTargets = makeTargets(4, 92_000);
+    let permSquadStatusReads = 0;
+    let loanSquadStatusReads = 0;
+    const permTarget: RecruitmentTarget = {
+      ...baseTargets[0],
+      isFreeAgent: false,
+      isLoanCandidate: false,
+    };
+    const loanTarget: RecruitmentTarget = {
+      ...baseTargets[2],
+      isFreeAgent: false,
+      isLoanCandidate: true,
+    };
     const targets: RecruitmentTarget[] = [
-      { ...baseTargets[0], isFreeAgent: false, isLoanCandidate: false },
+      permTarget,
       { ...baseTargets[1], isFreeAgent: true, isLoanCandidate: false },
-      { ...baseTargets[2], isFreeAgent: false, isLoanCandidate: true },
+      loanTarget,
     ];
 
     const summary = evaluateInGameShortlist({
@@ -1030,6 +1050,25 @@ describe('R790: shortlist static cache, hot scoring parity, and deferred loan re
       managedClubCountry: 'England',
       gameDateIso: '2026-07-15',
     });
+
+    // Instrument squadStatus after base shortlist evaluation so only evaluateLoanTermsRealism reads it
+    Object.defineProperty(permTarget, 'squadStatus', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        permSquadStatusReads += 1;
+        return 'Squad Player';
+      },
+    });
+    Object.defineProperty(loanTarget, 'squadStatus', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        loanSquadStatusReads += 1;
+        return 'Fringe Player';
+      },
+    });
+
     const enriched = attachBidRealismToShortlistAudit(summary, {
       audit,
       transferBudgetRemaining: 25_000_000,
@@ -1040,18 +1079,24 @@ describe('R790: shortlist static cache, hot scoring parity, and deferred loan re
 
     const permBase = summary.items.find((i) => i.target.uid === targets[0].uid)!;
     const permEnriched = enriched.items.find((i) => i.target.uid === targets[0].uid)!;
+    const freeEnriched = enriched.items.find((i) => i.target.uid === targets[1].uid)!;
     const loanEnriched = enriched.items.find((i) => i.target.uid === targets[2].uid)!;
 
+    // Shared prototype getter instead of per-item Object.defineProperty cloning
+    const proto = Object.getPrototypeOf(permEnriched) as object;
+    assert.equal(Object.getPrototypeOf(loanEnriched), proto);
+    assert.equal(typeof Object.getOwnPropertyDescriptor(proto, 'loanRealism')?.get, 'function');
     assert.equal(
-      typeof Object.getOwnPropertyDescriptor(permEnriched, 'loanRealism')?.get,
-      'function',
-      'Expected non-loan target to defer loanRealism via a lazy getter instead of eagerly materializing a data property',
+      permSquadStatusReads,
+      0,
+      'Expected non-loan target to defer loanRealism evaluation until accessed',
     );
-    assert.equal(
-      typeof Object.getOwnPropertyDescriptor(loanEnriched, 'loanRealism')?.get,
-      'undefined',
-      'Expected loan candidate to compute loanRealism eagerly as a plain data property',
+    assert.ok(
+      loanSquadStatusReads > 0,
+      'Expected loan candidate to evaluate loanRealism eagerly during attachBidRealismToShortlistAudit',
     );
+    assert.equal(freeEnriched.loanRealism, undefined);
+    assert.equal(permBase.loanRealism, undefined, 'Base item must not be mutated in place');
 
     const expectedPermLoan = evaluateLoanTermsRealism(permBase, {
       firstTeamStarterFloor: audit.tierBenchmarks?.firstTeamStarterFloor ?? 3.0,
@@ -1061,5 +1106,160 @@ describe('R790: shortlist static cache, hot scoring parity, and deferred loan re
     const secondRead = permEnriched.loanRealism;
     assert.deepEqual(firstRead, expectedPermLoan);
     assert.equal(firstRead, secondRead, 'Expected deferred loanRealism getter to memoize result');
+    assert.ok(JSON.parse(JSON.stringify(permEnriched)).bidEstimate);
+  });
+
+  test('R873: shared prototype wrapper attaches bid realism to 5,000 targets in well under 50ms (cold and pending-bid update)', () => {
+    const squad = makeComponentSquad();
+    const audit = buildSquadTransferAudit(squad, '2026-07-15', {
+      balanceNum: 80_000_000,
+      transferBudgetRemaining: 40_000_000,
+      wageBudgetWeekly: 900_000,
+      wagePayrollWeekly: 450_000,
+    });
+    const baseTargets = makeTargets(25, 95_000);
+    const smallSummary = evaluateInGameShortlist({
+      shortlistTargets: baseTargets,
+      squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 40_000_000,
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+    });
+
+    // Build a 5,000-item audit summary with distinct item objects (simulating 5,000 shortlist targets)
+    const fiveThousandItems = Array.from({ length: 5_000 }, (_, idx) => {
+      const template = smallSummary.items[idx % smallSummary.items.length]!;
+      return Object.defineProperties(
+        Object.create(Object.prototype),
+        Object.getOwnPropertyDescriptors(template),
+      ) as (typeof smallSummary.items)[number];
+    });
+    const largeSummary = {
+      ...smallSummary,
+      items: fiveThousandItems,
+      directUpgrades: fiveThousandItems.slice(0, 50),
+      gapFillersNow: [],
+      cheaperBackups: [],
+      futureSuccessors: [],
+      budgetBlocked: [],
+      belowLevel: [],
+      bySquadPlayerId: {},
+      byBucketCode: smallSummary.byBucketCode,
+      loanViableTargets: [],
+    };
+
+    // Warm up JIT on small summary
+    attachBidRealismToShortlistAudit(smallSummary, {
+      audit,
+      transferBudgetRemaining: 40_000_000,
+      managedClubReputation: 7000,
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+    });
+
+    const t0 = performance.now();
+    const coldEnriched = attachBidRealismToShortlistAudit(largeSummary, {
+      audit,
+      transferBudgetRemaining: 40_000_000,
+      managedClubReputation: 7000,
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+    });
+    const coldMs = performance.now() - t0;
+
+    const t1 = performance.now();
+    const pendingUpdateEnriched = attachBidRealismToShortlistAudit(largeSummary, {
+      audit,
+      transferBudgetRemaining: 40_000_000,
+      pendingBidsTransferBudgetRemaining: 32_500_000,
+      managedClubReputation: 7000,
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+    });
+    const updateMs = performance.now() - t1;
+
+    assert.equal(coldEnriched.items.length, 5_000);
+    assert.equal(pendingUpdateEnriched.items.length, 5_000);
+    assert.ok(
+      coldMs < 50,
+      `Expected cold attachBidRealismToShortlistAudit(5,000) < 50ms, got ${coldMs.toFixed(2)}ms`,
+    );
+    assert.ok(
+      updateMs < 50,
+      `Expected pending-bid-update attachBidRealismToShortlistAudit(5,000) < 50ms, got ${updateMs.toFixed(2)}ms`,
+    );
+  });
+
+  test('R873: evaluateAndEnrichAnalystShortlistAsync yields macrotasks on 1,500 cold targets and cancels mid-flight on AbortSignal', async () => {
+    const squad = makeComponentSquad();
+    const audit = buildSquadTransferAudit(squad, '2026-07-15', {
+      balanceNum: 50_000_000,
+      transferBudgetRemaining: 25_000_000,
+      wageBudgetWeekly: 800_000,
+      wagePayrollWeekly: 400_000,
+    });
+    const targets = makeTargets(1_500, 96_000);
+    const evalInput = {
+      shortlistTargets: targets,
+      squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 25_000_000,
+      managedClubReputation: 7000,
+      managedClubCountry: 'England',
+      gameDateIso: '2026-07-15',
+    };
+
+    let macrotaskTicks = 0;
+    let running = true;
+    const scheduleTick = () => {
+      if (!running) return;
+      setTimeout(() => {
+        if (!running) return;
+        macrotaskTicks += 1;
+        scheduleTick();
+      }, 0);
+    };
+    scheduleTick();
+    const asyncSummary = await evaluateAndEnrichAnalystShortlistAsync(evalInput, {
+      sliceBudgetMs: 8,
+    });
+    running = false;
+
+    assert.ok(asyncSummary);
+    assert.equal(asyncSummary.items.length, 1_500);
+    assert.ok(
+      macrotaskTicks >= 1,
+      `Expected at least 1 macrotask yield during 1,500-target async evaluation, got ${macrotaskTicks}`,
+    );
+
+    const syncSummary = evaluateAndEnrichAnalystShortlist(evalInput);
+    assert.equal(asyncSummary.items.length, syncSummary.items.length);
+    assert.equal(asyncSummary.actionableCount, syncSummary.actionableCount);
+    assert.equal(asyncSummary.items[0]!.target.uid, syncSummary.items[0]!.target.uid);
+    assert.deepEqual(asyncSummary.items[0]!.bidEstimate, syncSummary.items[0]!.bidEstimate);
+
+    // Mid-flight AbortSignal cancellation during cold async evaluation
+    const coldAbortTargets = makeTargets(1_200, 98_500);
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 0);
+    const abortedResult = await evaluateAndEnrichAnalystShortlistAsync(
+      {
+        ...evalInput,
+        shortlistTargets: coldAbortTargets,
+      },
+      { signal: controller.signal, sliceBudgetMs: 4 },
+    );
+    assert.equal(abortedResult, null);
+
+    // Direct attachBidRealismToShortlistAuditAsync abort test on large summary
+    const abortedBidController = new AbortController();
+    abortedBidController.abort();
+    const abortedBid = await attachBidRealismToShortlistAuditAsync(
+      asyncSummary,
+      { audit, transferBudgetRemaining: 12_000_000 },
+      { signal: abortedBidController.signal },
+    );
+    assert.equal(abortedBid, null);
   });
 });

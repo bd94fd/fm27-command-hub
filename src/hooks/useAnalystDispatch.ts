@@ -597,7 +597,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       if (requestAbort?.signal.aborted) {
         return null;
       }
-      const [{ buildOfflineTacticalBriefing, resolveOfflineBriefingIntent }, priorSnapshots] =
+      const [{ buildOfflineTacticalBriefingAsync, resolveOfflineBriefingIntent }, priorSnapshots] =
         await Promise.all([
           import('../utils/offlineBriefingEngine'),
           loadPriorSnapshotsForDispatch(),
@@ -646,17 +646,20 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       if (requestAbort?.signal.aborted) {
         return null;
       }
-      const offlineData = buildOfflineTacticalBriefing({
-        ...baseAnalystContext,
-        priorSnapshots,
-        fallbackReason,
-        attachedImageCount: imagesToSend.length,
-        priorTurnsForHistory,
-        storage: dispatchContextSnapshot.storage,
-        developerDiagnosticsEnabled: isDeveloperDiagnosticsEnabled(),
-        precomputedSeasonRecap,
-      });
-      if (requestAbort?.signal.aborted) {
+      const offlineData = await buildOfflineTacticalBriefingAsync(
+        {
+          ...baseAnalystContext,
+          priorSnapshots,
+          fallbackReason,
+          attachedImageCount: imagesToSend.length,
+          priorTurnsForHistory,
+          storage: dispatchContextSnapshot.storage,
+          developerDiagnosticsEnabled: isDeveloperDiagnosticsEnabled(),
+          precomputedSeasonRecap,
+        },
+        { signal: requestAbort?.signal },
+      );
+      if (!offlineData || requestAbort?.signal.aborted) {
         return null;
       }
       const candidateOfflineId = `assistant-offline-${nextUniqueTurnTimestamp()}`;
@@ -764,7 +767,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       }
 
       const [
-        { buildLiveTacticalAnalystContext, buildConversationTranscript },
+        { buildLiveTacticalAnalystContextAsync, buildConversationTranscript },
         { runPreFlightAnalystValidation },
         { parseAnalystChatResponse },
         priorSnapshots,
@@ -784,7 +787,12 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         recentHistory: historyForApi,
         priorSnapshots,
       };
-      const liveAppContext = buildLiveTacticalAnalystContext(contextInput);
+      const liveAppContext = await buildLiveTacticalAnalystContextAsync(contextInput, {
+        signal: requestAbort?.signal,
+      });
+      if (liveAppContext === null || requestAbort?.signal.aborted) {
+        return handleAbortedTurn('initial');
+      }
 
       const resolvedActiveBuild = cleanKnown(
         latestHydratedSave?.decodedPayload?.meta?.patchCompatibility?.detectedBuild ??

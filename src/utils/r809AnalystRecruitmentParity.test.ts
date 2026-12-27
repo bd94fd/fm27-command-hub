@@ -6,10 +6,14 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import type { HydratedSaveState } from './fmSaveHydrator';
 import {
   buildLiveTacticalAnalystContext,
+  buildLiveTacticalAnalystContextAsync,
   LIVE_ANALYST_SOFT_MAX_CHARS,
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
 } from './tacticalAnalystContext';
-import { buildOfflineTacticalBriefing } from './offlineBriefingEngine';
+import {
+  buildOfflineTacticalBriefing,
+  buildOfflineTacticalBriefingAsync,
+} from './offlineBriefingEngine';
 import {
   buildShortlistAnalystBlock,
   detectShortlistQueryContext,
@@ -18,6 +22,7 @@ import {
 import {
   buildAnalystWindowTransferPlan,
   evaluateAndEnrichAnalystShortlist,
+  evaluateAndEnrichAnalystShortlistAsync,
   resolveAnalystBudgetLedger,
   resolveAnalystShortlistPool,
 } from './analystRecruitmentHelpers';
@@ -672,4 +677,112 @@ test('R809: respects currency isolation (EUR) and maxFocusedChars / MAX_LIVE_ANA
   });
   assert.doesNotMatch(offlineEur.analysisMarkdown, /£/, 'EUR offline briefing must not leak £');
   assert.match(offlineEur.analysisMarkdown, /€/);
+});
+
+test('R873: buildOfflineTacticalBriefingAsync and buildLiveTacticalAnalystContextAsync preserve exact sync parity and honor AbortSignal', async () => {
+  const players = makeBaseSquad();
+  const shortlistTargets: RecruitmentTarget[] = Array.from({ length: 12 }, (_, idx) =>
+    makeTarget({
+      uid: 873_500 + idx,
+      name: `Async Parity Target ${idx}`,
+      primaryPosition: idx % 2 === 0 ? 'ST' : 'AML',
+      age: 22 + (idx % 5),
+      transferValue: 800_000 + idx * 100_000,
+      demandedWageEur: 4_500 + idx * 300,
+    }),
+  );
+  const hydrated = makeHydratedSave({
+    recruitmentTargets: shortlistTargets,
+    transferBudgetRemaining: 6_000_000,
+  });
+  const storage = createMemoryStorage();
+
+  const offlineInput = {
+    clubName: 'KVV Zelzate',
+    saveDate: '15/08/2027',
+    nextFixture: 'Gent (H)',
+    leagueStandingSub: '4th',
+    wageSpend: '£44.0K/wk / £80.0K/wk',
+    balance: '£4.50M',
+    players,
+    matches: [],
+    hydratedFmSave: hydrated,
+    userQuery: 'Show my shortlist striker upgrades',
+    storage,
+  };
+
+  const syncOffline = buildOfflineTacticalBriefing(offlineInput);
+  const asyncOffline = await buildOfflineTacticalBriefingAsync(offlineInput);
+  assert.deepEqual(asyncOffline, syncOffline);
+
+  // Non-shortlist intent fast path in buildOfflineTacticalBriefingAsync
+  const nonShortlistInput = { ...offlineInput, userQuery: 'Pick my best XI' };
+  const asyncNonShortlist = await buildOfflineTacticalBriefingAsync(nonShortlistInput);
+  assert.deepEqual(asyncNonShortlist, buildOfflineTacticalBriefing(nonShortlistInput));
+
+  // Pre-aborted signal returns null for offline and live async builders
+  const preAborted = new AbortController();
+  preAborted.abort();
+  assert.equal(
+    await buildOfflineTacticalBriefingAsync(offlineInput, { signal: preAborted.signal }),
+    null,
+  );
+
+  const liveInput = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Test Manager',
+    saveDate: '15/08/2027',
+    nextFixture: 'Gent (H)',
+    leagueStandingSub: '4th',
+    wageSpend: '£44.0K/wk / £80.0K/wk',
+    balance: '£4.50M',
+    players,
+    matches: [],
+    hydratedFmSave: hydrated,
+    staff: [],
+    recruitmentCases: [],
+    trackedTargets: [],
+    userQuery: 'Build our window transfer plan',
+    storage,
+  };
+
+  assert.equal(
+    await buildLiveTacticalAnalystContextAsync(liveInput, { signal: preAborted.signal }),
+    null,
+  );
+
+  const syncLive = buildLiveTacticalAnalystContext(liveInput);
+  const asyncLive = await buildLiveTacticalAnalystContextAsync(liveInput);
+  assert.equal(asyncLive, syncLive);
+
+  // Empty save fast path in buildLiveTacticalAnalystContextAsync
+  const emptyLiveInput = {
+    ...liveInput,
+    players: [],
+    hydratedFmSave: null,
+  };
+  assert.equal(
+    await buildLiveTacticalAnalystContextAsync(emptyLiveInput),
+    buildLiveTacticalAnalystContext(emptyLiveInput),
+  );
+
+  // Direct evaluateAndEnrichAnalystShortlistAsync pre-abort and empty pool parity
+  const audit = buildSquadTransferAudit(players, '15/08/2027', {
+    balanceNum: 4_500_000,
+    transferBudgetRemaining: 6_000_000,
+  });
+  assert.equal(
+    await evaluateAndEnrichAnalystShortlistAsync(
+      { shortlistTargets, squadPlayers: players, audit },
+      { signal: preAborted.signal },
+    ),
+    null,
+  );
+  const emptyAsync = await evaluateAndEnrichAnalystShortlistAsync({
+    shortlistTargets: [],
+    squadPlayers: players,
+    audit,
+  });
+  assert.ok(emptyAsync);
+  assert.equal(emptyAsync.items.length, 0);
 });

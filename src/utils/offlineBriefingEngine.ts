@@ -67,7 +67,11 @@ import {
 import { resolveSaveCompatibility } from './fm27SaveCompatibility';
 import { filterKnowledgeEntriesForGrounding } from './knowledgeGrounding';
 import { VERIFICATION_TIER_META } from './metricExplainers';
-import { hasWarmShortlistEvaluationCache, mapExactSlotToBucketCode } from './shortlistAdviceEngine';
+import {
+  hasWarmShortlistEvaluationCache,
+  mapExactSlotToBucketCode,
+  type ShortlistAuditSummary,
+} from './shortlistAdviceEngine';
 import { classifyExactPositionSlot } from './recruitmentHelpers';
 import {
   countRealisticLoanCandidates,
@@ -81,6 +85,7 @@ import {
 import {
   buildAnalystWindowTransferPlan,
   evaluateAndEnrichAnalystShortlist,
+  evaluateAndEnrichAnalystShortlistAsync,
   resolveAnalystBudgetLedger,
   resolveAnalystShortlistPool,
 } from './analystRecruitmentHelpers';
@@ -616,11 +621,261 @@ function appendPlaybookEntries(
   }
 }
 
+export interface OfflineBriefingAsyncOptions {
+  signal?: AbortSignal;
+  sliceBudgetMs?: number;
+}
+
 /**
  * Deterministic, 100% local FM27 Director of Football & Tactical Briefing engine.
  * Works fully offline, never fabricates data, and never exposes raw CA/PA.
  */
 export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): OfflineBriefingResponse {
+  return buildOfflineTacticalBriefingCore(input);
+}
+
+function findOfflinePositionBucket(query: string): PositionBucketCode | null {
+  const lower = query.toLowerCase();
+  return lower ? (POSITION_BUCKET_PATTERNS.find(([re]) => re.test(lower))?.[1] ?? null) : null;
+}
+
+function resolveOfflineAuditFinances(
+  input: OfflineBriefingInput,
+  transferBudgetRemaining: number | null,
+  currencySymbol: ReturnType<typeof resolveCurrencySymbol>,
+) {
+  const hydrated = input.hydratedFmSave ?? null;
+  const f = hydrated?.decodedPayload?.finances;
+  const balanceLabel = hydrated?.balanceLabel || input.balance || undefined;
+  const wageSpendLabel = hydrated?.wageComplianceLabel || input.wageSpend || undefined;
+  if (!f && hydrated?.canonicalBalanceNum === undefined && !balanceLabel && !wageSpendLabel) {
+    return undefined;
+  }
+  return {
+    balanceNum: hydrated?.canonicalBalanceNum ?? f?.balance ?? null,
+    wagePayrollWeekly: f?.wagePayrollWeekly ?? null,
+    wageBudgetWeekly: f?.wageBudgetWeekly ?? null,
+    transferBudgetRemaining,
+    balanceLabel,
+    wageSpendLabel,
+    currencySymbol,
+    monthlyBurnRate: hydrated?.financialRunway?.monthlyBurnRate ?? null,
+  };
+}
+
+function prepareOfflineShortlistEvaluation(
+  input: OfflineBriefingInput,
+  effectiveQuery: string,
+  inheritedQuery: string,
+  audit: ReturnType<typeof buildSquadTransferAudit>,
+  lastMatchTactic: ReturnType<typeof buildLastMatchTacticBlueprint>,
+  budgetLedger: ReturnType<typeof resolveAnalystBudgetLedger>,
+) {
+  const hydrated = input.hydratedFmSave ?? null;
+  const decoded = hydrated?.decodedPayload ?? null;
+  const currentRequestedBucket = findOfflinePositionBucket(effectiveQuery);
+  const requestedBucket =
+    currentRequestedBucket ?? (inheritedQuery ? findOfflinePositionBucket(inheritedQuery) : null);
+  const storedAgentQuotes = tryRead<ShortlistAgentQuoteMap>(
+    () => readShortlistAgentQuotes(input.storage),
+    {},
+  );
+  const {
+    effectiveShortlistTargets: resolvedShortlistTargets,
+    allShortlistSourceTargets,
+    resolvedAgentQuotes: agentQuotes,
+  } = resolveAnalystShortlistPool({
+    inGameShortlist: decoded?.recruitmentTargets ?? hydrated?.recruitmentTargets ?? [],
+    trackedTargets: input.trackedTargets ?? [],
+    importedScoutingTargets: input.importedScoutingTargets ?? [],
+    storedAgentQuotes,
+  });
+  const clubDnaWeights =
+    resolvedShortlistTargets.length > 0
+      ? tryRead(() => loadPersistedClubDnaWeights(input.storage), undefined)
+      : undefined;
+  const divisionBenchmarks = hydrated?.divisionBenchmarks ?? null;
+  const transferBudgetRemaining = budgetLedger.reconciledTransferBudgetRemaining;
+  const pendingBidsTransferBudgetRemaining = budgetLedger.pendingBidsTransferBudgetRemaining;
+  const managedClubReputation = normalizePositiveClubReputation(
+    decoded?.meta?.clubReputation ?? hydrated?.clubReputation,
+  );
+  const managedClubCountry = hydrated?.clubCountry ?? decoded?.meta?.clubCountry ?? null;
+  const gameDateIso = decoded?.meta?.gameDateIso ?? null;
+
+  const wantsFullWindowPlan =
+    EXPLICIT_WINDOW_PLAN_PATTERN.test(effectiveQuery) ||
+    (!currentRequestedBucket &&
+      Boolean(inheritedQuery) &&
+      EXPLICIT_WINDOW_PLAN_PATTERN.test(inheritedQuery));
+  let targetsToEvaluate = resolvedShortlistTargets;
+  let usedBucketPreFilter = false;
+  if (requestedBucket && resolvedShortlistTargets.length > 0 && !wantsFullWindowPlan) {
+    const isWarmFullPool = hasWarmShortlistEvaluationCache({
+      shortlistTargets: resolvedShortlistTargets,
+      squadPlayers: input.players,
+      audit,
+      divisionBenchmarks,
+      lastMatchTactic,
+      clubDnaWeights,
+      transferBudgetRemaining,
+      pendingBidsTransferBudgetRemaining,
+      managedClubCountry,
+      gameDateIso,
+    });
+    if (!isWarmFullPool) {
+      const bucketCandidates = resolvedShortlistTargets.filter(
+        (target) =>
+          mapExactSlotToBucketCode(classifyExactPositionSlot(target.primaryPosition)) ===
+          requestedBucket,
+      );
+      if (
+        bucketCandidates.some((target) => !isRawTargetExcludedByAgentQuote(target, agentQuotes))
+      ) {
+        targetsToEvaluate = bucketCandidates;
+        usedBucketPreFilter = true;
+      }
+    }
+  }
+
+  return {
+    requestedBucket,
+    resolvedShortlistTargets,
+    agentQuotes,
+    usedBucketPreFilter,
+    wantsFullWindowPlan,
+    budgetLedger,
+    evalInput: {
+      shortlistTargets: applyAgentQuotesToTargets(
+        targetsToEvaluate,
+        storedAgentQuotes,
+        allShortlistSourceTargets,
+      ),
+      squadPlayers: input.players,
+      audit,
+      divisionBenchmarks,
+      lastMatchTactic,
+      clubDnaWeights,
+      transferBudgetRemaining,
+      pendingBidsTransferBudgetRemaining,
+      managedClubReputation,
+      managedClubCountry,
+      gameDateIso,
+    },
+  };
+}
+
+function resolveOfflineLastTactic(
+  input: OfflineBriefingInput,
+  activeTacticIndex: number,
+  savedTacticCount: number,
+  liveDict: ReturnType<typeof loadFm27BinaryDictionary>,
+) {
+  if (input.liveLastMatchTactic != null) return input.liveLastMatchTactic;
+  const hydrated = input.hydratedFmSave ?? null;
+  const decoded = hydrated?.decodedPayload ?? null;
+  if (!decoded) return hydrated?.lastMatchTactic ?? null;
+  return (
+    buildLastMatchTacticBlueprint(
+      decoded,
+      input.players,
+      activeTacticIndex,
+      loadTacticRoleOverrides(input.storage),
+      liveDict,
+      input.storage,
+    ) ??
+    (savedTacticCount > 1 && activeTacticIndex > 0 ? null : (hydrated?.lastMatchTactic ?? null))
+  );
+}
+
+/**
+ * Time-sliced cancellable counterpart to `buildOfflineTacticalBriefing` (R873).
+ * Awaits `evaluateAndEnrichAnalystShortlistAsync` on the `shortlist_and_recruitment` branch
+ * and returns `null` when `signal` is aborted.
+ */
+export async function buildOfflineTacticalBriefingAsync(
+  input: OfflineBriefingInput,
+  asyncOptions: OfflineBriefingAsyncOptions = {},
+): Promise<OfflineBriefingResponse | null> {
+  if (asyncOptions.signal?.aborted) return null;
+  const hydrated = input.hydratedFmSave ?? null;
+  const decoded = hydrated?.decodedPayload ?? null;
+  const activeBuild = decoded?.meta ? resolveSaveCompatibility(decoded.meta).build : null;
+  const hasLoadedSave = Boolean(input.players && input.players.length > 0);
+  const [intent, effectiveQuery, , inheritedQuery = ''] = resolveEffectiveOfflineIntent(
+    input.userQuery,
+    input.priorTurnsForHistory,
+    activeBuild,
+    input.players,
+  );
+
+  if (!hasLoadedSave || intent !== 'shortlist_and_recruitment') {
+    return buildOfflineTacticalBriefingCore(input);
+  }
+
+  const club = input.clubName && input.clubName !== '--' ? input.clubName : 'Your Club';
+  const saveDate = input.saveDate && input.saveDate !== '--' ? input.saveDate : '--';
+  const currencySymbol = resolveCurrencySymbol(
+    input.balance,
+    input.wageSpend,
+    hydrated?.balanceLabel,
+    hydrated?.wageComplianceLabel,
+    input.currencySymbol,
+  );
+  const budgetLedger = resolveAnalystBudgetLedger({
+    decoded,
+    hydratedFmSave: hydrated,
+    players: input.players,
+    priorSnapshots: input.priorSnapshots ?? null,
+    clubName: club,
+    saveDate,
+    currencySymbol,
+  });
+  const savedTactics = decoded?.tactics;
+  const savedTacticCount = savedTactics?.length ?? 0;
+  const activeTacticIndex = resolveActiveSavedTacticIndex(
+    savedTactics,
+    input.selectedSavedTacticIndex ?? 0,
+  );
+  const lastMatchTactic = resolveOfflineLastTactic(
+    input,
+    activeTacticIndex,
+    savedTacticCount,
+    loadFm27BinaryDictionary(input.storage),
+  );
+  const audit = buildSquadTransferAudit(
+    input.players,
+    saveDate,
+    resolveOfflineAuditFinances(
+      input,
+      budgetLedger.reconciledTransferBudgetRemaining,
+      currencySymbol,
+    ),
+    hydrated?.divisionBenchmarks ?? null,
+    buildTransferAuditLeagueContext(hydrated),
+  );
+  const prep = prepareOfflineShortlistEvaluation(
+    input,
+    effectiveQuery,
+    inheritedQuery,
+    audit,
+    lastMatchTactic,
+    budgetLedger,
+  );
+
+  const shortlistAudit = await evaluateAndEnrichAnalystShortlistAsync(prep.evalInput, asyncOptions);
+  if (shortlistAudit === null || asyncOptions.signal?.aborted) return null;
+
+  return buildOfflineTacticalBriefingCore(input, { prep, shortlistAudit });
+}
+
+function buildOfflineTacticalBriefingCore(
+  input: OfflineBriefingInput,
+  precomputed?: {
+    prep: ReturnType<typeof prepareOfflineShortlistEvaluation>;
+    shortlistAudit: ShortlistAuditSummary;
+  },
+): OfflineBriefingResponse {
   const club = input.clubName && input.clubName !== '--' ? input.clubName : 'Your Club';
   const saveDate = input.saveDate && input.saveDate !== '--' ? input.saveDate : '--';
   const hydrated = input.hydratedFmSave ?? null;
@@ -921,30 +1176,12 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   const getSetPiecePlan = createLazy(() => buildDynamicSetPieceRoutines(input.players));
 
   const getAuditBundle = createLazy(() => {
-    const f = decoded?.finances;
     const { reconciledTransferBudgetRemaining } = getBudgetLedger();
-    const bench = hydrated?.divisionBenchmarks ?? null;
-    const balanceLabel = hydrated?.balanceLabel || input.balance || undefined;
-    const wageSpendLabel = hydrated?.wageComplianceLabel || input.wageSpend || undefined;
-    const auditFinances =
-      f || hydrated?.canonicalBalanceNum !== undefined || balanceLabel || wageSpendLabel
-        ? {
-            balanceNum: hydrated?.canonicalBalanceNum ?? f?.balance ?? null,
-            wagePayrollWeekly: f?.wagePayrollWeekly ?? null,
-            wageBudgetWeekly: f?.wageBudgetWeekly ?? null,
-            transferBudgetRemaining: reconciledTransferBudgetRemaining,
-            balanceLabel,
-            wageSpendLabel,
-            currencySymbol,
-            monthlyBurnRate: hydrated?.financialRunway?.monthlyBurnRate ?? null,
-          }
-        : undefined;
-
     const audit = buildSquadTransferAudit(
       input.players,
       saveDate,
-      auditFinances,
-      bench,
+      resolveOfflineAuditFinances(input, reconciledTransferBudgetRemaining, currencySymbol),
+      hydrated?.divisionBenchmarks ?? null,
       buildTransferAuditLeagueContext(hydrated),
     );
     const sellCandidates = audit.playerAdvice.filter(
@@ -960,21 +1197,8 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
 
   const getLiveDict = createLazy(() => loadFm27BinaryDictionary(input.storage));
 
-  const getLastTactic = () => {
-    if (input.liveLastMatchTactic != null) return input.liveLastMatchTactic;
-    if (!decoded) return hydrated?.lastMatchTactic ?? null;
-    return (
-      buildLastMatchTacticBlueprint(
-        decoded,
-        input.players,
-        activeTacticIndex,
-        loadTacticRoleOverrides(input.storage),
-        getLiveDict(),
-        input.storage,
-      ) ??
-      (savedTacticCount > 1 && activeTacticIndex > 0 ? null : (hydrated?.lastMatchTactic ?? null))
-    );
-  };
+  const getLastTactic = () =>
+    resolveOfflineLastTactic(input, activeTacticIndex, savedTacticCount, getLiveDict());
 
   const getGovernance = () => {
     if (input.liveGovernance != null) return input.liveGovernance;
@@ -1458,98 +1682,31 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         currentQueryCtx.requestedAttributes.length > 0
           ? currentQueryCtx.requestedAttributes
           : (priorQueryCtx?.requestedAttributes ?? []);
-      const findPositionBucket = (query: string): PositionBucketCode | null => {
-        const lower = query.toLowerCase();
-        return lower
-          ? (POSITION_BUCKET_PATTERNS.find(([re]) => re.test(lower))?.[1] ?? null)
-          : null;
-      };
-      const currentRequestedBucket = findPositionBucket(effectiveQuery);
-      const requestedBucket =
-        currentRequestedBucket ?? (inheritedQuery ? findPositionBucket(inheritedQuery) : null);
       const primaryRequestedAttr = requestedAttributes[0] ?? null;
-      const storedAgentQuotes = tryRead<ShortlistAgentQuoteMap>(
-        () => readShortlistAgentQuotes(input.storage),
-        {},
-      );
+      const prep =
+        precomputed?.prep ??
+        prepareOfflineShortlistEvaluation(
+          input,
+          effectiveQuery,
+          inheritedQuery,
+          getAuditBundle()[0],
+          getLastTactic(),
+          getBudgetLedger(),
+        );
       const {
-        effectiveShortlistTargets: resolvedShortlistTargets,
-        allShortlistSourceTargets,
-        resolvedAgentQuotes: agentQuotes,
-      } = resolveAnalystShortlistPool({
-        inGameShortlist: decoded?.recruitmentTargets ?? hydrated?.recruitmentTargets ?? [],
-        trackedTargets: input.trackedTargets ?? [],
-        importedScoutingTargets: input.importedScoutingTargets ?? [],
-        storedAgentQuotes,
-      });
-      const clubDnaWeights =
-        resolvedShortlistTargets.length > 0
-          ? tryRead(() => loadPersistedClubDnaWeights(input.storage), undefined)
-          : undefined;
+        requestedBucket,
+        resolvedShortlistTargets,
+        agentQuotes,
+        usedBucketPreFilter,
+        wantsFullWindowPlan,
+        budgetLedger,
+      } = prep;
       const isRawExcludedTarget = (target: RecruitmentTarget): boolean =>
         isRawTargetExcludedByAgentQuote(target, agentQuotes);
-      const budgetLedger = getBudgetLedger();
-      const audit = getAuditBundle()[0];
-      const lastMatchTactic = getLastTactic();
-      const divisionBenchmarks = hydrated?.divisionBenchmarks ?? null;
-      const transferBudgetRemaining = budgetLedger.reconciledTransferBudgetRemaining;
-      const pendingBidsTransferBudgetRemaining = budgetLedger.pendingBidsTransferBudgetRemaining;
-      const managedClubReputation = normalizePositiveClubReputation(
-        decoded?.meta?.clubReputation ?? hydrated?.clubReputation,
-      );
-      const managedClubCountry = hydrated?.clubCountry ?? decoded?.meta?.clubCountry ?? null;
-      const gameDateIso = decoded?.meta?.gameDateIso ?? null;
+      const audit = prep.evalInput.audit;
 
-      const wantsFullWindowPlan =
-        EXPLICIT_WINDOW_PLAN_PATTERN.test(effectiveQuery) ||
-        (!currentRequestedBucket &&
-          Boolean(inheritedQuery) &&
-          EXPLICIT_WINDOW_PLAN_PATTERN.test(inheritedQuery));
-      let targetsToEvaluate = resolvedShortlistTargets;
-      let usedBucketPreFilter = false;
-      if (requestedBucket && resolvedShortlistTargets.length > 0 && !wantsFullWindowPlan) {
-        const isWarmFullPool = hasWarmShortlistEvaluationCache({
-          shortlistTargets: resolvedShortlistTargets,
-          squadPlayers: input.players,
-          audit,
-          divisionBenchmarks,
-          lastMatchTactic,
-          clubDnaWeights,
-          transferBudgetRemaining,
-          pendingBidsTransferBudgetRemaining,
-          managedClubCountry,
-          gameDateIso,
-        });
-        if (!isWarmFullPool) {
-          const bucketCandidates = resolvedShortlistTargets.filter(
-            (target) =>
-              mapExactSlotToBucketCode(classifyExactPositionSlot(target.primaryPosition)) ===
-              requestedBucket,
-          );
-          if (bucketCandidates.some((target) => !isRawExcludedTarget(target))) {
-            targetsToEvaluate = bucketCandidates;
-            usedBucketPreFilter = true;
-          }
-        }
-      }
-
-      const shortlistAudit = evaluateAndEnrichAnalystShortlist({
-        shortlistTargets: applyAgentQuotesToTargets(
-          targetsToEvaluate,
-          storedAgentQuotes,
-          allShortlistSourceTargets,
-        ),
-        squadPlayers: input.players,
-        audit,
-        divisionBenchmarks,
-        lastMatchTactic,
-        clubDnaWeights,
-        transferBudgetRemaining,
-        pendingBidsTransferBudgetRemaining,
-        managedClubReputation,
-        managedClubCountry,
-        gameDateIso,
-      });
+      const shortlistAudit =
+        precomputed?.shortlistAudit ?? evaluateAndEnrichAnalystShortlist(prep.evalInput);
       const { items, budgetBlocked } = shortlistAudit;
       const isExcludedTarget = (item: (typeof items)[number]): boolean =>
         isRawExcludedTarget(item.target);

@@ -19,6 +19,8 @@ import {
   findMentorMarketSignings,
   MAX_MARKET_SIMULATION_CANDIDATES,
   MAX_MENTOR_MARKET_RESULTS,
+  prepareMentoringSolverContext,
+  simulateMentorMarketCandidate,
   type SquadInfluenceMapGroupInput,
 } from './mentoringOptimizer';
 import { prepareMentorMarketIndex, queryMentorMarketIndex } from './mentoringMapAndMarket';
@@ -785,6 +787,253 @@ describe('R605: findMentorMarketSignings', () => {
     const emptyResult = queryMentorMarketIndex(emptyIndex, { maxFee: 1_000_000 });
     assert.equal(emptyResult.candidates.length, 0);
     assert.equal(emptyResult.totalTargetsCount, targets.length);
+  });
+
+  test('R873: simulateMentorMarketCandidate matches buildMentoringOptimizationPlan across existing groups, GK isolation, tie-breaks, and byNormName fallback', () => {
+    const squad: PlayerRecord[] = [
+      makePlayer({
+        id: 'gk-m1',
+        uid: 3001,
+        name: 'GK Vet',
+        position: 'GK',
+        age: 31,
+        personality: 'Professional',
+        attributes: { determination: 15, leadership: 14 },
+      }),
+      makePlayer({
+        id: 'gk-y1',
+        uid: 3002,
+        name: 'GK Kid A',
+        position: 'GK',
+        age: 19,
+        ability: 2.0,
+        potential: 4.5,
+        personality: 'Balanced',
+        attributes: { determination: 12, leadership: 8 },
+      }),
+      makePlayer({
+        id: 'gk-y2',
+        uid: 3003,
+        name: 'GK Kid B',
+        position: 'GK',
+        age: 18,
+        ability: 1.8,
+        potential: 4.2,
+        personality: 'Balanced',
+        attributes: { determination: 11, leadership: 7 },
+      }),
+      makePlayer({
+        id: 'dc-m1',
+        uid: 3004,
+        name: 'Anchor CB',
+        position: 'DC',
+        age: 29,
+        personality: 'Resolute',
+        attributes: { determination: 16, leadership: 15 },
+      }),
+      makePlayer({
+        id: 'dc-y1',
+        uid: 3005,
+        name: 'Young CB A',
+        position: 'DC',
+        age: 19,
+        ability: 2.2,
+        potential: 4.5,
+        personality: 'Balanced',
+        attributes: { determination: 12, leadership: 8 },
+      }),
+      makePlayer({
+        id: 'dc-y2',
+        uid: 3006,
+        name: 'Young CB B',
+        position: 'DC',
+        age: 20,
+        ability: 2.3,
+        potential: 4.4,
+        personality: 'Balanced',
+        attributes: { determination: 13, leadership: 9 },
+      }),
+      makePlayer({
+        id: 'mc-y1',
+        uid: 3007,
+        name: 'Young Mid A',
+        position: 'MC',
+        age: 19,
+        ability: 2.1,
+        potential: 4.6,
+        personality: 'Balanced',
+        attributes: { determination: 11, leadership: 8 },
+      }),
+      makePlayer({
+        id: 'mc-y2',
+        uid: 3008,
+        name: 'Young Mid B',
+        position: 'MC',
+        age: 18,
+        ability: 2.0,
+        potential: 4.5,
+        personality: 'Balanced',
+        attributes: { determination: 10, leadership: 7 },
+      }),
+    ];
+
+    // Existing group 1 is clean; existing group 2 references a departed player "Departed Captain"
+    const existingGroups = [
+      {
+        groupNumber: 1,
+        label: 'Defenders Core',
+        members: ['Anchor CB', 'Young CB A', 'Young CB B'],
+      },
+      {
+        groupNumber: 2,
+        label: 'Legacy Midfield',
+        members: ['Departed Captain', 'Young Mid A', 'Young Mid B'],
+      },
+    ];
+
+    const context = prepareMentoringSolverContext(squad, existingGroups);
+    const candidates: PlayerRecord[] = [
+      // Normal outfield mentor
+      makePlayer({
+        id: 'sim-mid-1',
+        uid: 9101,
+        name: 'Midfield Leader',
+        position: 'MC',
+        age: 29,
+        personality: 'Model Citizen',
+        attributes: { determination: 18, leadership: 17 },
+      }),
+      // Identical tie-break candidate with different id
+      makePlayer({
+        id: 'sim-mid-2',
+        uid: 9102,
+        name: 'Midfield Twin',
+        position: 'MC',
+        age: 29,
+        personality: 'Model Citizen',
+        attributes: { determination: 18, leadership: 17 },
+      }),
+      // GK mentor testing GK isolation
+      makePlayer({
+        id: 'sim-gk-1',
+        uid: 9103,
+        name: 'Elite GK Vet',
+        position: 'GK',
+        age: 32,
+        personality: 'Model Professional',
+        attributes: { determination: 19, leadership: 18 },
+      }),
+      // Shares normalized name with departed member in existingGroups (byNormName fallback)
+      makePlayer({
+        id: 'sim-departed-match',
+        uid: 9104,
+        name: '  departed captain ',
+        position: 'MC',
+        age: 30,
+        personality: 'Model Citizen',
+        attributes: { determination: 18, leadership: 16 },
+      }),
+      // Ineligible mentor (low det risk personality) exercises non-mentor fallback path
+      makePlayer({
+        id: 'sim-ineligible',
+        uid: 9105,
+        name: 'Slack Senior',
+        position: 'ST',
+        age: 28,
+        personality: 'Slack',
+        attributes: { determination: 4, leadership: 5 },
+      }),
+    ];
+
+    for (const candidate of candidates) {
+      const sim = simulateMentorMarketCandidate(context, candidate);
+      const refPlan = buildMentoringOptimizationPlan([...squad, candidate], existingGroups);
+      const refAssigned = refPlan.recommendedGroups.find((g) =>
+        g.mentors.some((m) => m.playerId === candidate.id),
+      );
+      assert.equal(
+        sim.groupCount,
+        refPlan.recommendedGroups.length,
+        `groupCount for ${candidate.id}`,
+      );
+      if (refAssigned) {
+        assert.ok(sim.assignedGroup, `expected assignedGroup for ${candidate.id}`);
+        assert.equal(sim.assignedGroup.groupIndex, refAssigned.groupIndex);
+        assert.equal(sim.assignedGroup.unitLabel, refAssigned.unitLabel);
+        assert.deepEqual(
+          sim.assignedGroup.menteeIds,
+          refAssigned.mentees.map((y) => y.playerId),
+        );
+      } else {
+        assert.equal(sim.assignedGroup, null);
+      }
+    }
+  });
+
+  test('R873: prepared solver context keeps 30-to-120 first-team player + 2,000 target market queries responsive', () => {
+    const positions = ['GK', 'DC', 'DL', 'DR', 'DM', 'MC', 'AMC', 'AML', 'AMR', 'ST'];
+    const personalities = [
+      'Model Citizen',
+      'Model Professional',
+      'Professional',
+      'Perfectionist',
+      'Resolute',
+      'Driven',
+      'Balanced',
+      'Fickle',
+    ];
+    const targets: RecruitmentTarget[] = Array.from({ length: 2_000 }, (_, idx) =>
+      makeTarget({
+        uid: 80_000 + idx,
+        name: `Bench Mentor ${idx}`,
+        primaryPosition: positions[idx % positions.length] ?? 'MC',
+        age: 26 + (idx % 9),
+        isFreeAgent: idx % 10 === 0,
+        personality: personalities[idx % 6] ?? 'Professional',
+        transferValue: idx % 10 === 0 ? 0 : 250_000 + (idx % 12) * 200_000,
+        demandedWageEur: 6_000 + (idx % 15) * 2_000,
+        attributes: {
+          determination: 14 + (idx % 7),
+          leadership: 12 + (idx % 9),
+        },
+      }),
+    );
+
+    for (const squadSize of [30, 120]) {
+      const squad: PlayerRecord[] = Array.from({ length: squadSize }, (_, idx) =>
+        makePlayer({
+          id: `r873-${squadSize}-${idx}`,
+          uid: 10_000 + squadSize * 200 + idx,
+          name: `Squad ${squadSize} Player ${idx}`,
+          position: positions[idx % positions.length] ?? 'MC',
+          age: idx % 2 === 0 ? 18 + (idx % 4) : 25 + (idx % 9),
+          ability: idx % 2 === 0 ? 2.0 : 3.2,
+          potential: idx % 2 === 0 ? 4.5 : 3.5,
+          status: idx % 2 === 0 ? 'Youth' : 'Starter',
+          squadUnit: 'First Team',
+          personality:
+            idx % 2 === 0
+              ? 'Balanced'
+              : (personalities[(idx + 3) % personalities.length] ?? 'Balanced'),
+          attributes: {
+            determination: idx % 2 === 0 ? 9 + (idx % 4) : 12 + (idx % 6),
+            leadership: idx % 2 === 0 ? 6 + (idx % 4) : 11 + (idx % 6),
+          },
+        }),
+      );
+
+      const index = prepareMentorMarketIndex(squad, targets, []);
+      const { result } = measureWithGuardrail({
+        label: `R873 queryMentorMarketIndex (${squadSize} FT players, 2,000 targets)`,
+        run: () =>
+          queryMentorMarketIndex(index, {
+            maxFee: 5_000_000,
+            maxWageWeekly: 100_000,
+          }),
+      });
+      assert.equal(result.totalTargetsCount, 2_000);
+      assert.ok(result.evaluatedCount <= MAX_MARKET_SIMULATION_CANDIDATES);
+    }
   });
 });
 

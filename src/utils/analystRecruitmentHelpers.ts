@@ -28,12 +28,16 @@ import {
 import { mergeRecruitmentTargets } from './recruitmentTargetMerge';
 import {
   evaluateInGameShortlist,
+  evaluateInGameShortlistAsync,
   type ShortlistAuditSummary,
   type ShortlistTargetAdvice,
 } from './shortlistAdviceEngine';
 import { buildResolvedAgentQuoteMap, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 import { isRawTargetExcludedByAgentQuote } from './shortlistAnalystContext';
-import { attachBidRealismToShortlistAudit } from './shortlistBidRealism';
+import {
+  attachBidRealismToShortlistAudit,
+  attachBidRealismToShortlistAuditAsync,
+} from './shortlistBidRealism';
 import type { SquadTransferAuditSummary } from './transferAudit';
 import { buildWindowTransferPlan, type WindowTransferPlan } from './windowTransferPlanner';
 
@@ -210,6 +214,70 @@ export function evaluateAndEnrichAnalystShortlist(
     managedClubCountry,
     gameDateIso,
   });
+}
+
+export interface EvaluateAndEnrichAnalystShortlistAsyncOptions {
+  signal?: AbortSignal;
+  sliceBudgetMs?: number;
+}
+
+/**
+ * Time-sliced cancellable counterpart to `evaluateAndEnrichAnalystShortlist` (R873).
+ * Yields between 16ms macrotask slices during both shortlist evaluation and bid-realism
+ * enrichment while preserving identical outputs, WeakMap caches, and AbortSignal cancellation.
+ */
+export async function evaluateAndEnrichAnalystShortlistAsync(
+  input: EvaluateAndEnrichAnalystShortlistInput,
+  asyncOptions: EvaluateAndEnrichAnalystShortlistAsyncOptions = {},
+): Promise<ShortlistAuditSummary | null> {
+  if (asyncOptions.signal?.aborted) return null;
+  const {
+    shortlistTargets,
+    squadPlayers,
+    audit,
+    divisionBenchmarks = null,
+    lastMatchTactic = null,
+    clubDnaWeights,
+    transferBudgetRemaining = null,
+    pendingBidsTransferBudgetRemaining = null,
+    managedClubReputation = null,
+    managedClubCountry = null,
+    gameDateIso = null,
+  } = input;
+
+  const baseSummary = await evaluateInGameShortlistAsync(
+    {
+      shortlistTargets,
+      squadPlayers,
+      audit,
+      divisionBenchmarks,
+      lastMatchTactic,
+      clubDnaWeights,
+      transferBudgetRemaining,
+      pendingBidsTransferBudgetRemaining,
+      managedClubCountry,
+      gameDateIso,
+    },
+    asyncOptions,
+  );
+  if (baseSummary === null || asyncOptions.signal?.aborted) return null;
+
+  if (shortlistTargets.length === 0 || baseSummary.items.length === 0) {
+    return baseSummary;
+  }
+
+  return attachBidRealismToShortlistAuditAsync(
+    baseSummary,
+    {
+      audit,
+      transferBudgetRemaining,
+      pendingBidsTransferBudgetRemaining,
+      managedClubReputation,
+      managedClubCountry,
+      gameDateIso,
+    },
+    asyncOptions,
+  );
 }
 
 export interface BuildAnalystWindowTransferPlanInput {

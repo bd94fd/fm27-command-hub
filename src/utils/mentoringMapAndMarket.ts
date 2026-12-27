@@ -17,11 +17,14 @@ import {
   isEligibleMentee,
   isFirstTeamPool,
   normalizeName,
+  prepareMentoringSolverContext,
   scoreMentoringTrioBase,
   scoreVisiblePersonality,
+  simulateMentorMarketCandidate,
   type DecodedMentoringGroup,
   type MentoringOptimizationPlan,
   type MentoringPlanOptions,
+  type MentoringSolverContext,
   type PersonalityAssessment,
   type PersonalityTier,
   type RecommendedMentoringGroup,
@@ -506,6 +509,7 @@ export interface MentorMarketPreparedIndex {
   readonly squadMutable: readonly PlayerRecord[];
   readonly existingMutable: readonly DecodedMentoringGroup[];
   readonly planOptions: MentoringPlanOptions | undefined;
+  readonly solverContext: MentoringSolverContext | null;
   readonly baselinePlan: MentoringOptimizationPlan | null;
   readonly baselineScore: number;
   readonly baselineMenteeIds: ReadonlySet<string>;
@@ -533,6 +537,7 @@ export function prepareMentorMarketIndex(
       squadMutable: [],
       existingMutable: [],
       planOptions: saveDate ? { saveDate } : undefined,
+      solverContext: null,
       baselinePlan: null,
       baselineScore: 0,
       baselineMenteeIds: new Set<string>(),
@@ -633,6 +638,7 @@ export function prepareMentorMarketIndex(
 
   const existingMutable = [...existingGroups];
   const planOptions: MentoringPlanOptions | undefined = saveDate ? { saveDate } : undefined;
+  const solverContext = prepareMentoringSolverContext(squadMutable, existingMutable);
   const baselinePlan = buildMentoringOptimizationPlan(squadMutable, existingMutable, planOptions);
   const baselineScore = scoreMentoringPlanTotal(baselinePlan);
   const baselineMenteeIds = new Set<string>();
@@ -647,6 +653,7 @@ export function prepareMentorMarketIndex(
     squadMutable,
     existingMutable,
     planOptions,
+    solverContext,
     baselinePlan,
     baselineScore,
     baselineMenteeIds,
@@ -665,7 +672,7 @@ export function queryMentorMarketIndex(
 ): MentorMarketSearchResult {
   const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-  if (index.empty || !index.baselinePlan) {
+  if (index.empty || !index.baselinePlan || !index.solverContext) {
     const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     return {
       candidates: [],
@@ -746,62 +753,51 @@ export function queryMentorMarketIndex(
         item.effectiveWageWeekly,
         item.effectiveFee,
       );
-      const simulatedPlan = buildMentoringOptimizationPlan(
-        [...index.squadMutable, synthetic],
-        index.existingMutable as DecodedMentoringGroup[],
-        index.planOptions,
-      );
-      const simulatedScore = scoreMentoringPlanTotal(simulatedPlan);
-      const marginalGain = Math.round((simulatedScore - baselineScore) * 10) / 10;
+      const simulation = simulateMentorMarketCandidate(index.solverContext, synthetic);
+      const marginalGain = Math.round((simulation.totalScore - baselineScore) * 10) / 10;
 
-      if (marginalGain <= 0) {
+      if (marginalGain <= 0 || !simulation.assignedGroup) {
         simulated = null;
       } else {
-        const assignedGroup = simulatedPlan.recommendedGroups.find((g) =>
-          g.mentors.some((m) => m.playerId === candidateId),
-        );
-        if (!assignedGroup) {
-          simulated = null;
+        const assignedGroup = simulation.assignedGroup;
+        const newlyCoveredMentees = assignedGroup.menteeIds.filter(
+          (id) => !baselineMenteeIds.has(id),
+        ).length;
+
+        let groupImpactLabel: string;
+        if (simulation.groupCount > baselinePlan.recommendedGroups.length) {
+          groupImpactLabel =
+            newlyCoveredMentees > 0
+              ? `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} · ${assignedGroup.unitLabel}`
+              : `Forms new Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
+        } else if (newlyCoveredMentees > 0) {
+          groupImpactLabel = `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} in Group ${assignedGroup.groupIndex}`;
         } else {
-          const newlyCoveredMentees = assignedGroup.mentees.filter(
-            (y) => !baselineMenteeIds.has(y.playerId),
-          ).length;
-
-          let groupImpactLabel: string;
-          if (simulatedPlan.recommendedGroups.length > baselinePlan.recommendedGroups.length) {
-            groupImpactLabel =
-              newlyCoveredMentees > 0
-                ? `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} · ${assignedGroup.unitLabel}`
-                : `Forms new Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
-          } else if (newlyCoveredMentees > 0) {
-            groupImpactLabel = `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} in Group ${assignedGroup.groupIndex}`;
-          } else {
-            groupImpactLabel = `Upgrades Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
-          }
-
-          simulated = {
-            target: item.target,
-            candidateId,
-            name: item.target.name,
-            position: item.target.primaryPosition || 'MC',
-            age: item.age,
-            currentClub: item.target.isFreeAgent
-              ? 'Free Agent'
-              : item.target.currentClub?.trim() || 'External Club',
-            isFreeAgent: item.target.isFreeAgent,
-            effectiveFee: item.effectiveFee,
-            effectiveWageWeekly: item.effectiveWageWeekly,
-            personality: item.assessment.label,
-            personalityTier: item.assessment.tier,
-            personalityScore: item.assessment.score,
-            determination: item.determination,
-            leadership: item.leadership,
-            marginalGain,
-            isBestValue: false,
-            groupImpactLabel,
-            assignedGroupLabel: `Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`,
-          };
+          groupImpactLabel = `Upgrades Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
         }
+
+        simulated = {
+          target: item.target,
+          candidateId,
+          name: item.target.name,
+          position: item.target.primaryPosition || 'MC',
+          age: item.age,
+          currentClub: item.target.isFreeAgent
+            ? 'Free Agent'
+            : item.target.currentClub?.trim() || 'External Club',
+          isFreeAgent: item.target.isFreeAgent,
+          effectiveFee: item.effectiveFee,
+          effectiveWageWeekly: item.effectiveWageWeekly,
+          personality: item.assessment.label,
+          personalityTier: item.assessment.tier,
+          personalityScore: item.assessment.score,
+          determination: item.determination,
+          leadership: item.leadership,
+          marginalGain,
+          isBestValue: false,
+          groupImpactLabel,
+          assignedGroupLabel: `Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`,
+        };
       }
       index.simulationCache.set(item.preparedIndex, simulated);
     }

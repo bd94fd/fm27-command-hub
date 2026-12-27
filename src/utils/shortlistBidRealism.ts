@@ -25,7 +25,11 @@ import {
   isEnglandDomesticTransfer,
   resolveTargetContractExpiryMonths,
 } from './contractExpiryHelper';
-import type { ShortlistAuditSummary, ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import type {
+  ShortlistAuditSummary,
+  ShortlistBudgetEvaluation,
+  ShortlistTargetAdvice,
+} from './shortlistAdviceEngine';
 import type { PositionBucketCode, SquadTransferAuditSummary } from './transferAudit';
 import { readValidTransferValue } from './valuationGuards';
 
@@ -769,130 +773,189 @@ function getOrComputeCachedWillingness(
   return value;
 }
 
-function memoOnce<T>(fn: () => T): () => T {
-  let done = false;
-  let val: T;
-  return () => {
-    if (!done) {
-      done = true;
-      val = fn();
-    }
-    return val;
-  };
-}
+const UNCOMPUTED = Symbol('uncomputed');
+const BID_REALISM_SYNC_THRESHOLD = 500;
+const BID_REALISM_ASYNC_SLICE_BUDGET_MS = 16;
 
-function createLazyBidRealismAdvice(
-  item: ShortlistTargetAdvice,
-  bidStaticKey: string,
-  bidOptions: {
+interface BidRealismRunContext {
+  readonly bk: string;
+  readonly bo: {
     currencySymbol: CurrencySymbol;
     availableTransferCash: number;
     isInDebt: boolean;
     managedClubCountry: string | null;
     gameDateIso: string | null;
     preparedEligibility: PreparedFifaEligibilityContext;
-  },
-  willingnessRepKey: string,
-  managedClubReputation: number | null,
-  pendingCashAfterBids: number | null,
-  loanBenchmarks: {
+  };
+  readonly wk: string;
+  readonly rep: number | null;
+  readonly pc: number | null;
+  readonly lb: {
     readonly firstTeamStarterFloor: number;
     readonly firstTeamRotationFloor: number;
-  },
-): ShortlistTargetAdvice {
-  const isFreeAgentTarget = item.target.isFreeAgent || item.budget.dealRoute === 'free_agent';
-  const baseBudget = item.budget;
-  const needsLazyBudget =
-    baseBudget.dealRoute === 'loan_option' ||
-    (baseBudget.dealRoute === 'cash_fee' && !baseBudget.feeLabel.startsWith('Clause '));
-  const needsLazyDealAdvice =
-    baseBudget.passesBudgetGate &&
-    (baseBudget.dealRoute === 'pre_contract' || baseBudget.dealRoute === 'cash_fee');
-
-  const resolveBid = memoOnce(() =>
-    getOrComputeCachedTargetBid(item.target, bidStaticKey, bidOptions),
-  );
-  const resolveWillingness = memoOnce(() =>
-    getOrComputeCachedWillingness(item.target, willingnessRepKey, managedClubReputation),
-  );
-  const resolveLoan = memoOnce(() => evaluateLoanTermsRealism(item, loanBenchmarks) ?? undefined);
-  const resolveBudget = memoOnce(() => {
-    let feeLabel = baseBudget.feeLabel;
-    if (baseBudget.dealRoute === 'loan_option') {
-      const loanRealism = isFreeAgentTarget ? undefined : resolveLoan();
-      if (loanRealism) {
-        const range = resolveBid().askingRangeLabel;
-        feeLabel = `Loan Enquiry · 1-Yr Cover (${range ? `${range} · ` : ''}${loanRealism.promiseSummary})`;
-      }
-    } else if (baseBudget.dealRoute === 'cash_fee' && !feeLabel.startsWith('Clause ')) {
-      feeLabel = resolveBid().askingRangeLabel || feeLabel;
-    }
-    return feeLabel === baseBudget.feeLabel ? baseBudget : { ...baseBudget, feeLabel };
-  });
-  const resolveDealAdvice = memoOnce(() => {
-    let dealStructureAdvice = item.dealStructureAdvice;
-    if (needsLazyDealAdvice) {
-      const bidEstimate = resolveBid();
-      if (baseBudget.dealRoute === 'pre_contract' && bidEstimate.u24TribunalWarning) {
-        dealStructureAdvice = bidEstimate.u24TribunalWarning;
-      } else if (
-        baseBudget.dealRoute === 'cash_fee' &&
-        bidEstimate.openingBidLabel &&
-        bidEstimate.walkAwayLabel
-      ) {
-        const leverage = bidEstimate.instalmentTip || bidEstimate.sellOnTip;
-        dealStructureAdvice = `Est. opening bid ${bidEstimate.openingBidLabel}, walk-away cap ${bidEstimate.walkAwayLabel}.${leverage ? ` ${leverage}` : ''}`;
-      }
-      if (
-        baseBudget.dealRoute === 'cash_fee' &&
-        pendingCashAfterBids !== null &&
-        typeof bidEstimate.openingBid === 'number' &&
-        bidEstimate.openingBid > pendingCashAfterBids
-      ) {
-        dealStructureAdvice = `${dealStructureAdvice} Warning: open pending bids leave ${formatClubMoney(pendingCashAfterBids, bidOptions.currencySymbol)} remaining if they complete.`;
-      }
-    }
-    return dealStructureAdvice;
-  });
-
-  const enriched = Object.defineProperties(
-    Object.create(Object.prototype),
-    Object.getOwnPropertyDescriptors(item),
-  ) as ShortlistTargetAdvice;
-  const defineLazy = <K extends keyof ShortlistTargetAdvice>(
-    key: K,
-    get: () => ShortlistTargetAdvice[K],
-  ) => {
-    Object.defineProperty(enriched, key, { configurable: true, enumerable: true, get });
   };
-  defineLazy('dealStructureAdvice', resolveDealAdvice);
-  if (needsLazyBudget) defineLazy('budget', resolveBudget);
-  defineLazy('bidEstimate', resolveBid);
-  defineLazy('willingness', resolveWillingness);
-  if (!isFreeAgentTarget) {
-    if (Boolean(item.target.isLoanCandidate) || baseBudget.dealRoute === 'loan_option') {
-      enriched.loanRealism = resolveLoan();
-    } else {
-      defineLazy('loanRealism', resolveLoan);
-    }
-  }
-
-  return enriched;
 }
 
-export function attachBidRealismToShortlistAudit(
-  summary: ShortlistAuditSummary,
-  options: {
-    audit: SquadTransferAuditSummary;
-    transferBudgetRemaining?: number | null;
-    pendingBidsTransferBudgetRemaining?: number | null;
-    managedClubReputation?: number | null;
-    managedClubCountry?: string | null;
-    gameDateIso?: string | null;
-  },
-): ShortlistAuditSummary {
-  if (summary.items.length === 0) return summary;
+export interface AttachBidRealismOptions {
+  audit: SquadTransferAuditSummary;
+  transferBudgetRemaining?: number | null;
+  pendingBidsTransferBudgetRemaining?: number | null;
+  managedClubReputation?: number | null;
+  managedClubCountry?: string | null;
+  gameDateIso?: string | null;
+}
 
+export interface AttachBidRealismAsyncOptions {
+  signal?: AbortSignal;
+  sliceBudgetMs?: number;
+}
+
+const DELEGATED_BASE_KEYS =
+  'target syntheticPlayer bucketCode exactSlot tier tierLabel badgeTone priorityScore isActionable bestIpRole bestOopRole ipRoleFitPct oopRoleFitPct dnaFitPct archetypeName archetypeScore targetIncumbent incumbentRoleLabel comparison footballDelta character matchedNeed headline howFitsNow howFitsFuture whyUpgradeOrHold'.split(
+    ' ',
+  ) as ReadonlyArray<
+    Exclude<
+      keyof ShortlistTargetAdvice,
+      'bidEstimate' | 'willingness' | 'loanRealism' | 'budget' | 'dealStructureAdvice'
+    >
+  >;
+
+class LazyBidRealismAdvice {
+  readonly _b: ShortlistTargetAdvice;
+  private readonly _c: BidRealismRunContext;
+  private readonly _f: boolean;
+  private _be: ShortlistBidEstimate | typeof UNCOMPUTED = UNCOMPUTED;
+  private _w: ShortlistWillingnessEvaluation | typeof UNCOMPUTED = UNCOMPUTED;
+  private _lr: ShortlistLoanRealismEvaluation | undefined | typeof UNCOMPUTED;
+  private _bu: ShortlistBudgetEvaluation | typeof UNCOMPUTED = UNCOMPUTED;
+  private _ds: string | typeof UNCOMPUTED = UNCOMPUTED;
+
+  constructor(base: ShortlistTargetAdvice, ctx: BidRealismRunContext) {
+    this._b = base;
+    this._c = ctx;
+    const baseBudget = base.budget;
+    const isFree = Boolean(base.target.isFreeAgent || baseBudget.dealRoute === 'free_agent');
+    this._f = isFree;
+    this._lr = isFree
+      ? undefined
+      : base.target.isLoanCandidate || baseBudget.dealRoute === 'loan_option'
+        ? (evaluateLoanTermsRealism(base, ctx.lb) ?? undefined)
+        : UNCOMPUTED;
+  }
+
+  get bidEstimate(): ShortlistBidEstimate {
+    if (this._be === UNCOMPUTED) {
+      this._be = getOrComputeCachedTargetBid(this._b.target, this._c.bk, this._c.bo);
+    }
+    return this._be;
+  }
+
+  get willingness(): ShortlistWillingnessEvaluation {
+    if (this._w === UNCOMPUTED) {
+      this._w = getOrComputeCachedWillingness(this._b.target, this._c.wk, this._c.rep);
+    }
+    return this._w;
+  }
+
+  get loanRealism(): ShortlistLoanRealismEvaluation | undefined {
+    if (this._lr === UNCOMPUTED) {
+      this._lr = evaluateLoanTermsRealism(this._b, this._c.lb) ?? undefined;
+    }
+    return this._lr;
+  }
+
+  get budget(): ShortlistBudgetEvaluation {
+    if (this._bu === UNCOMPUTED) {
+      const baseBudget = this._b.budget;
+      let feeLabel = baseBudget.feeLabel;
+      if (baseBudget.dealRoute === 'loan_option') {
+        const loanRealism = this._f ? undefined : this.loanRealism;
+        if (loanRealism) {
+          const range = this.bidEstimate.askingRangeLabel;
+          feeLabel = `Loan Enquiry · 1-Yr Cover (${range ? `${range} · ` : ''}${loanRealism.promiseSummary})`;
+        }
+      } else if (baseBudget.dealRoute === 'cash_fee' && !feeLabel.startsWith('Clause ')) {
+        feeLabel = this.bidEstimate.askingRangeLabel || feeLabel;
+      }
+      this._bu = feeLabel === baseBudget.feeLabel ? baseBudget : { ...baseBudget, feeLabel };
+    }
+    return this._bu;
+  }
+
+  get dealStructureAdvice(): string {
+    if (this._ds === UNCOMPUTED) {
+      const baseBudget = this._b.budget;
+      let advice = this._b.dealStructureAdvice;
+      if (
+        baseBudget.passesBudgetGate &&
+        (baseBudget.dealRoute === 'pre_contract' || baseBudget.dealRoute === 'cash_fee')
+      ) {
+        const bidEstimate = this.bidEstimate;
+        if (baseBudget.dealRoute === 'pre_contract' && bidEstimate.u24TribunalWarning) {
+          advice = bidEstimate.u24TribunalWarning;
+        } else if (
+          baseBudget.dealRoute === 'cash_fee' &&
+          bidEstimate.openingBidLabel &&
+          bidEstimate.walkAwayLabel
+        ) {
+          const leverage = bidEstimate.instalmentTip || bidEstimate.sellOnTip;
+          advice = `Est. opening bid ${bidEstimate.openingBidLabel}, walk-away cap ${bidEstimate.walkAwayLabel}.${leverage ? ` ${leverage}` : ''}`;
+        }
+        if (
+          baseBudget.dealRoute === 'cash_fee' &&
+          this._c.pc !== null &&
+          typeof bidEstimate.openingBid === 'number' &&
+          bidEstimate.openingBid > this._c.pc
+        ) {
+          advice = `${advice} Warning: open pending bids leave ${formatClubMoney(this._c.pc, this._c.bo.currencySymbol)} remaining if they complete.`;
+        }
+      }
+      this._ds = advice;
+    }
+    return this._ds;
+  }
+
+  toJSON(): ShortlistTargetAdvice {
+    const out: ShortlistTargetAdvice = {
+      ...this._b,
+      budget: this.budget,
+      bidEstimate: this.bidEstimate,
+      willingness: this.willingness,
+      dealStructureAdvice: this.dealStructureAdvice,
+    };
+    const loanRealism = this.loanRealism;
+    if (loanRealism !== undefined) {
+      out.loanRealism = loanRealism;
+    } else {
+      delete out.loanRealism;
+    }
+    return out;
+  }
+}
+
+for (const key of DELEGATED_BASE_KEYS) {
+  Object.defineProperty(LazyBidRealismAdvice.prototype, key, {
+    enumerable: true,
+    configurable: true,
+    get(this: LazyBidRealismAdvice) {
+      return this._b[key];
+    },
+  });
+}
+
+function createLazyBidRealismAdvice(
+  item: ShortlistTargetAdvice,
+  ctx: BidRealismRunContext,
+): ShortlistTargetAdvice {
+  return new LazyBidRealismAdvice(item, ctx) as unknown as ShortlistTargetAdvice;
+}
+
+function prepareBidRealismRun(
+  summary: ShortlistAuditSummary,
+  options: AttachBidRealismOptions,
+):
+  | { cachedSummary: ShortlistAuditSummary }
+  | { cachedSummary: null; contextKey: string; runContext: BidRealismRunContext } {
   const {
     audit,
     transferBudgetRemaining = null,
@@ -925,7 +988,7 @@ export function attachBidRealismToShortlistAudit(
   const contextKey = `${currencySymbol}|${availableTransferCash}|${pendingCashAfterBids ?? ''}|${audit.clubProfile.isInDebt ? 1 : 0}|${managedClubReputation ?? ''}|${managedClubCountry ?? ''}|${gameDateIso ?? ''}|${loanBenchmarks.firstTeamStarterFloor}|${loanBenchmarks.firstTeamRotationFloor}`;
   const cachedSummary = getCachedBidRealismEntry(BID_REALISM_SUMMARY_CACHE, summary, contextKey);
   if (cachedSummary) {
-    return cachedSummary;
+    return { cachedSummary };
   }
 
   const preparedEligibility = prepareFifaEligibilityContext({
@@ -936,40 +999,31 @@ export function attachBidRealismToShortlistAudit(
     pendingCashAfterBids !== null
       ? Math.min(availableTransferCash, pendingCashAfterBids)
       : availableTransferCash;
-  const bidOptions = {
-    currencySymbol,
-    availableTransferCash: effectiveTransferCash,
-    isInDebt: audit.clubProfile.isInDebt,
-    managedClubCountry,
-    gameDateIso,
-    preparedEligibility,
+  const runContext: BidRealismRunContext = {
+    bk: `${currencySymbol}|${managedClubCountry ?? ''}|${gameDateIso ?? ''}`,
+    bo: {
+      currencySymbol,
+      availableTransferCash: effectiveTransferCash,
+      isInDebt: audit.clubProfile.isInDebt,
+      managedClubCountry,
+      gameDateIso,
+      preparedEligibility,
+    },
+    wk: `${managedClubReputation ?? ''}`,
+    rep: managedClubReputation,
+    pc: pendingCashAfterBids,
+    lb: loanBenchmarks,
   };
-  const bidStaticKey = `${currencySymbol}|${managedClubCountry ?? ''}|${gameDateIso ?? ''}`;
-  const willingnessRepKey = `${managedClubReputation ?? ''}`;
 
-  const enrichedMap = new Map<ShortlistTargetAdvice, ShortlistTargetAdvice>();
-  const items: ShortlistTargetAdvice[] = new Array(summary.items.length);
+  return { cachedSummary: null, contextKey, runContext };
+}
 
-  for (let i = 0; i < summary.items.length; i++) {
-    const item = summary.items[i];
-    let enriched = getCachedBidRealismEntry(BID_REALISM_ITEM_CACHE, item, contextKey);
-    if (!enriched) {
-      enriched = createLazyBidRealismAdvice(
-        item,
-        bidStaticKey,
-        bidOptions,
-        willingnessRepKey,
-        managedClubReputation,
-        pendingCashAfterBids,
-        loanBenchmarks,
-      );
-      setCachedBidRealismEntry(BID_REALISM_ITEM_CACHE, item, contextKey, enriched);
-    }
-
-    items[i] = enriched;
-    enrichedMap.set(item, enriched);
-  }
-
+function finalizeEnrichedShortlistSummary(
+  summary: ShortlistAuditSummary,
+  contextKey: string,
+  items: ShortlistTargetAdvice[],
+  enrichedMap: Map<ShortlistTargetAdvice, ShortlistTargetAdvice>,
+): ShortlistAuditSummary {
   const remap = (list: ShortlistTargetAdvice[]): ShortlistTargetAdvice[] =>
     list.map((item) => enrichedMap.get(item) ?? item);
 
@@ -1000,4 +1054,88 @@ export function attachBidRealismToShortlistAudit(
   };
   setCachedBidRealismEntry(BID_REALISM_SUMMARY_CACHE, summary, contextKey, enrichedSummary);
   return enrichedSummary;
+}
+
+function getOrCreateEnrichedAdvice(
+  item: ShortlistTargetAdvice,
+  contextKey: string,
+  runContext: BidRealismRunContext,
+): ShortlistTargetAdvice {
+  let enriched = getCachedBidRealismEntry(BID_REALISM_ITEM_CACHE, item, contextKey);
+  if (!enriched) {
+    enriched = createLazyBidRealismAdvice(item, runContext);
+    setCachedBidRealismEntry(BID_REALISM_ITEM_CACHE, item, contextKey, enriched);
+  }
+  return enriched;
+}
+
+export function attachBidRealismToShortlistAudit(
+  summary: ShortlistAuditSummary,
+  options: AttachBidRealismOptions,
+): ShortlistAuditSummary {
+  if (summary.items.length === 0) return summary;
+
+  const prep = prepareBidRealismRun(summary, options);
+  if (prep.cachedSummary) return prep.cachedSummary;
+
+  const { contextKey, runContext } = prep;
+  const enrichedMap = new Map<ShortlistTargetAdvice, ShortlistTargetAdvice>();
+  const items: ShortlistTargetAdvice[] = new Array(summary.items.length);
+
+  for (let i = 0; i < summary.items.length; i++) {
+    const item = summary.items[i];
+    const enriched = getOrCreateEnrichedAdvice(item, contextKey, runContext);
+    items[i] = enriched;
+    enrichedMap.set(item, enriched);
+  }
+
+  return finalizeEnrichedShortlistSummary(summary, contextKey, items, enrichedMap);
+}
+
+/**
+ * Time-sliced cancellable bid-realism enrichment (R873).
+ * Uses the synchronous fast path for empty, cached, or small (<= 500) shortlists and
+ * yields between 16ms macrotask slices for large cold shortlists while honoring AbortSignal.
+ */
+export async function attachBidRealismToShortlistAuditAsync(
+  summary: ShortlistAuditSummary,
+  options: AttachBidRealismOptions,
+  asyncOptions: AttachBidRealismAsyncOptions = {},
+): Promise<ShortlistAuditSummary | null> {
+  const { signal, sliceBudgetMs = BID_REALISM_ASYNC_SLICE_BUDGET_MS } = asyncOptions;
+  if (signal?.aborted) return null;
+  if (summary.items.length === 0) return summary;
+
+  const prep = prepareBidRealismRun(summary, options);
+  if (prep.cachedSummary) return prep.cachedSummary;
+
+  if (summary.items.length <= BID_REALISM_SYNC_THRESHOLD) {
+    return attachBidRealismToShortlistAudit(summary, options);
+  }
+
+  const { contextKey, runContext } = prep;
+  const total = summary.items.length;
+  const enrichedMap = new Map<ShortlistTargetAdvice, ShortlistTargetAdvice>();
+  const items: ShortlistTargetAdvice[] = new Array(total);
+  const budgetMs = Math.max(4, sliceBudgetMs);
+  let sliceStart = performance.now();
+
+  for (let i = 0; i < total; i++) {
+    if ((i & 15) === 0 && i > 0) {
+      if (signal?.aborted) return null;
+      if (performance.now() - sliceStart >= budgetMs) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (signal?.aborted) return null;
+        sliceStart = performance.now();
+      }
+    }
+
+    const item = summary.items[i];
+    const enriched = getOrCreateEnrichedAdvice(item, contextKey, runContext);
+    items[i] = enriched;
+    enrichedMap.set(item, enriched);
+  }
+
+  if (signal?.aborted) return null;
+  return finalizeEnrichedShortlistSummary(summary, contextKey, items, enrichedMap);
 }

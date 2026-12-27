@@ -15,8 +15,10 @@ import { hasWarmShortlistEvaluationCache } from './shortlistAdviceEngine';
 import {
   buildAnalystWindowTransferPlan,
   evaluateAndEnrichAnalystShortlist,
+  evaluateAndEnrichAnalystShortlistAsync,
   resolveAnalystBudgetLedger,
   resolveAnalystShortlistPool,
+  type EvaluateAndEnrichAnalystShortlistInput,
 } from './analystRecruitmentHelpers';
 import {
   buildCompactShortlistSummaryBlock,
@@ -607,7 +609,18 @@ interface AnalystSnapshotCacheKey {
   storageValues: readonly (string | null)[];
 }
 
-type CachedAnalystAssembler = (queryState: LiveAnalystStateInput) => string;
+export interface LiveAnalystContextAsyncOptions {
+  signal?: AbortSignal;
+  sliceBudgetMs?: number;
+}
+
+interface CachedAnalystAssembler {
+  assemble: (queryState: LiveAnalystStateInput) => string;
+  assembleAsync: (
+    queryState: LiveAnalystStateInput,
+    asyncOptions?: LiveAnalystContextAsyncOptions,
+  ) => Promise<string | null>;
+}
 
 interface CachedAnalystSnapshotEntry {
   key: AnalystSnapshotCacheKey;
@@ -2400,73 +2413,105 @@ function createCachedAnalystAssembler(
   const activeBuild = resolvedCompatibility?.build ?? null;
   const compatibilityLevel = resolvedCompatibility?.level ?? null;
 
-  return (queryState: LiveAnalystStateInput): string => {
+  const prepareRecruitmentStep = (
+    queryState: LiveAnalystStateInput,
+  ):
+    | { kind: 'none' }
+    | { kind: 'ready'; block: PriorityContextBlock }
+    | {
+        kind: 'eval';
+        evalInput: EvaluateAndEnrichAnalystShortlistInput;
+        buildBlock: (
+          shortlistAudit: ReturnType<typeof evaluateAndEnrichAnalystShortlist>,
+        ) => PriorityContextBlock;
+      } => {
     const recruitmentCases = queryState.recruitmentCases ?? [];
-    const perTurnBlocks: PriorityContextBlock[] = [...blocksBeforeRecruitment];
+    if (
+      effectiveShortlistTargets.length === 0 &&
+      recruitmentCases.length === 0 &&
+      !activeOffersLine
+    ) {
+      return { kind: 'none' };
+    }
+    const shortlistQueryCtx = detectShortlistQueryContext(
+      queryState.userQuery,
+      queryState.recentHistory,
+    );
+    const managedClubCountry = hydratedFmSave?.clubCountry ?? decoded?.meta?.clubCountry ?? null;
+    const gameDateIso = decoded?.meta?.gameDateIso ?? null;
+    const transferBudgetRemaining = reconciledTransferBudgetRemaining;
+    const clubDnaWeights =
+      effectiveShortlistTargets.length > 0
+        ? loadPersistedClubDnaWeights(queryState.storage)
+        : undefined;
+    const shouldCheckWarmCache =
+      !shortlistQueryCtx.isShortlistFocused &&
+      effectiveShortlistTargets.length > SHORTLIST_FAST_PATH_TARGET_LIMIT;
+    const unquotedTargetsForWarmCheck = shouldCheckWarmCache
+      ? effectiveShortlistTargets.filter((t) => !resolvedAgentQuotes[String(t.uid)])
+      : effectiveShortlistTargets;
+    const hasWarmCache =
+      shouldCheckWarmCache &&
+      unquotedTargetsForWarmCheck.length > 0 &&
+      hasWarmShortlistEvaluationCache({
+        shortlistTargets: unquotedTargetsForWarmCheck,
+        squadPlayers: players,
+        audit: transferAudit,
+        divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
+        lastMatchTactic: lastTactic ?? null,
+        clubDnaWeights,
+        transferBudgetRemaining,
+        pendingBidsTransferBudgetRemaining,
+        managedClubCountry,
+        gameDateIso,
+      });
 
-    if (effectiveShortlistTargets.length > 0 || recruitmentCases.length > 0 || activeOffersLine) {
-      const shortlistQueryCtx = detectShortlistQueryContext(
-        queryState.userQuery,
-        queryState.recentHistory,
-      );
-      const managedClubCountry = hydratedFmSave?.clubCountry ?? decoded?.meta?.clubCountry ?? null;
-      const gameDateIso = decoded?.meta?.gameDateIso ?? null;
-      const transferBudgetRemaining = reconciledTransferBudgetRemaining;
-      const clubDnaWeights =
-        effectiveShortlistTargets.length > 0
-          ? loadPersistedClubDnaWeights(queryState.storage)
-          : undefined;
-      const shouldCheckWarmCache =
-        !shortlistQueryCtx.isShortlistFocused &&
-        effectiveShortlistTargets.length > SHORTLIST_FAST_PATH_TARGET_LIMIT;
-      const unquotedTargetsForWarmCheck = shouldCheckWarmCache
-        ? effectiveShortlistTargets.filter((t) => !resolvedAgentQuotes[String(t.uid)])
+    const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';
+    const wrapBlock = (shortlistBlock: ReturnType<typeof buildCompactShortlistSummaryBlock>) => ({
+      id: 'recruitment',
+      tier: shortlistBlock.tier,
+      fullText: `${shortlistBlock.fullText}${offersSuffix}`,
+      compactText: appendOptionalCompactSuffix(shortlistBlock.compactText, offersSuffix),
+    });
+
+    if (shouldCheckWarmCache && !hasWarmCache) {
+      return {
+        kind: 'ready',
+        block: wrapBlock(
+          buildCompactShortlistSummaryBlock({
+            shortlistTargets: effectiveShortlistTargets,
+            recruitmentCases,
+            agentQuotes: resolvedAgentQuotes,
+          }),
+        ),
+      };
+    }
+
+    const quotedShortlistTargets =
+      effectiveShortlistTargets.length > 0
+        ? applyAgentQuotesToTargets(
+            effectiveShortlistTargets,
+            storedAgentQuotes,
+            allShortlistSourceTargets,
+          )
         : effectiveShortlistTargets;
-      const hasWarmCache =
-        shouldCheckWarmCache &&
-        unquotedTargetsForWarmCheck.length > 0 &&
-        hasWarmShortlistEvaluationCache({
-          shortlistTargets: unquotedTargetsForWarmCheck,
-          squadPlayers: players,
-          audit: transferAudit,
-          divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
-          lastMatchTactic: lastTactic ?? null,
-          clubDnaWeights,
-          transferBudgetRemaining,
-          pendingBidsTransferBudgetRemaining,
-          managedClubCountry,
-          gameDateIso,
-        });
 
-      let shortlistBlock;
-      if (shouldCheckWarmCache && !hasWarmCache) {
-        shortlistBlock = buildCompactShortlistSummaryBlock({
-          shortlistTargets: effectiveShortlistTargets,
-          recruitmentCases,
-          agentQuotes: resolvedAgentQuotes,
-        });
-      } else {
-        const quotedShortlistTargets =
-          effectiveShortlistTargets.length > 0
-            ? applyAgentQuotesToTargets(
-                effectiveShortlistTargets,
-                storedAgentQuotes,
-                allShortlistSourceTargets,
-              )
-            : effectiveShortlistTargets;
-        const shortlistAudit = evaluateAndEnrichAnalystShortlist({
-          shortlistTargets: quotedShortlistTargets,
-          squadPlayers: players,
-          audit: transferAudit,
-          divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
-          lastMatchTactic: lastTactic ?? null,
-          clubDnaWeights,
-          transferBudgetRemaining,
-          pendingBidsTransferBudgetRemaining,
-          managedClubReputation: normalizedClubReputation,
-          managedClubCountry,
-          gameDateIso,
-        });
+    return {
+      kind: 'eval',
+      evalInput: {
+        shortlistTargets: quotedShortlistTargets,
+        squadPlayers: players,
+        audit: transferAudit,
+        divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
+        lastMatchTactic: lastTactic ?? null,
+        clubDnaWeights,
+        transferBudgetRemaining,
+        pendingBidsTransferBudgetRemaining,
+        managedClubReputation: normalizedClubReputation,
+        managedClubCountry,
+        gameDateIso,
+      },
+      buildBlock: (shortlistAudit) => {
         const windowTransferPlan = buildAnalystWindowTransferPlan({
           audit: transferAudit,
           shortlistAudit,
@@ -2474,26 +2519,29 @@ function createCachedAnalystAssembler(
           agentQuotes: resolvedAgentQuotes,
           currencySymbol,
         });
-        shortlistBlock = buildShortlistAnalystBlock({
-          shortlistAudit,
-          recruitmentCases,
-          userQuery: queryState.userQuery,
-          recentHistory: queryState.recentHistory,
-          currencySymbol,
-          agentQuotes: resolvedAgentQuotes,
-          managedClubCountry,
-          gameDateIso,
-          windowTransferPlan,
-        });
-      }
-      const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';
-      perTurnBlocks.push({
-        id: 'recruitment',
-        tier: shortlistBlock.tier,
-        fullText: `${shortlistBlock.fullText}${offersSuffix}`,
-        compactText: appendOptionalCompactSuffix(shortlistBlock.compactText, offersSuffix),
-      });
-    }
+        return wrapBlock(
+          buildShortlistAnalystBlock({
+            shortlistAudit,
+            recruitmentCases,
+            userQuery: queryState.userQuery,
+            recentHistory: queryState.recentHistory,
+            currencySymbol,
+            agentQuotes: resolvedAgentQuotes,
+            managedClubCountry,
+            gameDateIso,
+            windowTransferPlan,
+          }),
+        );
+      },
+    };
+  };
+
+  const finalizePerTurnBlocks = (
+    queryState: LiveAnalystStateInput,
+    recruitmentBlock: PriorityContextBlock | null,
+  ): string => {
+    const perTurnBlocks: PriorityContextBlock[] = [...blocksBeforeRecruitment];
+    if (recruitmentBlock) perTurnBlocks.push(recruitmentBlock);
 
     if (matchPrepFormatted) {
       perTurnBlocks.push({
@@ -2571,9 +2619,44 @@ function createCachedAnalystAssembler(
       LIVE_ANALYST_SOFT_MAX_CHARS,
     );
   };
+
+  return {
+    assemble(queryState: LiveAnalystStateInput): string {
+      const step = prepareRecruitmentStep(queryState);
+      const recruitmentBlock =
+        step.kind === 'none'
+          ? null
+          : step.kind === 'ready'
+            ? step.block
+            : step.buildBlock(evaluateAndEnrichAnalystShortlist(step.evalInput));
+      return finalizePerTurnBlocks(queryState, recruitmentBlock);
+    },
+    async assembleAsync(
+      queryState: LiveAnalystStateInput,
+      asyncOptions: LiveAnalystContextAsyncOptions = {},
+    ): Promise<string | null> {
+      if (asyncOptions.signal?.aborted) return null;
+      const step = prepareRecruitmentStep(queryState);
+      let recruitmentBlock: PriorityContextBlock | null = null;
+      if (step.kind === 'ready') {
+        recruitmentBlock = step.block;
+      } else if (step.kind === 'eval') {
+        const shortlistAudit = await evaluateAndEnrichAnalystShortlistAsync(
+          step.evalInput,
+          asyncOptions,
+        );
+        if (shortlistAudit === null || asyncOptions.signal?.aborted) return null;
+        recruitmentBlock = step.buildBlock(shortlistAudit);
+      }
+      if (asyncOptions.signal?.aborted) return null;
+      return finalizePerTurnBlocks(queryState, recruitmentBlock);
+    },
+  };
 }
 
-export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): string {
+function resolveLiveAnalystAssemblerOrEmpty(
+  state: LiveAnalystStateInput,
+): { emptyContext: string } | { emptyContext: null; assembler: CachedAnalystAssembler } {
   const {
     players,
     matches,
@@ -2634,15 +2717,20 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       });
       if (kb) blocks.push(kb);
     }
-    return assemblePriorityBudgetedContext(
-      blocks,
-      MAX_LIVE_ANALYST_CONTEXT_CHARS,
-      LIVE_ANALYST_SOFT_MAX_CHARS,
-    );
+    return {
+      emptyContext: assemblePriorityBudgetedContext(
+        blocks,
+        MAX_LIVE_ANALYST_CONTEXT_CHARS,
+        LIVE_ANALYST_SOFT_MAX_CHARS,
+      ),
+    };
   }
 
   if (state.storage === null) {
-    return createCachedAnalystAssembler(state, currencySymbol, initialBlocks)(state);
+    return {
+      emptyContext: null,
+      assembler: createCachedAnalystAssembler(state, currencySymbol, initialBlocks),
+    };
   }
 
   const effectiveStorage = state.storage ?? resolveBrowserStorage();
@@ -2685,19 +2773,40 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   const existingEntry = effectiveStorage
     ? analystSnapshotCacheByStorage.get(effectiveStorage)
     : defaultNoStorageSnapshotCache;
-  let assemble: CachedAnalystAssembler;
+  let assembler: CachedAnalystAssembler;
   if (existingEntry && isSameAnalystSnapshotKey(existingEntry.key, cacheKey)) {
-    assemble = existingEntry.assemble;
+    assembler = existingEntry.assemble;
   } else {
     const snapshotState = effectiveStorage
       ? { ...state, storage: createPrefetchedStorage(effectiveStorage, storageValues) }
       : state;
-    assemble = createCachedAnalystAssembler(snapshotState, currencySymbol, initialBlocks);
-    const nextEntry: CachedAnalystSnapshotEntry = { key: cacheKey, assemble };
+    assembler = createCachedAnalystAssembler(snapshotState, currencySymbol, initialBlocks);
+    const nextEntry: CachedAnalystSnapshotEntry = { key: cacheKey, assemble: assembler };
     if (effectiveStorage) analystSnapshotCacheByStorage.set(effectiveStorage, nextEntry);
     else defaultNoStorageSnapshotCache = nextEntry;
   }
-  return assemble(state);
+  return { emptyContext: null, assembler };
+}
+
+export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): string {
+  const resolved = resolveLiveAnalystAssemblerOrEmpty(state);
+  if (resolved.emptyContext !== null) return resolved.emptyContext;
+  return resolved.assembler.assemble(state);
+}
+
+/**
+ * Time-sliced cancellable counterpart to `buildLiveTacticalAnalystContext` (R873).
+ * Shares the snapshot cache with the synchronous builder and yields between 16ms
+ * macrotask slices during shortlist evaluation and bid-realism enrichment.
+ */
+export async function buildLiveTacticalAnalystContextAsync(
+  state: LiveAnalystStateInput,
+  asyncOptions: LiveAnalystContextAsyncOptions = {},
+): Promise<string | null> {
+  if (asyncOptions.signal?.aborted) return null;
+  const resolved = resolveLiveAnalystAssemblerOrEmpty(state);
+  if (resolved.emptyContext !== null) return resolved.emptyContext;
+  return resolved.assembler.assembleAsync(state, asyncOptions);
 }
 
 /**
