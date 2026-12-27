@@ -93,6 +93,12 @@ const COPY_REPORT_LABELS: Record<'idle' | 'copied' | 'failed', string> = {
   failed: 'Copy Failed — Try Again',
 };
 
+const COPY_REPORT_ANNOUNCEMENTS: Record<'idle' | 'copied' | 'failed', string> = {
+  idle: '',
+  copied: 'Error report copied to clipboard.',
+  failed: 'Could not copy error report. Try again.',
+};
+
 interface OverlayErrorDialogProps {
   label: string;
   errorMessage: string;
@@ -290,6 +296,15 @@ function OverlayErrorDialog({
             </button>
           )}
         </div>
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+          data-testid="overlay-error-status"
+        >
+          {COPY_REPORT_ANNOUNCEMENTS[copyState]}
+        </div>
       </div>
     </div>
   );
@@ -468,10 +483,21 @@ export function AppErrorBoundaryFallback({
           </button>
         )}
       </div>
-      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-        {confirmResetPending
-          ? 'Confirm resetting local cache. Activate Tap Again to Confirm Reset, or press Escape or Cancel.'
-          : ''}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+        data-testid="inline-error-status"
+      >
+        {[
+          confirmResetPending
+            ? 'Confirm resetting local cache. Activate Tap Again to Confirm Reset, or press Escape or Cancel.'
+            : '',
+          COPY_REPORT_ANNOUNCEMENTS[copyState],
+        ]
+          .filter(Boolean)
+          .join(' ')}
       </div>
     </div>
   );

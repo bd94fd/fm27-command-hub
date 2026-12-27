@@ -1024,6 +1024,15 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             />
           </LazyBoundary>
         )}
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+          data-testid="player-shortlist-status"
+        >
+          {shortlistFeedback ?? ''}
+        </div>
       </div>
     </MobileSheetFrame>
   );

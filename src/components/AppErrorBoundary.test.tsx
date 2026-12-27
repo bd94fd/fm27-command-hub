@@ -78,20 +78,29 @@ describe('AppErrorBoundary interactive component tests', () => {
       'true',
     );
 
+    // Persistent polite status live region starts empty and announces copy outcomes
+    const inlineStatus = screen.getByTestId('inline-error-status');
+    assert.equal(inlineStatus.getAttribute('role'), 'status');
+    assert.equal(inlineStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(inlineStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(inlineStatus.textContent, '');
+
     // Copy Error Report succeeds with stubbed clipboard
     fireEvent.click(screen.getByRole('button', { name: 'Copy Error Report' }));
     await waitFor(() => {
       assert.ok(screen.getByRole('button', { name: 'Copied Error Report' }));
     });
+    assert.match(inlineStatus.textContent ?? '', /copied to clipboard/i);
     assert.equal(harness.clipboard.writtenTexts.length, 1);
     assert.ok(harness.clipboard.writtenTexts[0].includes('Corrupted squad record'));
 
-    // Copy Error Report failure updates button label
+    // Copy Error Report failure updates button label and live status
     harness.clipboard.setFailNext(true);
     fireEvent.click(screen.getByRole('button', { name: 'Copied Error Report' }));
     await waitFor(() => {
       assert.ok(screen.getByRole('button', { name: 'Copy Failed — Try Again' }));
     });
+    assert.match(inlineStatus.textContent ?? '', /could not copy error report/i);
 
     // Retry resets boundary state, increments key, calls onResetTab, and mounts recovered child
     shouldCrash = false;
@@ -193,11 +202,25 @@ describe('AppErrorBoundary interactive component tests', () => {
     fireEvent.click(screen.getByText('Player Detail could not load'));
     assert.equal(closeCalls, 0);
 
-    // Copy report inside overlay works
+    // Copy report inside overlay updates persistent polite live region on success and failure
+    const overlayStatus = screen.getByTestId('overlay-error-status');
+    assert.equal(overlayStatus.getAttribute('role'), 'status');
+    assert.equal(overlayStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(overlayStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(overlayStatus.textContent, '');
+
     fireEvent.click(screen.getByRole('button', { name: 'Copy Error Report' }));
     await waitFor(() => {
       assert.ok(screen.getByRole('button', { name: 'Copied Error Report' }));
     });
+    assert.match(overlayStatus.textContent ?? '', /copied to clipboard/i);
+
+    harness.clipboard.setFailNext(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Copied Error Report' }));
+    await waitFor(() => {
+      assert.ok(screen.getByRole('button', { name: 'Copy Failed — Try Again' }));
+    });
+    assert.match(overlayStatus.textContent ?? '', /could not copy error report/i);
 
     // Pressing Escape invokes onClose
     fireEvent.keyDown(harness.window, { key: 'Escape' });

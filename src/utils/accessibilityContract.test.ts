@@ -1495,6 +1495,44 @@ test('R650 WCAG 2.2 SC 2.1.1 & SC 1.3.1: AST contract enforces ScrollableTableRe
 test('R650 WCAG 2.2 SC 4.1.2 & SC 1.4.1: AST contract rejects roleless div/span aria-label across src and verifies ARIA fixes', async () => {
   const { parseSync } = await import('oxc-parser');
 
+  const isGuaranteedNonEmptyRoleExpr = (node: unknown): boolean => {
+    if (!node || typeof node !== 'object') return false;
+    const rec = node as Record<string, unknown>;
+    switch (rec.type) {
+      case 'Literal':
+        return typeof rec.value === 'string' && rec.value.trim().length > 0;
+      case 'JSXExpressionContainer':
+        return isGuaranteedNonEmptyRoleExpr(rec.expression);
+      case 'ParenthesizedExpression':
+      case 'TSAsExpression':
+      case 'TSSatisfiesExpression':
+      case 'TSNonNullExpression':
+        return isGuaranteedNonEmptyRoleExpr(rec.expression);
+      case 'TemplateLiteral': {
+        const quasis = (rec.quasis as Array<Record<string, unknown>> | undefined) ?? [];
+        const hasStaticText = quasis.some((q) => {
+          const val = q.value as Record<string, unknown> | undefined;
+          return typeof val?.cooked === 'string' && val.cooked.trim().length > 0;
+        });
+        if (hasStaticText) return true;
+        const exprs = (rec.expressions as unknown[] | undefined) ?? [];
+        return exprs.length > 0 && exprs.every((e) => isGuaranteedNonEmptyRoleExpr(e));
+      }
+      case 'ConditionalExpression':
+        return (
+          isGuaranteedNonEmptyRoleExpr(rec.consequent) &&
+          isGuaranteedNonEmptyRoleExpr(rec.alternate)
+        );
+      case 'LogicalExpression':
+        if (rec.operator === '&&') return false;
+        return isGuaranteedNonEmptyRoleExpr(rec.right);
+      case 'Identifier':
+        return rec.name !== 'undefined';
+      default:
+        return false;
+    }
+  };
+
   const scanRolelessLabeledGenerics = (rel: string, src: string): string[] => {
     const violations: string[] = [];
     const parsed = parseSync(rel, src);
@@ -1521,16 +1559,17 @@ test('R650 WCAG 2.2 SC 4.1.2 & SC 1.4.1: AST contract rejects roleless div/span 
                 ((attr.name as Record<string, unknown> | undefined)?.name === 'aria-label' ||
                   (attr.name as Record<string, unknown> | undefined)?.name === 'aria-labelledby'),
             );
-            const hasRole = attrs.some(
+            const roleAttr = attrs.find(
               (attr) =>
                 attr.type === 'JSXAttribute' &&
                 (attr.name as Record<string, unknown> | undefined)?.name === 'role',
             );
-            if (hasAriaName && !hasRole) {
+            const hasValidRole = roleAttr ? isGuaranteedNonEmptyRoleExpr(roleAttr.value) : false;
+            if (hasAriaName && !hasValidRole) {
               const start = typeof rec.start === 'number' ? rec.start : 0;
               const line = src.slice(0, start).split('\n').length;
               violations.push(
-                `${rel}:${line}: <${nameNode.name}> uses aria-label/aria-labelledby without an explicit semantic role`,
+                `${rel}:${line}: <${nameNode.name}> uses aria-label/aria-labelledby without a guaranteed non-empty semantic role`,
               );
             }
           }
@@ -1549,16 +1588,24 @@ test('R650 WCAG 2.2 SC 4.1.2 & SC 1.4.1: AST contract rejects roleless div/span 
   // Self-check that synthetic violations are caught and valid cases pass
   const syntheticCheck = scanRolelessLabeledGenerics(
     'synthetic.tsx',
-    `export const C = (props: Record<string, unknown>) => (
+    `export const C = (props: Record<string, unknown>, live: boolean) => (
       <>
         <div aria-label="Bad div" />
         <span aria-labelledby="bad-id" />
+        <span role={live ? 'status' : undefined} aria-label="Bad conditional undefined" />
+        <span role={live ? 'status' : ''} aria-label="Bad conditional empty" />
+        <span role={live ? 'status' : null} aria-label="Bad conditional null" />
+        <span role={live ? 'status' : false} aria-label="Bad conditional false" />
+        <span role={live && 'status'} aria-label="Bad logical" />
+        <div role="" aria-label="Bad empty role" />
         <div role="region" aria-label="Good div" />
+        <span role="status" aria-label="Good" />
+        <span role={live ? 'status' : 'note'} aria-label="Good conditional" />
         <div {...props} aria-label="Spread div" />
       </>
     );`,
   );
-  assert.equal(syntheticCheck.length, 2);
+  assert.equal(syntheticCheck.length, 8);
 
   const repoViolations: string[] = [];
   const scanDir = (dir: string) => {
@@ -1601,4 +1648,127 @@ test('R650 WCAG 2.2 SC 4.1.2 & SC 1.4.1: AST contract rejects roleless div/span 
 
   const statusOverflow = read('src/components/StatusPillOverflow.tsx');
   assert.match(statusOverflow, /<MobileSheetFrame[\s\S]{0,80}id=\{popoverId\}/);
+});
+
+test('R879 WCAG 2.2 SC 1.1.1: AST contract requires every inline <svg> in src/components/ to be aria-hidden or explicitly named', async () => {
+  const { parseSync } = await import('oxc-parser');
+
+  const isAriaHiddenTrueAttr = (attr: Record<string, unknown>): boolean => {
+    if (attr.type !== 'JSXAttribute') return false;
+    if ((attr.name as Record<string, unknown> | undefined)?.name !== 'aria-hidden') return false;
+    const val = attr.value as Record<string, unknown> | null | undefined;
+    if (!val) return true;
+    if (val.type === 'Literal') return val.value === 'true' || val.value === true;
+    if (val.type === 'JSXExpressionContainer') {
+      const expr = val.expression as Record<string, unknown> | undefined;
+      return expr?.type === 'Literal' && (expr.value === true || expr.value === 'true');
+    }
+    return false;
+  };
+
+  const hasNonEmptyStringOrExprAttr = (
+    attrs: Array<Record<string, unknown>>,
+    name: string,
+  ): boolean => {
+    const attr = attrs.find(
+      (a) =>
+        a.type === 'JSXAttribute' && (a.name as Record<string, unknown> | undefined)?.name === name,
+    );
+    if (!attr || !attr.value) return false;
+    const val = attr.value as Record<string, unknown>;
+    if (val.type === 'Literal') return typeof val.value === 'string' && val.value.trim().length > 0;
+    if (val.type === 'JSXExpressionContainer') {
+      const expr = val.expression as Record<string, unknown> | undefined;
+      if (!expr) return false;
+      if (expr.type === 'Literal') {
+        return typeof expr.value === 'string' && expr.value.trim().length > 0;
+      }
+      if (expr.type === 'Identifier' && expr.name === 'undefined') return false;
+      return true;
+    }
+    return false;
+  };
+
+  const scanUnnamedInlineSvgs = (rel: string, src: string): string[] => {
+    const violations: string[] = [];
+    const parsed = parseSync(rel, src);
+
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+      if (rec.type === 'JSXElement') {
+        const opening = rec.openingElement as Record<string, unknown> | undefined;
+        const nameNode = opening?.name as Record<string, unknown> | undefined;
+        if (nameNode?.type === 'JSXIdentifier' && nameNode.name === 'svg') {
+          const attrs = (opening?.attributes as Array<Record<string, unknown>> | undefined) ?? [];
+          const children = (rec.children as Array<Record<string, unknown>> | undefined) ?? [];
+          const isHidden = attrs.some(isAriaHiddenTrueAttr);
+          const hasRoleAndName =
+            hasNonEmptyStringOrExprAttr(attrs, 'role') &&
+            (hasNonEmptyStringOrExprAttr(attrs, 'aria-label') ||
+              hasNonEmptyStringOrExprAttr(attrs, 'aria-labelledby'));
+          const hasDirectTitleChild = children.some((child) => {
+            if (child.type !== 'JSXElement') return false;
+            const childOpening = child.openingElement as Record<string, unknown> | undefined;
+            const childName = childOpening?.name as Record<string, unknown> | undefined;
+            return childName?.type === 'JSXIdentifier' && childName.name === 'title';
+          });
+          if (!isHidden && !hasRoleAndName && !hasDirectTitleChild) {
+            const start = typeof opening?.start === 'number' ? opening.start : 0;
+            const line = src.slice(0, start).split('\n').length;
+            violations.push(
+              `${rel}:${line}: inline <svg> must declare aria-hidden="true" or an accessible name (role + aria-label/aria-labelledby, or direct <title> child)`,
+            );
+          }
+        }
+      }
+      for (const key of Object.keys(rec)) {
+        if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+        if (rec[key] && typeof rec[key] === 'object') walk(rec[key]);
+      }
+    };
+
+    walk(parsed.program);
+    return violations;
+  };
+
+  // Synthetic fixture self-check
+  const syntheticViolations = scanUnnamedInlineSvgs(
+    'synthetic-svg.tsx',
+    `export const SvgFixture = () => (
+      <>
+        <svg viewBox="0 0 10 10"><path d="M0 0" /></svg>
+        <svg aria-hidden="false" viewBox="0 0 10 10"><path d="M0 0" /></svg>
+        <svg role="img" viewBox="0 0 10 10"><path d="M0 0" /></svg>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 10 10"><path d="M0 0" /></svg>
+        <svg aria-hidden={true} viewBox="0 0 10 10"><path d="M0 0" /></svg>
+        <svg role="img" aria-label="Trend chart" viewBox="0 0 10 10"><path d="M0 0" /></svg>
+        <svg role="graphics-document" aria-labelledby="chart-heading" viewBox="0 0 10 10"><path d="M0 0" /></svg>
+        <svg viewBox="0 0 10 10"><title>Sparkline</title><path d="M0 0" /></svg>
+      </>
+    );`,
+  );
+  assert.equal(syntheticViolations.length, 3);
+
+  const repoViolations: string[] = [];
+  const scanDir = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const rel = full.replace(/\\/g, '/');
+      const src = read(rel);
+      if (!src.includes('<svg')) continue;
+      repoViolations.push(...scanUnnamedInlineSvgs(rel, src));
+    }
+  };
+  scanDir('src/components');
+  assert.deepEqual(repoViolations, []);
 });

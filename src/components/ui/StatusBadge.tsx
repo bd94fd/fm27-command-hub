@@ -54,22 +54,43 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   const wrapClass = wrap
     ? 'whitespace-normal break-words max-w-full text-left'
     : 'whitespace-nowrap';
+  const badgeClassName =
+    `inline-flex items-center gap-1 rounded-md border ${wrapClass} ${SIZE_CLASSES[size]} ${toneClass} ${className}`.trim();
+  const iconNode = icon ? (
+    <span aria-hidden="true" className="inline-flex shrink-0">
+      {icon}
+    </span>
+  ) : null;
+
+  if (live) {
+    return (
+      <span
+        data-testid={dataTestId}
+        title={title}
+        aria-label={ariaLabel}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className={badgeClassName}
+      >
+        {iconNode}
+        {children}
+      </span>
+    );
+  }
+
+  const hasStaticAriaLabel = Boolean(ariaLabel && ariaLabel.trim().length > 0);
   return (
-    <span
-      data-testid={dataTestId}
-      title={title}
-      aria-label={ariaLabel}
-      role={live ? 'status' : undefined}
-      aria-live={live ? 'polite' : undefined}
-      aria-atomic={live ? 'true' : undefined}
-      className={`inline-flex items-center gap-1 rounded-md border ${wrapClass} ${SIZE_CLASSES[size]} ${toneClass} ${className}`.trim()}
-    >
-      {icon ? (
-        <span aria-hidden="true" className="inline-flex shrink-0">
-          {icon}
-        </span>
-      ) : null}
-      {children}
+    <span data-testid={dataTestId} title={title} className={badgeClassName}>
+      {iconNode}
+      {hasStaticAriaLabel ? (
+        <>
+          <span aria-hidden="true">{children}</span>
+          <span className="sr-only">{ariaLabel}</span>
+        </>
+      ) : (
+        children
+      )}
     </span>
   );
 };

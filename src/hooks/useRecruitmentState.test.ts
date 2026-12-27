@@ -744,3 +744,55 @@ test('R793: recruitment undo callbacks become no-ops with zero storage writes af
     __resetFeedbackBusForTests();
   }
 });
+
+test('R879: addPlayerToShortlist emits feedback.success for a new player and feedback.info when already shortlisted', () => {
+  __resetFeedbackBusForTests();
+  const harness = createComponentTestHarness();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((msg) => received.push(msg));
+  try {
+    let shortlists: ShortlistRecord[] = [makeShortlistRecord('sl-1', 'Winter Targets', ['p-1'])];
+    let actions!: ReturnType<typeof useRecruitmentState>;
+
+    function WrapperHarness() {
+      actions = useRecruitmentState({
+        recruitmentCases: [],
+        setRecruitmentCases: () => {},
+        shortlists,
+        setShortlists: (updater) => {
+          shortlists = typeof updater === 'function' ? updater(shortlists) : updater;
+        },
+        trackedTargets: [],
+        setTrackedTargets: () => {},
+        hydratedFmSave: null,
+        storage: null,
+        onSelectTab: () => {},
+        onSelectPlayer: () => {},
+      });
+      return null;
+    }
+
+    const view = render(React.createElement(WrapperHarness));
+
+    // Adding a new player updates shortlist and emits feedback.success
+    actions.addPlayerToShortlist('sl-1', 'p-2');
+    assert.deepEqual(shortlists[0]?.playerIds, ['p-1', 'p-2']);
+    assert.equal(received.length, 1);
+    assert.equal(received[0]?.tone, 'success');
+    assert.match(received[0]?.text ?? '', /Added 1 player to "Winter Targets"/);
+
+    // Rerender with updated shortlists and re-add same player -> feedback.info
+    view.rerender(React.createElement(WrapperHarness));
+    actions.addPlayerToShortlist('sl-1', 'p-2');
+    assert.deepEqual(shortlists[0]?.playerIds, ['p-1', 'p-2']);
+    assert.equal(received.length, 2);
+    assert.equal(received[1]?.tone, 'info');
+    assert.match(received[1]?.text ?? '', /already in "Winter Targets"/);
+
+    view.unmount();
+  } finally {
+    off();
+    __resetFeedbackBusForTests();
+    harness.cleanup();
+  }
+});

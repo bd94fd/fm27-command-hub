@@ -396,13 +396,29 @@ describe('R466 Part B: Inline status updates screen reader announcements (WCAG 2
     __resetFeedbackBusForTests();
   });
 
-  test('StatusBadge omits live attributes by default and renders role="status", aria-live="polite", aria-atomic="true" when live is true', () => {
+  test('StatusBadge omits live attributes by default, renders sr-only text for static ariaLabel, and preserves role="status" + aria-label when live is true', () => {
     render(
       <div>
         <StatusBadge tone="neutral" data-testid="static-badge">
           Static
         </StatusBadge>
+        <StatusBadge
+          tone="critical"
+          ariaLabel="Suspended for 2 matches"
+          title="Red card suspension"
+          data-testid="static-labeled-badge"
+        >
+          Banned (2m)
+        </StatusBadge>
         <StatusBadge tone="positive" live data-testid="live-badge">
+          Saved
+        </StatusBadge>
+        <StatusBadge
+          tone="positive"
+          live
+          ariaLabel="Save status: Saved"
+          data-testid="live-labeled-badge"
+        >
           Saved
         </StatusBadge>
       </div>,
@@ -412,11 +428,29 @@ describe('R466 Part B: Inline status updates screen reader announcements (WCAG 2
     assert.equal(staticBadge.getAttribute('role'), null);
     assert.equal(staticBadge.getAttribute('aria-live'), null);
     assert.equal(staticBadge.getAttribute('aria-atomic'), null);
+    assert.equal(staticBadge.getAttribute('aria-label'), null);
+    assert.equal(staticBadge.querySelector('.sr-only'), null);
+
+    const staticLabeled = screen.getByTestId('static-labeled-badge');
+    assert.equal(staticLabeled.getAttribute('role'), null);
+    assert.equal(staticLabeled.getAttribute('aria-live'), null);
+    assert.equal(staticLabeled.getAttribute('aria-atomic'), null);
+    assert.equal(staticLabeled.getAttribute('aria-label'), null);
+    assert.equal(staticLabeled.getAttribute('title'), 'Red card suspension');
+    assert.equal(staticLabeled.querySelector('[aria-hidden="true"]')?.textContent, 'Banned (2m)');
+    assert.equal(staticLabeled.querySelector('.sr-only')?.textContent, 'Suspended for 2 matches');
 
     const liveBadge = screen.getByTestId('live-badge');
     assert.equal(liveBadge.getAttribute('role'), 'status');
     assert.equal(liveBadge.getAttribute('aria-live'), 'polite');
     assert.equal(liveBadge.getAttribute('aria-atomic'), 'true');
+
+    const liveLabeled = screen.getByTestId('live-labeled-badge');
+    assert.equal(liveLabeled.getAttribute('role'), 'status');
+    assert.equal(liveLabeled.getAttribute('aria-live'), 'polite');
+    assert.equal(liveLabeled.getAttribute('aria-atomic'), 'true');
+    assert.equal(liveLabeled.getAttribute('aria-label'), 'Save status: Saved');
+    assert.equal(liveLabeled.querySelector('.sr-only'), null);
   });
 
   test('CompareTrayToggle emits feedback.info when compare tray is full in both default and iconOnly modes', () => {

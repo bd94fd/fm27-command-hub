@@ -160,10 +160,19 @@ describe('PlayerDetailModal interactive component tests', () => {
       />,
     );
 
+    // Persistent sr-only polite live region starts empty and announces shortlist confirmation
+    const shortlistStatus = screen.getByTestId('player-shortlist-status');
+    assert.equal(shortlistStatus.getAttribute('role'), 'status');
+    assert.equal(shortlistStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(shortlistStatus.getAttribute('aria-atomic'), 'true');
+    assert.ok(shortlistStatus.className.includes('sr-only'));
+    assert.equal(shortlistStatus.textContent, '');
+
     // Click shortlist add button (PlayerQuickActionBar renders in both desktop/mobile slots, pick first)
     const addShortlistBtns = screen.getAllByRole('button', { name: /Shortlist/i });
     fireEvent.click(addShortlistBtns[0]);
     assert.deepEqual(addedShortlistCalls, [{ shortlistId: 'sl-1', playerId: 'target-1' }]);
+    assert.equal(shortlistStatus.textContent, 'Added to shortlist');
 
     // Track target button invokes onToggleTrack when provided
     const trackBtns = screen.getAllByRole('button', { name: /Track/i });

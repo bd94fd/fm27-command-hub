@@ -205,25 +205,51 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     const linkLines = container.querySelectorAll('[data-link-group]');
     assert.ok(linkLines.length >= 1);
 
-    // Click a player dot to inspect
+    // Persistent sr-only polite live region is mounted before any interaction
+    const liveStatus = screen.getByTestId('influence-map-status');
+    assert.equal(liveStatus.getAttribute('role'), 'status');
+    assert.equal(liveStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(liveStatus.getAttribute('aria-atomic'), 'true');
+    assert.ok(liveStatus.className.includes('sr-only'));
+    assert.equal(liveStatus.textContent, '');
+
+    // Pointer hover updates the visual inspector strip without spamming the live region
     const riskDot = container.querySelector('[data-player-dot="m-risk"]');
     assert.ok(riskDot);
+    act(() => {
+      fireEvent.mouseEnter(riskDot);
+    });
+    assert.ok(screen.getByTestId('influence-map-inspector').textContent?.includes('Risky Veteran'));
+    assert.equal(liveStatus.textContent, '');
+
+    // Focus updates both visual inspector and polite live region
+    const captainDot = container.querySelector('[data-player-dot="m-1"]');
+    assert.ok(captainDot);
+    act(() => {
+      fireEvent.focus(captainDot);
+    });
+    assert.ok(liveStatus.textContent?.includes('Captain Leader'));
+    assert.match(liveStatus.textContent ?? '', /Influence \d+/);
+
+    // Click a player dot to inspect and announce
     act(() => {
       fireEvent.click(riskDot);
     });
     const inspector = screen.getByTestId('influence-map-inspector');
     assert.ok(inspector.textContent?.includes('Risky Veteran'));
     assert.ok(inspector.textContent?.includes('Slack'));
+    assert.ok(liveStatus.textContent?.includes('Risky Veteran'));
+    assert.ok(liveStatus.textContent?.includes('High-Influence Risk'));
 
-    // Keyboard activation on another dot
-    const captainDot = container.querySelector('[data-player-dot="m-1"]');
-    assert.ok(captainDot);
+    // Keyboard activation on another dot updates visual inspector and live region
     act(() => {
       fireEvent.keyDown(captainDot, { key: 'Enter' });
     });
     assert.ok(
       screen.getByTestId('influence-map-inspector').textContent?.includes('Captain Leader'),
     );
+    assert.ok(liveStatus.textContent?.includes('Captain Leader'));
+    assert.ok(liveStatus.textContent?.includes('Good Mentor'));
 
     // Click a group filter chip to isolate that group
     const groupBar = screen.getByRole('group', {
