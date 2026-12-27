@@ -106,9 +106,12 @@ export function sanitizeAnalystPlayerUpdate(
   const notesOmittedOrNull = value.notes === undefined || value.notes === null;
   if (!hasStringNotes && !notesOmittedOrNull) return null;
 
+  const sanitizedNotes = hasStringNotes ? scrubRawCaPaTokens(value.notes as string) : '';
+  const hasNonEmptyNotes = sanitizedNotes.trim().length > 0;
+
   const update: AnalystPlayerUpdate = {
     name,
-    notes: hasStringNotes ? scrubRawCaPaTokens(value.notes as string) : '',
+    notes: sanitizedNotes,
   };
   let hasValidNonNoteField = false;
 
@@ -174,7 +177,7 @@ export function sanitizeAnalystPlayerUpdate(
     hasValidNonNoteField = true;
   }
 
-  if (!hasStringNotes && !hasValidNonNoteField) {
+  if (!hasNonEmptyNotes && !hasValidNonNoteField) {
     return null;
   }
 
