@@ -880,3 +880,70 @@ test('R885: buildSquadWageReview computes exact peer-group median (>=5 peers) an
   assert.equal(t3.peerRatio, 2.0);
   assert.equal(t3.isOverpaid, true);
 });
+
+test('R903: buildSquadWageReview caps stars_fallback depth at 11 Rotation players and uses retained wage share for loaned-out players', () => {
+  const starters = Array.from({ length: 8 }, (_, idx) =>
+    makePlayer({
+      id: `st-${idx + 1}`,
+      uid: 9001 + idx,
+      name: `Starter ${idx + 1}`,
+      position: 'CM',
+      age: 26,
+      ability: 4.0,
+      potential: 4.0,
+      wagePw: 10_000,
+      status: 'Starter',
+    }),
+  );
+  const rotationPlayers = Array.from({ length: 15 }, (_, idx) =>
+    makePlayer({
+      id: `rot-${idx + 1}`,
+      uid: 9101 + idx,
+      name: `Rotation ${idx + 1}`,
+      position: 'CM',
+      age: 27,
+      ability: Number((3.5 - idx * 0.05).toFixed(2)),
+      potential: 3.5,
+      wagePw: 4_000,
+      status: 'Rotation',
+    }),
+  );
+  const loanedOutPlayer = {
+    ...makePlayer({
+      id: 'lo-retained',
+      uid: 9201,
+      name: 'Loaned Out Senior',
+      position: 'ST',
+      age: 28,
+      ability: 3.0,
+      potential: 3.0,
+      wagePw: 20_000,
+      status: 'Rotation',
+      onLoan: true,
+      loanDetails: {
+        parentClub: null,
+        parentClubUid: null,
+        loanStart: '2027-08-01',
+        loanEnd: '2028-06-30',
+        loanMonthsLeft: 6,
+        parentWagePw: 20_000,
+        borrowerWagePw: 5_000,
+        wageSharePct: 25,
+      },
+    }),
+    isLoanedOut: true,
+  } as PlayerRecord;
+
+  const review = buildSquadWageReview([...starters, ...rotationPlayers, loanedOutPlayer]);
+  assert.equal(review.classificationSource, 'stars_fallback');
+  assert.equal(review.roleCounts.Starter, 8);
+  assert.equal(review.roleCounts.Depth, 11);
+  assert.equal(review.roleCounts.Surplus, 4);
+  assert.equal(review.roleCounts['Out on Loan'], 1);
+  assert.equal(review.surplusWeeklyTotal, 16_000);
+
+  const loanedRow = review.rows.find((row) => row.player.id === 'lo-retained');
+  assert.ok(loanedRow);
+  assert.equal(loanedRow.roleBucket, 'Out on Loan');
+  assert.equal(loanedRow.wagePw, 15_000);
+});

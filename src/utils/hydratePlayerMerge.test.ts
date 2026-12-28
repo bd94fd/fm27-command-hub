@@ -653,3 +653,71 @@ test('R481: preseason rollover clears last5Ratings and last5Form for both existi
   assert.equal(activeAdded.last5Form.recentRatings.length, 3);
   assert.equal(activeAdded.statsSource, 'From Recent Matches');
 });
+
+test('R903: mergeSquadWithSave preserves valid ratings and contractExpiryMonths against 0, NaN, and Infinity sentinels', () => {
+  const baseSquad = [
+    squadPlayer(501, 'Rating Zero', { rating: 7.42, contractExpiryMonths: 24 }),
+    squadPlayer(502, 'Rating NaN', { rating: 7.42, contractExpiryMonths: 24 }),
+    squadPlayer(503, 'Rating Inf', { rating: 7.42, contractExpiryMonths: 24 }),
+    squadPlayer(504, 'Rating Cleared', { rating: 7.42, contractExpiryMonths: 24 }),
+    squadPlayer(505, 'Rating Updated', { rating: 7.42, contractExpiryMonths: 24 }),
+  ];
+
+  // Preseason rollover (!allowRecentFallback) so rating: null clears, while 0 / NaN / Infinity preserve 7.42
+  const decoded = decodedWith(
+    [
+      savePlayer(501, 'Rating Zero', {
+        minutes: 0,
+        apps: '0',
+        rating: 0,
+        contractExpiryMonths: Number.NaN,
+      }),
+      savePlayer(502, 'Rating NaN', {
+        minutes: 0,
+        apps: '0',
+        rating: Number.NaN,
+        contractExpiryMonths: Number.POSITIVE_INFINITY,
+      }),
+      savePlayer(503, 'Rating Inf', {
+        minutes: 0,
+        apps: '0',
+        rating: Number.POSITIVE_INFINITY,
+        contractExpiryMonths: 0,
+      }),
+      savePlayer(504, 'Rating Cleared', {
+        minutes: 0,
+        apps: '0',
+        rating: null,
+        contractExpiryMonths: 18,
+      }),
+      savePlayer(505, 'Rating Updated', {
+        minutes: 90,
+        apps: '1',
+        rating: 7.85,
+        contractExpiryMonths: 12,
+      }),
+    ],
+    {
+      playedMatches: [],
+      leagueStanding: { played: 0 },
+    },
+  );
+
+  const result = merge(decoded, baseSquad);
+  const byUid = new Map(result.squad.map((p) => [p.uid, p]));
+
+  assert.equal(byUid.get(501)?.rating, 7.42);
+  assert.equal(byUid.get(501)?.contractExpiryMonths, 24);
+
+  assert.equal(byUid.get(502)?.rating, 7.42);
+  assert.equal(byUid.get(502)?.contractExpiryMonths, 24);
+
+  assert.equal(byUid.get(503)?.rating, 7.42);
+  assert.equal(byUid.get(503)?.contractExpiryMonths, 0);
+
+  assert.equal(byUid.get(504)?.rating, null);
+  assert.equal(byUid.get(504)?.contractExpiryMonths, 18);
+
+  assert.equal(byUid.get(505)?.rating, 7.85);
+  assert.equal(byUid.get(505)?.contractExpiryMonths, 12);
+});

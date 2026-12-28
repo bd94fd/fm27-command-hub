@@ -16,14 +16,16 @@ import type { PlayerRecord } from '../types/fm27';
 
 export type LoanSemanticsPlayer = Partial<
   Pick<PlayerRecord, 'onLoan' | 'onTrial' | 'wagePw' | 'loanDetails'>
->;
+> & {
+  isLoanedOut?: boolean;
+};
 
 /**
  * True when an active `players[]` entry is an incoming borrowed player
  * (playing for this club on loan from a parent club).
  */
 export function isIncomingLoanPlayer(player: LoanSemanticsPlayer): boolean {
-  return player.onLoan === true && player.onTrial !== true;
+  return player.onLoan === true && player.onTrial !== true && player.isLoanedOut !== true;
 }
 
 /**
@@ -45,6 +47,9 @@ export function canRenewPlayerContract(player: LoanSemanticsPlayer): boolean {
 /**
  * Resolves the weekly wage actually paid by the managed club for this player.
  *
+ * - For loaned-out players (`isLoanedOut === true`): returns the managed club's
+ *   retained weekly wage share (`Math.max(0, wagePw - borrowerWagePw)` when
+ *   finite `borrowerWagePw >= 0` is present, or `wagePw` when absent).
  * - For incoming loans: uses decoded finite `loanDetails.borrowerWagePw` when
  *   present (including `0` for zero-cost loans), falling back to finite positive
  *   `wagePw` only when `borrowerWagePw` is absent.
@@ -53,6 +58,19 @@ export function canRenewPlayerContract(player: LoanSemanticsPlayer): boolean {
  */
 export function resolveClubWeeklyWageShare(player: LoanSemanticsPlayer): number | null {
   if (player.onTrial === true) return null;
+
+  if (player.isLoanedOut === true) {
+    const fullWage =
+      typeof player.wagePw === 'number' && Number.isFinite(player.wagePw) && player.wagePw > 0
+        ? player.wagePw
+        : null;
+    if (fullWage === null) return null;
+    const borrowerWage = player.loanDetails?.borrowerWagePw;
+    if (typeof borrowerWage === 'number' && Number.isFinite(borrowerWage) && borrowerWage >= 0) {
+      return Math.max(0, fullWage - borrowerWage);
+    }
+    return fullWage;
+  }
 
   if (isIncomingLoanPlayer(player)) {
     const borrowerWage = player.loanDetails?.borrowerWagePw;

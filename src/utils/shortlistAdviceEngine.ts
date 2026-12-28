@@ -549,7 +549,10 @@ function evaluateBudgetGate(
     }
   }
 
-  const netWeeklyWageDelta = incumbent ? expectedWagePw - incumbentWage : null;
+  const netWeeklyWageDelta =
+    incumbent && Number.isFinite(expectedWagePw) && expectedWagePw > 0
+      ? expectedWagePw - incumbentWage
+      : null;
 
   // Strict Club Budget Gate — 1) Fee Check
 

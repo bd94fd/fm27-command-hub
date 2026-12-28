@@ -157,6 +157,10 @@ const EXISTING_GROUP_AUDIT_BADGES: Record<
     label: 'Remove Bad Influence',
     tone: 'critical',
   },
+  incompatible_unit: {
+    label: 'GK/Outfield Mix',
+    tone: 'critical',
+  },
   undersized: {
     label: 'Undersized (<3)',
     tone: 'critical',

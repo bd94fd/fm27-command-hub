@@ -20,6 +20,7 @@ import {
 import { parseFmPositions } from './fmPositionParser';
 import { formatStarRating, MISSING_VALUE } from './formatting';
 import { isIncomingLoanPlayer, resolveIncomingLoanMonthsLeft } from './loanSemantics';
+import { readValidStarHeadroom } from './playerMetricGuards';
 
 export interface DecodedMentoringGroup {
   groupNumber: number;
@@ -104,7 +105,13 @@ export interface RecommendedMentoringGroup {
 }
 
 export type ExistingGroupAuditStatus =
-  'healthy' | 'bad_influence' | 'weak_mentor' | 'undersized' | 'det_slip_risk' | 'needs_mentee';
+  | 'healthy'
+  | 'bad_influence'
+  | 'incompatible_unit'
+  | 'weak_mentor'
+  | 'undersized'
+  | 'det_slip_risk'
+  | 'needs_mentee';
 
 export interface ExistingGroupAudit {
   groupNumber: number;
@@ -499,9 +506,10 @@ export function isEligibleMentee(
   ),
 ): boolean {
   if (isEligibleMentor(player, assessment)) return false;
-  const headroom = player.potential - player.ability;
+  const headroom = readValidStarHeadroom(player.ability, player.potential);
   const isYouthTarget =
-    isAgeAtMost(player.age, 21) || (isAgeAtMost(player.age, 22) && headroom >= 0.5);
+    isAgeAtMost(player.age, 21) ||
+    (isAgeAtMost(player.age, 22) && headroom !== null && headroom >= 0.5);
   return isYouthTarget && assessment.score < 85;
 }
 
@@ -559,7 +567,7 @@ function buildPlayerSolverMetaEntry(p: PlayerRecord): PlayerSolverMeta {
     leadership: lead ?? 10,
     leadershipWeight: lead !== null && lead > 0 ? lead : 10,
     unit: classifyTacticalUnit(p.position),
-    headroom: Math.max(0, p.potential - p.ability),
+    headroom: readValidStarHeadroom(p.ability, p.potential) ?? 0,
     potential: p.potential,
   };
 }
@@ -951,7 +959,9 @@ export function prepareMentoringSolverContext(
   const menteeCandidates = firstTeam
     .filter((p) => !mentorIdSet.has(p.id) && isEligibleMentee(p))
     .sort((a, b) => {
-      const headroomDiff = b.potential - b.ability - (a.potential - a.ability);
+      const headroomDiff =
+        (readValidStarHeadroom(b.ability, b.potential) ?? 0) -
+        (readValidStarHeadroom(a.ability, a.potential) ?? 0);
       if (headroomDiff !== 0) return headroomDiff;
       return b.potential - a.potential || a.age - b.age || a.id.localeCompare(b.id);
     });
@@ -1380,8 +1390,9 @@ export function buildMentoringOptimizationPlan(
     const auditOtherMembers: MentoringMemberSlot[] = [];
     for (const p of resolved) {
       const assessment = scoreVisiblePersonality(p.personality, p.attributes?.determination);
-      const headroom = p.potential - p.ability;
-      const isYouthTarget = isAgeAtMost(p.age, 21) || (isAgeAtMost(p.age, 22) && headroom >= 0.5);
+      const headroom = readValidStarHeadroom(p.ability, p.potential);
+      const isYouthTarget =
+        isAgeAtMost(p.age, 21) || (isAgeAtMost(p.age, 22) && headroom !== null && headroom >= 0.5);
       if (isEligibleMentor(p, assessment)) {
         auditMentors.push(toMemberSlot(p, 'mentor'));
       } else if (isEligibleMentee(p, assessment) || isYouthTarget) {
@@ -1398,6 +1409,10 @@ export function buildMentoringOptimizationPlan(
     });
     const label = g.label || `Group ${g.groupNumber}`;
 
+    const hasMixedGoalkeeperUnit = hasIncompatibleGoalkeeperMix(
+      resolved.map((p) => classifyTacticalUnit(p.position)),
+    );
+
     if (health.badInfluenceMembers.length > 0) {
       const bad = health.badInfluenceMembers[0]!;
       return {
@@ -1406,6 +1421,15 @@ export function buildMentoringOptimizationPlan(
         members: g.members,
         status: 'bad_influence',
         note: `Remove ${bad.name} (${bad.personality || 'Low Det'}) — risk of passing weak habits onto younger group members.`,
+      };
+    }
+    if (hasMixedGoalkeeperUnit) {
+      return {
+        groupNumber: g.groupNumber,
+        label,
+        members: g.members,
+        status: 'incompatible_unit',
+        note: health.warnings.join(' '),
       };
     }
     if (!health.hasMentor && resolved.length > 0) {
@@ -1432,6 +1456,15 @@ export function buildMentoringOptimizationPlan(
         label,
         members: g.members,
         status: 'needs_mentee',
+        note: health.warnings.join(' '),
+      };
+    }
+    if (!health.isValid) {
+      return {
+        groupNumber: g.groupNumber,
+        label,
+        members: g.members,
+        status: 'incompatible_unit',
         note: health.warnings.join(' '),
       };
     }
@@ -1638,10 +1671,11 @@ export function buildMentoringOptimizationPlan(
       : youthPool
           .filter((p) => {
             const assessment = scoreVisiblePersonality(p.personality, p.attributes?.determination);
-            const headroom = p.potential - p.ability;
+            const headroom = readValidStarHeadroom(p.ability, p.potential);
             return (
               isAgeAtMost(p.age, 20) &&
               p.potential >= 3.0 &&
+              headroom !== null &&
               headroom >= 1.0 &&
               assessment.score < 75
             );

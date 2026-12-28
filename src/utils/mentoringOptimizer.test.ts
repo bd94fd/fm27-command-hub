@@ -1894,3 +1894,136 @@ test('R729: scoreMentoringTrioBase, isFirstTeamPool, and normalizeName preserve 
   // 95 + (12 + 12) + 0 + 0 + 4 = 123
   assert.equal(threeUnitScore, 123);
 });
+
+test('R903: existingGroupAudits flags mixed GK+outfield groups as incompatible_unit and readValidStarHeadroom guards ability === 0', () => {
+  const gkMentor = mkPlayer({
+    id: 'r903-gk-mentor',
+    name: 'Mixed GK Mentor',
+    position: 'GK',
+    age: 30,
+    ability: 3.5,
+    potential: 3.5,
+    personality: 'Model Citizen',
+    attributes: { ...mkPlayer().attributes, determination: 18, leadership: 17 },
+  });
+  const outfieldMentor = mkPlayer({
+    id: 'r903-dc-mentor',
+    name: 'Outfield Mentor',
+    position: 'DC',
+    age: 29,
+    ability: 3.5,
+    potential: 3.5,
+    personality: 'Model Professional',
+    attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+  });
+  const outfieldKidA = mkPlayer({
+    id: 'r903-out-kid-a',
+    name: 'Outfield Kid A',
+    position: 'MC',
+    age: 19,
+    ability: 2.0,
+    potential: 4.0,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 12, leadership: 8 },
+  });
+  const outfieldKidB = mkPlayer({
+    id: 'r903-out-kid-b',
+    name: 'Outfield Kid B',
+    position: 'ST',
+    age: 18,
+    ability: 2.0,
+    potential: 4.0,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11, leadership: 7 },
+  });
+  const undecoded22yo = mkPlayer({
+    id: 'r903-undecoded-22',
+    name: 'Undecoded TwentyTwo',
+    position: 'MC',
+    age: 22,
+    ability: 0,
+    potential: 3.0,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11, leadership: 8 },
+  });
+  const undecoded20yo = mkPlayer({
+    id: 'r903-undecoded-20',
+    name: 'Undecoded Twenty',
+    position: 'DC',
+    age: 20,
+    ability: 0,
+    potential: 4.5,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11, leadership: 8 },
+  });
+  const undecodedU21 = mkPlayer({
+    id: 'r903-undecoded-u21',
+    name: 'Undecoded Youth',
+    position: 'DC',
+    squadUnit: 'U21',
+    age: 19,
+    ability: 0,
+    potential: 3.5,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 10, leadership: 7 },
+  });
+  const validU21 = mkPlayer({
+    id: 'r903-valid-u21',
+    name: 'Valid Youth',
+    position: 'DC',
+    squadUnit: 'U21',
+    age: 19,
+    ability: 2.0,
+    potential: 3.5,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 10, leadership: 7 },
+  });
+
+  // 22-year-old with ability: 0 fails headroom gate; 20-year-old (<= 21) remains eligible
+  assert.equal(isEligibleMentee(undecoded22yo), false);
+  assert.equal(isEligibleMentee(undecoded20yo), true);
+
+  const plan = buildMentoringOptimizationPlan(
+    [
+      gkMentor,
+      outfieldMentor,
+      outfieldKidA,
+      outfieldKidB,
+      undecoded22yo,
+      undecoded20yo,
+      undecodedU21,
+      validU21,
+    ],
+    [
+      {
+        groupNumber: 1,
+        label: 'Illegal GK Mix',
+        members: ['Mixed GK Mentor', 'Outfield Kid A', 'Outfield Kid B'],
+      },
+    ],
+  );
+
+  // Mixed GK + outfield existing group must never be marked healthy
+  assert.equal(plan.existingGroupAudits.length, 1);
+  assert.equal(plan.existingGroupAudits[0]?.status, 'incompatible_unit');
+  assert.match(plan.existingGroupAudits[0]?.note ?? '', /goalkeepers cannot be grouped/i);
+
+  // U21 with undecoded ability: 0 must be excluded from worthPromoting while valid U21 passes
+  assert.equal(
+    plan.worthPromoting.some((y) => y.playerId === 'r903-undecoded-u21'),
+    false,
+  );
+  assert.equal(
+    plan.worthPromoting.some((y) => y.playerId === 'r903-valid-u21'),
+    true,
+  );
+
+  // With 1 outfield mentor and 3 outfield mentees (two real headroom 2.0, one undecoded headroom 0),
+  // the real high-headroom prospects must be chosen ahead of the undecoded ability: 0 prospect
+  const outfieldGroup = plan.recommendedGroups[0];
+  assert.ok(outfieldGroup);
+  const chosenMenteeIds = outfieldGroup.mentees.map((m) => m.playerId);
+  assert.equal(chosenMenteeIds.includes('r903-undecoded-20'), false);
+  assert.equal(chosenMenteeIds.includes('r903-out-kid-a'), true);
+  assert.equal(chosenMenteeIds.includes('r903-out-kid-b'), true);
+});

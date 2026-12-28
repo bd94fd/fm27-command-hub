@@ -1035,6 +1035,60 @@ describe('R605: findMentorMarketSignings', () => {
       assert.ok(result.evaluatedCount <= MAX_MARKET_SIMULATION_CANDIDATES);
     }
   });
+
+  test('R903: market scoring treats undecoded ability === 0 headroom as 0 instead of inflating marginal gain', () => {
+    const mkSquad = (menteeAbility: number): PlayerRecord[] => [
+      makePlayer({
+        id: 'y-1',
+        uid: 9301,
+        name: 'Prospect One',
+        position: 'MC',
+        age: 19,
+        ability: menteeAbility,
+        potential: 4.5,
+        personality: 'Balanced',
+        attributes: { determination: 11, leadership: 7 },
+      }),
+      makePlayer({
+        id: 'y-2',
+        uid: 9302,
+        name: 'Prospect Two',
+        position: 'MC',
+        age: 18,
+        ability: menteeAbility,
+        potential: 4.5,
+        personality: 'Balanced',
+        attributes: { determination: 10, leadership: 7 },
+      }),
+    ];
+
+    const target = makeTarget({
+      uid: 9399,
+      name: 'Mentor Signing',
+      primaryPosition: 'MC',
+      age: 29,
+      isFreeAgent: true,
+      personality: 'Model Citizen',
+      transferValue: 0,
+      transferValueState: 'zero',
+      demandedWageEur: 5_000,
+      attributes: { determination: 18, leadership: 17 },
+    });
+
+    const undecodedRes = findMentorMarketSignings(mkSquad(0), [target], []);
+    const cappedRes = findMentorMarketSignings(mkSquad(4.5), [target], []);
+    const realHeadroomRes = findMentorMarketSignings(mkSquad(2.0), [target], []);
+
+    const undecodedGain = undecodedRes.candidates[0]?.marginalGain ?? 0;
+    const cappedGain = cappedRes.candidates[0]?.marginalGain ?? 0;
+    const realHeadroomGain = realHeadroomRes.candidates[0]?.marginalGain ?? 0;
+
+    assert.equal(undecodedGain, cappedGain);
+    assert.ok(
+      realHeadroomGain > undecodedGain,
+      `Expected real headroom gain (${realHeadroomGain}) > undecoded ability=0 gain (${undecodedGain})`,
+    );
+  });
 });
 
 describe('R605: static zero-raw-CA/PA guardrail', () => {

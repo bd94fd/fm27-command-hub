@@ -287,3 +287,60 @@ test('R397: contractExpiryHelper and mobileClubHomeSummary never mislabel incomi
   assert.doesNotMatch(alert.detail, /out on loan/i);
   assert.match(alert.detail, /1 loaned in/i);
 });
+
+test('R903: isIncomingLoanPlayer excludes loaned-out players and resolveClubWeeklyWageShare returns retained share', () => {
+  const loanedOutPartial = {
+    onLoan: true,
+    isLoanedOut: true,
+    onTrial: false,
+    wagePw: 20_000,
+    loanDetails: {
+      parentClub: null,
+      parentClubUid: null,
+      loanStart: '2027-08-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 6,
+      parentWagePw: 20_000,
+      borrowerWagePw: 5_000,
+      wageSharePct: 25,
+    },
+  };
+  const loanedOutFullCovered = {
+    ...loanedOutPartial,
+    loanDetails: {
+      ...loanedOutPartial.loanDetails,
+      borrowerWagePw: 22_000,
+      wageSharePct: 100,
+    },
+  };
+  const loanedOutNoDetails = {
+    onLoan: true,
+    isLoanedOut: true,
+    onTrial: false,
+    wagePw: 12_000,
+    loanDetails: null,
+  };
+  const loanedOutUnknownWage = {
+    onLoan: true,
+    isLoanedOut: true,
+    onTrial: false,
+    wagePw: 0,
+    loanDetails: loanedOutPartial.loanDetails,
+  };
+  const incomingLoan = {
+    onLoan: true,
+    isLoanedOut: false,
+    onTrial: false,
+    wagePw: 20_000,
+    loanDetails: loanedOutPartial.loanDetails,
+  };
+
+  assert.equal(isIncomingLoanPlayer(loanedOutPartial), false);
+  assert.equal(resolveClubWeeklyWageShare(loanedOutPartial), 15_000);
+  assert.equal(resolveClubWeeklyWageShare(loanedOutFullCovered), 0);
+  assert.equal(resolveClubWeeklyWageShare(loanedOutNoDetails), 12_000);
+  assert.equal(resolveClubWeeklyWageShare(loanedOutUnknownWage), null);
+
+  assert.equal(isIncomingLoanPlayer(incomingLoan), true);
+  assert.equal(resolveClubWeeklyWageShare(incomingLoan), 5_000);
+});
