@@ -63,26 +63,24 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
   return (
     <section
       aria-label="Play vs Instructions tactical check"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3 sm:p-4 space-y-3"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4 space-y-3"
     >
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+            <SectionHeading level={3} scale="card" className="text-white">
               Play vs Instructions
             </SectionHeading>
             <StatusBadge tone={statusPillTone(headerStatus)} size="sm" wrap={false}>
               {statusLabel(headerStatus)}
             </StatusBadge>
             {report.hasEnoughData && (
-              <span className="type-meta text-slate-500 dark:text-slate-400">
+              <span className="type-meta text-slate-400">
                 {report.sampleSize} competitive matches
               </span>
             )}
           </div>
-          {!isFastSyncPending && (
-            <p className="text-xs text-slate-600 dark:text-slate-300">{report.headline}</p>
-          )}
+          {!isFastSyncPending && <p className="text-xs text-slate-300">{report.headline}</p>}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
@@ -150,12 +148,10 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
           {report.checks.map((check) => (
             <div
               key={check.id}
-              className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1.5"
+              className="rounded-lg border border-slate-800 surface-recessed p-3 space-y-1.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="heading-card text-slate-900 dark:text-slate-100">
-                  {check.title}
-                </span>
+                <span className="heading-card text-slate-100">{check.title}</span>
                 <StatusBadge
                   tone={statusPillTone(check.status)}
                   wrap={false}
@@ -164,16 +160,12 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
                   {statusLabel(check.status)}
                 </StatusBadge>
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono text-slate-400">
                 <span>Set: {check.instructionLabel}</span>
                 <span>·</span>
-                <span className="text-slate-700 dark:text-slate-200">
-                  Actual: {check.observedLabel}
-                </span>
+                <span className="text-slate-200">Actual: {check.observedLabel}</span>
               </div>
-              <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
-                {check.verdict}
-              </p>
+              <p className="type-body text-slate-300 leading-relaxed">{check.verdict}</p>
             </div>
           ))}
         </div>

@@ -949,12 +949,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           <SectionHeading
             level={1}
             scale="page"
-            className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white truncate"
+            className="sr-only desktop-shell:not-sr-only text-white truncate"
           >
             {matchesSectionTitle}
           </SectionHeading>
           {matches.length > 0 && (
-            <span className="hidden desktop-shell:inline-flex items-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-0.5 font-mono type-meta font-semibold text-slate-700 dark:text-slate-200">
+            <span className="hidden desktop-shell:inline-flex items-center rounded-md border border-slate-700 bg-slate-800/70 px-3 py-0.5 font-mono type-meta font-semibold text-slate-200">
               {activeScopeLabel}
             </span>
           )}
@@ -1002,11 +1002,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         summaryTitle={mobileSummaryTitle}
         summaryContent={
           <>
-            <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
+            <span className="font-mono tabular-nums text-emerald-300 shrink-0">
               {wins}W-{draws}D-{losses}L
             </span>
-            <span className="text-slate-400 dark:text-slate-400 shrink-0">·</span>
-            <span className="truncate text-slate-700 dark:text-slate-300">
+            <span className="text-slate-400 shrink-0">·</span>
+            <span className="truncate text-slate-300">
               {ppg.toFixed(2)} PPG · {activeScopeLabel}
             </span>
           </>
@@ -1019,57 +1019,51 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         className="hidden desktop-shell:flex items-center justify-between gap-3 text-xs"
       >
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <SectionHeading
-            level={2}
-            scale="section"
-            className="text-slate-900 dark:text-white shrink-0"
-          >
+          <SectionHeading level={2} scale="section" className="text-white shrink-0">
             Match Analytics
           </SectionHeading>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+          <span aria-hidden="true" className="text-slate-700 shrink-0">
             ·
           </span>
-          <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+          <span className="font-mono tabular-nums font-semibold text-emerald-300 shrink-0">
             {wins}W-{draws}D-{losses}L
           </span>
-          <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
+          <span className="font-mono tabular-nums text-slate-300 shrink-0">
             {ppg.toFixed(2)} PPG
           </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+          <span aria-hidden="true" className="text-slate-700 shrink-0">
             ·
           </span>
-          <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
+          <span className="font-mono tabular-nums text-slate-300 shrink-0">
             Goals {filteredXgStats.goalsFor}:{filteredXgStats.goalsAgainst}
           </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+          <span aria-hidden="true" className="text-slate-700 shrink-0">
             ·
           </span>
           <span
             className={`font-mono tabular-nums font-semibold shrink-0 ${
               filteredXgStats.count > 0
                 ? desktopXgDiff >= 0
-                  ? 'text-emerald-700 dark:text-emerald-300'
-                  : 'text-rose-700 dark:text-rose-300'
-                : 'text-slate-600 dark:text-slate-400'
+                  ? 'text-emerald-300'
+                  : 'text-rose-300'
+                : 'text-slate-400'
             }`}
           >
             {filteredXgStats.count > 0
               ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)}`
               : 'No xG'}
           </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+          <span aria-hidden="true" className="text-slate-700 shrink-0">
             ·
           </span>
-          <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
-            {activeScopeLabel}
-          </span>
+          <span className="font-mono type-meta text-slate-400 truncate">{activeScopeLabel}</span>
         </div>
         <button
           type="button"
           aria-expanded={showDesktopAnalytics}
           aria-controls={showDesktopAnalytics ? 'match-analytics-desktop-panel' : undefined}
           onClick={handleToggleDesktopAnalytics}
-          className="inline-flex items-center gap-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="inline-flex items-center gap-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <span>{showDesktopAnalytics ? 'Hide Analytics' : 'Expand Analytics'}</span>
           {showDesktopAnalytics ? (
@@ -1088,21 +1082,21 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 <SectionHeading
                   level={2}
                   scale="section"
-                  className="desktop-shell:hidden text-slate-900 dark:text-white"
+                  className="desktop-shell:hidden text-white"
                 >
                   Match Analytics
                 </SectionHeading>
-                <span className="desktop-shell:hidden rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <span className="desktop-shell:hidden rounded-md border border-slate-700 bg-slate-800/70 px-3 py-0.5 font-mono text-xs font-semibold text-slate-200">
                   {activeScopeLabel}
                 </span>
               </div>
-              <p className="hidden sm:block type-body text-slate-500 dark:text-slate-400 mt-1">
+              <p className="hidden sm:block type-body text-slate-400 mt-1">
                 Select League, Cup, or Friendlies below to filter the xG chart, momentum story, and
                 match log together.
               </p>
             </div>
             {liveLeagueRecord && (
-              <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-mono text-slate-700 dark:text-slate-200 font-semibold">
+              <span className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1 text-xs font-mono text-slate-200 font-semibold">
                 {liveLeagueRecord}
               </span>
             )}
@@ -1116,29 +1110,25 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   id: 'league' as const,
                   label: 'League',
                   rec: seasonScopeBreakdown.league,
-                  activeCls:
-                    'border-emerald-600 bg-emerald-50 dark:border-emerald-500/60 dark:bg-emerald-950/35',
-                  idleCls:
-                    'surface-elevated hover:border-emerald-500/50 dark:hover:border-emerald-500/35',
-                  accent: 'text-emerald-700 dark:text-emerald-300',
+                  activeCls: 'border-emerald-500/60 bg-emerald-950/35',
+                  idleCls: 'surface-elevated hover:border-emerald-500/35',
+                  accent: 'text-emerald-300',
                 },
                 {
                   id: 'cup' as const,
                   label: 'Cup',
                   rec: seasonScopeBreakdown.cup,
-                  activeCls: 'border-sky-600 bg-sky-50 dark:border-sky-500/60 dark:bg-sky-950/35',
-                  idleCls: 'surface-elevated hover:border-sky-500/50 dark:hover:border-sky-500/35',
-                  accent: 'text-sky-700 dark:text-sky-300',
+                  activeCls: 'border-sky-500/60 bg-sky-950/35',
+                  idleCls: 'surface-elevated hover:border-sky-500/35',
+                  accent: 'text-sky-300',
                 },
                 {
                   id: 'friendly' as const,
                   label: 'Friendlies',
                   rec: seasonScopeBreakdown.friendly,
-                  activeCls:
-                    'border-amber-600 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-950/25',
-                  idleCls:
-                    'surface-elevated hover:border-amber-500/50 dark:hover:border-amber-500/35',
-                  accent: 'text-amber-700 dark:text-amber-300',
+                  activeCls: 'border-amber-500/60 bg-amber-950/25',
+                  idleCls: 'surface-elevated hover:border-amber-500/35',
+                  accent: 'text-amber-300',
                 },
               ] as const
             ).map((card) => {
@@ -1156,19 +1146,19 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 >
                   <div className="flex items-center justify-between gap-1 type-label">
                     <span className={`truncate ${card.accent}`}>{card.label}</span>
-                    <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-200 shrink-0">
+                    <span className="font-mono text-sm font-bold text-slate-200 shrink-0">
                       {card.rec.played}
                     </span>
                   </div>
                   {card.rec.played === 0 ? (
-                    <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">0 GP</div>
+                    <div className="mt-1 text-xs text-slate-400">0 GP</div>
                   ) : (
                     <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums text-xs sm:text-sm">
-                      <span className="text-slate-900 dark:text-white font-semibold">
+                      <span className="text-white font-semibold">
                         {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:
                         {card.rec.goalsAgainst})
                       </span>
-                      <span className="type-meta text-slate-600 dark:text-slate-300">
+                      <span className="type-meta text-slate-300">
                         {card.rec.xgDiff !== null
                           ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
                           : 'No xG'}
@@ -1187,21 +1177,21 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 label="Record & Pace"
                 value={`${wins}W-${draws}D-${losses}L`}
                 sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
-                sublabelClassName="font-mono tabular-nums text-emerald-700 dark:text-emerald-300"
+                sublabelClassName="font-mono tabular-nums text-emerald-300"
               />
               <KpiTile
                 label="Goals & Clean Sheets"
                 value={
                   <>
                     {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
-                    <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+                    <span className="text-sm font-semibold text-slate-400">
                       ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
                       {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
                     </span>
                   </>
                 }
                 sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
-                sublabelClassName="font-mono tabular-nums text-sky-700 dark:text-sky-300"
+                sublabelClassName="font-mono tabular-nums text-sky-300"
               />
               <KpiTile
                 label="xG & Finishing"
@@ -1210,9 +1200,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                     ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
                     : '--'
                 }
-                valueClassName={
-                  filteredXgStats.count > 0 ? undefined : 'text-slate-500 dark:text-slate-400'
-                }
+                valueClassName={filteredXgStats.count > 0 ? undefined : 'text-slate-400'}
                 sublabel={
                   filteredXgStats.count > 0
                     ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
@@ -1221,18 +1209,16 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 sublabelClassName={
                   filteredXgStats.count > 0
                     ? `font-mono tabular-nums ${
-                        desktopXgDiff >= 0
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : 'text-rose-700 dark:text-rose-300'
+                        desktopXgDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'
                       }`
-                    : 'text-slate-500 dark:text-slate-400'
+                    : 'text-slate-400'
                 }
               />
               <KpiTile
                 label="Home vs Away"
                 value={`H: ${filteredXgStats.homeRecord}`}
                 sublabel={`A: ${filteredXgStats.awayRecord}`}
-                sublabelClassName="font-mono tabular-nums text-slate-600 dark:text-slate-300"
+                sublabelClassName="font-mono tabular-nums text-slate-300"
               />
             </KpiStrip>
           )}
@@ -1312,40 +1298,40 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
 
             {momentumSummary && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+                <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="type-label font-mono text-emerald-600 dark:text-emerald-400">
+                      <span className="type-label font-mono text-emerald-400">
                         Match Momentum &amp; xG Story
                       </span>
-                      <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 type-meta font-mono text-slate-600 dark:text-slate-300">
+                      <span className="rounded-md bg-slate-800 border border-slate-700 px-1.5 py-0.5 type-meta font-mono text-slate-300">
                         {activeScopeLabel}
                       </span>
                     </div>
-                    <span className="type-meta font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="type-meta font-mono tabular-nums text-slate-400">
                       {momentumSummary.actualPoints} pts vs {momentumSummary.expectedPoints} xPts (
                       {momentumSummary.pointsDelta >= 0 ? '+' : ''}
                       {momentumSummary.pointsDelta})
                     </span>
                   </div>
-                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                  <div className="text-sm font-semibold text-white">
                     {momentumSummary.verdictTitle}
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-xs text-slate-300 leading-relaxed">
                     {momentumSummary.verdictDetail}
                   </p>
                   {momentumSummary.matchesWithXg > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1 type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
+                    <div className="flex flex-wrap gap-2 pt-1 type-meta font-mono tabular-nums text-slate-300">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-800">
                         Goals vs xG: {momentumSummary.goalsFor} vs {momentumSummary.xGFor} (
                         {momentumSummary.finishingDelta >= 0 ? '+' : ''}
                         {momentumSummary.finishingDelta})
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-800">
                         Conceded vs xGA: {momentumSummary.goalsAgainst} vs{' '}
                         {momentumSummary.xGAgainst}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-400">
                         xG tracked: {momentumSummary.matchesWithXg}/{filteredMatches.length} GP
                       </span>
                     </div>
@@ -1353,17 +1339,15 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 </div>
 
                 {seasonChronicle.length > 0 && (
-                  <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+                  <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="type-label font-mono text-sky-600 dark:text-sky-400">
-                          Season Chronicle
-                        </span>
-                        <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 type-meta font-mono text-slate-600 dark:text-slate-300">
+                        <span className="type-label font-mono text-sky-400">Season Chronicle</span>
+                        <span className="rounded-md bg-slate-800 border border-slate-700 px-1.5 py-0.5 type-meta font-mono text-slate-300">
                           {formatCompetitionFilterLabel(chronicleScope)}
                         </span>
                       </div>
-                      <div className="inline-flex flex-wrap items-center rounded-lg surface-recessed border border-slate-300 dark:border-slate-800 p-0.5 type-meta font-semibold">
+                      <div className="inline-flex flex-wrap items-center rounded-lg surface-recessed border border-slate-800 p-0.5 type-meta font-semibold">
                         {(
                           [
                             { id: 'competitive', label: 'Comp' },
@@ -1379,8 +1363,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                             onClick={() => setChronicleScope(opt.id)}
                             className={`inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 px-3 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
                               chronicleScope === opt.id
-                                ? 'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
-                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'text-slate-400 hover:text-slate-200'
                             }`}
                           >
                             {opt.label}
@@ -1392,20 +1376,20 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       {seasonChronicle.slice(0, 3).map((s) => (
                         <div
                           key={s.seasonLabel}
-                          className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 text-xs px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/70"
+                          className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 text-xs px-3 py-2 rounded-lg bg-slate-800/70"
                         >
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                            <span className="font-mono font-semibold text-white">
                               {s.seasonLabel}
                             </span>
-                            <span className="font-mono tabular-nums type-meta text-slate-500 dark:text-slate-400">
+                            <span className="font-mono tabular-nums type-meta text-slate-400">
                               ({s.played} GP)
                             </span>
-                            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                            <span className="font-mono tabular-nums text-slate-200">
                               {`${s.wins}W-${s.draws}D-${s.losses}L · ${s.goalsFor}:${s.goalsAgainst}`}
                             </span>
                           </div>
-                          <div className="type-meta text-slate-500 dark:text-slate-400 break-words">
+                          <div className="type-meta text-slate-400 break-words">
                             {`${s.cleanSheets} CS · ${s.longestUnbeatenRun} unbeaten${s.biggestWin ? ` · Best: ${s.biggestWin}` : ''}`}
                           </div>
                         </div>
@@ -1423,18 +1407,14 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             data-surface="elevated"
             className="block min-w-0 overflow-x-clip p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4"
           >
-            <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+            <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-800">
               <div className="min-w-0">
-                <SectionHeading
-                  level={2}
-                  scale="section"
-                  className="text-slate-900 dark:text-slate-100"
-                >
+                <SectionHeading level={2} scale="section" className="text-slate-100">
                   {clubName && clubName !== '--'
                     ? `${clubName} · Match Log by Season & Competition`
                     : 'Match Log by Season & Competition'}
                 </SectionHeading>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-400 mt-0.5">
                   {liveSaveFileName || matches.length > 0
                     ? `${
                         liveSaveFileName
@@ -1448,14 +1428,14 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       : 'No save loaded yet. Import your save to fill in results and scorers.'}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-300">
                 {liveLeagueRecord && (
-                  <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-200 font-semibold">
+                  <span className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1 text-slate-200 font-semibold">
                     League Table Only: {liveLeagueRecord}
                   </span>
                 )}
                 {filteredMatches.length > 0 && (
-                  <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-200">
+                  <span className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1 text-slate-200">
                     {`${formatCompetitionFilterLabel(activeCompFilter)} (${filteredMatches.length} GP${
                       activeCompFilter === 'all' &&
                       seasonScopeBreakdown.league.played > 0 &&
@@ -1498,7 +1478,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             {matches.length > 0 && (
               <div className="min-w-0 max-w-full flex flex-nowrap overflow-x-auto no-scrollbar desktop-shell:flex-wrap desktop-shell:overflow-visible items-center desktop-shell:justify-between gap-1.5 sm:gap-3 pb-0.5">
                 <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
-                  <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                  <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                     <Calendar className="w-3.5 h-3.5" /> Season:
                   </span>
                   {[...seasons, ...(seasons.length > 1 ? ['ALL'] : [])].map((s) => (
@@ -1508,8 +1488,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       onClick={() => handleSelectSeason(s)}
                       className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         activeSeason === s
-                          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                          : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : 'surface-recessed text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       {s === 'ALL'
@@ -1519,15 +1499,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   ))}
                 </div>
 
-                <span
-                  aria-hidden="true"
-                  className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
-                >
+                <span aria-hidden="true" className="desktop-shell:hidden text-slate-700 shrink-0">
                   |
                 </span>
 
                 <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
-                  <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                  <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                     <Filter className="w-3.5 h-3.5" /> Comp:
                   </span>
                   {(
@@ -1553,8 +1530,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       onClick={() => setCompFilter(c.id)}
                       className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         activeCompFilter === c.id
-                          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                          : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : 'surface-recessed text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       {c.label} <span className="font-mono type-meta opacity-75">({c.count})</span>
@@ -1562,10 +1539,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   ))}
                 </div>
 
-                <span
-                  aria-hidden="true"
-                  className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
-                >
+                <span aria-hidden="true" className="desktop-shell:hidden text-slate-700 shrink-0">
                   |
                 </span>
 
@@ -1573,7 +1547,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
                   data-purpose="venue-filter"
                 >
-                  <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                  <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                     Venue:
                   </span>
                   {(
@@ -1589,8 +1563,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       onClick={() => setVenueFilter(v.id)}
                       className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         venueFilter === v.id
-                          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                          : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : 'surface-recessed text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       {v.label}
@@ -1602,7 +1576,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   <>
                     <span
                       aria-hidden="true"
-                      className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
+                      className="desktop-shell:hidden text-slate-700 shrink-0"
                     >
                       |
                     </span>
@@ -1611,7 +1585,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
                       data-purpose="formation-filter"
                     >
-                      <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                      <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                         Formation:
                       </span>
                       {[
@@ -1631,8 +1605,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                               : 'min-h-[44px] desktop-shell:min-h-[36px]'
                           } rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                             effectiveFormationFilter === opt.id
-                              ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                              : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              : 'surface-recessed text-slate-400 hover:text-slate-200'
                           }`}
                         >
                           {opt.label}
@@ -1663,14 +1637,14 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 data-purpose="opponent-filter-active-bar"
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2"
               >
-                <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                <span className="text-xs font-semibold text-emerald-200">
                   Match Log filtered to{' '}
                   <span className="font-bold">{activeOpponentRow.opponent}</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => handleClearOpponentFilter('active_filter_bar')}
-                  className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-white dark:bg-slate-900 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-slate-900 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>Clear opponent filter</span>
@@ -1799,8 +1773,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   );
                 })}
                 {filteredMatches.length > visibleMatches.length && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                    <span className="type-meta text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                    <span className="type-meta text-slate-400">
                       Showing {visibleMatches.length} of {filteredMatches.length} matches
                     </span>
                     <div className="flex items-center gap-2">
@@ -1811,7 +1785,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                             nextWindowLimit(prev, MATCH_ROW_PAGE_SIZE, filteredMatches.length),
                           )
                         }
-                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
+                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
                       >
                         Show{' '}
                         {Math.min(
@@ -1824,7 +1798,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                         <button
                           type="button"
                           onClick={() => setVisibleMatchLimit(filteredMatches.length)}
-                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
                         >
                           Show All ({filteredMatches.length})
                         </button>

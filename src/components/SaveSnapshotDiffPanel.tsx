@@ -1498,7 +1498,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   {aiBriefing && (
                     <div className="space-y-3 pt-2 border-t border-slate-800 text-xs">
                       {aiBriefing.accuracyWarnings && aiBriefing.accuracyWarnings.length > 0 && (
-                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 type-meta text-amber-300 flex items-center gap-2">
                           <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span className="min-w-0 break-words">
                             Notice: {aiBriefing.accuracyWarnings.join(' · ')}

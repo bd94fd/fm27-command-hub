@@ -249,7 +249,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
         type="button"
         aria-label={`Scroll filter chips ${side}`}
         onClick={() => handleScrollChips(isLeft ? -1 : 1)}
-        className={`hidden desktop-shell:inline-flex shrink-0 items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+        className={`hidden desktop-shell:inline-flex shrink-0 items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
       >
         <Icon aria-hidden="true" className="h-3.5 w-3.5" />
       </button>
@@ -291,7 +291,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className={`w-full min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed pl-8 pr-9 desktop-shell:pr-7 py-1 text-sm sm:text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`w-full min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-700 surface-recessed pl-8 pr-9 desktop-shell:pr-7 py-1 text-sm sm:text-xs text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           />
           {search && (
             <button
@@ -301,7 +301,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
                 requestFocus('search-input');
                 onSearchChange('');
               }}
-              className="absolute right-0.5 desktop-shell:right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] desktop-shell:min-w-[26px] desktop-shell:min-h-[26px] inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+              className="absolute right-0.5 desktop-shell:right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] desktop-shell:min-w-[26px] desktop-shell:min-h-[26px] inline-flex items-center justify-center text-slate-400 hover:text-slate-100 cursor-pointer"
             >
               <X aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
@@ -314,7 +314,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             aria-label={sortAriaLabel}
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value as K)}
-            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-700 surface-recessed px-3 py-1 text-xs font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortOptions.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -333,7 +333,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             title={
               sortDir === 'asc' ? 'Ascending (select to reverse)' : 'Descending (select to reverse)'
             }
-            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-200 hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortDir === 'asc' ? (
               <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />

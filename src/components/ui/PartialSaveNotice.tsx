@@ -29,17 +29,15 @@ export interface PartialSaveNoticeProps {
 }
 
 const INLINE_TONE_CLASSES: Record<NonNullable<PartialSaveNoticeProps['tone']>, string> = {
-  amber: 'border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-100',
-  sky: 'border-sky-500/35 bg-sky-500/10 text-sky-900 dark:text-sky-100',
-  slate:
-    'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300',
+  amber: 'border-amber-500/35 bg-amber-500/10 text-amber-100',
+  sky: 'border-sky-500/35 bg-sky-500/10 text-sky-100',
+  slate: 'border-slate-800 bg-slate-900/70 text-slate-300',
 };
 
 const ICON_WRAPPER_TONE_CLASSES: Record<NonNullable<PartialSaveNoticeProps['tone']>, string> = {
-  amber: 'bg-amber-500/15 border-amber-500/35 text-amber-600 dark:text-amber-300',
-  sky: 'bg-sky-500/15 border-sky-500/35 text-sky-600 dark:text-sky-300',
-  slate:
-    'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300',
+  amber: 'bg-amber-500/15 border-amber-500/35 text-amber-300',
+  sky: 'bg-sky-500/15 border-sky-500/35 text-sky-300',
+  slate: 'bg-slate-800 border-slate-700 text-slate-300',
 };
 
 export const PartialSaveNotice: React.FC<PartialSaveNoticeProps> = ({
@@ -69,7 +67,7 @@ export const PartialSaveNotice: React.FC<PartialSaveNoticeProps> = ({
       <section
         aria-label={ariaLabel ?? title ?? 'Partial save notice'}
         data-testid={testId}
-        className={`rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 text-center space-y-3 ${className}`.trim()}
+        className={`rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center space-y-3 ${className}`.trim()}
       >
         <div
           className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${ICON_WRAPPER_TONE_CLASSES[tone]}`}
@@ -80,14 +78,12 @@ export const PartialSaveNotice: React.FC<PartialSaveNoticeProps> = ({
           <SectionHeading
             level={headingLevel}
             scale={headingLevel === 2 ? 'section' : 'card'}
-            className="text-slate-900 dark:text-white"
+            className="text-white"
           >
             {title}
           </SectionHeading>
         )}
-        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-          {description}
-        </p>
+        <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">{description}</p>
         {onAction && (
           <div className="pt-1">
             <PrimaryButton onClick={handleClick} className="gap-2">

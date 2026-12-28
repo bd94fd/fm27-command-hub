@@ -59,27 +59,20 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
   return (
     <StatusBanner
       severity="error"
-      className={`flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-rose-500/35 bg-rose-50 dark:bg-rose-950/35 px-3.5 py-3 text-xs ${className}`.trim()}
+      className={`flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-rose-500/35 bg-rose-950/35 px-3.5 py-3 text-xs ${className}`.trim()}
       bodyClassName="flex items-start gap-2.5 min-w-0 flex-1"
       actionsClassName="flex flex-wrap sm:flex-nowrap min-w-0 max-w-full w-full sm:w-auto sm:shrink-0 items-center justify-end gap-2 ml-auto self-end sm:self-center"
-      icon={
-        <AlertCircle
-          className="h-4 w-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"
-          aria-hidden="true"
-        />
-      }
+      icon={<AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" aria-hidden="true" />}
       message={
         <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-          <p className="min-w-0 break-words font-medium leading-snug text-rose-900 dark:text-rose-200">
-            {message}
-          </p>
+          <p className="min-w-0 break-words font-medium leading-snug text-rose-200">{message}</p>
           {trimmedDetail && (
             <div className="pt-0.5">
               <button
                 type="button"
                 aria-expanded={showTechnicalDetails}
                 onClick={() => setShowTechnicalDetails((prev) => !prev)}
-                className="min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] inline-flex items-center gap-1 type-meta font-medium text-rose-800 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 transition-colors cursor-pointer w-fit"
+                className="min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] inline-flex items-center gap-1 type-meta font-medium text-rose-300 hover:text-rose-100 transition-colors cursor-pointer w-fit"
               >
                 <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
                 {showTechnicalDetails ? (
@@ -89,7 +82,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
                 )}
               </button>
               {showTechnicalDetails && (
-                <div className="mt-1 rounded-md border border-rose-500/25 dark:border-rose-900/60 bg-rose-100/70 dark:bg-rose-950/60 px-2.5 py-1.5 font-mono type-meta text-rose-900 dark:text-rose-200 break-words">
+                <div className="mt-1 rounded-md border border-rose-900/60 bg-rose-950/60 px-2.5 py-1.5 font-mono type-meta text-rose-200 break-words">
                   {trimmedDetail}
                 </div>
               )}
@@ -115,7 +108,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
             type="button"
             aria-label={dismissLabel}
             onClick={onDismiss}
-            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 dark:hover:bg-rose-900/50 hover:text-rose-900 dark:hover:text-rose-100 transition-colors cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-rose-300 hover:bg-rose-900/50 hover:text-rose-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

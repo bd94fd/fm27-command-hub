@@ -254,14 +254,14 @@ export const SquadActiveFilterChips: React.FC<SquadActiveFilterChipsProps> = ({
       {chips.map((chip) => (
         <span
           key={chip.id}
-          className="inline-flex items-center gap-1 pl-2.5 pr-1 rounded-md bg-emerald-600/15 border border-emerald-500/40 text-emerald-800 dark:text-emerald-300 text-xs font-medium tabular-nums max-w-full"
+          className="inline-flex items-center gap-1 pl-2.5 pr-1 rounded-md bg-emerald-600/15 border border-emerald-500/40 text-emerald-300 text-xs font-medium tabular-nums max-w-full"
         >
           <span className="truncate">{chip.label}</span>
           <button
             type="button"
             onClick={chip.onRemove}
             aria-label={chip.removeAriaLabel}
-            className="target-min inline-flex items-center justify-center rounded-full text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-950 dark:hover:text-white transition cursor-pointer shrink-0"
+            className="target-min inline-flex items-center justify-center rounded-full text-emerald-300 hover:bg-emerald-500/20 hover:text-white transition cursor-pointer shrink-0"
           >
             <X className="w-3 h-3" aria-hidden="true" />
           </button>

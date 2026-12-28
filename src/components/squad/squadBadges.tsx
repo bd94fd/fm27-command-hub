@@ -45,16 +45,12 @@ export function renderColumnValue(
   switch (colId) {
     case 'pos':
       return (
-        <span className="inline-block rounded-md bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-semibold text-slate-800 dark:text-slate-200">
+        <span className="inline-block rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-semibold text-slate-200">
           {p.position || MISSING_VALUE}
         </span>
       );
     case 'age':
-      return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
-          {formatAge(p.age)}
-        </span>
-      );
+      return <span className="font-mono tabular-nums text-slate-200">{formatAge(p.age)}</span>;
     case 'stars':
       return (
         <span className="font-mono font-bold tabular-nums text-amber-500 whitespace-nowrap">
@@ -67,7 +63,7 @@ export function renderColumnValue(
       return (
         <span
           title={fullRole}
-          className="text-slate-600 dark:text-slate-300 truncate max-w-[200px] lg:max-w-72 inline-block align-bottom"
+          className="text-slate-300 truncate max-w-[200px] lg:max-w-72 inline-block align-bottom"
         >
           {fullRole}
         </span>
@@ -149,7 +145,7 @@ export function renderColumnValue(
       );
     case 'staminaFit':
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-200 whitespace-nowrap">
           {row.durability.stamina ?? MISSING_VALUE} /{' '}
           {row.durability.naturalFitness !== null ? row.durability.naturalFitness : MISSING_VALUE}
         </span>
@@ -169,9 +165,7 @@ export function renderColumnValue(
     }
     case 'foot':
       return (
-        <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
-          {p.preferredFoot || MISSING_VALUE}
-        </span>
+        <span className="text-slate-300 whitespace-nowrap">{p.preferredFoot || MISSING_VALUE}</span>
       );
     case 'condSharp': {
       const cond =
@@ -185,44 +179,40 @@ export function renderColumnValue(
       if (cond === MISSING_VALUE && sharp === MISSING_VALUE)
         return <span className="text-slate-500">{MISSING_VALUE}</span>;
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-200 whitespace-nowrap">
           {cond} / {sharp}
         </span>
       );
     }
     case 'morale':
-      return (
-        <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
-          {p.morale || MISSING_VALUE}
-        </span>
-      );
+      return <span className="text-slate-300 whitespace-nowrap">{p.morale || MISSING_VALUE}</span>;
     case 'apps':
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-300 whitespace-nowrap">
           {row.hasPlayed ? `${p.apps} (${p.minutes}m)` : MISSING_VALUE}
         </span>
       );
     case 'rating':
       return (
-        <span className="font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+        <span className="font-mono font-bold tabular-nums text-emerald-400">
           {typeof p.rating === 'number' && p.rating > 0 ? p.rating.toFixed(2) : MISSING_VALUE}
         </span>
       );
     case 'goalsXg':
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-300 whitespace-nowrap">
           {row.hasPlayed ? `${p.goals ?? 0} (${(p.xG ?? 0).toFixed(2)})` : MISSING_VALUE}
         </span>
       );
     case 'assistsXa':
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-300 whitespace-nowrap">
           {row.hasPlayed ? `${p.assists ?? 0} (${(p.xA ?? 0).toFixed(2)})` : MISSING_VALUE}
         </span>
       );
     case 'prPasses':
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+        <span className="font-mono tabular-nums text-slate-300">
           {row.hasPlayed && (p.prPassesPer90 ?? 0) > 0
             ? (p.prPassesPer90 ?? 0).toFixed(2)
             : MISSING_VALUE}
@@ -230,7 +220,7 @@ export function renderColumnValue(
       );
     case 'duels':
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-300 whitespace-nowrap">
           {row.hasPlayed && ((p.hdrPct ?? 0) > 0 || (p.tckPct ?? 0) > 0)
             ? `${p.hdrPct ?? 0}% / ${p.tckPct ?? 0}%`
             : MISSING_VALUE}
@@ -260,7 +250,7 @@ export function renderColumnValue(
       );
     case 'physCore':
       return (
-        <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-100 whitespace-nowrap">
           {readValidAttribute(attrs?.pace) ?? MISSING_VALUE}/
           {readValidAttribute(attrs?.acceleration) ?? MISSING_VALUE}/
           {readValidAttribute(attrs?.stamina) ?? MISSING_VALUE}/
@@ -271,7 +261,7 @@ export function renderColumnValue(
       return (
         <span
           title="Speed Index / Aerial Index (0–100 from Pace, Acceleration, Jumping Reach & Heading)"
-          className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
+          className="font-mono tabular-nums text-emerald-400 whitespace-nowrap"
         >
           Spd {row.physical.speedIndex ?? MISSING_VALUE} · Air{' '}
           {row.physical.aerialIndex ?? MISSING_VALUE}
@@ -279,14 +269,14 @@ export function renderColumnValue(
       );
     case 'heightFoot':
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-300 whitespace-nowrap">
           {p.heightCm ? `${p.heightCm}cm` : MISSING_VALUE} ·{' '}
           {p.preferredFoot ? p.preferredFoot.slice(0, 1) : MISSING_VALUE}
         </span>
       );
     case 'mentalKey':
       return (
-        <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-100 whitespace-nowrap">
           {readValidAttribute(attrs?.determination) ?? MISSING_VALUE}/
           {readValidAttribute(attrs?.workRate) ?? MISSING_VALUE}/
           {readValidAttribute(attrs?.decisions) ?? MISSING_VALUE}/
@@ -310,7 +300,7 @@ export function renderColumnValue(
       return (
         <span
           title="Passing / First Touch / Finishing / Tackling"
-          className="font-mono tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap"
+          className="font-mono tabular-nums text-slate-100 whitespace-nowrap"
         >
           {readValidAttribute(attrs?.passing) ?? MISSING_VALUE}/
           {readValidAttribute(attrs?.firstTouch) ?? MISSING_VALUE}/
@@ -320,13 +310,13 @@ export function renderColumnValue(
       );
     case 'wage':
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-200 whitespace-nowrap">
           {formatWeeklyWage(p.wagePw, currencySymbol)}
         </span>
       );
     case 'expiry':
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-300 whitespace-nowrap">
           {row.expiryYear || MISSING_VALUE}
           {row.optYears > 0 ? (
             <span className="ml-1 type-meta text-sky-400">+{row.optYears}y</span>
@@ -343,7 +333,7 @@ export function renderColumnValue(
       if (p.marketValueCapped || p.marketValueState === 'capped') {
         return (
           <span
-            className="font-mono type-meta text-amber-600 dark:text-amber-300 whitespace-nowrap"
+            className="font-mono type-meta text-amber-300 whitespace-nowrap"
             title={formatCappedMarketValueLabel(currencySymbol, 'tooltip')}
           >
             Not for sale
@@ -351,17 +341,15 @@ export function renderColumnValue(
         );
       }
       return (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-slate-200 whitespace-nowrap">
           {formatCompactCurrency(p.marketValue, currencySymbol)}
         </span>
       );
     case 'status':
-      return (
-        <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">{p.status}</span>
-      );
+      return <span className="text-slate-300 whitespace-nowrap">{p.status}</span>;
     case 'devStage':
       return (
-        <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
+        <span className="text-slate-300 whitespace-nowrap">
           {row.development.stage === 'High-Upside Prospect' ? 'Prospect' : row.development.stage}
         </span>
       );

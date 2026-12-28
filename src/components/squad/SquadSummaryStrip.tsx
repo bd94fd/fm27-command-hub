@@ -15,21 +15,21 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   return (
-    <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between gap-x-3 type-meta text-slate-500 dark:text-slate-400 px-0.5">
+    <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between gap-x-3 type-meta text-slate-400 px-0.5">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono tabular-nums">
         <span>
-          <strong className="text-slate-800 dark:text-slate-200">{summary.count}</strong>{' '}
+          <strong className="text-slate-200">{summary.count}</strong>{' '}
           {summary.count === 1 ? 'player' : 'players'}
         </span>
         {summary.avgAge !== null && (
           <span>
-            Avg Age <strong className="text-slate-800 dark:text-slate-200">{summary.avgAge}</strong>
+            Avg Age <strong className="text-slate-200">{summary.avgAge}</strong>
           </span>
         )}
         {summary.totalWagePw > 0 && (
           <span>
             Wages{' '}
-            <strong className="text-slate-800 dark:text-slate-200">
+            <strong className="text-slate-200">
               {formatWeeklyWage(summary.totalWagePw, currencySymbol)}
             </strong>
           </span>

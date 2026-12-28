@@ -73,11 +73,9 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
         pill.detailLabel ? (
           <div
             key={pill.id}
-            className="text-xs leading-relaxed flex flex-wrap items-baseline gap-x-1.5 border-b border-slate-200/70 dark:border-slate-800/80 pb-2 last:border-b-0 last:pb-0"
+            className="text-xs leading-relaxed flex flex-wrap items-baseline gap-x-1.5 border-b border-slate-800/80 pb-2 last:border-b-0 last:pb-0"
           >
-            <span className="text-slate-500 dark:text-slate-400 font-medium">
-              {pill.detailLabel}:
-            </span>
+            <span className="text-slate-400 font-medium">{pill.detailLabel}:</span>
             <span className={`font-medium ${getStatusTextClass(pill.tone)}`}>
               {pill.detailValue ?? pill.label}
             </span>
@@ -85,7 +83,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
         ) : (
           <div
             key={pill.id}
-            className="flex items-center justify-between gap-2 border-b border-slate-200/70 dark:border-slate-800/80 pb-2 last:border-b-0 last:pb-0"
+            className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2 last:border-b-0 last:pb-0"
           >
             <span
               className={`inline-flex items-center rounded-md border px-2 py-0.5 type-meta font-bold whitespace-nowrap ${getStatusBadgeClass(
@@ -102,10 +100,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
               )}
             </span>
             {pill.ariaLabel && pill.ariaLabel !== pill.label && (
-              <span
-                aria-hidden="true"
-                className="type-meta text-slate-500 dark:text-slate-400 truncate"
-              >
+              <span aria-hidden="true" className="type-meta text-slate-400 truncate">
                 {pill.ariaLabel}
               </span>
             )}
@@ -161,7 +156,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
             event.stopPropagation();
             togglePopover();
           }}
-          className={`inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 font-medium whitespace-nowrap transition-colors cursor-pointer min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 ${
+          className={`inline-flex items-center justify-center rounded-md border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white hover:bg-slate-800 font-medium whitespace-nowrap transition-colors cursor-pointer min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 ${
             size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-2 py-0.5 type-meta'
           }`}
         >
@@ -184,17 +179,15 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
                   maxHeight: coords.maxHeight,
                 }}
                 onClick={(event) => event.stopPropagation()}
-                className="z-[75] flex flex-col overflow-hidden rounded-xl border border-slate-300 dark:border-slate-700/90 bg-white dark:bg-slate-900 shadow-2xl p-3 gap-2 focus:outline-none"
+                className="z-[75] flex flex-col overflow-hidden rounded-xl border border-slate-700/90 bg-slate-900 shadow-2xl p-3 gap-2 focus:outline-none"
               >
-                <div className="flex shrink-0 items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
-                  <span className="type-label text-slate-500 dark:text-slate-400">
-                    {popoverAriaLabel}
-                  </span>
+                <div className="flex shrink-0 items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
+                  <span className="type-label text-slate-400">{popoverAriaLabel}</span>
                   <button
                     type="button"
                     onClick={() => closePopover({ restoreFocus: true })}
                     aria-label={`Close ${popoverAriaLabel}`}
-                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
                   >
                     ✕
                   </button>

@@ -113,12 +113,12 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
       assert.equal(valueEl.textContent, '--');
       assert.match(
         valueEl.className,
-        /text-slate-500/,
+        /text-slate-400/,
         `${name} missing value must use neutral slate`,
       );
       assert.doesNotMatch(
         valueEl.className,
-        /text-emerald-600/,
+        /text-emerald-/,
         `${name} missing value must not use healthy emerald green`,
       );
     }
@@ -183,9 +183,9 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
       screen.queryByText(/Import a full \.fm save with decoded cash or payroll baselines/i),
       null,
     );
-    assert.match(screen.getAllByText('£1.50M')[0].className, /text-emerald-600/);
-    assert.match(screen.getAllByText('-£45K')[0].className, /text-rose-600/);
-    assert.match(screen.getAllByText('33 months')[0].className, /text-emerald-600/);
+    assert.match(screen.getAllByText('£1.50M')[0].className, /text-emerald-300/);
+    assert.match(screen.getAllByText('-£45K')[0].className, /text-rose-300/);
+    assert.match(screen.getAllByText('33 months')[0].className, /text-emerald-300/);
   });
 
   test('R639: empty state distinguishes Fast Sync from missing save data and invokes recovery button', () => {

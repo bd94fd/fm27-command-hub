@@ -11,9 +11,10 @@ import path from 'node:path';
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
-test('src/index.css enforces dual-theme @custom-variant dark, 16px mobile inputs, and prefers-reduced-motion: reduce', () => {
+test('src/index.css enforces permanent dark mode (no @custom-variant dark), 16px mobile inputs, and a single prefers-reduced-motion: reduce block', () => {
   const css = readSrc('src/index.css');
-  assert.match(css, /@custom-variant\s+dark\s+\(&:where\(\.dark,\s*\.dark \*\)\);/);
+  assert.doesNotMatch(css, /@custom-variant\s+dark\b/);
+  assert.match(css, /color-scheme:\s*dark;/);
   assert.match(
     css,
     /@media\s*\(max-width:\s*1023px\),\s*\(pointer:\s*coarse\)[\s\S]*font-size:\s*16px;/,
@@ -21,6 +22,11 @@ test('src/index.css enforces dual-theme @custom-variant dark, 16px mobile inputs
   assert.match(
     css,
     /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*animation-duration:\s*0\.01ms\s*!important;/,
+  );
+  assert.equal(
+    (css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)/g) ?? []).length,
+    1,
+    'src/index.css should define a single consolidated prefers-reduced-motion: reduce block',
   );
 });
 
@@ -34,9 +40,9 @@ test('PwaStatusBanners uses >= 44px mobile hitboxes and Light+Dark mode contrast
   // No bare mobile min-h-[36px] without a desktop-shell: prefix
   const bare36 = src.match(/(?<![a-z]:)min-h-\[36px\]/g);
   assert.equal(bare36, null, 'PwaStatusBanners should not have bare mobile min-h-[36px]');
-  assert.match(src, /bg-amber-50\s+dark:bg-amber-950\/60/);
-  assert.match(src, /bg-emerald-50\s+dark:bg-emerald-950\/60/);
-  assert.match(src, /bg-white\s+dark:bg-slate-900\/95/);
+  assert.match(src, /bg-amber-950\/60/);
+  assert.match(src, /bg-emerald-950\/60/);
+  assert.match(src, /bg-slate-900\/95/);
   assert.match(
     src,
     /AMBER_PRIMARY_BTN_CLS\s*=\s*[\s\S]*?whitespace-normal text-center max-w-full min-w-0 break-words/,

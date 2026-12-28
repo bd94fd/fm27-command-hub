@@ -154,7 +154,7 @@ test('R724: DesktopPrivacyDiagnostics loads local cache diagnostics, renders per
         resolvePersisted?.(true);
 
         const protection = await waitFor(() => screen.getByText('Protected from browser cleanup'));
-        assert.match(protection.className, /text-emerald-700/);
+        assert.match(protection.className, /text-emerald-300/);
         assert.ok(screen.getByText(/4\.0 MB/));
         assert.ok(screen.getByText(/You are offline/i));
         assert.ok(screen.getByText(/25 players · 30 matches · 12 staff stored locally/));

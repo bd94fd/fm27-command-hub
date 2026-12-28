@@ -713,16 +713,16 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
             }
           />
           {eligibility.fifaMinorWarning && (
-            <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-200 flex items-start gap-1.5">
+            <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 type-meta text-amber-200 flex items-start gap-1.5">
               <AlertTriangle
-                className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <span>{eligibility.fifaMinorWarning}</span>
             </div>
           )}
           {!eligibility.fifaMinorWarning && eligibility.dualPassportNote && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 type-meta text-emerald-800 dark:text-emerald-200">
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 type-meta text-emerald-200">
               {eligibility.dualPassportNote}
             </div>
           )}
@@ -2812,7 +2812,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
       <select
         value={posFilter}
         onChange={(e) => setPosFilter(e.target.value)}
-        className="min-w-[112px] flex-1 sm:flex-none min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 desktop-shell:px-2 py-1 text-base desktop-shell:text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        className="min-w-[112px] flex-1 sm:flex-none min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 surface-recessed px-3 desktop-shell:px-2 py-1 text-base desktop-shell:text-xs font-semibold text-slate-100 sm:w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         aria-label={positionAriaLabel}
       >
         <option value="ALL">All Pos</option>
@@ -2838,8 +2838,8 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           }}
           className={`min-w-[140px] flex-1 sm:flex-none min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border px-3 desktop-shell:px-2 py-1 text-base desktop-shell:text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
             loanRealismFilter !== 'ALL'
-              ? 'bg-sky-500/15 border-sky-500/50 text-sky-900 dark:text-sky-200'
-              : 'surface-recessed border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+              ? 'bg-sky-500/15 border-sky-500/50 text-sky-200'
+              : 'surface-recessed border-slate-700 text-slate-100'
           }`}
           aria-label="Quick Loan Realism filter"
         >
@@ -2857,7 +2857,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 desktop-shell:px-2 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
           filtersOpen || activeAdvancedFilterCount > 0
             ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
-            : 'surface-recessed border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
+            : 'surface-recessed border-slate-700 text-slate-200 hover:border-slate-500'
         }`}
       >
         <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2873,7 +2873,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 desktop-shell:px-2 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
             showUnavailableTargets
               ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
-              : 'surface-recessed border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
+              : 'surface-recessed border-slate-700 text-slate-200 hover:border-slate-500'
           }`}
         >
           {showUnavailableTargets ? (
@@ -2963,7 +2963,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
       <div
         role="status"
         data-testid="shortlist-hidden-search-recovery"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
       >
         <span>
           <strong>{summary.totalHiddenMatches}</strong> matching{' '}
@@ -2976,7 +2976,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             setShowUnavailableTargets(true);
             setHideAgreedFutureTransfers(false);
           }}
-          className="min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center rounded-md border border-amber-500/50 bg-amber-500/20 hover:bg-amber-500/30 px-3 py-1 text-xs font-semibold text-amber-900 dark:text-amber-100 transition cursor-pointer shrink-0"
+          className="min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center rounded-md border border-amber-500/50 bg-amber-500/20 hover:bg-amber-500/30 px-3 py-1 text-xs font-semibold text-amber-100 transition cursor-pointer shrink-0"
         >
           Show them
         </button>
@@ -3621,7 +3621,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
               {renderFilterDrawer()}
               {renderHiddenSearchRecoveryBar(hiddenInGameSearchMatches)}
               {activeDrilldownSlotLabel && (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-200">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
                   <span>
                     Filtered for tactic slot <strong>{activeDrilldownSlotLabel}</strong>
                     {ipRoleFilter !== 'ALL' || oopRoleFilter !== 'ALL'
@@ -3631,7 +3631,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                   <button
                     type="button"
                     onClick={handleResetAllFilters}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-md border border-sky-500/40 px-3 py-1 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-500/20 cursor-pointer"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-md border border-sky-500/40 px-3 py-1 text-xs font-semibold text-sky-200 hover:bg-sky-500/20 cursor-pointer"
                   >
                     Clear Slot Filter
                   </button>
@@ -3640,7 +3640,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
               {hasCustomRoleWeights && (
                 <div
                   data-testid="shortlist-custom-role-weights-badge"
-                  className="mt-2 flex items-center gap-2 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+                  className="mt-2 flex items-center gap-2 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-1.5 text-xs text-amber-200"
                 >
                   <StatusBadge tone="warning" size="xs">
                     Custom weights
@@ -4038,9 +4038,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           title="Club Strategy & Finances"
           headerContent={
             saveDate ? (
-              <p className="type-meta font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                {saveDate}
-              </p>
+              <p className="type-meta font-mono text-slate-400 mt-0.5">{saveDate}</p>
             ) : undefined
           }
           closeButtonAriaLabel="Close Club Strategy & Finances"

@@ -44,15 +44,13 @@ function LoanCard({
       <button
         type="button"
         onClick={() => onSelectPlayerById(item.playerId as string)}
-        className="min-h-[44px] desktop-shell:min-h-[36px] text-left text-xs font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-300 transition cursor-pointer"
+        className="min-h-[44px] desktop-shell:min-h-[36px] text-left text-xs font-bold text-white hover:text-sky-300 transition cursor-pointer"
       >
-        {item.name}{' '}
-        <span className="font-mono text-slate-500 dark:text-slate-400">({item.position})</span>
+        {item.name} <span className="font-mono text-slate-400">({item.position})</span>
       </button>
     ) : (
-      <span className="text-xs font-bold text-slate-900 dark:text-white">
-        {item.name}{' '}
-        <span className="font-mono text-slate-500 dark:text-slate-400">({item.position})</span>
+      <span className="text-xs font-bold text-white">
+        {item.name} <span className="font-mono text-slate-400">({item.position})</span>
       </span>
     );
   return (
@@ -63,11 +61,11 @@ function LoanCard({
           {item.verdict}
         </StatusBadge>
       </div>
-      <div className="type-meta text-slate-600 dark:text-slate-300 break-words">
+      <div className="type-meta text-slate-300 break-words">
         {clubLabel} {item.otherClub ?? '--'} · {ends} · {item.wageSplitLabel}
       </div>
       {!item.statsPending && (
-        <div className="type-meta font-mono text-slate-700 dark:text-slate-200">
+        <div className="type-meta font-mono text-slate-200">
           {item.apps} apps · {item.minutes} mins · rating{' '}
           {item.rating !== null ? item.rating.toFixed(2) : '--'} · {item.goals}G {item.assists}A
         </div>
@@ -77,7 +75,7 @@ function LoanCard({
           Contract ends with loan
         </StatusBadge>
       )}
-      <p className="type-body text-slate-500 dark:text-slate-400 leading-relaxed">{item.reason}</p>
+      <p className="type-body text-slate-400 leading-relaxed">{item.reason}</p>
     </li>
   );
 }
@@ -95,14 +93,10 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
   return (
     <section
       aria-label="Loan Watch"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionHeading
-          level={3}
-          scale="card"
-          className="text-slate-900 dark:text-white flex items-center gap-1.5"
-        >
+        <SectionHeading level={3} scale="card" className="text-white flex items-center gap-1.5">
           <Eye aria-hidden="true" className="h-4 w-4 text-sky-500" />
           Loan Watch · {summary.headline}
         </SectionHeading>
@@ -114,7 +108,7 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
                 'Review every active loan in Loan Watch. For each one, should I keep it, recall the player, or cut the loan short — and why?',
               )
             }
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-200 transition cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
           >
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
             Ask Analyst about Loans
@@ -136,14 +130,14 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
       )}
 
       {summary.totalActive === 0 ? (
-        <p className="text-xs text-slate-600 dark:text-slate-400">
+        <p className="text-xs text-slate-400">
           This save has no players out on loan and no borrowed players right now.
         </p>
       ) : (
         <div className="space-y-3">
           {summary.loansOut.length > 0 && (
             <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
+              <div className="flex items-center gap-1.5 type-meta font-semibold text-emerald-300">
                 <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
                 Loans Out ({summary.loansOut.length})
               </div>
@@ -156,7 +150,7 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
           )}
           {summary.loansIn.length > 0 && (
             <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 type-meta font-semibold text-sky-700 dark:text-sky-300">
+              <div className="flex items-center gap-1.5 type-meta font-semibold text-sky-300">
                 <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5" />
                 Loans In ({summary.loansIn.length})
               </div>

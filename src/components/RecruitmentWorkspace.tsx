@@ -1393,10 +1393,8 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                 <div className="space-y-3" data-testid="transfers-relegated-raids-view">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                     <div className="space-y-0.5">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                        Relegated Club Raids
-                      </p>
-                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                      <p className="text-sm font-semibold text-white">Relegated Club Raids</p>
+                      <p className="text-xs text-slate-400">
                         {relegatedRaidsState.hasSnapshotPair
                           ? `Comparing latest save pair: ${formatDisplayDate(relegatedRaidsState.fromDate)} → ${formatDisplayDate(relegatedRaidsState.toDate)}`
                           : 'Detect bargain fire-sale targets from clubs relegated between two same-division save snapshots.'}
@@ -1406,7 +1404,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={onViewSaveDiff}
-                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white cursor-pointer whitespace-nowrap"
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:text-white cursor-pointer whitespace-nowrap"
                       >
                         Compare custom snapshots in Journey
                       </button>
@@ -1420,11 +1418,11 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                       rows={4}
                     />
                   ) : !relegatedRaidsState.hasSnapshotPair || !relegatedRaidsState.report ? (
-                    <div className="surface-recessed rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    <div className="surface-recessed rounded-xl border border-slate-800 p-5 space-y-3">
+                      <p className="text-sm font-semibold text-white">
                         Two same-division save snapshots are needed
                       </p>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
+                      <p className="text-xs text-slate-400 max-w-2xl">
                         Sync a second season save for this club so FM27 Command Hub can compare
                         division standings across seasons and surface relegated clubs alongside
                         their visible bargain targets.
@@ -1434,7 +1432,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                           <button
                             type="button"
                             onClick={onViewSaveDiff}
-                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
                           >
                             Open Journey History
                           </button>
@@ -1443,7 +1441,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                           <button
                             type="button"
                             onClick={onRequestImport}
-                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-medium text-sky-300 hover:bg-sky-500/25 cursor-pointer"
                           >
                             Sync Another Save
                           </button>
@@ -1451,7 +1449,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="surface-recessed rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                    <div className="surface-recessed rounded-xl border border-slate-800 overflow-hidden">
                       <LazyBoundary
                         scopeLabel="Relegated Club Raids"
                         fallback={

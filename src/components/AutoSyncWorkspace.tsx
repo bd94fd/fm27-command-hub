@@ -1906,7 +1906,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     hasWarningAttachedFmExport,
   });
   const secondaryBtnCls =
-    'min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-normal text-center disabled:opacity-50';
+    'min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-normal text-center disabled:opacity-50';
   const runLocalDecode = (file: File) => {
     handleChangeDecodeTarget('local');
     retryImport(file, { forceLocal: true });
@@ -1995,7 +1995,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         <SectionHeading
           level={ownsPrimaryHeading && !isCompactShell ? 1 : 2}
           scale="page"
-          className="text-slate-900 dark:text-white truncate"
+          className="text-white truncate"
         >
           Club Hub
         </SectionHeading>
@@ -2036,12 +2036,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     useAlertCircle = false,
   ) => {
     const [Icon, tone] = field.informational
-      ? [Clock, 'text-slate-500 dark:text-slate-400']
+      ? [Clock, 'text-slate-400']
       : field.present
-        ? [CheckCircle2, 'text-emerald-600 dark:text-emerald-400']
+        ? [CheckCircle2, 'text-emerald-400']
         : useAlertCircle
-          ? [AlertCircle, 'text-amber-700 dark:text-amber-400']
-          : [AlertTriangle, 'text-amber-600 dark:text-amber-400'];
+          ? [AlertCircle, 'text-amber-400']
+          : [AlertTriangle, 'text-amber-400'];
     return <Icon className={`${sizeCls} ${tone} shrink-0`} />;
   };
 
@@ -2108,19 +2108,19 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 role="status"
                 aria-live="polite"
                 aria-label={isLoadingSampleClub ? 'Loading Sample Club' : 'Loading workspace'}
-                className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-3 space-y-2 animate-pulse motion-reduce:animate-none"
+                className="desktop-shell:hidden shrink-0 border-b border-slate-800 bg-slate-900 px-3 py-3 space-y-2 animate-pulse motion-reduce:animate-none"
               >
                 <span className="sr-only">
                   {isLoadingSampleClub ? 'Loading Sample Club…' : 'Loading workspace…'}
                 </span>
-                <div className="h-5 w-44 rounded-md bg-slate-200 dark:bg-slate-800" />
-                <div className="h-11 w-full rounded-xl bg-slate-200 dark:bg-slate-800" />
+                <div className="h-5 w-44 rounded-md bg-slate-800" />
+                <div className="h-11 w-full rounded-xl bg-slate-800" />
               </div>
             )}
             {mobileHubView === 'chat' && isColdStartHydrated && (
               <div
                 data-mobile-onboarding-banner="true"
-                className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-linear-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-3 py-3 flex flex-col gap-2"
+                className="desktop-shell:hidden shrink-0 border-b border-slate-800 bg-linear-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-3 py-3 flex flex-col gap-2"
               >
                 <div className="min-w-0 space-y-1">
                   <SectionHeading
@@ -2149,7 +2149,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       onClick={onTrySampleClub}
                       disabled={isLoadingSampleClub}
                       aria-busy={isLoadingSampleClub || undefined}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                     >
                       <Sparkles
                         aria-hidden="true"
@@ -2166,7 +2166,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     aria-label={
                       mobileOnboardingExpanded ? 'Hide save import guide' : 'Show save import guide'
                     }
-                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                   >
                     <span>{mobileOnboardingExpanded ? 'Hide' : 'Guide'}</span>
                     {mobileOnboardingExpanded ? (
@@ -2185,7 +2185,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               id="mobile-onboarding-details"
               className={
                 mobileOnboardingExpanded
-                  ? 'block shrink-0 max-h-[55dvh] overflow-y-auto border-b border-slate-200 dark:border-slate-800 desktop-shell:max-h-none desktop-shell:overflow-visible desktop-shell:border-b-0'
+                  ? 'block shrink-0 max-h-[55dvh] overflow-y-auto border-b border-slate-800 desktop-shell:max-h-none desktop-shell:overflow-visible desktop-shell:border-b-0'
                   : 'hidden desktop-shell:block'
               }
             >
@@ -2245,7 +2245,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         aria-label="Chat tools and sync status"
                         aria-expanded={showMobileHeaderActions || clearChatArmed}
                         onClick={() => setShowMobileHeaderActions((prev) => !prev)}
-                        className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
+                        className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 cursor-pointer transition"
                       >
                         <MoreHorizontal className="w-4 h-4" />
                         {hasPreFlightFailure && (
@@ -2269,14 +2269,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               <div className="hidden desktop-shell:flex items-center gap-2 min-w-0 flex-1">
                 <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
                 <div className="min-w-0">
-                  <SectionHeading
-                    level={2}
-                    scale="section"
-                    className="text-slate-900 dark:text-white truncate"
-                  >
+                  <SectionHeading level={2} scale="section" className="text-white truncate">
                     AI Tactical Analyst
                   </SectionHeading>
-                  <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
+                  <div className="type-meta text-slate-400 truncate">
                     {players.length > 0
                       ? `${clubName && clubName !== '--' ? clubName : 'Club'} · ${describeSquadPool(countSquadPool(players))} · ${matches.length} matches`
                       : 'Ask any FM27 tactical question'}
@@ -2307,16 +2303,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     onClick={() => setShowSyncDetails((v) => !v)}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 md:px-2 py-1 type-meta font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
                       hasPreFlightFailure
-                        ? 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 bg-amber-500/15 border-amber-500/40'
-                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-slate-100 bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800'
+                        ? 'text-amber-300 hover:text-amber-200 bg-amber-500/15 border-amber-500/40'
+                        : 'text-slate-300 hover:text-slate-100 bg-slate-900 border-slate-800'
                     }`}
                   >
                     {hasPreFlightFailure ? (
-                      <AlertTriangle className="w-3 h-3 text-amber-500 dark:text-amber-400 shrink-0" />
+                      <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
                     ) : activePreFlightValidation?.valid ? (
-                      <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
                     ) : (
-                      <Clock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <Clock className="w-3 h-3 text-emerald-400 shrink-0" />
                     )}
                     <span>
                       {hasPreFlightFailure
@@ -2335,9 +2331,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   !activePreFlightValidation.fields.boardPromises.present && (
                     <span
                       title={activePreFlightValidation.fields.boardPromises.detail}
-                      className="hidden md:inline-flex items-center gap-1 px-2 py-1 type-meta font-medium text-slate-500 dark:text-slate-400"
+                      className="hidden md:inline-flex items-center gap-1 px-2 py-1 type-meta font-medium text-slate-400"
                     >
-                      <Clock className="w-3 h-3 text-slate-400 dark:text-slate-400 shrink-0" />
+                      <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                       Board Promises · None active
                     </span>
                   )}
@@ -2348,7 +2344,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       type="button"
                       onClick={handleCopyFullChat}
                       title="Copy the entire Analyst conversation to your clipboard"
-                      className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 md:px-2 py-1 type-meta font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white bg-emerald-500/10 dark:bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
+                      className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 md:px-2 py-1 type-meta font-medium text-emerald-300 hover:text-white bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
                     >
                       {copiedId === 'full-chat' ? (
                         <>
@@ -2375,7 +2371,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={disarmClearChat}
-                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-medium text-slate-400 hover:text-white bg-slate-900 border border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                         >
                           Cancel
                         </button>
@@ -2385,7 +2381,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         ref={clearChatConfirm.triggerRef}
                         type="button"
                         onClick={armClearChat}
-                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-medium text-slate-400 hover:text-white bg-slate-900 border border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                       >
                         Clear Chat
                       </button>
@@ -2404,16 +2400,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         {mobileHubView === 'chat' && showPreFlightWarningBanner && activePreFlightValidation && (
           <div
             role="alert"
-            className="px-4 py-3 border-b border-amber-300 dark:border-amber-500/35 bg-amber-50 dark:bg-amber-950/35 text-xs space-y-3"
+            className="px-4 py-3 border-b border-amber-500/35 bg-amber-950/35 text-xs space-y-3"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-2 min-w-0">
-                <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-1 min-w-0">
-                  <div className="font-bold text-amber-950 dark:text-amber-200 leading-snug">
+                  <div className="font-bold text-amber-200 leading-snug">
                     Sync Status Warning · {activePreFlightValidation.warningTitle}
                   </div>
-                  <p className="type-body text-amber-900 dark:text-amber-100/90 leading-relaxed">
+                  <p className="type-body text-amber-100/90 leading-relaxed">
                     {activePreFlightValidation.warningMessage}
                   </p>
                 </div>
@@ -2426,7 +2422,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   onClick={dismissToComposer(() =>
                     setDismissedPreFlightSignature(preFlightSignature),
                   )}
-                  className="min-w-[44px] min-h-[44px] desktop-shell:min-w-[32px] desktop-shell:min-h-[32px] inline-flex items-center justify-center p-1 text-amber-800 hover:text-amber-950 dark:text-amber-300/80 dark:hover:text-amber-100 rounded-lg cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] desktop-shell:min-w-[32px] desktop-shell:min-h-[32px] inline-flex items-center justify-center p-1 text-amber-300/80 hover:text-amber-100 rounded-lg cursor-pointer"
                 >
                   <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 </button>
@@ -2440,10 +2436,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   title={field.detail}
                   className={`px-2 py-1 rounded-lg border type-meta flex items-center gap-1.5 min-w-0 ${
                     field.informational
-                      ? 'bg-white/80 dark:bg-slate-900/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                      ? 'bg-slate-900/70 border-slate-700 text-slate-300'
                       : field.present
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                        : 'bg-amber-100/80 dark:bg-amber-950/60 border-amber-400 dark:border-amber-500/45 text-amber-900 dark:text-amber-200 font-semibold'
+                        ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                        : 'bg-amber-950/60 border-amber-500/45 text-amber-200 font-semibold'
                   }`}
                 >
                   {renderPreFlightFieldIcon(field, 'w-3 h-3', true)}
@@ -2489,17 +2485,17 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         title={field.detail}
                         className={`px-3 py-1.5 rounded-lg border flex items-center justify-between gap-2 ${
                           field.informational
-                            ? 'bg-white dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            ? 'bg-slate-900/70 border-slate-700 text-slate-300'
                             : field.present
-                              ? 'bg-white dark:bg-slate-900/95 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+                              ? 'bg-slate-900/95 border-slate-800 text-slate-300'
+                              : 'bg-amber-950/40 border-amber-500/40 text-amber-200'
                         }`}
                       >
                         <span className="inline-flex items-center gap-1.5 font-medium shrink-0">
                           {renderPreFlightFieldIcon(field, 'w-3.5 h-3.5')}
                           {field.label}
                         </span>
-                        <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
+                        <span className="font-mono type-meta text-slate-400 truncate">
                           {field.detail}
                         </span>
                       </div>
@@ -2510,14 +2506,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             )}
             {developerDiagnosticsEnabled && Object.keys(lastStepTimingsMs).length > 0 && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                  Timings:
-                </span>
+                <span className="font-mono font-semibold text-emerald-400">Timings:</span>
                 {Object.entries(lastStepTimingsMs).map(([key, ms]) => (
-                  <span
-                    key={key}
-                    className="font-mono text-slate-600 dark:text-slate-400 tabular-nums"
-                  >
+                  <span key={key} className="font-mono text-slate-400 tabular-nums">
                     {formatStepTimingLabel(key)}{' '}
                     {ms === 0 && key !== 'totalDecodeMs' ? '0ms' : `${(ms / 1000).toFixed(1)}s`}
                   </span>
@@ -2525,7 +2516,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               </div>
             )}
             {cleanedNotes.length > 0 && (
-              <ul className="list-disc pl-4 space-y-0.5 text-amber-800 dark:text-amber-200/90">
+              <ul className="list-disc pl-4 space-y-0.5 text-amber-200/90">
                 {cleanedNotes.slice(0, 6).map((note, idx) => (
                   <li key={idx}>{note}</li>
                 ))}
@@ -2558,14 +2549,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
           <div className="px-4 sm:px-5 pt-3">
             <StatusBanner
               severity="success"
-              className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200"
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200"
               bodyClassName="flex items-center gap-2 min-w-0 flex-1"
               actionsClassName="flex items-center gap-1.5 shrink-0"
               icon={
-                <CheckCircle2
-                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                  aria-hidden="true"
-                />
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
               }
               message={
                 <p className="min-w-0 flex-1 break-words leading-relaxed">{cacheHitNotice}</p>
@@ -2580,7 +2568,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         clearCacheHitNotice();
                         retryImport(fileToRefresh, { forceRefresh: true });
                       }}
-                      className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                      className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-3 py-1.5 text-xs font-semibold text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                     >
                       <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Re-decode fresh</span>
@@ -2589,7 +2577,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={dismissToComposer(clearCacheHitNotice)}
-                    className="inline-flex min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] items-center justify-center rounded-md text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="inline-flex min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] items-center justify-center rounded-md text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     aria-label="Dismiss cache notice"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2612,14 +2600,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             {showInlineExportGuide && (
               <div
                 id="inline-squad-view-export-guide"
-                className="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3"
+                className="text-left rounded-xl border border-slate-700 bg-slate-900/70 p-4 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <SectionHeading
-                    level={2}
-                    scale="section"
-                    className="text-slate-900 dark:text-slate-100"
-                  >
+                  <SectionHeading level={2} scale="section" className="text-slate-100">
                     How to export a squad view
                   </SectionHeading>
                   <button
@@ -2629,7 +2613,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       setShowInlineExportGuide(false);
                     }}
                     aria-label="Hide export guide"
-                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg px-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg px-2 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     Hide
                   </button>
@@ -2693,7 +2677,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     <SectionHeading
                       level={isCompactShell ? 2 : 3}
                       scale="card"
-                      className="text-slate-700 dark:text-slate-200"
+                      className="text-slate-200"
                     >
                       Start with your squad
                     </SectionHeading>
@@ -2703,7 +2687,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         persistFirstTasksDismissed();
                         setDismissedFirstTasks(true);
                       }}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
+                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition-colors"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </IconButton>
@@ -2714,17 +2698,17 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                         key={task.id}
                         type="button"
                         onClick={() => onNavigate?.(task.tab)}
-                        className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 text-left transition cursor-pointer hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-left transition cursor-pointer hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <span className="min-w-0">
-                          <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
+                          <span className="block text-xs font-bold text-slate-100">
                             {task.label}
                           </span>
-                          <span className="block type-meta leading-snug text-slate-600 dark:text-slate-400">
+                          <span className="block type-meta leading-snug text-slate-400">
                             {task.hint}
                           </span>
                         </span>
-                        <ChevronRight className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                        <ChevronRight className="w-4 h-4 shrink-0 text-emerald-300" />
                       </button>
                     ))}
                   </div>
@@ -2734,19 +2718,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               {!hasLoadedSave && turns.length === 0 && !isSending && (
                 <div className="rounded-xl border surface-recessed p-3 sm:p-4 space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <Sparkles
-                      className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                      aria-hidden="true"
-                    />
+                    <Sparkles className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
                     <SectionHeading
                       level={isCompactShell ? 2 : 3}
                       scale="card"
-                      className="text-slate-900 dark:text-slate-100"
+                      className="text-slate-100"
                     >
                       Ask your FM27 Tactical Analyst
                     </SectionHeading>
                   </div>
-                  <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="type-body text-slate-300 leading-relaxed">
                     No save loaded yet — pick a quick prompt below for dual-phase tactics, set-piece
                     routines, or matchday substitution plans, or attach a .fm save or squad view
                     anytime for club-specific advice.
@@ -2804,7 +2785,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     type="button"
                     disabled={isSending}
                     onClick={() => handleSendToAnalyst(undefined, qp.prompt)}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/70 hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-800/70 hover:bg-emerald-500/15 hover:text-emerald-300 border border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
                   >
                     {qp.label}
                   </button>
@@ -2814,7 +2795,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 <p
                   className={`${
                     turns.length > 0 ? 'hidden desktop-shell:block' : 'block'
-                  } type-meta text-slate-600 dark:text-slate-400 leading-snug`}
+                  } type-meta text-slate-400 leading-snug`}
                 >
                   {PRIVACY_COPY.analystQuickPromptCloudNotice}
                 </p>
@@ -2852,14 +2833,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               {chatFallbackNotice && (
                 <StatusBanner
                   severity="status"
-                  className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 sm:gap-3 rounded-xl border border-amber-500/35 bg-amber-50 dark:bg-amber-950/35 p-3 text-xs text-amber-900 dark:text-amber-200"
+                  className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 sm:gap-3 rounded-xl border border-amber-500/35 bg-amber-950/35 p-3 text-xs text-amber-200"
                   bodyClassName="flex items-start gap-2 min-w-0 flex-1"
                   actionsClassName="flex flex-wrap sm:flex-nowrap min-w-0 max-w-full w-full sm:w-auto sm:shrink-0 items-center justify-end gap-2 ml-auto self-end sm:self-center"
                   icon={
-                    <Zap
-                      className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
-                      aria-hidden="true"
-                    />
+                    <Zap className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" aria-hidden="true" />
                   }
                   message={
                     <p className="min-w-0 flex-1 break-words font-medium leading-snug">
@@ -2887,7 +2865,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                           setChatFallbackNotice(null);
                           setLastFailedDispatch(null);
                         })}
-                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-500/15 dark:hover:bg-amber-900/50 hover:text-amber-950 dark:hover:text-amber-100 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-amber-300 hover:bg-amber-900/50 hover:text-amber-100 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -2919,8 +2897,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                           onClick={() => handleRemoveFmFile(fmFile.id)}
                           className={`-my-0.5 -mr-0.5 rounded-md transition-colors ${
                             isWarningChip
-                              ? 'hover:text-amber-950 dark:hover:text-white hover:bg-amber-500/20'
-                              : 'hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20'
+                              ? 'hover:text-white hover:bg-amber-500/20'
+                              : 'hover:text-white hover:bg-emerald-500/20'
                           }`}
                         >
                           <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2937,7 +2915,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       <IconButton
                         aria-label={`Remove ${img.name}`}
                         onClick={() => handleRemoveImage(index)}
-                        className="-my-0.5 -mr-0.5 rounded-md hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20 transition-colors"
+                        className="-my-0.5 -mr-0.5 rounded-md hover:text-white hover:bg-emerald-500/20 transition-colors"
                       >
                         <X className="w-3.5 h-3.5" aria-hidden="true" />
                       </IconButton>
@@ -3005,7 +2983,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             </div>
 
             {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
-            <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 desktop-shell:border-t-0">
+            <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-800/80 desktop-shell:border-t-0">
               <AnalystComposer
                 composerRef={composerRef}
                 initialMessageInput={composerDraftRef.current}
@@ -3096,11 +3074,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     level={2}
                     scale="section"
                     id="hub-finances-heading"
-                    className="text-slate-900 dark:text-white"
+                    className="text-white"
                   >
                     Club Finances &amp; Board Governance
                   </SectionHeading>
-                  <p className="type-body text-slate-600 dark:text-slate-400">
+                  <p className="type-body text-slate-400">
                     {importCoverage === 'squad_view'
                       ? 'Your squad view is loaded, but wage compliance, cash runway projections, sponsorship deals, and board objectives require a full .fm save.'
                       : 'Import a .fm save file to inspect cash runway, weekly payroll, sponsorship deals, and board objectives.'}
@@ -3179,16 +3157,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 { rows: 3 },
               )
             ) : (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
                 <div className="space-y-1.5">
-                  <SectionHeading
-                    level={2}
-                    scale="section"
-                    className="text-slate-900 dark:text-white"
-                  >
+                  <SectionHeading level={2} scale="section" className="text-white">
                     {CANONICAL_LABELS.diagnostics} &amp; Compatibility
                   </SectionHeading>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                  <p className="text-xs text-slate-400">
                     {importCoverage === 'squad_view'
                       ? 'Your squad view is loaded, but decoded save coverage, patch compatibility, and save structure checks require a full .fm save.'
                       : 'Import a .fm save file to inspect decoded coverage, patch compatibility, and save structure checks.'}
@@ -3204,16 +3178,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             )}
 
             {onOpenCalibrationLab && (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <SectionHeading
-                    level={2}
-                    scale="section"
-                    className="text-slate-900 dark:text-white"
-                  >
+                  <SectionHeading level={2} scale="section" className="text-white">
                     FM27 Binary Calibration Lab
                   </SectionHeading>
-                  <p className="type-body text-slate-600 dark:text-slate-400 mt-0.5">
+                  <p className="type-body text-slate-400 mt-0.5">
                     Optional advanced inspector for raw tactic role bytes, team instructions, and
                     save diffs.
                   </p>
@@ -3221,7 +3191,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenCalibrationLab('roles')}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-semibold text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   <Sliders className="w-3.5 h-3.5 shrink-0" />
                   <span>Open Binary Calibration Lab</span>

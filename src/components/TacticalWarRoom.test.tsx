@@ -242,14 +242,13 @@ describe('TacticalWarRoom interactive component tests', () => {
     );
 
     const exportBtn = screen.getAllByRole('button', { name: 'Export Tactic' })[0];
-    assert.ok(exportBtn.className.includes('border-slate-300'));
-    assert.ok(exportBtn.className.includes('bg-slate-100'));
-    assert.ok(exportBtn.className.includes('dark:bg-slate-900'));
+    assert.ok(exportBtn.className.includes('border-slate-700'));
+    assert.ok(exportBtn.className.includes('bg-slate-900'));
     assert.ok(!exportBtn.className.includes('emerald'));
 
     const touchlineBtn = screen.getByRole('button', { name: 'Touchline View' });
-    assert.ok(touchlineBtn.className.includes('border-slate-300'));
-    assert.ok(touchlineBtn.className.includes('bg-slate-100'));
+    assert.ok(touchlineBtn.className.includes('border-slate-700'));
+    assert.ok(touchlineBtn.className.includes('bg-slate-900'));
     assert.ok(touchlineBtn.className.includes('px-3'));
     assert.ok(touchlineBtn.className.includes('desktop-shell:min-h-[36px]'));
     assert.ok(!touchlineBtn.className.includes('emerald'));

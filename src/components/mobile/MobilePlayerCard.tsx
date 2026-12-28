@@ -157,8 +157,8 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
     <div
       className={`rounded-xl border transition overflow-hidden ${
         selected
-          ? 'border-emerald-500/70 bg-emerald-950/20 dark:bg-emerald-950/20'
-          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-500/45'
+          ? 'border-emerald-500/70 bg-emerald-950/20'
+          : 'border-slate-800 bg-slate-900 hover:border-emerald-500/45'
       }`}
     >
       <div className="p-3 space-y-1.5">
@@ -183,16 +183,14 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
                 {shirtNumber !== null && (
-                  <span className="font-mono type-meta font-bold text-slate-500 dark:text-slate-400">
+                  <span className="font-mono type-meta font-bold text-slate-400">
                     #{shirtNumber}
                   </span>
                 )}
-                <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                  {p.name}
-                </span>
+                <span className="font-bold text-sm text-white truncate">{p.name}</span>
                 {p.isCaptain && (
                   <span
-                    className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 py-0.5 type-label text-amber-700 dark:text-amber-300 shrink-0"
+                    className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 py-0.5 type-label text-amber-300 shrink-0"
                     title="Club Captain"
                   >
                     C
@@ -200,32 +198,28 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
                 )}
                 {p.isViceCaptain && !p.isCaptain && (
                   <span
-                    className="rounded-md bg-sky-500/15 border border-sky-500/40 px-1 py-0.5 type-label text-sky-700 dark:text-sky-300 shrink-0"
+                    className="rounded-md bg-sky-500/15 border border-sky-500/40 px-1 py-0.5 type-label text-sky-300 shrink-0"
                     title="Vice-Captain"
                   >
                     VC
                   </span>
                 )}
-                <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-slate-700 dark:text-slate-200">
+                <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-slate-200">
                   {p.position}
                 </span>
                 {p.age > 0 && (
-                  <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
-                    {formatAge(p.age)}y
-                  </span>
+                  <span className="type-meta font-mono text-slate-400">{formatAge(p.age)}y</span>
                 )}
               </div>
-              <div className="shrink-0 font-mono text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+              <div className="shrink-0 font-mono text-xs font-bold text-amber-400 tabular-nums">
                 {formatStarRating(p.ability)}
-                <span className="text-slate-600 dark:text-slate-400 font-normal">
-                  /{formatStarRating(p.potential)}
-                </span>
+                <span className="text-slate-400 font-normal">/{formatStarRating(p.potential)}</span>
               </div>
             </div>
 
             {/* Line 2: IP/OOP role (inside tap button) */}
             {(p.ipRole || p.oopRole) && (
-              <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
+              <div className="type-meta text-slate-400 truncate">
                 {p.ipRole}
                 {p.oopRole ? ` / ${p.oopRole}` : ''}
               </div>
@@ -244,7 +238,7 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
         </div>
 
         {/* Line 3: Compact metrics (left) + 1-tap VS trigger (right) */}
-        <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between gap-2">
+        <div className="pt-1.5 border-t border-slate-800/70 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onSelect(p)}
@@ -256,16 +250,14 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
                   'neutral',
                 )}`}
               >
-                <span className="type-label text-slate-500 dark:text-slate-400">
-                  {activeSortBadge.label}
-                </span>
-                <span className="text-xs font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100">
+                <span className="type-label text-slate-400">{activeSortBadge.label}</span>
+                <span className="text-xs font-mono font-bold tabular-nums text-slate-100">
                   {activeSortBadge.value}
                 </span>
               </span>
             )}
             {metricSummary ?? (
-              <span className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums truncate">
+              <span className="font-mono type-meta text-slate-300 tabular-nums truncate">
                 {formatWeeklyWage(p.wagePw, currencySymbol)} · {seasonSummary}
               </span>
             )}
@@ -277,7 +269,7 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
               onClick={() => onFindSimilar(p)}
               aria-label={`Find similar replacements for ${p.name}`}
               title={`Find similar replacements for ${p.name}`}
-              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 desktop-shell:px-2 rounded-lg border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 type-meta font-semibold cursor-pointer transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 desktop-shell:px-2 rounded-lg border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 type-meta font-semibold cursor-pointer transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <Search aria-hidden="true" className="w-3 h-3 shrink-0" />
               <span>Find Similar</span>
@@ -290,7 +282,7 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
               onClick={() => onCompare(p)}
               aria-label={`VS — Compare ${p.name}`}
               title={`Compare ${p.name} head-to-head`}
-              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 type-meta font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-700 text-slate-200 type-meta font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <ArrowLeftRight aria-hidden="true" className="w-3 h-3 shrink-0" />
               <span>VS</span>

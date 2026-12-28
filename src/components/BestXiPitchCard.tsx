@@ -321,14 +321,14 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
     <div className={hasFormationComparison ? 'lg:col-span-7 min-w-0 space-y-3' : 'space-y-3'}>
       {displayLegend && (
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 type-meta text-slate-600 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1.5 type-meta text-slate-300">
             <span
               className="w-2.5 h-2.5 rounded-full border-2 border-emerald-400 bg-slate-900 shrink-0"
               aria-hidden="true"
             />
             <span>Returning starter</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 type-meta text-amber-700 dark:text-amber-300">
+          <span className="inline-flex items-center gap-1.5 type-meta text-amber-300">
             <span
               className="w-2.5 h-2.5 rounded-full border-2 border-amber-400 bg-slate-900 shrink-0"
               aria-hidden="true"
@@ -348,12 +348,10 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
           {groupedLines.map(({ line, slots }) => (
             <div
               key={line}
-              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2"
+              className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-2"
             >
-              <div className="type-label uppercase text-slate-500 dark:text-slate-400 font-semibold">
-                {line}
-              </div>
-              <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+              <div className="type-label uppercase text-slate-400 font-semibold">{line}</div>
+              <ul className="divide-y divide-slate-800">
                 {slots.map((slot) => {
                   const selectable = isSlotSelectable(slot.uid);
                   const rowContent = (
@@ -366,7 +364,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                         >
                           {slot.label}
                         </StatusBadge>
-                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 break-words">
+                        <span className="text-sm font-semibold text-slate-100 break-words">
                           {slot.name}
                         </span>
                         {slot.isNewArrival && (
@@ -378,9 +376,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                       {slot.rating !== null && (
                         <span
                           className={`font-mono text-xs font-bold tabular-nums ${
-                            slot.isNewArrival
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-emerald-700 dark:text-emerald-300'
+                            slot.isNewArrival ? 'text-amber-300' : 'text-emerald-300'
                           }`}
                         >
                           {slot.rating.toFixed(2)}
@@ -399,7 +395,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectPlayer?.(slot.uid)}
-                          className="w-full min-h-[44px] desktop-shell:min-h-[36px] flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                          className="w-full min-h-[44px] desktop-shell:min-h-[36px] flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-slate-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                         >
                           {rowContent}
                         </button>
@@ -671,11 +667,11 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
     <div
       ref={cardRef}
       data-testid={testId}
-      className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 space-y-3"
+      className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
+          <SectionHeading level={3} scale="card" className="text-slate-100">
             {title}
           </SectionHeading>
           <StatusBadge tone="info" size="sm" className="font-mono">
@@ -691,7 +687,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
         <div
           role="group"
           aria-label="Best XI view mode"
-          className="inline-flex items-center p-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+          className="inline-flex items-center p-0.5 rounded-lg border border-slate-700 bg-slate-900"
         >
           {(
             [
@@ -707,8 +703,8 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                 onClick={() => handleViewModeChange(mode.id)}
                 className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                   isActive
-                    ? 'bg-emerald-600/15 dark:bg-emerald-600/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/50'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-transparent'
+                    ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/50'
+                    : 'text-slate-300 hover:text-white border border-transparent'
                 }`}
               >
                 {mode.label}
@@ -738,15 +734,15 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                   onClick={() => handleSelectFormation(rank.formation)}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] w-full min-w-0 text-left rounded-lg border px-3 py-2 transition cursor-pointer flex flex-col gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     isSelected
-                      ? 'border-sky-500/60 bg-sky-500/15 text-slate-900 dark:text-white'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600'
+                      ? 'border-sky-500/60 bg-sky-500/15 text-white'
+                      : 'border-slate-800 bg-slate-900 text-slate-200 hover:border-slate-600'
                   }`}
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 w-full min-w-0">
                     <span className="font-mono type-meta font-semibold min-w-0 break-words leading-snug">
                       #{index + 1} {rank.formation}
                     </span>
-                    <span className="font-mono type-meta font-bold tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
+                    <span className="font-mono type-meta font-bold tabular-nums text-emerald-300 shrink-0">
                       {rank.totalScore}
                     </span>
                   </div>
@@ -762,7 +758,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                       </StatusBadge>
                     )}
                     {!rank.isActiveTactic && (
-                      <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums">
+                      <span className="font-mono type-meta text-slate-400 tabular-nums">
                         {rank.deltaVsActive >= 0 ? `+${rank.deltaVsActive}` : rank.deltaVsActive} vs
                         active
                       </span>

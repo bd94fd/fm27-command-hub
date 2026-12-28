@@ -46,30 +46,26 @@ const NextMatchBriefingCardInner: React.FC<NextMatchBriefingCardProps> = ({
   return (
     <section
       aria-label="Next match opponent briefing"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3 sm:p-4 shadow-sm"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4 shadow-sm"
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
             <Calendar className="h-3.5 w-3.5 text-emerald-500 shrink-0" aria-hidden="true" />
             <span>Next Match</span>
-            <span className="text-slate-400 dark:text-slate-400">·</span>
+            <span className="text-slate-400">·</span>
             <span className="truncate">{briefing.competition}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <SectionHeading
-              level={3}
-              scale="card"
-              className="text-slate-900 dark:text-white truncate"
-            >
+            <SectionHeading level={3} scale="card" className="text-white truncate">
               {briefing.venueLabel === 'Home' ? 'vs' : '@'} {briefing.opponentName}
             </SectionHeading>
-            <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-mono text-slate-400">
               {briefing.venueLabel} · {briefing.dateLabel}
             </span>
           </div>
           {briefing.opponentStandingLabel && (
-            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+            <p className="mt-0.5 text-xs text-slate-300">
               Opponent standing:{' '}
               <span className="font-mono font-semibold">{briefing.opponentStandingLabel}</span>
             </p>

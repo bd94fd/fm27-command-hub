@@ -333,7 +333,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
 
   if (data.points.length === 0) {
     return (
-      <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-xs text-slate-600 dark:text-slate-300">
+      <div className="rounded-lg border border-slate-800 surface-recessed p-4 text-xs text-slate-300">
         Import a squad to plot dressing-room influence against visible personality quality.
       </div>
     );
@@ -344,10 +344,10 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
       {/* Header & Summary */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
+          <SectionHeading level={3} scale="card" className="text-slate-100">
             Influence vs Personality Map
           </SectionHeading>
-          <p className="type-meta tabular-nums text-slate-600 dark:text-slate-400">
+          <p className="type-meta tabular-nums text-slate-400">
             {data.points.length} Squad Player{data.points.length === 1 ? '' : 's'} ·{' '}
             {data.groups.length} Group{data.groups.length === 1 ? '' : 's'}
             {data.highInfluenceRiskCount > 0
@@ -377,8 +377,8 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           onClick={() => handleSelectGroup('all')}
           className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
             effectiveGroupId === 'all'
-              ? 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200'
-              : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
+              : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
           }`}
         >
           All Groups
@@ -394,8 +394,8 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
               onClick={() => handleSelectGroup(group.id)}
               className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
                 isSelected
-                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200 font-semibold'
-                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-200 font-semibold'
+                  : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
               }`}
             >
               Group {idx + 1}
@@ -411,7 +411,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           aria-labelledby="mentoring-influence-map-tab-chart"
           className="space-y-2.5"
         >
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-2 overflow-hidden">
+          <div className="rounded-xl border border-slate-800 surface-elevated p-2 overflow-hidden">
             <ResponsiveChartFrame
               fallbackWidth={DEFAULT_SVG_WIDTH}
               minWidth={280}
@@ -472,7 +472,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x2={plotLeft}
                       y2={plotBottom}
                       stroke="currentColor"
-                      className="text-slate-300 dark:text-slate-700"
+                      className="text-slate-700"
                       strokeWidth={1.25}
                     />
                     <line
@@ -481,7 +481,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x2={plotRight}
                       y2={plotBottom}
                       stroke="currentColor"
-                      className="text-slate-300 dark:text-slate-700"
+                      className="text-slate-700"
                       strokeWidth={1.25}
                     />
                     <line
@@ -490,7 +490,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x2={midX}
                       y2={plotBottom}
                       stroke="currentColor"
-                      className="text-slate-300 dark:text-slate-700"
+                      className="text-slate-700"
                       strokeDasharray="4 4"
                       strokeWidth={1}
                     />
@@ -500,7 +500,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x2={plotRight}
                       y2={midY}
                       stroke="currentColor"
-                      className="text-slate-300 dark:text-slate-700"
+                      className="text-slate-700"
                       strokeDasharray="4 4"
                       strokeWidth={1}
                     />
@@ -510,7 +510,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x={plotRight - 8}
                       y={plotTop + 18}
                       textAnchor="end"
-                      className="fill-emerald-700 dark:fill-emerald-300 text-xs font-semibold"
+                      className="fill-emerald-300 text-xs font-semibold"
                     >
                       Good Mentors
                     </text>
@@ -518,7 +518,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x={plotRight - 8}
                       y={plotBottom - 10}
                       textAnchor="end"
-                      className="fill-rose-700 dark:fill-rose-300 text-xs font-semibold"
+                      className="fill-rose-300 text-xs font-semibold"
                     >
                       High-Influence Risk
                     </text>
@@ -528,7 +528,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x={plotLeft - 8}
                       y={plotTop + 4}
                       textAnchor="end"
-                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                      className="fill-slate-400 text-xs tabular-nums"
                     >
                       100
                     </text>
@@ -536,7 +536,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x={plotLeft - 8}
                       y={midY + 4}
                       textAnchor="end"
-                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                      className="fill-slate-400 text-xs tabular-nums"
                     >
                       50
                     </text>
@@ -544,7 +544,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x={plotLeft - 8}
                       y={plotBottom + 4}
                       textAnchor="end"
-                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                      className="fill-slate-400 text-xs tabular-nums"
                     >
                       0
                     </text>
@@ -554,7 +554,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x={plotLeft}
                       y={plotBottom + 18}
                       textAnchor="start"
-                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                      className="fill-slate-400 text-xs tabular-nums"
                     >
                       0
                     </text>
@@ -562,7 +562,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x={midX}
                       y={plotBottom + 18}
                       textAnchor="middle"
-                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                      className="fill-slate-400 text-xs tabular-nums"
                     >
                       50
                     </text>
@@ -570,7 +570,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x={plotRight}
                       y={plotBottom + 18}
                       textAnchor="end"
-                      className="fill-slate-500 dark:fill-slate-400 text-xs tabular-nums"
+                      className="fill-slate-400 text-xs tabular-nums"
                     >
                       100
                     </text>
@@ -580,7 +580,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       x={(plotLeft + plotRight) / 2}
                       y={height - 8}
                       textAnchor="middle"
-                      className="fill-slate-600 dark:fill-slate-300 text-xs font-medium"
+                      className="fill-slate-300 text-xs font-medium"
                     >
                       Dressing-Room Influence (0–100)
                     </text>
@@ -589,7 +589,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                       y={(plotTop + plotBottom) / 2}
                       textAnchor="middle"
                       transform={`rotate(-90 16 ${(plotTop + plotBottom) / 2})`}
-                      className="fill-slate-600 dark:fill-slate-300 text-xs font-medium"
+                      className="fill-slate-300 text-xs font-medium"
                     >
                       Visible Personality Quality (0–100)
                     </text>
@@ -665,7 +665,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                               r={radius + 7}
                               fill="none"
                               strokeWidth={4}
-                              className="stroke-white dark:stroke-slate-900"
+                              className="stroke-slate-900"
                             />
                             <circle
                               cx={cx}
@@ -673,7 +673,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                               r={radius + 7}
                               fill="none"
                               strokeWidth={2}
-                              className="stroke-emerald-600 dark:stroke-emerald-400"
+                              className="stroke-emerald-400"
                             />
                           </g>
                           {isInspected && (
@@ -711,7 +711,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                           strokeWidth={3.5}
                           strokeLinejoin="round"
                           style={{ paintOrder: 'stroke' }}
-                          className="fill-slate-900 dark:fill-slate-100 stroke-white dark:stroke-slate-900 text-xs font-semibold"
+                          className="fill-slate-100 stroke-slate-900 text-xs font-semibold"
                         >
                           {layout.text}
                         </text>
@@ -743,25 +743,23 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           {inspectedPoint && (
             <div
               data-testid="influence-map-inspector"
-              className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 space-y-1 text-xs"
+              className="rounded-lg border border-slate-800 surface-recessed px-3 py-2 space-y-1 text-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   {inspectedPoint.quadrant === 'high_influence_risk' ? (
                     <ShieldAlert
-                      className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0"
+                      className="w-3.5 h-3.5 text-rose-400 shrink-0"
                       aria-hidden="true"
                     />
                   ) : (
                     <Sparkles
-                      className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                      className="w-3.5 h-3.5 text-emerald-400 shrink-0"
                       aria-hidden="true"
                     />
                   )}
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    {inspectedPoint.name}
-                  </span>
-                  <span className="type-meta tabular-nums text-slate-600 dark:text-slate-400">
+                  <span className="font-semibold text-slate-100">{inspectedPoint.name}</span>
+                  <span className="type-meta tabular-nums text-slate-400">
                     ({inspectedPoint.position}, {inspectedPoint.age}y
                     {inspectedPoint.isCaptain
                       ? ' · Captain'
@@ -786,7 +784,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                   )}
                 </div>
               </div>
-              <p className="type-meta tabular-nums text-slate-700 dark:text-slate-300">
+              <p className="type-meta tabular-nums text-slate-300">
                 {inspectedPoint.personality} · Det {inspectedPoint.determination ?? MISSING_VALUE} ·
                 Ldr {inspectedPoint.leadership ?? MISSING_VALUE} · Influence{' '}
                 {inspectedPoint.influence} ({inspectedPoint.influenceTier})
@@ -799,7 +797,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           id="mentoring-influence-map-panel-list"
           role="tabpanel"
           aria-labelledby="mentoring-influence-map-tab-list"
-          className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed overflow-hidden"
+          className="rounded-xl border border-slate-800 surface-recessed overflow-hidden"
         >
           <ScrollableTableRegion
             label="Mentoring influence ranked list"
@@ -807,7 +805,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           >
             <table className="w-full text-left border-collapse text-xs">
               <caption className="sr-only">Mentoring influence ranked list</caption>
-              <thead className="sticky top-0 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 type-label text-slate-600 dark:text-slate-300">
+              <thead className="sticky top-0 bg-slate-900 border-b border-slate-800 type-label text-slate-300">
                 <tr>
                   <th scope="col" className="py-2 px-3">
                     Player
@@ -829,15 +827,14 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80 tabular-nums">
+              <tbody className="divide-y divide-slate-800/80 tabular-nums">
                 {filteredListPoints.map((pt) => (
-                  <tr key={pt.playerId} className="hover:bg-slate-100 dark:hover:bg-slate-800">
-                    <td className="py-2 px-3 font-medium text-slate-900 dark:text-slate-100">
+                  <tr key={pt.playerId} className="hover:bg-slate-800">
+                    <td className="py-2 px-3 font-medium text-slate-100">
                       <div>
-                        {pt.name}{' '}
-                        <span className="text-slate-500 dark:text-slate-400">({pt.age}y)</span>
+                        {pt.name} <span className="text-slate-400">({pt.age}y)</span>
                       </div>
-                      <div className="type-meta text-slate-500 dark:text-slate-400">
+                      <div className="type-meta text-slate-400">
                         {pt.position}
                         {pt.isCaptain ? ' · Captain' : pt.isViceCaptain ? ' · Vice-Captain' : ''}
                       </div>
@@ -849,16 +846,14 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                           : QUADRANT_BADGES[pt.quadrant].label}
                       </StatusBadge>
                     </td>
-                    <td className="py-2 px-3 text-slate-700 dark:text-slate-300">
-                      {pt.personality}
-                    </td>
-                    <td className="py-2 px-3 text-right text-slate-900 dark:text-slate-100">
+                    <td className="py-2 px-3 text-slate-300">{pt.personality}</td>
+                    <td className="py-2 px-3 text-right text-slate-100">
                       {pt.determination ?? MISSING_VALUE}
                     </td>
-                    <td className="py-2 px-3 text-right text-slate-900 dark:text-slate-100">
+                    <td className="py-2 px-3 text-right text-slate-100">
                       {pt.leadership ?? MISSING_VALUE}
                     </td>
-                    <td className="py-2 px-3 text-right font-semibold text-slate-900 dark:text-slate-100">
+                    <td className="py-2 px-3 text-right font-semibold text-slate-100">
                       {pt.influence}
                     </td>
                   </tr>

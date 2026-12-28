@@ -128,20 +128,16 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
   const badge = DIRECTION_BADGE[model.direction];
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3">
+    <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <SectionHeading
-              level={headingLevel}
-              scale="card"
-              className="text-slate-900 dark:text-white"
-            >
+            <SectionHeading level={headingLevel} scale="card" className="text-white">
               Rolling {model.windowSize}-Match xG &amp; Tactical Trendline
             </SectionHeading>
             {model.hasEnoughData && <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>}
           </div>
-          <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="type-body text-slate-400 mt-0.5">
             {scopeLabel
               ? `${scopeLabel} · green bands = xG control, red = under pressure`
               : 'Competitive fixtures only (League + Cup) · green bands = xG control, red = under pressure'}
@@ -150,11 +146,11 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
 
         {model.hasEnoughData && model.latest && (
           <div className="flex items-center gap-3 text-xs font-mono tabular-nums shrink-0">
-            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-300 font-semibold">
+            <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               xGF {model.latest.rollingXgFor.toFixed(2)}
             </span>
-            <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-300 font-semibold">
+            <span className="inline-flex items-center gap-1 text-rose-300 font-semibold">
               <span className="h-2 w-2 rounded-full bg-rose-500" />
               xGA {model.latest.rollingXgAgainst.toFixed(2)}
             </span>
@@ -163,19 +159,17 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
       </div>
 
       {!model.hasEnoughData ? (
-        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1">
-          <div className="heading-card text-slate-700 dark:text-slate-200">
+        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950 px-4 py-6 text-center space-y-1">
+          <div className="heading-card text-slate-200">
             {scopeLabel
               ? `Waiting for more xG data in ${scopeLabel}`
               : 'Waiting for more competitive xG data'}
           </div>
-          <p className="type-body text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            {model.verdict}
-          </p>
+          <p className="type-body text-slate-400 max-w-md mx-auto">{model.verdict}</p>
         </div>
       ) : (
         <>
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 type-body text-slate-700 dark:text-slate-200">
+          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 type-body text-slate-200">
             {model.verdict}
           </div>
 
@@ -240,14 +234,14 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                           stroke="currentColor"
                           strokeWidth={0.7}
                           strokeDasharray={tick === 0 ? undefined : '2 3'}
-                          className="text-slate-300 dark:text-slate-700"
+                          className="text-slate-700"
                         />
                         <text
                           x={padLeft - 8}
                           y={y}
                           textAnchor="end"
                           dominantBaseline="middle"
-                          className="type-meta font-mono tabular-nums fill-slate-500 dark:fill-slate-400"
+                          className="type-meta font-mono tabular-nums fill-slate-400"
                         >
                           {tick.toFixed(1)}
                         </text>
@@ -312,7 +306,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                             stroke="currentColor"
                             strokeWidth={1}
                             strokeDasharray="2 2"
-                            className="text-slate-400 dark:text-slate-400"
+                            className="text-slate-400"
                           />
                         )}
                         <circle
@@ -338,7 +332,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                             textAnchor={
                               idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'
                             }
-                            className="type-meta font-mono tabular-nums fill-slate-500 dark:fill-slate-400"
+                            className="type-meta font-mono tabular-nums fill-slate-400"
                           >
                             M{idx + 1}
                           </text>
@@ -352,40 +346,40 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
           </ResponsiveChartFrame>
 
           {activePoint && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs">
               <div
                 aria-live="polite"
                 aria-atomic="true"
                 className="flex flex-wrap items-center justify-between gap-2 min-w-0 flex-1"
               >
                 <div className="min-w-0">
-                  <span className="font-semibold text-slate-900 dark:text-white">
+                  <span className="font-semibold text-white">
                     M{activePoint.index + 1}: {activePoint.match.opponent} (
                     {activePoint.match.venue})
                   </span>{' '}
-                  <span className="font-mono text-slate-600 dark:text-slate-300">
+                  <span className="font-mono text-slate-300">
                     {activePoint.match.result} {activePoint.match.score}
                   </span>
-                  <span className="text-slate-500 dark:text-slate-400">
+                  <span className="text-slate-400">
                     {' · '}Match xG {activePoint.matchXgFor.toFixed(2)}–
                     {activePoint.matchXgAgainst.toFixed(2)}
                   </span>
                 </div>
-                <div className="font-mono tabular-nums text-slate-700 dark:text-slate-200 shrink-0">
+                <div className="font-mono tabular-nums text-slate-200 shrink-0">
                   {activePoint.windowCount}-gm avg:{' '}
-                  <span className="text-emerald-600 dark:text-emerald-300 font-semibold">
+                  <span className="text-emerald-300 font-semibold">
                     {activePoint.rollingXgFor.toFixed(2)}
                   </span>{' '}
                   /{' '}
-                  <span className="text-rose-600 dark:text-rose-300 font-semibold">
+                  <span className="text-rose-300 font-semibold">
                     {activePoint.rollingXgAgainst.toFixed(2)}
                   </span>{' '}
                   (
                   <span
                     className={
                       activePoint.rollingXgDiff >= 0
-                        ? 'text-emerald-600 dark:text-emerald-300 font-semibold'
-                        : 'text-rose-600 dark:text-rose-300 font-semibold'
+                        ? 'text-emerald-300 font-semibold'
+                        : 'text-rose-300 font-semibold'
                     }
                   >
                     {activePoint.rollingXgDiff >= 0 ? '+' : ''}
@@ -402,7 +396,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                   onClick={() => {
                     if (activePoint.index > 0) setSelectedIndex(activePoint.index - 1);
                   }}
-                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-35 cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -415,7 +409,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                       setSelectedIndex(activePoint.index + 1);
                     }
                   }}
-                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-35 cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>

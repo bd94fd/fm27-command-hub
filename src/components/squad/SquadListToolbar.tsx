@@ -113,10 +113,10 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
       {unitOptions.map((opt) => {
         const isSelected = squadUnitFilter === opt.id;
         const toneClasses = isSelected
-          ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
+          ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300'
           : opt.tone === 'amber'
-            ? 'bg-amber-500/10 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
-            : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+            ? 'bg-amber-500/10 border-amber-500/40 text-amber-300 hover:bg-amber-500/20'
+            : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white';
         return (
           <ToggleButton
             key={opt.id}
@@ -145,21 +145,21 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               placeholder="Search player, pos, role…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full min-h-11 desktop-shell:min-h-[34px] pl-8 pr-10 desktop-shell:pr-7 py-1 text-base sm:text-xs surface-recessed border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full min-h-11 desktop-shell:min-h-[34px] pl-8 pr-10 desktop-shell:pr-7 py-1 text-base sm:text-xs surface-recessed border border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
             {search && (
               <button
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setSearch('')}
-                className="absolute right-0.5 desktop-shell:right-1.5 top-1/2 -translate-y-1/2 min-w-11 min-h-11 desktop-shell:min-w-[26px] desktop-shell:min-h-[26px] inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer"
+                className="absolute right-0.5 desktop-shell:right-1.5 top-1/2 -translate-y-1/2 min-w-11 min-h-11 desktop-shell:min-w-[26px] desktop-shell:min-h-[26px] inline-flex items-center justify-center text-slate-400 hover:text-slate-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0 sm:order-last lg:ml-auto">
+          <div className="inline-flex items-center p-0.5 bg-slate-800 border border-slate-700 rounded-lg shrink-0 sm:order-last lg:ml-auto">
             <ToggleButton
               pressed={displayMode === 'cards'}
               aria-label="Compact card view"
@@ -170,8 +170,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               }}
               className={`min-h-11 min-w-11 desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center p-1 rounded-md transition cursor-pointer ${
                 displayMode === 'cards'
-                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                  : 'border border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+                  : 'border border-transparent text-slate-400 hover:text-white'
               }`}
             >
               <LayoutList className="w-3.5 h-3.5" aria-hidden="true" />
@@ -186,8 +186,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               }}
               className={`min-h-11 min-w-11 desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center p-1 rounded-md transition cursor-pointer ${
                 displayMode === 'table'
-                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                  : 'border border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+                  : 'border border-transparent text-slate-400 hover:text-white'
               }`}
             >
               <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -204,7 +204,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                 aria-label="Filter squad unit"
                 value={squadUnitFilter}
                 onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
-                className="desktop-shell:hidden min-h-11 max-w-[168px] px-3 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
+                className="desktop-shell:hidden min-h-11 max-w-[168px] px-3 py-1 text-xs font-semibold bg-slate-800 text-slate-100 border border-slate-700 rounded-lg shrink-0"
               >
                 {unitOptions.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -227,7 +227,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               aria-label="Sort squad players"
               value={sortBy}
               onChange={(e) => handleSortSelect(e.target.value as SquadSortKey)}
-              className="w-full min-w-0 flex-1 sm:w-auto sm:min-w-[168px] sm:flex-initial min-h-11 desktop-shell:min-h-[34px] px-3 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
+              className="w-full min-w-0 flex-1 sm:w-auto sm:min-w-[168px] sm:flex-initial min-h-11 desktop-shell:min-h-[34px] px-3 py-1 text-xs font-medium bg-slate-800 text-slate-100 border border-slate-700 rounded-l-lg"
             >
               {SQUAD_SORT_CATEGORIES.map((cat) => (
                 <optgroup key={cat.id} label={cat.label}>
@@ -244,7 +244,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               aria-label={`Sort ${sortDir === 'asc' ? 'descending' : 'ascending'}`}
               title={sortDir === 'asc' ? 'Ascending (click to flip)' : 'Descending (click to flip)'}
               onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-              className="min-h-11 min-w-11 desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-l-0 border-slate-300 dark:border-slate-700 rounded-r-lg hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0"
+              className="min-h-11 min-w-11 desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center px-2 py-1 bg-slate-800 text-slate-200 border border-l-0 border-slate-700 rounded-r-lg hover:bg-slate-700 cursor-pointer shrink-0"
             >
               {sortDir === 'asc' ? (
                 <ArrowUp className="w-3.5 h-3.5" />
@@ -268,8 +268,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
             aria-expanded={filtersOpen}
             className={`min-h-11 min-w-11 desktop-shell:min-h-[34px] desktop-shell:min-w-0 inline-flex items-center justify-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap shrink-0 ${
               filtersOpen || activeSecondaryFilterCount > 0
-                ? 'bg-emerald-600/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-300'
-                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'bg-emerald-600/15 border-emerald-500/50 text-emerald-300'
+                : 'bg-slate-800 border-slate-700 text-slate-200'
             }`}
           >
             <Filter aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
@@ -297,19 +297,16 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               displayMode === 'cards' ? 'hidden sm:inline-flex' : 'inline-flex'
             } min-h-11 min-w-11 desktop-shell:min-h-[34px] desktop-shell:min-w-0 items-center justify-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap shrink-0 ${
               columnsOpen || hasCustomColumnsForPreset
-                ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300'
-                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'bg-sky-500/15 border-sky-500/50 text-sky-300'
+                : 'bg-slate-800 border-slate-700 text-slate-200'
             }`}
           >
             <Columns3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Columns</span>
             {hasCustomColumnsForPreset && (
               <>
-                <span
-                  aria-hidden="true"
-                  className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400"
-                />
-                <span className="rounded-md bg-sky-500/20 px-1.5 type-meta font-semibold text-sky-700 dark:text-sky-300">
+                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+                <span className="rounded-md bg-sky-500/20 px-1.5 type-meta font-semibold text-sky-300">
                   Custom
                 </span>
               </>
@@ -322,7 +319,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               onClick={onExportCsv}
               disabled={filteredCount === 0}
               aria-label={`Export CSV (${filteredCount} filtered squad rows)`}
-              className="min-h-11 min-w-11 desktop-shell:min-h-[34px] desktop-shell:min-w-0 inline-flex items-center justify-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-slate-700 dark:text-slate-200 transition cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-11 min-w-11 desktop-shell:min-h-[34px] desktop-shell:min-w-0 inline-flex items-center justify-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 transition cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Export CSV</span>
@@ -357,13 +354,13 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                 onClick={() => setActivePresetId(preset.id)}
                 className={`min-h-11 desktop-shell:min-h-[30px] px-3 py-1 type-meta font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
-                    ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300'
+                    : 'bg-slate-800/70 border-slate-700/80 text-slate-300 hover:text-white'
                 }`}
               >
                 {preset.shortLabel}
                 {isActive && typeof activeColumnCount === 'number' && displayMode === 'table' && (
-                  <span className="hidden sm:inline ml-1 font-mono text-slate-500 dark:text-slate-400">
+                  <span className="hidden sm:inline ml-1 font-mono text-slate-400">
                     ({activeColumnCount})
                   </span>
                 )}

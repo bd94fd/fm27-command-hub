@@ -70,17 +70,17 @@ function getGradeBadgeTone(grade: SeasonGradeLetter): SemanticTone {
 }
 
 function getScoreBarColor(grade: SeasonGradeLetter): string {
-  if (grade === 'S' || grade === 'A') return 'bg-emerald-500 dark:bg-emerald-400';
-  if (grade === 'B') return 'bg-sky-500 dark:bg-sky-400';
-  if (grade === 'C') return 'bg-amber-500 dark:bg-amber-400';
-  return 'bg-rose-500 dark:bg-rose-400';
+  if (grade === 'S' || grade === 'A') return 'bg-emerald-400';
+  if (grade === 'B') return 'bg-sky-400';
+  if (grade === 'C') return 'bg-amber-400';
+  return 'bg-rose-400';
 }
 
 function getRatingTextClass(rating: number | null): string {
-  if (rating === null) return 'text-slate-500 dark:text-slate-400';
-  if (rating >= 7.15) return 'text-emerald-700 dark:text-emerald-300';
-  if (rating >= 6.85) return 'text-slate-900 dark:text-slate-100';
-  return 'text-slate-600 dark:text-slate-400';
+  if (rating === null) return 'text-slate-400';
+  if (rating >= 7.15) return 'text-emerald-300';
+  if (rating >= 6.85) return 'text-slate-100';
+  return 'text-slate-400';
 }
 
 function isPlayerInBestXi(player: GradedSquadPlayer, lineup: BestXiLineup | null): boolean {
@@ -95,14 +95,12 @@ function isPlayerInBestXi(player: GradedSquadPlayer, lineup: BestXiLineup | null
 function renderStarIcons(abilityStars: number): React.ReactNode {
   const filledCount = Math.max(0, Math.min(5, Math.round(abilityStars)));
   return (
-    <div className="flex items-center gap-1 text-amber-500 dark:text-amber-400" aria-hidden="true">
+    <div className="flex items-center gap-1 text-amber-400" aria-hidden="true">
       {[1, 2, 3, 4, 5].map((index) => (
         <Star
           key={index}
           className={`w-4 h-4 ${
-            index <= filledCount
-              ? 'fill-amber-400 text-amber-500 dark:text-amber-400'
-              : 'text-slate-300 dark:text-slate-400'
+            index <= filledCount ? 'fill-amber-400 text-amber-400' : 'text-slate-400'
           }`}
         />
       ))}
@@ -259,20 +257,20 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
       className="space-y-4"
     >
       {/* Single-Row Stepper Bar */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 px-3 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 min-w-0">
           <div
             role="group"
             aria-label="Spotlight player scope"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1"
           >
             <ToggleButton
               pressed={isSquadScope}
               onClick={() => onScopeChange('squad')}
               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                 isSquadScope
-                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-sky-500/15 text-sky-300 font-semibold'
+                  : 'text-slate-400 hover:text-slate-100'
               }`}
             >
               Active Squad ({squadPlayers.length})
@@ -282,8 +280,8 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
               onClick={() => onScopeChange('loaned_out')}
               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                 !isSquadScope
-                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-sky-500/15 text-sky-300 font-semibold'
+                  : 'text-slate-400 hover:text-slate-100'
               }`}
             >
               Loaned Out ({loanedOutPlayers.length})
@@ -312,7 +310,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                     }
                   }
                 }}
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 {isSquadScope
                   ? squadPlayers.map((p) => (
@@ -334,7 +332,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
           {activeCount > 0 && (
             <span
               data-testid="season-recap-spotlight-counter"
-              className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums"
+              className="font-mono type-meta text-slate-400 tabular-nums"
             >
               {currentIndex + 1} of {activeCount}
             </span>
@@ -344,7 +342,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
               type="button"
               onClick={() => stepBy(-1)}
               disabled={!canStepPrev}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Previous</span>
@@ -353,7 +351,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
               type="button"
               onClick={() => stepBy(1)}
               disabled={!canStepNext}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <span>Next</span>
               <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -378,21 +376,21 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
         ) : (
           <div
             data-testid="season-recap-spotlight-empty"
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-6 text-center space-y-3"
+            className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center space-y-3"
           >
             {isSquadScope ? (
               <Users className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
             ) : (
               <PlaneTakeoff className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
             )}
-            <p className="heading-card text-slate-800 dark:text-slate-100">
+            <p className="heading-card text-slate-100">
               {isSquadScope
                 ? hasActiveSquadFilters && totalSquadCount > 0
                   ? 'No squad players match your active Squad Grades filters.'
                   : 'No graded active squad players available yet.'
                 : 'No graded loaned-out players recorded in this save.'}
             </p>
-            <p className="type-body text-slate-500 dark:text-slate-400">
+            <p className="type-body text-slate-400">
               {isSquadScope
                 ? hasActiveSquadFilters && totalSquadCount > 0
                   ? 'Reset the Squad Grades grade or position filters to step through the full squad.'
@@ -404,7 +402,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                 <button
                   type="button"
                   onClick={onResetSquadFilters}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   Reset squad filters
                 </button>
@@ -413,7 +411,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                 <button
                   type="button"
                   onClick={() => onScopeChange('loaned_out')}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 text-xs font-semibold text-sky-700 dark:text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 text-xs font-semibold text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   View Loaned Out ({loanedOutPlayers.length})
                 </button>
@@ -422,7 +420,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                 <button
                   type="button"
                   onClick={() => onScopeChange('squad')}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 text-xs font-semibold text-sky-700 dark:text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 text-xs font-semibold text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   View Active Squad ({squadPlayers.length})
                 </button>
@@ -435,22 +433,19 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
         <div
           role="region"
           aria-label="Player season dossier"
-          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 lg:p-6"
+          className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 lg:p-6"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* Left Column: Identity, Visible Stars, Grade, Loan Info, Awards & Best XI */}
-            <div className="lg:col-span-5 flex flex-col justify-between gap-6 lg:border-r lg:border-slate-200 dark:lg:border-slate-800 lg:pr-6">
+            <div className="lg:col-span-5 flex flex-col justify-between gap-6 lg:border-r lg:border-slate-800 lg:pr-6">
               <div className="space-y-4">
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge tone="info" size="xs" className="font-mono">
                       {activePlayer.position}
                     </StatusBadge>
-                    <span className="font-mono type-label uppercase text-slate-500 dark:text-slate-400">
-                      AGE{' '}
-                      <span className="text-slate-900 dark:text-slate-100">
-                        {formatAge(activePlayer.age)}
-                      </span>
+                    <span className="font-mono type-label uppercase text-slate-400">
+                      AGE <span className="text-slate-100">{formatAge(activePlayer.age)}</span>
                     </span>
                     {activeSquadPlayer?.onLoan && (
                       <StatusBadge tone="info" size="xs">
@@ -466,7 +461,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                   <SectionHeading
                     level={3}
                     scale="section"
-                    className="text-slate-900 dark:text-white tracking-tight break-words"
+                    className="text-white tracking-tight break-words"
                   >
                     {activePlayer.name}
                   </SectionHeading>
@@ -476,17 +471,17 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                 <div
                   role="group"
                   aria-label={`Ability ${formatStarRating(activePlayer.abilityStars)}, potential ${formatStarRating(activePlayer.potentialStars)}`}
-                  className="inline-flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2"
+                  className="inline-flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 surface-recessed px-3 py-2"
                 >
                   {renderStarIcons(activePlayer.abilityStars)}
-                  <span className="font-mono type-meta font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                  <span className="font-mono type-meta font-semibold text-amber-300 tabular-nums">
                     {formatStarRating(activePlayer.abilityStars)} /{' '}
                     {formatStarRating(activePlayer.potentialStars)} Pot
                   </span>
                 </div>
 
                 {/* Season Grade Badge & 0-100 Performance Index Bar */}
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3">
+                <div className="rounded-lg border border-slate-800 surface-recessed p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
                       <StatusBadge
@@ -497,16 +492,14 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                       >
                         Grade {activePlayer.grade}
                       </StatusBadge>
-                      <span className="type-meta text-slate-600 dark:text-slate-400">
-                        Season Performance Index
-                      </span>
+                      <span className="type-meta text-slate-400">Season Performance Index</span>
                     </div>
-                    <span className="font-mono text-base font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    <span className="font-mono text-base font-bold text-emerald-300 tabular-nums">
                       {activePlayer.score}/100
                     </span>
                   </div>
                   <div
-                    className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                    className="w-full h-2 rounded-full bg-slate-800 overflow-hidden"
                     role="progressbar"
                     aria-label="Season performance score"
                     aria-valuenow={activePlayer.score}
@@ -526,15 +519,15 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                     data-testid="season-recap-spotlight-loan-info"
                     className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 space-y-1"
                   >
-                    <div className="flex items-center gap-2 font-mono type-label uppercase text-amber-700 dark:text-amber-300">
+                    <div className="flex items-center gap-2 font-mono type-label uppercase text-amber-300">
                       <PlaneTakeoff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>Loan Assignment</span>
                     </div>
-                    <div className="heading-card text-slate-900 dark:text-slate-100">
+                    <div className="heading-card text-slate-100">
                       {activeLoaneePlayer.loanClub ?? 'Loan Club'}
                     </div>
                     {activeLoaneePlayer.loanEnd && (
-                      <div className="font-mono type-meta text-slate-600 dark:text-slate-300">
+                      <div className="font-mono type-meta text-slate-300">
                         Loan ends {activeLoaneePlayer.loanEnd}
                       </div>
                     )}
@@ -547,7 +540,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                     {earnedAwards.map((award) => (
                       <div
                         key={award.id}
-                        className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300"
+                        className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-300"
                       >
                         <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span className="text-xs font-semibold">{award.title}</span>
@@ -574,18 +567,12 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
             <div className="lg:col-span-7 flex flex-col justify-between gap-6">
               <div className="space-y-4">
                 <div className="space-y-3">
-                  <SectionHeading
-                    level={4}
-                    scale="card"
-                    className="text-slate-700 dark:text-slate-300"
-                  >
+                  <SectionHeading level={4} scale="card" className="text-slate-300">
                     Season Output Summary
                   </SectionHeading>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
-                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
-                        Avg Rating
-                      </span>
+                    <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-400">Avg Rating</span>
                       <span
                         className={`type-kpi-value tabular-nums ${getRatingTextClass(activePlayer.rating)}`}
                       >
@@ -594,55 +581,43 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                           : MISSING_VALUE}
                       </span>
                     </div>
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
-                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
-                        Apps
-                      </span>
-                      <span className="type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+                    <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-400">Apps</span>
+                      <span className="type-kpi-value text-slate-100 tabular-nums">
                         {activePlayer.appearances.trim() || MISSING_VALUE}
                       </span>
                     </div>
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
-                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
-                        Mins
-                      </span>
-                      <span className="type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+                    <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-400">Mins</span>
+                      <span className="type-kpi-value text-slate-100 tabular-nums">
                         {activePlayer.minutes.toLocaleString()}m
                       </span>
                     </div>
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
-                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
-                        Goals
-                      </span>
-                      <span className="type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+                    <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-400">Goals</span>
+                      <span className="type-kpi-value text-slate-100 tabular-nums">
                         {activePlayer.goals}
                       </span>
                     </div>
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
-                      <span className="type-label uppercase text-slate-500 dark:text-slate-400">
-                        Assists
-                      </span>
-                      <span className="type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+                    <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                      <span className="type-label uppercase text-slate-400">Assists</span>
+                      <span className="type-kpi-value text-slate-100 tabular-nums">
                         {activePlayer.assists}
                       </span>
                     </div>
                     {activeSquadPlayer ? (
-                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
-                        <span className="type-label uppercase text-slate-500 dark:text-slate-400">
-                          xG
-                        </span>
-                        <span className="type-kpi-value text-sky-700 dark:text-sky-300 tabular-nums">
+                      <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                        <span className="type-label uppercase text-slate-400">xG</span>
+                        <span className="type-kpi-value text-sky-300 tabular-nums">
                           {Number.isFinite(activeSquadPlayer.xG)
                             ? activeSquadPlayer.xG.toFixed(2)
                             : MISSING_VALUE}
                         </span>
                       </div>
                     ) : (
-                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-1">
-                        <span className="type-label uppercase text-slate-500 dark:text-slate-400">
-                          Loan End
-                        </span>
-                        <span className="type-kpi-value text-amber-700 dark:text-amber-300 tabular-nums">
+                      <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
+                        <span className="type-label uppercase text-slate-400">Loan End</span>
+                        <span className="type-kpi-value text-amber-300 tabular-nums">
                           {activeLoaneePlayer?.loanEnd ?? MISSING_VALUE}
                         </span>
                       </div>
@@ -651,33 +626,26 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                 </div>
 
                 {/* Season Rationale Callout */}
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-2">
+                <div className="rounded-lg border border-slate-800 surface-recessed p-4 space-y-2">
                   <div className="flex items-center gap-2">
-                    <TrendingUp
-                      className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <SectionHeading
-                      level={4}
-                      scale="card"
-                      className="text-slate-900 dark:text-slate-100"
-                    >
+                    <TrendingUp className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
+                    <SectionHeading level={4} scale="card" className="text-slate-100">
                       Season Rationale
                     </SectionHeading>
                   </div>
-                  <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="type-body text-slate-300 leading-relaxed">
                     {activePlayer.rationale}
                   </p>
                 </div>
               </div>
 
               {/* Bottom Action Bar */}
-              <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-slate-800">
                 {activeSquadPlayer && matchedFullProfile && onOpenFullProfile && (
                   <button
                     type="button"
                     onClick={() => onOpenFullProfile(matchedFullProfile)}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] px-4 py-2 rounded-lg border border-slate-700 bg-transparent text-slate-100 hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Open Full Profile</span>

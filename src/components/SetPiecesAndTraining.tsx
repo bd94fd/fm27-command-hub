@@ -858,7 +858,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           <div
             role="group"
             aria-label="Set Piece Categories"
-            className="hidden md:inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
+            className="hidden md:inline-flex items-center gap-1 p-1 rounded-lg bg-slate-900/70 border border-slate-800"
           >
             {CATEGORY_OPTIONS.map((opt) => {
               const isActive = opt.id === activeCategory;
@@ -870,8 +870,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   onClick={() => setActiveCategory(opt.id)}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     isActive
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                      : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-800/70'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : 'border-transparent text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
                   }`}
                 >
                   {opt.label}
@@ -886,7 +886,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
             <div
               role="group"
               aria-label="Phase toggle"
-              className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
+              className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-900/70 border border-slate-800"
             >
               {(['attacking', 'defending'] as const).map((phase) => {
                 const isActive = activePhase === phase;
@@ -898,8 +898,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                     onClick={() => setActivePhase(phase)}
                     className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                       isActive
-                        ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-slate-200 dark:border-slate-700 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'bg-slate-800 text-emerald-300 border border-slate-700 shadow-xs'
+                        : 'text-slate-300 hover:text-slate-100'
                     }`}
                   >
                     {phase === 'attacking' ? 'Attacking' : 'Defending'}
@@ -921,24 +921,18 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           <button
             type="button"
             onClick={handleRequestRoutineImport}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-100 hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
-            <Upload
-              className="h-4 w-4 text-slate-600 dark:text-slate-300 shrink-0"
-              aria-hidden="true"
-            />
+            <Upload className="h-4 w-4 text-slate-300 shrink-0" aria-hidden="true" />
             <span>Import Routine (.fmf)</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportAllPack}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-100 hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
-            <Download
-              className="h-4 w-4 text-slate-600 dark:text-slate-300 shrink-0"
-              aria-hidden="true"
-            />
+            <Download className="h-4 w-4 text-slate-300 shrink-0" aria-hidden="true" />
             <span>Export All Pack (.fmf)</span>
           </button>
         </div>
@@ -946,24 +940,19 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
 
       {/* 2. Compact Decoded Save Banner */}
       {categoryDecodedLine && (
-        <div className="w-full rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 border-l-4 border-l-sky-500 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="w-full rounded-lg bg-slate-900/70 border border-slate-800 border-l-4 border-l-sky-500 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Shield
-              className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0"
-              aria-hidden="true"
-            />
-            <span className="font-semibold text-sky-700 dark:text-sky-400">
+            <Shield className="h-4 w-4 text-sky-400 shrink-0" aria-hidden="true" />
+            <span className="font-semibold text-sky-400">
               Saved Set Pieces · {activeCategoryLabel}
             </span>
-            <span className="text-slate-400 dark:text-slate-400" aria-hidden="true">
+            <span className="text-slate-400" aria-hidden="true">
               ·
             </span>
-            <span className="font-mono text-slate-700 dark:text-slate-200 break-words">
-              {categoryDecodedLine}
-            </span>
+            <span className="font-mono text-slate-200 break-words">{categoryDecodedLine}</span>
           </div>
           {decodedByCategory && (
-            <span className="font-mono type-meta text-slate-600 dark:text-slate-400">
+            <span className="font-mono type-meta text-slate-400">
               {decodedByCategory.totalRoutines} routines · {decodedByCategory.totalSlots} active
               slots
             </span>
@@ -977,21 +966,17 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           {specialistCards.map((card) => (
             <article
               key={card.title}
-              className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+              className="rounded-xl bg-slate-900 border border-slate-800 p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <SectionHeading
-                  level={2}
-                  scale="section"
-                  className="text-slate-900 dark:text-slate-100"
-                >
+                <SectionHeading level={2} scale="section" className="text-slate-100">
                   {card.title}
                 </SectionHeading>
                 <StatusBadge tone={card.tone} size="xs" wrap>
                   {card.badge}
                 </StatusBadge>
               </div>
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              <div className="divide-y divide-slate-800">
                 {card.rows.map((row, idx) => (
                   <div
                     key={`${row.rankLabel}-${row.name}-${idx}`}
@@ -1000,18 +985,14 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className={`font-mono font-bold w-6 shrink-0 tabular-nums ${
-                          idx === 0
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-slate-500 dark:text-slate-400'
+                          idx === 0 ? 'text-emerald-400' : 'text-slate-400'
                         }`}
                       >
                         {row.rankLabel}
                       </span>
-                      <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {row.name}
-                      </span>
+                      <span className="font-semibold text-slate-100 truncate">{row.name}</span>
                     </div>
-                    <span className="font-mono type-meta text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 max-w-full whitespace-normal break-words tabular-nums">
+                    <span className="font-mono type-meta text-slate-300 bg-slate-800/70 px-2 py-0.5 rounded-md border border-slate-700 max-w-full whitespace-normal break-words tabular-nums">
                       {row.metrics}
                     </span>
                   </div>
@@ -1023,17 +1004,13 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
 
         {/* 4. Main Routine Card or Penalty Taker Ladder */}
         {activeCategory === 'penalties' ? (
-          <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/70">
+          <section className="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
+            <div className="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-900/70">
               <div>
-                <SectionHeading
-                  level={2}
-                  scale="section"
-                  className="text-slate-900 dark:text-slate-100"
-                >
+                <SectionHeading level={2} scale="section" className="text-slate-100">
                   {displayClub} · Penalty Taker Ladder (Synced with Matchday)
                 </SectionHeading>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-400 mt-0.5">
                   Ranked strictly from visible FM27 attributes (Penalties, Composure, Finishing,
                   Technique) and shared directly with the Matchday Companion checklist.
                 </p>
@@ -1052,20 +1029,16 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                 {setPieceSummary.penaltyTakers.map((taker) => (
                   <article
                     key={taker.playerId}
-                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-1"
+                    className="p-3 rounded-xl border border-slate-800 bg-slate-900/70 space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      <span className="font-mono text-xs font-bold text-emerald-400">
                         #{taker.rank}
                       </span>
-                      <span className="text-xs text-slate-600 dark:text-slate-400">
-                        {taker.position}
-                      </span>
+                      <span className="text-xs text-slate-400">{taker.position}</span>
                     </div>
-                    <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      {taker.name}
-                    </div>
-                    <div className="font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
+                    <div className="text-sm font-bold text-slate-100">{taker.name}</div>
+                    <div className="font-mono text-xs text-slate-300 tabular-nums">
                       Pen {taker.penalties} · Cmp {taker.composure} · Fin {taker.finishing}
                     </div>
                   </article>
@@ -1075,33 +1048,31 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               <div className="hidden md:block">
                 <DataTable
                   label="Penalty taker ladder"
-                  containerClassName="overflow-x-auto overflow-y-auto max-h-96 rounded-lg border border-slate-200 dark:border-slate-800"
+                  containerClassName="overflow-x-auto overflow-y-auto max-h-96 rounded-lg border border-slate-800"
                   rows={setPieceSummary.penaltyTakers}
                   getRowKey={(t) => t.playerId}
-                  rowClassName="hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                  rowClassName="hover:bg-slate-800/70"
                   columns={[
                     {
                       id: 'rank',
                       header: 'Order',
                       align: 'left',
                       numeric: true,
-                      cellClassName:
-                        'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
+                      cellClassName: 'font-bold text-emerald-400 whitespace-nowrap',
                       render: (t) => `#${t.rank}`,
                     },
                     {
                       id: 'player',
                       header: 'Penalty Taker',
                       align: 'left',
-                      cellClassName:
-                        'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
+                      cellClassName: 'font-semibold text-slate-100 whitespace-nowrap',
                       render: (t) => t.name,
                     },
                     {
                       id: 'position',
                       header: 'Position',
                       align: 'left',
-                      cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
+                      cellClassName: 'text-slate-400 whitespace-nowrap',
                       render: (t) => t.position,
                     },
                     {
@@ -1109,7 +1080,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       header: 'Penalties',
                       align: 'right',
                       numeric: true,
-                      cellClassName: 'font-mono font-semibold text-slate-900 dark:text-slate-100',
+                      cellClassName: 'font-mono font-semibold text-slate-100',
                       render: (t) => t.penalties,
                     },
                     {
@@ -1117,7 +1088,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       header: 'Composure',
                       align: 'right',
                       numeric: true,
-                      cellClassName: 'font-mono text-slate-700 dark:text-slate-300',
+                      cellClassName: 'font-mono text-slate-300',
                       render: (t) => t.composure,
                     },
                     {
@@ -1125,7 +1096,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       header: 'Finishing',
                       align: 'right',
                       numeric: true,
-                      cellClassName: 'font-mono text-slate-700 dark:text-slate-300',
+                      cellClassName: 'font-mono text-slate-300',
                       render: (t) => t.finishing,
                     },
                   ]}
@@ -1137,16 +1108,12 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           activeRoutine &&
           activeCategoryKey &&
           activeCategoryMeta && (
-            <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <section className="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
               {/* Card Header */}
-              <div className="px-4 pt-4 pb-0 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-3">
+              <div className="px-4 pt-4 pb-0 border-b border-slate-800 bg-slate-900/70 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3 min-w-0">
-                    <SectionHeading
-                      level={2}
-                      scale="section"
-                      className="text-slate-900 dark:text-slate-100"
-                    >
+                    <SectionHeading level={2} scale="section" className="text-slate-100">
                       {displayClub} · {activeCategoryMeta.label}
                     </SectionHeading>
 
@@ -1154,7 +1121,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       <div
                         role="group"
                         aria-label="Free kick sub-category"
-                        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700"
+                        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-800 border border-slate-700"
                       >
                         {(
                           [
@@ -1172,8 +1139,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                               onClick={() => setActiveFkSubType(opt.id)}
                               className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                 isSelected
-                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                                  : 'border-transparent text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                  : 'border-transparent text-slate-300 hover:text-slate-100'
                               }`}
                             >
                               {opt.label}
@@ -1224,8 +1191,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                           }
                           className={`min-h-[44px] desktop-shell:min-h-[36px] max-w-full min-w-0 text-left inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                             isActive
-                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                              : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                              : 'border-transparent text-slate-300 hover:bg-slate-800 hover:text-slate-100'
                           }`}
                         >
                           <span className="min-w-0 break-words lg:truncate lg:max-w-60">
@@ -1254,8 +1221,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       }
                       className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         categoryVariants.length >= MAX_VARIANTS_PER_CATEGORY
-                          ? 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-400 dark:text-slate-400 cursor-not-allowed'
-                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
+                          ? 'border-slate-800 bg-slate-900 text-slate-400 cursor-not-allowed'
+                          : 'border-slate-700 bg-slate-900 text-slate-100 hover:bg-slate-800 cursor-pointer'
                       }`}
                     >
                       <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1269,7 +1236,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       onClick={() => variantNameInputRef.current?.focus()}
                       aria-label="Rename variant"
                       title="Rename Variant"
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -1291,8 +1258,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       }
                       className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         categoryVariants.length <= MIN_VARIANTS_PER_CATEGORY
-                          ? 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-400 dark:text-slate-400 cursor-not-allowed'
-                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer'
+                          ? 'border-slate-800 bg-slate-900 text-slate-400 cursor-not-allowed'
+                          : 'border-slate-700 bg-slate-900 text-rose-400 hover:bg-rose-950/40 cursor-pointer'
                       }`}
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1306,7 +1273,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                           cancelDeleteVariantConfirm({ restoreFocus: false, silent: true });
                           resetDefaultsConfirm.arm(activeCategoryKey);
                         }}
-                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>Reset Defaults</span>
@@ -1320,7 +1287,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                     data-testid="set-piece-delete-variant-confirm"
                     className="mb-2 rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
                   >
-                    <span className="text-xs font-medium text-rose-900 dark:text-rose-200 min-w-0">
+                    <span className="text-xs font-medium text-rose-200 min-w-0">
                       Delete variant &ldquo;{activeRoutine.name}&rdquo;?
                     </span>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1337,7 +1304,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       <button
                         type="button"
                         onClick={() => deleteVariantConfirm.cancel()}
-                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         Cancel
                       </button>
@@ -1350,7 +1317,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                     data-testid="set-piece-reset-defaults-confirm"
                     className="mb-2 rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
                   >
-                    <span className="text-xs font-medium text-rose-900 dark:text-rose-200 min-w-0">
+                    <span className="text-xs font-medium text-rose-200 min-w-0">
                       Reset {activeCategoryMeta.label} to auto-generated defaults?
                     </span>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1367,7 +1334,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       <button
                         type="button"
                         onClick={() => resetDefaultsConfirm.cancel()}
-                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         Cancel
                       </button>
@@ -1383,12 +1350,12 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               {/* 5. 12-Column Split Editor Body */}
               <div className="p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
                 {/* Left Configuration Rail (4 cols) */}
-                <aside className="lg:col-span-4 p-4 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-lg space-y-4">
+                <aside className="lg:col-span-4 p-4 bg-slate-900/70 border border-slate-800 rounded-lg space-y-4">
                   {/* 1. Variant Name */}
                   <div className="space-y-1.5">
                     <label
                       htmlFor="set-piece-variant-name"
-                      className="block type-meta uppercase tracking-wider text-slate-600 dark:text-slate-400"
+                      className="block type-meta uppercase tracking-wider text-slate-400"
                     >
                       Variant Name
                     </label>
@@ -1422,19 +1389,19 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                           });
                         }
                       }}
-                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs font-semibold focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs font-semibold focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                     />
                   </div>
 
                   {/* 2. Frequency Weight */}
                   <div className="space-y-1.5">
-                    <span className="block type-meta uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    <span className="block type-meta uppercase tracking-wider text-slate-400">
                       Frequency Weight
                     </span>
                     <div
                       role="group"
                       aria-label="Frequency weight"
-                      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.75rem),1fr))] gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.75rem),1fr))] gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800"
                     >
                       {FREQUENCY_WEIGHT_OPTIONS.map((opt) => {
                         const isSelected = (activeRoutine.frequencyWeight ?? 5) === opt.weight;
@@ -1454,8 +1421,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                             }
                             className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 break-words px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                               isSelected
-                                ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+                                : 'text-slate-300 hover:bg-slate-800'
                             }`}
                           >
                             {opt.label}
@@ -1468,13 +1435,13 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   {/* 3. Delivery Swing (categories with hasSwing) */}
                   {activeCategoryMeta.hasSwing && (
                     <div className="space-y-1.5">
-                      <span className="block type-meta uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                      <span className="block type-meta uppercase tracking-wider text-slate-400">
                         Delivery Swing
                       </span>
                       <div
                         role="group"
                         aria-label="Delivery swing"
-                        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800"
                       >
                         {SWING_OPTIONS.map((opt) => {
                           const isSelected = (activeRoutine.swing ?? 0) === opt.value;
@@ -1500,8 +1467,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                               }
                               className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 break-words px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                 isSelected
-                                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+                                  : 'text-slate-300 hover:bg-slate-800'
                               }`}
                             >
                               {opt.label}
@@ -1515,7 +1482,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   {/* 4. Target / Risk / Defensive Line Strategy */}
                   {activeCategoryMeta.hasStrategy && activeCategoryMeta.strategyKind && (
                     <div className="space-y-1.5">
-                      <span className="block type-meta uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                      <span className="block type-meta uppercase tracking-wider text-slate-400">
                         {activeCategoryMeta.strategyKind === 'corner_target'
                           ? 'Target Strategy'
                           : activeCategoryMeta.strategyKind === 'defensive_line'
@@ -1525,7 +1492,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       <div
                         role="group"
                         aria-label="Routine strategy"
-                        className={`grid gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ${
+                        className={`grid gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800 ${
                           STRATEGY_OPTIONS_BY_KIND[activeCategoryMeta.strategyKind].length === 4
                             ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,6.25rem),1fr))]'
                             : 'grid-cols-[repeat(auto-fit,minmax(min(100%,4.75rem),1fr))]'
@@ -1555,8 +1522,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                               }
                               className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 break-words px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                 isSelected
-                                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+                                  : 'text-slate-300 hover:bg-slate-800'
                               }`}
                             >
                               {opt.label}
@@ -1569,8 +1536,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
 
                   {/* 5. 3-Third Throw-In Style Controls */}
                   {isThrowInCategory(activeCategoryKey) && (
-                    <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                      <span className="block type-meta uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    <div className="space-y-2 pt-2 border-t border-slate-800">
+                      <span className="block type-meta uppercase tracking-wider text-slate-400">
                         3-Third Throw-In Styles
                       </span>
                       {(
@@ -1585,13 +1552,13 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                           DEFAULT_THROW_IN_STYLES[third.key];
                         return (
                           <div key={third.key} className="space-y-1">
-                            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            <span className="block text-xs font-semibold text-slate-300">
                               {third.label}
                             </span>
                             <div
                               role="group"
                               aria-label={`${third.label} throw-in style`}
-                              className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.75rem),1fr))] gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                              className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.75rem),1fr))] gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800"
                             >
                               {THROW_IN_STYLE_OPTIONS.map((opt) => {
                                 const isSelected = currentVal === opt.value;
@@ -1603,8 +1570,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                     onClick={() => handleThrowInStyleChange(third.key, opt.value)}
                                     className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 break-words px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                       isSelected
-                                        ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                        ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+                                        : 'text-slate-300 hover:bg-slate-800'
                                     }`}
                                   >
                                     {opt.label}
@@ -1619,14 +1586,12 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   )}
 
                   {/* 6. Role Group Priority (8 Rev-60 groups) */}
-                  <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <div className="space-y-2 pt-2 border-t border-slate-800">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="type-meta uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                      <span className="type-meta uppercase tracking-wider text-slate-400">
                         Role Group Priority
                       </span>
-                      <span className="type-meta text-slate-500 dark:text-slate-400">
-                        Drag or use arrows
-                      </span>
+                      <span className="type-meta text-slate-400">Drag or use arrows</span>
                     </div>
                     <ul aria-label="Role group priority order" className="space-y-1">
                       {(activeRoutine.roleGroupPriority ?? [0, 1, 2, 3, 4, 5, 6, 7]).map(
@@ -1668,22 +1633,22 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                 setDraggedPriorityIndex(null);
                               }}
                               onDragEnd={() => setDraggedPriorityIndex(null)}
-                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 text-xs"
+                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-emerald-500/50 text-xs"
                             >
                               <div className="flex items-center gap-2 min-w-0 flex-1">
                                 <GripVertical
                                   className="h-3.5 w-3.5 text-slate-400 shrink-0 cursor-grab"
                                   aria-hidden="true"
                                 />
-                                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums w-4 shrink-0">
+                                <span className="font-mono font-bold text-emerald-400 tabular-nums w-4 shrink-0">
                                   {idx + 1}.
                                 </span>
-                                <span className="font-medium text-slate-800 dark:text-slate-100 leading-snug break-words">
+                                <span className="font-medium text-slate-100 leading-snug break-words">
                                   {def.label}
                                 </span>
                               </div>
                               <div className="flex items-center gap-1 ml-auto desktop-shell:shrink-0">
-                                <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums mr-1">
+                                <span className="font-mono type-meta text-slate-400 tabular-nums mr-1">
                                   {slotTag}
                                 </span>
                                 <button
@@ -1703,7 +1668,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'priority',
                                     )
                                   }
-                                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-700 text-slate-300 hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
                                   <ArrowUp className="h-3 w-3" aria-hidden="true" />
                                 </button>
@@ -1724,7 +1689,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'priority',
                                     )
                                   }
-                                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md border border-slate-700 text-slate-300 hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
                                   <ArrowDown className="h-3 w-3" aria-hidden="true" />
                                 </button>
@@ -1737,26 +1702,26 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   </div>
 
                   {/* 7. Takers & Calibration Note */}
-                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-xs space-y-2">
+                  <div className="pt-3 border-t border-slate-800 text-xs space-y-2">
                     <div>
-                      <span className="text-slate-600 dark:text-slate-400">Left Flank Taker:</span>
-                      <div className="font-semibold text-slate-900 dark:text-slate-100 break-words">
+                      <span className="text-slate-400">Left Flank Taker:</span>
+                      <div className="font-semibold text-slate-100 break-words">
                         {activeRoutine.leftTaker}
                       </div>
                     </div>
                     <div>
-                      <span className="text-slate-600 dark:text-slate-400">Right Flank Taker:</span>
-                      <div className="font-semibold text-slate-900 dark:text-slate-100 break-words">
+                      <span className="text-slate-400">Right Flank Taker:</span>
+                      <div className="font-semibold text-slate-100 break-words">
                         {activeRoutine.rightTaker}
                       </div>
                     </div>
                   </div>
-                  <div className="p-3 rounded-lg bg-white dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1">
-                    <div className="flex items-center gap-1.5 text-sky-700 dark:text-sky-400">
+                  <div className="p-3 rounded-lg bg-slate-800/70 border border-slate-700 space-y-1">
+                    <div className="flex items-center gap-1.5 text-sky-400">
                       <Crosshair className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span className="text-xs font-semibold">Calibration Note</span>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-xs text-slate-300 leading-relaxed">
                       {activeRoutine.auditNote}
                     </p>
                   </div>
@@ -1766,14 +1731,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                 <div className="lg:col-span-8 flex flex-col justify-between gap-4">
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <SectionHeading
-                        level={3}
-                        scale="section"
-                        className="text-slate-900 dark:text-slate-100"
-                      >
+                      <SectionHeading level={3} scale="section" className="text-slate-100">
                         Slot &amp; Backup Assignment
                       </SectionHeading>
-                      <span className="type-meta text-slate-600 dark:text-slate-400">
+                      <span className="type-meta text-slate-400">
                         {activeRoutine.assignments.length} active tactical slots · 1–20 attribute
                         scale
                       </span>
@@ -1785,24 +1746,20 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                         {activeRoutine.assignments.map((a, idx) => (
                           <article
                             key={`${a.code}-${idx}`}
-                            className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-2"
+                            className="p-3 rounded-xl border border-slate-800 bg-slate-900/70 space-y-2"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                              <span className="font-mono text-xs font-bold text-emerald-400">
                                 {a.code}
                               </span>
-                              <span className="text-xs text-slate-600 dark:text-slate-400 text-right">
-                                {a.role}
-                              </span>
+                              <span className="text-xs text-slate-400 text-right">{a.role}</span>
                             </div>
-                            <div className="text-sm font-bold text-slate-900 dark:text-slate-100 break-words">
+                            <div className="text-sm font-bold text-slate-100 break-words">
                               {a.player}
                             </div>
                             <div className="grid grid-cols-1 gap-2">
                               <label className="space-y-1 text-xs">
-                                <span className="text-slate-600 dark:text-slate-400">
-                                  Main Task
-                                </span>
+                                <span className="text-slate-400">Main Task</span>
                                 <select
                                   aria-label={`Main task for ${a.code} (mobile)`}
                                   value={a.taskId ?? 0}
@@ -1818,7 +1775,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'main_task',
                                     )
                                   }
-                                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 >
                                   {REV60_TASK_OPTIONS.map((opt) => (
                                     <option key={opt.id} value={opt.id}>
@@ -1828,9 +1785,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                 </select>
                               </label>
                               <label className="space-y-1 text-xs">
-                                <span className="text-slate-600 dark:text-slate-400">
-                                  Backup Task
-                                </span>
+                                <span className="text-slate-400">Backup Task</span>
                                 <select
                                   aria-label={`Backup task for ${a.code} (mobile)`}
                                   value={a.backupTaskId ?? 0}
@@ -1846,7 +1801,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'backup_task',
                                     )
                                   }
-                                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                  className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 >
                                   {BACKUP_TASK_OPTIONS.map((opt) => (
                                     <option key={opt.id} value={opt.id}>
@@ -1865,29 +1820,27 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                     <div className="hidden md:block lg:col-span-8">
                       <DataTable
                         label="Set-piece assignments"
-                        containerClassName="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800"
+                        containerClassName="overflow-x-auto rounded-lg border border-slate-800"
                         rows={activeRoutine.assignments.map((a, idx) => ({
                           ...a,
                           _rowIndex: idx,
                         }))}
                         getRowKey={(a) => `${a.code}-${a._rowIndex}`}
-                        rowClassName="hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                        rowClassName="hover:bg-slate-800/70"
                         columns={[
                           {
                             id: 'slot',
                             header: 'Slot',
                             align: 'left',
                             numeric: true,
-                            cellClassName:
-                              'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
+                            cellClassName: 'font-bold text-emerald-400 whitespace-nowrap',
                             render: (a) => a.code,
                           },
                           {
                             id: 'bucket',
                             header: 'Role Group',
                             align: 'left',
-                            cellClassName:
-                              'text-slate-600 dark:text-slate-400 whitespace-nowrap tabular-nums',
+                            cellClassName: 'text-slate-400 whitespace-nowrap tabular-nums',
                             render: (a) => a.role,
                           },
                           {
@@ -1895,14 +1848,14 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                             header: 'Assigned Specialist',
                             align: 'left',
                             cellClassName:
-                              'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap tabular-nums',
+                              'font-semibold text-slate-100 whitespace-nowrap tabular-nums',
                             render: (a) => a.player,
                           },
                           {
                             id: 'mainTask',
                             header: 'Main Task',
                             align: 'left',
-                            cellClassName: 'text-slate-700 dark:text-slate-300 min-w-56',
+                            cellClassName: 'text-slate-300 min-w-56',
                             render: (a) => {
                               const selectedMainLabel =
                                 REV60_TASK_OPTIONS.find((opt) => opt.id === (a.taskId ?? 0))
@@ -1924,7 +1877,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'main_task',
                                     )
                                   }
-                                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 >
                                   {REV60_TASK_OPTIONS.map((opt) => (
                                     <option key={opt.id} value={opt.id}>
@@ -1939,7 +1892,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                             id: 'backupTask',
                             header: 'Backup Task',
                             align: 'left',
-                            cellClassName: 'text-slate-700 dark:text-slate-300 min-w-36',
+                            cellClassName: 'text-slate-300 min-w-36',
                             render: (a) => {
                               const selectedBackupLabel =
                                 BACKUP_TASK_OPTIONS.find((opt) => opt.id === (a.backupTaskId ?? 0))
@@ -1961,7 +1914,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                                       'backup_task',
                                     )
                                   }
-                                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 >
                                   {BACKUP_TASK_OPTIONS.map((opt) => (
                                     <option key={opt.id} value={opt.id}>
@@ -1978,10 +1931,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   </div>
 
                   {/* Footer Telemetry Strip */}
-                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                  <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
                     <span>
                       Delivery:{' '}
-                      <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span className="font-mono font-semibold text-emerald-400">
                         {activeRoutine.delivery}
                       </span>
                     </span>

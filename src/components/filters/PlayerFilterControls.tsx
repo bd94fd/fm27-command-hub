@@ -101,10 +101,10 @@ export function NumericRangeInputs<K extends string>({
   layout = 'wrap',
 }: NumericRangeInputsProps<K>): React.ReactElement {
   const rangeInputClass = (isActive: boolean, wide?: boolean) =>
-    `min-h-[44px] desktop-shell:min-h-[36px] ${layout === 'grid' ? 'w-full min-w-0' : wide ? 'w-20 min-w-[44px]' : 'w-16 min-w-[44px]'} px-2 py-1 rounded-md bg-white dark:bg-slate-900 border font-mono tabular-nums text-center text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+    `min-h-[44px] desktop-shell:min-h-[36px] ${layout === 'grid' ? 'w-full min-w-0' : wide ? 'w-20 min-w-[44px]' : 'w-16 min-w-[44px]'} px-2 py-1 rounded-md bg-slate-900 border font-mono tabular-nums text-center text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
       isActive
-        ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
-        : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-400'
+        ? 'border-emerald-500/60 text-emerald-300'
+        : 'border-slate-700 text-slate-100 placeholder:text-slate-400'
     }`;
 
   if (layout === 'grid') {
@@ -114,7 +114,7 @@ export function NumericRangeInputs<K extends string>({
           const current = values[field.key];
           return (
             <div key={field.key} className="flex flex-col gap-1 min-w-0">
-              <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
+              <span className="type-label text-slate-400 font-medium whitespace-nowrap">
                 {field.label}
               </span>
               <div className="flex items-center gap-1.5">
@@ -183,9 +183,7 @@ export function NumericRangeInputs<K extends string>({
         const current = values[field.key];
         return (
           <div key={field.key} className="flex items-center gap-1.5">
-            <span className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
-              {field.label}
-            </span>
+            <span className="text-slate-400 font-medium whitespace-nowrap">{field.label}</span>
             {field.compactMoney ? (
               <>
                 <CompactMoneyInput
@@ -278,18 +276,14 @@ export const DualPhaseRoleFilterControls: React.FC<DualPhaseRoleFilterControlsPr
   onChangeRoleFitMinPct,
 }) => {
   const roleSelectClass = (isActive: boolean) =>
-    `min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full px-3 py-1 text-base desktop-shell:text-xs font-medium bg-white dark:bg-slate-900 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
-      isActive
-        ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
-        : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+    `min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full px-3 py-1 text-base desktop-shell:text-xs font-medium bg-slate-900 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+      isActive ? 'border-emerald-500/60 text-emerald-300' : 'border-slate-700 text-slate-100'
     }`;
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <div className="flex items-center gap-1.5 min-w-0 max-w-full">
-        <span className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
-          IP Role
-        </span>
+        <span className="text-slate-400 font-medium whitespace-nowrap">IP Role</span>
         <select
           aria-label="In-Possession Role"
           value={ipRoleFilter}
@@ -306,9 +300,7 @@ export const DualPhaseRoleFilterControls: React.FC<DualPhaseRoleFilterControlsPr
       </div>
 
       <div className="flex items-center gap-1.5 min-w-0 max-w-full">
-        <span className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
-          OOP Role
-        </span>
+        <span className="text-slate-400 font-medium whitespace-nowrap">OOP Role</span>
         <select
           aria-label="Out-of-Possession Role"
           value={oopRoleFilter}
@@ -324,7 +316,7 @@ export const DualPhaseRoleFilterControls: React.FC<DualPhaseRoleFilterControlsPr
         </select>
       </div>
 
-      <div className="inline-flex flex-wrap items-center gap-1 p-0.5 max-w-full bg-slate-200/70 dark:bg-slate-800 rounded-lg">
+      <div className="inline-flex flex-wrap items-center gap-1 p-0.5 max-w-full bg-slate-800 rounded-lg">
         {(
           [
             { id: 'assigned', label: 'Assigned' },
@@ -338,8 +330,8 @@ export const DualPhaseRoleFilterControls: React.FC<DualPhaseRoleFilterControlsPr
             onClick={() => onChangeRoleMatchMode(opt.id)}
             className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center px-3 py-1 type-meta font-semibold rounded-md transition whitespace-nowrap cursor-pointer tabular-nums ${
               roleMatchMode === opt.id
-                ? 'bg-white dark:bg-slate-900 text-emerald-500 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                ? 'bg-slate-900 text-emerald-500 shadow-xs'
+                : 'text-slate-400 hover:text-slate-100'
             }`}
           >
             {opt.label}
@@ -349,9 +341,7 @@ export const DualPhaseRoleFilterControls: React.FC<DualPhaseRoleFilterControlsPr
 
       {roleMatchMode === 'fit' && (
         <div className="flex items-center gap-1">
-          <span className="text-slate-500 dark:text-slate-400 type-meta font-medium">
-            Min Fit %
-          </span>
+          <span className="text-slate-400 type-meta font-medium">Min Fit %</span>
           <input
             type="number"
             inputMode="numeric"
@@ -366,7 +356,7 @@ export const DualPhaseRoleFilterControls: React.FC<DualPhaseRoleFilterControlsPr
                 onChangeRoleFitMinPct(Math.max(1, Math.min(100, Math.round(next))));
               }
             }}
-            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-16 px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-emerald-500/60 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-emerald-800 dark:text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-16 px-2 py-1 rounded-md bg-slate-900 border border-emerald-500/60 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
       )}
@@ -419,7 +409,7 @@ export const AttributeRuleBuilder: React.FC<AttributeRuleBuilderProps> = ({
         {attributeRules.map((rule) => (
           <div
             key={rule.id}
-            className="inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 max-w-full"
+            className="inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 max-w-full"
           >
             <select
               aria-label="Attribute filter key"
@@ -429,14 +419,10 @@ export const AttributeRuleBuilder: React.FC<AttributeRuleBuilderProps> = ({
                   key: e.target.value as PlayerAttributeFilterKey,
                 })
               }
-              className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full min-w-0 bg-transparent text-base desktop-shell:text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
+              className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full min-w-0 bg-transparent text-base desktop-shell:text-xs font-medium text-slate-100 focus:outline-none"
             >
               {ATTRIBUTE_FILTER_OPTIONS.map((opt) => (
-                <option
-                  key={opt.value}
-                  value={opt.value}
-                  className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
+                <option key={opt.value} value={opt.value} className="bg-slate-900 text-slate-100">
                   {opt.label}
                 </option>
               ))}
@@ -455,7 +441,7 @@ export const AttributeRuleBuilder: React.FC<AttributeRuleBuilderProps> = ({
               onChange={(e) =>
                 updateAttributeRule(rule.id, { min: parseOptionalNumericInput(e.target.value) })
               }
-              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-12 px-1.5 py-0.5 rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-12 px-1.5 py-0.5 rounded-md bg-slate-950 border border-slate-700 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
 
             <span className="text-slate-500 type-meta">max</span>
@@ -471,14 +457,14 @@ export const AttributeRuleBuilder: React.FC<AttributeRuleBuilderProps> = ({
               onChange={(e) =>
                 updateAttributeRule(rule.id, { max: parseOptionalNumericInput(e.target.value) })
               }
-              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-12 px-1.5 py-0.5 rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-12 px-1.5 py-0.5 rounded-md bg-slate-950 border border-slate-700 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
 
             <button
               type="button"
               onClick={() => setAttributeRules((prev) => prev.filter((r) => r.id !== rule.id))}
               aria-label="Remove attribute rule"
-              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-300 transition cursor-pointer"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-300 transition cursor-pointer"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -488,7 +474,7 @@ export const AttributeRuleBuilder: React.FC<AttributeRuleBuilderProps> = ({
         <button
           type="button"
           onClick={handleAddAttributeRule}
-          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-dashed border-slate-400 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition cursor-pointer"
+          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-dashed border-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           Add Attribute
@@ -499,7 +485,7 @@ export const AttributeRuleBuilder: React.FC<AttributeRuleBuilderProps> = ({
         <button
           type="button"
           onClick={onReset}
-          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center gap-1 px-2 py-1 type-meta font-semibold text-rose-500 dark:text-rose-400 hover:text-rose-600 dark:hover:text-rose-300 cursor-pointer ml-auto"
+          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center gap-1 px-2 py-1 type-meta font-semibold text-rose-400 hover:text-rose-300 cursor-pointer ml-auto"
         >
           <RotateCcw className="w-3 h-3" aria-hidden="true" />
           Reset

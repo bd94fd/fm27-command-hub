@@ -49,12 +49,12 @@ const popoverDialogLoader = createLazyModuleLoader(
 
 const OVERFLOW_BASE_CLASS =
   'w-full flex items-center gap-2 px-4 py-2 min-h-[36px] text-xs transition-colors text-left cursor-pointer';
-const OVERFLOW_ITEM_CLASS = `${OVERFLOW_BASE_CLASS} font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70`;
+const OVERFLOW_ITEM_CLASS = `${OVERFLOW_BASE_CLASS} font-medium text-slate-200 hover:bg-slate-800/70`;
 const OVERFLOW_DISABLED_ITEM_CLASS = `${OVERFLOW_ITEM_CLASS} disabled:opacity-60 disabled:cursor-not-allowed`;
 const HEADER_NEUTRAL_BTN_CLASS =
-  'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+  'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-white';
 const POPOVER_SURFACE_CLASS =
-  'absolute right-0 top-full mt-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 z-50';
+  'absolute right-0 top-full mt-2 rounded-xl bg-slate-900 border border-slate-700/80 shadow-2xl shadow-black/60 z-50';
 
 function OverflowItem({
   icon,
@@ -344,7 +344,7 @@ export function AppHeader({
             main.scrollIntoView({ block: 'start' });
           }
         }}
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-emerald-700 dark:focus:bg-emerald-500 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white dark:focus:text-slate-950"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-emerald-500 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-950"
       >
         Skip to main content
       </a>
@@ -354,7 +354,7 @@ export function AppHeader({
         ref={headerRef}
         onFocusCapture={onRevealHeader}
         data-mobile-header-hidden={headerHidden ? 'true' : 'false'}
-        className={`sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 transition-transform duration-200 will-change-transform desktop-shell:translate-y-0 ${
+        className={`sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 transition-transform duration-200 will-change-transform desktop-shell:translate-y-0 ${
           headerHidden ? '-translate-y-full' : 'translate-y-0'
         }`}
       >
@@ -372,8 +372,8 @@ export function AppHeader({
               controlsId="mobile-more-sheet"
               className={`desktop-shell:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 isSecondaryMobileSection
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                  : 'border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700'
               }`}
             >
               <Menu className="w-5 h-5" />
@@ -396,28 +396,22 @@ export function AppHeader({
               aria-controls={isSaveLibraryOpen ? 'save-library-drawer' : undefined}
               className={`min-h-[44px] desktop-shell:min-h-[36px] flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl desktop-shell:rounded-lg border transition-colors cursor-pointer min-w-0 max-w-full flex-1 desktop-shell:flex-initial focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 isSaveLibraryOpen
-                  ? 'bg-slate-200 dark:bg-slate-800 border-emerald-500/50 text-slate-900 dark:text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+                  ? 'bg-slate-800 border-emerald-500/50 text-white'
+                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100'
               }`}
             >
-              <FolderOpen
-                aria-hidden="true"
-                className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-              />
+              <FolderOpen aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="truncate font-display text-xs min-[360px]:text-sm sm:text-lg font-bold tracking-tight">
                 {clubName}
               </span>
-              <ChevronDown
-                aria-hidden="true"
-                className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
-              />
+              <ChevronDown aria-hidden="true" className="w-4 h-4 text-slate-400 shrink-0" />
             </button>
           </div>
 
           {/* Desktop Navigation Tabs (compact shell uses 5-tab bar + More sheet below) */}
           <nav
             aria-label="Primary sections"
-            className="hidden desktop-shell:flex items-center gap-2 xl:gap-4 text-xs lg:text-sm font-medium text-slate-600 dark:text-slate-400 min-w-0 overflow-x-auto no-scrollbar"
+            className="hidden desktop-shell:flex items-center gap-2 xl:gap-4 text-xs lg:text-sm font-medium text-slate-400 min-w-0 overflow-x-auto no-scrollbar"
           >
             {[
               { id: 'sync' as const, label: TAB_LABELS.sync },
@@ -435,9 +429,9 @@ export function AppHeader({
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
                 aria-current={activeTab === tab.id ? 'page' : undefined}
-                className={`inline-flex items-center min-h-[36px] px-1 xl:px-1.5 hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center min-h-[36px] px-1 xl:px-1.5 hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === tab.id
-                    ? 'text-emerald-700 dark:text-emerald-400 underline underline-offset-4 font-semibold'
+                    ? 'text-emerald-400 underline underline-offset-4 font-semibold'
                     : ''
                 }`}
               >
@@ -556,9 +550,9 @@ export function AppHeader({
               onClick={() => onOpenSearch()}
               aria-label="Quick Search players, staff, and scout targets"
               title="Quick Search players, staff, and scout targets"
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl desktop-shell:rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-[38px] px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl desktop-shell:rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Search className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Search className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 text-emerald-400" />
               <span className="hidden desktop-shell:inline">Search</span>
             </button>
 
@@ -594,7 +588,7 @@ export function AppHeader({
                 aria-controls={overflowOpen ? 'desktop-header-overflow-menu' : undefined}
                 className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border transition-colors cursor-pointer ${
                   overflowOpen
-                    ? 'bg-slate-200 dark:bg-slate-700 border-slate-400 dark:border-slate-600 text-slate-900 dark:text-white'
+                    ? 'bg-slate-700 border-slate-600 text-white'
                     : HEADER_NEUTRAL_BTN_CLASS
                 }`}
               >
@@ -619,10 +613,7 @@ export function AppHeader({
                     aria-label="Share and export a clean report"
                     title="Share and export: CSV, PNG card, print or PDF, read-only link"
                     icon={
-                      <Share2
-                        className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0"
-                        aria-hidden="true"
-                      />
+                      <Share2 className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
                     }
                     label="Share"
                   />
@@ -646,12 +637,12 @@ export function AppHeader({
                       icon={
                         isExportingBackup ? (
                           <Loader2
-                            className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 animate-spin shrink-0"
+                            className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0"
                             aria-hidden="true"
                           />
                         ) : (
                           <Download
-                            className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                            className="w-3.5 h-3.5 text-emerald-400 shrink-0"
                             aria-hidden="true"
                           />
                         )
@@ -670,14 +661,11 @@ export function AppHeader({
                     icon={
                       isImportingBackup ? (
                         <Loader2
-                          className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 animate-spin shrink-0"
+                          className="w-3.5 h-3.5 text-sky-400 animate-spin shrink-0"
                           aria-hidden="true"
                         />
                       ) : (
-                        <Upload
-                          className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0"
-                          aria-hidden="true"
-                        />
+                        <Upload className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
                       )
                     }
                     label={isImportingBackup ? 'Restoring…' : 'Restore'}
@@ -692,7 +680,7 @@ export function AppHeader({
                           ? 'Waiting for active task to finish'
                           : 'Refresh safely to load the newest build'
                       }
-                      className={`${OVERFLOW_BASE_CLASS} font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 disabled:opacity-60 disabled:cursor-not-allowed`}
+                      className={`${OVERFLOW_BASE_CLASS} font-semibold text-emerald-300 hover:bg-emerald-500/15 disabled:opacity-60 disabled:cursor-not-allowed`}
                       icon={<RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                       label={isUpdateDeferred ? 'Update Waiting…' : 'Apply App Update'}
                     />
@@ -705,7 +693,7 @@ export function AppHeader({
                       className={`${OVERFLOW_ITEM_CLASS} disabled:opacity-60 disabled:cursor-wait`}
                       icon={
                         <RefreshCw
-                          className={`w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 ${
+                          className={`w-3.5 h-3.5 text-emerald-400 shrink-0 ${
                             isCheckingForUpdate ? 'animate-spin motion-reduce:animate-none' : ''
                           }`}
                           aria-hidden="true"
@@ -722,7 +710,7 @@ export function AppHeader({
                       title="Install FM27 Command Hub as a desktop app"
                       icon={
                         <Download
-                          className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0"
+                          className="w-3.5 h-3.5 text-sky-400 shrink-0"
                           aria-hidden="true"
                         />
                       }
@@ -732,10 +720,7 @@ export function AppHeader({
 
                   {canClearSavedData && (
                     <>
-                      <div
-                        role="separator"
-                        className="my-1 border-t border-slate-200 dark:border-slate-700/70"
-                      />
+                      <div role="separator" className="my-1 border-t border-slate-700/70" />
 
                       <OverflowItem
                         onClick={() => {
@@ -751,7 +736,7 @@ export function AppHeader({
                             ? 'Clearing saved data…'
                             : 'Clear saved campaign data on this device'
                         }
-                        className={`${OVERFLOW_BASE_CLASS} font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:opacity-60 disabled:cursor-not-allowed`}
+                        className={`${OVERFLOW_BASE_CLASS} font-medium text-rose-400 hover:bg-rose-500/10 disabled:opacity-60 disabled:cursor-not-allowed`}
                         icon={
                           isClearingMemory ? (
                             <Loader2
@@ -789,11 +774,11 @@ export function AppHeader({
                 aria-controls={privacyOpen ? 'desktop-privacy-popover' : undefined}
                 className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] min-w-[38px] px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   privacyOpen
-                    ? 'bg-slate-200 dark:bg-slate-800 border-emerald-500/50 text-slate-900 dark:text-white ring-1 ring-emerald-500/20'
+                    ? 'bg-slate-800 border-emerald-500/50 text-white ring-1 ring-emerald-500/20'
                     : HEADER_NEUTRAL_BTN_CLASS
                 }`}
               >
-                <PrivacyShieldIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <PrivacyShieldIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>Privacy</span>
               </button>
 
@@ -810,15 +795,11 @@ export function AppHeader({
                       top: `${privacyPopoverPos.top}px`,
                       right: `${privacyPopoverPos.right}px`,
                     }}
-                    className="fixed z-[80] w-[min(42rem,calc(100vw-2rem))] max-w-2xl max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 p-4 text-left"
+                    className="fixed z-[80] w-[min(42rem,calc(100vw-2rem))] max-w-2xl max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-slate-900 border border-slate-700/80 shadow-2xl shadow-black/60 p-4 text-left"
                   >
-                    <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-200 dark:border-slate-800">
-                      <PrivacyShieldIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <SectionHeading
-                        level={2}
-                        scale="section"
-                        className="text-slate-900 dark:text-white"
-                      >
+                    <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-800">
+                      <PrivacyShieldIcon className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <SectionHeading level={2} scale="section" className="text-white">
                         {PRIVACY_COPY.title}
                       </SectionHeading>
                     </div>
@@ -828,34 +809,31 @@ export function AppHeader({
                       <div className="space-y-3 min-w-0">
                         <div
                           id="desktop-privacy-summary"
-                          className="space-y-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300"
+                          className="space-y-2 text-xs leading-relaxed text-slate-300"
                         >
                           <p>
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            <span className="font-semibold text-slate-100">
                               {PRIVACY_COPY.sentLabel}
                             </span>{' '}
                             {PRIVACY_COPY.sentSummary}
                           </p>
                           <p>
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            <span className="font-semibold text-slate-100">
                               {PRIVACY_COPY.neverSentLabel}
                             </span>{' '}
                             {PRIVACY_COPY.neverSentSummary}
                           </p>
                         </div>
 
-                        <div
-                          role="separator"
-                          className="border-t border-slate-200 dark:border-slate-800"
-                        />
+                        <div role="separator" className="border-t border-slate-800" />
 
                         <div className="space-y-2">
                           <div className="flex items-center justify-between gap-3 py-1">
                             <div className="min-w-0">
-                              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                              <div className="text-xs font-semibold text-slate-100 leading-snug">
                                 {PRIVACY_COPY.usageSignalsLabel}
                               </div>
-                              <div className="text-xs text-slate-600 dark:text-slate-400 leading-snug mt-1">
+                              <div className="text-xs text-slate-400 leading-snug mt-1">
                                 {PRIVACY_COPY.usageSignalsSubline}
                               </div>
                             </div>
@@ -872,9 +850,7 @@ export function AppHeader({
                                   ? 'opacity-60 cursor-not-allowed'
                                   : 'cursor-pointer'
                               } ${
-                                effectiveUsageSignalsEnabled
-                                  ? 'bg-emerald-500'
-                                  : 'bg-slate-300 dark:bg-slate-600'
+                                effectiveUsageSignalsEnabled ? 'bg-emerald-500' : 'bg-slate-600'
                               }`}
                             >
                               <span
@@ -882,7 +858,7 @@ export function AppHeader({
                                 className={`pointer-events-none inline-block h-5 w-5 rounded-full shadow transition-transform ${
                                   effectiveUsageSignalsEnabled
                                     ? 'translate-x-5 bg-slate-900'
-                                    : 'translate-x-0 bg-white dark:bg-slate-200'
+                                    : 'translate-x-0 bg-slate-200'
                                 }`}
                               />
                             </button>
@@ -891,12 +867,12 @@ export function AppHeader({
                           {browserPrivacyOptOut ? (
                             <p
                               role="status"
-                              className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 leading-snug"
+                              className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 leading-snug"
                             >
                               {PRIVACY_COPY.browserOptOutActiveNote}
                             </p>
                           ) : (
-                            <p className="text-xs leading-snug text-slate-500 dark:text-slate-400">
+                            <p className="text-xs leading-snug text-slate-400">
                               {PRIVACY_COPY.browserOptOutPassiveNote}
                             </p>
                           )}
@@ -904,10 +880,7 @@ export function AppHeader({
 
                         {onResetHubAccessToken && (
                           <>
-                            <div
-                              role="separator"
-                              className="border-t border-slate-200 dark:border-slate-800"
-                            />
+                            <div role="separator" className="border-t border-slate-800" />
                             <button
                               type="button"
                               onClick={() => {
@@ -915,9 +888,9 @@ export function AppHeader({
                                 onResetHubAccessToken();
                               }}
                               title="Clear the saved Hub access token on this device"
-                              className="w-full min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 flex items-center justify-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                              className="w-full min-h-[36px] px-3 py-2 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 flex items-center justify-center gap-2 text-xs font-semibold text-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                             >
-                              <InlineStrokeSvg className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0">
+                              <InlineStrokeSvg className="w-3.5 h-3.5 text-amber-400 shrink-0">
                                 <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
                                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                               </InlineStrokeSvg>
@@ -928,14 +901,10 @@ export function AppHeader({
                       </div>
 
                       {/* Right column: Local Storage diagnostics and Developer diagnostics switch */}
-                      <div className="min-w-0 md:border-l md:border-slate-200 md:dark:border-slate-800 md:pl-4">
+                      <div className="min-w-0 md:border-l md:border-slate-800 md:pl-4">
                         <AppErrorBoundary scopeLabel="Privacy Diagnostics" headingLevel={2}>
                           <Suspense
-                            fallback={
-                              <div className="py-2 text-xs text-slate-600 dark:text-slate-400">
-                                Checking…
-                              </div>
-                            }
+                            fallback={<div className="py-2 text-xs text-slate-400">Checking…</div>}
                           >
                             <DesktopPrivacyDiagnostics
                               hasData={hasData}
@@ -970,7 +939,7 @@ export function AppHeader({
         {/* 5-tab everyday mobile section bar (Hub · Tactics · Matches · Squad · Transfers) */}
         <nav
           aria-label="Mobile sections"
-          className="desktop-shell:hidden flex flex-wrap gap-1 pl-[calc(0.5rem+env(safe-area-inset-left,0px))] pr-[calc(0.5rem+env(safe-area-inset-right,0px))] py-1 border-t border-slate-200/80 dark:border-slate-800/80"
+          className="desktop-shell:hidden flex flex-wrap gap-1 pl-[calc(0.5rem+env(safe-area-inset-left,0px))] pr-[calc(0.5rem+env(safe-area-inset-right,0px))] py-1 border-t border-slate-800/80"
         >
           {mobileNavItems.map((item) => (
             <button
@@ -981,8 +950,8 @@ export function AppHeader({
               onClick={item.onClick}
               className={`flex-1 min-w-fit inline-flex items-center justify-center min-h-[44px] px-1 py-1 rounded-lg text-xs font-semibold text-center leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 item.active
-                  ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
-                  : 'text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                  : 'text-slate-300 bg-slate-800/70 hover:bg-slate-700'
               }`}
             >
               <span>{item.label}</span>

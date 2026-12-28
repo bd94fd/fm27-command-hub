@@ -141,7 +141,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
         <button
           type="button"
           onClick={() => setConfirmClear(true)}
-          className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+          className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer whitespace-nowrap"
         >
           Clear plan ({plannedCount})
         </button>
@@ -161,11 +161,11 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               level={2}
               scale="section"
               id="contract-centre-heading"
-              className="text-slate-900 dark:text-white"
+              className="text-white"
             >
               Expiring soon — players and staff
             </SectionHeading>
-            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+            <p className="mt-1 text-xs text-slate-400">
               {summary.rows.length === 0
                 ? 'Nobody is inside the warning window in this save.'
                 : `${summary.playerCount} player${summary.playerCount === 1 ? '' : 's'} and ${summary.staffCount} staff member${summary.staffCount === 1 ? '' : 's'} are inside 12 months. Pick Renew, Sell or Release and the money below updates.`}
@@ -189,14 +189,14 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                   value: formatCompactWeeklyWageOrZero(summary.weeklyWageAtRisk, currencySymbol),
                   valueTitle: `Exact: ${formatExactWeeklyWage(summary.weeklyWageAtRisk, currencySymbol)}`,
                   sublabel: wageAtRiskSublabel,
-                  valueClassName: 'text-amber-600 dark:text-amber-300',
+                  valueClassName: 'text-amber-300',
                 },
                 {
                   id: 'kept-renewed',
                   label: 'Kept if renewed',
                   value: formatCompactWeeklyWageOrZero(summary.renewedWeeklyWage, currencySymbol),
                   valueTitle: `Exact: ${formatExactWeeklyWage(summary.renewedWeeklyWage, currencySymbol)}`,
-                  valueClassName: 'text-slate-800 dark:text-slate-100',
+                  valueClassName: 'text-slate-100',
                 },
                 {
                   id: 'freed-sold',
@@ -209,14 +209,14 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                     summary.soldWeeklyWage + summary.releasedWeeklyWage,
                     currencySymbol,
                   )}`,
-                  valueClassName: 'text-emerald-600 dark:text-emerald-300',
+                  valueClassName: 'text-emerald-300',
                 },
                 {
                   id: 'fees-recover',
                   label: 'Fees to recover',
                   value: formatCompactCurrency(summary.soldValue, currencySymbol),
                   sublabel: feesSublabel,
-                  valueClassName: 'text-sky-600 dark:text-sky-300',
+                  valueClassName: 'text-sky-300',
                 },
               ]}
             />
@@ -273,7 +273,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               }}
             />
           ) : (
-            <ul className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
+            <ul className="divide-y divide-slate-800/80">
               {visibleRows.map((row) => {
                 const badge = urgencyBadge(row);
                 const activeDecision = row.decision;
@@ -291,24 +291,22 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                               onClick={() => onSelectPlayer(row.id)}
                               className="inline-flex items-center text-left min-h-11 desktop-shell:min-h-7 min-w-[44px] desktop-shell:min-w-0 -my-2 desktop-shell:my-0 cursor-pointer"
                             >
-                              <span className="text-sm font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-300">
+                              <span className="text-sm font-bold text-white hover:text-emerald-300">
                                 {row.name}
                               </span>
                             </button>
                           ) : (
-                            <span className="inline-flex items-center text-sm font-bold text-slate-900 dark:text-white">
+                            <span className="inline-flex items-center text-sm font-bold text-white">
                               {row.name}
                             </span>
                           )}
-                          <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-700 dark:text-slate-300">
+                          <span className="rounded-md bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-300">
                             {row.roleLabel}
                           </span>
                           {row.age !== null && (
-                            <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
-                              {row.age}y
-                            </span>
+                            <span className="type-meta font-mono text-slate-400">{row.age}y</span>
                           )}
-                          <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
+                          <span className="type-meta font-mono text-slate-400">
                             Exp {row.expiresLabel}
                           </span>
                           <StatusBadge tone={badge.tone} wrap={false} className="font-mono">
@@ -317,7 +315,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                         </div>
                         <p
                           title={row.recommendation}
-                          className="hidden desktop-shell:block text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2"
+                          className="hidden desktop-shell:block text-xs text-slate-300 leading-relaxed line-clamp-2"
                         >
                           {row.recommendation}
                         </p>
@@ -330,12 +328,12 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                               ? `Exact: ${formatExactWeeklyWage(row.weeklyWage, currencySymbol)}`
                               : undefined
                           }
-                          className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                          className="font-mono text-xs font-bold text-slate-100 tabular-nums"
                         >
                           {formatWeeklyWage(row.weeklyWage, currencySymbol)}
                         </div>
                         {row.marketValue !== null && (
-                          <div className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums">
+                          <div className="font-mono type-meta text-slate-400 tabular-nums">
                             {formatCompactCurrency(row.marketValue, currencySymbol)}
                             {row.marketValueCapped ? '+' : ''}
                           </div>
@@ -345,7 +343,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
 
                     <p
                       title={row.recommendation}
-                      className="desktop-shell:hidden text-xs text-slate-600 dark:text-slate-300 leading-snug line-clamp-2"
+                      className="desktop-shell:hidden text-xs text-slate-300 leading-snug line-clamp-2"
                     >
                       {row.recommendation}
                     </p>
@@ -372,8 +370,8 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                                 isActive
                                   ? `border ${option.active}`
                                   : isSuggested
-                                    ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                                    : 'border border-transparent bg-slate-100/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                                    ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                                    : 'border border-transparent bg-slate-800/70 text-slate-300 hover:bg-slate-800'
                               }`}
                             >
                               {option.label}
@@ -393,7 +391,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                             type="button"
                             onClick={() => onFindSimilar(row.id)}
                             aria-label={`Find similar replacements for ${row.name}`}
-                            className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 desktop-shell:px-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
+                            className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 desktop-shell:px-2 text-xs font-semibold text-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
                           >
                             Find Similar
                           </button>
@@ -410,7 +408,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               type="button"
               onClick={() => setExpanded((open) => !open)}
               aria-expanded={expanded}
-              className="min-h-11 desktop-shell:min-h-8 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="min-h-11 desktop-shell:min-h-8 w-full rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
             >
               {expanded
                 ? `Show fewer (${COLLAPSED_ROW_COUNT} of ${filteredRows.length})`

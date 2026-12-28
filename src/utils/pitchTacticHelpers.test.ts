@@ -239,8 +239,8 @@ test('InteractivePitchBuilder guards undo drafts by presetId, exits preview mode
   );
   assert.match(
     src,
-    /aria-label="Save preset name"[\s\S]*?text-emerald-700 dark:text-emerald-300/,
-    'expected preset rename submit button to use light-mode emerald contrast',
+    /aria-label="Save preset name"[\s\S]*?text-emerald-300/,
+    'expected preset rename submit button to use dark-mode emerald contrast',
   );
 });
 

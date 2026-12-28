@@ -97,8 +97,8 @@ function renderNumberedList(
       start={start > 1 ? start : undefined}
       className={
         nested
-          ? 'mt-1 list-decimal pl-5 space-y-1 marker:text-emerald-600 dark:marker:text-emerald-400 marker:font-mono marker:font-semibold'
-          : 'list-decimal pl-5 space-y-1 marker:text-emerald-600 dark:marker:text-emerald-400 marker:font-mono marker:font-semibold'
+          ? 'mt-1 list-decimal pl-5 space-y-1 marker:text-emerald-400 marker:font-mono marker:font-semibold'
+          : 'list-decimal pl-5 space-y-1 marker:text-emerald-400 marker:font-mono marker:font-semibold'
       }
     >
       {items.map((item, itemIdx) => {
@@ -285,9 +285,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
           return <div key={blockIdx} className="h-1" />;
         }
         if (block.type === 'divider') {
-          return (
-            <hr key={blockIdx} className="my-2 border-t border-slate-200 dark:border-slate-800" />
-          );
+          return <hr key={blockIdx} className="my-2 border-t border-slate-800" />;
         }
         if (block.type === 'h2') {
           return (
@@ -295,7 +293,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
               key={blockIdx}
               level={2}
               scale="section"
-              className="text-emerald-700 dark:text-emerald-300 pt-1"
+              className="text-emerald-300 pt-1"
             >
               {renderInlineMarkdown(block.text)}
             </SectionHeading>
@@ -307,7 +305,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
               key={blockIdx}
               level={3}
               scale="card"
-              className="text-emerald-700 dark:text-emerald-400 pt-1.5"
+              className="text-emerald-400 pt-1.5"
             >
               {renderInlineMarkdown(block.text)}
             </SectionHeading>
@@ -319,7 +317,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
               key={blockIdx}
               level={4}
               scale="eyebrow"
-              className="text-slate-900 dark:text-slate-100 pt-1.5"
+              className="text-slate-100 pt-1.5"
             >
               {renderInlineMarkdown(block.text)}
             </SectionHeading>
@@ -329,7 +327,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
           return (
             <blockquote
               key={blockIdx}
-              className="my-1 border-l-2 border-emerald-500/70 bg-emerald-500/5 dark:bg-emerald-500/10 rounded-r-lg px-3 py-1.5 text-slate-700 dark:text-slate-300"
+              className="my-1 border-l-2 border-emerald-500/70 bg-emerald-500/10 rounded-r-lg px-3 py-1.5 text-slate-300"
             >
               {renderInlineMarkdown(block.text)}
             </blockquote>
@@ -339,7 +337,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
           return (
             <pre
               key={blockIdx}
-              className="my-1.5 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-3 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200"
+              className="my-1.5 overflow-x-auto rounded-lg border border-slate-800 bg-slate-900 p-3 font-mono text-xs leading-relaxed text-slate-200"
             >
               <code className="whitespace-pre">{block.code}</code>
             </pre>
@@ -351,31 +349,28 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             <ScrollableTableRegion
               key={blockIdx}
               label={tableLabel}
-              className="my-1.5 rounded-lg border border-slate-200 dark:border-slate-800"
+              className="my-1.5 rounded-lg border border-slate-800"
             >
               <table className="w-full border-collapse text-left text-xs">
                 <caption className="sr-only">{tableLabel}</caption>
-                <thead className="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+                <thead className="bg-slate-900 border-b border-slate-800">
                   <tr>
                     {block.headers.map((header, colIdx) => (
                       <th
                         key={colIdx}
                         scope="col"
-                        className="px-2 py-1.5 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap"
+                        className="px-2 py-1.5 font-semibold text-slate-100 whitespace-nowrap"
                       >
                         {renderInlineMarkdown(header)}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 surface-recessed">
+                <tbody className="divide-y divide-slate-800 surface-recessed">
                   {block.rows.map((row, rowIdx) => (
                     <tr key={rowIdx}>
                       {row.map((cell, cellIdx) => (
-                        <td
-                          key={cellIdx}
-                          className="px-2 py-1.5 text-slate-700 dark:text-slate-300 align-top"
-                        >
+                        <td key={cellIdx} className="px-2 py-1.5 text-slate-300 align-top">
                           {renderInlineMarkdown(cell)}
                         </td>
                       ))}
@@ -403,32 +398,30 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
 
   if (collapsed) {
     return (
-      <div className="p-3 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-1.5">
+      <div className="p-3 rounded-xl surface-recessed border border-slate-800 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400 truncate">
+          <span className="text-xs font-mono font-semibold text-emerald-400 truncate">
             Tactical Analyst{turn.screenDetected ? ` · ${turn.screenDetected}` : ''}
           </span>
           <button
             type="button"
             aria-expanded={false}
             onClick={() => onExpand(turn.id)}
-            className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg type-meta font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg type-meta font-semibold bg-slate-800 hover:bg-emerald-500/20 text-slate-200 border border-slate-700 transition cursor-pointer shrink-0"
           >
             <span>Expand</span>
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
         </div>
-        <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug line-clamp-2">
-          {collapsedPreview}
-        </p>
+        <p className="text-xs text-slate-400 leading-snug line-clamp-2">{collapsedPreview}</p>
       </div>
     );
   }
 
   return (
-    <div className="p-3 sm:p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <span className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+    <div className="p-3 sm:p-4 rounded-xl surface-recessed border border-slate-800 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+        <span className="text-xs font-mono font-semibold text-emerald-400">
           Tactical Analyst{turn.screenDetected ? ` · ${turn.screenDetected}` : ''}
         </span>
         <div className="flex items-center gap-2">
@@ -443,7 +436,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
               aria-expanded={true}
               onClick={() => onCollapse(turn.id)}
               title="Collapse this reply"
-              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
             >
               <ChevronUp className="w-3 h-3" />
               <span>Collapse</span>
@@ -453,7 +446,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             type="button"
             onClick={() => onCopyTurn(turn)}
             title="Copy this Analyst reply"
-            className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 hover:text-emerald-300 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+            className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-800 hover:bg-emerald-500/20 text-slate-200 hover:text-emerald-300 border border-slate-700 transition cursor-pointer"
           >
             {isCopied ? (
               <>
@@ -471,7 +464,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
       </div>
 
       {turn.playerUpdatesApplied && turn.playerUpdatesApplied.length > 0 && (
-        <div className="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 type-meta text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+        <div className="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 type-meta text-emerald-300 flex items-center gap-1.5">
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
           <span className="min-w-0 break-words">
             Updated Squad:{' '}
@@ -486,23 +479,23 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
       )}
 
       {warnings.length > 0 && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 type-meta text-amber-300 flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
           <span className="min-w-0 break-words">Notice: {warnings.join(' · ')}</span>
         </div>
       )}
 
-      <div className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 leading-relaxed min-w-0 break-words">
+      <div className="space-y-1.5 text-xs text-slate-200 leading-relaxed min-w-0 break-words">
         {renderedMarkdown}
       </div>
 
       {cleanedImmediateClicks.length > 0 && (
-        <div className="p-3 rounded-lg surface-elevated border border-slate-200 dark:border-slate-800">
-          <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 mb-1.5 flex items-center gap-1.5">
+        <div className="p-3 rounded-lg surface-elevated border border-slate-800">
+          <div className="text-xs font-bold text-emerald-400 mb-1.5 flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5" />
             Immediate In-Game Actions
           </div>
-          <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-700 dark:text-slate-300">
+          <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-300">
             {cleanedImmediateClicks.map((clickItem, idx) => (
               <li key={idx}>{renderInlineMarkdown(clickItem)}</li>
             ))}
@@ -511,12 +504,12 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
       )}
 
       {turnCitations.length > 0 && (
-        <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+        <div className="pt-2 border-t border-slate-800 space-y-1.5">
           <button
             type="button"
             aria-expanded={citationsExpanded}
             onClick={() => onToggleCitations(turn.id)}
-            className="desktop-shell:hidden inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated type-meta font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+            className="desktop-shell:hidden inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1 rounded-lg border border-slate-700 surface-elevated type-meta font-semibold text-slate-300 cursor-pointer"
           >
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
             <span>
@@ -529,7 +522,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             )}
           </button>
 
-          <div className="hidden desktop-shell:flex type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 items-center gap-1">
+          <div className="hidden desktop-shell:flex type-label font-bold uppercase tracking-wider text-slate-400 items-center gap-1">
             <BookOpen className="h-3 w-3 shrink-0" />
             Grounded in
           </div>
@@ -540,7 +533,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             {turnCitations.map((citation) => (
               <span
                 key={citation}
-                className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-0.5 type-meta text-slate-600 dark:text-slate-300"
+                className="rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 type-meta text-slate-300"
               >
                 {citation}
               </span>
@@ -550,14 +543,14 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
       )}
 
       {showFollowUps && cleanedFollowUpQuestions.length > 0 && (
-        <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-1.5">
+        <div className="pt-2 border-t border-slate-800 flex flex-wrap gap-1.5">
           {cleanedFollowUpQuestions.map((q, qIdx) => (
             <button
               key={qIdx}
               type="button"
               disabled={followUpsDisabled}
               onClick={() => onAsk(q)}
-              className="min-h-[44px] desktop-shell:min-h-0 px-3 py-2 sm:py-1.5 type-meta font-medium text-left text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] desktop-shell:min-h-0 px-3 py-2 sm:py-1.5 type-meta font-medium text-left text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition cursor-pointer disabled:opacity-50"
             >
               {q}
             </button>
@@ -687,7 +680,7 @@ const AnalystChatFeedInner: React.FC<AnalystChatFeedProps> = ({
         <StatusBanner
           severity="status"
           persistent
-          className="p-3 sm:p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300"
+          className="p-3 sm:p-4 rounded-xl surface-recessed border border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-300"
           bodyClassName="flex items-center gap-3 min-w-0 flex-1"
           icon={
             <Sparkles className="w-4 h-4 text-emerald-500 animate-spin motion-reduce:animate-none shrink-0" />
@@ -703,7 +696,7 @@ const AnalystChatFeedInner: React.FC<AnalystChatFeedProps> = ({
             <button
               type="button"
               onClick={() => onCancel()}
-              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
+              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition cursor-pointer shrink-0"
             >
               Cancel
             </button>

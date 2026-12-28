@@ -646,10 +646,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       : undefined;
     return (
       <div className={wrapperCls}>
-        <label
-          htmlFor={id}
-          className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
-        >
+        <label htmlFor={id} className="block type-label uppercase text-slate-400 mb-1">
           {label}
         </label>
         <input
@@ -661,18 +658,14 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
           onChange={(e) => updateDraftField(field, e.target.value)}
           onBlur={handleFieldBlur}
           placeholder={placeholder}
-          className={`w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border bg-white dark:bg-slate-900 px-3 py-2 ${extraCls}text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 focus:outline-none ${
+          className={`w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border bg-slate-900 px-3 py-2 ${extraCls}text-base desktop-shell:text-xs text-slate-100 focus:outline-none ${
             invalid
-              ? 'border-rose-500 dark:border-rose-400 focus:border-rose-500'
-              : 'border-slate-300 dark:border-slate-700 focus:border-sky-500'
+              ? 'border-rose-400 focus:border-rose-500'
+              : 'border-slate-700 focus:border-sky-500'
           }`}
         />
         {dateErr && (
-          <p
-            id={`${id}-error`}
-            role="alert"
-            className="mt-1 text-xs text-rose-700 dark:text-rose-300"
-          >
+          <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-rose-300">
             {dateErr}
           </p>
         )}
@@ -687,7 +680,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     starCls: string,
     emptyText: string,
   ) => (
-    <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1.5">
+    <div className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1.5">
       <div className={`type-label uppercase ${titleCls}`}>{title}</div>
       {list.length > 0 ? (
         list.slice(0, 5).map((player) => (
@@ -695,7 +688,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
             key={`${player.name}-${player.position}`}
             className="flex items-center justify-between gap-2 text-xs"
           >
-            <span className="text-slate-800 dark:text-slate-100 truncate">
+            <span className="text-slate-100 truncate">
               {player.name}
               {player.marketValueLabel ? ` (${player.marketValueLabel})` : ''}
             </span>
@@ -705,7 +698,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
           </div>
         ))
       ) : (
-        <p className="type-body text-slate-500 dark:text-slate-400">{emptyText}</p>
+        <p className="type-body text-slate-400">{emptyText}</p>
       )}
     </div>
   );
@@ -717,7 +710,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       disabled={!canExport || exportingFormat !== null}
       aria-busy={exportingFormat === format}
       title={canExport ? undefined : exportDisabledTitle}
-      className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+      className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-700 bg-slate-800 text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
     >
       {icon}
       <span>{label}</span>
@@ -736,7 +729,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       onClick={() => void handleMoveChapter(id, dir)}
       disabled={disabled}
       aria-label={label}
-      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] px-2 rounded-lg border border-slate-700 bg-slate-800 text-slate-200 disabled:opacity-40 inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
     >
       {icon}
     </button>
@@ -747,7 +740,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       ref={ref}
       type="button"
       onClick={() => void handleAddChapter()}
-      className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 ${extraCls}cursor-pointer`}
+      className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 ${extraCls}cursor-pointer`}
     >
       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
       <span>{label}</span>
@@ -757,19 +750,19 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   return (
     <section
       aria-label="Save Chronicle"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-4"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4"
     >
       {/* Chronicle Header Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="w-1.5 h-5 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
-          <SectionHeading level={2} scale="section" className="text-sky-700 dark:text-sky-300">
+          <SectionHeading level={2} scale="section" className="text-sky-300">
             Save Chronicle
           </SectionHeading>
           <div
             role="group"
             aria-label="Chronicle scope"
-            className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5"
+            className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-900 p-0.5"
           >
             {(
               [
@@ -785,8 +778,8 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                   onClick={() => handleSelectScope(scopeKey)}
                   className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300'
-                      : 'border border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-sky-500/15 border border-sky-500/40 text-sky-300'
+                      : 'border border-transparent text-slate-400 hover:text-slate-100'
                   }`}
                 >
                   {label}
@@ -805,15 +798,12 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
           {renderExportBtn(
             'html',
             'Export Chronicle HTML',
-            <Download className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />,
+            <Download className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />,
           )}
           {renderExportBtn(
             'markdown',
             'Export Markdown',
-            <FileText
-              className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
-              aria-hidden="true"
-            />,
+            <FileText className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />,
           )}
         </div>
       </div>
@@ -824,14 +814,12 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         (careerSpells.length > 1 || chronicleScope === 'all') && (
           <section
             aria-label="Road to Here"
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-3"
+            className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="type-label uppercase text-slate-600 dark:text-slate-400">
-                  Road to Here
-                </span>
-                <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className="type-label uppercase text-slate-400">Road to Here</span>
+                <span className="font-mono type-meta text-slate-400 tabular-nums">
                   {careerSpells.length} {careerSpells.length === 1 ? 'Spell' : 'Spells'}
                 </span>
               </div>
@@ -839,7 +827,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedSpellId(null)}
-                  className="min-h-[44px] desktop-shell:min-h-[28px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-sky-500/60 inline-flex items-center gap-1 cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[28px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-800 text-xs font-medium text-slate-200 hover:border-sky-500/60 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Show all spells</span>
@@ -871,19 +859,19 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                       onClick={() => handleToggleSpell(spell)}
                       className={`flex-1 min-w-[210px] min-h-[44px] rounded-xl border p-3 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                         isSpellSelected
-                          ? 'border-sky-500 bg-sky-500/15 text-slate-900 dark:text-slate-100'
+                          ? 'border-sky-500 bg-sky-500/15 text-slate-100'
                           : spell.isCurrent
-                            ? 'border-sky-500/50 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:border-sky-500'
-                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:border-sky-500/50'
+                            ? 'border-sky-500/50 bg-slate-900 text-slate-100 hover:border-sky-500'
+                            : 'border-slate-800 bg-slate-900 text-slate-100 hover:border-sky-500/50'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          <div className="text-sm font-semibold text-slate-100 truncate">
                             {spell.clubName}
                           </div>
                           {spell.divisionSpanLabel && (
-                            <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                            <div className="type-meta text-slate-400 truncate">
                               {spell.divisionSpanLabel}
                             </div>
                           )}
@@ -897,13 +885,9 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                           {spell.isCurrent && <StatusBadge tone="info">Current Club</StatusBadge>}
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 font-mono type-meta tabular-nums">
-                        <span className="text-slate-600 dark:text-slate-400">
-                          {spell.seasonSpanLabel}
-                        </span>
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">
-                          {finishText}
-                        </span>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800 font-mono type-meta tabular-nums">
+                        <span className="text-slate-400">{spell.seasonSpanLabel}</span>
+                        <span className="font-semibold text-slate-100">{finishText}</span>
                       </div>
                     </ToggleButton>
                   </React.Fragment>
@@ -914,22 +898,19 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         )}
 
       {loading ? (
-        <p className="type-body text-slate-500 dark:text-slate-400">Loading Save Chronicle…</p>
+        <p className="type-body text-slate-400">Loading Save Chronicle…</p>
       ) : enrichedChapters.length === 0 ? (
-        <div className="surface-recessed rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="surface-recessed rounded-xl border border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-              <BookOpen
-                className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0"
-                aria-hidden="true"
-              />
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+              <BookOpen className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
               <span>
                 {activeSpell
                   ? `No chapters written for ${activeSpell.clubName} yet`
                   : "Write your club's story chapter by chapter"}
               </span>
             </div>
-            <p className="type-body text-slate-600 dark:text-slate-400">
+            <p className="type-body text-slate-400">
               Chapters stay in local browser storage and never modify your .fm save.{' '}
               {displayedSnapshotCount <= 1
                 ? 'You can draft your first chapter now and export a recap even with a single synced snapshot.'
@@ -957,8 +938,8 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                   key={item.chapter.id}
                   className={`rounded-xl border transition-colors ${
                     isSelected
-                      ? 'border-sky-500 bg-sky-50/50 dark:bg-slate-800/70 p-4'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 hover:border-sky-500/50 p-3'
+                      ? 'border-sky-500 bg-slate-800/70 p-4'
+                      : 'border-slate-800 bg-slate-900/50 hover:border-sky-500/50 p-3'
                   }`}
                 >
                   <button
@@ -975,21 +956,21 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     className="w-full min-h-[44px] desktop-shell:min-h-[36px] py-1 desktop-shell:py-0 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-lg"
                   >
                     {chronicleScope === 'all' && item.clubName && (
-                      <div className="font-mono type-meta uppercase text-slate-600 dark:text-slate-400 truncate mb-0.5">
+                      <div className="font-mono type-meta uppercase text-slate-400 truncate mb-0.5">
                         {item.clubName}
                         {item.divisionName ? ` · ${item.divisionName}` : ''}
                       </div>
                     )}
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-mono type-meta uppercase text-sky-700 dark:text-sky-300 truncate">
+                      <span className="font-mono type-meta uppercase text-sky-300 truncate">
                         {item.chapter.kicker || `Chapter ${index + 1}`}
                       </span>
-                      <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                      <span className="font-mono type-meta text-slate-400 tabular-nums shrink-0">
                         {item.dateRangeLabel}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="text-sm font-semibold text-slate-100">
                         {item.chapter.title || 'Untitled Chapter'}
                       </span>
                       {!isSelected && (
@@ -1004,7 +985,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                   {isSelected && (
                     <div className="mt-2 space-y-3">
                       {item.chapter.pullQuote.trim() && (
-                        <p className="type-body italic text-slate-600 dark:text-slate-300 border-l-2 border-sky-500/60 pl-3">
+                        <p className="type-body italic text-slate-300 border-l-2 border-sky-500/60 pl-3">
                           &ldquo;{item.chapter.pullQuote.trim()}&rdquo;
                         </p>
                       )}
@@ -1019,7 +1000,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-700/70">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-700/70">
                         <div className="flex items-center gap-1.5">
                           {renderMoveBtn(
                             item.chapter.id,
@@ -1040,7 +1021,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                           type="button"
                           onClick={() => void handleDeleteChapter(item.chapter.id)}
                           aria-label={`Delete ${item.chapter.title || 'chapter'}`}
-                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Delete</span>
@@ -1057,9 +1038,9 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
           {draft && selectedEnriched && (
             <div className="lg:col-span-7 space-y-3">
               {/* Chapter Editor Form */}
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-                  <SectionHeading level={3} scale="card" className="text-sky-700 dark:text-sky-300">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                  <SectionHeading level={3} scale="card" className="text-sky-300">
                     Chapter Editor — {draft.title || 'Untitled Chapter'}
                   </SectionHeading>
                   <div className="flex items-center gap-2">
@@ -1082,7 +1063,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     <button
                       type="button"
                       onClick={() => void persistChapter(draft)}
-                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Save className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Save Chapter</span>
@@ -1133,7 +1114,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     <p
                       id="chronicle-chapter-date-range-error"
                       role="alert"
-                      className="text-xs text-rose-700 dark:text-rose-300"
+                      className="text-xs text-rose-300"
                     >
                       {dateValidation.rangeError}
                     </p>
@@ -1151,7 +1132,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                 <div>
                   <label
                     htmlFor="chronicle-chapter-body"
-                    className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                    className="block type-label uppercase text-slate-400 mb-1"
                   >
                     Narrative
                   </label>
@@ -1162,28 +1143,21 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     onChange={(e) => updateDraftField('body', e.target.value)}
                     onBlur={handleFieldBlur}
                     placeholder="Document tactical shifts, academy breakthroughs, title races, and turning points…"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 leading-relaxed focus:outline-none focus:border-sky-500"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base desktop-shell:text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-sky-500"
                   />
                 </div>
               </div>
 
               {/* Read-only Save Milestones Card */}
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Database
-                      className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <SectionHeading
-                      level={3}
-                      scale="card"
-                      className="text-sky-700 dark:text-sky-300"
-                    >
+                    <Database className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
+                    <SectionHeading level={3} scale="card" className="text-sky-300">
                       Save Milestones
                     </SectionHeading>
                   </div>
-                  <span className="font-mono type-meta tabular-nums text-slate-500 dark:text-slate-400">
+                  <span className="font-mono type-meta tabular-nums text-slate-400">
                     {selectedEnriched.latestSnapshotDate
                       ? `Saved Snapshot · ${selectedEnriched.latestSnapshotDate}`
                       : 'No snapshot matched in range'}
@@ -1191,7 +1165,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                 </div>
 
                 {/* Snapshot Metrics */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-slate-800 bg-slate-900 p-3">
                   {(
                     [
                       [
@@ -1203,28 +1177,26 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                                 : ''
                             }`
                           : MISSING_VALUE,
-                        'text-slate-900 dark:text-slate-100',
+                        'text-slate-100',
                       ],
                       [
                         'Goals For / Ag',
                         selectedEnriched.record.played > 0
                           ? `${selectedEnriched.record.goalsFor} : ${selectedEnriched.record.goalsAgainst}`
                           : MISSING_VALUE,
-                        'text-slate-900 dark:text-slate-100',
+                        'text-slate-100',
                       ],
                       [
                         'Clean Sheets',
                         selectedEnriched.record.played > 0
                           ? selectedEnriched.record.cleanSheets
                           : MISSING_VALUE,
-                        'text-emerald-600 dark:text-emerald-300',
+                        'text-emerald-300',
                       ],
                     ] as const
                   ).map(([label, val, cls]) => (
                     <div key={label} className="min-w-0">
-                      <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-                        {label}
-                      </div>
+                      <div className="type-label uppercase text-slate-400">{label}</div>
                       <div className={`mt-1 type-kpi-value ${cls}`}>{val}</div>
                     </div>
                   ))}
@@ -1249,21 +1221,21 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {renderTransferCard(
                       'Key Arrivals',
-                      'text-emerald-700 dark:text-emerald-300',
+                      'text-emerald-300',
                       selectedEnriched.arrivals,
-                      'text-amber-600 dark:text-amber-300',
+                      'text-amber-300',
                       'No new arrivals in range.',
                     )}
                     {renderTransferCard(
                       'Key Departures',
-                      'text-slate-600 dark:text-slate-400',
+                      'text-slate-400',
                       selectedEnriched.departures,
-                      'text-slate-500 dark:text-slate-400',
+                      'text-slate-400',
                       'No departures in range.',
                     )}
                   </div>
                 ) : (
-                  <p className="type-body text-slate-500 dark:text-slate-400">
+                  <p className="type-body text-slate-400">
                     Sync at least two saves within this chapter&apos;s date range to track squad
                     arrivals, departures, league swings, and bank balance changes automatically.
                   </p>

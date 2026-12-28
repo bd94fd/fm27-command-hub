@@ -57,17 +57,16 @@ const TIER_TO_SEMANTIC_TONE: Readonly<Record<ManagerActionRadarTier, SemanticTon
 const FILTER_PILL_BASE =
   'inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-full text-xs font-semibold tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
 
-const FILTER_PILL_ACTIVE =
-  'border border-emerald-500/45 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300';
+const FILTER_PILL_ACTIVE = 'border border-emerald-500/45 bg-emerald-500/15 text-emerald-300';
 
 const FILTER_PILL_INACTIVE =
-  'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+  'border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800';
 
 const RESTORE_BTN_CLASS =
-  'inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
+  'inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
 
 const ASK_ANALYST_BTN_CLASS =
-  'min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors';
+  'min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-700 text-emerald-400 hover:bg-emerald-500/15 transition-colors';
 
 const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
   clubName,
@@ -267,7 +266,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
     <section
       aria-label="Since last save manager action radar"
       data-testid="manager-action-radar-card"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 shadow-sm overflow-hidden"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 shadow-sm overflow-hidden"
     >
       <FilterResultsStatus
         message={radarStatusMessage}
@@ -275,16 +274,12 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
         testId="manager-action-radar-status"
       />
       {/* Header */}
-      <div className="px-4 py-3 flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 dark:border-slate-800">
+      <div className="px-4 py-3 flex flex-wrap items-start justify-between gap-2 border-b border-slate-800">
         <div className="min-w-0">
-          <SectionHeading
-            level={isCompactViewport ? 2 : 3}
-            scale="card"
-            className="text-slate-900 dark:text-white"
-          >
+          <SectionHeading level={isCompactViewport ? 2 : 3} scale="card" className="text-white">
             Since Last Save · Manager Action Radar
           </SectionHeading>
-          <p className="mt-1 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-xs font-mono tabular-nums text-slate-400">
             {radar.sinceLabel
               ? radar.sinceLabel
               : radar.isPartialSync
@@ -340,7 +335,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
             aria-label={
               isExpanded ? 'Collapse Manager Action Radar' : 'Expand Manager Action Radar'
             }
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg border border-slate-700 bg-transparent hover:bg-slate-800 text-slate-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {isExpanded ? (
               <ChevronUp className="w-4 h-4" aria-hidden="true" />
@@ -365,10 +360,10 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
               >
                 {RADAR_TIER_LABELS[topUrgentAlert.tier]}
               </StatusBadge>
-              <p className="text-xs text-slate-900 dark:text-slate-100 truncate min-w-0">
+              <p className="text-xs text-slate-100 truncate min-w-0">
                 <span className="font-semibold">{topUrgentAlert.title}</span>
-                <span className="mx-1 text-slate-400 dark:text-slate-400">·</span>
-                <span className="text-slate-600 dark:text-slate-300">{topUrgentAlert.detail}</span>
+                <span className="mx-1 text-slate-400">·</span>
+                <span className="text-slate-300">{topUrgentAlert.detail}</span>
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -386,14 +381,14 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                 ref={registerTarget('view-all')}
                 type="button"
                 onClick={() => handleToggleCardExpanded(true)}
-                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 bg-transparent hover:bg-slate-800 text-xs font-semibold text-slate-100 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <span>View all ({radar.counts.all})</span>
               </button>
             </div>
           </div>
         ) : (
-          <div className="px-4 py-2 surface-strip flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <div className="px-4 py-2 surface-strip flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
             <span>{emptyAllMessage}</span>
             {renderRestoreButton()}
           </div>
@@ -403,7 +398,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
         <div id={panelId}>
           {/* Tier Filter Pills */}
           {radar.counts.all > 0 && (
-            <div className="px-4 py-2 surface-strip border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 py-2 surface-strip border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <div
                 role="group"
                 aria-label="Filter radar alerts by urgency"
@@ -427,23 +422,19 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                 })}
               </div>
               {renderRestoreButton(
-                'inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg',
+                'inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-2 text-xs font-semibold text-slate-400 hover:text-emerald-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg',
               )}
             </div>
           )}
 
           {/* Alert List */}
           {visibleAlerts.length > 0 ? (
-            <div
-              id={listId}
-              className="divide-y divide-slate-200 dark:divide-slate-800"
-              data-testid="radar-alert-list"
-            >
+            <div id={listId} className="divide-y divide-slate-800" data-testid="radar-alert-list">
               {visibleAlerts.map((alert, idx) => (
                 <div
                   key={alert.id}
                   data-testid={`radar-row-${alert.id}`}
-                  className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-slate-800 transition-colors"
                 >
                   <div className="flex items-start sm:items-center gap-3 min-w-0">
                     <StatusBadge
@@ -453,10 +444,10 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                     >
                       {RADAR_TIER_LABELS[alert.tier]}
                     </StatusBadge>
-                    <p className="text-sm text-slate-900 dark:text-slate-100 min-w-0 break-words">
+                    <p className="text-sm text-slate-100 min-w-0 break-words">
                       <span className="font-semibold">{alert.title}</span>
-                      <span className="mx-1 text-slate-400 dark:text-slate-400">·</span>
-                      <span className="text-slate-600 dark:text-slate-300">{alert.detail}</span>
+                      <span className="mx-1 text-slate-400">·</span>
+                      <span className="text-slate-300">{alert.detail}</span>
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-2 w-full min-w-0 sm:w-auto sm:flex-nowrap sm:shrink-0 sm:self-center">
@@ -466,7 +457,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                         type="button"
                         aria-label={`${alert.ctaLabel} — ${alert.title}`}
                         onClick={() => handleAlertNavigate(alert)}
-                        className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[32px] max-w-full px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-normal sm:whitespace-nowrap text-center leading-snug transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[32px] max-w-full px-3 py-1 rounded-lg border border-slate-700 bg-transparent hover:bg-slate-800 text-xs font-semibold text-slate-100 whitespace-normal sm:whitespace-nowrap text-center leading-snug transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         {alert.ctaLabel}
                       </button>
@@ -496,7 +487,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                       aria-label={`Dismiss ${alert.title}`}
                       title="Dismiss for this save"
                       onClick={() => handleDismissAlert(alert)}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
                     </IconButton>
@@ -505,7 +496,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
               ))}
             </div>
           ) : (
-            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
               <span>
                 {radar.counts.all === 0
                   ? emptyAllMessage
@@ -517,13 +508,13 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
 
           {/* Footer: Show more / Show fewer */}
           {filteredAlerts.length > COLLAPSED_VISIBLE_ROW_LIMIT && (
-            <div className="px-4 py-2 surface-strip border-t border-slate-200 dark:border-slate-800 flex justify-center">
+            <div className="px-4 py-2 surface-strip border-t border-slate-800 flex justify-center">
               <DisclosureButton
                 expanded={showAllRows}
                 controlsId={listId}
                 alwaysMounted
                 onClick={handleToggleShowAllRows}
-                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 text-xs font-semibold text-slate-300 hover:text-emerald-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
               >
                 <span>{showAllRows ? 'Show fewer' : `Show ${hiddenCount} more`}</span>
                 {showAllRows ? (

@@ -302,7 +302,7 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
     const mutedZeroBars = attrComp.querySelectorAll('div[style*="width: 0%"]');
     assert.equal(mutedZeroBars.length, 5);
     for (const bar of mutedZeroBars) {
-      assert.match(bar.className, /bg-slate-300/);
+      assert.match(bar.className, /bg-slate-700/);
     }
   });
 
@@ -507,7 +507,7 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
     const mutedZeroBars = attrComp.querySelectorAll('div[style*="width: 0%"]');
     assert.equal(mutedZeroBars.length, 4);
     for (const bar of mutedZeroBars) {
-      assert.match(bar.className, /bg-slate-300/);
+      assert.match(bar.className, /bg-slate-700/);
     }
   });
 

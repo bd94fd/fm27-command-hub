@@ -36,18 +36,18 @@ function gradeToTone(grade: ManagerGradeLetter | null): SemanticTone {
 
 function gradeTileClasses(grade: ManagerGradeLetter | null): string {
   if (grade === 'S' || grade === 'A') {
-    return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+    return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
   }
   if (grade === 'B') {
-    return 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300';
+    return 'border-sky-500/40 bg-sky-500/15 text-sky-300';
   }
   if (grade === 'C') {
-    return 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300';
+    return 'border-amber-500/40 bg-amber-500/15 text-amber-300';
   }
   if (grade === 'D' || grade === 'F') {
-    return 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300';
+    return 'border-rose-500/40 bg-rose-500/15 text-rose-300';
   }
-  return 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+  return 'border-slate-700 bg-slate-800 text-slate-300';
 }
 
 function progressBarColor(grade: ManagerGradeLetter | null): string {
@@ -55,7 +55,7 @@ function progressBarColor(grade: ManagerGradeLetter | null): string {
   if (grade === 'B') return 'bg-sky-500';
   if (grade === 'C') return 'bg-amber-500';
   if (grade === 'D' || grade === 'F') return 'bg-rose-500';
-  return 'bg-slate-400 dark:bg-slate-600';
+  return 'bg-slate-600';
 }
 
 function formatWeightPercent(weight: number): string {
@@ -71,21 +71,19 @@ function renderSubjectCard(subject: ManagerSubjectGrade): React.ReactNode {
     <article
       key={subject.id}
       aria-label={`${subject.label} subject grade`}
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 flex flex-col justify-between gap-3"
+      className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-col justify-between gap-3"
     >
       <div className="space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-              {subject.label}
-            </div>
-            <div className="font-mono type-meta text-slate-500 dark:text-slate-400">
+            <div className="text-sm font-semibold text-slate-100 leading-snug">{subject.label}</div>
+            <div className="font-mono type-meta text-slate-400">
               {formatWeightPercent(subject.weight)}
             </div>
           </div>
           {subject.available && subject.grade !== null && subject.score !== null ? (
             <div className="flex items-center gap-2 shrink-0">
-              <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+              <span className="font-mono text-sm font-bold text-slate-100 tabular-nums">
                 {subject.score}
               </span>
               <StatusBadge tone={tone} size="sm">
@@ -99,10 +97,7 @@ function renderSubjectCard(subject: ManagerSubjectGrade): React.ReactNode {
           )}
         </div>
 
-        <div
-          className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
-          aria-hidden="true"
-        >
+        <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden" aria-hidden="true">
           <div
             className={`h-full rounded-full transition-all ${progressBarColor(subject.grade)}`}
             style={{ width: `${pct}%` }}
@@ -110,9 +105,7 @@ function renderSubjectCard(subject: ManagerSubjectGrade): React.ReactNode {
         </div>
       </div>
 
-      <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
-        {subject.rationale}
-      </p>
+      <p className="type-body text-slate-300 leading-relaxed">{subject.rationale}</p>
     </article>
   );
 }
@@ -141,7 +134,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">
       {/* Left 8-col area: Overall Grade Banner + 6 Subject Cards */}
       <div className="lg:col-span-8 flex flex-col gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4 min-w-0 flex-1">
             <div
               className={`w-16 h-16 rounded-xl border-2 flex items-center justify-center font-mono text-2xl font-bold shrink-0 ${gradeTileClasses(
@@ -153,15 +146,8 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
             </div>
             <div className="flex-1 min-w-[min(100%,12rem)] max-w-full space-y-1">
               <div className="flex items-center gap-2 min-w-0">
-                <Award
-                  className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-                  aria-hidden="true"
-                />
-                <SectionHeading
-                  level={3}
-                  scale="card"
-                  className="text-slate-900 dark:text-white min-w-0 break-words"
-                >
+                <Award className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <SectionHeading level={3} scale="card" className="text-white min-w-0 break-words">
                   {reportCard.statsPending
                     ? 'Manager Report Card — Fast Sync'
                     : reportCard.overallScore !== null
@@ -172,7 +158,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                   )}
                 </SectionHeading>
               </div>
-              <p className="type-body text-slate-600 dark:text-slate-300">
+              <p className="type-body text-slate-300">
                 {reportCard.statsPending
                   ? `Overall manager grade and match-based subjects await a Full Sync. ${reportCard.availableSubjectCount} of ${reportCard.totalSubjectCount} subjects available from Fast Sync data for ${clubName}.`
                   : `Scored across ${reportCard.availableSubjectCount} of ${reportCard.totalSubjectCount} management subjects for ${clubName}.`}
@@ -214,16 +200,13 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
       {/* Right 4-col area: Manager Style Fingerprint Radar + Axis Breakdown */}
       <aside
         aria-label="Manager Style Fingerprint"
-        className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 flex flex-col justify-between gap-3"
+        className="lg:col-span-4 rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-col justify-between gap-3"
       >
         <div className="space-y-2 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
-              <Compass
-                className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-                aria-hidden="true"
-              />
-              <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+              <Compass className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+              <SectionHeading level={3} scale="card" className="text-white">
                 Style Fingerprint
               </SectionHeading>
             </div>
@@ -237,7 +220,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
               </StatusBadge>
             )}
           </div>
-          <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
+          <p className="type-body text-slate-300 leading-relaxed">
             {reportCard.fingerprint.summary}
           </p>
         </div>
@@ -247,10 +230,8 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
             data-testid="manager-fingerprint-fast-sync-pending"
             className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-5 text-center space-y-1"
           >
-            <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
-              Radar chart pending Full Sync
-            </p>
-            <p className="type-meta text-amber-800 dark:text-amber-200">
+            <p className="text-xs font-semibold text-amber-200">Radar chart pending Full Sync</p>
+            <p className="type-meta text-amber-200">
               Match-dependent axes (Hit Rate, U21 Minutes, Veteran Minutes) require a Full Sync
               before plotting your 6-axis fingerprint.
             </p>
@@ -400,10 +381,10 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
 
         {activeAxis && (
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200 min-w-0 break-words">
+            <span className="text-xs font-semibold text-emerald-200 min-w-0 break-words">
               {activeAxis.label}
             </span>
-            <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
+            <span className="font-mono text-xs font-bold text-emerald-300 tabular-nums shrink-0">
               {activeAxis.pending ? 'Pending (Full Sync)' : `${activeAxis.value} / 100`}
             </span>
           </div>
@@ -418,7 +399,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
               setHoveredAxisId(null);
             }
           }}
-          className="flex flex-col gap-1 pt-2 border-t border-slate-200 dark:border-slate-800"
+          className="flex flex-col gap-1 pt-2 border-t border-slate-800"
         >
           {axes.map((axis) => {
             const isPinned = pinnedAxisId === axis.id;
@@ -444,15 +425,15 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                     ? 'border-emerald-500/45 bg-emerald-500/10'
                     : isHighlighted
                       ? 'border-emerald-500/30 bg-emerald-500/10'
-                      : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      : 'border-transparent hover:border-slate-700/80 hover:bg-slate-800'
                 }`}
               >
                 <div className="flex flex-wrap w-full min-w-0 items-center justify-between gap-2">
                   <span
                     className={`type-meta min-w-0 break-words ${
                       isHighlighted
-                        ? 'font-semibold text-emerald-700 dark:text-emerald-300'
-                        : 'font-medium text-slate-700 dark:text-slate-300'
+                        ? 'font-semibold text-emerald-300'
+                        : 'font-medium text-slate-300'
                     }`}
                   >
                     {axis.label}
@@ -460,17 +441,17 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                   <span
                     className={`font-mono type-meta font-bold tabular-nums shrink-0 ${
                       axis.pending
-                        ? 'text-amber-700 dark:text-amber-300'
+                        ? 'text-amber-300'
                         : isHighlighted
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : 'text-slate-900 dark:text-slate-100'
+                          ? 'text-emerald-300'
+                          : 'text-slate-100'
                     }`}
                   >
                     {axis.pending ? 'Pending' : axis.value}
                   </span>
                 </div>
                 <div
-                  className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                  className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden"
                   aria-hidden="true"
                 >
                   <div

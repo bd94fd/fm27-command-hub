@@ -57,13 +57,13 @@ const ScenarioField: React.FC<{
   formattedValue: string;
 }> = ({ id, label, hint, value, onChange, currencySymbol, formattedValue }) => (
   <div className="min-w-0">
-    <label htmlFor={id} className="block type-label text-slate-500 dark:text-slate-400">
+    <label htmlFor={id} className="block type-label text-slate-400">
       {label}
     </label>
     <div className="mt-1 flex items-stretch">
       <span
         aria-hidden="true"
-        className="flex items-center rounded-l-lg border border-r-0 border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-2 font-mono text-sm text-slate-500 dark:text-slate-400"
+        className="flex items-center rounded-l-lg border border-r-0 border-slate-700 bg-slate-900 px-2 font-mono text-sm text-slate-400"
       >
         {currencySymbol}
       </span>
@@ -75,25 +75,22 @@ const ScenarioField: React.FC<{
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-describedby={`${id}-hint`}
-        className="min-w-0 flex-1 rounded-r-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 min-h-11 font-mono text-base sm:text-sm tabular-nums text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+        className="min-w-0 flex-1 rounded-r-lg border border-slate-700 surface-recessed px-3 py-2 min-h-11 font-mono text-base sm:text-sm tabular-nums text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
       />
     </div>
-    <p id={`${id}-hint`} className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+    <p id={`${id}-hint`} className="mt-1 text-xs text-slate-400">
       {hint}
       {formattedValue ? (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
-          {' '}
-          — {formattedValue}
-        </span>
+        <span className="font-mono tabular-nums text-slate-200"> — {formattedValue}</span>
       ) : null}
     </p>
   </div>
 );
 
 const runwayTone = (projection: FinanceScenarioProjection): string => {
-  if (projection.statusAfter === 'Critical') return 'text-rose-600 dark:text-rose-300';
-  if (projection.statusAfter === 'Warning') return 'text-amber-600 dark:text-amber-300';
-  return 'text-emerald-600 dark:text-emerald-300';
+  if (projection.statusAfter === 'Critical') return 'text-rose-300';
+  if (projection.statusAfter === 'Warning') return 'text-amber-300';
+  return 'text-emerald-300';
 };
 
 /**
@@ -168,15 +165,11 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
     <div className="space-y-2">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <SectionHeading
-            level={3}
-            scale="card"
-            className="text-slate-900 dark:text-white flex items-center gap-1.5"
-          >
+          <SectionHeading level={3} scale="card" className="text-white flex items-center gap-1.5">
             <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             What if…
           </SectionHeading>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             One change at a time, on top of your latest month (which includes staff wages and club
             running costs, so player wage cuts alone will not clear a non-player deficit). Nothing
             is sent anywhere.
@@ -186,7 +179,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 min-h-11 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-3 py-2 min-h-11 text-xs font-semibold text-slate-300 hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Reset
@@ -195,7 +188,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
       </div>
 
       {!projection.available ? (
-        <p className="rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 text-xs text-slate-600 dark:text-slate-300">
+        <p className="rounded-lg border border-slate-700 surface-recessed px-3 py-2 text-xs text-slate-300">
           {projection.unavailableReason}
         </p>
       ) : (
@@ -265,8 +258,8 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               value={projection.balanceAfterLabel}
               valueClassName={
                 projection.balanceAfter !== null && projection.balanceAfter < 0
-                  ? 'text-rose-600 dark:text-rose-300'
-                  : 'text-emerald-600 dark:text-emerald-300'
+                  ? 'text-rose-300'
+                  : 'text-emerald-300'
               }
             />
             <ScenarioStat
@@ -274,8 +267,8 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               value={projection.monthlyNetAfterLabel}
               valueClassName={
                 projection.monthlyNetAfter !== null && projection.monthlyNetAfter < 0
-                  ? 'text-rose-600 dark:text-rose-300'
-                  : 'text-emerald-600 dark:text-emerald-300'
+                  ? 'text-rose-300'
+                  : 'text-emerald-300'
               }
             />
             <div className="col-span-2 sm:col-span-1">
@@ -291,14 +284,12 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
             </div>
           </div>
 
-          {projection.basisNote && (
-            <p className="text-xs text-slate-500 dark:text-slate-400">{projection.basisNote}</p>
-          )}
+          {projection.basisNote && <p className="text-xs text-slate-400">{projection.basisNote}</p>}
 
           <p
             role="status"
             aria-live="polite"
-            className="flex items-start gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+            className="flex items-start gap-1.5 rounded-lg border border-slate-700 surface-recessed px-3 py-2 text-xs text-slate-200"
           >
             {hasInput &&
               (projection.runwayMonthsAfter === null ||

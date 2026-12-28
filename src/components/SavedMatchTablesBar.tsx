@@ -132,7 +132,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
           expanded={expanded}
           controlsId={panelId}
           onClick={() => setExpanded((prev) => !prev)}
-          className="inline-flex items-center gap-2 min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="inline-flex items-center gap-2 min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold uppercase tracking-wide text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <span>Saved Record Tables ({summaries.length})</span>
           {expanded ? (
@@ -152,7 +152,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
               ? `Maximum of ${SAVED_MATCH_TABLES_LIMIT} saved record tables reached`
               : 'Save current Match Log filters as a live record table'
           }
-          className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/60 bg-transparent text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/60 bg-transparent text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>
@@ -192,7 +192,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                     }
                   }}
                   placeholder="e.g. Home League 4-3-3"
-                  className="flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                  className="flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-recessed px-3 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                 />
                 <div className="flex items-center gap-2 shrink-0">
                   <PrimaryButton type="submit" size="sm">
@@ -201,14 +201,14 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                   <button
                     type="button"
                     onClick={handleCancelCreate}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 surface-recessed px-3 py-1 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     Cancel
                   </button>
                 </div>
               </div>
               {createError && (
-                <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
+                <p role="alert" className="text-xs text-rose-300">
                   {createError}
                 </p>
               )}
@@ -216,7 +216,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
           )}
 
           {summaries.length === 0 ? (
-            <p className="text-xs text-slate-600 dark:text-slate-400 px-2">
+            <p className="text-xs text-slate-400 px-2">
               Save your current Season, Competition, Venue, Formation, and Opponent filters as a
               live record table that updates automatically as new matches arrive.
             </p>
@@ -227,10 +227,10 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                 const isRenaming = editingId === table.id;
                 const xgTone =
                   record.xgDiff === null
-                    ? 'text-slate-500 dark:text-slate-400'
+                    ? 'text-slate-400'
                     : record.xgDiff >= 0
-                      ? 'text-emerald-700 dark:text-emerald-300'
-                      : 'text-rose-700 dark:text-rose-300';
+                      ? 'text-emerald-300'
+                      : 'text-rose-300';
 
                 return (
                   <div
@@ -239,8 +239,8 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                     data-active={isActive ? 'true' : 'false'}
                     className={`rounded-lg border p-3 transition ${
                       isActive
-                        ? 'border-emerald-500/60 bg-emerald-500/10 dark:border-emerald-500/50 dark:bg-emerald-950/20'
-                        : 'surface-elevated border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                        ? 'border-emerald-500/50 bg-emerald-950/20'
+                        : 'surface-elevated border-slate-800 hover:border-slate-700'
                     }`}
                   >
                     {isRenaming ? (
@@ -261,7 +261,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                               handleCancelRename(table.id);
                             }
                           }}
-                          className="w-full min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-300 dark:border-slate-700 surface-recessed px-2 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                          className="w-full min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-700 surface-recessed px-2 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                         />
                         <div className="flex items-center justify-end gap-2">
                           <PrimaryButton type="submit" size="sm">
@@ -270,7 +270,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                           <button
                             type="button"
                             onClick={() => handleCancelRename(table.id)}
-                            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg border border-slate-700 surface-recessed px-2 py-1 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                           >
                             Cancel
                           </button>
@@ -286,14 +286,14 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                         >
                           <div
                             title={table.name}
-                            className="text-sm font-semibold text-slate-900 dark:text-white truncate"
+                            className="text-sm font-semibold text-white truncate"
                           >
                             {table.name}
                           </div>
-                          <div className="flex flex-wrap items-center gap-1 font-mono type-meta tabular-nums text-slate-600 dark:text-slate-300">
+                          <div className="flex flex-wrap items-center gap-1 font-mono type-meta tabular-nums text-slate-300">
                             <span>{record.played} GP</span>
                             <span aria-hidden="true">·</span>
-                            <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                            <span className="font-semibold text-emerald-300">
                               {record.won}W-{record.drawn}D-{record.lost}L
                             </span>
                             <span aria-hidden="true">·</span>
@@ -315,7 +315,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                             type="button"
                             aria-label={`Rename ${table.name}`}
                             onClick={() => handleStartRename(table)}
-                            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                           >
                             <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           </button>
@@ -324,7 +324,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                             type="button"
                             aria-label={`Delete ${table.name}`}
                             onClick={() => handleDelete(table.id)}
-                            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                           >
                             <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           </button>

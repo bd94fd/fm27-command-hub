@@ -260,12 +260,12 @@ function getZoneBadge(zone: StandingsZone): ZoneBadgeMeta | null {
 function getFormBadgeClass(result: string): string {
   const upper = result.trim().toUpperCase();
   if (upper === 'W') {
-    return 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30';
+    return 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
   }
   if (upper === 'D') {
-    return 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30';
+    return 'bg-amber-500/15 text-amber-300 border border-amber-500/30';
   }
-  return 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30';
+  return 'bg-rose-500/15 text-rose-300 border border-rose-500/30';
 }
 
 function formatNullableInt(value: number | null): string {
@@ -546,7 +546,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       <button
         type="button"
         onClick={onClick}
-        className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] px-1 py-0.5 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
+        className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] px-1 py-0.5 cursor-pointer hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
           alignRight ? 'justify-end ml-auto' : ''
         }`}
       >
@@ -555,12 +555,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           (asc ? (
             <ArrowUp
               aria-hidden="true"
-              className={`w-3 h-3 shrink-0${accentArrow ? ' text-emerald-600 dark:text-emerald-400' : ''}`}
+              className={`w-3 h-3 shrink-0${accentArrow ? ' text-emerald-400' : ''}`}
             />
           ) : (
             <ArrowDown
               aria-hidden="true"
-              className={`w-3 h-3 shrink-0${accentArrow ? ' text-emerald-600 dark:text-emerald-400' : ''}`}
+              className={`w-3 h-3 shrink-0${accentArrow ? ' text-emerald-400' : ''}`}
             />
           ))}
       </button>
@@ -623,9 +623,9 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       });
 
       const getStickyCellBg = (row: NormalizedStandingRow): string => {
-        if (row.isManagedClub) return 'bg-emerald-50 dark:bg-slate-900';
-        if (row.isNextOpponent) return 'bg-amber-50 dark:bg-slate-900';
-        return 'bg-white dark:bg-slate-900';
+        if (row.isManagedClub) return 'bg-slate-900';
+        if (row.isNextOpponent) return 'bg-slate-900';
+        return 'bg-slate-900';
       };
 
       return [
@@ -647,7 +647,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           render: (row) => {
             const zoneBadge = getZoneBadge(row.zone);
             return (
-              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-700 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-300">
                 <span>{row.position}</span>
                 {zoneBadge && (
                   <>
@@ -670,19 +670,19 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           stickyLeft: isAllView,
           stickyLeftClassName: 'left-0 sm:left-16',
           headerClassName: isAllView
-            ? '!px-1.5 !py-1 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-200 dark:border-slate-800'
+            ? '!px-1.5 !py-1 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-800'
             : '!px-1.5 !py-1',
           ariaSort: sortKey === 'clubName' ? (sortAsc ? 'ascending' : 'descending') : 'none',
           cellClassName: isAllView
             ? (row) =>
-                `whitespace-nowrap !px-2 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-200 dark:border-slate-800 ${getStickyCellBg(row)}`
+                `whitespace-nowrap !px-2 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-800 ${getStickyCellBg(row)}`
             : 'whitespace-nowrap !px-2',
           render: (row) => {
             const rowKey = getClubRowKey(row);
             const isSelected = selectedRivalKey === rowKey;
             const nameCls = row.isManagedClub
-              ? 'font-semibold text-emerald-800 dark:text-emerald-300'
-              : 'font-medium text-slate-900 dark:text-slate-100';
+              ? 'font-semibold text-emerald-300'
+              : 'font-medium text-slate-100';
             return (
               <div
                 className={`flex items-center gap-1.5 min-w-0 ${
@@ -693,9 +693,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   <span
                     aria-hidden="true"
                     className={`sm:hidden w-4 shrink-0 text-right font-mono tabular-nums text-xs ${
-                      row.isManagedClub
-                        ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                        : 'text-slate-500 dark:text-slate-400'
+                      row.isManagedClub ? 'font-semibold text-emerald-400' : 'text-slate-400'
                     }`}
                   >
                     {row.position}
@@ -767,10 +765,10 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           <span
             className={
               row.goalDifference > 0
-                ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                ? 'text-emerald-400 font-medium'
                 : row.goalDifference < 0
-                  ? 'text-rose-700 dark:text-rose-400 font-medium'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'text-rose-400 font-medium'
+                  : 'text-slate-400'
             }
           >
             {formatGoalDiff(row.goalDifference)}
@@ -779,9 +777,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         numCol(
           'points',
           'Pts',
-          (row) => (
-            <span className="font-semibold text-slate-900 dark:text-white">{row.points}</span>
-          ),
+          (row) => <span className="font-semibold text-white">{row.points}</span>,
           '!px-2',
           '!px-1.5 !py-1',
         ),
@@ -830,9 +826,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 ))}
               </div>
             ) : (
-              <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                {MISSING_VALUE}
-              </span>
+              <span className="font-mono text-xs text-slate-400">{MISSING_VALUE}</span>
             ),
         },
       ];
@@ -878,9 +872,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           ariaSort:
             projSortKey === 'currentPosition' ? (projSortAsc ? 'ascending' : 'descending') : 'none',
           render: (row) => (
-            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-              {row.currentPosition}
-            </span>
+            <span className="font-mono tabular-nums text-slate-300">{row.currentPosition}</span>
           ),
         },
         {
@@ -894,10 +886,10 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
             <span
               className={
                 row.isManagedClub
-                  ? 'font-semibold text-emerald-800 dark:text-emerald-300'
+                  ? 'font-semibold text-emerald-300'
                   : row.isNextOpponent
-                    ? 'font-semibold text-amber-800 dark:text-amber-300'
-                    : 'font-medium text-slate-900 dark:text-slate-100'
+                    ? 'font-semibold text-amber-300'
+                    : 'font-medium text-slate-100'
               }
             >
               {row.clubName}
@@ -906,40 +898,26 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         },
         projNumCol('played', 'played', 'GP', (row) => row.played),
         projNumCol('currentPoints', 'currentPoints', 'Pts', (row) => (
-          <span className="font-semibold text-slate-900 dark:text-white">{row.currentPoints}</span>
+          <span className="font-semibold text-white">{row.currentPoints}</span>
         )),
         projNumCol('projectedPoints', 'projectedPoints', 'Proj Pts', (row) => (
-          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-            {row.projectedPoints.toFixed(1)}
-          </span>
+          <span className="font-semibold text-emerald-400">{row.projectedPoints.toFixed(1)}</span>
         )),
         projNumCol(
           'finishRange',
           'p10Position',
           '10th–90th',
-          (row) => (
-            <span className="text-slate-700 dark:text-slate-300">{row.finishRangeLabel}</span>
-          ),
+          (row) => <span className="text-slate-300">{row.finishRangeLabel}</span>,
           `${compactNumCls} whitespace-nowrap`,
         ),
         projNumCol('titlePct', 'titlePct', '1st %', (row) => (
-          <span
-            className={
-              row.titlePct > 0
-                ? 'font-semibold text-slate-900 dark:text-white'
-                : 'text-slate-500 dark:text-slate-400'
-            }
-          >
+          <span className={row.titlePct > 0 ? 'font-semibold text-white' : 'text-slate-400'}>
             {row.titlePct}%
           </span>
         )),
         projNumCol('topZonePct', 'topZonePct', projectionZoneConfig.topZoneLabel, (row) => (
           <span
-            className={
-              row.topZonePct >= 50
-                ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                : 'text-slate-700 dark:text-slate-300'
-            }
+            className={row.topZonePct >= 50 ? 'font-semibold text-emerald-400' : 'text-slate-300'}
           >
             {row.topZonePct}%
           </span>
@@ -950,11 +928,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         cols.push(
           projNumCol('playoffPct', 'playoffPct', 'PO %', (row) => (
             <span
-              className={
-                row.playoffPct >= 25
-                  ? 'font-semibold text-amber-700 dark:text-amber-400'
-                  : 'text-slate-700 dark:text-slate-300'
-              }
+              className={row.playoffPct >= 25 ? 'font-semibold text-amber-400' : 'text-slate-300'}
             >
               {row.playoffPct}%
             </span>
@@ -969,11 +943,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           'Rel %',
           (row) => (
             <span
-              className={
-                row.relegationPct >= 50
-                  ? 'font-semibold text-rose-700 dark:text-rose-400'
-                  : 'text-slate-700 dark:text-slate-300'
-              }
+              className={row.relegationPct >= 50 ? 'font-semibold text-rose-400' : 'text-slate-300'}
             >
               {row.relegationPct}%
             </span>
@@ -1130,7 +1100,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           header: '#',
           align: 'right',
           headerClassName: '!pl-2 !pr-2 !py-2 w-8',
-          cellClassName: '!pl-2 !pr-2 font-mono tabular-nums text-slate-500 dark:text-slate-400',
+          cellClassName: '!pl-2 !pr-2 font-mono tabular-nums text-slate-400',
           render: (_row, index) => index + 1,
         },
         {
@@ -1153,11 +1123,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
-                    className={`font-semibold ${
-                      isSelected
-                        ? 'text-emerald-700 dark:text-emerald-300'
-                        : 'text-slate-900 dark:text-white'
-                    }`}
+                    className={`font-semibold ${isSelected ? 'text-emerald-300' : 'text-white'}`}
                   >
                     {row.entry.competitionName}
                   </span>
@@ -1165,9 +1131,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     <StatusBadge tone="positive">Your League</StatusBadge>
                   )}
                 </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">
-                  {row.entry.nationName}
-                </div>
+                <div className="text-xs text-slate-400">{row.entry.nationName}</div>
               </button>
             );
           },
@@ -1185,17 +1149,17 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
               : 'none',
           render: (row) => (
             <div className="inline-flex flex-col items-end">
-              <span className="font-semibold text-slate-900 dark:text-white">
+              <span className="font-semibold text-white">
                 {formatClubMoney(Math.round(row.medianValueRatio), currencySymbol)}/pt
               </span>
               {!row.entry.isManagedLeague && row.vsManagedRatioPct !== null && (
                 <span
                   className={`text-xs font-semibold ${
                     row.vsManagedRatioPct < 0
-                      ? 'text-emerald-700 dark:text-emerald-400'
+                      ? 'text-emerald-400'
                       : row.vsManagedRatioPct > 0
-                        ? 'text-amber-700 dark:text-amber-400'
-                        : 'text-slate-500 dark:text-slate-400'
+                        ? 'text-amber-400'
+                        : 'text-slate-400'
                   }`}
                 >
                   {formatSignedPct(row.vsManagedRatioPct)} vs yours
@@ -1208,7 +1172,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           id: 'medianTransferValue',
           header: renderBargainSortHeader('medianTransferValue', 'Med Fee', true),
           align: 'right',
-          cellClassName: 'font-mono tabular-nums text-slate-800 dark:text-slate-200',
+          cellClassName: 'font-mono tabular-nums text-slate-200',
           ariaSort:
             bargainSortKey === 'medianTransferValue'
               ? bargainSortAsc
@@ -1221,7 +1185,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           id: 'medianWeeklyWage',
           header: renderBargainSortHeader('medianWeeklyWage', 'Med Wage', true),
           align: 'right',
-          cellClassName: 'font-mono tabular-nums text-slate-800 dark:text-slate-200',
+          cellClassName: 'font-mono tabular-nums text-slate-200',
           ariaSort:
             bargainSortKey === 'medianWeeklyWage'
               ? bargainSortAsc
@@ -1234,7 +1198,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           id: 'pricedPlayers',
           header: renderBargainSortHeader('pricedPlayers', 'Sample', true),
           align: 'right',
-          cellClassName: 'font-mono tabular-nums text-slate-600 dark:text-slate-400',
+          cellClassName: 'font-mono tabular-nums text-slate-400',
           ariaSort:
             bargainSortKey === 'pricedPlayers'
               ? bargainSortAsc
@@ -1356,40 +1320,37 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   level={2}
                   scale="section"
                   title={sectionHeadingText}
-                  className="text-slate-900 dark:text-white truncate"
+                  className="text-white truncate"
                 >
                   {sectionHeadingText}
                 </SectionHeading>
                 {viewMode === 'projections' ? (
                   <p
                     title={projectionsSubtitle}
-                    className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5 truncate"
+                    className="type-meta font-mono tabular-nums text-slate-400 mt-0.5 truncate"
                   >
                     {projectionsSubtitle}
                   </p>
                 ) : viewMode === 'charts' ? (
-                  <p
-                    title={competitionName}
-                    className="type-meta text-slate-600 dark:text-slate-400 mt-0.5 truncate"
-                  >
+                  <p title={competitionName} className="type-meta text-slate-400 mt-0.5 truncate">
                     {competitionName}
                   </p>
                 ) : viewMode === 'bargain_markets' ? (
                   <p
                     title={bargainMarketsSubtitle}
-                    className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5"
+                    className="type-meta font-mono tabular-nums text-slate-400 mt-0.5"
                   >
                     {bargainMarketsSubtitle}
                   </p>
                 ) : viewMode === 'player_leaders' ? (
                   <p
                     title={playerLeadersSubtitle}
-                    className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5"
+                    className="type-meta font-mono tabular-nums text-slate-400 mt-0.5"
                   >
                     {playerLeadersSubtitle}
                   </p>
                 ) : normalizedStandings.totalTeams > 0 ? (
-                  <p className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">
+                  <p className="type-meta font-mono tabular-nums text-slate-400 mt-0.5">
                     {normalizedStandings.totalTeams} Teams
                   </p>
                 ) : null}
@@ -1398,7 +1359,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
               <div
                 role="group"
                 aria-label="Standings table view mode"
-                className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+                className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
               >
                 {STANDINGS_VIEW_MODES.map((mode) => (
                   <button
@@ -1413,8 +1374,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     }}
                     className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                       viewMode === mode.id
-                        ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                        : 'text-slate-400 hover:text-white'
                     }`}
                   >
                     {mode.label}
@@ -1424,7 +1385,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
             </div>
 
             {isTableView && hasZoneLegend && (
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 tabular-nums">
                 {promoPlaces > 0 && (
                   <span className="inline-flex items-center gap-1.5">
                     <span
@@ -1474,13 +1435,13 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     data-surface="elevated"
                     className="surface-elevated border rounded-lg px-3 py-2 flex items-center justify-between gap-2"
                   >
-                    <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    <span className="type-label uppercase tracking-wider text-slate-400">
                       Home Split
                     </span>
-                    <span className="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
+                    <span className="font-mono text-xs text-slate-200 tabular-nums">
                       {leagueStanding.homeSplit.played}GP {leagueStanding.homeSplit.won}W-
                       {leagueStanding.homeSplit.drawn}D-{leagueStanding.homeSplit.lost}L ·{' '}
-                      <strong className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                      <strong className="text-emerald-400 font-semibold">
                         {leagueStanding.homeSplit.points} Pts
                       </strong>
                     </span>
@@ -1491,13 +1452,13 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     data-surface="elevated"
                     className="surface-elevated border rounded-lg px-3 py-2 flex items-center justify-between gap-2"
                   >
-                    <span className="type-label uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    <span className="type-label uppercase tracking-wider text-slate-400">
                       Away Split
                     </span>
-                    <span className="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
+                    <span className="font-mono text-xs text-slate-200 tabular-nums">
                       {leagueStanding.awaySplit.played}GP {leagueStanding.awaySplit.won}W-
                       {leagueStanding.awaySplit.drawn}D-{leagueStanding.awaySplit.lost}L ·{' '}
-                      <strong className="text-amber-700 dark:text-amber-400 font-semibold">
+                      <strong className="text-amber-400 font-semibold">
                         {leagueStanding.awaySplit.points} Pts
                       </strong>
                     </span>
@@ -1507,7 +1468,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
             )}
 
             {normalizedStandings.isFallbackTop5 && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                 Showing top-5 standings snapshot. Re-sync a full .fm save to load every division
                 club, rival squad drilldowns, and recent form badges.
               </div>
@@ -1516,16 +1477,16 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
             {showAgreedDealsBar && (
               <div
                 data-surface="elevated"
-                className="surface-elevated border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-300"
+                className="surface-elevated border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300"
               >
                 <div className="inline-flex flex-wrap items-center gap-1.5">
                   <FileSignature
                     aria-hidden="true"
-                    className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                    className="w-3.5 h-3.5 text-emerald-400 shrink-0"
                   />
                   <span title="Decoded from FM27 save contract chains; future contract entries can include unaccepted offers and do not guarantee a confirmed move.">
                     Future Incoming Contracts (unconfirmed):{' '}
-                    <strong className="text-slate-900 dark:text-white">
+                    <strong className="text-white">
                       {resolvedAgreedDeals.length}{' '}
                       {resolvedAgreedDeals.length === 1 ? 'player' : 'players'}
                     </strong>
@@ -1533,7 +1494,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                       <>
                         {' '}
                         (
-                        <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                        <span className="font-mono tabular-nums text-amber-300">
                           {formatWeeklyWage(projectedWageRoom.agreedIncomingWeekly, currencySymbol)}
                         </span>{' '}
                         committed)
@@ -1543,7 +1504,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   {projectedWageRoom.available && (
                     <span>
                       · Projected Wage Room:{' '}
-                      <strong className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                      <strong className="font-mono tabular-nums text-emerald-400">
                         {projectedWageRoom.projectedWageRoomLabel}
                       </strong>
                     </span>
@@ -1553,7 +1514,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   <button
                     type="button"
                     onClick={onOpenRelegatedRaids}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
                   >
                     Relegated Club Raids ({relegatedClubsCount})
                   </button>
@@ -1573,7 +1534,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                       role="status"
                       aria-live="polite"
                       data-testid="league-projections-refining"
-                      className="px-4 py-2 text-xs text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800"
+                      className="px-4 py-2 text-xs text-slate-400 border-b border-slate-800"
                     >
                       Refining 4,000-run projections…
                     </div>
@@ -1589,12 +1550,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     rowClassName={(row) => {
                       const zoneCls = getZoneBorderClass(row.zone);
                       if (row.isManagedClub) {
-                        return `${zoneCls} bg-emerald-500/15 dark:bg-emerald-500/15 transition-colors`;
+                        return `${zoneCls} bg-emerald-500/15 transition-colors`;
                       }
                       if (row.isNextOpponent) {
-                        return `${zoneCls} bg-amber-500/10 dark:bg-amber-500/10 transition-colors`;
+                        return `${zoneCls} bg-amber-500/10 transition-colors`;
                       }
-                      return `${zoneCls} hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors`;
+                      return `${zoneCls} hover:bg-slate-800/70 transition-colors`;
                     }}
                   />
                 </div>
@@ -1604,7 +1565,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   aria-live="polite"
                   data-surface="elevated"
                   data-testid="league-projections-computing"
-                  className="surface-elevated border rounded-xl p-6 text-sm text-slate-600 dark:text-slate-400"
+                  className="surface-elevated border rounded-xl p-6 text-sm text-slate-400"
                 >
                   Computing 4,000-run Monte Carlo projections…
                 </div>
@@ -1646,7 +1607,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     <div
                       role="group"
                       aria-label="Bargain Markets position filter"
-                      className="inline-flex flex-wrap rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+                      className="inline-flex flex-wrap rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
                     >
                       {BARGAIN_POSITION_OPTIONS.map((opt) => (
                         <button
@@ -1661,8 +1622,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           onClick={() => setBargainPosFilter(opt.id)}
                           className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                             bargainPosFilter === opt.id
-                              ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                              ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold'
+                              : 'text-slate-400 hover:text-white'
                           }`}
                         >
                           {opt.label}
@@ -1682,7 +1643,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                         onChange={(e) => setBargainQuery(e.target.value)}
                         placeholder="Filter league or nation…"
                         aria-label="Filter leagues or nations"
-                        className="w-full min-h-[44px] desktop-shell:min-h-[36px] pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="w-full min-h-[44px] desktop-shell:min-h-[36px] pl-8 pr-3 py-2 rounded-lg border border-slate-700 bg-slate-900/70 text-xs text-white placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       />
                     </div>
                   </div>
@@ -1709,12 +1670,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                         containerClassName="overflow-x-auto"
                         rowClassName={(row) => {
                           if (row.entry.isManagedLeague) {
-                            return 'border-l-2 border-l-emerald-500 bg-emerald-500/15 dark:bg-emerald-500/15 transition-colors';
+                            return 'border-l-2 border-l-emerald-500 bg-emerald-500/15 transition-colors';
                           }
                           if (selectedBargainRow?.entry.competitionId === row.entry.competitionId) {
-                            return 'border-l-2 border-l-sky-500 bg-sky-500/10 dark:bg-sky-500/10 transition-colors';
+                            return 'border-l-2 border-l-sky-500 bg-sky-500/10 transition-colors';
                           }
-                          return 'border-l-2 border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors';
+                          return 'border-l-2 border-l-transparent hover:bg-slate-800/70 transition-colors';
                         }}
                       />
                     </div>
@@ -1724,7 +1685,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                       data-testid="bargain-markets-empty"
                       className="surface-elevated border rounded-xl p-6 text-center space-y-3"
                     >
-                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                      <p className="text-xs text-slate-400">
                         {bargainQuery.trim()
                           ? `No qualifying leagues match “${bargainQuery.trim()}” for ${bargainPosFilter === 'ALL' ? 'all positions' : bargainPosFilter}.`
                           : `No qualifying leagues match ${bargainPosFilter === 'ALL' ? 'all positions' : bargainPosFilter}.`}
@@ -1737,7 +1698,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                             setBargainQuery('');
                             setBargainPosFilter('ALL');
                           }}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                         >
                           Clear filters
                         </button>
@@ -1766,7 +1727,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     role="status"
                     aria-live="polite"
                     data-surface="elevated"
-                    className="surface-elevated border rounded-xl p-6 text-xs text-slate-600 dark:text-slate-400"
+                    className="surface-elevated border rounded-xl p-6 text-xs text-slate-400"
                   >
                     Loading Player Leaders…
                   </div>
@@ -1809,12 +1770,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   rowClassName={(row) => {
                     const zoneCls = getZoneBorderClass(row.zone);
                     if (row.isManagedClub) {
-                      return `${zoneCls} bg-emerald-500/15 dark:bg-emerald-500/15 transition-colors`;
+                      return `${zoneCls} bg-emerald-500/15 transition-colors`;
                     }
                     if (row.isNextOpponent) {
-                      return `${zoneCls} bg-amber-500/10 dark:bg-amber-500/10 transition-colors`;
+                      return `${zoneCls} bg-amber-500/10 transition-colors`;
                     }
-                    return `${zoneCls} hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors`;
+                    return `${zoneCls} hover:bg-slate-800/70 transition-colors`;
                   }}
                 />
               </div>
@@ -1823,14 +1784,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 data-surface="elevated"
                 className="surface-elevated border rounded-xl p-6 text-center space-y-2"
               >
-                <Trophy
-                  aria-hidden="true"
-                  className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
-                />
-                <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+                <Trophy aria-hidden="true" className="w-6 h-6 mx-auto text-slate-400" />
+                <SectionHeading level={3} scale="card" className="text-white">
                   No domestic standings loaded
                 </SectionHeading>
-                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
                   Full division standings and recent form require an imported .fm save with at least
                   one active domestic league table.
                 </p>
@@ -1848,7 +1806,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     role="status"
                     aria-live="polite"
                     data-surface="recessed"
-                    className="surface-recessed border rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400"
+                    className="surface-recessed border rounded-xl p-4 text-xs text-slate-400"
                   >
                     Loading squad summary…
                   </div>
@@ -1877,14 +1835,10 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <SectionHeading
-                        level={2}
-                        scale="section"
-                        className="text-slate-900 dark:text-white truncate"
-                      >
+                      <SectionHeading level={2} scale="section" className="text-white truncate">
                         {selectedBargainRow.entry.competitionName}
                       </SectionHeading>
-                      <p className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                      <p className="type-meta text-slate-400 truncate">
                         {selectedBargainRow.entry.nationName} · {selectedBargainRow.pricedPlayers}{' '}
                         priced players ·{' '}
                         {bargainPosFilter === 'ALL' ? 'All Positions' : bargainPosFilter}
@@ -1964,21 +1918,19 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                         data-surface="elevated"
                         className="surface-elevated border rounded-xl p-3 space-y-1"
                       >
-                        <div className="type-label text-slate-600 dark:text-slate-400">
-                          {metric.label}
-                        </div>
+                        <div className="type-label text-slate-400">{metric.label}</div>
                         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums">
-                          <span className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-white">
+                          <span className="min-w-0 break-words text-sm font-semibold text-white">
                             {metric.value}
                           </span>
                           {metric.diffPct !== null && (
                             <span
                               className={`min-w-0 break-words text-xs font-semibold ${
                                 metric.diffPct < 0
-                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  ? 'text-emerald-400'
                                   : metric.diffPct > 0
-                                    ? 'text-amber-700 dark:text-amber-400'
-                                    : 'text-slate-500 dark:text-slate-400'
+                                    ? 'text-amber-400'
+                                    : 'text-slate-400'
                               }`}
                             >
                               {formatSignedPct(metric.diffPct)} vs your division
@@ -1986,7 +1938,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           )}
                         </div>
                         {metric.baseline && !selectedBargainRow.entry.isManagedLeague && (
-                          <div className="min-w-0 break-words text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          <div className="min-w-0 break-words text-xs font-mono tabular-nums text-slate-400">
                             {managedBargainBaseline?.entry.competitionName}: {metric.baseline}
                           </div>
                         )}
@@ -1999,26 +1951,22 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   data-surface="elevated"
                   className="surface-elevated border rounded-xl p-3 space-y-2"
                 >
-                  <div className="type-label text-slate-600 dark:text-slate-400">
-                    Position-Group Value Breakdown
-                  </div>
+                  <div className="type-label text-slate-400">Position-Group Value Breakdown</div>
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
                     {(['GK', 'DEF', 'MID', 'FWD'] as const).map((pos) => {
                       const slice = selectedBargainRow.entry.byPositionGroup?.[pos];
                       return (
                         <div
                           key={pos}
-                          className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 space-y-0.5"
+                          className="min-w-0 rounded-lg border border-slate-800 px-3 py-2 space-y-0.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
-                            <span className="font-mono font-semibold text-slate-900 dark:text-white">
-                              {pos}
-                            </span>
-                            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                            <span className="font-mono font-semibold text-white">{pos}</span>
+                            <span className="font-mono tabular-nums text-slate-400">
                               {slice ? `${slice.pricedPlayers}p` : MISSING_VALUE}
                             </span>
                           </div>
-                          <div className="font-mono text-xs tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold break-words">
+                          <div className="font-mono text-xs tabular-nums text-emerald-400 font-semibold break-words">
                             {slice
                               ? `${formatClubMoney(Math.round(slice.medianValueRatio), currencySymbol)}/pt`
                               : MISSING_VALUE}
@@ -2037,22 +1985,16 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
               >
                 <div className="space-y-2">
                   <div className="min-w-0">
-                    <SectionHeading
-                      level={2}
-                      scale="section"
-                      className="text-slate-900 dark:text-white truncate"
-                    >
+                    <SectionHeading level={2} scale="section" className="text-white truncate">
                       Squad Benchmarks
                     </SectionHeading>
-                    <p className="type-meta text-slate-600 dark:text-slate-400 truncate">
-                      {competitionName}
-                    </p>
+                    <p className="type-meta text-slate-400 truncate">{competitionName}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <div
                       role="group"
                       aria-label="Squad comparison scope"
-                      className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+                      className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
                     >
                       <button
                         type="button"
@@ -2073,8 +2015,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
                         } ${
                           scope === 'firstTeam'
-                            ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                            : 'text-slate-400 hover:text-white'
                         }`}
                       >
                         First Team
@@ -2098,8 +2040,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
                         } ${
                           scope === 'startingXI'
-                            ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                            : 'text-slate-400 hover:text-white'
                         }`}
                       >
                         Starting XI
@@ -2121,7 +2063,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           type="button"
                           disabled
                           title="Import a full .fm save with division benchmarks to ask the Analyst"
-                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap opacity-60 cursor-not-allowed"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-800/70 text-xs font-semibold text-slate-400 whitespace-nowrap opacity-60 cursor-not-allowed"
                         >
                           <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                           <span>Ask Analyst</span>
@@ -2152,31 +2094,29 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           data-surface="elevated"
                           className="surface-elevated border rounded-xl p-3 space-y-3"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/70 text-slate-900 dark:text-white font-mono text-xs font-semibold">
+                              <span className="px-2 py-0.5 rounded-md bg-slate-800/70 text-white font-mono text-xs font-semibold">
                                 {grp.group}
                               </span>
-                              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                              <span className="text-xs font-medium text-slate-300">
                                 {grp.title}
                               </span>
-                              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                              <span className="text-xs font-mono tabular-nums text-slate-400">
                                 ({grp.clubSampleSize} vs {grp.divisionSampleSize} players)
                               </span>
                             </div>
 
-                            <div className="min-w-0 break-words text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                            <div className="min-w-0 break-words text-xs font-mono tabular-nums text-slate-400">
                               Wage:{' '}
-                              <strong className="text-slate-900 dark:text-white font-semibold">
-                                {clubWageStr}
-                              </strong>{' '}
-                              vs {divWageStr}
+                              <strong className="text-white font-semibold">{clubWageStr}</strong> vs{' '}
+                              {divWageStr}
                               {wageDeltaStr && (
                                 <span
                                   className={`ml-1.5 ${
                                     (grp.wageDelta ?? 0) <= 0
-                                      ? 'text-emerald-700 dark:text-emerald-400'
-                                      : 'text-amber-700 dark:text-amber-400'
+                                      ? 'text-emerald-400'
+                                      : 'text-amber-400'
                                   }`}
                                 >
                                   ({wageDeltaStr})
@@ -2196,36 +2136,36 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                                 return (
                                   <div key={attr.key} className="space-y-1">
                                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs min-w-0">
-                                      <span className="min-w-0 break-words text-slate-800 dark:text-slate-200">
+                                      <span className="min-w-0 break-words text-slate-200">
                                         {attr.label}
                                       </span>
                                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono tabular-nums min-w-0">
-                                        <span className="font-semibold text-slate-900 dark:text-white">
+                                        <span className="font-semibold text-white">
                                           {attr.clubAvg !== null
                                             ? attr.clubAvg.toFixed(1)
                                             : MISSING_VALUE}
                                         </span>
-                                        <span className="text-slate-500 dark:text-slate-400">
+                                        <span className="text-slate-400">
                                           vs {attr.divisionMedian.toFixed(1)}
                                         </span>
                                         <span
                                           className={`min-w-[2.75rem] text-right font-semibold ${
                                             attr.delta === null
-                                              ? 'text-slate-500 dark:text-slate-400'
+                                              ? 'text-slate-400'
                                               : isPositive
-                                                ? 'text-emerald-700 dark:text-emerald-400'
-                                                : 'text-amber-700 dark:text-amber-400'
+                                                ? 'text-emerald-400'
+                                                : 'text-amber-400'
                                           }`}
                                         >
                                           {formatSignedDelta(attr.delta)}
                                         </span>
                                       </div>
                                     </div>
-                                    <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800/70 overflow-hidden">
+                                    <div className="w-full h-1.5 rounded-full bg-slate-800/70 overflow-hidden">
                                       <div
                                         className={`h-full rounded-full ${
                                           attr.delta === null
-                                            ? 'bg-slate-400 dark:bg-slate-600'
+                                            ? 'bg-slate-600'
                                             : isPositive
                                               ? 'bg-emerald-500'
                                               : 'bg-amber-500'
@@ -2238,7 +2178,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                               })}
                             </div>
                           ) : (
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                            <p className="text-xs text-slate-400">
                               No visible attribute benchmarks available for this position group.
                             </p>
                           )}
@@ -2251,18 +2191,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     data-surface="elevated"
                     className="surface-elevated border rounded-xl p-6 text-center space-y-2"
                   >
-                    <BarChart3
-                      aria-hidden="true"
-                      className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
-                    />
-                    <SectionHeading
-                      level={3}
-                      scale="card"
-                      className="text-slate-900 dark:text-white"
-                    >
+                    <BarChart3 aria-hidden="true" className="w-6 h-6 mx-auto text-slate-400" />
+                    <SectionHeading level={3} scale="card" className="text-white">
                       Division benchmarks unavailable
                     </SectionHeading>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                    <p className="text-xs text-slate-400 max-w-md mx-auto">
                       Import a full .fm save to compare your First Team and Starting XI visible
                       attributes and weekly wages against division medians across GK, DEF, MID, and
                       FWD.
@@ -2287,7 +2220,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 aria-live="polite"
                 className="fixed inset-0 z-[60] flex justify-end pointer-events-none"
               >
-                <div className="h-full w-full sm:w-[760px] lg:w-[820px] max-w-[92vw] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 p-5 text-xs text-slate-600 dark:text-slate-400 shadow-2xl">
+                <div className="h-full w-full sm:w-[760px] lg:w-[820px] max-w-[92vw] bg-slate-900 border-l border-slate-800 p-5 text-xs text-slate-400 shadow-2xl">
                   Loading {selectedRival.summary.clubName} rival squad…
                 </div>
               </div>

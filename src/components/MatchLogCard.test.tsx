@@ -503,8 +503,8 @@ describe('MatchLogCard interactive handlers', () => {
         `Expected ${label} value not to use text-xs, got: ${cls}`,
       );
       assert.ok(
-        cls.includes('text-slate-900') && cls.includes('dark:text-white'),
-        `Expected ${label} value to use strong value ink (text-slate-900 dark:text-white), got: ${cls}`,
+        cls.includes('text-white'),
+        `Expected ${label} value to use strong value ink (text-white), got: ${cls}`,
       );
     }
     await harness.flushMicrotasks(5);

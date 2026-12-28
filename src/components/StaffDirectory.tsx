@@ -507,7 +507,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
               <SectionHeading
                 level={1}
                 scale="page"
-                className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white truncate"
+                className="sr-only desktop-shell:not-sr-only text-white truncate"
               >
                 {staffPageTitle}
               </SectionHeading>
@@ -561,7 +561,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
         <SectionHeading
           level={1}
           scale="page"
-          className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white truncate"
+          className="sr-only desktop-shell:not-sr-only text-white truncate"
         >
           {staffPageTitle}
         </SectionHeading>
@@ -758,12 +758,10 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                         key={`m-${s.id}`}
                         type="button"
                         onClick={() => onSelectStaff(s)}
-                        className="w-full min-h-[44px] text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2 hover:border-emerald-500/45 active:bg-slate-50 dark:active:bg-slate-800/70 transition space-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="w-full min-h-[44px] text-left rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 hover:border-emerald-500/45 active:bg-slate-800/70 transition space-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                            {s.name}
-                          </span>
+                          <span className="text-sm font-bold text-white truncate">{s.name}</span>
                           {headline.stars === null ? (
                             <StatusBadge tone="neutral" className="font-mono shrink-0">
                               {MISSING_VALUE}
@@ -779,17 +777,15 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 type-meta min-w-0">
-                          <span className="text-emerald-700 dark:text-emerald-300 font-semibold truncate">
-                            {s.role}
-                          </span>
-                          <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                          <span className="text-emerald-300 font-semibold truncate">{s.role}</span>
+                          <span className="rounded-md bg-slate-800 px-1.5 py-0.5 uppercase tracking-wider text-slate-400">
                             {dept}
                           </span>
-                          <span className="text-slate-600 dark:text-slate-300 truncate">
+                          <span className="text-slate-300 truncate">
                             <span className="sr-only">Dept Role Rating: </span>· {headline.label}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 type-meta font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 type-meta font-mono text-slate-300 tabular-nums">
                           <span className="truncate">
                             {formatWeeklyWage(s.wagePw, currencySymbol)} · Exp{' '}
                             {formatContractExpiry(s.expires)}

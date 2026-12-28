@@ -16,10 +16,8 @@ export function renderAnalystInlineMarkdown(
   const source = options?.stripCitations === false ? (text ?? '') : stripInlineCitations(text);
   if (!source) return null;
   const inheritTone = options?.inheritTone === true;
-  const strongClass = inheritTone
-    ? 'font-semibold'
-    : 'font-semibold text-slate-950 dark:text-white';
-  const italicClass = inheritTone ? 'italic' : 'italic text-slate-700 dark:text-slate-300';
+  const strongClass = inheritTone ? 'font-semibold' : 'font-semibold text-white';
+  const italicClass = inheritTone ? 'italic' : 'italic text-slate-300';
 
   const renderTokens = (tokens: readonly AnalystInlineToken[], prefix = ''): React.ReactNode =>
     tokens.map((token, idx) => {
@@ -49,7 +47,7 @@ export function renderAnalystInlineMarkdown(
         return (
           <code
             key={key}
-            className="rounded-md bg-slate-200/80 dark:bg-slate-800 px-1 py-0.5 font-mono type-meta text-emerald-700 dark:text-emerald-300"
+            className="rounded-md bg-slate-800 px-1 py-0.5 font-mono type-meta text-emerald-300"
           >
             {token.text}
           </code>
@@ -70,7 +68,7 @@ export function renderAnalystInlineMarkdown(
             title={token.title}
             target="_blank"
             rel="noopener noreferrer"
-            className="underline decoration-emerald-500/60 underline-offset-2 text-emerald-700 dark:text-emerald-300 hover:text-emerald-600 dark:hover:text-emerald-200 transition"
+            className="underline decoration-emerald-500/60 underline-offset-2 text-emerald-300 hover:text-emerald-200 transition"
           >
             {token.children ? renderTokens(token.children, `${key}a`) : token.text}
           </a>

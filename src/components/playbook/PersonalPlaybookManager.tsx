@@ -393,7 +393,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                   onClick={() => handleActivate(pb.id)}
                   className={`min-h-[44px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
                     isActive
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                       : 'border-slate-700 surface-recessed text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >

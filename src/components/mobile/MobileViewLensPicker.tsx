@@ -67,10 +67,10 @@ export function MobileViewLensPicker<T extends string = string>({
           aria-haspopup="dialog"
           aria-controls={open ? dialogId : undefined}
           onClick={togglePopover}
-          className={`min-h-[44px] inline-flex items-center justify-between gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${className}`.trim()}
+          className={`min-h-[44px] inline-flex items-center justify-between gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${className}`.trim()}
         >
           <span className="truncate">
-            <span className="text-slate-600 dark:text-slate-400 font-medium">{prefix}:</span>{' '}
+            <span className="text-slate-400 font-medium">{prefix}:</span>{' '}
             {activeOption?.label ?? ''}
           </span>
           <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />

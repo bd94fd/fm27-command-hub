@@ -105,7 +105,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
             type="button"
             aria-label="Previous analytics view"
             onClick={() => stepDeckTab(-1)}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-200 hover:border-emerald-500/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <ChevronLeft aria-hidden="true" className="w-4 h-4" />
           </button>
@@ -113,7 +113,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
             type="button"
             aria-label="Next analytics view"
             onClick={() => stepDeckTab(1)}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-200 hover:border-emerald-500/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <ChevronRight aria-hidden="true" className="w-4 h-4" />
           </button>

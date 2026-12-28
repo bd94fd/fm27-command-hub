@@ -50,11 +50,11 @@ export interface LeaguePlayerLeadersViewProps {
 
 function getSignedDeltaTextClass(value: number | null): string {
   if (value === null || !Number.isFinite(value)) {
-    return 'text-slate-500 dark:text-slate-400';
+    return 'text-slate-400';
   }
-  if (value > 0) return 'text-emerald-700 dark:text-emerald-300 font-semibold';
-  if (value < 0) return 'text-rose-700 dark:text-rose-400 font-semibold';
-  return 'text-slate-600 dark:text-slate-400';
+  if (value > 0) return 'text-emerald-300 font-semibold';
+  if (value < 0) return 'text-rose-400 font-semibold';
+  return 'text-slate-400';
 }
 
 export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = React.memo(
@@ -133,8 +133,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
     );
 
     const columns = useMemo<DataTableColumn<RankedPlayerLeaderboardRow>[]>(() => {
-      const activeHeaderCls =
-        'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-x border-emerald-500/20';
+      const activeHeaderCls = 'bg-emerald-500/15 text-emerald-300 border-x border-emerald-500/20';
       const activeCellCls = 'bg-emerald-500/10 border-x border-emerald-500/20 font-semibold';
 
       return [
@@ -144,9 +143,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           align: 'right',
           cellClassName: (row) =>
             `font-mono tabular-nums ${
-              row.source === 'my_club'
-                ? 'text-emerald-700 dark:text-emerald-300 font-semibold'
-                : 'text-slate-600 dark:text-slate-400'
+              row.source === 'my_club' ? 'text-emerald-300 font-semibold' : 'text-slate-400'
             }`,
           render: (row) => row.rank,
         },
@@ -160,9 +157,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
             const nameContent = (
               <span
                 className={
-                  row.source === 'my_club'
-                    ? 'font-semibold text-slate-900 dark:text-white'
-                    : 'font-medium text-slate-900 dark:text-white'
+                  row.source === 'my_club' ? 'font-semibold text-white' : 'font-medium text-white'
                 }
               >
                 {row.name}
@@ -185,7 +180,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                 ) : (
                   nameContent
                 )}
-                <span className="text-xs text-slate-600 dark:text-slate-400 truncate max-w-[10rem]">
+                <span className="text-xs text-slate-400 truncate max-w-[10rem]">
                   {row.clubName}
                 </span>
                 {row.source === 'my_club' ? (
@@ -198,7 +193,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                   </StatusBadge>
                 )}
                 {row.source === 'external' && row.competitionLabel && (
-                  <span className="hidden sm:inline text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                  <span className="hidden sm:inline text-xs text-slate-400 whitespace-nowrap">
                     {row.competitionLabel}
                   </span>
                 )}
@@ -210,14 +205,14 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           id: 'position',
           header: 'Pos',
           align: 'left',
-          cellClassName: 'font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap',
+          cellClassName: 'font-mono text-slate-400 whitespace-nowrap',
           render: (row) => row.positionGroup,
         },
         {
           id: 'minutes',
           header: 'Min',
           align: 'right',
-          cellClassName: 'font-mono tabular-nums text-slate-600 dark:text-slate-400',
+          cellClassName: 'font-mono tabular-nums text-slate-400',
           render: (row) => (row.minutes > 0 ? `${row.minutes.toLocaleString()}'` : MISSING_VALUE),
         },
         {
@@ -226,7 +221,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           align: 'right',
           ariaSort: metric === 'average_rating' ? 'descending' : 'none',
           headerClassName: metric === 'average_rating' ? activeHeaderCls : undefined,
-          cellClassName: `font-mono tabular-nums text-slate-900 dark:text-white ${
+          cellClassName: `font-mono tabular-nums text-white ${
             metric === 'average_rating' ? activeCellCls : ''
           }`.trim(),
           render: (row) => formatPlayerLeaderboardMetricValue('average_rating', row.averageRating),
@@ -237,7 +232,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           align: 'right',
           ariaSort: metric === 'top_scorers' ? 'descending' : 'none',
           headerClassName: metric === 'top_scorers' ? activeHeaderCls : undefined,
-          cellClassName: `font-mono tabular-nums text-slate-900 dark:text-white ${
+          cellClassName: `font-mono tabular-nums text-white ${
             metric === 'top_scorers' ? activeCellCls : ''
           }`.trim(),
           render: (row) => formatPlayerLeaderboardMetricValue('top_scorers', row.goals),
@@ -248,7 +243,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           align: 'right',
           ariaSort: metric === 'goals_per_90' ? 'descending' : 'none',
           headerClassName: metric === 'goals_per_90' ? activeHeaderCls : undefined,
-          cellClassName: `font-mono tabular-nums text-slate-900 dark:text-white ${
+          cellClassName: `font-mono tabular-nums text-white ${
             metric === 'goals_per_90' ? activeCellCls : ''
           }`.trim(),
           render: (row) => formatPlayerLeaderboardMetricValue('goals_per_90', row.goalsPer90),
@@ -269,9 +264,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                   : extraColumnMetric === 'key_passes_per_90'
                     ? row.keyPassesPer90
                     : row.tacklesIntPer90;
-            const toneCls = extraColumnMeta.signed
-              ? getSignedDeltaTextClass(rawVal)
-              : 'text-slate-900 dark:text-white';
+            const toneCls = extraColumnMeta.signed ? getSignedDeltaTextClass(rawVal) : 'text-white';
             return `font-mono tabular-nums ${toneCls} ${
               metric === extraColumnMeta.id ? activeCellCls : ''
             }`.trim();
@@ -311,7 +304,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                 {interactive && (
                   <ChevronRight
                     aria-hidden="true"
-                    className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 shrink-0"
+                    className="w-3.5 h-3.5 text-slate-400 shrink-0"
                   />
                 )}
               </span>
@@ -334,14 +327,11 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           data-testid="player-leaders-no-data"
           className="surface-elevated border rounded-xl p-6 text-center space-y-2"
         >
-          <Trophy
-            aria-hidden="true"
-            className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-400"
-          />
-          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+          <Trophy aria-hidden="true" className="w-6 h-6 mx-auto text-slate-400" />
+          <SectionHeading level={3} scale="card" className="text-white">
             No player statistics loaded
           </SectionHeading>
-          <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
             Import a .fm save to rank your squad alongside external league targets across season
             output and peer-adjusted match ratings.
           </p>
@@ -359,7 +349,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
             <div
               role="group"
               aria-label="Player leaders scope"
-              className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+              className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
             >
               {PLAYER_LEADERBOARD_SCOPES.map((item) => (
                 <button
@@ -369,8 +359,8 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                   onClick={() => onScopeChange(item.id)}
                   className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     scope === item.id
-                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   {item.label}
@@ -392,8 +382,8 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                   onClick={() => onPositionGroupChange(opt.id)}
                   className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     positionGroup === opt.id
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
-                      : 'bg-white dark:bg-slate-900/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                      : 'bg-slate-900/70 border-slate-700 text-slate-400 hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -407,7 +397,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                 aria-label="Minimum minutes"
                 value={minMinutes}
                 onChange={(event) => onMinMinutesChange(Number(event.target.value))}
-                className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 px-3 py-1 text-xs font-medium text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 text-xs font-medium text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
               >
                 {PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS.map((mins) => (
                   <option key={mins} value={mins}>
@@ -422,7 +412,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           <div
             role="group"
             aria-label="Player leaders metric preset"
-            className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-200 dark:border-slate-800"
+            className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-800"
           >
             {PLAYER_LEADERBOARD_METRICS.map((preset) => (
               <button
@@ -432,8 +422,8 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                 onClick={() => onMetricChange(preset.id)}
                 className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-lg text-xs font-medium border transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   metric === preset.id
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
-                    : 'bg-white dark:bg-slate-900/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                    : 'bg-slate-900/70 border-slate-700 text-slate-400 hover:text-white'
                 }`}
               >
                 {preset.label}
@@ -466,9 +456,9 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               rowClassName={(row) => {
                 const interactiveCls = isRowInteractive(row) ? 'cursor-pointer' : '';
                 if (row.source === 'my_club') {
-                  return `border-l-2 border-l-emerald-500 bg-emerald-500/15 dark:bg-emerald-500/15 hover:bg-emerald-500/20 transition-colors ${interactiveCls}`.trim();
+                  return `border-l-2 border-l-emerald-500 bg-emerald-500/15 hover:bg-emerald-500/20 transition-colors ${interactiveCls}`.trim();
                 }
-                return `border-l-2 border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors ${interactiveCls}`.trim();
+                return `border-l-2 border-l-transparent hover:bg-slate-800/70 transition-colors ${interactiveCls}`.trim();
               }}
             />
           </div>
@@ -478,7 +468,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
             data-testid="player-leaders-empty"
             className="surface-elevated border rounded-xl p-6 text-center space-y-3"
           >
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-slate-400">
               No players match {scopeLabel} · {posLabel} with at least {minMinutes.toLocaleString()}
               &apos; played.
             </p>
@@ -486,7 +476,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               <button
                 type="button"
                 onClick={onResetFilters}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Reset filters
               </button>
@@ -560,7 +550,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
         className="surface-recessed border rounded-xl p-4 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+          <SectionHeading level={2} scale="section" className="text-white">
             Squad vs League Leaders
           </SectionHeading>
           <StatusBadge tone="positive" size="sm" wrap={false}>
@@ -573,26 +563,26 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
           className="surface-elevated border rounded-lg p-3 flex flex-wrap items-baseline justify-between gap-2"
         >
           <div>
-            <div className="font-mono text-lg font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+            <div className="font-mono text-lg font-semibold text-emerald-300 tabular-nums">
               {summary.topWindowSize > 0
                 ? `${summary.ownClubInTopCount} of ${summary.topWindowSize}`
                 : MISSING_VALUE}
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-400">
+            <div className="text-xs text-slate-400">
               {summary.topWindowSize > 0
                 ? `Own-club players in Top ${summary.topWindowSize}`
                 : 'No qualified players in current filter'}
             </div>
           </div>
           {summary.topWindowSize > 0 && (
-            <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+            <span className="font-mono text-xs font-semibold text-emerald-300 tabular-nums">
               {summary.ownClubTopSharePct}% share
             </span>
           )}
         </div>
 
         {summary.ownClubTopRows.length > 0 ? (
-          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="divide-y divide-slate-800">
             {summary.ownClubTopRows.map((row) => {
               const formattedVal = formatPlayerLeaderboardMetricValue(metric, row.primaryValue);
               const canOpen = Boolean(row.playerRecord && onSelectPlayer);
@@ -606,14 +596,14 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
                           onSelectPlayer(row.playerRecord);
                         }
                       }}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-medium text-slate-900 dark:text-white hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md min-w-0 truncate"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-medium text-white hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md min-w-0 truncate"
                     >
                       <span className="truncate">
                         #{row.rank} {row.name}
                       </span>
                     </button>
                   ) : (
-                    <span className="font-medium text-slate-900 dark:text-white truncate">
+                    <span className="font-medium text-white truncate">
                       #{row.rank} {row.name}
                     </span>
                   )}
@@ -621,7 +611,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
                     className={`font-mono tabular-nums whitespace-nowrap ${
                       activeMetricMeta.signed
                         ? getSignedDeltaTextClass(row.primaryValue)
-                        : 'text-emerald-700 dark:text-emerald-300 font-semibold'
+                        : 'text-emerald-300 font-semibold'
                     }`}
                   >
                     {formattedVal} {activeMetricMeta.shortLabel}
@@ -631,7 +621,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
             })}
           </div>
         ) : (
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-slate-400">
             No own-club players currently appear in the Top {Math.max(1, summary.topWindowSize)} for{' '}
             {activeMetricMeta.label}.
           </p>
