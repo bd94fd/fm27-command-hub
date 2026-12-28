@@ -2273,6 +2273,7 @@ test('R508: verify-gate runs 17 offline steps, workflows deduplicate licenses:ch
     /const totalSteps = 17 \+ browserSteps\.length;/,
     'verify-gate.mjs must count 17 unconditional offline steps',
   );
+  assert.match(verifyGate, /'check:typography'/);
   assert.match(verifyGate, /'check:app-map'/);
   assert.match(verifyGate, /'licenses:check'/);
   assert.match(verifyGate, /'smoke:analyst-eval'/);
@@ -2314,8 +2315,18 @@ test('R508: verify-gate runs 17 offline steps, workflows deduplicate licenses:ch
     'release.yml build-and-verify must not duplicate smoke:analyst-eval outside verify:gate',
   );
 
-  // Lint & Prettier cover the 3 wired .agents/skills/*/scripts/*.mjs scripts
+  // Lint & Prettier cover all evals/ modules and the 3 wired .agents/skills/*/scripts/*.mjs scripts
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+  assert.equal(pkg.scripts['check:typography'], 'node scripts/check-typography.mjs');
+  assert.match(pkg.scripts['lint:code'], /\bevals\b/);
+  assert.ok(
+    pkg.scripts['format:check'].includes('"evals/**/*.mjs"'),
+    'format:check must include "evals/**/*.mjs"',
+  );
+  assert.ok(
+    pkg.scripts['format:write'].includes('"evals/**/*.mjs"'),
+    'format:write must include "evals/**/*.mjs"',
+  );
   const skillScripts = [
     '.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs',
     '.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs',
@@ -2353,12 +2364,12 @@ test('R508: verify-gate runs 17 offline steps, workflows deduplicate licenses:ch
   // docs/release-process.md parity
   const releaseDoc = read('docs/release-process.md');
   assert.match(releaseDoc, /all 17 non-browser checks/);
+  assert.match(releaseDoc, /check:typography/);
   assert.match(releaseDoc, /check:app-map/);
   assert.match(releaseDoc, /--browser=ci/);
   assert.match(releaseDoc, /browser-audits/);
   assert.match(releaseDoc, /public\/fm-save-worker\.js/);
-  assert.match(releaseDoc, /evals\/analyst\/fm27-provider\.mjs/);
-  assert.match(releaseDoc, /evals\/analyst\/fm27-contract-assert\.mjs/);
+  assert.match(releaseDoc, /evals\/\*\*\/\*\.mjs/);
   assert.match(releaseDoc, /\.github\/actions\/\*\*\/action\.\{yml,yaml\}/);
   assert.match(releaseDoc, /docs\/app-map\.md/);
   assert.match(releaseDoc, /docs\/navigation-ia\.md/);
@@ -2620,10 +2631,11 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
 
   const agentsDoc = read('AGENTS.md');
   assert.match(agentsDoc, /all 17 non-browser checks/);
+  assert.match(agentsDoc, /check:typography/);
   assert.match(agentsDoc, /check:app-map/);
   assert.match(agentsDoc, /build:server/);
   assert.match(agentsDoc, /dist-server\/server\.mjs/);
-  assert.match(agentsDoc, /evals\/analyst\/fm27-contract-assert\.mjs/);
+  assert.match(agentsDoc, /evals\/\*\*\/\*\.mjs/);
   assert.match(agentsDoc, /\.github\/actions\/\*\*\/action\.\{yml,yaml\}/);
   assert.match(agentsDoc, /docs\/app-map\.md/);
   assert.match(agentsDoc, /docs\/navigation-ia\.md/);
@@ -2636,10 +2648,11 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
 
   const releaseDoc = read('docs/release-process.md');
   assert.match(releaseDoc, /all 17 non-browser checks/);
+  assert.match(releaseDoc, /check:typography/);
   assert.match(releaseDoc, /check:app-map/);
   assert.match(releaseDoc, /npm run build:server/);
   assert.match(releaseDoc, /node dist-server\/server\.mjs/);
-  assert.match(releaseDoc, /evals\/analyst\/fm27-contract-assert\.mjs/);
+  assert.match(releaseDoc, /evals\/\*\*\/\*\.mjs/);
   assert.match(releaseDoc, /\.github\/actions\/\*\*\/action\.\{yml,yaml\}/);
   assert.match(releaseDoc, /docs\/app-map\.md/);
   assert.match(releaseDoc, /docs\/navigation-ia\.md/);
