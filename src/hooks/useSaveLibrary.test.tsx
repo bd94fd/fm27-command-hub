@@ -17,6 +17,7 @@ import type { SaveLibraryEntry } from '../services/saveCache';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../utils/usageSignals';
+import { resetCrossTabSyncForTests } from '../services/crossTabSync';
 
 const ARSENAL_ENTRY: SaveLibraryEntry = {
   id: 'save-arsenal',
@@ -1767,6 +1768,135 @@ test('R836: Save Library storage list errors emit save_library_load_failed witho
   } finally {
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
+    harness.cleanup();
+  }
+});
+
+test('useSaveLibrary reacts to remote saveLibrary cross-tab updates, clears on clear action, and suppresses reactions in Demo Mode', async () => {
+  const harness = createComponentTestHarness();
+  const prevBroadcastChannel = (window as unknown as { BroadcastChannel?: unknown })
+    .BroadcastChannel;
+  const channels = new Set<MockBc>();
+  class MockBc {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    constructor(public readonly name: string) {
+      channels.add(this);
+    }
+    postMessage(_msg: unknown) {}
+    close() {
+      channels.delete(this);
+    }
+  }
+  (window as unknown as { BroadcastChannel: unknown }).BroadcastChannel = MockBc;
+  resetCrossTabSyncForTests('tab-save-lib-hook');
+
+  const deliverRemote = (action?: 'clear') => {
+    const msg = {
+      storeId: 'saveLibrary',
+      revision: action === 'clear' ? 0 : 1,
+      sourceTabId: 'tab-remote-peer',
+      syncedAt: new Date().toISOString(),
+      ...(action ? { action } : {}),
+    };
+    for (const ch of [...channels]) {
+      ch.onmessage?.({ data: msg } as MessageEvent);
+    }
+  };
+
+  try {
+    let libraryEntries: SaveLibraryEntry[] = [ARSENAL_ENTRY];
+    let listCalls = 0;
+
+    const deps: SaveLibraryRuntimeDeps = {
+      listSaveLibraryEntries: async () => {
+        listCalls += 1;
+        return [...libraryEntries];
+      },
+      loadCachedSaveByKey: async () => null,
+      deleteSaveLibraryEntry: async () => true,
+      assertValidDecodedFmSavePayload: (raw) => raw as DecodedFmSavePayload,
+      clearPersistedFmState: async () => {},
+    };
+
+    const makeOpts = (isDemoMode: boolean): UseSaveLibraryOptions => ({
+      clubName: 'Arsenal FC',
+      saveDate: '14 Mar 2027',
+      isDemoMode,
+      setShowSaveLibrary: () => {},
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {},
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: () => {},
+      loadDeps: async () => deps,
+    });
+
+    const hook = mountUseSaveLibrary(makeOpts(false));
+
+    // Allow lazy crossTabSync import to attach its subscription
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // 1. Before drawer is opened, remote update increments syncRevision without eagerly loading entries
+    assert.equal(hook.current.syncRevision, 0);
+    await act(async () => {
+      deliverRemote();
+      await Promise.resolve();
+    });
+    assert.equal(hook.current.syncRevision, 1);
+    assert.equal(listCalls, 0, 'Unopened tab must not eagerly load Save Library runtime');
+
+    // 2. Open drawer to load entries, then remote update refreshes entries
+    await act(async () => {
+      hook.current.openDrawer();
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    assert.equal(hook.current.entries.length, 1);
+    assert.equal(listCalls, 1);
+
+    libraryEntries = [ARSENAL_ENTRY, WREXHAM_ENTRY];
+    await act(async () => {
+      deliverRemote();
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    assert.equal(hook.current.syncRevision, 2);
+    assert.equal(hook.current.entries.length, 2);
+    assert.equal(listCalls, 2);
+
+    // 3. Remote clear action clears entries immediately and bumps syncRevision
+    await act(async () => {
+      deliverRemote('clear');
+      await Promise.resolve();
+    });
+    assert.equal(hook.current.syncRevision, 3);
+    assert.equal(hook.current.entries.length, 0);
+
+    // 4. Demo Mode suppresses remote cross-tab reactions completely
+    await act(async () => {
+      hook.rerender(makeOpts(true));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      deliverRemote();
+      await Promise.resolve();
+    });
+    assert.equal(hook.current.syncRevision, 3, 'Demo Mode must suppress saveLibrary syncRevision');
+    assert.equal(listCalls, 2);
+  } finally {
+    resetCrossTabSyncForTests();
+    if (prevBroadcastChannel === undefined) {
+      delete (window as unknown as { BroadcastChannel?: unknown }).BroadcastChannel;
+    } else {
+      (window as unknown as { BroadcastChannel?: unknown }).BroadcastChannel = prevBroadcastChannel;
+    }
     harness.cleanup();
   }
 });

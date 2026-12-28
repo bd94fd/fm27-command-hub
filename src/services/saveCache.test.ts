@@ -13,6 +13,7 @@ import {
   createSaveHistoryPoint,
   deleteChronicleChapter,
   deleteSaveHistoryPoint,
+  deleteSaveLibraryEntry,
   diffSaveHistoryPoints,
   getCachedJourneyBriefing,
   getSaveCacheRecordCounts,
@@ -30,6 +31,7 @@ import {
   putChronicleChapter,
   putSaveHistoryPointAndList,
   putSaveHistoryPointsBatch,
+  putSaveLibraryEntry,
   replaceSaveHistoryAndChronicleChapters,
   SAVE_CACHE_CACHED_AT_INDEX,
   SAVE_CACHE_DB_NAME,
@@ -38,14 +40,18 @@ import {
   saveChronicleChaptersOrder,
   SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
   SNAPSHOT_HISTORY_STORE,
+  touchSaveLibraryEntryOpened,
   type ChronicleChapter,
+  type SaveLibraryEntry,
 } from './saveCache.ts';
 import {
   evictOldestCachedSavesForQuota,
   openSaveCacheDb,
+  putCachedSavePayloadByKey,
   SAVE_LIBRARY_INDEX_STORE,
   SAVE_LIBRARY_LAST_OPENED_INDEX,
 } from './saveCacheDb.ts';
+import { resetCrossTabSyncForTests } from './crossTabSync.ts';
 import { commitFmStateBackup, parseFmStateBackupJson } from './fmBackup.ts';
 import { installFaultyHistoryIndexedDb } from '../testUtils/clientRecoveryTestHelpers.ts';
 
@@ -3564,6 +3570,215 @@ test('saveCache guards async onsuccess throws and settles with valid rows when s
       'InvalidStateError inside onsuccess must trigger a stale-handle reopen retry',
     );
   } finally {
+    invalidateSaveHistoryPointsCache();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
+});
+
+test('saveLibrary mutations (put, touch hit/miss, delete, clear, prune, quota eviction) publish cross-tab updates', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const originalWindow = (globalThis as { window?: unknown }).window;
+
+  const posted: Array<{ storeId?: string; action?: string }> = [];
+  class MockBroadcastChannel {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    constructor(public readonly name: string) {}
+    postMessage(message: unknown) {
+      posted.push(message as { storeId?: string; action?: string });
+    }
+    close() {}
+  }
+
+  const stores = new Map<string, Map<string, unknown>>([
+    [SAVE_CACHE_STORE, new Map()],
+    [SNAPSHOT_HISTORY_STORE, new Map()],
+    [CHRONICLE_CHAPTERS_STORE, new Map()],
+    [SAVE_LIBRARY_INDEX_STORE, new Map()],
+  ]);
+
+  const makeMockDb = () => ({
+    objectStoreNames: {
+      contains: (name: string) => stores.has(name),
+    },
+    transaction: (storeNames: string | string[]) => {
+      const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+      let pendingOps = 0;
+      let completeScheduled = false;
+      const tx: Record<string, unknown> = {
+        error: null,
+        oncomplete: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onabort: null as (() => void) | null,
+        objectStore: (name: string) => {
+          const map = stores.get(name)!;
+          return {
+            indexNames: { contains: () => false },
+            get: (key: string) => {
+              pendingOps += 1;
+              const req: Record<string, unknown> = {
+                result: map.get(key),
+                onsuccess: null as (() => void) | null,
+                onerror: null as (() => void) | null,
+              };
+              queueMicrotask(() => {
+                (req.onsuccess as (() => void) | null)?.();
+                pendingOps -= 1;
+                scheduleComplete();
+              });
+              return req;
+            },
+            getAll: () => {
+              pendingOps += 1;
+              const req: Record<string, unknown> = {
+                result: Array.from(map.values()),
+                onsuccess: null as (() => void) | null,
+                onerror: null as (() => void) | null,
+              };
+              queueMicrotask(() => {
+                (req.onsuccess as (() => void) | null)?.();
+                pendingOps -= 1;
+                scheduleComplete();
+              });
+              return req;
+            },
+            put: (val: unknown, key: string) => {
+              map.set(key, val);
+              scheduleComplete();
+            },
+            delete: (key: string) => {
+              map.delete(key);
+              scheduleComplete();
+            },
+            clear: () => {
+              map.clear();
+              scheduleComplete();
+            },
+          };
+        },
+      };
+      const scheduleComplete = () => {
+        if (completeScheduled) return;
+        completeScheduled = true;
+        queueMicrotask(() => {
+          const finish = () => {
+            if (pendingOps > 0) {
+              queueMicrotask(finish);
+              return;
+            }
+            (tx.oncomplete as (() => void) | null)?.();
+          };
+          finish();
+        });
+      };
+      if (names.length > 0) {
+        queueMicrotask(() => {
+          if (!completeScheduled && pendingOps === 0) {
+            scheduleComplete();
+          }
+        });
+      }
+      return tx;
+    },
+    close: () => {},
+  });
+
+  const dbInstance = makeMockDb();
+  const mockIndexedDb = {
+    open: () => {
+      const req: Record<string, unknown> = { result: dbInstance };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  const makeLibEntry = (key: string, idx: number): SaveLibraryEntry => ({
+    id: key,
+    cacheKey: key,
+    clubName: `Club ${idx}`,
+    divisionName: 'Premier League',
+    inGameDate: '15/09/2026',
+    saveFileName: `save_${idx}.fm`,
+    fileSizeBytes: 50_000_000,
+    syncMode: 'full',
+    lastOpenedAt: `2027-01-0${idx}T12:00:00.000Z`,
+    cachedAt: `2027-01-0${idx}T11:00:00.000Z`,
+  });
+
+  try {
+    (globalThis as { indexedDB?: unknown }).indexedDB = mockIndexedDb;
+    (globalThis as { window?: unknown }).window = {
+      indexedDB: mockIndexedDb,
+      BroadcastChannel: MockBroadcastChannel,
+    };
+    resetCrossTabSyncForTests('tab-save-lib-pub');
+
+    const saveLibMsgs = () => posted.filter((m) => m.storeId === 'saveLibrary');
+
+    // 1. putSaveLibraryEntry publishes saveLibrary
+    assert.equal(await putSaveLibraryEntry(makeLibEntry('save-1', 1)), true);
+    assert.equal(saveLibMsgs().length, 1);
+
+    // 2. touchSaveLibraryEntryOpened publishes on hit, stays silent on miss
+    assert.equal(await touchSaveLibraryEntryOpened('save-1', '2027-02-01T00:00:00.000Z'), true);
+    assert.equal(saveLibMsgs().length, 2);
+    assert.equal(
+      await touchSaveLibraryEntryOpened('missing-key', '2027-02-01T00:00:00.000Z'),
+      true,
+    );
+    assert.equal(saveLibMsgs().length, 2, 'Missing key touch must not publish saveLibrary');
+
+    // 3. deleteSaveLibraryEntry publishes saveLibrary
+    assert.equal(await deleteSaveLibraryEntry('save-1'), true);
+    assert.equal(saveLibMsgs().length, 3);
+
+    // 4. putCachedSavePayloadByKey pruning past MAX_CACHED_SAVES publishes saveLibrary
+    for (let i = 1; i <= MAX_CACHED_SAVES; i += 1) {
+      const k = `prune-${i}`;
+      stores.get(SAVE_CACHE_STORE)!.set(k, {
+        key: k,
+        cachedAt: `2027-01-0${i}T10:00:00.000Z`,
+        payload: { id: k },
+      });
+      stores.get(SAVE_LIBRARY_INDEX_STORE)!.set(k, makeLibEntry(k, i));
+    }
+    const beforePrune = saveLibMsgs().length;
+    assert.equal(await putCachedSavePayloadByKey('prune-new', { id: 'prune-new' }), true);
+    assert.equal(
+      saveLibMsgs().length,
+      beforePrune + 1,
+      'Pruning oldest save must notify saveLibrary subscribers',
+    );
+
+    // 5. evictOldestCachedSavesForQuota publishes saveLibrary
+    const beforeEvict = saveLibMsgs().length;
+    const evicted = await evictOldestCachedSavesForQuota(
+      dbInstance as unknown as IDBDatabase,
+      'prune-new',
+      1,
+    );
+    assert.equal(evicted, 1);
+    assert.equal(
+      saveLibMsgs().length,
+      beforeEvict + 1,
+      'Quota eviction of a full save must notify saveLibrary subscribers',
+    );
+
+    // 6. clearAllSaveCache publishes saveLibrary with action: 'clear'
+    assert.equal(await clearAllSaveCache(), true);
+    const last = saveLibMsgs().at(-1);
+    assert.equal(last?.storeId, 'saveLibrary');
+    assert.equal(last?.action, 'clear');
+  } finally {
+    resetCrossTabSyncForTests();
     invalidateSaveHistoryPointsCache();
     if (originalIndexedDb === undefined) {
       delete (globalThis as { indexedDB?: unknown }).indexedDB;

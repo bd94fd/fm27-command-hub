@@ -33,6 +33,7 @@ import {
   openSaveCacheDb,
   isInvalidStateError,
   isQuotaError,
+  onSaveLibraryStoreMutated,
   onSnapshotHistoryStoreMutated,
   putCachedSavePayloadByKey,
   getCachedSavePayloadByKey,
@@ -514,6 +515,9 @@ export function invalidateSaveHistoryPointsCache(): void {
 }
 
 onSnapshotHistoryStoreMutated(invalidateSaveHistoryPointsCache);
+onSaveLibraryStoreMutated(() => {
+  publishCrossTabUpdate('saveLibrary');
+});
 
 function ensureSnapshotHistoryCrossTabInvalidation(): void {
   if (typeof window === 'undefined') return;
@@ -884,6 +888,7 @@ export async function clearAllSaveCache(): Promise<boolean> {
   invalidateSaveHistoryPointsCache();
   if (!resolveIndexedDbFactory()) return true;
   let clearedChronicle = false;
+  let clearedLibrary = false;
   const ok = await runWithSaveCacheDb((db) => {
     const includeChronicle = hasChronicleStore(db);
     const includeLibrary = hasSaveLibraryStore(db);
@@ -891,6 +896,7 @@ export async function clearAllSaveCache(): Promise<boolean> {
     if (includeChronicle) storeNames.push(CHRONICLE_CHAPTERS_STORE);
     if (includeLibrary) storeNames.push(SAVE_LIBRARY_INDEX_STORE);
     clearedChronicle = includeChronicle;
+    clearedLibrary = includeLibrary;
     return runBoolWriteTx(db, storeNames, (tx) => {
       for (const name of storeNames) tx.objectStore(name).clear();
     });
@@ -899,6 +905,7 @@ export async function clearAllSaveCache(): Promise<boolean> {
     invalidateSaveHistoryPointsCache();
     publishCrossTabUpdate('snapshotHistory', CLEAR_SYNC_PAYLOAD);
     if (clearedChronicle) publishCrossTabUpdate('chronicleChapters', CLEAR_SYNC_PAYLOAD);
+    if (clearedLibrary) publishCrossTabUpdate('saveLibrary', CLEAR_SYNC_PAYLOAD);
   }
   return ok;
 }
@@ -1414,7 +1421,7 @@ function sortSaveLibraryEntries(entries: SaveLibraryEntry[]): SaveLibraryEntry[]
 export async function putSaveLibraryEntry(entry: SaveLibraryEntry): Promise<boolean> {
   const normalized = normalizeSaveLibraryEntry(entry);
   if (!normalized.cacheKey) return false;
-  return runWithSaveCacheDb(async (db) => {
+  const ok = await runWithSaveCacheDb(async (db) => {
     if (!hasSaveLibraryStore(db)) return false;
     return runIndexedDbWriteWithQuotaRetry(
       () => {
@@ -1425,6 +1432,10 @@ export async function putSaveLibraryEntry(entry: SaveLibraryEntry): Promise<bool
       { saveCacheDb: db, excludeKey: normalized.cacheKey },
     );
   }, false);
+  if (ok) {
+    publishCrossTabUpdate('saveLibrary');
+  }
+  return ok;
 }
 
 /**
@@ -1437,7 +1448,9 @@ export async function touchSaveLibraryEntryOpened(
 ): Promise<boolean> {
   const normalizedKey = cacheKey.trim();
   if (!normalizedKey) return false;
-  return runWithSaveCacheDb((db) => {
+  let updated = false;
+  const ok = await runWithSaveCacheDb((db) => {
+    updated = false;
     if (!hasSaveLibraryStore(db)) return Promise.resolve(false);
     return runBoolWriteTx(db, SAVE_LIBRARY_INDEX_STORE, (tx, _resolve, guard) => {
       const store = tx.objectStore(SAVE_LIBRARY_INDEX_STORE);
@@ -1451,10 +1464,15 @@ export async function touchSaveLibraryEntryOpened(
             },
             normalizedKey,
           );
+          updated = true;
         }
       });
     });
   }, false);
+  if (ok && updated) {
+    publishCrossTabUpdate('saveLibrary');
+  }
+  return ok;
 }
 
 /**
@@ -1502,7 +1520,7 @@ export async function loadCachedSaveByKey<T>(cacheKey: string): Promise<T | null
 export async function deleteSaveLibraryEntry(cacheKey: string): Promise<boolean> {
   const normalizedKey = cacheKey.trim();
   if (!normalizedKey) return false;
-  return runWithSaveCacheDb((db) => {
+  const ok = await runWithSaveCacheDb((db) => {
     const storeNames = hasSaveLibraryStore(db)
       ? [SAVE_CACHE_STORE, SAVE_LIBRARY_INDEX_STORE]
       : [SAVE_CACHE_STORE];
@@ -1513,4 +1531,8 @@ export async function deleteSaveLibraryEntry(cacheKey: string): Promise<boolean>
       }
     });
   }, false);
+  if (ok) {
+    publishCrossTabUpdate('saveLibrary');
+  }
+  return ok;
 }

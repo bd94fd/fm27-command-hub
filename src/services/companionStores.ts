@@ -74,6 +74,7 @@ import {
   normalizeRadarDismissalsStore,
   type StoredRadarDismissals,
 } from '../utils/managerActionRadarDismissalsSchema';
+import { normalizeSavedMatchTables, type SavedMatchTable } from '../utils/savedMatchTablesSchema';
 
 export interface PersistedChatHistoryPayload {
   version: 1;
@@ -104,6 +105,7 @@ export interface CompanionStoresBackup {
   binaryDictionary?: Fm27BinaryDictionary;
   roleWeightProfiles?: StoredRoleWeightProfiles;
   radarDismissals?: StoredRadarDismissals;
+  savedMatchTables?: SavedMatchTable[];
 }
 
 export type CompanionStoreId = keyof CompanionStoresBackup;
@@ -199,6 +201,11 @@ export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = [
     storageKey: 'fm27_manager_action_radar_dismissals_v1',
     label: 'Action Radar dismissals',
   },
+  {
+    id: 'savedMatchTables',
+    storageKey: 'fm27_saved_match_tables_v1',
+    label: 'Saved match tables',
+  },
 ] as const;
 
 export interface CompanionStoresSummary {
@@ -217,6 +224,7 @@ export interface CompanionStoresSummary {
   squadCustomColumns: number;
   binaryDictionaryMappings: number;
   roleWeightProfiles?: number;
+  savedMatchTables?: number;
 }
 
 const EPOCH_ISO = new Date(0).toISOString();
@@ -281,6 +289,7 @@ const COMPANION_NORMALIZERS: {
   },
   roleWeightProfiles: (raw) => nonEmptyClubs(normalizeRoleWeightProfilesStore(raw)),
   radarDismissals: (raw) => nonEmptyClubs(normalizeRadarDismissalsStore(raw)),
+  savedMatchTables: (raw) => nonEmptyList(normalizeSavedMatchTables(raw)),
 };
 
 /**
@@ -365,6 +374,7 @@ export function summarizeCompanionStores(
       ? DICT_MAP_KEYS.reduce((sum, key) => sum + keyCount(stores.binaryDictionary![key]), 0)
       : 0,
     roleWeightProfiles: sumValues(stores.roleWeightProfiles?.clubs, (club) => club.profiles.length),
+    savedMatchTables: stores.savedMatchTables?.length ?? 0,
   };
 }
 

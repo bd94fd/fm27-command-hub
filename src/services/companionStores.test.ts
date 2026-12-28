@@ -50,6 +50,8 @@ import {
   FM27_RADAR_DISMISSALS_KEY,
   subscribeRadarDismissalsUpdates,
 } from '../utils/managerActionRadarDismissalsSchema.ts';
+import { SAVED_MATCH_TABLES_KEY } from '../utils/savedMatchTablesSchema.ts';
+import { clearCoreLocalStorageFallback } from './fmStorage.ts';
 import { subscribeGovernanceStoreUpdates } from '../utils/governanceStoreSync.ts';
 import {
   createMemoryStorage as createDemoMemoryStorage,
@@ -287,11 +289,23 @@ function makeFullCompanionPayload(): CompanionStoresBackup {
         },
       },
     },
+    savedMatchTables: [
+      {
+        id: 'smt-1',
+        name: 'Home League 4-3-3',
+        season: '2026/27',
+        competition: 'league',
+        venue: 'H',
+        formation: '4-3-3 DM Wide',
+        opponent: null,
+        createdAt: 1_700_000_000_000,
+      },
+    ],
   };
 }
 
-test('COMPANION_STORE_REGISTRY matches all sixteen canonical localStorage keys', () => {
-  assert.equal(COMPANION_STORE_REGISTRY.length, 16);
+test('COMPANION_STORE_REGISTRY matches all seventeen canonical localStorage keys', () => {
+  assert.equal(COMPANION_STORE_REGISTRY.length, 17);
   const byId = Object.fromEntries(COMPANION_STORE_REGISTRY.map((e) => [e.id, e.storageKey]));
   assert.equal(byId.chatHistory, FM27_CHAT_STORAGE_KEY);
   assert.equal(byId.personalPlaybook, PERSONAL_PLAYBOOK_STORAGE_KEY);
@@ -309,6 +323,7 @@ test('COMPANION_STORE_REGISTRY matches all sixteen canonical localStorage keys',
   assert.equal(byId.binaryDictionary, FM27_DICTIONARY_STORAGE_KEY);
   assert.equal(byId.roleWeightProfiles, ROLE_WEIGHT_PROFILES_STORAGE_KEY);
   assert.equal(byId.radarDismissals, FM27_RADAR_DISMISSALS_KEY);
+  assert.equal(byId.savedMatchTables, SAVED_MATCH_TABLES_KEY);
 });
 
 test('normalizeCompanionStoresBackup validates all eight stores and strips malformed records', () => {
@@ -368,6 +383,7 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     'progressionArchive',
     'radarDismissals',
     'roleWeightProfiles',
+    'savedMatchTables',
     'shortlistAgentQuotes',
     'shortlistFilterPresets',
     'squadCustomColumns',
@@ -392,17 +408,18 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     squadCustomColumns: 1,
     binaryDictionaryMappings: 1,
     roleWeightProfiles: 1,
+    savedMatchTables: 1,
   });
   assert.deepEqual(readCurrentCompanionStoresSummary(storage), summary);
   assert.equal(summarizeCompanionStores(undefined), undefined);
 });
 
-test('replaceCompanionStores clears all sixteen keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
+test('replaceCompanionStores clears all seventeen keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
   const storage = createMemoryStorage();
   const initialPayload = makeFullCompanionPayload();
   assert.equal(replaceCompanionStores(initialPayload, storage), true);
   const beforeDump = storage.dump();
-  assert.equal(Object.keys(beforeDump).length, 16);
+  assert.equal(Object.keys(beforeDump).length, 17);
 
   // Inject a mid-restore failure on the 4th key write
   let writeCount = 0;
@@ -455,7 +472,7 @@ test('clearAllCompanionStores removes every registered companion key while prese
   };
   const storage = createMemoryStorage(devicePrefs);
   assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);
-  assert.equal(Object.keys(storage.dump()).length, 24);
+  assert.equal(Object.keys(storage.dump()).length, 25);
 
   assert.equal(clearAllCompanionStores(storage), true);
 
@@ -597,6 +614,7 @@ test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge 
     squadCustomColumns: 0,
     binaryDictionaryMappings: 0,
     roleWeightProfiles: 0,
+    savedMatchTables: 0,
   });
 
   // 1. chatHistory: non-record, invalid turns, all optional turn fields, >8 clubs cap, missing updatedAt
@@ -1635,4 +1653,50 @@ test('all nine companion store normalizers reject __proto__, constructor, and pr
   );
   assertCleanPlainMap(transfer.clubs, 'transferPlan.clubs');
   assert.deepEqual(Object.keys(transfer.clubs), ['club:arsenal']);
+});
+
+test('savedMatchTables participates in backup export, legacy v3 restore, clearAllCompanionStores, and fallback reset', () => {
+  const storage = createMemoryStorage();
+  const full = makeFullCompanionPayload();
+  assert.equal(replaceCompanionStores(full, storage), true);
+  assert.ok(storage.getItem(SAVED_MATCH_TABLES_KEY));
+
+  // Legacy v3 backup omitting savedMatchTables normalizes cleanly and clears stale local tables
+  const legacyPayload = { ...full };
+  delete legacyPayload.savedMatchTables;
+  const normalizedLegacy = normalizeCompanionStoresBackup(legacyPayload);
+  assert.equal(normalizedLegacy.savedMatchTables, undefined);
+  assert.equal(replaceCompanionStores(normalizedLegacy, storage), true);
+  assert.equal(storage.getItem(SAVED_MATCH_TABLES_KEY), null);
+
+  // Restore savedMatchTables and verify clearAllCompanionStores removes it
+  assert.equal(replaceCompanionStores(full, storage), true);
+  assert.ok(storage.getItem(SAVED_MATCH_TABLES_KEY));
+  assert.equal(clearAllCompanionStores(storage), true);
+  assert.equal(storage.getItem(SAVED_MATCH_TABLES_KEY), null);
+
+  // Verify clearCoreLocalStorageFallback removes fm27_saved_match_tables_v1
+  const prevWindow = globalThis.window;
+  const fallbackStore = createMemoryStorage({
+    [SAVED_MATCH_TABLES_KEY]: JSON.stringify(full.savedMatchTables),
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: { localStorage: fallbackStore },
+  });
+  try {
+    assert.equal(clearCoreLocalStorageFallback(), true);
+    assert.equal(fallbackStore.getItem(SAVED_MATCH_TABLES_KEY), null);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        writable: true,
+        value: prevWindow,
+      });
+    }
+  }
 });
