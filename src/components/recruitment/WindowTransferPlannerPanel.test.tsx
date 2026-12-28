@@ -2615,4 +2615,62 @@ describe('R851 WindowTransferPlannerPanel cross-tab sync and session resets', ()
       resetTelemetryStateForTests();
     }
   });
+
+  test('R905: clicking Open Finance Sandbox emits window_transfer_plan_finances_opened and invokes onOpenFinances', async () => {
+    resetTelemetryStateForTests();
+    const captured: Array<{ event: string; props: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r905_finances_handoff' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, props) => {
+            captured.push({ event, props: props ?? {} });
+          },
+        }),
+      },
+    );
+
+    try {
+      const storage = createMemoryStorage();
+      const { audit, shortlistByBucketCode, moveOnItems } = makePlannerFixtures();
+      let openedFinances = 0;
+
+      const view = render(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:r905-handoff"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CurrencyProvider currencySymbol="£">
+            <WindowTransferPlannerPanel
+              audit={audit}
+              shortlistByBucketCode={shortlistByBucketCode}
+              moveOnItems={moveOnItems}
+              defaultExpanded={true}
+              onOpenFinances={() => {
+                openedFinances += 1;
+              }}
+            />
+          </CurrencyProvider>
+        </WorkspaceSessionProvider>,
+      );
+
+      fireEvent.click(view.getByTestId('window-plan-export-btn'));
+      fireEvent.click(view.getByTestId('window-plan-open-finances-btn'));
+
+      assert.equal(openedFinances, 1);
+      const handoff = captured.find((e) => e.event === 'window_transfer_plan_finances_opened');
+      assert.ok(handoff, 'Expected window_transfer_plan_finances_opened telemetry event');
+      assert.equal(handoff.props.is_demo_mode, true);
+      assert.equal(typeof handoff.props.move_count, 'number');
+      assert.ok((handoff.props.move_count as number) >= 1);
+      assert.ok(['on_track', 'tight', 'over_budget'].includes(String(handoff.props.budget_status)));
+
+      view.unmount();
+    } finally {
+      resetTelemetryStateForTests();
+    }
+  });
 });

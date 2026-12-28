@@ -846,7 +846,14 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                   {exportStatus.tone === 'positive' && onOpenFinances && (
                     <button
                       type="button"
-                      onClick={onOpenFinances}
+                      onClick={() => {
+                        captureEvent('window_transfer_plan_finances_opened', {
+                          move_count: savedMoveCount,
+                          budget_status: plan.budgetStatus,
+                          is_demo_mode: isDemoMode,
+                        });
+                        onOpenFinances();
+                      }}
                       data-testid="window-plan-open-finances-btn"
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-semibold text-emerald-200 whitespace-nowrap shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                     >

@@ -641,11 +641,21 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       assert.deepEqual(events, [
         {
           event: 'report_exported',
-          properties: { app_version: '1.0.0', report_kind: 'save_chronicle', format: 'html' },
+          properties: {
+            app_version: '1.0.0',
+            report_kind: 'save_chronicle',
+            format: 'html',
+            chronicle_scope: 'club',
+          },
         },
         {
           event: 'report_exported',
-          properties: { app_version: '1.0.0', report_kind: 'save_chronicle', format: 'markdown' },
+          properties: {
+            app_version: '1.0.0',
+            report_kind: 'save_chronicle',
+            format: 'markdown',
+            chronicle_scope: 'club',
+          },
         },
       ]);
 
@@ -2916,6 +2926,7 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
             report_kind: 'save_chronicle',
             format: 'html',
             stage: 'prepare',
+            chronicle_scope: 'club',
           },
         },
       );
@@ -2941,6 +2952,7 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
           report_kind: 'save_chronicle',
           format: 'markdown',
           stage: 'download',
+          chronicle_scope: 'club',
         },
       });
       assert.equal(sentryCalls[1]?.context?.tags?.scope, 'save_chronicle.export');
@@ -3527,6 +3539,162 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     } finally {
       offFeedback();
       __resetFeedbackBusForTests();
+    }
+  });
+
+  test('R905: SaveChroniclePanel emits chronicle_scope_changed, chronicle_spell_filter_changed, and chronicle_scope on exports without PII', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r905_chronicle_scope' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const wrexhamSnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham_1.fm',
+        inGameDate: '01/08/2025',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 1,
+        points: 98,
+        balanceNum: 3_400_000,
+        players: [makePlayer({ uid: 101, name: 'Paul Mullin', ability: 3.5 })],
+      }),
+      capturedAt: '2025-08-01T10:00:00.000Z',
+    };
+    const coventrySnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'coventry_1.fm',
+        inGameDate: '10/01/2029',
+        clubName: 'Coventry City',
+        divisionName: 'Championship',
+        seasonLabel: '2028/29',
+        leaguePosition: 7,
+        points: 42,
+        balanceNum: 8_500_000,
+        players: [makePlayer({ uid: 201, name: 'Ben Sheaf', ability: 4.0 })],
+      }),
+      capturedAt: '2029-01-10T10:00:00.000Z',
+    };
+
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:chronicle-r905';
+    URL.revokeObjectURL = () => {};
+
+    restoreDb = installInMemoryChronicleDb([], [wrexhamSnap, coventrySnap]);
+    try {
+      render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="coventry city" sessionResetNonce={0}>
+          <SaveChroniclePanel
+            clubName="Coventry City"
+            saveDate="10/01/2029"
+            players={[makePlayer({ uid: 201, name: 'Ben Sheaf', ability: 4.0 })]}
+            matches={[makeMatch({ date: '10/01/2029', opponent: 'Leeds' })]}
+            refreshToken="r905-chronicle-telemetry"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.ok(screen.getByRole('region', { name: 'Road to Here' }));
+      });
+
+      // Clicking already-active This Club does not emit
+      fireEvent.click(screen.getByRole('button', { name: 'This Club' }));
+      assert.equal(captured.filter((e) => e.event === 'chronicle_scope_changed').length, 0);
+
+      // Switch to All Clubs
+      fireEvent.click(screen.getByRole('button', { name: 'All Clubs' }));
+      assert.deepEqual(
+        captured.find((e) => e.event === 'chronicle_scope_changed'),
+        {
+          event: 'chronicle_scope_changed',
+          properties: { app_version: '1.0.0', scope: 'all', spell_count: 2 },
+        },
+      );
+
+      // Click spell card to select, then click again to deselect, then re-select and click Show all spells
+      const roadRegion = screen.getByRole('region', { name: 'Road to Here' });
+      const spellBtns = roadRegion.querySelectorAll('button');
+      fireEvent.click(spellBtns[0]!);
+      fireEvent.click(spellBtns[0]!);
+      fireEvent.click(spellBtns[1]!);
+      fireEvent.click(screen.getByRole('button', { name: /Show all spells/i }));
+
+      const spellEvents = captured.filter((e) => e.event === 'chronicle_spell_filter_changed');
+      assert.deepEqual(
+        spellEvents.map((e) => e.properties),
+        [
+          {
+            app_version: '1.0.0',
+            action: 'selected',
+            source: 'spell_card',
+            is_current_club: false,
+            spell_count: 2,
+          },
+          {
+            app_version: '1.0.0',
+            action: 'cleared',
+            source: 'spell_card',
+            is_current_club: false,
+            spell_count: 2,
+          },
+          {
+            app_version: '1.0.0',
+            action: 'selected',
+            source: 'spell_card',
+            is_current_club: true,
+            spell_count: 2,
+          },
+          {
+            app_version: '1.0.0',
+            action: 'cleared',
+            source: 'reset_button',
+            is_current_club: true,
+            spell_count: 2,
+          },
+        ],
+      );
+
+      // Export in All Clubs scope -> chronicle_scope: 'all'
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(captured.filter((e) => e.event === 'report_exported').length, 1);
+      });
+      assert.deepEqual(
+        captured.find((e) => e.event === 'report_exported'),
+        {
+          event: 'report_exported',
+          properties: {
+            app_version: '1.0.0',
+            report_kind: 'save_chronicle',
+            format: 'html',
+            chronicle_scope: 'all',
+          },
+        },
+      );
+
+      const serialized = JSON.stringify(captured);
+      assert.doesNotMatch(serialized, /Wrexham|Coventry|Mullin|Sheaf/i);
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
     }
   });
 });

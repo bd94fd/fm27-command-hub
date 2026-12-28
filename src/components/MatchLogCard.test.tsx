@@ -18,6 +18,7 @@ import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { MatchLogCard } from './MatchLogCard';
 import { MISSING_VALUE } from '../utils/formatting';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 
 function makeDebrief(overrides: Partial<PostMatchDebriefData> = {}): PostMatchDebriefData {
@@ -710,5 +711,181 @@ describe('MatchLogCard interactive handlers', () => {
     assert.ok(screen.getByText(/Check opposition xG/));
     assert.ok(screen.getByText('FM27 Tactical Guide'));
     await harness.flushMicrotasks(5);
+  });
+
+  test('R905: emits match_log_manager_note_updated across quick_note and edit_form only on note changes without leaking note text', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r905_match_log_notes' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const match = makeComponentMatch({
+      id: 'r905-note-match',
+      opponent: 'RWDM',
+      score: '2-1',
+    });
+    const saved: MatchLogEntry[] = [];
+
+    try {
+      const { rerender } = render(
+        <MatchLogCard
+          match={match}
+          seasonLabel="2026/27"
+          compBucket="league"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={(updated) => saved.push(updated)}
+        />,
+      );
+
+      // 1. Add medium note via quick_note (40-99 chars)
+      fireEvent.click(screen.getByRole('button', { name: 'Add Note' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Manager Note' }), {
+        target: { value: 'Secret tactical note: inverted RB shut down their left wing.' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      assert.equal(saved.length, 1);
+
+      rerender(
+        <MatchLogCard
+          match={saved[0]}
+          seasonLabel="2026/27"
+          compBucket="league"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={(updated) => saved.push(updated)}
+        />,
+      );
+
+      // 2. Save a non-note edit in edit_form (unchanged note) -> must NOT emit
+      fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+      const formUnchanged = harness.document.querySelector(
+        'form[data-purpose="inline-edit-panel"]',
+      ) as HTMLElement;
+      fireEvent.change(within(formUnchanged).getByLabelText('Opponent'), {
+        target: { value: 'Club Brugge' },
+      });
+      fireEvent.submit(formUnchanged);
+      assert.equal(saved.length, 2);
+
+      // 3. Clear note via quick_note
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Note' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Manager Note' }), {
+        target: { value: '   ' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      assert.equal(saved.length, 3);
+
+      rerender(
+        <MatchLogCard
+          match={saved[2]}
+          seasonLabel="2026/27"
+          compBucket="league"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={(updated) => saved.push(updated)}
+        />,
+      );
+
+      // 4. Save a long note via edit_form (>= 100 chars)
+      fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+      const formLong = harness.document.querySelector(
+        'form[data-purpose="inline-edit-panel"]',
+      ) as HTMLElement;
+      const draftNoteInput = formLong.querySelector(
+        'input[placeholder*="One-line tactical takeaway"]',
+      ) as HTMLInputElement;
+      const longNote =
+        'Private note over one hundred characters describing how our double pivot screened their striker and controlled transitions.';
+      fireEvent.change(draftNoteInput, { target: { value: longNote } });
+      fireEvent.submit(formLong);
+
+      // 5. Save a short note via quick_note (< 40 chars)
+      rerender(
+        <MatchLogCard
+          match={saved[3]}
+          seasonLabel="2026/27"
+          compBucket="league"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={(updated) => saved.push(updated)}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Note' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Manager Note' }), {
+        target: { value: 'Short note' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      const noteEvents = captured.filter(
+        (entry) => entry.event === 'match_log_manager_note_updated',
+      );
+      assert.deepEqual(
+        noteEvents.map((entry) => entry.properties),
+        [
+          {
+            app_version: '1.0.0',
+            action: 'saved',
+            surface: 'quick_note',
+            had_existing_note: false,
+            note_length_bucket: 'medium',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'cleared',
+            surface: 'quick_note',
+            had_existing_note: true,
+            note_length_bucket: 'empty',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'saved',
+            surface: 'edit_form',
+            had_existing_note: false,
+            note_length_bucket: 'long',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'saved',
+            surface: 'quick_note',
+            had_existing_note: true,
+            note_length_bucket: 'short',
+          },
+        ],
+      );
+
+      const serialized = JSON.stringify(noteEvents);
+      assert.equal(serialized.includes('Secret tactical note'), false);
+      assert.equal(serialized.includes('Private note'), false);
+      assert.equal(serialized.includes('Short note'), false);
+      await harness.flushMicrotasks(5);
+    } finally {
+      resetTelemetryStateForTests();
+    }
   });
 });

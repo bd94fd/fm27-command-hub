@@ -17,6 +17,8 @@ import { makeComponentPlayer } from '../../test/componentFixtures';
 import type { PlayerRecord } from '../../types/fm27';
 import type { LastMatchTacticBlueprint, SquadPlannerSlot } from '../../types/fmSave';
 import { WageValueChart } from './WageValueAndPulseCharts';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 
 describe('R885 WageValueChart peer-ratio & surplus audit', () => {
   let harness: ComponentTestHarness;
@@ -229,5 +231,83 @@ describe('R885 WageValueChart peer-ratio & surplus audit', () => {
     const surplusTab = screen.getByRole('tab', { name: /Surplus Audit \(0\)/i });
     fireEvent.click(surplusTab);
     assert.ok(screen.getByText('No surplus earners identified'));
+  });
+
+  test('R905: emits wage_audit_tab_changed and wage_audit_player_selected without player or club PII', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r905_wage_audit' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const { players, lastMatchTactic, squadPlanner } = buildAuditSquad();
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <WageValueChart
+            players={players}
+            lastMatchTactic={lastMatchTactic}
+            squadPlanner={squadPlanner}
+            onSelectPlayer={() => {}}
+          />
+        </CurrencyProvider>,
+      );
+
+      const tabs = screen.getAllByRole('tab');
+      // Clicking active tab does not emit
+      fireEvent.click(tabs[0]!);
+      assert.equal(captured.length, 0);
+
+      // Click audit player row on Overpaid tab
+      fireEvent.click(screen.getByRole('button', { name: /Marcus Vance/i }));
+      // Keyboard navigate to Surplus Audit tab
+      fireEvent.keyDown(tabs[0]!, { key: 'ArrowRight' });
+      // Click Best Value tab and select a value row
+      fireEvent.click(tabs[2]!);
+      fireEvent.click(screen.getByRole('button', { name: /Julian Weber/i }));
+
+      assert.deepEqual(captured, [
+        {
+          event: 'wage_audit_player_selected',
+          properties: {
+            app_version: '1.0.0',
+            tab: 'overpaid',
+            role_bucket: 'Surplus',
+            is_overpaid: true,
+          },
+        },
+        {
+          event: 'wage_audit_tab_changed',
+          properties: { app_version: '1.0.0', tab: 'surplus' },
+        },
+        {
+          event: 'wage_audit_tab_changed',
+          properties: { app_version: '1.0.0', tab: 'best' },
+        },
+        {
+          event: 'wage_audit_player_selected',
+          properties: {
+            app_version: '1.0.0',
+            tab: 'best',
+            value_tier: 'bargain',
+          },
+        },
+      ]);
+
+      const serialized = JSON.stringify(captured);
+      assert.doesNotMatch(serialized, /Marcus Vance|Julian Weber|p-surplus-1|p-bargain/i);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

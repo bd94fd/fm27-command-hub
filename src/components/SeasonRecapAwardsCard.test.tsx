@@ -2010,4 +2010,198 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       resetLazyModuleFaults();
     }
   });
+
+  test('R905: Player Spotlight emits report_exported, reportWorkflowFailure/report_export_failed, and season_recap_spotlight_interacted without PII', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const sentryCalls: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+    await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        posthogKey: 'phc_r905_player_spotlight',
+      },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            sentryCalls.push({ exception, context });
+          },
+        }),
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogEvents.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const origCreateElement = harness.document.createElement.bind(harness.document);
+    const twoLoans: DecodedLoanedOutPlayer[] = [
+      ...makeLoansOut(),
+      {
+        ...makeLoansOut()[0],
+        uid: 902,
+        name: 'Will Kitman',
+        position: 'D (R)',
+        loanClub: 'Bristol City',
+        loanEnd: '31/05/2027',
+        rating: 6.95,
+        minutes: 1800,
+        goals: 1,
+        assists: 3,
+      },
+    ];
+
+    try {
+      render(
+        <SeasonRecapAwardsCard
+          clubName="AFC Richmond"
+          saveDate="2027-05-24"
+          players={makeFullSquad()}
+          matches={makeMatches()}
+          loansOut={twoLoans}
+          onSelectPlayer={() => {}}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('tab', { name: /Player Spotlight/i }));
+      const spotlight = await screen.findByTestId('season-recap-player-spotlight');
+
+      // Clicking already-active Active Squad toggle does NOT emit scope_changed
+      const scopeGroup = within(spotlight).getByRole('group', { name: 'Spotlight player scope' });
+      fireEvent.click(within(scopeGroup).getByRole('button', { name: /Active Squad/i }));
+      assert.equal(
+        posthogEvents.filter((e) => e.event === 'season_recap_spotlight_interacted').length,
+        0,
+      );
+
+      // Next button -> player_stepped (button)
+      fireEvent.click(within(spotlight).getByRole('button', { name: 'Next' }));
+      // ArrowLeft key -> player_stepped (keyboard)
+      fireEvent.keyDown(spotlight, { key: 'ArrowLeft' });
+      // Picker select -> player_picked (select)
+      const picker = within(spotlight).getByLabelText(
+        'Select player in spotlight',
+      ) as HTMLSelectElement;
+      const secondOption = picker.options[1]?.value ?? '';
+      fireEvent.change(picker, { target: { value: secondOption } });
+      // Open Full Profile -> profile_opened
+      fireEvent.click(within(spotlight).getByRole('button', { name: /Open Full Profile/i }));
+      // Scope toggle to Loaned Out -> scope_changed (toggle)
+      fireEvent.click(within(scopeGroup).getByRole('button', { name: /Loaned Out/i }));
+
+      const interactionEvents = posthogEvents.filter(
+        (e) => e.event === 'season_recap_spotlight_interacted',
+      );
+      assert.deepEqual(
+        interactionEvents.map((e) => e.properties),
+        [
+          {
+            app_version: '1.0.0',
+            action: 'player_stepped',
+            scope: 'squad',
+            input_method: 'button',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'player_stepped',
+            scope: 'squad',
+            input_method: 'keyboard',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'player_picked',
+            scope: 'squad',
+            input_method: 'select',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'profile_opened',
+            scope: 'squad',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'scope_changed',
+            scope: 'loaned_out',
+            input_method: 'toggle',
+          },
+        ],
+      );
+
+      // PNG export false return (canvas 2D context unavailable in Happy-DOM) -> stage 'render'
+      await act(async () => {
+        fireEvent.click(within(spotlight).getByRole('button', { name: /Save Season Card PNG/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(posthogEvents.filter((e) => e.event === 'report_export_failed').length, 1);
+      });
+      assert.deepEqual(
+        posthogEvents.find((e) => e.event === 'report_export_failed'),
+        {
+          event: 'report_export_failed',
+          properties: {
+            app_version: '1.0.0',
+            report_kind: 'season_recap',
+            format: 'png',
+            stage: 'render',
+          },
+        },
+      );
+      assert.equal(sentryCalls[0]?.context?.tags?.scope, 'season_recap.player_spotlight_export');
+      assert.equal(sentryCalls[0]?.context?.tags?.stage, 'render');
+
+      // PNG export success (mocked canvas context + anchor click) -> report_exported
+      const fakeCtx = new Proxy(
+        {
+          measureText: () => ({ width: 40 }),
+          createLinearGradient: () => ({ addColorStop: () => {} }),
+        },
+        {
+          get(target, prop) {
+            if (prop in target) return target[prop as keyof typeof target];
+            return () => {};
+          },
+        },
+      );
+      harness.document.createElement = ((tag: string) => {
+        const el = origCreateElement(tag);
+        if (tag.toLowerCase() === 'canvas') {
+          (el as unknown as { getContext: () => unknown }).getContext = () => fakeCtx;
+          (el as unknown as { toDataURL: () => string }).toDataURL = () =>
+            'data:image/png;base64,iVBORw0KGgo=';
+        }
+        return el;
+      }) as typeof harness.document.createElement;
+
+      await act(async () => {
+        fireEvent.click(within(spotlight).getByRole('button', { name: /Save Season Card PNG/i }));
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.equal(posthogEvents.filter((e) => e.event === 'report_exported').length, 1);
+      });
+      assert.deepEqual(
+        posthogEvents.find((e) => e.event === 'report_exported'),
+        {
+          event: 'report_exported',
+          properties: {
+            app_version: '1.0.0',
+            report_kind: 'season_recap',
+            format: 'png',
+          },
+        },
+      );
+
+      // Zero PII leaked
+      const serialized = JSON.stringify(posthogEvents);
+      assert.doesNotMatch(serialized, /Jamie Tartt|AFC Richmond|Will Kitman/i);
+    } finally {
+      harness.document.createElement = origCreateElement;
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

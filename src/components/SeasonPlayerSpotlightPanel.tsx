@@ -25,6 +25,7 @@ import type { BestXiLineup } from '../utils/bestXiPitch';
 import { formatAge } from '../utils/displayValue';
 import { feedback } from '../utils/feedbackBus';
 import { MISSING_VALUE, formatStarRating } from '../utils/formatting';
+import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import type {
   GradedLoanedOutPlayer,
   GradedSquadPlayer,
@@ -163,12 +164,30 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
   const canStepPrev = activeCount > 1 && currentIndex > 0;
   const canStepNext = activeCount > 1 && currentIndex < activeCount - 1;
 
+  const handleScopeSelect = useCallback(
+    (nextScope: SeasonSpotlightScope, inputMethod: 'toggle' | 'empty_state') => {
+      if (nextScope === scope) return;
+      captureEvent('season_recap_spotlight_interacted', {
+        action: 'scope_changed',
+        scope: nextScope,
+        input_method: inputMethod,
+      });
+      onScopeChange(nextScope);
+    },
+    [onScopeChange, scope],
+  );
+
   const stepBy = useCallback(
-    (delta: -1 | 1) => {
+    (delta: -1 | 1, inputMethod: 'button' | 'keyboard') => {
       if (isSquadScope) {
         if (squadPlayers.length <= 1) return;
         const nextIdx = Math.max(0, Math.min(squadPlayers.length - 1, currentIndex + delta));
         if (nextIdx !== currentIndex && squadPlayers[nextIdx]) {
+          captureEvent('season_recap_spotlight_interacted', {
+            action: 'player_stepped',
+            scope,
+            input_method: inputMethod,
+          });
           onSelectSquadId(squadPlayers[nextIdx].id);
         }
         return;
@@ -176,6 +195,11 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
       if (loanedOutPlayers.length <= 1) return;
       const nextIdx = Math.max(0, Math.min(loanedOutPlayers.length - 1, currentIndex + delta));
       if (nextIdx !== currentIndex && loanedOutPlayers[nextIdx]) {
+        captureEvent('season_recap_spotlight_interacted', {
+          action: 'player_stepped',
+          scope,
+          input_method: inputMethod,
+        });
         onSelectLoaneeUid(loanedOutPlayers[nextIdx].uid);
       }
     },
@@ -185,6 +209,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
       loanedOutPlayers,
       onSelectLoaneeUid,
       onSelectSquadId,
+      scope,
       squadPlayers,
     ],
   );
@@ -205,10 +230,10 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
       }
       if (event.key === 'ArrowLeft' && canStepPrev) {
         event.preventDefault();
-        stepBy(-1);
+        stepBy(-1, 'keyboard');
       } else if (event.key === 'ArrowRight' && canStepNext) {
         event.preventDefault();
-        stepBy(1);
+        stepBy(1, 'keyboard');
       }
     },
     [canStepNext, canStepPrev, stepBy],
@@ -238,11 +263,33 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
         isDemoMode,
       });
       if (exportSeasonPlayerCardPng(model)) {
+        captureEvent('report_exported', { report_kind: 'season_recap', format: 'png' });
         feedback.success(`Saved ${activePlayer.name} season card PNG.`);
       } else {
+        reportWorkflowFailure({
+          scope: 'season_recap.player_spotlight_export',
+          stage: 'render',
+          message: 'Season Recap player spotlight PNG export failed',
+          context: { operation: 'season_recap_player_spotlight', fileType: 'png' },
+          event: {
+            name: 'report_export_failed',
+            properties: { report_kind: 'season_recap', format: 'png', stage: 'render' },
+          },
+        });
         feedback.error('Could not render the Season Recap PNG card in this browser.');
       }
-    } catch {
+    } catch (error) {
+      reportWorkflowFailure({
+        scope: 'season_recap.player_spotlight_export',
+        stage: 'load_export_module',
+        message: 'Season Recap player spotlight PNG export failed',
+        error,
+        context: { operation: 'season_recap_player_spotlight', fileType: 'png' },
+        event: {
+          name: 'report_export_failed',
+          properties: { report_kind: 'season_recap', format: 'png', stage: 'prepare' },
+        },
+      });
       feedback.error('Could not render the Season Recap PNG card in this browser.');
     } finally {
       exportInFlightRef.current = false;
@@ -266,7 +313,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
           >
             <ToggleButton
               pressed={isSquadScope}
-              onClick={() => onScopeChange('squad')}
+              onClick={() => handleScopeSelect('squad', 'toggle')}
               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                 isSquadScope
                   ? 'bg-sky-500/15 text-sky-300 font-semibold'
@@ -277,7 +324,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
             </ToggleButton>
             <ToggleButton
               pressed={!isSquadScope}
-              onClick={() => onScopeChange('loaned_out')}
+              onClick={() => handleScopeSelect('loaned_out', 'toggle')}
               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                 !isSquadScope
                   ? 'bg-sky-500/15 text-sky-300 font-semibold'
@@ -302,10 +349,20 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                 }
                 onChange={(e) => {
                   if (isSquadScope) {
+                    captureEvent('season_recap_spotlight_interacted', {
+                      action: 'player_picked',
+                      scope,
+                      input_method: 'select',
+                    });
                     onSelectSquadId(e.target.value);
                   } else {
                     const nextUid = Number(e.target.value);
                     if (Number.isFinite(nextUid)) {
+                      captureEvent('season_recap_spotlight_interacted', {
+                        action: 'player_picked',
+                        scope,
+                        input_method: 'select',
+                      });
                       onSelectLoaneeUid(nextUid);
                     }
                   }
@@ -340,7 +397,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => stepBy(-1)}
+              onClick={() => stepBy(-1, 'button')}
               disabled={!canStepPrev}
               className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
@@ -349,7 +406,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
             </button>
             <button
               type="button"
-              onClick={() => stepBy(1)}
+              onClick={() => stepBy(1, 'button')}
               disabled={!canStepNext}
               className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
@@ -410,7 +467,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
               {isSquadScope && loanedOutPlayers.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => onScopeChange('loaned_out')}
+                  onClick={() => handleScopeSelect('loaned_out', 'empty_state')}
                   className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 text-xs font-semibold text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   View Loaned Out ({loanedOutPlayers.length})
@@ -419,7 +476,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
               {!isSquadScope && squadPlayers.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => onScopeChange('squad')}
+                  onClick={() => handleScopeSelect('squad', 'empty_state')}
                   className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 text-xs font-semibold text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   View Active Squad ({squadPlayers.length})
@@ -644,7 +701,13 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                 {activeSquadPlayer && matchedFullProfile && onOpenFullProfile && (
                   <button
                     type="button"
-                    onClick={() => onOpenFullProfile(matchedFullProfile)}
+                    onClick={() => {
+                      captureEvent('season_recap_spotlight_interacted', {
+                        action: 'profile_opened',
+                        scope,
+                      });
+                      onOpenFullProfile(matchedFullProfile);
+                    }}
                     className="min-h-[44px] desktop-shell:min-h-[36px] px-4 py-2 rounded-lg border border-slate-700 bg-transparent text-slate-100 hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />

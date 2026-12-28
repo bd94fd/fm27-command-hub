@@ -30,6 +30,7 @@ import {
   formatExactMoney,
   formatWeeklyWage,
 } from '../../utils/formatting';
+import { captureEvent } from '../../utils/telemetry';
 
 export interface WageValueChartProps {
   players: readonly PlayerRecord[];
@@ -78,10 +79,15 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [view, setView] = useState<WageValueTabId>('overpaid');
+  const handleTabChange = (nextTab: WageValueTabId) => {
+    if (nextTab === view) return;
+    setView(nextTab);
+    captureEvent('wage_audit_tab_changed', { tab: nextTab });
+  };
   const wageTablist = useRovingTablist<WageValueTabId>({
     items: WAGE_VALUE_TABS,
     activeId: view,
-    onChange: setView,
+    onChange: handleTabChange,
     ariaLabel: 'Wage audit and value view',
   });
 
@@ -242,7 +248,14 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
                 <button
                   key={row.player.id}
                   type="button"
-                  onClick={() => onSelectPlayer?.(row.player)}
+                  onClick={() => {
+                    captureEvent('wage_audit_player_selected', {
+                      tab: view,
+                      role_bucket: row.roleBucket,
+                      is_overpaid: row.isOverpaid,
+                    });
+                    onSelectPlayer?.(row.player);
+                  }}
                   className="w-full min-h-[56px] rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 text-left space-y-2 transition cursor-pointer"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -325,7 +338,13 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
               <button
                 key={row.player.id}
                 type="button"
-                onClick={() => onSelectPlayer?.(row.player)}
+                onClick={() => {
+                  captureEvent('wage_audit_player_selected', {
+                    tab: view,
+                    value_tier: row.tier,
+                  });
+                  onSelectPlayer?.(row.player);
+                }}
                 className="w-full min-h-[56px] rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 text-left space-y-2 transition cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2">

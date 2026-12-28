@@ -43,7 +43,8 @@
     "action_radar_dismissed_restored": "Low-signal alert restore micro-interaction paired with action_radar_alert_dismissed.",
     "similar_replacements_filtered": "Low-signal replacement drawer filter chip micro-interaction; similar_replacement_action tracks replacement profile and compare adoption.",
     "agent_quote_cleared": "Destructive agent quote clear maintenance event; agent_quote_saved tracks verified quote adoption.",
-    "mentoring_plan_reset": "Destructive mentoring plan reset-to-auto maintenance event; mentoring_plan_saved and mentoring_plan_edited track mentoring editor adoption."
+    "mentoring_plan_reset": "Destructive mentoring plan reset-to-auto maintenance event; mentoring_plan_saved and mentoring_plan_edited track mentoring editor adoption.",
+    "finance_scenario_reset": "Destructive finance scenario reset maintenance event; finance_scenario_projected tracks runway scenario adoption."
   },
   "dashboards": [
     {
@@ -1972,8 +1973,8 @@
         },
         {
           "slug": "fm27-workflow-chronicle",
-          "name": "Core workflow: Save Chronicle chapters",
-          "description": "Tracks chronicle_chapter_created and chronicle_chapter_saved totals.",
+          "name": "Core workflow: Save Chronicle chapters, career scope & Road to Here",
+          "description": "Tracks chronicle_chapter_created, chronicle_chapter_saved, chronicle_scope_changed, and chronicle_spell_filter_changed totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-workflow-chronicle"
@@ -2007,6 +2008,18 @@
                   "event": "chronicle_chapter_saved",
                   "name": "Chronicle chapter saved",
                   "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "chronicle_scope_changed",
+                  "name": "Chronicle career scope changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "chronicle_spell_filter_changed",
+                  "name": "Road to Here spell filter changed",
+                  "math": "total"
                 }
               ],
               "trendsFilter": {
@@ -2017,9 +2030,61 @@
           }
         },
         {
+          "slug": "fm27-chronicle-exports-by-scope",
+          "name": "Core workflow: Save Chronicle exports by career scope",
+          "description": "Breaks down save_chronicle report_exported events by chronicle_scope (club vs all).",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-chronicle-exports-by-scope"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "report_exported",
+                  "name": "Save Chronicle exported",
+                  "math": "total",
+                  "properties": [
+                    {
+                      "key": "report_kind",
+                      "value": "save_chronicle",
+                      "operator": "exact",
+                      "type": "event"
+                    }
+                  ]
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown": "chronicle_scope",
+                "breakdown_type": "event"
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
           "slug": "fm27-workflow-season-recap",
-          "name": "Core workflow: Season Recap tabs, Best XI Lab & Squad Grades",
-          "description": "Tracks season_recap_tab_changed, best_xi_lab_interacted, and season_recap_grades_filtered totals.",
+          "name": "Core workflow: Season Recap tabs, Best XI Lab, Squad Grades & Player Spotlight",
+          "description": "Tracks season_recap_tab_changed, best_xi_lab_interacted, season_recap_grades_filtered, and season_recap_spotlight_interacted totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-workflow-season-recap"
@@ -2058,6 +2123,12 @@
                   "kind": "EventsNode",
                   "event": "season_recap_grades_filtered",
                   "name": "Season Recap grades filtered",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "season_recap_spotlight_interacted",
+                  "name": "Player Spotlight interacted",
                   "math": "total"
                 }
               ],
@@ -2640,7 +2711,7 @@
         {
           "slug": "fm27-window-transfer-planner-adoption",
           "name": "Recruitment workflow: Window Transfer Planner & Finance Sandbox adoption",
-          "description": "Tracks window_transfer_plan_auto_built, window_transfer_plan_alternative_picked, window_transfer_plan_exits_toggled, window_transfer_plan_exported, and transfer_plan_move_added totals.",
+          "description": "Tracks window_transfer_plan_auto_built, window_transfer_plan_alternative_picked, window_transfer_plan_exits_toggled, window_transfer_plan_exported, window_transfer_plan_finances_opened, and transfer_plan_move_added totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-window-transfer-planner-adoption"
@@ -2689,8 +2760,66 @@
                 },
                 {
                   "kind": "EventsNode",
+                  "event": "window_transfer_plan_finances_opened",
+                  "name": "Window plan opened Finance Sandbox",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
                   "event": "transfer_plan_move_added",
                   "name": "Finance Sandbox move added",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-wage-audit-and-finance-scenarios",
+          "name": "Finances & Squad workflow: Wage audit & runway scenarios adoption",
+          "description": "Tracks wage_audit_tab_changed, wage_audit_player_selected, and finance_scenario_projected totals across squad wage auditing and club finance modeling.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-wage-audit-and-finance-scenarios"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "wage_audit_tab_changed",
+                  "name": "Wage audit tab changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "wage_audit_player_selected",
+                  "name": "Wage audit player selected",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "finance_scenario_projected",
+                  "name": "Finance scenario projected",
                   "math": "total"
                 }
               ],
@@ -3780,6 +3909,52 @@
                   "kind": "EventsNode",
                   "event": "conquest_dex_opponent_filter_changed",
                   "name": "Match Log opponent cross-filter changed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-match-log-personalization-adoption",
+          "name": "Matches workflow: Saved Record Tables & Manager Notes adoption",
+          "description": "Tracks match_log_saved_table_action and match_log_manager_note_updated totals across Saved Record Tables and Match Log Manager Notes.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-match-log-personalization-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "match_log_saved_table_action",
+                  "name": "Saved Record Table action",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "match_log_manager_note_updated",
+                  "name": "Match Log Manager Note updated",
                   "math": "total"
                 }
               ],

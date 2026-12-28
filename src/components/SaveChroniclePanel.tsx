@@ -357,11 +357,21 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     if (nextScope === 'club') {
       setSelectedSpellId(null);
     }
+    captureEvent('chronicle_scope_changed', {
+      scope: nextScope,
+      spell_count: careerSpells.length,
+    });
   };
 
   const handleToggleSpell = (spell: CareerClubSpell) => {
     if (selectedSpellId === spell.id) {
       setSelectedSpellId(null);
+      captureEvent('chronicle_spell_filter_changed', {
+        action: 'cleared',
+        source: 'spell_card',
+        is_current_club: spell.isCurrent,
+        spell_count: careerSpells.length,
+      });
       return;
     }
     if (draft && dirtyRef.current) {
@@ -371,6 +381,12 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       setChronicleScope('all');
     }
     setSelectedSpellId(spell.id);
+    captureEvent('chronicle_spell_filter_changed', {
+      action: 'selected',
+      source: 'spell_card',
+      is_current_club: spell.isCurrent,
+      spell_count: careerSpells.length,
+    });
   };
 
   const handleSelectChapter = async (nextId: string) => {
@@ -628,7 +644,11 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         isDemoMode,
       );
       if (downloadTextFile(filename, content, isHtml ? 'text/html' : 'text/markdown')) {
-        captureEvent('report_exported', { report_kind: 'save_chronicle', format });
+        captureEvent('report_exported', {
+          report_kind: 'save_chronicle',
+          format,
+          chronicle_scope: chronicleScope,
+        });
         feedback.success(`Save Chronicle ${label} exported.`);
       } else {
         reportWorkflowFailure({
@@ -638,7 +658,12 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
           context: { operation: 'save_chronicle', fileType: format },
           event: {
             name: 'report_export_failed',
-            properties: { report_kind: 'save_chronicle', format, stage: 'download' },
+            properties: {
+              report_kind: 'save_chronicle',
+              format,
+              stage: 'download',
+              chronicle_scope: chronicleScope,
+            },
           },
         });
         feedback.error(`Could not export the Save Chronicle ${label} in this browser.`);
@@ -652,7 +677,12 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         context: { operation: 'save_chronicle', fileType: format },
         event: {
           name: 'report_export_failed',
-          properties: { report_kind: 'save_chronicle', format, stage: 'prepare' },
+          properties: {
+            report_kind: 'save_chronicle',
+            format,
+            stage: 'prepare',
+            chronicle_scope: chronicleScope,
+          },
         },
       });
       feedback.error(`Could not export the Save Chronicle ${label} in this browser.`);
@@ -863,7 +893,15 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
               {activeSpell && (
                 <button
                   type="button"
-                  onClick={() => setSelectedSpellId(null)}
+                  onClick={() => {
+                    captureEvent('chronicle_spell_filter_changed', {
+                      action: 'cleared',
+                      source: 'reset_button',
+                      is_current_club: activeSpell.isCurrent,
+                      spell_count: careerSpells.length,
+                    });
+                    setSelectedSpellId(null);
+                  }}
                   className="min-h-[44px] desktop-shell:min-h-[28px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-800 text-xs font-medium text-slate-200 hover:border-sky-500/60 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />

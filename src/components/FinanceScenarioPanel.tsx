@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
 import { Calculator, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
@@ -13,6 +13,9 @@ import {
   FinanceScenarioProjection,
   projectFinanceScenario,
 } from '../utils/financeScenarios';
+import { captureEvent } from '../utils/telemetry';
+
+const SCENARIO_DEBOUNCE_MS = 600;
 
 interface FinanceScenarioPanelProps {
   balance: number | null;
@@ -53,9 +56,10 @@ const ScenarioField: React.FC<{
   hint: string;
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   currencySymbol: string;
   formattedValue: string;
-}> = ({ id, label, hint, value, onChange, currencySymbol, formattedValue }) => (
+}> = ({ id, label, hint, value, onChange, onBlur, currencySymbol, formattedValue }) => (
   <div className="min-w-0">
     <label htmlFor={id} className="block type-label text-slate-400">
       {label}
@@ -74,6 +78,7 @@ const ScenarioField: React.FC<{
         autoComplete="off"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
         aria-describedby={`${id}-hint`}
         className="min-w-0 flex-1 rounded-r-lg border border-slate-700 surface-recessed px-3 py-2 min-h-11 font-mono text-base sm:text-sm tabular-nums text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
       />
@@ -153,13 +158,87 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
   );
 
   const hasInput = projection.changed;
-  const reset = () =>
+  const activeInputCount =
+    (deltas.wageDeltaWeekly !== 0 ? 1 : 0) +
+    (deltas.sponsorshipDeltaAnnual !== 0 ? 1 : 0) +
+    (deltas.transferFeeOut !== 0 ? 1 : 0) +
+    (deltas.transferFeeIn !== 0 ? 1 : 0);
+
+  const lastEmittedSignatureRef = useRef<string | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPendingDebounce = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  const commitProjectionTelemetry = useCallback(() => {
+    clearPendingDebounce();
+    if (!projection.available || !projection.changed || !projection.statusAfter) return;
+    const signature = `${deltas.wageDeltaWeekly}|${deltas.sponsorshipDeltaAnnual}|${deltas.transferFeeOut}|${deltas.transferFeeIn}`;
+    if (signature === lastEmittedSignatureRef.current) return;
+    lastEmittedSignatureRef.current = signature;
+    captureEvent('finance_scenario_projected', {
+      has_wage_delta: deltas.wageDeltaWeekly !== 0,
+      has_sponsorship_delta: deltas.sponsorshipDeltaAnnual !== 0,
+      has_fee_out: deltas.transferFeeOut !== 0,
+      has_fee_in: deltas.transferFeeIn !== 0,
+      active_input_count: activeInputCount,
+      status_after: projection.statusAfter,
+    });
+  }, [
+    activeInputCount,
+    clearPendingDebounce,
+    deltas.sponsorshipDeltaAnnual,
+    deltas.transferFeeIn,
+    deltas.transferFeeOut,
+    deltas.wageDeltaWeekly,
+    projection.available,
+    projection.changed,
+    projection.statusAfter,
+  ]);
+
+  useEffect(() => {
+    if (!projection.available || !projection.changed || !projection.statusAfter) {
+      clearPendingDebounce();
+      lastEmittedSignatureRef.current = null;
+      return;
+    }
+    const signature = `${deltas.wageDeltaWeekly}|${deltas.sponsorshipDeltaAnnual}|${deltas.transferFeeOut}|${deltas.transferFeeIn}`;
+    if (signature === lastEmittedSignatureRef.current) return;
+    clearPendingDebounce();
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      commitProjectionTelemetry();
+    }, SCENARIO_DEBOUNCE_MS);
+    return clearPendingDebounce;
+  }, [
+    clearPendingDebounce,
+    commitProjectionTelemetry,
+    deltas.sponsorshipDeltaAnnual,
+    deltas.transferFeeIn,
+    deltas.transferFeeOut,
+    deltas.wageDeltaWeekly,
+    projection.available,
+    projection.changed,
+    projection.statusAfter,
+  ]);
+
+  const reset = () => {
+    clearPendingDebounce();
+    lastEmittedSignatureRef.current = null;
+    captureEvent('finance_scenario_reset', {
+      active_input_count: activeInputCount,
+    });
     setFields({
       wageDeltaWeekly: '',
       transferFeeOut: '',
       transferFeeIn: '',
       sponsorshipDeltaAnnual: '',
     });
+  };
 
   return (
     <div className="space-y-2">
@@ -210,6 +289,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               }
               value={fields.wageDeltaWeekly}
               onChange={(v) => setFields((f) => ({ ...f, wageDeltaWeekly: v }))}
+              onBlur={commitProjectionTelemetry}
             />
             <ScenarioField
               id="scenario-sponsorship"
@@ -223,6 +303,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               }
               value={fields.sponsorshipDeltaAnnual}
               onChange={(v) => setFields((f) => ({ ...f, sponsorshipDeltaAnnual: v }))}
+              onBlur={commitProjectionTelemetry}
             />
             <ScenarioField
               id="scenario-fee-out"
@@ -236,6 +317,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               }
               value={fields.transferFeeOut}
               onChange={(v) => setFields((f) => ({ ...f, transferFeeOut: v }))}
+              onBlur={commitProjectionTelemetry}
             />
             <ScenarioField
               id="scenario-fee-in"
@@ -249,6 +331,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               }
               value={fields.transferFeeIn}
               onChange={(v) => setFields((f) => ({ ...f, transferFeeIn: v }))}
+              onBlur={commitProjectionTelemetry}
             />
           </div>
 
