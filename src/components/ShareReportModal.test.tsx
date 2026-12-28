@@ -16,7 +16,7 @@ import {
 } from '../test/domTestHarness';
 import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
 import type { MatchLogEntry, ShortlistRecord } from '../types/fm27';
-import type { ChronicleChapter } from '../services/saveCache';
+import { createSaveHistoryPoint, type ChronicleChapter } from '../services/saveCache';
 import { decodeSharePayload } from '../utils/shareSummary';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { ShareReportModal, type ShareReportLoaders } from './ShareReportModal';
@@ -394,14 +394,14 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
       loadChronicleStorage: async () => ({
         DEMO_CHRONICLE_STORAGE_KEY: 'fm27_demo_chronicle_chapters_v1',
         createChronicleStorageAdapter: () => ({
-          listChapters: async () => {
+          listChapters: async () => [makeChapter('Recovered Chapter')],
+          listAllChapters: async () => {
             storageCalls += 1;
             if (storageCalls === 1) {
               throw new Error('Storage unavailable');
             }
             return [makeChapter('Recovered Chapter')];
           },
-          listAllChapters: async () => [makeChapter('Recovered Chapter')],
           putChapter: async () => true,
           deleteChapter: async () => true,
           saveChaptersOrder: async () => true,
@@ -1515,5 +1515,175 @@ describe('R499 ShareReportModal per-report loading guards, shortlist fallback re
     assert.ok(decodedFull && decodedFull.v === 2 && decodedFull.mode === 'club');
     assert.equal(decodedFull.fastSync, undefined);
     fullSyncRender.unmount();
+  });
+
+  test('R906: Save Chronicle in ShareReportModal shows This Club / All Clubs toggle for multi-club saves, defaults to All Clubs, and omits Road to Here in This Club or single-club saves', async () => {
+    const wrexhamChapter: ChronicleChapter = {
+      id: 'ch-wrx-share-1',
+      clubScope: 'wrexham_afc',
+      kicker: '2025/26 · Opener',
+      title: 'Racecourse Promotion',
+      pullQuote: 'Up we go.',
+      body: 'Won the National League at Wrexham.',
+      startDate: '01/08/2025',
+      endDate: '15/05/2026',
+      sortOrder: 0,
+      createdAt: '2025-08-01T10:00:00.000Z',
+      updatedAt: '2026-05-15T10:00:00.000Z',
+    };
+    const coventryChapter: ChronicleChapter = {
+      id: 'ch-cov-share-1',
+      clubScope: 'coventry_city',
+      kicker: '2028/29 · Arrival',
+      title: 'Coventry Rebuild',
+      pullQuote: 'New era.',
+      body: 'Took over Coventry in the Championship.',
+      startDate: '01/08/2028',
+      endDate: '10/01/2029',
+      sortOrder: 0,
+      createdAt: '2028-08-01T10:00:00.000Z',
+      updatedAt: '2029-01-10T10:00:00.000Z',
+    };
+    const wrexhamSnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 1,
+        points: 98,
+        players: [makeComponentPlayer({ id: 'p-wrx', name: 'Paul Mullin' })],
+      }),
+      capturedAt: '2026-05-15T10:00:00.000Z',
+    };
+    const coventrySnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'coventry.fm',
+        inGameDate: '10/01/2029',
+        clubName: 'Coventry City',
+        divisionName: 'Championship',
+        seasonLabel: '2028/29',
+        leaguePosition: 7,
+        points: 42,
+        players: [makeComponentPlayer({ id: 'p-cov', name: 'Ben Sheaf' })],
+      }),
+      capturedAt: '2029-01-10T10:00:00.000Z',
+    };
+
+    const multiRender = render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Coventry City"
+        saveDate="10/01/2029"
+        players={[makeComponentPlayer({ id: 'p-cov', name: 'Ben Sheaf' })]}
+        staff={[]}
+        matches={[makeMatch()]}
+        initialKind="save_chronicle"
+        loaders={{
+          loadChronicleStorage: async () => ({
+            DEMO_CHRONICLE_STORAGE_KEY: 'fm27_demo_chronicle_chapters_v1',
+            createChronicleStorageAdapter: () => ({
+              listChapters: async () => [coventryChapter],
+              listAllChapters: async () => [wrexhamChapter, coventryChapter],
+              putChapter: async () => true,
+              deleteChapter: async () => true,
+              saveChaptersOrder: async () => true,
+              clearChapters: async () => true,
+              listHistoryPoints: async () => [wrexhamSnap, coventrySnap],
+            }),
+          }),
+        }}
+      />,
+    );
+
+    const scopeGroup = await waitFor(() => screen.getByRole('group', { name: 'Chronicle scope' }));
+    const allClubsBtn = screen.getByRole('button', { name: 'All Clubs' });
+    const thisClubBtn = screen.getByRole('button', { name: 'This Club' });
+    assert.ok(scopeGroup);
+    assert.equal(allClubsBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(thisClubBtn.getAttribute('aria-pressed'), 'false');
+
+    // Default All Clubs export includes both clubs and Road to Here
+    fireEvent.click(screen.getByRole('button', { name: /Export Save Chronicle HTML/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Export Save Chronicle Markdown/i }));
+    await waitFor(() => {
+      assert.ok(downloadedBlobs.length >= 2);
+    });
+    const allHtml = downloadedBlobs.find((b) => b.includes('<!doctype html>')) ?? '';
+    const allMd = downloadedBlobs.find((b) => b.startsWith('# Coventry City')) ?? '';
+    assert.match(allHtml, /All-Clubs Save Chronicle/);
+    assert.match(allHtml, /Road to Here/);
+    assert.match(allHtml, /Racecourse Promotion/);
+    assert.match(allHtml, /Coventry Rebuild/);
+    assert.match(allMd, /# Coventry City — All-Clubs Save Chronicle/);
+    assert.match(allMd, /## Road to Here/);
+    assert.match(allMd, /Racecourse Promotion/);
+    assert.match(allMd, /Coventry Rebuild/);
+
+    // Switch to This Club -> omits Road to Here and earlier club chapters
+    downloadedBlobs.length = 0;
+    fireEvent.click(thisClubBtn);
+    assert.equal(thisClubBtn.getAttribute('aria-pressed'), 'true');
+    fireEvent.click(screen.getByRole('button', { name: /Export Save Chronicle HTML/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Export Save Chronicle Markdown/i }));
+    await waitFor(() => {
+      assert.ok(downloadedBlobs.length >= 2);
+    });
+    const clubHtml = downloadedBlobs.find((b) => b.includes('<!doctype html>')) ?? '';
+    const clubMd = downloadedBlobs.find((b) => b.startsWith('# Coventry City')) ?? '';
+    assert.match(clubHtml, /Coventry City — Save Chronicle/);
+    assert.doesNotMatch(clubHtml, /Road to Here/);
+    assert.doesNotMatch(clubHtml, /Racecourse Promotion/);
+    assert.match(clubHtml, /Coventry Rebuild/);
+    assert.match(clubMd, /# Coventry City — Save Chronicle/);
+    assert.doesNotMatch(clubMd, /## Road to Here/);
+    assert.doesNotMatch(clubMd, /Racecourse Promotion/);
+    multiRender.unmount();
+
+    // Single-club save hides the scope toggle and omits Road to Here
+    downloadedBlobs.length = 0;
+    const singleRender = render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={[makeComponentPlayer()]}
+        staff={[]}
+        matches={[makeMatch()]}
+        initialKind="save_chronicle"
+        loaders={{
+          loadChronicleStorage: async () => ({
+            DEMO_CHRONICLE_STORAGE_KEY: 'fm27_demo_chronicle_chapters_v1',
+            createChronicleStorageAdapter: () => ({
+              listChapters: async () => [makeChapter('Ajax Crown')],
+              listAllChapters: async () => [makeChapter('Ajax Crown')],
+              putChapter: async () => true,
+              deleteChapter: async () => true,
+              saveChaptersOrder: async () => true,
+              clearChapters: async () => true,
+              listHistoryPoints: async () => [],
+            }),
+          }),
+        }}
+      />,
+    );
+    await waitFor(() => {
+      assert.equal(
+        (screen.getByRole('button', { name: /Export Save Chronicle HTML/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+    assert.equal(screen.queryByRole('group', { name: 'Chronicle scope' }), null);
+    fireEvent.click(screen.getByRole('button', { name: /Export Save Chronicle HTML/i }));
+    await waitFor(() => {
+      assert.ok(downloadedBlobs.length >= 1);
+    });
+    assert.match(downloadedBlobs[0], /Ajax — Save Chronicle/);
+    assert.doesNotMatch(downloadedBlobs[0], /Road to Here/);
+    singleRender.unmount();
   });
 });

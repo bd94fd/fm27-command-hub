@@ -3074,7 +3074,7 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     });
     assert.ok(screen.getByText('2 Chapters · 2 Clubs'));
 
-    // 3. Edit draft without saving, switch to This Club and back to All Clubs -> unsaved edit preserved
+    // 3. Edit draft without blurring, switch to This Club and back to All Clubs -> auto-persisted
     const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
     fireEvent.change(titleInput, { target: { value: 'Day One Unsaved Edit' } });
     assert.ok(screen.getByText('Unsaved'));
@@ -3089,7 +3089,7 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       const restoredInput = screen.getByLabelText('Title') as HTMLInputElement;
       assert.equal(restoredInput.value, 'Day One Unsaved Edit');
     });
-    assert.ok(screen.getByText('Unsaved'));
+    assert.ok(screen.getByText('Saved'));
 
     // 4. Add a chapter at Coventry City via spell click -> creates chapter scoped to Coventry without corrupting Wrexham sortOrder
     const coventrySpellBtn = screen
@@ -3110,8 +3110,8 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       assert.ok(screen.getByText('3 Chapters · 2 Clubs'));
     });
 
-    // Select first Wrexham chapter (pendingDraftsRef restores its unsaved title) and move it down within Wrexham's club group
-    fireEvent.click(screen.getByRole('button', { name: /Day One at the Racecourse/i }));
+    // Select first Wrexham chapter (persisted title) and move it down within Wrexham's club group
+    fireEvent.click(screen.getByRole('button', { name: /Day One Unsaved Edit/i }));
     await waitFor(() => {
       assert.ok(screen.getByRole('button', { name: /Move Day One Unsaved Edit down/i }));
     });
@@ -3696,5 +3696,337 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R906: All-Clubs export ignores active spell filter, keeps export enabled on empty filtered spell, and flushes dirty drafts before exporting', async () => {
+    const wrexhamSnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 1,
+        points: 98,
+        players: [makePlayer({ uid: 101, name: 'Paul Mullin', ability: 3.5 })],
+      }),
+      capturedAt: '2026-05-15T10:00:00.000Z',
+    };
+    const coventrySnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'coventry.fm',
+        inGameDate: '10/01/2029',
+        clubName: 'Coventry City',
+        divisionName: 'Championship',
+        seasonLabel: '2028/29',
+        leaguePosition: 7,
+        points: 42,
+        players: [makePlayer({ uid: 201, name: 'Ben Sheaf', ability: 4.0 })],
+      }),
+      capturedAt: '2029-01-10T10:00:00.000Z',
+    };
+    const wrexhamChapter: ChronicleChapter = {
+      id: 'wrx-export-1',
+      clubScope: 'wrexham_afc',
+      title: 'Wrexham Title Run',
+      kicker: '2025/26',
+      pullQuote: '',
+      body: 'Original Wrexham narrative.',
+      startDate: '01/08/2025',
+      endDate: '15/05/2026',
+      sortOrder: 0,
+      createdAt: '2025-08-01T10:00:00.000Z',
+      updatedAt: '2026-05-15T10:00:00.000Z',
+    };
+
+    const blobs: string[] = [];
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      if (blob instanceof Blob) {
+        void blob.text().then((txt) => blobs.push(txt));
+      }
+      return 'blob:r906-export';
+    };
+    URL.revokeObjectURL = () => {};
+
+    restoreDb = installInMemoryChronicleDb([wrexhamChapter], [wrexhamSnap, coventrySnap]);
+    try {
+      // No players or matches so recapReport.hasData is false -> export relies on allChapters.length > 0
+      render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="coventry city" sessionResetNonce={0}>
+          <SaveChroniclePanel
+            clubName="Coventry City"
+            saveDate="10/01/2029"
+            players={[]}
+            matches={[]}
+            refreshToken="r906-spell-export"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.ok(screen.getByRole('region', { name: 'Road to Here' }));
+      });
+
+      // Switch to All Clubs, edit Wrexham chapter without blurring, then select empty Coventry spell
+      fireEvent.click(screen.getByRole('button', { name: 'All Clubs' }));
+      const titleInput = (await waitFor(() => screen.getByLabelText('Title'))) as HTMLInputElement;
+      fireEvent.change(titleInput, { target: { value: 'Wrexham Updated Before Spell Switch' } });
+
+      // Clicking Coventry spell persists the dirty Wrexham draft and filters list to 0 chapters
+      const spellBtns = screen
+        .getByRole('region', { name: 'Road to Here' })
+        .querySelectorAll('button');
+      fireEvent.click(spellBtns[1]!);
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/No chapters written for Coventry City yet/i));
+      });
+
+      // Verify Wrexham edit was persisted to IndexedDB
+      const storedAfterSpell = await listAllChronicleChapters();
+      assert.equal(storedAfterSpell[0]?.title, 'Wrexham Updated Before Spell Switch');
+
+      // Export buttons remain enabled in All Clubs mode even though active spell has 0 chapters
+      const htmlBtn = screen.getByRole('button', {
+        name: /Export Chronicle HTML/i,
+      }) as HTMLButtonElement;
+      const mdBtn = screen.getByRole('button', { name: /Export Markdown/i }) as HTMLButtonElement;
+      assert.equal(htmlBtn.disabled, false);
+      assert.equal(mdBtn.disabled, false);
+
+      await act(async () => {
+        fireEvent.click(htmlBtn);
+        await harness.flushMicrotasks(10);
+      });
+      await waitFor(() => {
+        assert.equal(blobs.length, 1);
+      });
+      await act(async () => {
+        fireEvent.click(mdBtn);
+        await harness.flushMicrotasks(10);
+      });
+      await waitFor(() => {
+        assert.equal(blobs.length, 2);
+      });
+
+      // Both HTML and Markdown include Wrexham's updated chapter and full Road to Here
+      assert.match(blobs[0], /Wrexham Updated Before Spell Switch/);
+      assert.match(blobs[0], /Road to Here/);
+      assert.match(blobs[0], /Wrexham AFC/);
+      assert.match(blobs[0], /Coventry City/);
+      assert.match(blobs[1], /Wrexham Updated Before Spell Switch/);
+      assert.match(blobs[1], /## Road to Here/);
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
+  });
+
+  test('R906: storage failure retains pending draft, warns on beforeunload, and overlays latest text on export', async () => {
+    const ch1: ChronicleChapter = {
+      id: 'fail-ch-1',
+      clubScope: 'ajax',
+      title: 'Stored Ajax Title',
+      kicker: '2026/27',
+      pullQuote: '',
+      body: 'Stored Ajax body.',
+      startDate: '01/08/2026',
+      endDate: '15/05/2027',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2027-05-15T10:00:00.000Z',
+    };
+    const ch2: ChronicleChapter = {
+      id: 'fail-ch-2',
+      clubScope: 'psv',
+      title: 'Stored PSV Title',
+      kicker: '2025/26',
+      pullQuote: '',
+      body: 'Stored PSV body.',
+      startDate: '01/08/2025',
+      endDate: '15/05/2026',
+      sortOrder: 0,
+      createdAt: '2025-08-01T10:00:00.000Z',
+      updatedAt: '2026-05-15T10:00:00.000Z',
+    };
+
+    const blobs: string[] = [];
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      if (blob instanceof Blob) {
+        void blob.text().then((txt) => blobs.push(txt));
+      }
+      return 'blob:r906-fail';
+    };
+    URL.revokeObjectURL = () => {};
+
+    const toasts: FeedbackMessage[] = [];
+    const unsubFeedback = subscribeFeedback((evt) => {
+      toasts.push(evt);
+    });
+
+    restoreDb = installInMemoryChronicleDb([ch1, ch2], [], { failPut: () => true });
+    try {
+      render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="ajax" sessionResetNonce={0}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="15/05/2027"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="r906-storage-fail"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      const titleInput = (await waitFor(() => screen.getByLabelText('Title'))) as HTMLInputElement;
+
+      // Clean state -> beforeunload does not preventDefault
+      const cleanEvent = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(cleanEvent);
+      assert.equal(cleanEvent.defaultPrevented, false);
+
+      // Edit chapter 1 without blurring -> dirty -> beforeunload warns
+      fireEvent.change(titleInput, { target: { value: 'In-Memory Unpersisted Title' } });
+      const dirtyEvent = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(dirtyEvent);
+      assert.equal(dirtyEvent.defaultPrevented, true);
+
+      // Switch to All Clubs -> putChapter fails, error toast shown, switch not blocked, state remains Unsaved
+      fireEvent.click(screen.getByRole('button', { name: 'All Clubs' }));
+      await waitFor(() => {
+        assert.ok(toasts.some((t) => t.tone === 'error' && /Could not save chapter/i.test(t.text)));
+      });
+      assert.equal(
+        screen.getByRole('button', { name: 'All Clubs' }).getAttribute('aria-pressed'),
+        'true',
+      );
+      assert.ok(screen.getByText('Unsaved'));
+
+      // beforeunload still warns because pendingDraftsRef is non-empty
+      const afterSwitchEvent = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(afterSwitchEvent);
+      assert.equal(afterSwitchEvent.defaultPrevented, true);
+
+      // Export Markdown -> attempts flush (fails), still overlays latest in-memory draft text
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+        await harness.flushMicrotasks(10);
+      });
+      await waitFor(() => {
+        assert.ok(blobs.length >= 1);
+      });
+      assert.match(blobs[0], /In-Memory Unpersisted Title/);
+      assert.match(blobs[0], /Stored PSV Title/);
+    } finally {
+      unsubFeedback();
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
+  });
+
+  test('R906: anchors past-spell chapter 1 & 2+ dates to spell bounds so Save Milestones match immediately, and Show all spells switches scope to All Clubs', async () => {
+    const wrexhamSnap1 = {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham_1.fm',
+        inGameDate: '01/08/2025',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 3,
+        points: 18,
+        balanceNum: 1_200_000,
+        players: [makePlayer({ uid: 101, name: 'Paul Mullin', ability: 3.5 })],
+      }),
+      capturedAt: '2025-08-01T10:00:00.000Z',
+    };
+    const wrexhamSnap2 = {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham_2.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 1,
+        points: 98,
+        balanceNum: 3_400_000,
+        players: [makePlayer({ uid: 101, name: 'Paul Mullin', ability: 3.5 })],
+      }),
+      capturedAt: '2026-05-15T10:00:00.000Z',
+    };
+    const coventrySnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'coventry_1.fm',
+        inGameDate: '10/01/2029',
+        clubName: 'Coventry City',
+        divisionName: 'Championship',
+        seasonLabel: '2028/29',
+        leaguePosition: 7,
+        points: 42,
+        balanceNum: 8_500_000,
+        players: [makePlayer({ uid: 201, name: 'Ben Sheaf', ability: 4.0 })],
+      }),
+      capturedAt: '2029-01-10T10:00:00.000Z',
+    };
+
+    restoreDb = installInMemoryChronicleDb([], [wrexhamSnap1, wrexhamSnap2, coventrySnap]);
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="coventry city" sessionResetNonce={0}>
+        <SaveChroniclePanel
+          clubName="Coventry City"
+          saveDate="10/01/2029"
+          players={[makePlayer({ uid: 201, name: 'Ben Sheaf', ability: 4.0 })]}
+          matches={[makeMatch({ date: '10/01/2029', opponent: 'Leeds' })]}
+          refreshToken="r906-past-spell-dates"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const roadRegion = await waitFor(() => screen.getByRole('region', { name: 'Road to Here' }));
+    // Start in This Club scope, click current club spell card (Coventry), then click Show all spells -> switches to All Clubs
+    assert.equal(
+      screen.getByRole('button', { name: 'This Club' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    const spellBtns = roadRegion.querySelectorAll('button');
+    fireEvent.click(spellBtns[1]!);
+    const showAllBtn = await waitFor(() =>
+      screen.getByRole('button', { name: /Show all spells/i }),
+    );
+    fireEvent.click(showAllBtn);
+    await waitFor(() => {
+      assert.equal(
+        screen.getByRole('button', { name: 'All Clubs' }).getAttribute('aria-pressed'),
+        'true',
+      );
+    });
+
+    // Select past spell (Wrexham AFC) and create Chapter 1 -> anchored to 01/08/2025 .. 15/05/2026
+    const wrexhamSpellBtn = screen
+      .getByRole('region', { name: 'Road to Here' })
+      .querySelectorAll('button')[0] as HTMLButtonElement;
+    fireEvent.click(wrexhamSpellBtn);
+    fireEvent.click(
+      await waitFor(() => screen.getByRole('button', { name: /Start First Chapter/i })),
+    );
+
+    await waitFor(() => {
+      assert.equal((screen.getByLabelText('Start Date') as HTMLInputElement).value, '01/08/2025');
+      assert.equal((screen.getByLabelText('End Date') as HTMLInputElement).value, '15/05/2026');
+    });
+    assert.ok(screen.getByText(/Saved Snapshot · 2026-05-15/));
+    assert.equal(screen.queryByText(/No snapshot matched in range/i), null);
+
+    // Create Chapter 2 for the same past spell -> anchored to 15/05/2026 .. 15/05/2026 (matches snapshot immediately)
+    fireEvent.click(screen.getByRole('button', { name: /Add Chapter/i }));
+    await waitFor(() => {
+      assert.equal((screen.getByLabelText('Start Date') as HTMLInputElement).value, '15/05/2026');
+      assert.equal((screen.getByLabelText('End Date') as HTMLInputElement).value, '15/05/2026');
+    });
+    assert.ok(screen.getByText(/Saved Snapshot · 2026-05-15/));
+    assert.equal(screen.queryByText(/No snapshot matched in range/i), null);
   });
 });

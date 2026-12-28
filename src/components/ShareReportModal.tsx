@@ -28,7 +28,13 @@ import type {
 } from '../utils/shortlistShareBuilder';
 import type { SeasonRecapInput, SeasonRecapReport } from '../utils/seasonRecapAwards';
 import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
-import type { EnrichedChronicleChapter, enrichChronicleChapters } from '../utils/saveChronicle';
+import { normalizeChronicleClubScope } from '../utils/chronicleScope';
+import type {
+  CareerClubSpell,
+  ChronicleScope,
+  EnrichedChronicleChapter,
+  SaveChronicleExportInput,
+} from '../utils/saveChronicle';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
@@ -144,10 +150,12 @@ function getRequiredDependenciesForKind(
   }
 }
 
+type ChronicleModule = typeof import('../utils/saveChronicle');
+
 interface ChronicleLoadResult {
   chapters: ChronicleChapter[];
   snapshots: SaveHistoryPoint[];
-  enricher: typeof enrichChronicleChapters;
+  module: ChronicleModule;
 }
 
 interface ShareReportModalProps {
@@ -192,6 +200,22 @@ export const REPORT_HINTS: Record<ReportKind, string> = {
 
 const EMPTY_SHORTLISTS: ShortlistRecord[] = [];
 const EMPTY_TARGETS: RecruitmentTarget[] = [];
+const EMPTY_ENRICHED_CHAPTERS: EnrichedChronicleChapter[] = [];
+
+function hasMultiClubChronicleData(
+  spells: ReadonlyArray<CareerClubSpell>,
+  chapters: ReadonlyArray<ChronicleChapter>,
+  activeClubScope: string,
+): boolean {
+  if (spells.length > 1) return true;
+  const scopes = new Set<string>();
+  for (const spell of spells) scopes.add(spell.clubScope);
+  for (const chapter of chapters) {
+    scopes.add(chapter.clubScope);
+    if (chapter.clubScope !== activeClubScope) return true;
+  }
+  return scopes.size > 1;
+}
 
 const actionClass =
   'min-h-[48px] w-full inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-3 py-2 text-left text-sm font-semibold text-slate-100 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed';
@@ -315,6 +339,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [chronicleChapters, setChronicleChapters] = useState<ChronicleChapter[]>([]);
   const [chronicleSnapshots, setChronicleSnapshots] = useState<SaveHistoryPoint[]>([]);
+  const [chronicleScopeOverride, setChronicleScopeOverride] = useState<ChronicleScope | null>(null);
   const [loadedChronicleKey, setLoadedChronicleKey] = useState<string | null>(null);
   const [idbSyncNonce, setIdbSyncNonce] = useState<number>(0);
   const [seasonRecapBuilder, setSeasonRecapBuilder] = useState<
@@ -327,9 +352,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const [shortlistBuilder, setShortlistBuilder] = useState<
     typeof buildShareableShortlistOptions | null
   >(null);
-  const [chronicleEnricher, setChronicleEnricher] = useState<typeof enrichChronicleChapters | null>(
-    null,
-  );
+  const [chronicleModule, setChronicleModule] = useState<ChronicleModule | null>(null);
   const [dependencies, setDependencies] =
     useState<Record<ReportDependencyKey, ReportDependencyState>>(INITIAL_DEPENDENCIES);
   const [retryNonces, setRetryNonces] =
@@ -340,8 +363,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     key: string;
     promise: Promise<ChronicleLoadResult>;
   } | null>(null);
-  const chronicleEnricherRef = useRef<typeof enrichChronicleChapters | null>(null);
-  chronicleEnricherRef.current = chronicleEnricher;
+  const chronicleModuleRef = useRef<ChronicleModule | null>(null);
+  chronicleModuleRef.current = chronicleModule;
 
   const chronicleDataKey = `${clubName}|${isDemoMode ? 'demo' : 'real'}|${sessionResetNonce}|${idbSyncNonce}`;
 
@@ -360,6 +383,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     if (isOpen) {
       setKind(initialKind);
       setShareUrl(null);
+      setChronicleScopeOverride(null);
       if (failedDepsRef.current.size > 0) {
         failedDepsRef.current.clear();
         failedChronicleKeyRef.current = null;
@@ -434,14 +458,18 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     setDependencies,
   });
 
+  useEffect(() => {
+    setChronicleScopeOverride(null);
+  }, [clubName, isDemoMode, sessionResetNonce]);
+
   const loadChronicleData = useCallback(async (): Promise<ChronicleLoadResult> => {
-    const existingEnricher = chronicleEnricherRef.current;
-    const [storageMod, chronicleMod] = await Promise.all([
+    const existingModule = chronicleModuleRef.current;
+    const [storageMod, loadedModule] = await Promise.all([
       resolvedLoaders.loadChronicleStorage(),
-      existingEnricher ? Promise.resolve(null) : resolvedLoaders.loadChronicleEnricher(),
+      existingModule ? Promise.resolve(null) : resolvedLoaders.loadChronicleEnricher(),
     ]);
-    const enricher = chronicleMod ? chronicleMod.enrichChronicleChapters : existingEnricher;
-    if (!enricher) {
+    const module = loadedModule ?? existingModule;
+    if (!module) {
       throw new Error('Chronicle enricher unavailable');
     }
     const adapter = storageMod.createChronicleStorageAdapter({
@@ -450,20 +478,20 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       sessionResetNonce,
     });
     const [loadedChapters, loadedSnapshots] = await Promise.all([
-      adapter.listChapters(clubName),
+      adapter.listAllChapters(),
       adapter.listHistoryPoints(),
     ]);
     return {
       chapters: loadedChapters,
-      snapshots: loadedSnapshots,
-      enricher,
+      snapshots: isDemoMode ? [] : loadedSnapshots,
+      module,
     };
-  }, [resolvedLoaders, isDemoMode, storage, sessionResetNonce, clubName]);
+  }, [resolvedLoaders, isDemoMode, storage, sessionResetNonce]);
 
   const needsSaveChronicle = isOpen && kind === 'save_chronicle';
   useEffect(() => {
     if (!needsSaveChronicle) return;
-    if (loadedChronicleKey === chronicleDataKey && chronicleEnricherRef.current) return;
+    if (loadedChronicleKey === chronicleDataKey && chronicleModuleRef.current) return;
     if (
       failedDepsRef.current.has('save_chronicle') &&
       failedChronicleKeyRef.current === chronicleDataKey
@@ -482,7 +510,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     void loadPromise
       .then((result) => {
         if (cancelled) return;
-        setChronicleEnricher(() => result.enricher);
+        setChronicleModule(result.module);
         setChronicleChapters(result.chapters);
         setChronicleSnapshots(result.snapshots);
         setLoadedChronicleKey(chronicleDataKey);
@@ -668,7 +696,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           return (
             dependencies.save_chronicle.phase === 'ready' &&
             loadedChronicleKey === chronicleDataKey &&
-            Boolean(chronicleEnricher)
+            Boolean(chronicleModule)
           );
       }
     },
@@ -681,7 +709,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       dependencies.save_chronicle.phase,
       loadedChronicleKey,
       chronicleDataKey,
-      chronicleEnricher,
+      chronicleModule,
     ],
   );
 
@@ -765,28 +793,60 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     [seasonRecapBuilder, seasonRecapInput],
   );
 
-  const enrichedChronicleChapters = useMemo(
+  const activeClubScope = useMemo(() => normalizeChronicleClubScope(clubName), [clubName]);
+
+  const careerSpells = useMemo<CareerClubSpell[]>(
     () =>
-      chronicleEnricher
-        ? chronicleEnricher({
-            clubName,
-            chapters: chronicleChapters,
-            snapshots: chronicleSnapshots,
-            matches,
-            recapReport: seasonRecapReport,
+      chronicleModule
+        ? chronicleModule.selectCareerClubSpells(chronicleSnapshots, {
+            activeClubName: clubName,
             currencySymbol: shareCurrency,
           })
         : [],
+    [chronicleModule, chronicleSnapshots, clubName, shareCurrency],
+  );
+
+  const hasMultiClubChronicle = useMemo(
+    () => hasMultiClubChronicleData(careerSpells, chronicleChapters, activeClubScope),
+    [careerSpells, chronicleChapters, activeClubScope],
+  );
+
+  const effectiveChronicleScope: ChronicleScope = hasMultiClubChronicle
+    ? (chronicleScopeOverride ?? 'all')
+    : 'club';
+
+  const chronicleExportPayload = useMemo<SaveChronicleExportInput | null>(
+    () =>
+      chronicleModule
+        ? chronicleModule.buildSaveChronicleExportPayload({
+            clubName,
+            saveDate,
+            scope: effectiveChronicleScope,
+            chapters: chronicleChapters,
+            snapshots: chronicleSnapshots,
+            matches,
+            careerSpells,
+            recap: seasonRecapReport,
+            currencySymbol: shareCurrency,
+            isDemoMode,
+          })
+        : null,
     [
-      chronicleEnricher,
+      chronicleModule,
       clubName,
+      saveDate,
+      effectiveChronicleScope,
       chronicleChapters,
       chronicleSnapshots,
       matches,
+      careerSpells,
       seasonRecapReport,
       shareCurrency,
+      isDemoMode,
     ],
   );
+
+  const enrichedChronicleChapters = chronicleExportPayload?.chapters ?? EMPTY_ENRICHED_CHAPTERS;
 
   const context: ReportContext = useMemo(
     () => ({
@@ -1031,17 +1091,21 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     return mod.buildSeasonRecapReport(seasonRecapInput);
   };
 
-  const resolveChronicleChapters = async (
+  const resolveChronicleExportPayload = async (
     recap: SeasonRecapReport,
-  ): Promise<EnrichedChronicleChapter[]> => {
-    if (loadedChronicleKey === chronicleDataKey && chronicleEnricher) {
-      return chronicleEnricher({
+  ): Promise<SaveChronicleExportInput> => {
+    if (loadedChronicleKey === chronicleDataKey && chronicleModule) {
+      return chronicleModule.buildSaveChronicleExportPayload({
         clubName,
+        saveDate,
+        scope: effectiveChronicleScope,
         chapters: chronicleChapters,
         snapshots: chronicleSnapshots,
         matches,
-        recapReport: recap,
+        careerSpells,
+        recap,
         currencySymbol: shareCurrency,
+        isDemoMode,
       });
     }
     const inFlight =
@@ -1049,18 +1113,33 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         ? chronicleLoadRef.current.promise
         : loadChronicleData();
     const result = await inFlight;
-    setChronicleEnricher(() => result.enricher);
+    setChronicleModule(result.module);
     setChronicleChapters(result.chapters);
     setChronicleSnapshots(result.snapshots);
     setLoadedChronicleKey(chronicleDataKey);
     setDependencyState('save_chronicle', { phase: 'ready', error: null });
-    return result.enricher({
+    const loadedSpells = result.module.selectCareerClubSpells(result.snapshots, {
+      activeClubName: clubName,
+      currencySymbol: shareCurrency,
+    });
+    const resolvedScope: ChronicleScope = hasMultiClubChronicleData(
+      loadedSpells,
+      result.chapters,
+      activeClubScope,
+    )
+      ? (chronicleScopeOverride ?? 'all')
+      : 'club';
+    return result.module.buildSaveChronicleExportPayload({
       clubName,
+      saveDate,
+      scope: resolvedScope,
       chapters: result.chapters,
       snapshots: result.snapshots,
       matches,
-      recapReport: recap,
+      careerSpells: loadedSpells,
+      recap,
       currencySymbol: shareCurrency,
+      isDemoMode,
     });
   };
 
@@ -1121,16 +1200,10 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         resolveSeasonRecapReport(),
         resolvedLoaders.loadChronicleExport(),
       ]);
-      const chapters = isChronicle ? await resolveChronicleChapters(recap) : [];
+      const chroniclePayload = isChronicle ? await resolveChronicleExportPayload(recap) : null;
       const exportRecap = isChronicle ? recap : await resolveSeasonRecapForExport(recap);
-      const html = isChronicle
-        ? exportMod.buildSaveChronicleHtml({
-            clubName,
-            saveDate,
-            chapters,
-            recap: recap.hasData ? recap : null,
-            isDemoMode,
-          })
+      const html = chroniclePayload
+        ? exportMod.buildSaveChronicleHtml(chroniclePayload)
         : exportMod.buildSeasonRecapHtml(exportRecap, { isDemoMode });
       const filename = exportMod.buildChronicleExportFilename(
         clubName,
@@ -1141,7 +1214,12 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       );
       const ok = downloadTextFile(filename, html, 'text/html');
       if (ok) {
-        captureEvent('report_exported', { report_kind: kind, format: 'html' });
+        captureEvent(
+          'report_exported',
+          chroniclePayload
+            ? { report_kind: kind, format: 'html', chronicle_scope: chroniclePayload.scope }
+            : { report_kind: kind, format: 'html' },
+        );
         notify(`${REPORT_LABELS[kind]} HTML saved.`);
       } else {
         reportExportFailure('html', 'download');
@@ -1164,16 +1242,10 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         resolveSeasonRecapReport(),
         resolvedLoaders.loadChronicleExport(),
       ]);
-      const chapters = isChronicle ? await resolveChronicleChapters(recap) : [];
+      const chroniclePayload = isChronicle ? await resolveChronicleExportPayload(recap) : null;
       const exportRecap = isChronicle ? recap : await resolveSeasonRecapForExport(recap);
-      const markdown = isChronicle
-        ? exportMod.buildSaveChronicleMarkdown({
-            clubName,
-            saveDate,
-            chapters,
-            recap: recap.hasData ? recap : null,
-            isDemoMode,
-          })
+      const markdown = chroniclePayload
+        ? exportMod.buildSaveChronicleMarkdown(chroniclePayload)
         : exportMod.buildSeasonRecapMarkdown(exportRecap, { isDemoMode });
       const filename = exportMod.buildChronicleExportFilename(
         clubName,
@@ -1184,7 +1256,12 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       );
       const ok = downloadTextFile(filename, markdown, 'text/markdown');
       if (ok) {
-        captureEvent('report_exported', { report_kind: kind, format: 'markdown' });
+        captureEvent(
+          'report_exported',
+          chroniclePayload
+            ? { report_kind: kind, format: 'markdown', chronicle_scope: chroniclePayload.scope }
+            : { report_kind: kind, format: 'markdown' },
+        );
         notify(`${REPORT_LABELS[kind]} Markdown saved.`);
       } else {
         reportExportFailure('markdown', 'download');
@@ -1395,6 +1472,43 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                   a shortlist link.
                 </p>
               )}
+            </div>
+          )}
+
+          {kind === 'save_chronicle' && isActiveReportReady && hasMultiClubChronicle && (
+            <div className="pt-1 space-y-1.5">
+              <span className="block type-label font-semibold uppercase tracking-wider text-slate-400">
+                Chronicle scope
+              </span>
+              <div
+                role="group"
+                aria-label="Chronicle scope"
+                className="inline-flex items-center rounded-xl border border-slate-700 bg-slate-900 p-0.5"
+              >
+                {(
+                  [
+                    ['club', 'This Club'],
+                    ['all', 'All Clubs'],
+                  ] as const
+                ).map(([scopeKey, label]) => {
+                  const active = effectiveChronicleScope === scopeKey;
+                  return (
+                    <button
+                      key={scopeKey}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setChronicleScopeOverride(scopeKey)}
+                      className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-sky-500/15 border border-sky-500/40 text-sky-300'
+                          : 'border border-transparent text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </section>

@@ -42,8 +42,9 @@ export const PERFORMANCE_BUDGETS = {
     // R905: Scoped Tailwind v4 scanning (`source(none)` + `@source`), subsetted Outfit font to latin/latin-ext (`-4.4 KB` / `-1` precache entry), removed `@custom-variant dark` and converted 4,327 `dark:*` utilities across 114 production files into direct dark-theme classes (`totalDistBytes` `5,338,167 → 5,198,738 B`, `totalJsGzipBytes` `1,231,087 → 1,223,161 B`, `initialCssGzipBytes` `28,993 → 24,230 B`, `precacheEntries` `24 → 23`); tightened `totalDistBytes` (`5_345_000 → 5_280_000`) and `initialCssGzipBytes` (`30_000 → 27_500`) while keeping `totalJsGzipBytes` (`1_235_000`) and `precacheEntries` (`30`) with comfortable headroom for upcoming chunk-splitting PRs.
     // R907: +~1.3 KB gzip from progressive pagination controls in HireTargetsPanel, JobMarketPanel, and LeaguePlayerLeadersView plus lifted leaderboard memoization in LeagueReportPanel (`totalJsGzipBytes` `1,235,989 B` vs `1,235,000 B`; totalDist, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R911: +~0.5 KB gzip from forwarding live board objectives into Journey Report payloads, normalizing non-positive league positions, prioritizing merged export squads in analyst dispatch, and adding currencySymbol to analyst snapshot cache keys (`totalJsGzipBytes` `1,240,182 B` vs `1,240,000 B`; totalDist, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+    // R906: +~0.6 KB gzip from shared buildSaveChronicleExportPayload helper, ShareReportModal multi-club scope toggle, SaveChroniclePanel dirty-draft auto-flush + beforeunload guard, and past-spell chapter date anchoring (`totalJsGzipBytes` `1,243,609 B` vs `1,243,000 B`; totalDist, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     totalDistBytes: 5_280_000,
-    totalJsGzipBytes: 1_243_000,
+    totalJsGzipBytes: 1_246_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,
     initialShellGzipBytes: 180_000,
