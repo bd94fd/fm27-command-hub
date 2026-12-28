@@ -203,14 +203,6 @@ export function formatExactWeeklyWage(
   return formatWeeklyAmount(amount, currencySymbol);
 }
 
-/** Signed compact currency delta (`+£12K`, `-€1.20M`, or `MISSING_VALUE`). */
-export function formatSignedMoneyDelta(
-  amount: number | null | undefined,
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
-): string {
-  return formatSignedClubMoney(amount, currencySymbol);
-}
-
 /** Signed weekly wage delta (`+£1,200/wk`, `-€450/wk`, `£0/wk`, or `MISSING_VALUE`). */
 export function formatSignedWeeklyWageDelta(
   amount: number | null | undefined,

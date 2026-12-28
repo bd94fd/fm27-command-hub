@@ -432,8 +432,6 @@ describe('R528 ARIA contracts across 10 components', () => {
     // 3. AnalystComposer (preserves ref forwarding + aria-haspopup="menu")
     const ac = render(
       <AnalystComposer
-        messageInput=""
-        onMessageInputChange={() => {}}
         onSubmit={() => {}}
         isSending={false}
         isDecoding={false}

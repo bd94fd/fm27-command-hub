@@ -6,7 +6,6 @@ import {
   preparePaletteIndex,
   rankPaletteItems,
   rankPreparedPaletteItems,
-  scorePaletteItem,
   type RankableItem,
 } from './paletteSearch';
 
@@ -37,8 +36,19 @@ test('an exact name wins over a longer name', () => {
 });
 
 test('searching ignores case and surrounding spaces', () => {
-  assert.equal(scorePaletteItem(item('Declan Rice', 'Squad Player'), '  RICE '), 80);
-  assert.equal(scorePaletteItem(item('Declan Rice', 'Squad Player'), 'DEC'), 100);
+  const items = [
+    item('Declan Rice', 'Squad Player'),
+    item('Rice Cooker', 'Navigation', 'Contains rice in title'),
+    item('Declan Smith', 'Staff'),
+  ];
+  assert.deepEqual(
+    rankPaletteItems(items, '  RICE ').map((r) => r.title),
+    ['Rice Cooker', 'Declan Rice'],
+  );
+  assert.deepEqual(
+    rankPaletteItems(items, '  DEC ').map((r) => r.title),
+    ['Declan Rice', 'Declan Smith'],
+  );
 });
 
 test('one long category cannot push the others out of the list', () => {
@@ -134,6 +144,26 @@ test('R641: hiddenWhenEmpty items are omitted on empty queries and returned when
   );
 });
 
+function referenceScorePaletteItem(entry: RankableItem, query: string): number {
+  const q = query.toLowerCase().trim();
+  if (!q) return 0;
+  const title = entry.title.toLowerCase().trim();
+  const subtitle = (entry.subtitle ?? '').toLowerCase().trim();
+  const category = entry.category.toLowerCase().trim();
+  const keywords = (entry.keywords ?? []).map((kw) => kw.toLowerCase().trim()).filter(Boolean);
+
+  if (title === q) return 120;
+  if (title.startsWith(q)) return 100;
+  if (title.split(/[\s,/.-]+/).some((word) => word.startsWith(q))) return 80;
+  if (keywords.some((kw) => kw === q)) return 70;
+  if (title.includes(q)) return 60;
+  if (keywords.some((kw) => kw.startsWith(q))) return 55;
+  if (keywords.some((kw) => kw.includes(q))) return 40;
+  if (subtitle.includes(q)) return 30;
+  if (category.includes(q)) return 15;
+  return 0;
+}
+
 function referenceRankPaletteItems<T extends RankableItem>(
   items: readonly T[],
   query: string,
@@ -146,7 +176,7 @@ function referenceRankPaletteItems<T extends RankableItem>(
   if (!q) return items.filter((entry) => !entry.hiddenWhenEmpty).slice(0, emptyLimit);
 
   const scored = items
-    .map((entry) => ({ item: entry, score: scorePaletteItem(entry, q) }))
+    .map((entry) => ({ item: entry, score: referenceScorePaletteItem(entry, q) }))
     .filter((entry) => entry.score > 0)
     .sort(
       (a, b) =>

@@ -11,7 +11,6 @@
 import React, { useCallback } from 'react';
 import type { ComponentProps } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
-import { FeedbackToast, FeedbackToastHost } from '../FeedbackToast';
 import { OverlayBoundary } from '../LazyBoundary';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, SelectTabHandler } from '../../utils/navigationUrl';
@@ -26,7 +25,7 @@ import type {
   RecruitmentTarget,
 } from '../../types/fmSave';
 import type { MatchLogEntry, PlayerRecord, ShortlistRecord, StaffRecord } from '../../types/fm27';
-import type { FeedbackMessage, FeedbackTone } from '../../utils/feedbackBus';
+import type { FeedbackTone } from '../../utils/feedbackBus';
 import type { RecentView } from '../../utils/viewPreferences';
 import type { CalibrationLabTab } from '../Fm27BinaryCalibrationLab';
 import {
@@ -103,7 +102,6 @@ const SaveLibraryDrawer = createRetryableLazy(() =>
 const EMPTY_SHORTLIST_UPGRADES: ShortlistTargetAdvice[] = [];
 const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
 const EMPTY_CUSTOM_SLOTS: PersistedCustomSlot[] = [];
-const NOOP_DISMISS_TOAST = (_id: number) => {};
 
 export interface AppOverlaysProps {
   activeTab: ActiveTab;
@@ -144,7 +142,6 @@ export interface AppOverlaysProps {
   onCompareReplacement?: (target: RecruitmentTarget, departingPlayer: PlayerRecord) => void;
   onCloseCompareReplacement?: () => void;
   onToggleTrackTarget?: (target: RecruitmentTarget) => void;
-  feedbackMessage?: FeedbackMessage | null;
   confirmResetPending: boolean;
   isClearingMemory?: boolean;
   resetStatusMessage?: string;
@@ -205,7 +202,6 @@ export interface AppOverlaysProps {
   onCancelHubAccessModal?: () => void;
   onResetHubAccessToken?: () => void;
   onClearMemory: () => void;
-  onDismissToast?: (id: number) => void;
   onToast: (message: string, tone?: FeedbackTone) => void;
   onTrackPlayer: (player: PlayerRecord) => void;
   onToggleTrack: ComponentProps<typeof PlayerDetailModal>['onToggleTrack'];
@@ -255,7 +251,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onCompareReplacement,
     onCloseCompareReplacement,
     onToggleTrackTarget,
-    feedbackMessage,
     confirmResetPending,
     isClearingMemory = false,
     resetStatusMessage = '',
@@ -316,7 +311,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onCancelHubAccessModal,
     onResetHubAccessToken,
     onClearMemory,
-    onDismissToast,
     onToast,
     onTrackPlayer,
     onToggleTrack,
@@ -384,7 +378,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
       : (hydratedFmSave?.recruitmentTargets ??
         hydratedFmSave?.decodedPayload?.recruitmentTargets ??
         EMPTY_RECRUITMENT_TARGETS);
-  const hasControlledToast = feedbackMessage !== undefined || onDismissToast !== undefined;
 
   return (
     <>
@@ -476,16 +469,6 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             onToast={onToast}
           />
         </OverlayBoundary>
-      )}
-
-      {/* Global Floating Toast Notification */}
-      {hasControlledToast ? (
-        <FeedbackToast
-          message={feedbackMessage ?? null}
-          onDismiss={onDismissToast ?? NOOP_DISMISS_TOAST}
-        />
-      ) : (
-        <FeedbackToastHost />
       )}
 
       {/* Global Modals & Drawers */}

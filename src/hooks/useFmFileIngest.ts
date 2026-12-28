@@ -38,7 +38,6 @@ import {
   trackImportStarted,
   type ImportEntryPoint,
   type ImportFileKind,
-  type SquadViewFormat,
 } from '../utils/activationFunnel';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
@@ -70,7 +69,6 @@ export {
   type StructuredExportDestination,
 };
 export { classifyImportFileKind, type ImportFileKind };
-export type SquadViewFileFormat = SquadViewFormat;
 export type SquadViewFailureReason =
   'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
 
@@ -149,7 +147,6 @@ export interface FmFileIngestOptions {
   isDemoMode?: boolean;
   isDeviceOnline: boolean;
   latestJourneyReport?: DeepJourneyReport | null;
-  messageInput?: string;
   getMessageInput?: () => string;
   onBackgroundSyncStatusChange?: (
     status: {
@@ -237,7 +234,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     isDemoMode = false,
     isDeviceOnline,
     latestJourneyReport,
-    messageInput,
     getMessageInput,
     onApplyDecodedFmSave,
     onRollbackInterimSave,
@@ -781,7 +777,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               hydratedSave: hydrated,
             };
 
-            const currentMessageInput = getMessageInput ? getMessageInput() : (messageInput ?? '');
+            const currentMessageInput = getMessageInput?.() ?? '';
             if (!currentMessageInput.trim()) {
               const intro = `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}).`;
               const syncPrompt = freshJourney

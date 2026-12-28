@@ -87,7 +87,6 @@ export interface MobileSheetFrameProps {
   closeAriaLabel?: string;
   bodyClassName?: string;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
-  disableWindowEscape?: boolean;
   children: React.ReactNode;
 }
 
@@ -111,7 +110,6 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
   closeAriaLabel = 'Close dialog',
   bodyClassName = 'p-4 sm:p-5',
   onKeyDown,
-  disableWindowEscape = false,
   children,
 }) => {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -119,7 +117,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [isBodyOverflowing, setIsBodyOverflowing] = useState(false);
   useSheetHistory(isOpen, onClose);
-  useModalDialog({ isOpen, onClose, surfaceRef, rootRef, disableEscape: disableWindowEscape });
+  useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
 
   useEffect(() => {
     if (!isOpen) {

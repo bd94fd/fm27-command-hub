@@ -84,9 +84,7 @@ const MONEY_FORMATTER_NAMES = [
   'formatCompactWeeklyWage',
   'formatWeeklyWage',
   'formatExactWeeklyWage',
-  'formatSignedMoneyDelta',
   'formatSignedWeeklyWageDelta',
-  'formatSignedCurrency',
 ];
 
 const MONEY_CALL_RX = new RegExp(`\\b(${MONEY_FORMATTER_NAMES.join('|')})\\s*\\(`, 'g');

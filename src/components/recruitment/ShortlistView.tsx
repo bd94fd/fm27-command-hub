@@ -1323,7 +1323,6 @@ interface ShortlistViewProps {
   ) => StorageWriteResult | boolean | void;
   onSelectPlayer?: (player: PlayerRecord) => void;
   snapshotResetNonce?: number;
-  initialFilter?: ShortlistFilterKey;
   initialFiltersOpen?: boolean;
   drilldown?: ShortlistDrilldownState;
   agentQuotes?: ShortlistAgentQuoteMap;
@@ -1492,7 +1491,6 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
   onImportScoutingTargets,
   onSelectPlayer,
   snapshotResetNonce = 0,
-  initialFilter = 'ALL',
   initialFiltersOpen = false,
   drilldown,
   agentQuotes = EMPTY_AGENT_QUOTES,
@@ -1520,9 +1518,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
   const { registerTarget: registerShortlistFocusTarget, requestFocus: requestShortlistFocus } =
     useInlineFocusHandoff();
   const [activeListId, setActiveListId] = useState<string>(IN_GAME_SHORTLIST_ID);
-  const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(
-    drilldown?.tier ?? initialFilter,
-  );
+  const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(drilldown?.tier ?? 'ALL');
   const [posFilter, setPosFilter] = useState<string>(drilldown?.position ?? 'ALL');
   const [search, setSearch] = useState<string>('');
   const deferredSearch = useDeferredValue(search);

@@ -83,6 +83,22 @@ export function useManagerActionRadar({
           )
         : []),
     ];
+    if (
+      storage &&
+      !isMemoryStorage(storage) &&
+      typeof document !== 'undefined' &&
+      typeof document.addEventListener === 'function'
+    ) {
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === 'visible') {
+          bumpRevision();
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      unsubs.push(() => {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      });
+    }
     return () => {
       for (const unsub of unsubs) unsub();
     };

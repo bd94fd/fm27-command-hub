@@ -21,7 +21,6 @@ import {
   formatOrdinal,
   formatSignedClubMoney,
   formatSignedCompactWeeklyWage,
-  formatSignedMoneyDelta,
   formatSignedWeeklyWageDelta,
   formatStarRating,
   formatWeeklyAmount,
@@ -148,10 +147,8 @@ test('formatExactWeeklyWage and formatSignedWeeklyWageDelta format exact, compac
   assert.equal(formatSignedWeeklyWageDelta(null, '£'), MISSING_VALUE);
 });
 
-test('formatCompactMoney, formatCompactCurrency, and formatSignedMoneyDelta respect currency symbol', () => {
+test('formatCompactMoney and formatCompactCurrency respect currency symbol', () => {
   assert.equal(formatCompactMoney(-749_000, '€'), '-€749K');
-  assert.equal(formatSignedMoneyDelta(-25_000, '€'), '-€25K');
-  assert.equal(formatSignedMoneyDelta(1_500_000, '£'), '+£1.50M');
 
   assert.equal(formatCompactCurrency(12_500_000, '€'), '€12.50M');
   assert.equal(formatCompactCurrency(1_500_000, '£'), '£1.50M');

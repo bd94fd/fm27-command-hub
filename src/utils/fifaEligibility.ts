@@ -207,80 +207,6 @@ export function normalizeNationName(raw?: string | null): string {
   return NATION_ALIASES[cleaned] ?? cleaned;
 }
 
-export function isSameNation(a?: string | null, b?: string | null): boolean {
-  const normA = normalizeNationName(a);
-  const normB = normalizeNationName(b);
-  return normA.length > 0 && normA === normB;
-}
-
-export function isEuEeaNation(nation?: string | null): boolean {
-  const norm = normalizeNationName(nation);
-  return norm.length > 0 && EU_EEA_NATIONS.has(norm);
-}
-
-export function isWorkPermitFreeForClub(
-  nation?: string | null,
-  managedClubCountry?: string | null,
-): boolean {
-  const normClub = normalizeNationName(managedClubCountry);
-  return isWorkPermitFreeNormalized(
-    normalizeNationName(nation),
-    normClub,
-    normClub.length > 0 && UK_HOME_NATIONS.has(normClub),
-    normClub.length > 0 && EU_EEA_NATIONS.has(normClub),
-  );
-}
-
-export function getTargetNationalities(
-  target: Pick<RecruitmentTarget, 'nationality' | 'secondNationality'>,
-): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of [target.nationality, target.secondNationality]) {
-    if (typeof raw !== 'string') continue;
-    const trimmed = raw.trim();
-    const norm = normalizeNationName(trimmed);
-    if (!norm || seen.has(norm)) continue;
-    seen.add(norm);
-    out.push(trimmed);
-  }
-  return out;
-}
-
-export function isDomesticTarget(
-  target: Pick<RecruitmentTarget, 'nationality' | 'secondNationality'>,
-  managedClubCountry?: string | null,
-): boolean {
-  const normClub = normalizeNationName(managedClubCountry);
-  if (!normClub) return false;
-  return getTargetNationalities(target).some((nat) => normalizeNationName(nat) === normClub);
-}
-
-export function hasEuEeaPassport(
-  target: Pick<RecruitmentTarget, 'nationality' | 'secondNationality'>,
-): boolean {
-  return getTargetNationalities(target).some((nat) => isEuEeaNation(nat));
-}
-
-export function needsNoWorkPermit(
-  target: Pick<RecruitmentTarget, 'nationality' | 'secondNationality'>,
-  managedClubCountry?: string | null,
-): boolean {
-  return getTargetNationalities(target).some((nat) =>
-    isWorkPermitFreeForClub(nat, managedClubCountry),
-  );
-}
-
-export function computeExactAgeOnDate(
-  birthDateIso?: string | null,
-  referenceDateIso?: string | null,
-): number | null {
-  return computeExactAgeFromParsedRef(
-    birthDateIso,
-    parseFmDate(referenceDateIso, { allowBareYear: false }),
-  );
-}
-
 function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -347,7 +273,7 @@ export function evaluateTargetEligibility(
       : (context.prepared ?? prepareFifaEligibilityContext(context));
   const { normClubCountry, clubIsEuEea, clubIsUkHomeNation, parsedGameDate } = prepared;
 
-  // Single-pass nationality extraction & normalization (avoids 4x getTargetNationalities calls)
+  // Single-pass nationality extraction & normalization to avoid redundant per-check passes
   const nationalities: string[] = [];
   const firstTrimmed = typeof target.nationality === 'string' ? target.nationality.trim() : '';
   const normPrimaryNat = firstTrimmed ? normalizeNationName(firstTrimmed) : '';

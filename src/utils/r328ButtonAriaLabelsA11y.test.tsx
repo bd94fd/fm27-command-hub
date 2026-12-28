@@ -22,7 +22,6 @@ import type { BackgroundSyncStatus } from '../components/shell/backgroundSync';
 import { SquadCompareView } from '../components/squad/SquadCompareView';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import { buildVisiblePrefixAriaLabel } from './accessibleName';
-import { findShortlistCoverTargets } from './pitchShortlistCover';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { SolvedSlot } from './bestXiSolver';
@@ -202,7 +201,6 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
   test('PitchPositionCoverSheet VS Starter button prefixes aria-label with visible text (G208)', () => {
     const starter = makeStarter();
     const slot = makeSlot(starter);
-    const shortlistCandidates = findShortlistCoverTargets([makeTarget()], slot, {}, 3);
 
     const html = renderToStaticMarkup(
       React.createElement(PitchPositionCoverSheet, {
@@ -210,7 +208,7 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
         onClose: () => {},
         slot,
         candidates: [],
-        shortlistCandidates,
+        recruitmentTargets: [makeTarget()],
         onAskAnalyst: () => {},
       }),
     );
@@ -436,13 +434,7 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
 
     const { container } = render(
       <CurrencyProvider currencySymbol="£">
-        <SquadCompareView
-          players={[playerA, playerB, playerC]}
-          comparePlayerA={playerA}
-          comparePlayerB={playerB}
-          setCompareAId={() => {}}
-          setCompareBId={() => {}}
-        />
+        <SquadCompareView players={[playerA, playerB, playerC]} />
       </CurrencyProvider>,
     );
 
@@ -526,13 +518,7 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
 
     const { container } = render(
       <CurrencyProvider currencySymbol="£">
-        <SquadCompareView
-          players={[playerA, playerB, playerC]}
-          comparePlayerA={playerA}
-          comparePlayerB={playerB}
-          setCompareAId={() => {}}
-          setCompareBId={() => {}}
-        />
+        <SquadCompareView players={[playerA, playerB, playerC]} />
       </CurrencyProvider>,
     );
 

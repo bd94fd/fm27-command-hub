@@ -18,7 +18,7 @@ import {
   type SquadColumnId,
 } from '../../utils/squadViewHelpers';
 import { MISSING_VALUE } from '../../utils/formatting';
-import { durabilityBadgeClass, physicalTierClass, renderColumnValue } from './squadBadges';
+import { physicalTierClass, renderColumnValue } from './squadBadges';
 
 function makeEnrichedRow(
   playerOverrides: Parameters<typeof makeComponentPlayer>[0] = {},
@@ -43,11 +43,7 @@ describe('R591 squadBadges behavioral DOM suite', () => {
     harness.cleanup();
   });
 
-  test('durabilityBadgeClass and physicalTierClass map every tier cleanly', () => {
-    for (const tier of ['Ironman', 'Reliable', 'Manage Load', 'Fragile', 'Unrated'] as const) {
-      assert.ok(durabilityBadgeClass(tier).length > 0, `Expected class for ${tier}`);
-    }
-
+  test('physicalTierClass maps every tier cleanly', () => {
     assert.equal(physicalTierClass('Elite'), 'text-emerald-400');
     assert.equal(physicalTierClass('Strong'), 'text-sky-400');
     assert.equal(physicalTierClass('Average'), 'text-slate-300');

@@ -38,7 +38,6 @@ import {
 import {
   classifyMatchCompetitionBucket,
   deriveFootballSeasonLabel,
-  formatSignedCurrency,
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
 
@@ -868,7 +867,7 @@ test('fm27TacticRoleInference works out slot-accurate IP/OOP roles from position
   assert.equal(dclRes.oopSource, 'fingerprint_matched');
 });
 
-test('matchScopeHelpers cleanly differentiates football seasons, League vs Cup vs Friendlies, and signed currency', () => {
+test('matchScopeHelpers cleanly differentiates football seasons and League vs Cup vs Friendlies', () => {
   assert.equal(deriveFootballSeasonLabel('11/08/2027'), '2027/28');
   assert.equal(deriveFootballSeasonLabel('15/05/2027'), '2026/27');
   assert.equal(deriveFootballSeasonLabel('2027-09-15'), '2027/28');
@@ -878,10 +877,6 @@ test('matchScopeHelpers cleanly differentiates football seasons, League vs Cup v
   assert.equal(classifyMatchCompetitionBucket('Beker van België'), 'cup');
   assert.equal(classifyMatchCompetitionBucket('Friendly'), 'friendly');
   assert.equal(classifyMatchCompetitionBucket('Pre-Season Friendly'), 'friendly');
-
-  assert.equal(formatSignedCurrency(-103), '-£103');
-  assert.equal(formatSignedCurrency(2500), '+£2,500');
-  assert.equal(formatSignedCurrency(0), '£0');
 
   const sampleMatches: MatchLogEntry[] = [
     {

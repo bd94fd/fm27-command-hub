@@ -1,5 +1,4 @@
 import React, { useMemo, useRef, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
@@ -51,10 +50,6 @@ type ComparablePlayer = PlayerRecord | RecruitmentTarget;
 interface SquadCompareViewProps {
   players: PlayerRecord[];
   clubName?: string;
-  comparePlayerA?: PlayerRecord | null;
-  comparePlayerB?: PlayerRecord | null;
-  setCompareAId?: Dispatch<SetStateAction<string>>;
-  setCompareBId?: Dispatch<SetStateAction<string>>;
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -80,10 +75,6 @@ function toCompareTrayTarget(entry: ComparablePlayer, clubName?: string): Recrui
 export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   players,
   clubName,
-  comparePlayerA: fallbackPlayerA = null,
-  comparePlayerB: fallbackPlayerB = null,
-  setCompareAId,
-  setCompareBId,
   onAskAnalyst,
 }) => {
   const { currencySymbol } = useCurrency();
@@ -107,17 +98,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
     return compareTrayTargets.map((entry) => resolveCompareTrayComparable(entry, players));
   }, [compareTrayTargets, players]);
 
-  const defaultPlayerA = useMemo(
-    () => fallbackPlayerA ?? players[0] ?? null,
-    [fallbackPlayerA, players],
-  );
+  const defaultPlayerA = useMemo(() => players[0] ?? null, [players]);
 
-  const defaultPlayerB = useMemo(() => {
-    if (fallbackPlayerB && !isSameComparable(fallbackPlayerB, defaultPlayerA)) {
-      return fallbackPlayerB;
-    }
-    return players.find((p) => !isSameComparable(p, defaultPlayerA)) ?? null;
-  }, [fallbackPlayerB, players, defaultPlayerA]);
+  const defaultPlayerB = useMemo(
+    () => players.find((p) => !isSameComparable(p, defaultPlayerA)) ?? null,
+    [players, defaultPlayerA],
+  );
 
   const localComparePlayerC = useMemo(
     () => (compareCId ? (players.find((p) => p.id === compareCId) ?? null) : null),
@@ -239,9 +225,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
       );
       compareTrayActions.setTargets(nextTargets);
     }
-    if (pickerSlot === 'a') setCompareAId?.(playerId);
-    else if (pickerSlot === 'b') setCompareBId?.(playerId);
-    else if (pickerSlot === 'c' && !hasCompareTray) setCompareCId(playerId);
+    if (pickerSlot === 'c' && !hasCompareTray) setCompareCId(playerId);
     setPickerSlot(null);
     setPickerQuery('');
   };
