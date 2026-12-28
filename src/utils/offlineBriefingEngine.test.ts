@@ -6316,4 +6316,44 @@ describe('offlineBriefingEngine', () => {
     });
     assert.match(emptyPlaybookFollowUp.analysisMarkdown, /Squad Cost Ratio|SCR/i);
   });
+
+  it('routes ASCII and accented queries for non-NFD Latin squad names to player_evaluation', () => {
+    const nonNfdSquad: PlayerRecord[] = [
+      makePlayer({ id: 'p-ode', name: 'Martin Ødegaard', position: 'AM (C)' }),
+      makePlayer({ id: 'p-hoj', name: 'Rasmus Højlund', position: 'ST' }),
+      makePlayer({ id: 'p-gro', name: 'Pascal Groß', position: 'M (C)' }),
+      makePlayer({ id: 'p-sor', name: 'Alexander Sørloth', position: 'ST' }),
+      makePlayer({ id: 'p-gud', name: 'Albert Guðmundsson', position: 'AM (C)' }),
+      makePlayer({ id: 'p-luk', name: 'Łukasz Skorupski', position: 'GK' }),
+      makePlayer({ id: 'p-dur', name: 'Filip Đuričić', position: 'AM (C)' }),
+    ];
+
+    const queries = [
+      'Evaluate Odegaard',
+      'Evaluate Ødegaard',
+      'Evaluate Hojlund',
+      'Evaluate Højlund',
+      'Evaluate Gross',
+      'Evaluate Groß',
+      'Evaluate Sorloth',
+      'Evaluate Sørloth',
+      'Evaluate Gudmundsson',
+      'Evaluate Guðmundsson',
+      'Evaluate Lukasz Skorupski',
+      'Evaluate Duricic',
+    ];
+
+    for (const query of queries) {
+      assert.equal(
+        classifyOfflineBriefingIntent(query, null, nonNfdSquad),
+        'player_evaluation',
+        `Expected classifyOfflineBriefingIntent("${query}") to route to player_evaluation`,
+      );
+      assert.equal(
+        resolveOfflineBriefingIntent(query, undefined, null, nonNfdSquad),
+        'player_evaluation',
+        `Expected resolveOfflineBriefingIntent("${query}") to route to player_evaluation`,
+      );
+    }
+  });
 });

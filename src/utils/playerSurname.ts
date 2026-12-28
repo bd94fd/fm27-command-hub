@@ -7,6 +7,31 @@
  * `hub-shared-core` without adding chunk edges.
  */
 
+const LATIN_TRANSLITERATIONS: Readonly<Record<string, string>> = {
+  ø: 'o',
+  ł: 'l',
+  đ: 'd',
+  ð: 'd',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  þ: 'th',
+  ı: 'i',
+};
+
+/**
+ * Folds Latin text to lowercase ASCII by stripping NFD combining diacritics
+ * and transliterating non-NFD Latin letters (`ø`, `ł`, `đ`, `ð`, `ß`, `æ`, `œ`, `þ`, `ı`).
+ */
+export function foldLatinText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[øłđðßæœþı]/g, (ch) => LATIN_TRANSLITERATIONS[ch] ?? ch)
+    .trim();
+}
+
 export const SURNAME_PARTICLES: ReadonlySet<string> = new Set([
   'al',
   'da',
