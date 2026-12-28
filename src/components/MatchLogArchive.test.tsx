@@ -20,6 +20,7 @@ import { makeComponentHydratedSave } from '../test/componentFixtures';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { CurrencyProvider } from '../context/CurrencyContext';
+import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import {
   browserViewStorage,
   readViewPreference,
@@ -2591,6 +2592,186 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
           value: true,
         });
       }
+    }
+  });
+
+  test('R905: emits match_log_saved_table_action for save/apply/rename/delete without table names and reports saved_match_tables storage failures', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r905_match_log_tables' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const hydrated = makeComponentHydratedSave();
+    const base = hydrated.updatedMatches[0];
+    assert.ok(base);
+    const matches: MatchLogEntry[] = [
+      {
+        ...base,
+        id: 'r905-m1',
+        eventNumber: 1,
+        date: '10/09/2026',
+        competition: 'Premier League',
+        opponent: 'Secret Opponent FC',
+        venue: 'H',
+        result: 'W',
+        score: '2 - 0',
+        formation: '4-3-3 DM Wide',
+        xGFor: 2.1,
+        xGAgainst: 0.6,
+      },
+      {
+        ...base,
+        id: 'r905-m2',
+        eventNumber: 2,
+        date: '17/09/2026',
+        competition: 'Premier League',
+        opponent: 'Chelsea',
+        venue: 'A',
+        result: 'D',
+        score: '1 - 1',
+        formation: '4-2-3-1 DM AM Wide',
+        xGFor: 1.4,
+        xGAgainst: 1.2,
+      },
+    ];
+
+    try {
+      const { unmount } = render(
+        <MatchLogArchive
+          matches={matches}
+          clubName="Arsenal"
+          saveDate="20/09/2026"
+          importCoverage="full_save"
+        />,
+      );
+
+      // Apply venue + formation filters before saving
+      const venueGroup = harness.document.querySelector(
+        '[data-purpose="venue-filter"]',
+      ) as HTMLElement;
+      fireEvent.click(within(venueGroup).getByRole('button', { name: 'Home' }));
+      const formationGroup = harness.document.querySelector(
+        '[data-purpose="formation-filter"]',
+      ) as HTMLElement;
+      fireEvent.click(within(formationGroup).getByRole('button', { name: '4-3-3 DM Wide' }));
+
+      // Save
+      fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
+      fireEvent.change(screen.getByLabelText('Saved record table name'), {
+        target: { value: 'Secret Fortress Table' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Apply
+      const savedCardBtn = screen.getByRole('button', { name: /^Secret Fortress Table/i });
+      fireEvent.click(savedCardBtn);
+
+      // Rename
+      fireEvent.click(screen.getByRole('button', { name: 'Rename Secret Fortress Table' }));
+      fireEvent.change(screen.getByLabelText('Rename Secret Fortress Table'), {
+        target: { value: 'Renamed Secret Table' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Delete
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Renamed Secret Table' }));
+
+      const tableEvents = captured.filter(
+        (entry) => entry.event === 'match_log_saved_table_action',
+      );
+      assert.deepEqual(
+        tableEvents.map((entry) => entry.properties),
+        [
+          {
+            app_version: '1.0.0',
+            action: 'saved',
+            saved_count: 1,
+            has_formation_filter: true,
+            has_opponent_filter: false,
+          },
+          {
+            app_version: '1.0.0',
+            action: 'applied',
+            saved_count: 1,
+            has_formation_filter: true,
+            has_opponent_filter: false,
+          },
+          {
+            app_version: '1.0.0',
+            action: 'renamed',
+            saved_count: 1,
+            has_formation_filter: true,
+            has_opponent_filter: false,
+          },
+          {
+            app_version: '1.0.0',
+            action: 'deleted',
+            saved_count: 0,
+            has_formation_filter: true,
+            has_opponent_filter: false,
+          },
+        ],
+      );
+
+      // Verify zero table names or opponent names leaked
+      const serialized = JSON.stringify(tableEvents);
+      assert.equal(serialized.includes('Secret Fortress Table'), false);
+      assert.equal(serialized.includes('Renamed Secret Table'), false);
+      assert.equal(serialized.includes('Secret Opponent FC'), false);
+
+      unmount();
+
+      // Simulate storage quota failure on save -> reports storage_write_failed for saved_match_tables
+      const failingStorage = {
+        getItem: () => null,
+        setItem: () => {
+          const err = new Error('Storage quota exceeded');
+          err.name = 'QuotaExceededError';
+          throw err;
+        },
+        removeItem: () => {},
+      };
+      const failedView = render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:r905-quota"
+          sessionResetNonce={0}
+          storage={failingStorage}
+        >
+          <MatchLogArchive
+            matches={matches}
+            clubName="Arsenal"
+            saveDate="20/09/2026"
+            importCoverage="full_save"
+          />
+        </WorkspaceSessionProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
+      fireEvent.change(screen.getByLabelText('Saved record table name'), {
+        target: { value: 'Failing Table' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      const storageFailEvents = captured.filter((entry) => entry.event === 'storage_write_failed');
+      assert.equal(storageFailEvents.length, 1);
+      assert.deepEqual(storageFailEvents[0].properties, {
+        app_version: '1.0.0',
+        store: 'saved_match_tables',
+        operation: 'put',
+      });
+      failedView.unmount();
+    } finally {
+      resetTelemetryStateForTests();
     }
   });
 });

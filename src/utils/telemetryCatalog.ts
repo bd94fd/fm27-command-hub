@@ -86,7 +86,8 @@ type StorageWriteStoreValue =
   | 'transfer_plan'
   | 'shortlist_agent_quotes'
   | 'club_dna_weights'
-  | 'mentoring_plan';
+  | 'mentoring_plan'
+  | 'saved_match_tables';
 type StorageWriteOperationValue = 'put' | 'delete' | 'restore' | 'reorder' | 'clear';
 type SaveLibrarySwitchFailureStageValue =
   'missing_cached_payload' | 'hydrate_cached_save' | 'load_runtime';
@@ -361,6 +362,22 @@ export type MentoringPlanEditActionValue =
   | 'draft_discarded';
 export type TrainingAuditFilterControlValue = 'unit' | 'flagged_only' | 'search' | 'reset';
 export type TrainingAuditUnitFilterValue = 'all' | 'first' | 'u21';
+export type SeasonRecapSpotlightActionValue =
+  'scope_changed' | 'player_stepped' | 'player_picked' | 'profile_opened';
+export type SeasonRecapSpotlightScopeValue = 'squad' | 'loaned_out';
+export type SeasonRecapSpotlightInputMethodValue =
+  'toggle' | 'empty_state' | 'button' | 'keyboard' | 'select';
+export type ChronicleScopeValue = 'club' | 'all';
+export type ChronicleSpellFilterActionValue = 'selected' | 'cleared';
+export type ChronicleSpellFilterSourceValue = 'spell_card' | 'reset_button';
+export type WageAuditTabValue = 'overpaid' | 'surplus' | 'best' | 'heavy';
+export type WageAuditRoleBucketValue = 'Starter' | 'Depth' | 'Prospect' | 'Surplus' | 'Out on Loan';
+export type WageAuditValueTierValue = 'bargain' | 'fair' | 'heavy';
+export type FinanceScenarioStatusValue = 'Critical' | 'Warning' | 'Healthy';
+export type MatchLogSavedTableActionValue = 'saved' | 'applied' | 'renamed' | 'deleted';
+export type MatchLogManagerNoteActionValue = 'saved' | 'cleared';
+export type MatchLogManagerNoteSurfaceValue = 'quick_note' | 'edit_form';
+export type MatchLogManagerNoteLengthBucketValue = 'empty' | 'short' | 'medium' | 'long';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -394,7 +411,7 @@ BF:file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|r
 BE:download_failed|export_error|runtime_load_failed
 RE:prepare|download|render|print
 SL:payload_too_large|copy_failed|share_failed
-ST:save_history|save_chronicle|save_library|role_weight_profiles|transfer_plan|shortlist_agent_quotes|club_dna_weights|mentoring_plan
+ST:save_history|save_chronicle|save_library|role_weight_profiles|transfer_plan|shortlist_agent_quotes|club_dna_weights|mentoring_plan|saved_match_tables
 SO:put|delete|restore|reorder|clear
 SLS:missing_cached_payload|hydrate_cached_save|load_runtime
 TS:parse_error|file_read_error
@@ -501,7 +518,21 @@ AQI:interested|unsure|not_interested
 AQD:free|loan_1yr|permanent
 MPE:enter_edit|group_added|group_deleted|group_renamed|player_reassigned|member_role_toggled|applied_toggled|draft_discarded
 TAC:unit|flagged_only|search|reset
-TAU:all|first|u21`;
+TAU:all|first|u21
+SSA:scope_changed|player_stepped|player_picked|profile_opened
+SSS:squad|loaned_out
+SSI:toggle|empty_state|button|keyboard|select
+CS:club|all
+CFA:selected|cleared
+CFS:spell_card|reset_button
+WAT:overpaid|surplus|best|heavy
+WAR:Starter|Depth|Prospect|Surplus|Out on Loan
+WAV:bargain|fair|heavy
+FSS:Critical|Warning|Healthy
+MSTA:saved|applied|renamed|deleted
+MNTA:saved|cleared
+MNTS:quick_note|edit_form
+MNTL:empty|short|medium|long`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -538,8 +569,8 @@ campaign_backup_export_failed:reason=BE
 campaign_backup_restored:player_count=i
 campaign_backup_restore_failed:reason=BF
 match_logged:source=M
-report_exported:report_kind=N,format=X
-report_export_failed:report_kind=N,format=X,stage=RE
+report_exported:report_kind=N,format=X,chronicle_scope=CS
+report_export_failed:report_kind=N,format=X,stage=RE,chronicle_scope=CS
 club_summary_link_shared:method=H,mode=C
 share_link_failed:mode=C,reason=SL
 share_link_converted:mode=C,action=SA
@@ -568,6 +599,8 @@ chronicle_chapter_saved:has_notes=b,has_date_range=b
 chronicle_chapter_deleted:remaining_count=i
 chronicle_chapter_restored:chapter_count=i
 chronicle_chapter_reordered:direction=CD,chapter_count=i
+chronicle_scope_changed:scope=CS,spell_count=i
+chronicle_spell_filter_changed:action=CFA,source=CFS,is_current_club=b,spell_count=i
 league_report_scope_changed:scope=LS
 league_report_view_changed:view_mode=LV
 league_player_leaders_filtered:control=LPLC,scope=LPLS,position=YIP,min_minutes=i,metric=LPLM,result_count=i
@@ -654,6 +687,11 @@ window_transfer_plan_auto_built:filled_slot_count=i,total_slot_count=i,budget_st
 window_transfer_plan_alternative_picked:position_bucket=WPP,budget_status=WPB
 window_transfer_plan_exits_toggled:enabled=b,suggested_exit_count=i,included_exit_count=i,action=WPA,scope=WPS,budget_status=WPB
 window_transfer_plan_exported:move_count=i,filled_slot_count=i,included_exit_count=i,budget_status=WPB,is_demo_mode=b
+window_transfer_plan_finances_opened:move_count=i,budget_status=WPB,is_demo_mode=b
+wage_audit_tab_changed:tab=WAT
+wage_audit_player_selected:tab=WAT,role_bucket=WAR,value_tier=WAV,is_overpaid=b
+finance_scenario_projected:has_wage_delta=b,has_sponsorship_delta=b,has_fee_out=b,has_fee_in=b,active_input_count=i,status_after=FSS
+finance_scenario_reset:active_input_count=i
 transfer_plan_move_added:kind=TPK,position_group=TPG,total_move_count=i
 transfer_plan_move_removed:kind=TPK,remaining_move_count=i
 transfer_plan_cleared:cleared_count=i
@@ -672,6 +710,9 @@ squad_progression_snapshots_cleared:cleared_count=i
 season_recap_tab_changed:tab=SRT,source=SRS
 best_xi_lab_interacted:action=BXA,view_mode=BXV,is_optimal=b,is_active_tactic=b
 season_recap_grades_filtered:control=SRC,grade_filter=SRG,position_filter=YIP,sort_key=SRK
+season_recap_spotlight_interacted:action=SSA,scope=SSS,input_method=SSI
+match_log_saved_table_action:action=MSTA,saved_count=i,has_opponent_filter=b,has_formation_filter=b
+match_log_manager_note_updated:action=MNTA,surface=MNTS,had_existing_note=b,note_length_bucket=MNTL
 conquest_dex_controls_changed:control=CDC,status_filter=CDF,sort_key=CDK,direction=SD,expanded=b,visible_count=i
 conquest_dex_opponent_filter_changed:action=CDA,source=CDS,is_nemesis=b,opponent_status=CDT,visible_count=i
 action_radar_alert_clicked:surface=ARS,tier=ART,domain=ARD,target_tab=ARB
@@ -756,11 +797,16 @@ export type AnalyticsEventProperties = {
   campaign_backup_restored: { player_count: number };
   campaign_backup_restore_failed: { reason?: BackupImportFailureReasonValue };
   match_logged: { source: MatchSourceValue };
-  report_exported: { report_kind: ReportKindValue; format: ReportFormatValue };
+  report_exported: {
+    report_kind: ReportKindValue;
+    format: ReportFormatValue;
+    chronicle_scope?: ChronicleScopeValue;
+  };
   report_export_failed: {
     report_kind: ReportKindValue;
     format: ReportFormatValue;
     stage?: ReportExportFailureStageValue;
+    chronicle_scope?: ChronicleScopeValue;
   };
   club_summary_link_shared: { method: ShareLinkMethodValue; mode: ShareLinkModeValue };
   share_link_failed: { mode: ShareLinkModeValue; reason: ShareLinkFailureReasonValue };
@@ -803,6 +849,16 @@ export type AnalyticsEventProperties = {
   chronicle_chapter_reordered: {
     direction: ChronicleReorderDirectionValue;
     chapter_count: number;
+  };
+  chronicle_scope_changed: {
+    scope: ChronicleScopeValue;
+    spell_count: number;
+  };
+  chronicle_spell_filter_changed: {
+    action: ChronicleSpellFilterActionValue;
+    source: ChronicleSpellFilterSourceValue;
+    is_current_club: boolean;
+    spell_count: number;
   };
   league_report_scope_changed: { scope: LeagueReportScopeValue };
   league_report_view_changed: { view_mode: LeagueReportViewModeValue };
@@ -1066,6 +1122,31 @@ export type AnalyticsEventProperties = {
     budget_status: WindowPlanBudgetStatusValue;
     is_demo_mode: boolean;
   };
+  window_transfer_plan_finances_opened: {
+    move_count: number;
+    budget_status: WindowPlanBudgetStatusValue;
+    is_demo_mode: boolean;
+  };
+  wage_audit_tab_changed: {
+    tab: WageAuditTabValue;
+  };
+  wage_audit_player_selected: {
+    tab: WageAuditTabValue;
+    role_bucket?: WageAuditRoleBucketValue;
+    value_tier?: WageAuditValueTierValue;
+    is_overpaid?: boolean;
+  };
+  finance_scenario_projected: {
+    has_wage_delta: boolean;
+    has_sponsorship_delta: boolean;
+    has_fee_out: boolean;
+    has_fee_in: boolean;
+    active_input_count: number;
+    status_after: FinanceScenarioStatusValue;
+  };
+  finance_scenario_reset: {
+    active_input_count: number;
+  };
   transfer_plan_move_added: {
     kind: TransferPlanMoveKindValue;
     position_group: TransferPlanPositionGroupValue;
@@ -1121,6 +1202,23 @@ export type AnalyticsEventProperties = {
     grade_filter: SeasonRecapGradeFilterValue;
     position_filter: SeasonRecapPositionFilterValue;
     sort_key: SeasonRecapSortKeyValue;
+  };
+  season_recap_spotlight_interacted: {
+    action: SeasonRecapSpotlightActionValue;
+    scope: SeasonRecapSpotlightScopeValue;
+    input_method?: SeasonRecapSpotlightInputMethodValue;
+  };
+  match_log_saved_table_action: {
+    action: MatchLogSavedTableActionValue;
+    saved_count: number;
+    has_opponent_filter: boolean;
+    has_formation_filter: boolean;
+  };
+  match_log_manager_note_updated: {
+    action: MatchLogManagerNoteActionValue;
+    surface: MatchLogManagerNoteSurfaceValue;
+    had_existing_note: boolean;
+    note_length_bucket: MatchLogManagerNoteLengthBucketValue;
   };
   conquest_dex_controls_changed: {
     control: ConquestDexControlValue;

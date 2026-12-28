@@ -5565,6 +5565,243 @@ describe('telemetry', () => {
     assert.equal(captured.length, 3);
   });
 
+  test('R905: Player Spotlight, Save Chronicle scope/spells, Wage Audit/Finance Scenarios, and Match Log personalization events sanitize strictly and honor opt-out', async () => {
+    // 1. Player Spotlight
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('season_recap_spotlight_interacted', {
+        action: 'scope_changed',
+        scope: 'loaned_out',
+        input_method: 'toggle',
+        playerName: 'Secret Player',
+        playerUid: 12345,
+      }),
+      {
+        action: 'scope_changed',
+        scope: 'loaned_out',
+        input_method: 'toggle',
+      },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('season_recap_spotlight_interacted', {
+        action: 'invalid_action',
+        scope: 'invalid_scope',
+        input_method: 'voice',
+      }),
+      undefined,
+    );
+
+    // 2. Save Chronicle career scope, Road to Here, and export scope
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('chronicle_scope_changed', {
+        scope: 'all',
+        spell_count: 3,
+        clubName: 'KVV Zelzate',
+      }),
+      { scope: 'all', spell_count: 3 },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('chronicle_spell_filter_changed', {
+        action: 'selected',
+        source: 'spell_card',
+        is_current_club: false,
+        spell_count: 3,
+        spellId: 'kvv-zelzate-1',
+        chapterTitle: 'Title Run',
+      }),
+      {
+        action: 'selected',
+        source: 'spell_card',
+        is_current_club: false,
+        spell_count: 3,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('report_exported', {
+        report_kind: 'save_chronicle',
+        format: 'html',
+        chronicle_scope: 'all',
+        clubName: 'KVV Zelzate',
+      }),
+      {
+        report_kind: 'save_chronicle',
+        format: 'html',
+        chronicle_scope: 'all',
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('report_export_failed', {
+        report_kind: 'save_chronicle',
+        format: 'markdown',
+        stage: 'download',
+        chronicle_scope: 'club',
+      }),
+      {
+        report_kind: 'save_chronicle',
+        format: 'markdown',
+        stage: 'download',
+        chronicle_scope: 'club',
+      },
+    );
+
+    // 3. Wage audit, finance handoff, and runway scenarios
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('wage_audit_tab_changed', {
+        tab: 'surplus',
+        clubName: 'Secret FC',
+      }),
+      { tab: 'surplus' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('wage_audit_player_selected', {
+        tab: 'overpaid',
+        role_bucket: 'Surplus',
+        is_overpaid: true,
+        playerName: 'Stripped Name',
+        wagePw: 50000,
+      }),
+      { tab: 'overpaid', role_bucket: 'Surplus', is_overpaid: true },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('wage_audit_player_selected', {
+        tab: 'best',
+        value_tier: 'bargain',
+      }),
+      { tab: 'best', value_tier: 'bargain' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('window_transfer_plan_finances_opened', {
+        move_count: 4,
+        budget_status: 'on_track',
+        is_demo_mode: false,
+        clubName: 'Stripped FC',
+      }),
+      { move_count: 4, budget_status: 'on_track', is_demo_mode: false },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('finance_scenario_projected', {
+        has_wage_delta: true,
+        has_sponsorship_delta: false,
+        has_fee_out: true,
+        has_fee_in: false,
+        active_input_count: 2,
+        status_after: 'Warning',
+        rawAmount: 500000,
+      }),
+      {
+        has_wage_delta: true,
+        has_sponsorship_delta: false,
+        has_fee_out: true,
+        has_fee_in: false,
+        active_input_count: 2,
+        status_after: 'Warning',
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('finance_scenario_reset', {
+        active_input_count: 2,
+        wageDeltaWeekly: 1000,
+      }),
+      { active_input_count: 2 },
+    );
+
+    // 4. Match Log Saved Record Tables, Manager Notes, and saved_match_tables store
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('match_log_saved_table_action', {
+        action: 'saved',
+        saved_count: 2,
+        has_opponent_filter: true,
+        has_formation_filter: false,
+        tableName: 'Home vs Brugge',
+        opponentName: 'Club Brugge',
+      }),
+      {
+        action: 'saved',
+        saved_count: 2,
+        has_opponent_filter: true,
+        has_formation_filter: false,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('match_log_manager_note_updated', {
+        action: 'saved',
+        surface: 'quick_note',
+        had_existing_note: false,
+        note_length_bucket: 'short',
+        managerNote: 'Switched to 4-2-3-1 at half-time',
+      }),
+      {
+        action: 'saved',
+        surface: 'quick_note',
+        had_existing_note: false,
+        note_length_bucket: 'short',
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('storage_write_failed', {
+        store: 'saved_match_tables',
+        operation: 'put',
+        tableName: 'Stripped Table',
+      }),
+      { store: 'saved_match_tables', operation: 'put' },
+    );
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r905_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('season_recap_spotlight_interacted', {
+      action: 'player_stepped',
+      scope: 'squad',
+      input_method: 'keyboard',
+    });
+    captureEvent('chronicle_scope_changed', { scope: 'all', spell_count: 2 });
+    captureEvent('wage_audit_tab_changed', { tab: 'best' });
+    captureEvent('match_log_saved_table_action', {
+      action: 'applied',
+      saved_count: 1,
+      has_opponent_filter: false,
+      has_formation_filter: true,
+    });
+    assert.equal(captured.length, 4);
+
+    // Opt-out suppresses all new events
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('season_recap_spotlight_interacted', {
+      action: 'profile_opened',
+      scope: 'squad',
+    });
+    captureEvent('chronicle_spell_filter_changed', {
+      action: 'cleared',
+      source: 'reset_button',
+      is_current_club: true,
+      spell_count: 2,
+    });
+    captureEvent('finance_scenario_projected', {
+      has_wage_delta: true,
+      has_sponsorship_delta: false,
+      has_fee_out: false,
+      has_fee_in: false,
+      active_input_count: 1,
+      status_after: 'Healthy',
+    });
+    captureEvent('match_log_manager_note_updated', {
+      action: 'cleared',
+      surface: 'edit_form',
+      had_existing_note: true,
+      note_length_bucket: 'empty',
+    });
+    assert.equal(captured.length, 4);
+  });
+
   test('TS-to-runtime enum parity: every string-literal union in AnalyticsEventProperties matches ANALYTICS_EVENT_CATALOG', () => {
     const catalogSource = readFileSync(new URL('./telemetryCatalog.ts', import.meta.url), 'utf8');
     const parsed = parseSync('telemetryCatalog.ts', catalogSource);

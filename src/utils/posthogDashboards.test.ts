@@ -652,14 +652,25 @@ describe('PostHog dashboard specification (R494)', () => {
     assert.match(storageTile?.description ?? '', /role_weight_profiles/);
     assert.match(storageTile?.description ?? '', /transfer_plan/);
 
-    // R797: Window Transfer Planner, Finance Sandbox, Shortlist Realism, Future Contracts, and Loan Strategy drill-downs
+    // R797/R905: Window Transfer Planner, Finance Sandbox, Shortlist Realism, Future Contracts, and Loan Strategy drill-downs
     assertR714TrendsTile('fm27-window-transfer-planner-adoption', [
       'window_transfer_plan_auto_built',
       'window_transfer_plan_alternative_picked',
       'window_transfer_plan_exits_toggled',
       'window_transfer_plan_exported',
+      'window_transfer_plan_finances_opened',
       'transfer_plan_move_added',
     ]);
+    assertR714TrendsTile('fm27-wage-audit-and-finance-scenarios', [
+      'wage_audit_tab_changed',
+      'wage_audit_player_selected',
+      'finance_scenario_projected',
+    ]);
+    assert.ok(
+      typeof spec.unplottedEvents?.finance_scenario_reset === 'string' &&
+        spec.unplottedEvents.finance_scenario_reset.length > 0,
+      'Expected finance_scenario_reset to be registered in unplottedEvents',
+    );
     assertR714TrendsTile('fm27-shortlist-realism-and-loan-drilldowns', [
       'shortlist_realism_filter_changed',
       'loan_strategy_drilldown_clicked',
@@ -687,10 +698,22 @@ describe('PostHog dashboard specification (R494)', () => {
       ['squad_progression_controls_changed'],
       ['control'],
     );
+    assertR714TrendsTile('fm27-workflow-chronicle', [
+      'chronicle_chapter_created',
+      'chronicle_chapter_saved',
+      'chronicle_scope_changed',
+      'chronicle_spell_filter_changed',
+    ]);
+    assertR714TrendsTile(
+      'fm27-chronicle-exports-by-scope',
+      ['report_exported'],
+      ['chronicle_scope'],
+    );
     assertR714TrendsTile('fm27-workflow-season-recap', [
       'season_recap_tab_changed',
       'best_xi_lab_interacted',
       'season_recap_grades_filtered',
+      'season_recap_spotlight_interacted',
     ]);
     assert.ok(
       typeof spec.unplottedEvents?.squad_progression_snapshots_cleared === 'string' &&
@@ -715,6 +738,10 @@ describe('PostHog dashboard specification (R494)', () => {
     assertR714TrendsTile('fm27-opponent-conquest-dex-adoption', [
       'conquest_dex_controls_changed',
       'conquest_dex_opponent_filter_changed',
+    ]);
+    assertR714TrendsTile('fm27-match-log-personalization-adoption', [
+      'match_log_saved_table_action',
+      'match_log_manager_note_updated',
     ]);
     assertR714TrendsTile('fm27-manager-action-radar-adoption', [
       'action_radar_alert_clicked',

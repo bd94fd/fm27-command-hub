@@ -71,6 +71,7 @@ import { MISSING_VALUE } from '../utils/formatting';
 import {
   captureEvent,
   classifyAiFailure,
+  reportStorageWriteFailure,
   type ConquestDexFilterSourceValue,
 } from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
@@ -796,6 +797,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       }
       const writeResult = writeSavedMatchTables(tables, savedTablesStorage);
       if (!writeResult.ok) {
+        reportStorageWriteFailure('saved_match_tables', 'save_table', 'put');
         return {
           ok: false,
           error: formatStorageWriteWarning('Saved match tables', {
@@ -804,39 +806,74 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         };
       }
       setSavedTables(tables);
+      captureEvent('match_log_saved_table_action', {
+        action: 'saved',
+        saved_count: tables.length,
+        has_opponent_filter: created.opponent !== null,
+        has_formation_filter: created.formation !== 'all',
+      });
       return { ok: true };
     },
     [savedTables, activeSavedTableFilters, savedTablesStorage],
   );
 
-  const handleApplySavedTable = useCallback((table: SavedMatchTable) => {
-    setSelectedSeason(table.season);
-    if (table.season) {
-      writeViewPreference(browserViewStorage(), 'matchesSeason', table.season);
-    }
-    setCompFilter(table.competition);
-    setVenueFilter(table.venue);
-    setFormationFilter(table.formation);
-    setOpponentFilter(table.opponent);
-  }, []);
+  const handleApplySavedTable = useCallback(
+    (table: SavedMatchTable) => {
+      setSelectedSeason(table.season);
+      if (table.season) {
+        writeViewPreference(browserViewStorage(), 'matchesSeason', table.season);
+      }
+      setCompFilter(table.competition);
+      setVenueFilter(table.venue);
+      setFormationFilter(table.formation);
+      setOpponentFilter(table.opponent);
+      captureEvent('match_log_saved_table_action', {
+        action: 'applied',
+        saved_count: savedTables.length,
+        has_opponent_filter: table.opponent !== null,
+        has_formation_filter: table.formation !== 'all',
+      });
+    },
+    [savedTables.length],
+  );
 
   const handleRenameSavedTable = useCallback(
     (id: string, nextName: string) => {
       const next = renameSavedMatchTable(savedTables, id, nextName);
       if (next === savedTables) return;
       const writeResult = writeSavedMatchTables(next, savedTablesStorage);
-      if (!writeResult.ok) return;
+      if (!writeResult.ok) {
+        reportStorageWriteFailure('saved_match_tables', 'rename_table', 'put');
+        return;
+      }
+      const renamedTable = next.find((table) => table.id === id);
       setSavedTables(next);
+      captureEvent('match_log_saved_table_action', {
+        action: 'renamed',
+        saved_count: next.length,
+        has_opponent_filter: renamedTable ? renamedTable.opponent !== null : false,
+        has_formation_filter: renamedTable ? renamedTable.formation !== 'all' : false,
+      });
     },
     [savedTables, savedTablesStorage],
   );
 
   const handleDeleteSavedTable = useCallback(
     (id: string) => {
+      const deletedTable = savedTables.find((table) => table.id === id);
       const next = deleteSavedMatchTable(savedTables, id);
       const writeResult = writeSavedMatchTables(next, savedTablesStorage);
-      if (!writeResult.ok) return;
+      if (!writeResult.ok) {
+        reportStorageWriteFailure('saved_match_tables', 'delete_table', 'delete');
+        return;
+      }
       setSavedTables(next);
+      captureEvent('match_log_saved_table_action', {
+        action: 'deleted',
+        saved_count: next.length,
+        has_opponent_filter: deletedTable ? deletedTable.opponent !== null : false,
+        has_formation_filter: deletedTable ? deletedTable.formation !== 'all' : false,
+      });
     },
     [savedTables, savedTablesStorage],
   );

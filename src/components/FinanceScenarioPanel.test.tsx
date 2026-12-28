@@ -6,12 +6,14 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { FinanceScenarioPanel } from './FinanceScenarioPanel';
 
 describe('R723 FinanceScenarioPanel interactions', () => {
@@ -104,5 +106,108 @@ describe('R723 FinanceScenarioPanel interactions', () => {
     assert.equal(feeOutInput.value, '');
     assert.equal(feeInInput.value, '');
     assert.equal(screen.queryByRole('button', { name: /Reset/i }), null);
+  });
+
+  test('R905: emits finance_scenario_projected on blur and debounce without per-keystroke spam or raw currency amounts, and emits finance_scenario_reset', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r905_finance_scenario' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const { unmount } = render(
+        <FinanceScenarioPanel
+          balance={300_000}
+          monthlyNet={-40_000}
+          monthlyBurnRate={40_000}
+          wagePayrollWeekly={20_000}
+          wageBudgetWeekly={25_000}
+          currencySymbol="£"
+          baselineRunwayMonths={7.5}
+          baselineRunwayLabel="7.5 mo"
+        />,
+      );
+
+      const wageInput = screen.getByLabelText('Weekly wage change') as HTMLInputElement;
+      const feeOutInput = screen.getByLabelText('Transfer fee paid') as HTMLInputElement;
+
+      // Rapid keystrokes must not emit immediately
+      fireEvent.change(wageInput, { target: { value: '5' } });
+      fireEvent.change(wageInput, { target: { value: '50' } });
+      fireEvent.change(wageInput, { target: { value: '500' } });
+      fireEvent.change(wageInput, { target: { value: '5000' } });
+      assert.equal(
+        captured.filter((entry) => entry.event === 'finance_scenario_projected').length,
+        0,
+        'Expected zero per-keystroke emissions before blur or debounce',
+      );
+
+      // Blur emits once
+      fireEvent.blur(wageInput);
+      // Duplicate blur with unchanged delta must NOT emit again
+      fireEvent.blur(wageInput);
+      const afterBlur = captured.filter((entry) => entry.event === 'finance_scenario_projected');
+      assert.equal(afterBlur.length, 1);
+      assert.deepEqual(afterBlur[0].properties, {
+        app_version: '1.0.0',
+        active_input_count: 1,
+        has_wage_delta: true,
+        has_sponsorship_delta: false,
+        has_fee_out: false,
+        has_fee_in: false,
+        status_after: 'Warning',
+      });
+
+      // Second change committed via 600ms debounce (pushing runway critical)
+      fireEvent.change(feeOutInput, { target: { value: '450000' } });
+      assert.equal(
+        captured.filter((entry) => entry.event === 'finance_scenario_projected').length,
+        1,
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 680));
+      });
+      const afterDebounce = captured.filter(
+        (entry) => entry.event === 'finance_scenario_projected',
+      );
+      assert.equal(afterDebounce.length, 2);
+      assert.deepEqual(afterDebounce[1].properties, {
+        app_version: '1.0.0',
+        active_input_count: 2,
+        has_wage_delta: true,
+        has_sponsorship_delta: false,
+        has_fee_out: true,
+        has_fee_in: false,
+        status_after: 'Critical',
+      });
+
+      // Zero raw currency amounts leaked
+      const serialized = JSON.stringify(afterDebounce);
+      assert.equal(serialized.includes('5000'), false);
+      assert.equal(serialized.includes('450000'), false);
+      assert.equal(serialized.includes('300000'), false);
+
+      // Reset emits finance_scenario_reset once
+      fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+      const resetEvents = captured.filter((entry) => entry.event === 'finance_scenario_reset');
+      assert.equal(resetEvents.length, 1);
+      assert.deepEqual(resetEvents[0].properties, {
+        app_version: '1.0.0',
+        active_input_count: 2,
+      });
+
+      unmount();
+    } finally {
+      resetTelemetryStateForTests();
+    }
   });
 });

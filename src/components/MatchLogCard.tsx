@@ -24,6 +24,35 @@ import {
 import { MISSING_VALUE } from '../utils/formatting';
 import { formatDisplayDate } from '../utils/dateFormat';
 import { getStatusBadgeClass } from '../design/statusTokens';
+import { captureEvent } from '../utils/telemetry';
+import type {
+  MatchLogManagerNoteLengthBucketValue,
+  MatchLogManagerNoteSurfaceValue,
+} from '../utils/telemetryCatalog';
+
+function getManagerNoteLengthBucket(
+  note: string | undefined,
+): MatchLogManagerNoteLengthBucketValue {
+  if (!note) return 'empty';
+  if (note.length <= Math.floor(MANAGER_NOTE_MAX_LENGTH / 4)) return 'short';
+  if (note.length <= Math.floor((MANAGER_NOTE_MAX_LENGTH * 2) / 3)) return 'medium';
+  return 'long';
+}
+
+function emitManagerNoteUpdated(
+  previousRaw: string | undefined,
+  nextNormalized: string | undefined,
+  surface: MatchLogManagerNoteSurfaceValue,
+): void {
+  const prevNormalized = normalizeManagerNote(previousRaw);
+  if (prevNormalized === nextNormalized) return;
+  captureEvent('match_log_manager_note_updated', {
+    action: nextNormalized ? 'saved' : 'cleared',
+    surface,
+    had_existing_note: Boolean(prevNormalized),
+    note_length_bucket: getManagerNoteLengthBucket(nextNormalized),
+  });
+}
 
 const MatchLogDebriefPanel = createRetryableLazy(() =>
   import('./MatchLogDebriefPanel').then((m) => ({
@@ -254,6 +283,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     } else {
       delete nextMatch.managerNote;
     }
+    emitManagerNoteUpdated(m.managerNote, normalizedNote, 'edit_form');
     discardConfirm.cancel({ restoreFocus: false, silent: true });
     onUpdateMatch(nextMatch);
     setIsEditing(false);
@@ -283,6 +313,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     } else {
       delete nextMatch.managerNote;
     }
+    emitManagerNoteUpdated(m.managerNote, normalizedNote, 'quick_note');
     requestNoteFocus('edit-note-btn');
     onUpdateMatch(nextMatch);
     setIsQuickEditingNote(false);
