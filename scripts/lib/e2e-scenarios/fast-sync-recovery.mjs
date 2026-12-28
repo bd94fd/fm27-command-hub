@@ -110,6 +110,83 @@ export async function runFastSyncRecoveryScenario({ client, profile, args, seedJ
         ? 'AppErrorBoundary rendered'
         : `chrome=${partialChromeOk}, governanceSuppressed=${governanceSuppressedOk}, financesEmpty=${financesEmptyStateOk}`,
     );
+
+    // 3. R806: Navigate to Hub Journey -> SeasonRecapAwardsCard and verify Fast Sync stat guards
+    const journeyUrl = new URL('?tab=sync&panel=journey', args.url).toString();
+    await client.navigate(journeyUrl, 0);
+    await client
+      .waitFor(
+        `(() => {
+          const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+          return Boolean(${SEEDED_HYDRATED_EXPR}) && /Season stats pending \\(Fast Sync\\)|Overview\\s*&\\s*Awards/i.test(text);
+        })()`,
+        { timeout: 15000, interval: 200, label: 'R806 SeasonRecapAwardsCard Fast Sync visible' },
+      )
+      .catch(() => false);
+
+    const checkTabGuard = async (tabPattern, expectedGuardText, label) => {
+      await client.evaluate(`(() => {
+        const re = new RegExp(${JSON.stringify(tabPattern)}, 'i');
+        const tab = [...document.querySelectorAll('main [role="tab"]')].find(
+          (el) => el.getClientRects().length > 0 && re.test(el.textContent || ''),
+        );
+        if (tab) tab.click();
+        return Boolean(tab);
+      })()`);
+      return Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+              return text.includes(${JSON.stringify(expectedGuardText)});
+            })()`,
+            { timeout: 10000, interval: 150, label },
+          )
+          .catch(() => false),
+      );
+    };
+
+    const overviewGuarded = await checkTabGuard(
+      'Overview\\s*&\\s*Awards',
+      'Season stats pending (Fast Sync)',
+      'R806 Overview Fast Sync guard',
+    );
+    const managerCardGuarded = await checkTabGuard(
+      'Manager Card',
+      'Manager grades pending (Fast Sync)',
+      'R806 Manager Card Fast Sync guard',
+    );
+    const dataGraphicsGuarded = await checkTabGuard(
+      'Data Graphics',
+      'Match charts pending (Fast Sync)',
+      'R806 Season Data Graphics Fast Sync guard',
+    );
+    const squadGradesGuarded = await checkTabGuard(
+      'Squad Grades',
+      'Squad season grades pending (Fast Sync)',
+      'R806 Squad Grades Fast Sync guard',
+    );
+    const loanedOutGuarded = await checkTabGuard(
+      'Loaned Out',
+      'Loaned-out season stats pending (Fast Sync)',
+      'R806 Loaned Out Fast Sync guard',
+    );
+    const r806Boundary = await hasErrorBoundary(client);
+
+    check(
+      'R806 SeasonRecapAwardsCard guards Fast Sync zero-stat Overview, Manager Card, Data Graphics, Squad Grades, and Loaned Out tabs',
+      Boolean(
+        overviewGuarded &&
+        managerCardGuarded &&
+        dataGraphicsGuarded &&
+        squadGradesGuarded &&
+        loanedOutGuarded &&
+        !r806Boundary,
+      ),
+      r806Boundary
+        ? 'AppErrorBoundary rendered'
+        : `overview=${overviewGuarded}, manager=${managerCardGuarded}, charts=${dataGraphicsGuarded}, grades=${squadGradesGuarded}, loans=${loanedOutGuarded}`,
+    );
   } finally {
     await seedAndReload(client, seedJson, 're-seed full Arsenal after Fast Sync recovery scenario');
   }

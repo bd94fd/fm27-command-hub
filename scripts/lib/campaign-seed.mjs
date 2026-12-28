@@ -665,6 +665,30 @@ export function buildBuiltinCampaignSeed() {
       tacticalAudit: 'Clinical finishing from Saka and Havertz.',
       source: 'FM_SAVE',
     },
+    {
+      id: 'm-7',
+      eventNumber: 7,
+      date: '2026-09-28',
+      opponent: 'Bournemouth',
+      venue: 'H',
+      competition: 'Carabao Cup',
+      result: 'D',
+      score: '1-1',
+      xGFor: 1.52,
+      xGAgainst: 1.18,
+      possession: 59,
+      shotsFor: '14 (5)',
+      shotsAgainst: '9 (4)',
+      cccFor: 1,
+      cccAgainst: 1,
+      passCompletion: 84,
+      formation: '4-3-3 DM Wide',
+      goalTimeline: "39' Martinelli",
+      potm: 'Declan Rice (7.4)',
+      defensiveWatchpoints: 'Conceded from a direct transition before half-time.',
+      tacticalAudit: 'Rotated midfield struggled to break down compact low block.',
+      source: 'FM_SAVE',
+    },
   ];
 
   const makeStaffAttrs = (overrides = {}) => ({
@@ -795,6 +819,7 @@ export function buildBuiltinCampaignSeed() {
       personality: 'Ambitious',
       primaryPosition: 'ST (C)',
       currentClub: 'RB Leipzig',
+      squadStatus: 'Star Player',
       shortlistOrigin: 'in_game_shortlist',
       askingPrice: 58000000,
       transferValue: 58000000,
@@ -820,6 +845,7 @@ export function buildBuiltinCampaignSeed() {
       personality: 'Model Citizen',
       primaryPosition: 'DM',
       currentClub: 'Real Sociedad',
+      squadStatus: 'Impact Sub',
       shortlistOrigin: 'in_game_shortlist',
       askingPrice: 51000000,
       transferValue: 51000000,
@@ -852,6 +878,7 @@ export function buildBuiltinCampaignSeed() {
       personality: 'Driven',
       primaryPosition: 'AM (RL)',
       currentClub: 'Palmeiras',
+      squadStatus: 'Squad Player',
       shortlistOrigin: 'in_game_shortlist',
       askingPrice: 28000000,
       transferValue: 28000000,
@@ -877,6 +904,7 @@ export function buildBuiltinCampaignSeed() {
       personality: 'Resolute',
       primaryPosition: 'ST (C)',
       currentClub: 'LOSC Lille',
+      squadStatus: 'Impact Sub',
       shortlistOrigin: 'save_market_scan',
       marketCohort: 'expiring',
       askingPrice: 18000000,
@@ -911,6 +939,7 @@ export function buildBuiltinCampaignSeed() {
       personality: 'Spirited',
       primaryPosition: 'D/WB (R)',
       currentClub: 'Bayer Leverkusen',
+      squadStatus: 'Regular Starter',
       shortlistOrigin: 'save_market_scan',
       marketCohort: 'release_clause',
       askingPrice: 40000000,
@@ -940,6 +969,7 @@ export function buildBuiltinCampaignSeed() {
       personality: 'Model Professional',
       primaryPosition: 'M (C)',
       currentClub: 'Bayer Leverkusen',
+      squadStatus: 'Surplus to Requirements',
       shortlistOrigin: 'save_market_scan',
       marketCohort: 'surplus_pool',
       askingPrice: 32000000,
@@ -1752,9 +1782,27 @@ export function buildBuiltinCampaignSeed() {
         importance: 'Required',
       },
     ],
-    clubPromises: [],
+    clubPromises: [
+      {
+        id: 'prom-1',
+        subject: 'Give Ethan Nwaneri more first-team minutes',
+        targetName: 'Ethan Nwaneri',
+        summary: 'Give Ethan Nwaneri more first-team minutes before December.',
+        dueDate: '2026-11-28',
+        status: 'active',
+        source: 'save_binary',
+      },
+    ],
     boardRequests: [],
-    pendingContractRenewals: [],
+    pendingContractRenewals: [
+      {
+        playerUid: 1004,
+        playerName: 'Gabriel Magalhaes',
+        expires: '2027-06-30',
+        currentWagePw: 150000,
+        status: 'pending',
+      },
+    ],
     agentContractDiscussions: [],
     captaincy: {
       captainUid: 1007,
@@ -1762,12 +1810,132 @@ export function buildBuiltinCampaignSeed() {
       viceCaptainUid: 1006,
       viceCaptainName: 'Declan Rice',
     },
-    playerPromiseAudits: [],
+    playerPromiseAudits: [
+      {
+        playerUid: 1011,
+        playerName: 'Ethan Nwaneri',
+        promisedPlayingTime: 'Squad Player',
+        promisedTime: 'Squad Player',
+        actualMinutesSharePct: 14,
+        actualSharePct: 14,
+        expectedMinMinutesSharePct: 35,
+        expectedMinSharePct: 35,
+        appearances: 4,
+        minutes: 180,
+        status: 'at_risk',
+        verdict: 'At risk — 14% of available minutes vs 35% Squad Player target.',
+      },
+    ],
     seasonStatsAvailable: true,
-    promisesAtRiskCount: 0,
+    promisesAtRiskCount: 1,
     binaryProbedFields: ['captaincy'],
     unavailableNotes: [],
   };
+
+  const agreedIncomingDeals = [
+    {
+      playerUid: 901001,
+      playerName: 'Nico Williams',
+      position: 'AM (RL)',
+      age: 24,
+      fromClub: 'Athletic Club',
+      dealType: 'transfer',
+      weeklyWage: 95000,
+      transferDate: '2027-01-02',
+      contractEnd: '2031-06-30',
+      transferFee: 8000000,
+    },
+  ];
+
+  const activeTransferOffers = [
+    {
+      id: 7001,
+      playerUid: 901002,
+      playerName: 'Marc Guehi',
+      direction: 'incoming',
+      otherClubName: 'Crystal Palace',
+      fee: 14000000,
+      installmentsTotal: 4000000,
+      appearanceFeesTotal: 0,
+      nextSaleProfitPercent: null,
+      isLoan: false,
+      status: 'Pending',
+      submittedOn: '2026-11-14',
+      transferDate: '2027-01-02',
+    },
+    {
+      id: 7002,
+      playerUid: 1012,
+      playerName: 'Oleksandr Zinchenko',
+      direction: 'outgoing',
+      otherClubName: 'AC Milan',
+      fee: 16000000,
+      installmentsTotal: 0,
+      appearanceFeesTotal: 0,
+      nextSaleProfitPercent: 10,
+      isLoan: false,
+      status: 'Negotiating',
+      submittedOn: '2026-11-13',
+      transferDate: '2027-01-02',
+    },
+  ];
+
+  const loansOut = [
+    {
+      uid: 1091,
+      name: 'Fabio Vieira',
+      position: 'AM (RC), M (C)',
+      primaryPosition: 'AM (C)',
+      age: 26,
+      abilityStars: 3.5,
+      potentialStars: 4.0,
+      loanClub: 'FC Porto',
+      loanClubUid: 1478,
+      loanStart: '2026-08-20',
+      loanEnd: '2027-06-30',
+      loanMonthsLeft: 7,
+      parentContractEnd: '2028-06-30',
+      parentContractMonthsLeft: 19,
+      parentWagePw: 75000,
+      borrowerWagePw: 52500,
+      wageSharePct: 70,
+      apps: '11 (2)',
+      starts: 11,
+      subApps: 2,
+      minutes: 960,
+      rating: 7.28,
+      goals: 3,
+      assists: 5,
+      statsSource: 'Season Stats',
+    },
+    {
+      uid: 1092,
+      name: 'Reiss Nelson',
+      position: 'AM (RL)',
+      primaryPosition: 'AM (L)',
+      age: 26,
+      abilityStars: 3.0,
+      potentialStars: 3.5,
+      loanClub: 'Fulham',
+      loanClubUid: 654,
+      loanStart: '2026-08-28',
+      loanEnd: '2027-06-30',
+      loanMonthsLeft: 7,
+      parentContractEnd: '2027-06-30',
+      parentContractMonthsLeft: 7,
+      parentWagePw: 80000,
+      borrowerWagePw: 64000,
+      wageSharePct: 80,
+      apps: '8 (4)',
+      starts: 8,
+      subApps: 4,
+      minutes: 710,
+      rating: 6.94,
+      goals: 2,
+      assists: 2,
+      statsSource: 'Season Stats',
+    },
+  ];
 
   return JSON.stringify({
     version: 1,
@@ -1797,6 +1965,10 @@ export function buildBuiltinCampaignSeed() {
       divisionBenchmarks,
       crossLeagueValueIndex,
       formerPlayers,
+      loansOut,
+      agreedDeals: agreedIncomingDeals,
+      agreedIncomingDeals,
+      activeTransferOffers,
       governance,
       upcomingFixtures,
       mentoringGroups,
@@ -1826,6 +1998,10 @@ export function buildBuiltinCampaignSeed() {
         divisionBenchmarks,
         crossLeagueValueIndex,
         formerPlayers,
+        loansOut,
+        agreedDeals: agreedIncomingDeals,
+        agreedIncomingDeals,
+        activeTransferOffers,
         governance,
         finances: {
           month: '2026-11',
@@ -1875,9 +2051,21 @@ export function buildFastSyncCampaignSeed() {
     verdict: 'Unverified — season minutes skipped by Fast Sync.',
   }));
 
+  const fastLoansOut = (base.hydratedFmSave?.loansOut || []).map((loan) => ({
+    ...loan,
+    apps: '0',
+    starts: 0,
+    subApps: 0,
+    minutes: 0,
+    rating: null,
+    goals: 0,
+    assists: 0,
+  }));
+
   const hydrated = {
     ...base.hydratedFmSave,
     fastSync: true,
+    loansOut: fastLoansOut,
     transferBudget: null,
     wageBudgetRemaining: null,
     totalWageBill: null,
@@ -1909,6 +2097,7 @@ export function buildFastSyncCampaignSeed() {
     decodedPayload: {
       ...base.hydratedFmSave.decodedPayload,
       fastSync: true,
+      loansOut: fastLoansOut,
       meta: {
         ...base.hydratedFmSave.decodedPayload.meta,
         fastSync: true,
@@ -1925,7 +2114,193 @@ export function buildFastSyncCampaignSeed() {
     wageSpend: '--',
     balance: '--',
     players: fastPlayers,
+    matches: [],
     staff: [],
     hydratedFmSave: hydrated,
   });
+}
+
+/**
+ * Deterministic 106-day progression archive seed (`fm27_command_hub_progression_archive_v1`)
+ * for browser E2E checks covering:
+ *  - R802 Stalled U23 Prospect Detector (`>= 90` days, `>= 4` comparable visible attributes,
+ *    flat/negative growth on U23 prospect Ayden Heaven, zero raw CA/PA)
+ *  - R768 Worldwide U18 Youth Intake Radar (`worldwideU18Intake` arrivals across DEF/MID/FWD
+ *    positions, or omitted when `includeWorldwideU18: false` to test the legacy fallback notice)
+ */
+export function buildProgressionArchiveSeed({
+  includeWorldwideU18 = true,
+  includeStalledU23 = true,
+} = {}) {
+  const base = JSON.parse(buildBuiltinCampaignSeed());
+  const players = Array.isArray(base.players) ? base.players : [];
+
+  const baselinePlayers = {};
+  const latestPlayers = {};
+  for (const p of players) {
+    const uid = Number(p.uid);
+    const attrs = { ...(p.attributes || {}) };
+    const isStalledTarget = includeStalledU23 && uid === 1014;
+    const isRisingYouth = uid === 1011;
+
+    baselinePlayers[uid] = {
+      uid,
+      name: p.name,
+      position: p.position,
+      age: p.age,
+      personality: p.personality,
+      abilityStars: p.ability,
+      potentialStars: p.potential,
+      attributes: isStalledTarget
+        ? {
+            ...attrs,
+            tackling: 12,
+            marking: 12,
+            positioning: 12,
+            decisions: 12,
+            pace: 12,
+            stamina: 12,
+          }
+        : isRisingYouth
+          ? {
+              ...attrs,
+              passing: 13,
+              dribbling: 13,
+              decisions: 13,
+              determination: 12,
+            }
+          : attrs,
+    };
+
+    latestPlayers[uid] = {
+      uid,
+      name: p.name,
+      position: p.position,
+      age: p.age,
+      personality: p.personality,
+      abilityStars: p.ability,
+      potentialStars: p.potential,
+      attributes: isStalledTarget
+        ? {
+            ...attrs,
+            tackling: 11,
+            marking: 11,
+            positioning: 11,
+            decisions: 11,
+            pace: 11,
+            stamina: 11,
+          }
+        : isRisingYouth
+          ? {
+              ...attrs,
+              passing: 15,
+              dribbling: 15,
+              decisions: 14,
+              determination: 14,
+            }
+          : attrs,
+    };
+  }
+
+  const baselineWorldwide = includeWorldwideU18
+    ? {
+        990101: {
+          uid: 990101,
+          name: 'Lamine Yamal',
+          position: 'AM (R)',
+          age: 18,
+          currentClub: 'FC Barcelona',
+          nationality: 'Spain',
+          metaScore: 86,
+          clubDnaFitPct: 84,
+          bestArchetypeShortLabel: 'Inside Forward',
+          physicalEngineScore: 16,
+          determination: 16,
+          pace: 17,
+          transferValue: 95000000,
+          transferValueState: 'ok',
+        },
+      }
+    : undefined;
+
+  const latestWorldwide = includeWorldwideU18
+    ? {
+        ...baselineWorldwide,
+        990201: {
+          uid: 990201,
+          name: 'Mateo Silva',
+          position: 'D (C)',
+          age: 17,
+          currentClub: 'River Plate',
+          nationality: 'Argentina',
+          metaScore: 79,
+          clubDnaFitPct: 82,
+          bestArchetypeShortLabel: 'Ball-Playing CB',
+          physicalEngineScore: 15,
+          determination: 16,
+          pace: 15,
+          transferValue: 8500000,
+          transferValueState: 'ok',
+        },
+        990202: {
+          uid: 990202,
+          name: 'Noah Lindqvist',
+          position: 'M (C)',
+          age: 17,
+          currentClub: 'IF Brommapojkarna',
+          nationality: 'Sweden',
+          metaScore: 77,
+          clubDnaFitPct: 80,
+          bestArchetypeShortLabel: 'Box-to-Box Mid',
+          physicalEngineScore: 15,
+          determination: 15,
+          pace: 15,
+          transferValue: 4200000,
+          transferValueState: 'ok',
+        },
+        990203: {
+          uid: 990203,
+          name: 'Kauan Costa',
+          position: 'ST (C)',
+          age: 16,
+          currentClub: 'Santos',
+          nationality: 'Brazil',
+          metaScore: 81,
+          clubDnaFitPct: 85,
+          bestArchetypeShortLabel: 'Advanced Forward',
+          physicalEngineScore: 16,
+          determination: 15,
+          pace: 17,
+          transferValue: 6800000,
+          transferValueState: 'ok',
+        },
+      }
+    : undefined;
+
+  return JSON.stringify([
+    {
+      saveDate: '2026-08-01',
+      clubName: 'Arsenal',
+      capturedAt: '2026-08-01T12:00:00.000Z',
+      players: baselinePlayers,
+      ...(includeWorldwideU18
+        ? {
+            worldwideU18Intake: baselineWorldwide,
+            worldwideU18SeenUids: [990101],
+          }
+        : {}),
+    },
+    {
+      saveDate: '2026-11-15',
+      clubName: 'Arsenal',
+      capturedAt: '2026-11-15T12:00:00.000Z',
+      players: latestPlayers,
+      ...(includeWorldwideU18
+        ? {
+            worldwideU18Intake: latestWorldwide,
+            worldwideU18SeenUids: [990101, 990201, 990202, 990203],
+          }
+        : {}),
+    },
+  ]);
 }

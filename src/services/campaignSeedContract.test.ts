@@ -7,7 +7,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildBuiltinCampaignSeed } from '../../scripts/lib/campaign-seed.mjs';
+import {
+  buildBuiltinCampaignSeed,
+  buildProgressionArchiveSeed,
+} from '../../scripts/lib/campaign-seed.mjs';
+import { buildManagerActionRadar } from '../utils/managerActionRadar';
+import { buildOpponentConquestSummary } from '../utils/opponentConquest';
+import { buildPostDealBudgetLedger } from '../utils/postDealBudgetLedger';
+import { computeProgressionDiff } from '../utils/progressionDiff';
+import { evaluateLoanTermsRealism } from '../utils/shortlistBidRealism';
+import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
+import type { HydratedSaveState } from '../utils/fmSaveHydrator';
+import type { ProgressionSnapshot } from '../utils/progressionArchiveSchema';
 import {
   CURRENT_SCHEMA_VERSION,
   migratePersistedState,
@@ -92,7 +104,7 @@ test('R315: buildBuiltinCampaignSeed() passes validateCoreStateSchema, validateS
   assert.equal(migrated.schemaVersion, CURRENT_SCHEMA_VERSION);
   assert.equal(migrated.clubName, 'Arsenal');
   assert.equal(migrated.players.length, 14);
-  assert.equal(migrated.matches.length, 6);
+  assert.equal(migrated.matches.length, 7);
   assert.equal(migrated.staff?.length, 6);
 });
 
@@ -138,7 +150,7 @@ test('R315: buildBuiltinCampaignSeed() includes complete player, match, and 23-a
     assert.equal(typeof attrs.decisions, 'number');
   }
 
-  assert.equal(matches.length, 6);
+  assert.equal(matches.length, 7);
   for (const match of matches) {
     for (const key of REQUIRED_MATCH_KEYS) {
       assert.notEqual(
@@ -438,4 +450,139 @@ test('R776: buildBuiltinCampaignSeed() populates all eight R715/R716 fields with
   assert.equal(typeof cap?.viceCaptainUid, 'number');
   assert.ok(players.some((p) => p.uid === cap.captainUid));
   assert.ok(players.some((p) => p.uid === cap.viceCaptainUid));
+});
+
+test('R890: enriched seed covers R764-R768 and R799-R807 contracts with zero raw CA or PA keys', () => {
+  const raw = buildBuiltinCampaignSeed();
+  assert.doesNotMatch(
+    raw,
+    /"(?:currentAbility|potentialAbility|rawCa|rawPa|hiddenAttributes|ambition|professionalism|controversy|injuryProneness)"\s*:/i,
+  );
+
+  const parsed = JSON.parse(raw) as Record<string, unknown>;
+  const players = parsed.players as PlayerRecord[];
+  const matches = parsed.matches as MatchLogEntry[];
+  const staff = parsed.staff as StaffRecord[];
+  const hydrated = parsed.hydratedFmSave as HydratedSaveState & {
+    agreedIncomingDeals?: unknown[];
+    activeTransferOffers?: unknown[];
+    shortlistTargets?: Array<RecruitmentTarget & { ability?: number }>;
+    clubName?: string;
+    saveDate?: string;
+  };
+  const decodedPayload = hydrated.decodedPayload;
+
+  // R764: agreedIncomingDeals and activeTransferOffers produce a 3-stage post-deal budget ledger
+  assert.ok(
+    Array.isArray(hydrated.agreedIncomingDeals) && hydrated.agreedIncomingDeals.length >= 1,
+    'seed must include agreedIncomingDeals',
+  );
+  assert.ok(
+    Array.isArray(hydrated.activeTransferOffers) && hydrated.activeTransferOffers.length >= 2,
+    'seed must include incoming and outgoing activeTransferOffers',
+  );
+  const ledger = buildPostDealBudgetLedger({
+    transferBudgetRemaining: decodedPayload?.finances?.transferBudgetRemaining ?? null,
+    wagePayrollWeekly: decodedPayload?.finances?.wagePayrollWeekly ?? null,
+    wageBudgetWeekly: decodedPayload?.finances?.wageBudgetWeekly ?? null,
+    players,
+    agreedDeals: hydrated.agreedDeals ?? decodedPayload?.agreedDeals ?? [],
+    activeTransferOffers: decodedPayload?.activeTransferOffers ?? [],
+    shortlistTargets: decodedPayload?.recruitmentTargets ?? [],
+    clubName: hydrated.clubName ?? decodedPayload?.meta?.clubName ?? 'Arsenal',
+    saveDate: hydrated.saveDate ?? decodedPayload?.meta?.gameDateIso ?? '2026-11-15',
+  });
+  assert.equal(ledger.available, true);
+  assert.ok(ledger.agreedIncomingCount >= 1, 'ledger must reflect agreed incoming deals');
+  assert.ok(ledger.pendingIncomingBidCount >= 1, 'ledger must reflect pending incoming bids');
+  assert.ok(ledger.pendingOutgoingOfferCount >= 1, 'ledger must reflect pending outgoing offers');
+
+  // R765: shortlistTargets carry squadStatus spanning Realistic, Stretch, and Unavailable verdicts
+  const targets = hydrated.shortlistTargets ?? [];
+  assert.ok(targets.length >= 6);
+  for (const target of targets) {
+    assert.equal(
+      typeof target.squadStatus,
+      'string',
+      `Shortlist target ${target.name} must define squadStatus`,
+    );
+  }
+  const verdicts = new Set(
+    targets
+      .map(
+        (target) =>
+          evaluateLoanTermsRealism(
+            {
+              target,
+              syntheticPlayer: {
+                ability: target.ability ?? 3.5,
+              } as PlayerRecord,
+              ipRoleFitPct: 75,
+              oopRoleFitPct: 75,
+              footballDelta: 0,
+              targetIncumbent: null,
+            },
+            { firstTeamStarterFloor: 4.0, firstTeamRotationFloor: 3.5 },
+          )?.verdict,
+      )
+      .filter(Boolean),
+  );
+  assert.ok(verdicts.has('Realistic'), `Expected Realistic loan verdict, got: ${[...verdicts]}`);
+  assert.ok(verdicts.has('Stretch'), `Expected Stretch loan verdict, got: ${[...verdicts]}`);
+  assert.ok(
+    verdicts.has('Unavailable'),
+    `Expected Unavailable loan verdict, got: ${[...verdicts]}`,
+  );
+
+  // R767: loansOut populated for Season Recap Loaned Out tab
+  assert.ok(
+    Array.isArray(hydrated.loansOut) && hydrated.loansOut.length >= 2,
+    'seed must include populated hydratedFmSave.loansOut',
+  );
+
+  // R800: repeat winless opponent yields a non-null Nemesis spotlight row
+  const conquest = buildOpponentConquestSummary(matches);
+  assert.ok(conquest.nemesis, 'buildOpponentConquestSummary must produce a non-null nemesis');
+  assert.equal(conquest.nemesis.opponent, 'Bournemouth');
+  assert.ok(conquest.nemesis.played >= 2 && conquest.nemesis.wins === 0);
+
+  // R801: governance inputs yield non-empty Action Radar alerts
+  const radar = buildManagerActionRadar({
+    hydrated,
+    players,
+    staff,
+    saveDate: String(parsed.saveDate || '2026-11-15'),
+  });
+  assert.ok(radar.alerts.length >= 1, 'buildManagerActionRadar must produce non-empty alerts');
+
+  // R768 & R802: 106-day progression archive helper detects stalled U23 and worldwide U18 wave
+  const archiveRaw = buildProgressionArchiveSeed({
+    includeWorldwideU18: true,
+    includeStalledU23: true,
+  });
+  assert.doesNotMatch(
+    archiveRaw,
+    /"(?:currentAbility|potentialAbility|rawCa|rawPa|hiddenAttributes|ambition|professionalism|controversy|injuryProneness)"\s*:/i,
+  );
+  const archive = JSON.parse(archiveRaw) as ProgressionSnapshot[];
+  assert.equal(archive.length, 2);
+  const diff = computeProgressionDiff(archive[0]!, archive[1]!);
+  assert.ok(
+    diff.stalledU23Prospects.length >= 1,
+    'progression archive seed must yield at least one stalled U23 prospect',
+  );
+  assert.equal(diff.worldwideIntakeWave.available, true);
+  assert.ok(
+    diff.worldwideIntakeWave.totalNewArrivals >= 2,
+    'progression archive seed must yield worldwide U18 intake arrivals',
+  );
+
+  // R768 legacy fallback variant omits worldwideU18Intake
+  const legacyRaw = buildProgressionArchiveSeed({
+    includeWorldwideU18: false,
+    includeStalledU23: true,
+  });
+  const legacyArchive = JSON.parse(legacyRaw) as ProgressionSnapshot[];
+  const legacyDiff = computeProgressionDiff(legacyArchive[0]!, legacyArchive[1]!);
+  assert.equal(legacyDiff.worldwideIntakeWave.available, false);
 });
