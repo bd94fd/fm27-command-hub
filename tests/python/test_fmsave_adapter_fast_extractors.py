@@ -1144,6 +1144,118 @@ class TestExtractClubInjuriesFast(unittest.TestCase):
             )
         self.assertEqual(fb2, ["injuries"])
 
+    def test_typed_injuries_without_return_date_or_game_date_are_active_and_deduped(self) -> None:
+        row_struct = struct.Struct("<II")
+        layout = types.SimpleNamespace(
+            array_strides=(12,),
+            typed_array_index=0,
+            date_offset=8,
+        )
+        typed_fields = types.SimpleNamespace(
+            fields_struct=row_struct,
+            selector_index=0,
+            subject_index=1,
+        )
+
+        stubs = _make_stub_packages()
+        mod_save = types.ModuleType("fmsave._save")
+        mod_save.INJURY_MANAGER_SECTION = "injury_manager"  # type: ignore[attr-defined]
+        mod_scan = types.ModuleType("fmsave._scan")
+        mod_scan.decode_date = _decode_fm_date  # type: ignore[attr-defined]
+        mod_inj = types.ModuleType("fmsave.readers.injuries")
+        mod_inj._NO_TEAM = -1  # type: ignore[attr-defined]
+        mod_inj._typed_row_fields = lambda _l: typed_fields  # type: ignore[attr-defined]
+        mod_inj.find_injury_manager_layout = lambda *_a: layout  # type: ignore[attr-defined]
+        mod_inj.walk_injury_manager = lambda sec, _l, _fn: types.SimpleNamespace(  # type: ignore[attr-defined]
+            typed_offset=0, typed_rows=len(sec) // 12
+        )
+        stubs.update(
+            {
+                "fmsave._save": mod_save,
+                "fmsave._scan": mod_scan,
+                "fmsave.readers.injuries": mod_inj,
+            }
+        )
+
+        game_date = datetime.date(2026, 8, 10)
+        unset_date_bytes = struct.pack("<HH", 0, 0)  # decodes to None
+        buf = bytearray()
+        # 1. Active typed injury with unset return date (inj_date=None) -> active
+        buf += row_struct.pack(1, 1) + unset_date_bytes
+        # 2. Duplicate of #1 -> deduplicated
+        buf += row_struct.pack(1, 1) + unset_date_bytes
+        # 3. Future return date -> active
+        buf += row_struct.pack(2, 2) + _encode_fm_date(datetime.date(2026, 9, 1))
+        # 4. Expired return date -> filtered out when game_date is set, kept when game_date is None
+        buf += row_struct.pack(2, 1) + _encode_fm_date(datetime.date(2026, 8, 1))
+
+        class _Ctx:
+            info = types.SimpleNamespace(
+                section_schemas={"injury_manager": 1},
+                build="27.2.0",
+                file_name="test.fm",
+            )
+
+            @contextlib.contextmanager
+            def section(self, _name: str) -> Any:
+                yield bytes(buf)
+
+        pindex_map = {
+            0: types.SimpleNamespace(uid=1001, name="Player A"),
+            1: types.SimpleNamespace(uid=1002, name="Player B"),
+        }
+        save = types.SimpleNamespace(
+            _context=_Ctx(),
+            injury_types=lambda: [
+                types.SimpleNamespace(id=1, name="Cruciate Ligament"),
+                types.SimpleNamespace(id=2, name="Ankle Sprain"),
+            ],
+        )
+
+        with _patch_fmsave_modules(stubs):
+            rows_with_gd = adapter.extract_club_injuries_fast(
+                save,
+                50,
+                {1001, 1002},
+                game_date,
+                {"squad_pindex_map": pindex_map},
+                format_dmy=lambda d: d.strftime("%d/%m/%Y") if d else None,
+                injury_dedup_key=lambda r: (r["playerUid"], r["typeName"].lower(), r["expectedReturn"] or r["date"] or ""),
+            )
+            rows_without_gd = adapter.extract_club_injuries_fast(
+                save,
+                50,
+                {1001, 1002},
+                None,
+                {"squad_pindex_map": pindex_map},
+                format_dmy=lambda d: d.strftime("%d/%m/%Y") if d else None,
+                injury_dedup_key=lambda r: (r["playerUid"], r["typeName"].lower(), r["expectedReturn"] or r["date"] or ""),
+            )
+            # Incomparable game_date triggers TypeError -> defaults to active (matching _injury_row_state)
+            rows_type_err = adapter.extract_club_injuries_fast(
+                save,
+                50,
+                {1001, 1002},
+                "2026-08-10",
+                {"squad_pindex_map": pindex_map},
+                format_dmy=lambda d: d.strftime("%d/%m/%Y") if d else None,
+                injury_dedup_key=lambda r: (r["playerUid"], r["typeName"].lower(), r["expectedReturn"] or r["date"] or ""),
+            )
+
+        assert rows_with_gd is not None
+        self.assertEqual(len(rows_with_gd), 2)
+        self.assertEqual(rows_with_gd[0]["playerUid"], 1001)
+        self.assertEqual(rows_with_gd[0]["typeName"], "Cruciate Ligament")
+        self.assertIsNone(rows_with_gd[0]["date"])
+        self.assertIsNone(rows_with_gd[0]["expectedReturn"])
+        self.assertEqual(rows_with_gd[1]["playerUid"], 1002)
+        self.assertEqual(rows_with_gd[1]["expectedReturn"], "01/09/2026")
+
+        assert rows_without_gd is not None
+        self.assertEqual(len(rows_without_gd), 3)
+        assert rows_type_err is not None
+        self.assertEqual(len(rows_type_err), 3)
+
 
 class TestExtractClubFacilitiesFast(unittest.TestCase):
     def test_facilities_formatting_span_selection_and_fallbacks(self) -> None:

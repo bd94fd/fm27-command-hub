@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=105"
+MAPPER_CACHE_BUSTER = "?v=106"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -2906,7 +2906,7 @@ def _normalize_suspension_scope(comp_name: str, raw_scope: Any) -> str:
     txt = f"{comp_name} {_label(raw_scope) or ''}".lower()
     if "all" in txt or "global" in txt or "worldwide" in txt:
         return "all"
-    if any(tok in txt for tok in ("champions", "europa", "conference", "continental", "uefa")):
+    if any(tok in txt for tok in ("champions", "europa", "europe", "conference", "continental", "uefa")):
         return "continental"
     if any(tok in txt for tok in ("cup", "beker", "trophy", "shield", "fa ", "pokal", "coupe")):
         return "cup"
@@ -3008,14 +3008,16 @@ def _append_suspension_ban(
     if matches_rem is None:
         return False
     comp_id = _int(_first_attr(ban, ("competition_id", "comp_id")), None)
-    comp_name = (
+    resolved_comp_name = (
         getattr(ban, "competition_name", None)
         or (comp_map.get(comp_id) if comp_id else None)
-        or "Domestic League"
     )
     scope = _normalize_suspension_scope(
-        str(comp_name),
+        str(resolved_comp_name or ""),
         _first_attr(ban, ("scope", "ban_scope", "kind")),
+    )
+    comp_name = resolved_comp_name or (
+        "European Competition" if scope == "continental" else "Domestic League"
     )
     reason = (
         _label(_first_attr(ban, ("reason", "offence", "cause", "type")))
@@ -9560,89 +9562,6 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
     game_date = _STATE["game_date"]
     comp_map = _STATE.get("comp_name_by_id", {})
 
-    # Extract club-scoped team_match_stats lazily in Full Sync only (keeps Step 5/6 (1/2) single-table in Fast Sync)
-    team_match_stats: list[dict[str, Any]] = []
-    tms_by_key: dict[str, dict[str, Any]] = {}
-    if not use_fast and club_uid is not None and save is not None:
-        tms_rows: list[Any] = []
-        tms_t0 = time.monotonic()
-
-        def _scan_tms(stream: Any) -> None:
-            seen = 0
-            for row in stream:
-                seen += 1
-                if (seen & 255) == 0 and (time.monotonic() - tms_t0) >= PLAYER_MATCH_STATS_BUDGET_SEC:
-                    _STATE["warnings"].append(
-                        f"team_match_stats: {PLAYER_MATCH_STATS_BUDGET_SEC:.0f}s budget reached ({len(tms_rows)} rows)"
-                    )
-                    break
-                t_uid = getattr(row, "club_uid", None) or getattr(row, "team_id", None)
-                if t_uid == club_uid:
-                    tms_rows.append(row)
-
-        primary_iter, fallback_table, used_scoped = _open_table_stream(
-            save,
-            "team_match_stats",
-            club_uid=club_uid,
-            try_where_club=True,
-        )
-        if primary_iter is not None:
-            try:
-                _scan_tms(primary_iter)
-            except Exception as exc:
-                _record_fast_fallback("team_match_stats_primary_scan", exc)
-                if fallback_table is not None:
-                    try:
-                        _scan_tms(fallback_table)
-                    except Exception as fb_exc:
-                        _record_warning(f"team_match_stats_fallback_scan: {type(fb_exc).__name__}")
-            else:
-                if (
-                    used_scoped
-                    and not tms_rows
-                    and fallback_table is not None
-                    and (time.monotonic() - tms_t0) < PLAYER_MATCH_STATS_BUDGET_SEC
-                ):
-                    try:
-                        _scan_tms(fallback_table)
-                    except Exception as fb_exc:
-                        _record_warning(f"team_match_stats_fallback_scan: {type(fb_exc).__name__}")
-
-        for t_stat in tms_rows:
-            match_id = str(getattr(t_stat, "match_id", None) or getattr(t_stat, "fixture_id", None) or "")
-            date_iso = _iso(getattr(t_stat, "date", None)) or ""
-            opponent = str(getattr(t_stat, "opponent_name", None) or "Opponent")
-            is_home = bool(getattr(t_stat, "is_home", True))
-            xg_for = _float(getattr(t_stat, "xg_for", None) or getattr(t_stat, "expected_goals_for", None), None)
-            xg_against = _float(getattr(t_stat, "xg_against", None) or getattr(t_stat, "expected_goals_against", None), None)
-            shots = _int(getattr(t_stat, "shots", None) or getattr(t_stat, "shots_for", None), None)
-            shots_ot = _int(getattr(t_stat, "shots_on_target", None), None)
-            poss = _float(getattr(t_stat, "possession", None), None)
-            pass_pct = _float(getattr(t_stat, "pass_completion", None), None)
-
-            entry = {
-                "matchId": match_id or f"{date_iso}-{opponent}",
-                "date": date_iso,
-                "opponent": opponent,
-                "isHome": is_home,
-                "goalsFor": _int(getattr(t_stat, "goals_for", None), 0) or 0,
-                "goalsAgainst": _int(getattr(t_stat, "goals_against", None), 0) or 0,
-                "xgFor": round(xg_for, 2) if xg_for is not None else None,
-                "xgAgainst": round(xg_against, 2) if xg_against is not None else None,
-                "shots": shots,
-                "shotsOnTarget": shots_ot,
-                "possession": round(poss, 1) if poss is not None else None,
-                "passCompletion": round(pass_pct, 1) if pass_pct is not None else None,
-            }
-            team_match_stats.append(entry)
-            if match_id:
-                tms_by_key[f"id:{match_id}"] = entry
-            if date_iso:
-                tms_by_key[f"date:{date_iso}"] = entry
-            tms_by_key[f"opp:{opponent.lower()}:{is_home}"] = entry
-
-    _STATE["team_match_stats"] = team_match_stats[-30:]
-
     club_fixtures = []
     if club_uid is not None:
         # Release game_db borrow before span streaming so game_db and span never overlap in RAM.
@@ -9699,18 +9618,6 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
             res_char = "W" if gf > ga else ("D" if gf == ga else "L")
             date_iso = _iso(f.date)
             fid = str(getattr(f, "id", None) or getattr(f, "match_id", None) or "")
-            tms = (
-                tms_by_key.get(f"id:{fid}")
-                or (tms_by_key.get(f"date:{date_iso}") if date_iso else None)
-                or tms_by_key.get(f"opp:{(opp_name or '').lower()}:{is_home}")
-            )
-            shots_str = None
-            if tms and tms.get("shots") is not None:
-                shots_str = (
-                    f"{tms['shots']} ({tms['shotsOnTarget']})"
-                    if tms.get("shotsOnTarget") is not None
-                    else str(tms["shots"])
-                )
             played_matches.append({
                 "matchId": fid or f"{date_iso}-{opp_name}",
                 "dateIso": date_iso,
@@ -9721,11 +9628,11 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
                 "venue": "H" if is_home else "A",
                 "result": res_char,
                 "score": f"{gf} - {ga}",
-                "xGFor": tms.get("xgFor") if tms else None,
-                "xGAgainst": tms.get("xgAgainst") if tms else None,
-                "possession": tms.get("possession") if tms else None,
-                "passCompletion": tms.get("passCompletion") if tms else None,
-                "shotsFor": shots_str,
+                "xGFor": None,
+                "xGAgainst": None,
+                "possession": None,
+                "passCompletion": None,
+                "shotsFor": None,
                 "shotsAgainst": None,
                 "cccFor": None,
                 "cccAgainst": None,
@@ -9773,7 +9680,7 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
     return json.dumps({
         "playedCount": len(_STATE["played_matches"]),
         "upcomingCount": len(_STATE["upcoming_fixtures"]),
-        "teamMatchStatsCount": len(_STATE["team_match_stats"]),
+        "teamMatchStatsCount": len(_STATE.get("team_match_stats") or []),
         "elapsedMs": elapsed_ms,
     })
 
@@ -10805,6 +10712,15 @@ def step_league_table() -> str:
                 if isinstance(raw_form, (list, tuple))
                 else ([ch for ch in str(raw_form).upper() if ch in ("W", "D", "L")][:5] if raw_form else [])
             )
+            if not form_list:
+                raw_matches = getattr(r, "matches", None)
+                if raw_matches:
+                    outcome_map = {"win": "W", "draw": "D", "loss": "L"}
+                    form_list = [
+                        outcome_map[tok]
+                        for m in raw_matches
+                        if (tok := _enum_token(getattr(m, "outcome", None))) in outcome_map
+                    ][-5:]
             raw_club_uid = _int(getattr(r, "club_uid", None), None)
             row_club_uid = raw_club_uid if raw_club_uid is not None and raw_club_uid > 0 else None
             full_rows.append({

@@ -452,15 +452,15 @@ class TestStepFixturesAndTeamMatchStats(_MapperStateMixin):
             ),
         ]
 
-        class _TmsTable:
-            def where(self, **_kw: Any) -> Any:
-                return iter(())
+        tms_called = False
 
-            def __iter__(self) -> Any:
-                return iter(tms_rows)
+        def _tms_should_not_run() -> Any:
+            nonlocal tms_called
+            tms_called = True
+            return tms_rows
 
         save = types.SimpleNamespace(
-            team_match_stats=lambda: _TmsTable(),
+            team_match_stats=_tms_should_not_run,
             fixtures=lambda: fixtures,
         )
         mapper._STATE["save"] = save
@@ -468,21 +468,22 @@ class TestStepFixturesAndTeamMatchStats(_MapperStateMixin):
         with mock.patch.object(mapper, "_extract_club_fixtures_fast", return_value=None):
             res = json.loads(mapper.step_fixtures(fast_sync=False))
 
+        self.assertFalse(tms_called, "step_fixtures delegates team_match_stats to step_team_match_stats")
         self.assertEqual(res["playedCount"], 3)
         self.assertEqual(res["upcomingCount"], 1)
-        self.assertEqual(res["teamMatchStatsCount"], 1)
+        self.assertEqual(res["teamMatchStatsCount"], 0)
 
         played_by_id = {m["matchId"]: m for m in mapper._STATE["played_matches"]}
         self.assertEqual(played_by_id["m1"]["result"], "W")
-        self.assertEqual(played_by_id["m1"]["xGFor"], 1.84)
-        self.assertEqual(played_by_id["m1"]["shotsFor"], "15 (7)")
+        self.assertIsNone(played_by_id["m1"]["xGFor"])
+        self.assertIsNone(played_by_id["m1"]["shotsFor"])
         self.assertEqual(played_by_id["m2"]["result"], "D")
         self.assertEqual(played_by_id["m2"]["competition"], "Friendly")
         self.assertEqual(played_by_id["m3"]["result"], "L")
         self.assertEqual(played_by_id["m3"]["competition"], "Unclassified Match")
         self.assertEqual(mapper._STATE["upcoming_fixtures"][0]["opponent"], "Olympic Charleroi")
 
-        # Fast Sync skips team_match_stats
+        # Fast Sync also skips team_match_stats
         with mock.patch.object(mapper, "_extract_club_fixtures_fast", return_value=fixtures):
             fast_res = json.loads(mapper.step_fixtures(fast_sync=True))
         self.assertEqual(fast_res["teamMatchStatsCount"], 0)
