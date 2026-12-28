@@ -513,25 +513,26 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     }
   }
 
-  // 13. Active build-gate fmsave version clauses in src/utils/decoderFieldCoverage.ts and docs/data-parity-contract-map.md (rows 123-124)
+  // 13. Active build-gate fmsave version clauses in src/utils/decoderFieldCoverage.ts, docs/decoder-field-coverage.md, and docs/data-parity-contract-map.md (rows 123-124)
   const activeBuildGateVersionRe =
     /(?:disabled|empty|build-gated)\s+on\s+[^;)\n]*?\bin\s+`?fmsave\s+(\d+\.\d+\.\d+)`?/gi;
 
-  const decoderCoverageSource = await readText('src/utils/decoderFieldCoverage.ts');
-  if (decoderCoverageSource !== null) {
-    const gateVersions = [...decoderCoverageSource.matchAll(activeBuildGateVersionRe)].map(
-      (m) => m[1],
-    );
-    if (gateVersions.length === 0) {
-      errors.push(
-        'src/utils/decoderFieldCoverage.ts: missing active build-gate fmsave <version> clauses',
-      );
-    } else {
-      const drifted = [...new Set(gateVersions.filter((v) => v !== fmsaveVersion))];
-      if (drifted.length > 0) {
-        errors.push(
-          `src/utils/decoderFieldCoverage.ts: active build-gate fmsave version(s) (${drifted.join(', ')}) do not match manifest (${fmsaveVersion})`,
-        );
+  for (const coverageFile of [
+    'src/utils/decoderFieldCoverage.ts',
+    'docs/decoder-field-coverage.md',
+  ]) {
+    const coverageSource = await readText(coverageFile);
+    if (coverageSource !== null) {
+      const gateVersions = [...coverageSource.matchAll(activeBuildGateVersionRe)].map((m) => m[1]);
+      if (gateVersions.length === 0) {
+        errors.push(`${coverageFile}: missing active build-gate fmsave <version> clauses`);
+      } else {
+        const drifted = [...new Set(gateVersions.filter((v) => v !== fmsaveVersion))];
+        if (drifted.length > 0) {
+          errors.push(
+            `${coverageFile}: active build-gate fmsave version(s) (${drifted.join(', ')}) do not match manifest (${fmsaveVersion})`,
+          );
+        }
       }
     }
   }

@@ -346,3 +346,73 @@ test('R599: DECODER_FIELD_EXPECTATIONS covers every raw_payload and extraction_m
     'staff[].secondaryJob note should document active emission via _resolve_staff_secondary_job',
   );
 });
+
+test('R900: future-contract notes reflect R815 offer_status filtering and docs/decoder-field-coverage.md build-gate versions match VERIFIED_FMSAVE_BASELINE', () => {
+  const doc = readFileSync(
+    new URL('../../docs/decoder-field-coverage.md', import.meta.url),
+    'utf8',
+  );
+  const manifest = JSON.parse(
+    readFileSync(new URL('../../config/fmsave-release.json', import.meta.url), 'utf8'),
+  ) as { fmsaveVersion: string };
+  const futureContractPaths = [
+    'recruitmentTargets[].hasAgreedFutureTransfer',
+    'recruitmentTargets[].agreedTransferClub',
+    'recruitmentTargets[].agreedTransferDate',
+    'recruitmentTargets[].agreedTransferType',
+    'agreedDeals',
+  ];
+
+  for (const fieldPath of futureContractPaths) {
+    const expectation = DECODER_FIELD_EXPECTATIONS.find((item) => item.path === fieldPath);
+    assert.ok(expectation?.note, `Expected note on ${fieldPath}`);
+    assert.match(
+      expectation.note,
+      /ACCEPTED or absent offer_status/i,
+      `${fieldPath} note must document R815 ACCEPTED or absent offer_status filtering`,
+    );
+    assert.match(
+      expectation.note,
+      /await club confirmation/i,
+      `${fieldPath} note must document the awaiting-club-confirmation caveat`,
+    );
+    assert.doesNotMatch(
+      expectation.note,
+      /unaccepted offers can carry terms/i,
+      `${fieldPath} note must not claim unaccepted offers are still included`,
+    );
+
+    const docLine = doc.split(/\r?\n/).find((line) => line.includes(`\`${fieldPath}\``));
+    assert.ok(docLine, `Expected row for ${fieldPath} in docs/decoder-field-coverage.md`);
+    assert.match(
+      docLine,
+      /ACCEPTED or absent offer_status/i,
+      `docs/decoder-field-coverage.md row for ${fieldPath} must document R815 offer_status filtering`,
+    );
+    assert.match(
+      docLine,
+      /await club confirmation/i,
+      `docs/decoder-field-coverage.md row for ${fieldPath} must document the awaiting-club-confirmation caveat`,
+    );
+    assert.doesNotMatch(
+      docLine,
+      /unaccepted offers can carry terms/i,
+      `docs/decoder-field-coverage.md row for ${fieldPath} must not claim unaccepted offers are still included`,
+    );
+  }
+
+  const activeGateVersionRe =
+    /(?:disabled|empty|build-gated)\s+on\s+[^;)\n]*?\bin\s+`?fmsave\s+(\d+\.\d+\.\d+)`?/gi;
+  const versions = [...doc.matchAll(activeGateVersionRe)].map((m) => m[1]);
+  assert.ok(
+    versions.length >= 3,
+    `Expected at least 3 active build-gate clauses in docs/decoder-field-coverage.md, got ${versions.length}`,
+  );
+  for (const version of versions) {
+    assert.equal(
+      version,
+      manifest.fmsaveVersion,
+      `docs/decoder-field-coverage.md active build-gate clause cites fmsave ${version}, expected ${manifest.fmsaveVersion}`,
+    );
+  }
+});

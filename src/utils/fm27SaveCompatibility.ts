@@ -148,13 +148,13 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
       '27.2.0/27.2.1 training weeks and mentoring groups after optional calendar record extensions',
       'Raw FM27 player fatigue (fmsave 0.23.0+)',
       'SaveInfo.career_id (fmsave 0.24.0+)',
-      'ContractOfferStatus and ContractChainEntry.offer_status for future FM27 contracts (fmsave 0.25.0, #207)',
+      'ContractOfferStatus and ContractChainEntry.offer_status for future FM27 contracts (fmsave 0.25.0, #207 / PR #211)',
       'Counted contract terms for agent_contract_discussions and pending_contract_renewals (27.2)',
       'Loan offer wage share percentages playingWagePercent / unusedWagePercent (27.2.0 schema 36 only; disabled on 27.2.1 in fmsave 0.25.0)',
       'Promise preferred-position/role labels and board rejection news remain 27.1.1-only (empty on 27.2.0 and 27.2.1 in fmsave 0.25.0)',
-      'contract.chain future start dates do not prove an agreed move because unaccepted offers can carry terms (fmsave 0.25.0, #207)',
+      'Future contract.chain entries are filtered to ACCEPTED or absent offer_status (R815, excluding OPEN, NOT_ACCEPTED, and UNKNOWN offers), but per fmsave 0.25.0 (#207 / PR #211) ACCEPTED offers can still await club confirmation so a future start date alone does not prove a confirmed transfer',
     ],
-    note: 'Verified on fmsave 0.25.0 using the native 27.2 layout. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on 27.2.0 but are disabled on 27.2.1; promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1). In fmsave 0.25.0 (#207), future contract.chain entries can include unaccepted offers and do not prove a confirmed transfer (ContractOfferStatus / ContractChainEntry.offer_status added upstream). Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
+    note: 'Verified on fmsave 0.25.0 using the native 27.2 layout. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on 27.2.0 but are disabled on 27.2.1; promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1). In fmsave 0.25.0 (#207 / PR #211), the adapter filters future contract.chain entries to ACCEPTED or absent offer_status (R815, excluding OPEN, NOT_ACCEPTED, and UNKNOWN offers), though ACCEPTED offers can still await club confirmation and do not prove a confirmed transfer. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
   },
 ];
 

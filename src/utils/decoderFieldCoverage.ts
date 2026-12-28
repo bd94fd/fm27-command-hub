@@ -1309,7 +1309,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Target future contract entry flag',
     false,
     'decoder-optional',
-    'True when an external future contract.chain entry exists for the target; per fmsave 0.25.0 (#207), unaccepted offers can carry terms so this does not prove an agreed move (opt-in filter in ShortlistView).',
+    'True when an external future contract.chain entry with ACCEPTED or absent offer_status exists for the target (R815 filters out OPEN, NOT_ACCEPTED, and UNKNOWN offers); per fmsave 0.25.0 (#207 / PR #211), ACCEPTED offers can still await club confirmation so this does not prove a confirmed transfer (opt-in filter in ShortlistView).',
   ),
   row(
     'Recruitment',
@@ -1317,7 +1317,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Target future contract club',
     false,
     'decoder-optional',
-    'Destination club resolved from an external future contract.chain entry (unconfirmed per fmsave 0.25.0 #207).',
+    'Destination club resolved from an external future contract.chain entry with ACCEPTED or absent offer_status (R815; unconfirmed per fmsave 0.25.0 #207 / PR #211 because ACCEPTED offers can still await club confirmation).',
   ),
   row(
     'Recruitment',
@@ -1325,7 +1325,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Target future contract start date',
     false,
     'decoder-optional',
-    'Future start date from an external contract.chain entry (unconfirmed per fmsave 0.25.0 #207; future date alone does not prove an agreed move).',
+    'Future start date from an external contract.chain entry with ACCEPTED or absent offer_status (R815; unconfirmed per fmsave 0.25.0 #207 / PR #211 because ACCEPTED offers can still await club confirmation).',
   ),
   row(
     'Recruitment',
@@ -1333,7 +1333,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Target future contract type',
     false,
     'decoder-optional',
-    'Deal type (permanent or loan) from an external future contract.chain entry (unconfirmed per fmsave 0.25.0 #207).',
+    'Deal type (permanent or loan) from an external future contract.chain entry with ACCEPTED or absent offer_status (R815; unconfirmed per fmsave 0.25.0 #207 / PR #211 because ACCEPTED offers can still await club confirmation).',
   ),
   row(
     'Recruitment',
@@ -1341,7 +1341,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Future incoming contract records (unconfirmed)',
     false,
     'decoder-optional',
-    'Decoded incoming future contract.chain records for the managed club when present; per fmsave 0.25.0 (#207), unaccepted offers can carry terms so a future start date alone does not prove an agreed move.',
+    'Decoded incoming future contract.chain records for the managed club filtered to ACCEPTED or absent offer_status (R815, excluding OPEN, NOT_ACCEPTED, and UNKNOWN offers); per fmsave 0.25.0 (#207 / PR #211), ACCEPTED offers can still await club confirmation so a future start date alone does not prove a confirmed transfer.',
   ),
   row(
     'Recruitment',
