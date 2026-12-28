@@ -795,12 +795,12 @@ export function buildSquadWageReview(
       });
 
     for (const player of eligibleSeniors) {
-      if (starterIds.size < 11 && (player.status === 'Starter' || starterIds.size < 11)) {
-        if (player.status === 'Rotation' && starterIds.size >= 1) {
+      if (player.status === 'Rotation' && starterIds.size >= 1) {
+        if (depthIds.size < 11) {
           depthIds.add(player.id);
-        } else {
-          starterIds.add(player.id);
         }
+      } else if (starterIds.size < 11) {
+        starterIds.add(player.id);
       } else if (depthIds.size < 11) {
         depthIds.add(player.id);
       }

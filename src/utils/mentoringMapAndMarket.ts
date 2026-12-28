@@ -29,6 +29,7 @@ import {
   type PersonalityTier,
   type RecommendedMentoringGroup,
 } from './mentoringOptimizer';
+import { readValidStarHeadroom } from './playerMetricGuards';
 import { readValidTransferValue } from './valuationGuards';
 
 export type DressingRoomInfluenceTier =
@@ -406,7 +407,7 @@ function scoreRecommendedGroupForMarket(group: RecommendedMentoringGroup): numbe
     det: readValidAttribute(m.determination),
     leadership: readValidAttribute(m.leadership) ?? 10,
     unit: classifyTacticalUnit(m.position),
-    headroom: Math.max(0, m.potential - m.ability),
+    headroom: readValidStarHeadroom(m.ability, m.potential) ?? 0,
     potential: m.potential,
   }));
   const menteeMembers = group.mentees.map((y) => ({
@@ -414,7 +415,7 @@ function scoreRecommendedGroupForMarket(group: RecommendedMentoringGroup): numbe
     det: readValidAttribute(y.determination),
     leadership: readValidAttribute(y.leadership) ?? 10,
     unit: classifyTacticalUnit(y.position),
-    headroom: Math.max(0, y.potential - y.ability),
+    headroom: readValidStarHeadroom(y.ability, y.potential) ?? 0,
     potential: y.potential,
   }));
 

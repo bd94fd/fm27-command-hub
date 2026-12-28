@@ -14,6 +14,18 @@ export const readValidPotential = readValidAge;
 export const readValidRating = readValidAge;
 
 /**
+ * Computes non-negative star potential headroom (`potential - ability`) only when
+ * both ability and potential are strictly positive finite numbers; returns `null`
+ * when either value is undecoded (`0`, negative, non-finite, or missing).
+ */
+export function readValidStarHeadroom(ability: unknown, potential: unknown): number | null {
+  const validAbility = readValidAbility(ability);
+  const validPotential = readValidPotential(potential);
+  if (validAbility === null || validPotential === null) return null;
+  return Math.max(0, validPotential - validAbility);
+}
+
+/**
  * Averages strictly positive finite numeric values, returning `null` when none exist.
  */
 export function computePositiveAverage(values: readonly unknown[], decimals = 2): number | null {

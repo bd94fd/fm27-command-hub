@@ -452,7 +452,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|browserStorage|checkpointStageLabel|clubKey|playerIdentity|playerSurname|feedbackBus|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray|valueGuards)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|ageValidity|browserStorage|checkpointStageLabel|clubKey|playerIdentity|playerMetricGuards|playerSurname|feedbackBus|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray|valueGuards)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -753,7 +753,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:saveCache|snapshotHistoryStorage)\.ts|utils[\\/](?:decoderVersion|playerMetricGuards|saveJourneyReport|saveJourneyTimeline)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:saveCache|snapshotHistoryStorage)\.ts|utils[\\/](?:decoderVersion|saveJourneyReport|saveJourneyTimeline)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -882,7 +882,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|squadWageSubtotal|agreedDealsFilter|rivalTargetResolver|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|loanSemantics|ageValidity|analystContextGuards|positionGroup|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|squadWageSubtotal|agreedDealsFilter|rivalTargetResolver|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|loanSemantics|analystContextGuards|positionGroup|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {

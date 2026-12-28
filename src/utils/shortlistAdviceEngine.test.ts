@@ -2264,3 +2264,142 @@ test('R860: whenViableNote uses 1-month England domestic window and 6-month cros
   assert.match(omByUid.get(86024)?.budget.whenViableNote ?? '', /revisit in 4m/i);
   assert.equal(omByUid.get(86025)?.budget.whenViableNote ?? null, null);
 });
+
+test('R903: evaluateBudgetGate sets netWeeklyWageDelta to null for undecoded 0-wage targets and avoids +18 priorityScore boost', () => {
+  const incumbent = makeSquadPlayer({
+    id: 'r903-mc',
+    uid: 90301,
+    name: 'Incumbent Mid',
+    position: 'M (C)',
+    age: 26,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 500,
+    status: 'Starter',
+    attributes: {
+      pace: 11,
+      acceleration: 11,
+      stamina: 12,
+      passing: 12,
+      vision: 11,
+      decisions: 12,
+      firstTouch: 12,
+      tackling: 11,
+      positioning: 11,
+      workRate: 12,
+      offTheBall: 11,
+      determination: 12,
+    },
+  });
+
+  const solventAudit = buildSquadTransferAudit([incumbent], '15/01/2027', {
+    balanceNum: 500_000,
+    wageBudgetWeekly: 10_000,
+    wagePayrollWeekly: 2_000,
+  });
+
+  const sharedAttrs = {
+    pace: 14,
+    acceleration: 14,
+    stamina: 14,
+    passing: 15,
+    vision: 15,
+    decisions: 14,
+    firstTouch: 15,
+    tackling: 13,
+    positioning: 13,
+    workRate: 14,
+    offTheBall: 14,
+    determination: 15,
+  };
+
+  const undecodedZeroWage = makeShortlistTarget({
+    uid: 90311,
+    name: 'Undecoded Wage Mid',
+    primaryPosition: 'M (C)',
+    currentClub: 'Rival FC',
+    isFreeAgent: false,
+    expires: '30/06/2029',
+    age: 23,
+    transferValue: 50_000,
+    transferValueState: 'ok',
+    currentWagePw: 0,
+    demandedWageEur: undefined,
+    contractExpiryMonths: 29,
+    attributes: sharedAttrs,
+  });
+
+  const matchedWage = makeShortlistTarget({
+    uid: 90312,
+    name: 'Matched Wage Mid',
+    primaryPosition: 'M (C)',
+    currentClub: 'Rival FC',
+    isFreeAgent: false,
+    expires: '30/06/2029',
+    age: 23,
+    transferValue: 50_000,
+    transferValueState: 'ok',
+    currentWagePw: 500,
+    demandedWageEur: undefined,
+    contractExpiryMonths: 29,
+    attributes: sharedAttrs,
+  });
+
+  const cheaperPaid = makeShortlistTarget({
+    uid: 90313,
+    name: 'Cheaper Paid Mid',
+    primaryPosition: 'M (C)',
+    currentClub: 'Rival FC',
+    isFreeAgent: false,
+    expires: '30/06/2029',
+    age: 23,
+    transferValue: 50_000,
+    transferValueState: 'ok',
+    currentWagePw: 350,
+    demandedWageEur: undefined,
+    contractExpiryMonths: 29,
+    attributes: sharedAttrs,
+  });
+
+  const freeAgent = makeShortlistTarget({
+    uid: 90314,
+    name: 'Benchmarked Free Agent Mid',
+    primaryPosition: 'M (C)',
+    currentClub: '',
+    isFreeAgent: true,
+    expires: '--',
+    age: 23,
+    transferValue: 0,
+    transferValueState: 'zero',
+    currentWagePw: 0,
+    demandedWageEur: undefined,
+    contractExpiryMonths: 0,
+    attributes: sharedAttrs,
+  });
+
+  const res = evaluateInGameShortlist({
+    shortlistTargets: [undecodedZeroWage, matchedWage, cheaperPaid, freeAgent],
+    squadPlayers: [incumbent],
+    audit: solventAudit,
+    transferBudgetRemaining: 200_000,
+  });
+
+  const byUid = new Map(res.items.map((item) => [item.target.uid, item]));
+  const zeroItem = byUid.get(90311)!;
+  const matchedItem = byUid.get(90312)!;
+  const cheaperItem = byUid.get(90313)!;
+  const freeItem = byUid.get(90314)!;
+
+  assert.equal(zeroItem.budget.expectedWagePw, 0);
+  assert.equal(zeroItem.budget.netWeeklyWageDelta, null);
+  assert.equal(matchedItem.budget.netWeeklyWageDelta, 0);
+  assert.equal(zeroItem.priorityScore, matchedItem.priorityScore);
+
+  assert.equal(cheaperItem.budget.netWeeklyWageDelta, -150);
+  assert.equal(cheaperItem.priorityScore, Math.round((matchedItem.priorityScore + 18) * 10) / 10);
+
+  assert.ok(freeItem.budget.expectedWagePw > 0);
+  assert.equal(freeItem.budget.netWeeklyWageDelta, freeItem.budget.expectedWagePw - 500);
+  assert.ok((freeItem.budget.netWeeklyWageDelta ?? 0) < 0);
+  assert.equal(freeItem.priorityScore, Math.round((matchedItem.priorityScore + 18) * 10) / 10);
+});

@@ -219,7 +219,12 @@ export function mergeSquadWithSave({
     } else if (isPreseasonRollover && existing.apps !== '0') {
       next.apps = '0';
     }
-    if (dp.rating !== null && dp.rating !== undefined && dp.rating !== existing.rating) {
+    if (
+      typeof dp.rating === 'number' &&
+      Number.isFinite(dp.rating) &&
+      dp.rating > 0 &&
+      dp.rating !== existing.rating
+    ) {
       changes.push(`Rating ${existing.rating ?? '-'}→${dp.rating}`);
       next.rating = dp.rating;
     } else if (dp.rating == null && !allowRecentFallback && existing.rating !== null) {
@@ -363,7 +368,7 @@ export function mergeSquadWithSave({
       if (typeof dp.expires === 'string' && dp.expires.trim() && dp.expires !== 'N/A') {
         next.expires = dp.expires;
       }
-      if (typeof dp.contractExpiryMonths === 'number') {
+      if (typeof dp.contractExpiryMonths === 'number' && Number.isFinite(dp.contractExpiryMonths)) {
         next.contractExpiryMonths = dp.contractExpiryMonths;
       }
       if (dp.contractDetails) {
