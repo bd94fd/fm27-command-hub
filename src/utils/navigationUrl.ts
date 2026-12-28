@@ -24,6 +24,7 @@ export type SquadPanel = (typeof SQUAD_PANELS)[number];
 
 export const MATCHES_PANELS = ['matches', 'trends'] as const;
 export type MatchesPanel = (typeof MATCHES_PANELS)[number];
+export type MatchesFocusTarget = 'conquest-dex';
 
 export const STAFF_PANELS = ['directory', 'matrix', 'chart', 'jobs', 'targets'] as const;
 export type StaffPanel = (typeof STAFF_PANELS)[number];
@@ -34,7 +35,7 @@ export type NavigationDescriptor =
   | { tab: 'recruitment'; panel?: RecruitmentPanel }
   | { tab: 'squad'; panel?: SquadPanel }
   | { tab: 'staff'; panel?: StaffPanel }
-  | { tab: 'matches'; panel?: MatchesPanel }
+  | { tab: 'matches'; panel?: MatchesPanel; focus?: MatchesFocusTarget }
   | { tab: 'setpieces' };
 
 export type SelectTabArgs =

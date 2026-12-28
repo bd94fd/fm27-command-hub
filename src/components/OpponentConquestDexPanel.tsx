@@ -44,6 +44,8 @@ export interface OpponentConquestDexPanelProps {
   onToggleExpanded: () => void;
   /** Optional ref attached to the Conquest Dex toggle button for external inline focus handoff (R841). */
   toggleButtonRef?: React.Ref<HTMLButtonElement>;
+  /** Optional ref attached to the Conquest Dex section element for scroll-into-view navigation (R901). */
+  sectionRef?: React.Ref<HTMLElement>;
 }
 
 const DEFAULT_VISIBLE_ROWS = 8;
@@ -80,6 +82,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
   expanded,
   onToggleExpanded,
   toggleButtonRef,
+  sectionRef,
 }) => {
   const dexBodyId = useId();
   const tableId = useId();
@@ -197,6 +200,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Opponent Conquest Dex and Nemesis"
       data-purpose="opponent-conquest-dex"
       className="surface-elevated border rounded-xl px-3 py-1.5"

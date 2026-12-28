@@ -130,6 +130,7 @@ export function buildCommandPaletteNavItems({
       title: 'Hub & AI Tactical Analyst',
       subtitle: 'Import your .fm save or chat with the AI Tactical Co-Pilot',
       badge: 'Tab',
+      keywords: ['action radar'],
       onSelect: () => {
         onSelectTab('sync', 'analyst');
         onClose();
@@ -152,7 +153,7 @@ export function buildCommandPaletteNavItems({
       title: 'Tactical War Room & Matchday Companion',
       subtitle: 'Dual-Phase IP/OOP Best XI, Rest Defence Matrix, and Touchline Companion',
       badge: 'Tab',
-      keywords: ['role weights', 'ball sim', 'phase simulator'],
+      keywords: ['role weights', 'ball sim', 'phase simulator', 'last match blueprint'],
       onSelect: () => {
         onSelectTab('tactics', 'pitch');
         onClose();
@@ -245,6 +246,7 @@ export function buildCommandPaletteNavItems({
       title: 'Match Log Archive & 1-Click AI Debriefs',
       subtitle: 'Review fixtures, xG trends, and post-match tactical audits',
       badge: 'Tab',
+      keywords: ['conquest', 'conquest dex', 'nemesis'],
       onSelect: () => {
         onSelectTab('matches', 'matches');
         onClose();
@@ -256,6 +258,7 @@ export function buildCommandPaletteNavItems({
       title: 'Club Finances, Wages & Runway',
       subtitle: 'Hub · Bank balance, wage cap, sponsorships, and what-if budget sandbox',
       badge: 'Hub',
+      keywords: ['budget ledger', 'post-deal'],
       onSelect: () => {
         onSelectTab('sync', 'finances');
         onClose();
@@ -267,7 +270,17 @@ export function buildCommandPaletteNavItems({
       title: 'Save-to-Save Journey & AI Briefing',
       subtitle: 'Hub · Compare career saves, stat risers/fallers, and season narrative',
       badge: 'Hub',
-      keywords: ['best xi', 'former players'],
+      keywords: [
+        'best xi',
+        'former players',
+        'season recap',
+        'manager report card',
+        'data graphics',
+        'style fingerprint',
+        'squad grades',
+        'loaned out',
+        'player spotlight',
+      ],
       onSelect: () => {
         onSelectTab('sync', 'journey');
         onClose();
@@ -279,7 +292,16 @@ export function buildCommandPaletteNavItems({
       title: 'Contracts & Loan Decisions',
       subtitle: 'Transfers · Expiring deals, renewal priorities, and loan strategy',
       badge: 'Transfers',
-      keywords: ['contracts', 'renewals', 'expiring', 'wages', 'loans', 'loan', 'decisions'],
+      keywords: [
+        'contracts',
+        'renewals',
+        'expiring',
+        'wages',
+        'loans',
+        'loan',
+        'decisions',
+        'window planner',
+      ],
       onSelect: () => {
         onSelectTab({ tab: 'recruitment', panel: 'decisions' });
         onClose();
@@ -291,7 +313,7 @@ export function buildCommandPaletteNavItems({
       title: 'Shortlist',
       subtitle: 'Transfers · Scouted targets, agent quotes, and Club DNA shortlist',
       badge: 'Transfers',
-      keywords: ['shortlist', 'targets', 'scouting', 'transfers', 'signings'],
+      keywords: ['shortlist', 'targets', 'scouting', 'transfers', 'signings', 'loan realism'],
       onSelect: () => {
         onSelectTab({ tab: 'recruitment', panel: 'shortlist' });
         onClose();
@@ -354,7 +376,18 @@ export function buildCommandPaletteNavItems({
       title: 'Squad Progression Tracker',
       subtitle: 'Squad · Cross-save attribute, minutes, and performance progression',
       badge: 'Squad',
-      keywords: ['progression', 'development', 'growth', 'attributes', 'squad', 'former players'],
+      keywords: [
+        'progression',
+        'development',
+        'growth',
+        'attributes',
+        'squad',
+        'former players',
+        'stalled u23',
+        'stalled',
+        'u23',
+        'youth intake',
+      ],
       hiddenWhenEmpty: true,
       onSelect: () => {
         onSelectTab({ tab: 'squad', panel: 'progression' });

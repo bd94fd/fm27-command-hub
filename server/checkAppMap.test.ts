@@ -234,3 +234,40 @@ test('R731: checkAppMap catches unlisted workspace-local overlays, runtime pin d
     rmSync(fixtureRoot, { recursive: true, force: true });
   }
 });
+
+test('R901: checkAppMap catches non-existent nestedSubViews tokens and misplaced PascalCase extras components without flagging prose labels', () => {
+  const fixtureRoot = createFixtureRepo();
+  try {
+    const mapPath = join(fixtureRoot, 'docs', 'app-map.json');
+    const appMap = JSON.parse(readFileSync(mapPath, 'utf8'));
+
+    const kbEntry = appMap.nestedSubViews.find(
+      (entry: { component: string }) => entry.component === 'KnowledgeBasePanel',
+    );
+    assert.ok(kbEntry, 'Expected KnowledgeBasePanel in nestedSubViews');
+    kbEntry.subViews.push('kb_search');
+
+    const decisionsEntry = appMap.nestedSubViews.find(
+      (entry: { component: string }) => entry.component === 'TransferDecisionsView',
+    );
+    assert.ok(decisionsEntry, 'Expected TransferDecisionsView in nestedSubViews');
+    decisionsEntry.extras.push('TransferPlanSandbox', 'Prose label with spaces (R901)');
+
+    writeFileSync(mapPath, JSON.stringify(appMap, null, 2));
+
+    const result = checkAppMap(fixtureRoot);
+    assert.equal(result.ok, false);
+    const joined = result.errors.join('\n');
+    assert.match(
+      joined,
+      /nestedSubViews "KnowledgeBasePanel": subView "kb_search" not found in src\/components\/KnowledgeBasePanel\.tsx/,
+    );
+    assert.match(
+      joined,
+      /nestedSubViews "TransferDecisionsView": extra component "TransferPlanSandbox" not referenced in src\/components\/recruitment\/TransferDecisionsView\.tsx/,
+    );
+    assert.doesNotMatch(joined, /Prose label with spaces/);
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});

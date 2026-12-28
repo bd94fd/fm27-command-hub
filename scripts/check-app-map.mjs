@@ -341,14 +341,37 @@ function checkRuntimePins(repoRoot, appMap) {
   return errors;
 }
 
+const PASCAL_CASE_COMPONENT_RE = /^[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*$/;
+
 function checkNestedSubViews(repoRoot, appMap) {
   const errors = [];
   const list = Array.isArray(appMap.nestedSubViews) ? appMap.nestedSubViews : [];
   for (const entry of list) {
     const label = entry?.component || '<unknown>';
     const file = typeof entry?.file === 'string' ? entry.file.replace(/\\/g, '/') : '';
-    if (!file || !existsSync(join(repoRoot, file))) {
+    const fullPath = file ? join(repoRoot, file) : '';
+    if (!file || !existsSync(fullPath)) {
       errors.push(`nestedSubViews "${label}": missing file -> ${String(entry?.file)}`);
+      continue;
+    }
+    const source = readFileSync(fullPath, 'utf8');
+    const subViews = Array.isArray(entry?.subViews) ? entry.subViews : [];
+    for (const subView of subViews) {
+      if (typeof subView !== 'string' || subView.length === 0) continue;
+      if (!source.includes(subView)) {
+        errors.push(`nestedSubViews "${label}": subView "${subView}" not found in ${file}`);
+      }
+    }
+    const extras = Array.isArray(entry?.extras) ? entry.extras : [];
+    for (const extra of extras) {
+      if (typeof extra !== 'string') continue;
+      const trimmed = extra.trim();
+      if (!PASCAL_CASE_COMPONENT_RE.test(trimmed)) continue;
+      if (!source.includes(trimmed)) {
+        errors.push(
+          `nestedSubViews "${label}": extra component "${trimmed}" not referenced in ${file}`,
+        );
+      }
     }
   }
   return errors;

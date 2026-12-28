@@ -432,3 +432,38 @@ test('R671: useAppNavigation persists matches and staff sub-panels across URL, R
   assert.equal(result.current.matchesSubTab, 'trends');
   assert.equal(result.current.matchesPanelRequest?.view, 'trends');
 });
+
+test('R901: selectTab forwards conquest-dex focus to matchesPanelRequest without changing URL or calling scrollToTop', (t) => {
+  const env = createDomTestEnv({ url: 'https://fm27.test/?tab=sync&panel=journey' });
+  t.after(env.cleanup);
+  let scrollCalls = 0;
+  env.window.scrollTo = () => {
+    scrollCalls += 1;
+  };
+
+  const { result, unmount, act } = renderHook(() => useAppNavigation(() => false, false), { env });
+  t.after(unmount);
+
+  act(() => {
+    result.current.selectTab({ tab: 'matches', panel: 'matches', focus: 'conquest-dex' });
+  });
+
+  assert.equal(result.current.activeTab, 'matches');
+  assert.equal(result.current.matchesSubTab, 'matches');
+  assert.equal(env.window.location.search, '?tab=matches&panel=matches');
+  assert.equal(result.current.matchesPanelRequest?.view, 'matches');
+  assert.equal(result.current.matchesPanelRequest?.focus, 'conquest-dex');
+  assert.equal(scrollCalls, 0, 'Conquest Dex focus navigation must skip scrollToTop');
+
+  // Normal Matches navigation leaves focus unset and restores scrollToTop
+  act(() => {
+    result.current.selectTab('matches', 'matches');
+  });
+
+  assert.equal(result.current.activeTab, 'matches');
+  assert.equal(result.current.matchesSubTab, 'matches');
+  assert.equal(env.window.location.search, '?tab=matches&panel=matches');
+  assert.equal(result.current.matchesPanelRequest?.view, 'matches');
+  assert.equal(result.current.matchesPanelRequest?.focus, undefined);
+  assert.equal(scrollCalls, 1, 'Normal Matches navigation must call scrollToTop');
+});

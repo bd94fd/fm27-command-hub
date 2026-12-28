@@ -2,8 +2,8 @@
   "meta": {
     "schemaVersion": 1,
     "repository": "bd94fd/fm27-command-hub",
-    "verifiedAtCommit": "452f4141",
-    "verifiedDate": "2026-12-22",
+    "verifiedAtCommit": "0e84cfe6",
+    "verifiedDate": "2026-12-28",
     "fmsaveVersion": "0.25.0",
     "pyodideVersion": "314.0.8",
     "verifiedFm27Patch": "27.2.1",
@@ -112,25 +112,25 @@
           "id": "analyst",
           "label": "Analyst",
           "internalViewId": "chat",
-          "description": "AI tactical analyst chat, file ingest dropzone, decode target controls, and quick-start onboarding."
+          "description": "AI tactical analyst chat, ManagerActionRadarCard urgent-alert strip (R801/R870), file ingest dropzone, decode target controls, and quick-start onboarding."
         },
         {
           "id": "league",
           "label": "League",
           "internalViewId": "league",
-          "description": "League table, finances, all-stats table, Monte Carlo projections, season trajectory charts, cross-league Bargain Markets (R715), Poisson odds, and rival squad drilldown."
+          "description": "League table, finances, all-stats table, Monte Carlo projections, season trajectory charts, cross-league Bargain Markets (R715), unified Player Leaders (R881), Poisson odds, and rival squad drilldown."
         },
         {
           "id": "finances",
           "label": "Finances",
           "internalViewId": "finances",
-          "description": "Club cash balance, runway, payroll breakdown, sponsorships, and what-if transfer/wage sandboxes."
+          "description": "Club cash balance, runway, payroll breakdown, sponsorships, Post-Deal Budget Ledger (R764), and TransferPlanSandbox what-if transfer/wage scenarios."
         },
         {
           "id": "journey",
           "label": "Journey",
           "internalViewId": "journey",
-          "description": "Save snapshot timeline, progression diffs, Season Recap awards, Best XI pitch & export (R716), Former Players tracker (R716), Chronicle chapters, and AI Journey reports."
+          "description": "Save snapshot timeline, progression diffs, 7-tab SeasonRecapAwardsCard (Overview, Manager Report Card, Data Graphics, Best XI, Squad Grades, Loaned Out, Player Spotlight & PNG card export), Best XI pitch & export (R716), Former Players tracker (R716), All-Clubs Save Chronicle & Road to Here strip (R883), and AI Journey reports."
         },
         {
           "id": "quality",
@@ -158,7 +158,7 @@
         {
           "id": "analytics",
           "label": "Analytics",
-          "description": "Squad depth verdicts, scatter plots, finishing dumbbells, pressing leaders, and wage-value charts."
+          "description": "Squad depth verdicts, scatter plots, finishing dumbbells, pressing leaders, and wage-value charts with peer-ratio overpaid flags and surplus audit (R885)."
         },
         {
           "id": "compare",
@@ -173,7 +173,7 @@
         {
           "id": "progression",
           "label": "Progression",
-          "description": "Cross-save player attribute, minutes, performance progression, and Former Players tracker (R716)."
+          "description": "Cross-save player attribute, minutes, performance progression, Stalled U23 Prospect Detector (R802), Worldwide U18 Youth Intake Radar (R768), and Former Players tracker (R716)."
         }
       ],
       "localPanels": []
@@ -189,7 +189,7 @@
         {
           "id": "pitch",
           "label": "Pitch XI",
-          "description": "Interactive FM27 dual-phase IP/OOP pitch builder, Best/Rotated XI solver, Ball-Zone Phase Simulator & custom role weight profiles (R717), rest defense, and Analyst Sandbox."
+          "description": "Interactive FM27 dual-phase IP/OOP pitch builder, collapsed Last Match Tactic Blueprint summary strip (R842), Best/Rotated XI solver, Ball-Zone Phase Simulator & custom role weight profiles (R717), rest defense, and Analyst Sandbox."
         },
         {
           "id": "prep",
@@ -215,12 +215,12 @@
         {
           "id": "decisions",
           "label": "Contracts & Loans",
-          "description": "Contract expiry centre, loan watch, sell-high timing, and transfer plan sandbox."
+          "description": "Contract expiry centre, loan watch, sell-high timing, and WindowTransferPlannerPanel (R766/R804)."
         },
         {
           "id": "shortlist",
           "label": "Shortlist",
-          "description": "Scouted target shortlists, multi-cohort market scan, agreed transfers filter (R715), FIFA eligibility, bid realism, and agent quotes."
+          "description": "Scouted target shortlists, multi-cohort market scan, agreed transfers filter (R715), Loan-In Realism filter & badges (R765), FIFA eligibility, bid realism, and agent quotes."
         },
         {
           "id": "audit",
@@ -246,7 +246,7 @@
         {
           "id": "matches",
           "label": "Match Log",
-          "description": "Filterable match archive with collapsible Saved Record Tables, competition/venue/formation splits, one-line per-match manager notes, and deterministic or AI post-match debriefs."
+          "description": "Filterable match archive with OpponentConquestDexPanel & Nemesis tracker (R800), collapsible Saved Record Tables (R882), competition/venue/formation splits, one-line per-match manager notes (R882), and deterministic or AI post-match debriefs."
         },
         {
           "id": "trends",
@@ -654,23 +654,52 @@
         "player_leaders"
       ],
       "extras": ["RivalSquadDrawer", "Season Trajectory & Poisson odds"],
-      "description": "6 StandingsViewMode sub-views covering league standings, finances, all-stats, Monte Carlo projections, season charts, and cross-league Bargain Markets (R715)."
+      "description": "7 StandingsViewMode sub-views covering league standings, finances, all-stats, Monte Carlo projections, season charts, cross-league Bargain Markets (R715), and unified Player Leaders (R881)."
+    },
+    {
+      "parent": "sync/finances",
+      "component": "HubFinancesPanel",
+      "file": "src/components/analyst/HubFinancesPanel.tsx",
+      "subViews": [],
+      "extras": ["TransferPlanSandbox", "Post-Deal Budget Ledger (R764)"],
+      "description": "Club finances overview, runway, sponsorships, Post-Deal Budget Ledger (R764), and isolated TransferPlanSandbox."
+    },
+    {
+      "parent": "sync/journey",
+      "component": "SeasonRecapAwardsCard",
+      "file": "src/components/SeasonRecapAwardsCard.tsx",
+      "subViews": [
+        "overview",
+        "manager_card",
+        "data_graphics",
+        "best_xi",
+        "squad_grades",
+        "loaned_out",
+        "player_spotlight"
+      ],
+      "extras": [
+        "ManagerReportCardPanel",
+        "SeasonDataGraphicsPanel",
+        "BestXiPitchCard",
+        "Single-player PNG card export (R884)"
+      ],
+      "description": "7 Season Recap tabs covering Overview, Manager Report Card (R799), Data Graphics (R799), Best XI pitch & export (R716), Squad Grades (R767), Loaned Out (R767), and Player Spotlight (R884)."
     },
     {
       "parent": "sync/journey",
       "component": "SaveSnapshotDiffPanel",
       "file": "src/components/SaveSnapshotDiffPanel.tsx",
       "subViews": ["summary", "stats", "risers", "fallers", "contracts", "arrivals", "departed"],
-      "extras": ["SeasonRecapAwardsCard", "BestXiPitchCard", "SaveChroniclePanel"],
-      "description": "7 historical comparison tabs plus Season Recap awards, Best XI pitch & export (R716), Former Players tracking, and Save Chronicle chapters."
+      "extras": ["Former Players tracker (R716)", "AI Journey briefing"],
+      "description": "7 historical comparison tabs with Former Players tracking (R716) and AI Journey briefing."
     },
     {
       "parent": "recruitment/decisions",
       "component": "TransferDecisionsView",
       "file": "src/components/recruitment/TransferDecisionsView.tsx",
       "subViews": ["expiring", "sell_high", "move_on", "loans", "gaps"],
-      "extras": ["TransferPlanSandbox"],
-      "description": "5 contract/loan/transfer decision sections plus isolated local transfer-plan sandbox."
+      "extras": ["WindowTransferPlannerPanel"],
+      "description": "5 contract/loan/transfer decision sections plus WindowTransferPlannerPanel (R766/R804)."
     },
     {
       "parent": "tactics/setpieces",
@@ -690,11 +719,11 @@
     },
     {
       "parent": "KnowledgeBasePanel",
-      "component": "PersonalPlaybookManager",
-      "file": "src/components/playbook/PersonalPlaybookManager.tsx",
-      "subViews": ["kb_search", "personal_playbook"],
+      "component": "KnowledgeBasePanel",
+      "file": "src/components/KnowledgeBasePanel.tsx",
+      "subViews": ["mechanics", "roles", "playbook"],
       "extras": [],
-      "description": "Embedded personal tactical playbook manager inside the FM27 Knowledge Base drawer."
+      "description": "3 FM27 Knowledge Base drawer tabs covering verified mechanics, IP/OOP roles, and personal tactical playbook."
     }
   ],
   "shareReportModes": {

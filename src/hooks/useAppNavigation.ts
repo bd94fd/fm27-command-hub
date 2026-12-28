@@ -12,6 +12,7 @@ import {
   parseNavigationParams,
   resolveHubPanelForDiagnostics,
   type HubPanel,
+  type MatchesFocusTarget,
   type MatchesPanel,
   type RecruitmentPanel,
   type SelectTabArgs,
@@ -129,7 +130,11 @@ export interface AppNavigation {
   staffSubTab: StaffPanel;
   recruitmentPanelRequest: { view: RecruitmentPanel; requestId: number } | null;
   squadPanelRequest: { view: SquadPanel; requestId: number } | null;
-  matchesPanelRequest: { view: MatchesPanel; requestId: number } | null;
+  matchesPanelRequest: {
+    view: MatchesPanel;
+    requestId: number;
+    focus?: MatchesFocusTarget;
+  } | null;
   staffPanelRequest: { view: StaffPanel; requestId: number } | null;
   mobileHomeOpen: boolean;
   setMobileHomeOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -184,7 +189,7 @@ export function useAppNavigation(
   const [subPanelRequest, setSubPanelRequest] = useState<
     | { tab: 'recruitment'; view: RecruitmentPanel; requestId: number }
     | { tab: 'squad'; view: SquadPanel; requestId: number }
-    | { tab: 'matches'; view: MatchesPanel; requestId: number }
+    | { tab: 'matches'; view: MatchesPanel; requestId: number; focus?: MatchesFocusTarget }
     | { tab: 'staff'; view: StaffPanel; requestId: number }
     | null
   >(() =>
@@ -208,7 +213,11 @@ export function useAppNavigation(
       : null;
   const matchesPanelRequest =
     subPanelRequest?.tab === 'matches'
-      ? { view: subPanelRequest.view, requestId: subPanelRequest.requestId }
+      ? {
+          view: subPanelRequest.view,
+          requestId: subPanelRequest.requestId,
+          ...(subPanelRequest.focus ? { focus: subPanelRequest.focus } : {}),
+        }
       : null;
   const staffPanelRequest =
     subPanelRequest?.tab === 'staff'
@@ -275,7 +284,11 @@ export function useAppNavigation(
   }, [navSection.tab, navSection.panel]);
 
   const syncSubPanel = useCallback(
-    (tab: 'recruitment' | 'squad' | 'matches' | 'staff', panel: string | null) => {
+    (
+      tab: 'recruitment' | 'squad' | 'matches' | 'staff',
+      panel: string | null,
+      focus?: MatchesFocusTarget,
+    ) => {
       const view = panel && isValidPanel(tab, panel) ? panel : defaultPanelForTab(tab)!;
       if (tab === 'recruitment') {
         recruitmentSubTabRef.current = view as RecruitmentPanel;
@@ -296,10 +309,11 @@ export function useAppNavigation(
             tab,
             view,
             requestId: (prev?.requestId ?? 0) + 1,
+            ...(tab === 'matches' && focus ? { focus } : {}),
           }) as
             | { tab: 'recruitment'; view: RecruitmentPanel; requestId: number }
             | { tab: 'squad'; view: SquadPanel; requestId: number }
-            | { tab: 'matches'; view: MatchesPanel; requestId: number }
+            | { tab: 'matches'; view: MatchesPanel; requestId: number; focus?: MatchesFocusTarget }
             | { tab: 'staff'; view: StaffPanel; requestId: number },
       );
     },
@@ -357,10 +371,11 @@ export function useAppNavigation(
         tab === 'tactics' && overrideTacticsPanel && isValidPanel('tactics', overrideTacticsPanel)
           ? overrideTacticsPanel
           : 'pitch';
-      if (
+      if (descriptor.tab === 'matches' && (descriptor.panel || descriptor.focus)) {
+        syncSubPanel('matches', descriptor.panel ?? 'matches', descriptor.focus);
+      } else if (
         (descriptor.tab === 'recruitment' ||
           descriptor.tab === 'squad' ||
-          descriptor.tab === 'matches' ||
           descriptor.tab === 'staff') &&
         descriptor.panel
       ) {
@@ -392,7 +407,9 @@ export function useAppNavigation(
         pushSection(target);
       }
       setActiveTab(target.tab as ActiveTab);
-      scrollToTop();
+      if (!(descriptor.tab === 'matches' && descriptor.focus === 'conquest-dex')) {
+        scrollToTop();
+      }
     },
     [developerDiagnosticsEnabled, hubPanel, pushSection, replaceSection, scrollToTop, syncSubPanel],
   );
