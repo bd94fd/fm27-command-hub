@@ -29,9 +29,9 @@ jobs:
         env:
           # GITHUB_TOKEN triggers GitHub Actions anti-recursion protection, which suppresses
           # native `push` workflows on `main` and `pull_request` closed triggers after a merge.
-          # We explicitly dispatch `ci.yml`, path-gated `posthog-dashboard-sync.yml`, and
-          # targeted `cache-cleanup.yml` via `workflow_dispatch` whenever this workflow
-          # completes a merge.
+          # Whenever this workflow completes a merge, we explicitly dispatch `ci.yml` and
+          # path-gated `posthog-dashboard-sync.yml` via `workflow_dispatch`, and delete any
+          # `refs/pull/<N>/merge` Actions caches inline using `actions: write`.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -46,6 +46,12 @@ jobs:
             local changed_files=""
             local changed_file=""
             local posthog_status=""
+            local caches_json=""
+            local cache_ids=""
+            local cache_id=""
+            local cache_delete_err=""
+            local deleted_caches=0
+            local skipped_caches=0
             local cache_cleanup_status=""
 
             # Native `push` events on `main` are suppressed when merging with `secrets.GITHUB_TOKEN`,
@@ -91,12 +97,35 @@ jobs:
             fi
 
             # Native `pull_request` closed triggers are also suppressed for GITHUB_TOKEN merges,
-            # so dispatch targeted cache cleanup for the merged PR ref without failing the merge on API errors.
-            if gh workflow run cache-cleanup.yml --repo "$REPO" --ref main -f pr_number="$PR_NUMBER"; then
-              cache_cleanup_status="dispatched \`.github/workflows/cache-cleanup.yml\` (\`pr_number=${PR_NUMBER}\`) on \`main\`"
+            # so delete any `refs/pull/${PR_NUMBER}/merge` Actions caches inline without booting a
+            # separate runner or failing the merge on cache API errors.
+            if caches_json="$(gh api --paginate "repos/${REPO}/actions/caches?ref=refs/pull/${PR_NUMBER}/merge&per_page=100" 2>/dev/null)"; then
+              if cache_ids="$(printf '%s' "$caches_json" | jq -rs '(map(.actions_caches // []) | add // []) | map(.id // empty) | .[]' 2>/dev/null)"; then
+                if [ -z "$cache_ids" ]; then
+                  cache_cleanup_status="no Actions caches found for \`refs/pull/${PR_NUMBER}/merge\`"
+                else
+                  while IFS= read -r cache_id; do
+                    [ -z "$cache_id" ] && continue
+                    if cache_delete_err="$(gh api --method DELETE "repos/${REPO}/actions/caches/${cache_id}" 2>&1 >/dev/null)"; then
+                      deleted_caches=$((deleted_caches + 1))
+                    else
+                      skipped_caches=$((skipped_caches + 1))
+                      if printf '%s' "$cache_delete_err" | grep -qiE '404|Not Found'; then
+                        echo "Cache ${cache_id} (refs/pull/${PR_NUMBER}/merge) was already evicted (404); skipping."
+                      else
+                        echo "::warning::Failed to delete Actions cache ${cache_id} for refs/pull/${PR_NUMBER}/merge; continuing (${cache_delete_err:-unknown error})."
+                      fi
+                    fi
+                  done <<< "$cache_ids"
+                  cache_cleanup_status="deleted ${deleted_caches} Actions cache(s) for \`refs/pull/${PR_NUMBER}/merge\` (${skipped_caches} skipped)"
+                fi
+              else
+                cache_cleanup_status="failed to parse Actions caches response for \`refs/pull/${PR_NUMBER}/merge\` (non-fatal; daily sweep will clean up stale caches)"
+                echo "::warning::Could not parse Actions caches for PR #${PR_NUMBER}; daily scheduled cache-cleanup.yml sweep will clean up stale caches."
+              fi
             else
-              cache_cleanup_status="failed to dispatch \`.github/workflows/cache-cleanup.yml\` (\`pr_number=${PR_NUMBER}\`; non-fatal)"
-              echo "::warning::Failed to dispatch cache-cleanup.yml for merged PR #${PR_NUMBER}; daily scheduled sweep will clean up stale caches."
+              cache_cleanup_status="failed to list Actions caches for \`refs/pull/${PR_NUMBER}/merge\` (non-fatal; daily sweep will clean up stale caches)"
+              echo "::warning::Failed to list Actions caches for PR #${PR_NUMBER}; daily scheduled cache-cleanup.yml sweep will clean up stale caches."
             fi
 
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

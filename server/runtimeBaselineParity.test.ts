@@ -385,8 +385,9 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   const filesApiCmd = 'gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files"';
   const posthogDispatchCmd =
     'gh workflow run posthog-dashboard-sync.yml --repo "$REPO" --ref main -f dry_run=false';
-  const cacheCleanupDispatchCmd =
-    'gh workflow run cache-cleanup.yml --repo "$REPO" --ref main -f pr_number="$PR_NUMBER"';
+  const cacheListApiCmd =
+    'gh api --paginate "repos/${REPO}/actions/caches?ref=refs/pull/${PR_NUMBER}/merge&per_page=100"';
+  const cacheDeleteApiCmd = 'gh api --method DELETE "repos/${REPO}/actions/caches/${cache_id}"';
   const ciRunsApiIndex = runBlock.indexOf(ciRunsApiCmd);
   const viewIndex = runBlock.indexOf(viewCmd);
   const autoMergeIndex = runBlock.indexOf(autoMergeCmd);
@@ -440,8 +441,17 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     'auto-merge.yml must dispatch posthog-dashboard-sync.yml on main with dry_run=false when watched files change',
   );
   assert.ok(
-    runBlock.includes(cacheCleanupDispatchCmd),
-    'auto-merge.yml must dispatch cache-cleanup.yml on main with pr_number after automated merges complete',
+    runBlock.includes(cacheListApiCmd),
+    'auto-merge.yml must query refs/pull/${PR_NUMBER}/merge Actions caches inline after automated merges complete',
+  );
+  assert.ok(
+    runBlock.includes(cacheDeleteApiCmd),
+    'auto-merge.yml must delete returned PR Actions caches inline via gh api --method DELETE',
+  );
+  assert.doesNotMatch(
+    runBlock,
+    /gh workflow run cache-cleanup\.yml/,
+    'auto-merge.yml must not dispatch cache-cleanup.yml via workflow_dispatch on every merge',
   );
 
   // Path-filter parity between posthog-dashboard-sync.yml and auto-merge.yml
@@ -493,7 +503,9 @@ test('auto-merge workflow script handles mergeability polling, conflicts, Merge 
     changedFiles?: string[];
     filesApiExitCode?: number;
     posthogDispatchExitCode?: number;
-    cacheCleanupDispatchExitCode?: number;
+    prCaches?: Array<{ id: number }>;
+    cachesListApiExitCode?: number;
+    cacheDeleteFailures?: Record<number, { exitCode: number; stderr?: string }>;
   }) {
     const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-auto-merge-'));
     try {
@@ -504,13 +516,21 @@ test('auto-merge workflow script handles mergeability polling, conflicts, Merge 
       const counterFile = path.join(tempRoot, 'view-count');
       const viewsFile = path.join(tempRoot, 'views.json');
       const filesFile = path.join(tempRoot, 'pr-files.json');
+      const cachesFile = path.join(tempRoot, 'pr-caches.json');
+      const cacheDeleteFailuresFile = path.join(tempRoot, 'cache-delete-failures.json');
       const ciRunsFile = path.join(tempRoot, 'ci-runs.json');
+      const prCaches = options.prCaches ?? [];
       writeFileSync(counterFile, '0');
       writeFileSync(viewsFile, JSON.stringify(options.views));
       writeFileSync(
         filesFile,
         JSON.stringify((options.changedFiles ?? ['src/App.tsx']).map((filename) => ({ filename }))),
       );
+      writeFileSync(
+        cachesFile,
+        JSON.stringify({ total_count: prCaches.length, actions_caches: prCaches }),
+      );
+      writeFileSync(cacheDeleteFailuresFile, JSON.stringify(options.cacheDeleteFailures ?? {}));
       writeFileSync(
         ciRunsFile,
         JSON.stringify({
@@ -546,6 +566,25 @@ if [ "$1" = "api" ] && [[ " $* " == *" repos/${REPO}/pulls/605/files"* ]]; then
   cat "${filesFile}"
   exit 0
 fi
+if [ "$1" = "api" ] && [[ " $* " == *" repos/${REPO}/actions/caches?ref=refs/pull/605/merge&per_page=100"* ]]; then
+  if [ "${options.cachesListApiExitCode ?? 0}" -ne 0 ]; then
+    exit ${options.cachesListApiExitCode ?? 0}
+  fi
+  cat "${cachesFile}"
+  exit 0
+fi
+if [ "$1" = "api" ] && [ "\${2:-}" = "--method" ] && [ "\${3:-}" = "DELETE" ] && [[ "\${4:-}" == repos/${REPO}/actions/caches/* ]]; then
+  cache_id="\${4##*/}"
+  fail_code="$(jq -r --arg id "$cache_id" '.[$id].exitCode // 0' "${cacheDeleteFailuresFile}")"
+  if [ "$fail_code" -ne 0 ]; then
+    fail_stderr="$(jq -r --arg id "$cache_id" '.[$id].stderr // empty' "${cacheDeleteFailuresFile}")"
+    if [ -n "$fail_stderr" ]; then
+      printf '%s\\n' "$fail_stderr" >&2
+    fi
+    exit "$fail_code"
+  fi
+  exit 0
+fi
 if [ "$1" = "api" ]; then
   cat <<'EOF'
 [{"number":605,"state":"open","draft":false,"base":{"ref":"main"},"head":{"sha":"${HEAD_SHA}","repo":{"full_name":"${REPO}"}}}]
@@ -568,9 +607,6 @@ if [ "$1" = "pr" ] && [ "$2" = "merge" ] && [[ " $* " == *" --auto "* ]]; then
 fi
 if [ "$1" = "workflow" ] && [ "$2" = "run" ] && [ "$3" = "posthog-dashboard-sync.yml" ]; then
   exit ${options.posthogDispatchExitCode ?? 0}
-fi
-if [ "$1" = "workflow" ] && [ "$2" = "run" ] && [ "$3" = "cache-cleanup.yml" ]; then
-  exit ${options.cacheCleanupDispatchExitCode ?? 0}
 fi
 exit 0
 `;
@@ -601,7 +637,9 @@ exit 0
     }
   }
 
-  // 1. Transient UNKNOWN -> MERGEABLE + CLEAN (allow_auto_merge=false, unrelated PR) falls back to direct merge + CI + cache-cleanup, skips PostHog sync
+  const cacheListCall = `api --paginate repos/${REPO}/actions/caches?ref=refs/pull/605/merge&per_page=100`;
+
+  // 1. Transient UNKNOWN -> MERGEABLE + CLEAN (allow_auto_merge=false, unrelated PR, zero caches) falls back to direct merge + CI + inline cache check, skips PostHog sync and cache-cleanup.yml dispatch
   const cleanAfterPoll = runScenario({
     allowAutoMerge: false,
     changedFiles: ['src/App.tsx'],
@@ -630,13 +668,19 @@ exit 0
     'unrelated PR direct fallback must skip posthog-dashboard-sync.yml dispatch',
   );
   assert.ok(
-    cleanAfterPoll.ghCalls.includes(
-      `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
-    ),
-    'clean PR direct fallback must dispatch cache-cleanup.yml with pr_number=605',
+    !cleanAfterPoll.ghCalls.some((call) => call.startsWith('workflow run cache-cleanup.yml')),
+    'clean PR direct fallback must not dispatch cache-cleanup.yml',
+  );
+  assert.ok(
+    cleanAfterPoll.ghCalls.includes(cacheListCall),
+    'clean PR direct fallback must query PR Actions caches inline',
+  );
+  assert.ok(
+    !cleanAfterPoll.ghCalls.some((call) => call.startsWith('api --method DELETE')),
+    'zero-cache merge must not issue any DELETE cache API calls',
   );
   assert.match(cleanAfterPoll.summary, /skipped .*posthog-dashboard-sync\.yml/);
-  assert.match(cleanAfterPoll.summary, /dispatched .*cache-cleanup\.yml/);
+  assert.match(cleanAfterPoll.summary, /no Actions caches found for `refs\/pull\/605\/merge`/);
 
   // 2. CONFLICTING / DIRTY emits notice, writes step summary, exits 0 without merging or dispatching
   const conflicting = runScenario({
@@ -654,9 +698,10 @@ exit 0
     'conflicting PR must not dispatch any post-merge workflow',
   );
 
-  // 3. allow_auto_merge=true enqueues CLEAN or BEHIND PR via --auto --squash and skips all post-merge dispatches
+  // 3. allow_auto_merge=true enqueues CLEAN or BEHIND PR via --auto --squash and skips all post-merge dispatches and inline cache cleanup
   const queuedBehind = runScenario({
     allowAutoMerge: true,
+    prCaches: [{ id: 901 }],
     views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND', headRefOid: HEAD_SHA }],
   });
   assert.equal(queuedBehind.result.status, 0, queuedBehind.result.stderr);
@@ -678,10 +723,18 @@ exit 0
   );
   assert.ok(
     !queuedBehind.ghCalls.some((call) => call.startsWith('workflow run cache-cleanup.yml')),
-    'Merge Queue enqueue must skip premature cache-cleanup.yml dispatch',
+    'Merge Queue enqueue must not dispatch cache-cleanup.yml',
+  );
+  assert.ok(
+    !queuedBehind.ghCalls.includes(cacheListCall),
+    'Merge Queue enqueue must skip premature inline PR cache lookup',
+  );
+  assert.ok(
+    !queuedBehind.ghCalls.some((call) => call.startsWith('api --method DELETE')),
+    'Merge Queue enqueue must skip premature inline PR cache deletion',
   );
 
-  // 3b. allow_auto_merge=true with immediate MERGED confirmation (unrelated PR) dispatches ci.yml + cache-cleanup.yml and skips PostHog sync
+  // 3b. allow_auto_merge=true with immediate MERGED confirmation (unrelated PR) dispatches ci.yml + inline cache check and skips PostHog sync
   const mergedImmediately = runScenario({
     allowAutoMerge: true,
     postAutoMergeState: 'MERGED',
@@ -700,10 +753,12 @@ exit 0
     'immediate --auto merge for unrelated PR must skip posthog-dashboard-sync.yml',
   );
   assert.ok(
-    mergedImmediately.ghCalls.includes(
-      `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
-    ),
-    'immediate --auto merge must dispatch cache-cleanup.yml with pr_number=605',
+    !mergedImmediately.ghCalls.some((call) => call.startsWith('workflow run cache-cleanup.yml')),
+    'immediate --auto merge must not dispatch cache-cleanup.yml',
+  );
+  assert.ok(
+    mergedImmediately.ghCalls.includes(cacheListCall),
+    'immediate --auto merge must query PR Actions caches inline',
   );
 
   // 4. allow_auto_merge=true where --auto fails (e.g. clean PR before Merge Queue enabled) falls back to direct merge
@@ -731,10 +786,12 @@ exit 0
     'direct squash merge fallback for unrelated PR must skip posthog-dashboard-sync.yml',
   );
   assert.ok(
-    autoFallbackToDirect.ghCalls.includes(
-      `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
-    ),
-    'direct squash merge fallback must dispatch cache-cleanup.yml with pr_number=605',
+    !autoFallbackToDirect.ghCalls.some((call) => call.startsWith('workflow run cache-cleanup.yml')),
+    'direct squash merge fallback must not dispatch cache-cleanup.yml',
+  );
+  assert.ok(
+    autoFallbackToDirect.ghCalls.includes(cacheListCall),
+    'direct squash merge fallback must query PR Actions caches inline',
   );
 
   // 4b. allow_auto_merge=false with BEHIND PR skips cleanly with notice and summary
@@ -813,11 +870,12 @@ exit 0
   ];
 
   for (const mergePath of mergePaths) {
-    // 8. Matching PostHog watched file dispatches ci.yml, posthog-dashboard-sync.yml, and cache-cleanup.yml
+    // 8. Matching PostHog watched file + multiple PR caches dispatches ci.yml, posthog-dashboard-sync.yml, and deletes all PR caches inline
     const matchedPosthog = runScenario({
       allowAutoMerge: mergePath.allowAutoMerge,
       postAutoMergeState: mergePath.postAutoMergeState,
       changedFiles: ['src/App.tsx', 'config/posthog-dashboards.json'],
+      prCaches: [{ id: 101 }, { id: 202 }],
       views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
     });
     assert.equal(matchedPosthog.result.status, 0, matchedPosthog.result.stderr);
@@ -832,14 +890,28 @@ exit 0
       `${mergePath.label}: matching PostHog PR must dispatch posthog-dashboard-sync.yml`,
     );
     assert.ok(
-      matchedPosthog.ghCalls.includes(
-        `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
-      ),
-      `${mergePath.label}: matching PostHog PR must dispatch cache-cleanup.yml`,
+      !matchedPosthog.ghCalls.some((call) => call.startsWith('workflow run cache-cleanup.yml')),
+      `${mergePath.label}: must not dispatch cache-cleanup.yml`,
+    );
+    assert.ok(
+      matchedPosthog.ghCalls.includes(cacheListCall),
+      `${mergePath.label}: matching PostHog PR must query PR Actions caches inline`,
+    );
+    assert.ok(
+      matchedPosthog.ghCalls.includes(`api --method DELETE repos/${REPO}/actions/caches/101`),
+      `${mergePath.label}: multi-cache merge must delete cache 101 inline`,
+    );
+    assert.ok(
+      matchedPosthog.ghCalls.includes(`api --method DELETE repos/${REPO}/actions/caches/202`),
+      `${mergePath.label}: multi-cache merge must delete cache 202 inline`,
     );
     assert.match(matchedPosthog.summary, /config\/posthog-dashboards\.json/);
+    assert.match(
+      matchedPosthog.summary,
+      /deleted 2 Actions cache\(s\) for `refs\/pull\/605\/merge` \(0 skipped\)/,
+    );
 
-    // 9. Changed-files API failure fails open with ::warning:: and still dispatches posthog-dashboard-sync.yml + cache-cleanup.yml
+    // 9. Changed-files API failure fails open with ::warning:: and still runs inline cache cleanup
     const filesApiError = runScenario({
       allowAutoMerge: mergePath.allowAutoMerge,
       postAutoMergeState: mergePath.postAutoMergeState,
@@ -855,18 +927,20 @@ exit 0
       `${mergePath.label}: changed-files API error must fail open and dispatch posthog-dashboard-sync.yml`,
     );
     assert.ok(
-      filesApiError.ghCalls.includes(
-        `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
-      ),
-      `${mergePath.label}: changed-files API error must still dispatch cache-cleanup.yml`,
+      filesApiError.ghCalls.includes(cacheListCall),
+      `${mergePath.label}: changed-files API error must still query PR Actions caches inline`,
     );
 
-    // 10. Non-fatal posthog-dashboard-sync.yml dispatch failure emits ::warning::, continues to cache-cleanup.yml, and exits 0
+    // 10. Non-fatal posthog-dashboard-sync.yml dispatch failure emits ::warning::, continues to inline cache cleanup (ignoring 404 evicted caches), and exits 0
     const posthogDispatchFailed = runScenario({
       allowAutoMerge: mergePath.allowAutoMerge,
       postAutoMergeState: mergePath.postAutoMergeState,
       changedFiles: ['.github/workflows/posthog-dashboard-sync.yml'],
       posthogDispatchExitCode: 1,
+      prCaches: [{ id: 301 }, { id: 302 }],
+      cacheDeleteFailures: {
+        302: { exitCode: 1, stderr: 'gh: Not Found (HTTP 404)' },
+      },
       views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
     });
     assert.equal(posthogDispatchFailed.result.status, 0, posthogDispatchFailed.result.stderr);
@@ -874,28 +948,50 @@ exit 0
       posthogDispatchFailed.result.stdout,
       /::warning::.*Failed to dispatch posthog-dashboard-sync\.yml/,
     );
+    assert.doesNotMatch(
+      posthogDispatchFailed.result.stdout,
+      /::warning::.*Failed to delete Actions cache 302/,
+      `${mergePath.label}: HTTP 404 evicted cache must be counted as skipped without warning`,
+    );
     assert.match(posthogDispatchFailed.summary, /failed to dispatch .*posthog-dashboard-sync\.yml/);
     assert.ok(
       posthogDispatchFailed.ghCalls.includes(
-        `workflow run cache-cleanup.yml --repo ${REPO} --ref main -f pr_number=605`,
+        `api --method DELETE repos/${REPO}/actions/caches/301`,
       ),
-      `${mergePath.label}: PostHog dispatch failure must not prevent cache-cleanup.yml dispatch`,
+      `${mergePath.label}: PostHog dispatch failure must not prevent inline cache deletion`,
+    );
+    assert.ok(
+      posthogDispatchFailed.ghCalls.includes(
+        `api --method DELETE repos/${REPO}/actions/caches/302`,
+      ),
+      `${mergePath.label}: inline cleanup must attempt to delete evicted cache 302`,
+    );
+    assert.match(
+      posthogDispatchFailed.summary,
+      /deleted 1 Actions cache\(s\) for `refs\/pull\/605\/merge` \(1 skipped\)/,
     );
 
-    // 11. Non-fatal cache-cleanup.yml dispatch failure emits ::warning::, records summary, and exits 0
-    const cacheCleanupFailed = runScenario({
+    // 11. Non-fatal cache list API failure emits ::warning::, skips DELETE calls, records summary, and exits 0
+    const cacheListFailed = runScenario({
       allowAutoMerge: mergePath.allowAutoMerge,
       postAutoMergeState: mergePath.postAutoMergeState,
       changedFiles: ['src/App.tsx'],
-      cacheCleanupDispatchExitCode: 1,
+      cachesListApiExitCode: 1,
       views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
     });
-    assert.equal(cacheCleanupFailed.result.status, 0, cacheCleanupFailed.result.stderr);
+    assert.equal(cacheListFailed.result.status, 0, cacheListFailed.result.stderr);
     assert.match(
-      cacheCleanupFailed.result.stdout,
-      /::warning::.*Failed to dispatch cache-cleanup\.yml/,
+      cacheListFailed.result.stdout,
+      /::warning::.*Failed to list Actions caches for PR #605/,
     );
-    assert.match(cacheCleanupFailed.summary, /failed to dispatch .*cache-cleanup\.yml/);
+    assert.match(
+      cacheListFailed.summary,
+      /failed to list Actions caches for `refs\/pull\/605\/merge`/,
+    );
+    assert.ok(
+      !cacheListFailed.ghCalls.some((call) => call.startsWith('api --method DELETE')),
+      `${mergePath.label}: cache list API error must not call DELETE`,
+    );
   }
 
   // 12. CI still in progress (e.g. Roadmap Check completed while browser-suite is running) skips cleanly without merging
