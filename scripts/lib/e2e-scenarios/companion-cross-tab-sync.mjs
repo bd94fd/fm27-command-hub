@@ -180,7 +180,15 @@ export async function runCompanionCrossTabSyncScenario({ client, profile, args, 
     await applyProfileEmulation(tabB, profile);
     const tabBRadarReady = await openHubRadarSurface(tabB, profile, args);
 
-    // Allow BroadcastChannel / storage listeners in both tabs to attach cleanly.
+    // Flush two macrotasks in both tabs so React passive `useEffect`
+    // BroadcastChannel / storage listeners are guaranteed attached before Tab A acts.
+    // (Avoid `requestAnimationFrame`, which Chromium pauses in hidden background tabs.)
+    const flushEffectsExpr =
+      'new Promise((resolve) => setTimeout(() => setTimeout(() => resolve(true), 0), 0))';
+    await Promise.all([
+      client.evaluate(flushEffectsExpr).catch(() => false),
+      tabB.evaluate(flushEffectsExpr).catch(() => false),
+    ]);
     await new Promise((r) => setTimeout(r, 300));
 
     // -------------------------------------------------------------------------
@@ -190,6 +198,7 @@ export async function runCompanionCrossTabSyncScenario({ client, profile, args, 
     let dismissedAriaLabel = '';
     let tabADismissed = false;
     let tabBSyncedLive = false;
+    let tabBDiag = '';
 
     if (tabARadarReady && tabBRadarReady) {
       await client.send('Page.bringToFront').catch(() => undefined);
@@ -252,6 +261,25 @@ export async function runCompanionCrossTabSyncScenario({ client, profile, args, 
             )
             .catch(() => false),
         );
+        if (!tabBSyncedLive) {
+          tabBDiag = String(
+            (await tabB
+              .evaluate(
+                `(() => {
+                const root = document.querySelector(${JSON.stringify(radarSelector)});
+                if (!root) return 'tabBRoot=missing';
+                const stillVisible = [...root.querySelectorAll('button')].some(
+                  (b) => (b.getAttribute('aria-label') || '') === ${JSON.stringify(dismissedAriaLabel)},
+                );
+                const text = (root.innerText || '').replace(/\\s+/g, ' ');
+                const hasRestore = /Restore\\s+\\d+\\s+dismissed|Restore\\s+dismissed/i.test(text);
+                const rawStored = localStorage.getItem(${JSON.stringify(RADAR_DISMISSALS_KEY)});
+                return \`stillVisible=\${stillVisible}, hasRestore=\${hasRestore}, hasStored=\${Boolean(rawStored)}, vis=\${document.visibilityState}\`;
+              })()`,
+              )
+              .catch(() => 'diag=error')) || '',
+          );
+        }
       }
     }
 
@@ -270,7 +298,7 @@ export async function runCompanionCrossTabSyncScenario({ client, profile, args, 
       ),
       part1BoundaryA || part1BoundaryB
         ? 'AppErrorBoundary rendered'
-        : `tabAReady=${tabARadarReady}, tabBReady=${tabBRadarReady}, dismissed=${Boolean(dismissedAriaLabel)}, tabADismissed=${tabADismissed}, tabBSynced=${tabBSyncedLive}`,
+        : `tabAReady=${tabARadarReady}, tabBReady=${tabBRadarReady}, dismissed=${Boolean(dismissedAriaLabel)}, tabADismissed=${tabADismissed}, tabBSynced=${tabBSyncedLive}${tabBDiag ? ` (${tabBDiag})` : ''}`,
     );
 
     // -------------------------------------------------------------------------

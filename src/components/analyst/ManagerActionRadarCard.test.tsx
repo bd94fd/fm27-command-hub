@@ -1057,4 +1057,110 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       { target: { tab: 'sync', panel: 'finances' }, focusSection: undefined },
     ]);
   });
+
+  test('re-syncs persisted radar dismissals on document visibilitychange to visible without affecting Demo Mode', async () => {
+    const { createMemoryStorage } = await import('../../utils/browserStorage');
+    const hydrated = makeRichHydratedSave();
+    const persistentBacking = new Map<string, string>();
+    const persistentStorage = {
+      getItem: (key: string) => persistentBacking.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        persistentBacking.set(key, value);
+      },
+      removeItem: (key: string) => {
+        persistentBacking.delete(key);
+      },
+    };
+    const originalVisDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    const setVisibilityState = (state: 'hidden' | 'visible') => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => state,
+      });
+    };
+
+    try {
+      const { unmount } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:brighton"
+          sessionResetNonce={0}
+          storage={persistentStorage}
+        >
+          <ManagerActionRadarCard
+            clubName="Brighton"
+            hydrated={hydrated}
+            players={makeComponentSquad()}
+            staff={[]}
+            saveDate="2027-01-15"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Expand Manager Action Radar' }));
+      assert.ok(screen.getByTestId('radar-row-promises-club'));
+
+      // Simulate another tab persisting a dismissal while this tab was backgrounded
+      // (without firing BroadcastChannel/storage).
+      persistentBacking.set(
+        FM27_RADAR_DISMISSALS_KEY,
+        JSON.stringify({
+          v: 1,
+          clubs: {
+            'club:brighton': {
+              saveDate: '2027-01-15',
+              alertIds: ['promises-club'],
+            },
+          },
+        }),
+      );
+
+      // Hidden visibilitychange must not re-sync yet.
+      act(() => {
+        setVisibilityState('hidden');
+        document.dispatchEvent(new harness.window.Event('visibilitychange'));
+      });
+      assert.ok(screen.getByTestId('radar-row-promises-club'));
+
+      // Returning to visible immediately reconciles persisted dismissals.
+      act(() => {
+        setVisibilityState('visible');
+        document.dispatchEvent(new harness.window.Event('visibilitychange'));
+      });
+      assert.ok(screen.queryByTestId('radar-row-promises-club') === null);
+      assert.ok(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+      unmount();
+
+      // Demo Mode memory storage stays isolated from persistent visibilitychange events.
+      const demoStorage = createMemoryStorage();
+      render(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:brighton"
+          sessionResetNonce={0}
+          storage={demoStorage}
+        >
+          <ManagerActionRadarCard
+            clubName="Brighton"
+            hydrated={hydrated}
+            players={makeComponentSquad()}
+            staff={[]}
+            saveDate="2027-01-15"
+          />
+        </WorkspaceSessionProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Expand Manager Action Radar' }));
+      act(() => {
+        setVisibilityState('visible');
+        document.dispatchEvent(new harness.window.Event('visibilitychange'));
+      });
+      assert.ok(screen.getByTestId('radar-row-promises-club'));
+    } finally {
+      if (originalVisDesc) {
+        Object.defineProperty(document, 'visibilityState', originalVisDesc);
+      } else {
+        delete (document as unknown as Record<string, unknown>).visibilityState;
+      }
+    }
+  });
 });
