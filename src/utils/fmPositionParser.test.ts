@@ -141,3 +141,38 @@ test('R818: resolvePositionRatingsWithPrimaryFallback preserves lowercase/mixed-
   const empty = resolvePositionRatingsWithPrimaryFallback(null, '');
   assert.equal(empty.get('MC'), 20);
 });
+
+test('parseFmPositions memoizes normalized inputs safely without exposing mutable cache entries', () => {
+  const first = parseFmPositions('D/WB (RL), M (C)');
+  assert.deepEqual(first, ['DR', 'DL', 'WBR', 'WBL', 'MC']);
+
+  // Mutating the returned array must never corrupt subsequent cached lookups
+  first.push('GK');
+  first[0] = 'ST';
+
+  const second = parseFmPositions('  d/wb (rl), m (c)  ');
+  assert.deepEqual(second, ['DR', 'DL', 'WBR', 'WBL', 'MC']);
+  assert.notEqual(second, first);
+
+  second.pop();
+  assert.deepEqual(parseFmPositions('D/WB (RL), M (C)'), ['DR', 'DL', 'WBR', 'WBL', 'MC']);
+
+  // Empty, whitespace, null, and undefined return fresh empty arrays without sharing references
+  const emptyA = parseFmPositions('');
+  const emptyB = parseFmPositions('   ');
+  const emptyC = parseFmPositions(null);
+  const emptyD = parseFmPositions(undefined);
+  emptyA.push('ST');
+  assert.deepEqual(emptyB, []);
+  assert.deepEqual(emptyC, []);
+  assert.deepEqual(emptyD, []);
+
+  // Exceeding the 512-entry cache bound evicts oldest entries cleanly and preserves exact results
+  for (let i = 0; i < 530; i++) {
+    assert.deepEqual(parseFmPositions(`D (C) UNK_${i}`), ['DC']);
+  }
+  const afterEviction = parseFmPositions('D/WB (RL), M (C)');
+  assert.deepEqual(afterEviction, ['DR', 'DL', 'WBR', 'WBL', 'MC']);
+  afterEviction.push('GK');
+  assert.deepEqual(parseFmPositions('D/WB (RL), M (C)'), ['DR', 'DL', 'WBR', 'WBL', 'MC']);
+});

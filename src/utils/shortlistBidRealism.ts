@@ -918,6 +918,10 @@ class LazyBidRealismAdvice {
   toJSON(): ShortlistTargetAdvice {
     const out: ShortlistTargetAdvice = {
       ...this._b,
+      headline: this._b.headline,
+      howFitsNow: this._b.howFitsNow,
+      howFitsFuture: this._b.howFitsFuture,
+      whyUpgradeOrHold: this._b.whyUpgradeOrHold,
       budget: this.budget,
       bidEstimate: this.bidEstimate,
       willingness: this.willingness,

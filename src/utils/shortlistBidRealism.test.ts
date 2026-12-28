@@ -874,8 +874,10 @@ test('R825/R873: attachBidRealismToShortlistAudit uses shared prototype getters,
     assert.equal(typeof Object.getOwnPropertyDescriptor(proto, key)?.get, 'function');
   }
 
-  // Base lazy narrative getter remains intact and unmutated
-  assert.equal(typeof Object.getOwnPropertyDescriptor(baseItem, 'headline')?.get, 'function');
+  // Base lazy narrative getter remains intact on its shared prototype and unmutated
+  const baseProto = Object.getPrototypeOf(baseItem) as object;
+  assert.equal(Object.getOwnPropertyDescriptor(baseItem, 'headline'), undefined);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(baseProto, 'headline')?.get, 'function');
   assert.equal(baseItem.bidEstimate, undefined);
 
   // Accessing properties returns stable cached values

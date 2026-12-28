@@ -10,7 +10,7 @@ import {
   evaluateTargetCharacter,
 } from './shortlistAdviceEngine';
 import { applyAgentQuotesToTargets, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
-import { readShortlistWagePw } from './shortlistFilterEngine';
+import { buildShortlistSearchHaystack, readShortlistWagePw } from './shortlistFilterEngine';
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { buildWindowTransferPlan } from './windowTransferPlanner';
 
@@ -1978,8 +1978,8 @@ test('R825: evaluateInGameShortlistAsync matches sync output (including lazy nar
     assert.equal(asyncItem.howFitsFuture, syncItem.howFitsFuture);
     assert.equal(asyncItem.whyUpgradeOrHold, syncItem.whyUpgradeOrHold);
     assert.equal(asyncItem.dealStructureAdvice, syncItem.dealStructureAdvice);
-    // Lazy narrative properties must remain own enumerable properties for JSON/spread parity
-    const desc = Object.getOwnPropertyDescriptor(asyncItem, 'headline');
+    // Lazy narrative properties live as enumerable getters on the shared prototype
+    const desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(asyncItem), 'headline');
     assert.equal(desc?.enumerable, true);
   }
 
@@ -2402,4 +2402,208 @@ test('R903: evaluateBudgetGate sets netWeeklyWageDelta to null for undecoded 0-w
   assert.equal(freeItem.budget.netWeeklyWageDelta, freeItem.budget.expectedWagePw - 500);
   assert.ok((freeItem.budget.netWeeklyWageDelta ?? 0) < 0);
   assert.equal(freeItem.priorityScore, Math.round((matchedItem.priorityScore + 18) * 10) / 10);
+});
+
+test('shortlistAdviceEngine shares one prototype with enumerable narrative getters and keeps detail narratives unmaterialized when reading headline', () => {
+  const starter = makeSquadPlayer({
+    id: 'proto-mc-1',
+    uid: 91001,
+    name: 'Starter Mid',
+    position: 'M (C)',
+    age: 28,
+    ability: 2.5,
+    potential: 2.5,
+    wagePw: 1200,
+    status: 'Starter',
+    attributes: {
+      pace: 10,
+      acceleration: 10,
+      stamina: 11,
+      passing: 11,
+      vision: 10,
+      decisions: 11,
+      firstTouch: 11,
+      tackling: 10,
+      positioning: 10,
+      workRate: 11,
+      offTheBall: 10,
+      determination: 11,
+    },
+  });
+  const backup = makeSquadPlayer({
+    id: 'proto-mc-2',
+    uid: 91002,
+    name: 'Expensive Backup Mid',
+    position: 'M (C)',
+    age: 30,
+    ability: 2.0,
+    potential: 2.0,
+    wagePw: 950,
+    status: 'Rotation',
+    attributes: {
+      pace: 9,
+      acceleration: 9,
+      stamina: 10,
+      passing: 10,
+      vision: 9,
+      decisions: 10,
+      firstTouch: 10,
+      tackling: 9,
+      positioning: 9,
+      workRate: 10,
+      offTheBall: 9,
+      determination: 10,
+    },
+  });
+
+  const audit = buildSquadTransferAudit([starter, backup], '15/01/2027', {
+    balanceNum: 2_000_000,
+    wageBudgetWeekly: 20_000,
+    wagePayrollWeekly: 4_000,
+  });
+
+  const upgradeTarget = makeShortlistTarget({
+    uid: 91011,
+    name: 'Elite Upgrade Mid',
+    primaryPosition: 'M (C)',
+    currentClub: 'Rival FC',
+    isFreeAgent: false,
+    expires: '30/06/2029',
+    age: 22,
+    transferValue: 150_000,
+    transferValueState: 'ok',
+    currentWagePw: 900,
+    demandedWageEur: 950,
+    contractExpiryMonths: 29,
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      stamina: 15,
+      passing: 16,
+      vision: 16,
+      decisions: 15,
+      firstTouch: 16,
+      tackling: 14,
+      positioning: 14,
+      workRate: 15,
+      offTheBall: 15,
+      determination: 16,
+    },
+  });
+
+  const blockedTarget = makeShortlistTarget({
+    uid: 91012,
+    name: 'Pricey Upgrade Mid',
+    primaryPosition: 'M (C)',
+    currentClub: 'Rich FC',
+    isFreeAgent: false,
+    expires: '30/06/2029',
+    age: 24,
+    transferValue: 5_000_000,
+    transferValueState: 'ok',
+    currentWagePw: 2500,
+    demandedWageEur: 2800,
+    contractExpiryMonths: 29,
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      stamina: 15,
+      passing: 16,
+      vision: 16,
+      decisions: 15,
+      firstTouch: 16,
+      tackling: 14,
+      positioning: 14,
+      workRate: 15,
+      offTheBall: 15,
+      determination: 16,
+    },
+  });
+
+  const res = evaluateInGameShortlist({
+    shortlistTargets: [upgradeTarget, blockedTarget],
+    squadPlayers: [starter, backup],
+    audit,
+    transferBudgetRemaining: 300_000,
+  });
+
+  const byUid = new Map(res.items.map((item) => [item.target.uid, item]));
+  const upgradeItem = byUid.get(91011)!;
+  const blockedItem = byUid.get(91012)!;
+  assert.ok(upgradeItem && blockedItem);
+
+  // 1. Shared prototype with enumerable getters and zero per-instance own narrative properties
+  const protoA = Object.getPrototypeOf(upgradeItem);
+  const protoB = Object.getPrototypeOf(blockedItem);
+  assert.equal(protoA, protoB);
+  assert.notEqual(protoA, Object.prototype);
+
+  const narrativeKeys = [
+    'headline',
+    'howFitsNow',
+    'howFitsFuture',
+    'whyUpgradeOrHold',
+    'dealStructureAdvice',
+  ] as const;
+  for (const key of narrativeKeys) {
+    assert.equal(Object.hasOwn(upgradeItem, key), false, `Expected ${key} on shared prototype`);
+    const desc = Object.getOwnPropertyDescriptor(protoA, key);
+    assert.ok(desc && typeof desc.get === 'function', `Expected getter for ${key} on prototype`);
+    assert.equal(desc.enumerable, true, `Expected enumerable getter for ${key}`);
+  }
+
+  // 2. Reading headline via buildShortlistSearchHaystack leaves detail narratives unmaterialized
+  let budgetSummaryReads = 0;
+  const originalBudgetSummary = upgradeItem.budget.budgetSummary;
+  Object.defineProperty(upgradeItem.budget, 'budgetSummary', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      budgetSummaryReads += 1;
+      return originalBudgetSummary;
+    },
+  });
+
+  const haystack1 = buildShortlistSearchHaystack(upgradeItem);
+  const haystack2 = buildShortlistSearchHaystack(upgradeItem);
+  assert.equal(haystack1, haystack2);
+  assert.ok(upgradeItem.headline.length > 0);
+  assert.ok(haystack1.includes(upgradeItem.headline.toLowerCase()));
+  assert.equal(
+    budgetSummaryReads,
+    0,
+    'Reading item.headline during search haystack construction must not materialize detail narratives',
+  );
+
+  // Accessing any detail narrative materializes details once and caches for the other 3 getters
+  const howFitsNow = upgradeItem.howFitsNow;
+  assert.ok(howFitsNow.length > 0);
+  const readsAfterFirstDetail = budgetSummaryReads;
+  assert.ok(
+    readsAfterFirstDetail > 0,
+    'Expected detail narrative materialization to read budgetSummary',
+  );
+
+  const howFitsFuture = upgradeItem.howFitsFuture;
+  const whyUpgradeOrHold = upgradeItem.whyUpgradeOrHold;
+  const dealStructureAdvice = upgradeItem.dealStructureAdvice;
+  assert.ok(howFitsFuture.length > 0);
+  assert.ok(whyUpgradeOrHold.includes(originalBudgetSummary));
+  assert.ok(dealStructureAdvice.length > 0);
+  assert.equal(
+    budgetSummaryReads,
+    readsAfterFirstDetail,
+    'Subsequent detail narrative reads must reuse cached detail object',
+  );
+
+  // 3. Blocked target preserves exact tier, headline, and detail narratives, and JSON serialization emits all narrative fields
+  assert.equal(blockedItem.tier, 'monitor_budget_blocked');
+  assert.match(blockedItem.headline, /Blocked by Club Budget Today/);
+  assert.match(blockedItem.whyUpgradeOrHold, /Blocked by Strict Club Budget Gate:/);
+  const serialized = JSON.parse(JSON.stringify(blockedItem)) as typeof blockedItem;
+  assert.equal(serialized.headline, blockedItem.headline);
+  assert.equal(serialized.howFitsNow, blockedItem.howFitsNow);
+  assert.equal(serialized.howFitsFuture, blockedItem.howFitsFuture);
+  assert.equal(serialized.whyUpgradeOrHold, blockedItem.whyUpgradeOrHold);
+  assert.equal(serialized.dealStructureAdvice, blockedItem.dealStructureAdvice);
 });
