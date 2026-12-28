@@ -21,6 +21,7 @@ import {
   CHRONICLE_CHAPTERS_STORE,
   createSaveHistoryPoint,
   listAllChronicleChapters,
+  putChronicleChapter,
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
   type ChronicleChapter,
@@ -3186,6 +3187,346 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     } finally {
       console.error = origError;
       resetLazyModuleFaults();
+    }
+  });
+
+  test('sessionResetNonce clears unsaved drafts so restored chapters render and blur does not clobber IndexedDB', async () => {
+    const initialChapter: ChronicleChapter = {
+      id: 'ch-restore-1',
+      clubScope: 'ajax',
+      title: 'Original Title',
+      kicker: '2026/27 · Start',
+      pullQuote: '',
+      startDate: '01/08/2026',
+      endDate: '15/09/2026',
+      body: 'Original body notes',
+      sortOrder: 0,
+      createdAt: '2026-09-15T10:00:00.000Z',
+      updatedAt: '2026-09-15T10:00:00.000Z',
+    };
+    restoreDb = installInMemoryChronicleDb([initialChapter], []);
+
+    const { rerender } = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="ajax" sessionResetNonce={0}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="15/09/2026"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r-sess-0"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const titleInput = (await waitFor(() => {
+      const el = screen.getByLabelText(/^Title$/i) as HTMLInputElement;
+      assert.equal(el.value, 'Original Title');
+      return el;
+    })) as HTMLInputElement;
+
+    // Edit title without blurring (marks dirtyRef.current = true)
+    fireEvent.change(titleInput, { target: { value: 'Unsaved Stale Draft Title' } });
+    assert.equal(titleInput.value, 'Unsaved Stale Draft Title');
+
+    // Simulate backup restore replacing chapter in IndexedDB, then bumping sessionResetNonce
+    await putChronicleChapter({
+      ...initialChapter,
+      title: 'Restored Backup Title',
+      body: 'Restored backup body',
+      updatedAt: '2026-09-16T10:00:00.000Z',
+    });
+
+    rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="15/09/2026"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r-sess-0"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      const updatedTitle = screen.getByLabelText(/^Title$/i) as HTMLInputElement;
+      const updatedBody = screen.getByLabelText(/^Narrative$/i) as HTMLTextAreaElement;
+      assert.equal(updatedTitle.value, 'Restored Backup Title');
+      assert.equal(updatedBody.value, 'Restored backup body');
+    });
+
+    // Blurring the title input after session reset must NOT overwrite IndexedDB with stale text
+    fireEvent.blur(screen.getByLabelText(/^Title$/i));
+    await new Promise((r) => setTimeout(r, 20));
+    const storedAfterBlur = await listAllChronicleChapters();
+    assert.equal(storedAfterBlur.length, 1);
+    assert.equal(storedAfterBlur[0].title, 'Restored Backup Title');
+    assert.equal(storedAfterBlur[0].body, 'Restored backup body');
+  });
+
+  test('sessionResetNonce and Demo Mode transitions reset All Clubs scope and selected career spell', async () => {
+    const ajaxChapter: ChronicleChapter = {
+      id: 'ch-ajax',
+      clubScope: 'ajax',
+      title: 'Ajax Spell',
+      kicker: '2026/27 · Ajax',
+      pullQuote: '',
+      startDate: '01/08/2026',
+      endDate: '15/09/2026',
+      body: 'Ajax notes',
+      sortOrder: 0,
+      createdAt: '2026-09-15T10:00:00.000Z',
+      updatedAt: '2026-09-15T10:00:00.000Z',
+    };
+    const psvChapter: ChronicleChapter = {
+      id: 'ch-psv',
+      clubScope: 'psv',
+      title: 'PSV Spell',
+      kicker: '2025/26 · PSV',
+      pullQuote: '',
+      startDate: '01/08/2025',
+      endDate: '15/05/2026',
+      body: 'PSV notes',
+      sortOrder: 0,
+      createdAt: '2026-05-15T10:00:00.000Z',
+      updatedAt: '2026-05-15T10:00:00.000Z',
+    };
+    const ajaxSnap = createSaveHistoryPoint({
+      saveName: 'ajax.fm',
+      inGameDate: '15/09/2026',
+      clubName: 'Ajax',
+      leaguePosition: 1,
+      points: 18,
+      balanceNum: 25_000_000,
+      players: [makePlayer()],
+    });
+    const psvSnap = createSaveHistoryPoint({
+      saveName: 'psv.fm',
+      inGameDate: '15/05/2026',
+      clubName: 'PSV',
+      leaguePosition: 2,
+      points: 70,
+      balanceNum: 20_000_000,
+      players: [makePlayer()],
+    });
+    restoreDb = installInMemoryChronicleDb([ajaxChapter, psvChapter], [psvSnap, ajaxSnap]);
+
+    const { rerender } = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="ajax" sessionResetNonce={0}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="15/09/2026"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r-scope-0"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('button', { name: /All Clubs/i }));
+    });
+
+    // Switch to All Clubs scope
+    const allClubsBtn = screen.getByRole('button', { name: /All Clubs/i });
+    fireEvent.click(allClubsBtn);
+    await waitFor(() => {
+      assert.equal(allClubsBtn.getAttribute('aria-pressed'), 'true');
+    });
+
+    // Increment sessionResetNonce -> resets scope back to active club ('club')
+    rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="15/09/2026"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r-scope-0"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      const clubBtn = screen.getByRole('button', { name: /This Club/i });
+      assert.equal(clubBtn.getAttribute('aria-pressed'), 'true');
+      assert.equal(
+        screen.getByRole('button', { name: /All Clubs/i }).getAttribute('aria-pressed'),
+        'false',
+      );
+    });
+
+    // Switch back to All Clubs and then enter Demo Mode -> Demo Mode resets scope and isolates real chapters
+    fireEvent.click(screen.getByRole('button', { name: /All Clubs/i }));
+    await waitFor(() => {
+      assert.equal(
+        screen.getByRole('button', { name: /All Clubs/i }).getAttribute('aria-pressed'),
+        'true',
+      );
+    });
+
+    rerender(
+      <WorkspaceSessionProvider isDemoMode={true} clubKey="ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="15/09/2026"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r-scope-demo"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Start First Chapter/i));
+      assert.ok(screen.queryByDisplayValue('Ajax Spell') === null);
+    });
+  });
+
+  test('in-flight persistChapter resolving after session transition does not mutate new session state or emit feedback', async () => {
+    const initialChapter: ChronicleChapter = {
+      id: 'ch-slow-1',
+      clubScope: 'ajax',
+      title: 'Before Slow Save',
+      kicker: '2026/27 · Slow',
+      pullQuote: '',
+      startDate: '01/08/2026',
+      endDate: '15/09/2026',
+      body: 'Notes',
+      sortOrder: 0,
+      createdAt: '2026-09-15T10:00:00.000Z',
+      updatedAt: '2026-09-15T10:00:00.000Z',
+    };
+
+    // Custom IndexedDB that holds the first putChapter transaction until released
+    let releasePut: (() => void) | null = null;
+    const prevIdb = globalThis.indexedDB;
+    const chapterMap = new Map<string, ChronicleChapter>([[initialChapter.id, initialChapter]]);
+    const fakeIdb = {
+      open: () => {
+        const db = {
+          objectStoreNames: { contains: () => true },
+          transaction: (_stores: string | string[]) => {
+            const tx: Record<string, unknown> = {
+              error: null,
+              oncomplete: null as (() => void) | null,
+              onerror: null as (() => void) | null,
+              onabort: null as (() => void) | null,
+              objectStore: (name: string) => ({
+                indexNames: { contains: () => false },
+                getAll: () => {
+                  const req: Record<string, unknown> = {
+                    result: name === CHRONICLE_CHAPTERS_STORE ? [...chapterMap.values()] : [],
+                    onsuccess: null as (() => void) | null,
+                    onerror: null as (() => void) | null,
+                  };
+                  queueMicrotask(() => {
+                    (req.onsuccess as (() => void) | null)?.();
+                    (tx.oncomplete as (() => void) | null)?.();
+                  });
+                  return req;
+                },
+                put: () => {
+                  const req: Record<string, unknown> = {
+                    result: undefined,
+                    onsuccess: null as (() => void) | null,
+                    onerror: null as (() => void) | null,
+                  };
+                  // Hold completion until test releases it (simulating slow IDB write that fails after session switch)
+                  releasePut = () => {
+                    tx.error = new DOMException('Delayed failure', 'AbortError');
+                    (tx.onabort as (() => void) | null)?.();
+                  };
+                  return req;
+                },
+              }),
+            };
+            return tx;
+          },
+          close: () => {},
+        };
+        const req: Record<string, unknown> = { result: db };
+        queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+        return req;
+      },
+    };
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: fakeIdb,
+    });
+    restoreDb = () => {
+      Object.defineProperty(globalThis, 'indexedDB', {
+        configurable: true,
+        writable: true,
+        value: prevIdb,
+      });
+    };
+
+    __resetFeedbackBusForTests();
+    const toasts: FeedbackMessage[] = [];
+    const offFeedback = subscribeFeedback((msg) => toasts.push(msg));
+
+    try {
+      const { rerender } = render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="ajax" sessionResetNonce={0}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="15/09/2026"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="r-slow-0"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      const titleInput = (await waitFor(() => {
+        const el = screen.getByLabelText(/^Title$/i) as HTMLInputElement;
+        assert.equal(el.value, 'Before Slow Save');
+        return el;
+      })) as HTMLInputElement;
+
+      // Edit and blur to start an in-flight persistChapter write
+      fireEvent.change(titleInput, { target: { value: 'In-Flight Old Session Edit' } });
+      fireEvent.blur(titleInput);
+      await waitFor(() => {
+        assert.ok(releasePut !== null, 'Expected in-flight putChapter transaction');
+      });
+
+      // Transition into Demo Mode while old persistChapter is still in flight
+      rerender(
+        <WorkspaceSessionProvider isDemoMode={true} clubKey="ajax" sessionResetNonce={1}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="15/09/2026"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="r-slow-1"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Start First Chapter/i));
+      });
+
+      // Now complete the stale old-session putChapter with an error
+      await act(async () => {
+        releasePut?.();
+        await Promise.resolve();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      // Stale completion must NOT emit an error toast or restore old session chapters
+      assert.equal(
+        toasts.filter((t) => t.tone === 'error').length,
+        0,
+        'Stale persistChapter completion must not emit error feedback in the new session',
+      );
+      assert.ok(screen.getByText(/Start First Chapter/i));
+    } finally {
+      offFeedback();
+      __resetFeedbackBusForTests();
     }
   });
 });

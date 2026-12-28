@@ -7,7 +7,7 @@
  * `./saveLibraryRuntime` and loads dynamically when the Save Library is used.
  */
 
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { SaveLibraryEntry } from '../services/saveCache';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import type { ApplyDecodedSaveOptions } from './fmSaveImportRuntime';
@@ -23,6 +23,8 @@ export type SaveLibraryRuntimeModule = typeof import('./saveLibraryRuntime');
 const defaultSaveLibraryRuntimeLoader = createLazyModuleLoader<SaveLibraryRuntimeModule>(
   () => import('./saveLibraryRuntime'),
 );
+
+const defaultCrossTabSyncLoader = createLazyModuleLoader(() => import('../services/crossTabSync'));
 
 const SAVE_LIBRARY_RUNTIME_LOAD_ERROR =
   'Could not load your Save Library right now. Check your connection and try again.';
@@ -118,6 +120,7 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [syncRevision, setSyncRevision] = useState<number>(0);
   const [uncontrolledActiveKey, setUncontrolledActiveKey] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
   const loadSeqRef = useRef(0);
@@ -217,6 +220,32 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
     setBusyKey(null);
     setEntries([]);
   }, []);
+
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
+    void defaultCrossTabSyncLoader
+      .load()
+      .then(({ subscribeCrossTabStore }) => {
+        if (cancelled) return;
+        unsubscribe = subscribeCrossTabStore('saveLibrary', (message) => {
+          if (optsRef.current.isDemoMode) return;
+          setSyncRevision((prev) => prev + 1);
+          if (message.action === 'clear') {
+            clearEntries();
+          } else {
+            refreshIfLoaded();
+          }
+        });
+      })
+      .catch(() => {
+        // Non-fatal if cross-tab coordinator chunk fails to load
+      });
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [clearEntries, refreshIfLoaded]);
 
   const setOpen = useCallback(
     (open: boolean) => {
@@ -340,6 +369,7 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
     loading,
     loadError,
     busyKey,
+    syncRevision,
     activeKey: effectiveActiveKey,
     setActiveKey,
     refreshLibrary,

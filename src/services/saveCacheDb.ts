@@ -106,6 +106,21 @@ function notifySnapshotHistoryStoreMutated(): void {
   }
 }
 
+const saveLibraryMutationListeners = new Set<() => void>();
+
+export function onSaveLibraryStoreMutated(listener: () => void): () => void {
+  saveLibraryMutationListeners.add(listener);
+  return () => {
+    saveLibraryMutationListeners.delete(listener);
+  };
+}
+
+function notifySaveLibraryStoreMutated(): void {
+  for (const listener of saveLibraryMutationListeners) {
+    listener();
+  }
+}
+
 const saveCacheIdbConnection = createIndexedDbConnectionManager({
   dbName: SAVE_CACHE_DB_NAME,
   version: SAVE_CACHE_DB_VERSION,
@@ -350,6 +365,7 @@ export async function evictOldestCachedSavesForQuota(
       );
       let evictedCount = 0;
       let evictedHistory = false;
+      let evictedLibrary = false;
 
       const deleteOldest = (entries: SaveCacheEntryMeta[]) => {
         const candidates = entries
@@ -367,7 +383,10 @@ export async function evictOldestCachedSavesForQuota(
           // backup restore retries must never evict snapshot_history outside the atomic
           // replacement transaction, but save_library_index must always stay synced with parsed_saves.
           if (!isBriefingCacheKey(c.key)) {
-            libraryIndexStore?.delete(c.key);
+            if (libraryIndexStore) {
+              libraryIndexStore.delete(c.key);
+              evictedLibrary = true;
+            }
             if (!preserveHistory && historyStore) {
               historyStore.delete(c.key);
               evictedHistory = true;
@@ -382,6 +401,9 @@ export async function evictOldestCachedSavesForQuota(
       tx.oncomplete = () => {
         if (evictedHistory) {
           notifySnapshotHistoryStoreMutated();
+        }
+        if (evictedLibrary) {
+          notifySaveLibraryStoreMutated();
         }
         resolve(evictedCount);
       };
@@ -452,10 +474,13 @@ export async function runIndexedDbWriteWithQuotaRetry(
 
 export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Promise<boolean> {
   let deletedHistory = false;
+  let deletedLibrary = false;
   const ok = await runWithSaveCacheDb(
     (db) =>
       runIndexedDbWriteWithQuotaRetry(
         () => {
+          deletedHistory = false;
+          deletedLibrary = false;
           const { tx, store, historyStore, libraryIndexStore } = openSaveCacheWriteTx(db);
           store.put({ key, cachedAt: new Date().toISOString(), payload }, key);
           collectSaveCacheEntriesWithRecency(store, libraryIndexStore, (meta) => {
@@ -473,7 +498,10 @@ export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Pro
             }
             for (const oldLibraryKey of libraryKeysToDelete) {
               // Pruned save payloads must not leave stale Save Library index rows.
-              libraryIndexStore?.delete(oldLibraryKey);
+              if (libraryIndexStore) {
+                libraryIndexStore.delete(oldLibraryKey);
+                deletedLibrary = true;
+              }
             }
           });
           return tx;
@@ -484,6 +512,9 @@ export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Pro
   );
   if (ok && deletedHistory) {
     notifySnapshotHistoryStoreMutated();
+  }
+  if (ok && deletedLibrary) {
+    notifySaveLibraryStoreMutated();
   }
   return ok;
 }

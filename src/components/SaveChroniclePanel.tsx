@@ -116,16 +116,24 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     { kind: 'chapter'; id: string } | { kind: 'add-button' } | null
   >(null);
 
+  const sessionKey = `${chronicleStorage.isDemoMode ? 'demo' : 'real'}::${chronicleStorage.sessionResetNonce}`;
+  const sessionKeyRef = useRef<string>(sessionKey);
+  sessionKeyRef.current = sessionKey;
+  const lastSessionKeyRef = useRef<string>(sessionKey);
+
   const activeClubScope = useMemo(() => normalizeChronicleClubScope(clubName), [clubName]);
 
   const loadData = useCallback(
     async (snapshotsOnly = false) => {
       const requestId = ++loadRequestIdRef.current;
+      const startSessionKey = sessionKeyRef.current;
       const filterSnapshots = (loaded: SaveHistoryPoint[]) =>
         chronicleStorage.isDemoMode ? [] : loaded;
       if (snapshotsOnly) {
         const loadedSnapshots = await chronicleStorage.listHistoryPoints();
-        if (requestId !== loadRequestIdRef.current) return;
+        if (requestId !== loadRequestIdRef.current || sessionKeyRef.current !== startSessionKey) {
+          return;
+        }
         setAllSnapshots(filterSnapshots(loadedSnapshots));
         return;
       }
@@ -134,7 +142,9 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         chronicleStorage.listAllChapters(),
         chronicleStorage.listHistoryPoints(),
       ]);
-      if (requestId !== loadRequestIdRef.current) return;
+      if (requestId !== loadRequestIdRef.current || sessionKeyRef.current !== startSessionKey) {
+        return;
+      }
       setAllChapters(loadedChapters);
       setAllSnapshots(filterSnapshots(loadedSnapshots));
       setSelectedId((prev) => {
@@ -146,6 +156,23 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     },
     [activeClubScope, chronicleStorage],
   );
+
+  useEffect(() => {
+    if (lastSessionKeyRef.current === sessionKey) return;
+    lastSessionKeyRef.current = sessionKey;
+    loadRequestIdRef.current += 1;
+    pendingDraftsRef.current.clear();
+    dirtyRef.current = false;
+    draftIdRef.current = null;
+    pendingDeleteFocusRef.current = null;
+    setDraft(null);
+    setSaveState('saved');
+    setChronicleScope('club');
+    setSelectedSpellId(null);
+    setSelectedId('');
+    setAllChapters([]);
+    setAllSnapshots([]);
+  }, [sessionKey]);
 
   useEffect(() => {
     void loadData();
@@ -294,12 +321,14 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
   const persistChapter = useCallback(
     async (chapterToSave: ChronicleChapter) => {
+      const startSessionKey = sessionKeyRef.current;
       setSaveState('saving');
       const stamped: ChronicleChapter = {
         ...chapterToSave,
         updatedAt: new Date().toISOString(),
       };
       const ok = await chronicleStorage.putChapter(stamped);
+      if (sessionKeyRef.current !== startSessionKey) return null;
       if (ok) {
         setAllChapters((prev) => prev.map((c) => (c.id === stamped.id ? stamped : c)));
         pendingDraftsRef.current.delete(stamped.id);
@@ -346,15 +375,19 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
   const handleSelectChapter = async (nextId: string) => {
     if (nextId === selectedId) return;
+    const startSessionKey = sessionKeyRef.current;
     if (draft && dirtyRef.current) {
       await persistChapter(draft);
+      if (sessionKeyRef.current !== startSessionKey) return;
     }
     setSelectedId(nextId);
   };
 
   const handleAddChapter = async () => {
+    const startSessionKey = sessionKeyRef.current;
     if (draft && dirtyRef.current) {
       await persistChapter(draft);
+      if (sessionKeyRef.current !== startSessionKey) return;
     }
     const targetClubName =
       chronicleScope === 'all' && activeSpell ? activeSpell.clubName : clubName;
@@ -381,6 +414,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       defaultEndDate: defaultEnd,
     });
     const ok = await chronicleStorage.putChapter(created);
+    if (sessionKeyRef.current !== startSessionKey) return;
     if (ok) {
       setAllChapters((prev) => [...prev, created]);
       setSelectedId(created.id);
@@ -397,6 +431,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   };
 
   const handleDeleteChapter = async (id: string) => {
+    const startSessionKey = sessionKeyRef.current;
     const previousAll = allChapters.map((c) => ({ ...(draft && c.id === draft.id ? draft : c) }));
     const deletedChapter = previousAll.find((c) => c.id === id);
     const deletedScope = deletedChapter?.clubScope ?? activeClubScope;
@@ -407,6 +442,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     const previousSelectedId = selectedId;
 
     const ok = await chronicleStorage.deleteChapter(id);
+    if (sessionKeyRef.current !== startSessionKey) return;
     if (!ok) {
       reportChronicleStorageFailure('delete_chapter', 'delete');
       feedback.error('Could not delete chapter from browser storage.');
@@ -437,9 +473,10 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     const chapterLabel = deletedChapter.title.trim() || 'Untitled Chapter';
     let undone = false;
     feedback.undo(`Removed chapter "${chapterLabel}" from Save Chronicle.`, async () => {
-      if (undone) return;
+      if (undone || sessionKeyRef.current !== startSessionKey) return;
       undone = true;
       const restored = await chronicleStorage.putChapter(deletedChapter);
+      if (sessionKeyRef.current !== startSessionKey) return;
       if (!restored) {
         reportChronicleStorageFailure('undo_restore_chapter', 'restore');
         feedback.error('Could not restore chapter in browser storage.');
@@ -449,6 +486,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         deletedScope,
         previousClubOrderIds,
       );
+      if (sessionKeyRef.current !== startSessionKey) return;
       if (!reordered) {
         reportChronicleStorageFailure('undo_reorder_chapters', 'reorder');
         feedback.error('Chapter restored, but original order could not be saved.');
@@ -475,13 +513,14 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   };
 
   const handleMoveChapter = async (id: string, direction: -1 | 1) => {
+    const startSessionKey = sessionKeyRef.current;
     const movedTarget = allChapters.find((c) => c.id === id);
     if (!movedTarget) return;
     const targetScope = movedTarget.clubScope;
     let baseAll = allChapters;
     if (draft && dirtyRef.current) {
       const savedDraft = await persistChapter(draft);
-      if (!savedDraft) return;
+      if (sessionKeyRef.current !== startSessionKey || !savedDraft) return;
       baseAll = allChapters.map((c) => (c.id === savedDraft.id ? savedDraft : c));
     }
     const clubChapters = baseAll
@@ -499,6 +538,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       targetScope,
       withOrder.map((c) => c.id),
     );
+    if (sessionKeyRef.current !== startSessionKey) return;
     if (!ok) {
       setAllChapters(baseAll);
       reportChronicleStorageFailure('reorder_chapters', 'reorder');

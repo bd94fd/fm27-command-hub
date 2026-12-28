@@ -52,7 +52,9 @@ import { MatchSplitsBreakdown } from './MatchSplitsBreakdown';
 import { OpponentConquestDexPanel } from './OpponentConquestDexPanel';
 import { SavedMatchTablesBar } from './SavedMatchTablesBar';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { createMemoryStorage } from '../utils/browserStorage';
+import { formatStorageWriteWarning } from '../utils/feedbackBus';
 import {
   computeSavedMatchTableSummary,
   createSavedMatchTable,
@@ -319,6 +321,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   useEffect(() => {
     setSavedTables(readSavedMatchTables(savedTablesStorage));
   }, [savedTablesStorage, isDemoMode, workspaceSession.sessionResetNonce]);
+  useEffect(() => {
+    if (isDemoMode || workspaceSession.isDemoMode) return;
+    return subscribeCrossTabStore('savedMatchTables', () => {
+      setSavedTables(readSavedMatchTables(savedTablesStorage));
+    });
+  }, [isDemoMode, workspaceSession.isDemoMode, savedTablesStorage]);
   const [openDebriefMatchId, setOpenDebriefMatchId] = useState<string | null>(null);
   const [aiDebriefByMatchId, setAiDebriefByMatchId] = useState<
     Record<string, PostMatchDebriefData>
@@ -783,8 +791,16 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       if (!created) {
         return { ok: false, error };
       }
+      const writeResult = writeSavedMatchTables(tables, savedTablesStorage);
+      if (!writeResult.ok) {
+        return {
+          ok: false,
+          error: formatStorageWriteWarning('Saved match tables', {
+            quotaExceeded: writeResult.quotaExceeded,
+          }),
+        };
+      }
       setSavedTables(tables);
-      writeSavedMatchTables(tables, savedTablesStorage);
       return { ok: true };
     },
     [savedTables, activeSavedTableFilters, savedTablesStorage],
@@ -803,24 +819,23 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
 
   const handleRenameSavedTable = useCallback(
     (id: string, nextName: string) => {
-      setSavedTables((prev) => {
-        const next = renameSavedMatchTable(prev, id, nextName);
-        writeSavedMatchTables(next, savedTablesStorage);
-        return next;
-      });
+      const next = renameSavedMatchTable(savedTables, id, nextName);
+      if (next === savedTables) return;
+      const writeResult = writeSavedMatchTables(next, savedTablesStorage);
+      if (!writeResult.ok) return;
+      setSavedTables(next);
     },
-    [savedTablesStorage],
+    [savedTables, savedTablesStorage],
   );
 
   const handleDeleteSavedTable = useCallback(
     (id: string) => {
-      setSavedTables((prev) => {
-        const next = deleteSavedMatchTable(prev, id);
-        writeSavedMatchTables(next, savedTablesStorage);
-        return next;
-      });
+      const next = deleteSavedMatchTable(savedTables, id);
+      const writeResult = writeSavedMatchTables(next, savedTablesStorage);
+      if (!writeResult.ok) return;
+      setSavedTables(next);
     },
-    [savedTablesStorage],
+    [savedTables, savedTablesStorage],
   );
 
   const emitOpponentFilterTelemetry = useCallback(

@@ -1685,6 +1685,7 @@ export function CommandHubApp({
     snapshotResetNonce,
     snapshotHistoryRevision,
     saveLibrary.entries.length,
+    saveLibrary.syncRevision,
   ]);
 
   return (

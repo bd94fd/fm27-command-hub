@@ -4,6 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   CROSS_TAB_CHANNEL_NAME,
+  CROSS_TAB_IDB_BEACON_KEYS,
   CROSS_TAB_STORAGE_KEY_TO_STORE_ID,
   getCrossTabId,
   publishCrossTabUpdate,
@@ -396,7 +397,7 @@ test('R272: coordinator key registry covers primary campaign, tracked targets, a
       `missing coordinator key mapping for companion store ${entry.id}`,
     );
   }
-  assert.equal(Object.keys(CROSS_TAB_STORAGE_KEY_TO_STORE_ID).length, 18);
+  assert.equal(Object.keys(CROSS_TAB_STORAGE_KEY_TO_STORE_ID).length, 19);
 });
 
 test('R272: missing syncRevision in legacy v1/v2/v3 backups defaults to 0 and schema rejects invalid revisions', () => {
@@ -2683,5 +2684,97 @@ test('R754: rapid (<100ms) non-campaign null clears, higher-revision campaign up
   } finally {
     Date.now = prevDateNow;
     env.restore();
+  }
+});
+
+test('savedMatchTables and saveLibrary deliver cross-tab updates via BroadcastChannel and storage/beacon fallback', () => {
+  // 1. BroadcastChannel delivery for savedMatchTables and saveLibrary
+  const envBc = createMockBrowserEnv({ withBroadcastChannel: true });
+  try {
+    assert.equal(CROSS_TAB_STORAGE_KEY_TO_STORE_ID.fm27_saved_match_tables_v1, 'savedMatchTables');
+    assert.equal(CROSS_TAB_IDB_BEACON_KEYS.saveLibrary, 'fm27_cross_tab_beacon_save_library_v1');
+
+    const matchTableEvents: CrossTabSyncMessage[] = [];
+    const saveLibraryEvents: CrossTabSyncMessage[] = [];
+    const unsubTables = subscribeCrossTabStore('savedMatchTables', (msg) =>
+      matchTableEvents.push(msg),
+    );
+    const unsubLib = subscribeCrossTabStore('saveLibrary', (msg) => saveLibraryEvents.push(msg));
+
+    envBc.bcHub.broadcastFromPeer({
+      storeId: 'savedMatchTables',
+      revision: 1,
+      sourceTabId: 'tab-remote-a',
+      syncedAt: '2027-11-02T10:00:00.000Z',
+    });
+    envBc.bcHub.broadcastFromPeer({
+      storeId: 'saveLibrary',
+      revision: 1,
+      sourceTabId: 'tab-remote-a',
+      syncedAt: '2027-11-02T10:00:01.000Z',
+    });
+    envBc.bcHub.broadcastFromPeer({
+      storeId: 'saveLibrary',
+      revision: 0,
+      sourceTabId: 'tab-remote-a',
+      syncedAt: '2027-11-02T10:00:02.000Z',
+      action: 'clear',
+    });
+
+    assert.equal(matchTableEvents.length, 1);
+    assert.equal(matchTableEvents[0]?.storeId, 'savedMatchTables');
+    assert.equal(saveLibraryEvents.length, 2);
+    assert.equal(saveLibraryEvents[0]?.storeId, 'saveLibrary');
+    assert.equal(saveLibraryEvents[1]?.action, 'clear');
+
+    unsubTables();
+    unsubLib();
+  } finally {
+    envBc.restore();
+  }
+
+  // 2. Storage-event & IDB beacon fallback when BroadcastChannel is unavailable
+  const envStorage = createMockBrowserEnv({ withBroadcastChannel: false });
+  try {
+    const matchTableEvents: CrossTabSyncMessage[] = [];
+    const saveLibraryEvents: CrossTabSyncMessage[] = [];
+    const unsubTables = subscribeCrossTabStore('savedMatchTables', (msg) =>
+      matchTableEvents.push(msg),
+    );
+    const unsubLib = subscribeCrossTabStore('saveLibrary', (msg) => saveLibraryEvents.push(msg));
+
+    // Publishing saveLibrary without BroadcastChannel writes the saveLibrary beacon key
+    publishCrossTabUpdate('saveLibrary');
+    const writtenBeacon = envStorage.localMap.get(CROSS_TAB_IDB_BEACON_KEYS.saveLibrary);
+    assert.ok(writtenBeacon, 'Expected saveLibrary beacon write when BroadcastChannel is absent');
+
+    // Remote storage events for savedMatchTables (update + clear) and saveLibrary beacon
+    envStorage.dispatchWinEvent('storage', {
+      key: 'fm27_saved_match_tables_v1',
+      newValue: '[]',
+    });
+    envStorage.dispatchWinEvent('storage', {
+      key: 'fm27_saved_match_tables_v1',
+      newValue: null,
+    });
+    envStorage.dispatchWinEvent('storage', {
+      key: CROSS_TAB_IDB_BEACON_KEYS.saveLibrary,
+      newValue: JSON.stringify({
+        storeId: 'saveLibrary',
+        revision: 2,
+        sourceTabId: 'tab-remote-b',
+        syncedAt: '2027-11-02T10:05:00.000Z',
+      }),
+    });
+
+    assert.equal(matchTableEvents.length, 2);
+    assert.equal(matchTableEvents[1]?.action, 'clear');
+    assert.equal(saveLibraryEvents.length, 1);
+    assert.equal(saveLibraryEvents[0]?.revision, 2);
+
+    unsubTables();
+    unsubLib();
+  } finally {
+    envStorage.restore();
   }
 });

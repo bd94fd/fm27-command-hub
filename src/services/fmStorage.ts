@@ -56,6 +56,7 @@ export const FM27_IMPORTED_SCOUTING_TARGETS_KEY = 'fm27_imported_scouting_target
 export const CROSS_TAB_IDB_BEACON_STORAGE_KEYS = [
   'fm27_cross_tab_beacon_snapshot_history_v1',
   'fm27_cross_tab_beacon_chronicle_chapters_v1',
+  'fm27_cross_tab_beacon_save_library_v1',
   'fm27_cross_tab_beacon_campaign_rollback_v1',
 ] as const;
 const CORE_RESET_STORAGE_KEYS = [
@@ -66,6 +67,7 @@ const CORE_RESET_STORAGE_KEYS = [
   FM27_IMPORTED_SCOUTING_TARGETS_KEY,
   'fm27_shortlist_filter_presets_v1',
   'fm27_manager_action_radar_dismissals_v1',
+  'fm27_saved_match_tables_v1',
   ...CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
 ] as const;
 

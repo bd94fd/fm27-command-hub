@@ -15,7 +15,7 @@ import { resolvePersistentBrowserStorage } from '../utils/browserStorage';
 import { isRecord } from '../utils/storeSchemaGuards';
 import type { CompanionStoreId } from './companionStores';
 
-export type IndexedDbCrossTabStoreId = 'snapshotHistory' | 'chronicleChapters';
+export type IndexedDbCrossTabStoreId = 'snapshotHistory' | 'chronicleChapters' | 'saveLibrary';
 
 export type CrossTabStoreId =
   'campaign' | 'trackedTargets' | CompanionStoreId | IndexedDbCrossTabStoreId;
@@ -55,11 +55,13 @@ export const CROSS_TAB_STORAGE_KEY_TO_STORE_ID: Readonly<Record<string, CrossTab
   fm27_binary_dictionary_v1: 'binaryDictionary',
   fm27_role_weight_profiles_v1: 'roleWeightProfiles',
   fm27_manager_action_radar_dismissals_v1: 'radarDismissals',
+  fm27_saved_match_tables_v1: 'savedMatchTables',
 };
 
 export const CROSS_TAB_IDB_BEACON_KEYS: Readonly<Record<IndexedDbCrossTabStoreId, string>> = {
   snapshotHistory: 'fm27_cross_tab_beacon_snapshot_history_v1',
   chronicleChapters: 'fm27_cross_tab_beacon_chronicle_chapters_v1',
+  saveLibrary: 'fm27_cross_tab_beacon_save_library_v1',
 };
 
 export const CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY = 'fm27_cross_tab_beacon_campaign_rollback_v1';
@@ -67,6 +69,7 @@ export const CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY = 'fm27_cross_tab_beacon_cam
 const CROSS_TAB_BEACON_KEY_TO_STORE_ID: Readonly<Record<string, IndexedDbCrossTabStoreId>> = {
   [CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory]: 'snapshotHistory',
   [CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters]: 'chronicleChapters',
+  [CROSS_TAB_IDB_BEACON_KEYS.saveLibrary]: 'saveLibrary',
 };
 
 const LOCAL_STORAGE_STORE_IDS = new Set<string>(Object.values(CROSS_TAB_STORAGE_KEY_TO_STORE_ID));

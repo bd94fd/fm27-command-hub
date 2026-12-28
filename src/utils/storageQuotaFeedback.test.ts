@@ -298,8 +298,8 @@ test('all companion UI callers check write results and emit deduplicated warning
   assert.match(transferSandbox, /formatStorageWriteWarning\('Transfer plan'\)/);
 });
 
-test('companionStores preserves synchronous backup and restore parity across all sixteen stores', () => {
-  assert.equal(COMPANION_STORE_REGISTRY.length, 16);
+test('companionStores preserves synchronous backup and restore parity across all seventeen stores', () => {
+  assert.equal(COMPANION_STORE_REGISTRY.length, 17);
   const values = new Map<string, string>();
   const storage: StorageLike = {
     getItem: (key) => values.get(key) ?? null,
@@ -500,6 +500,17 @@ test('R426: newly registered companion store writers broadcast cross-tab updates
     assert.match(blueprintCard, /subscribeCrossTabStore\('binaryDictionary'/);
     const squadTable = read('src/components/SquadAnalyticsTable.tsx');
     assert.match(squadTable, /subscribeCrossTabStore\('squadCustomColumns'/);
+    const matchLogArchive = read('src/components/MatchLogArchive.tsx');
+    assert.match(matchLogArchive, /subscribeCrossTabStore\('savedMatchTables'/);
+    assert.match(
+      matchLogArchive,
+      /const writeResult = writeSavedMatchTables\(tables, savedTablesStorage\);\s*if \(!writeResult\.ok\)/,
+    );
+    assert.doesNotMatch(
+      matchLogArchive,
+      /setSavedTables\(\(prev\)\s*=>\s*\{[\s\S]*?writeSavedMatchTables\(/,
+      'MatchLogArchive must not perform localStorage writes inside setSavedTables updaters',
+    );
   } finally {
     resetCrossTabSyncForTests();
     if (prevWindow === undefined) {

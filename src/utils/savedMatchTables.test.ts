@@ -6,8 +6,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MatchLogEntry } from '../types/fm27';
-import { createMemoryStorage } from './browserStorage';
+import { createMemoryStorage, type StorageLike } from './browserStorage';
 import { subscribeFeedback, __resetFeedbackBusForTests } from './feedbackBus';
+import { resetCrossTabSyncForTests } from '../services/crossTabSync';
 import { VIEW_PREFS_KEY } from './viewPreferences';
 import {
   SAVED_MATCH_TABLE_NAME_MAX_LENGTH,
@@ -20,6 +21,7 @@ import {
   doesSavedTableMatchFilters,
   filterMatchesForSavedTable,
   normalizeSavedMatchTableName,
+  normalizeSavedMatchTables,
   parseSavedMatchTables,
   readSavedMatchTables,
   renameSavedMatchTable,
@@ -439,4 +441,78 @@ test('R882: doesSavedTableMatchFilters and suggestSavedMatchTableName cover all 
     '2026/27 Matches',
   );
   assert.equal(SAVED_MATCH_TABLES_KEY, 'fm27_saved_match_tables_v1');
+});
+
+test('writeSavedMatchTables and clearSavedMatchTables publish cross-tab updates for persistent storage only', () => {
+  const posted: Array<{ storeId?: string; action?: string }> = [];
+  class MockBroadcastChannel {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    constructor(public readonly name: string) {}
+    postMessage(message: unknown) {
+      posted.push(message as { storeId?: string; action?: string });
+    }
+    close() {}
+  }
+
+  const prevWindow = globalThis.window;
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: { BroadcastChannel: MockBroadcastChannel },
+  });
+  resetCrossTabSyncForTests('tab-smt-test');
+
+  try {
+    const sampleTable: SavedMatchTable = {
+      id: 'smt-cross-tab',
+      name: 'Home League',
+      season: '2026/27',
+      competition: 'league',
+      venue: 'H',
+      formation: 'all',
+      opponent: null,
+      createdAt: 1_700_000_000_000,
+    };
+
+    // Pure normalizer handles unknown payloads directly
+    assert.equal(normalizeSavedMatchTables([sampleTable, null, { id: '' }]).length, 1);
+
+    // Memory storage (Demo Mode) must not broadcast
+    const demoStorage = createMemoryStorage();
+    assert.equal(writeSavedMatchTables([sampleTable], demoStorage).ok, true);
+    assert.equal(clearSavedMatchTables(demoStorage), true);
+    assert.equal(posted.length, 0);
+
+    // Persistent storage broadcasts update and clear
+    const backing = new Map<string, string>();
+    const persistentStorage: StorageLike = {
+      getItem: (key) => backing.get(key) ?? null,
+      setItem: (key, value) => {
+        backing.set(key, value);
+      },
+      removeItem: (key) => {
+        backing.delete(key);
+      },
+    };
+    assert.equal(writeSavedMatchTables([sampleTable], persistentStorage).ok, true);
+    assert.equal(clearSavedMatchTables(persistentStorage), true);
+    assert.deepEqual(
+      posted.map((msg) => ({ storeId: msg.storeId, action: msg.action })),
+      [
+        { storeId: 'savedMatchTables', action: undefined },
+        { storeId: 'savedMatchTables', action: 'clear' },
+      ],
+    );
+  } finally {
+    resetCrossTabSyncForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        writable: true,
+        value: prevWindow,
+      });
+    }
+  }
 });
