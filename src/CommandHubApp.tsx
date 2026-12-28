@@ -1639,20 +1639,23 @@ export function CommandHubApp({
   const [hasLocalData, setHasLocalData] = useState(false);
 
   useEffect(() => {
-    if (!hasLoadedSave || isDemoMode) return;
+    if (isDemoMode || !pwa.isOnline) return;
     let cancel: (() => void) | undefined;
     let disposed = false;
     void import('./utils/offlineWorkspaceWarmup')
       .then(({ scheduleOfflineWorkspaceWarmup }) => {
         if (disposed) return;
-        cancel = scheduleOfflineWorkspaceWarmup({ hasLoadedSave });
+        cancel = scheduleOfflineWorkspaceWarmup({
+          hasLoadedSave,
+          onLine: pwa.isOnline,
+        });
       })
       .catch(() => {});
     return () => {
       disposed = true;
       cancel?.();
     };
-  }, [hasLoadedSave, isDemoMode]);
+  }, [hasLoadedSave, isDemoMode, pwa.isOnline]);
 
   useEffect(() => {
     if (isDemoMode) {

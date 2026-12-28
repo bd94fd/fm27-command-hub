@@ -9,7 +9,7 @@
 
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
-import { OverlayBoundary } from './LazyBoundary';
+import { LazyBoundary, OverlayBoundary } from './LazyBoundary';
 import { ArrowDown, ArrowUp, BarChart3, FileSignature, Globe, Search, Trophy } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
@@ -1755,7 +1755,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 />
               )
             ) : viewMode === 'player_leaders' ? (
-              <React.Suspense
+              <LazyBoundary
+                scopeLabel="Player Leaders"
                 fallback={
                   <div
                     role="status"
@@ -1786,7 +1787,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   onOpenShortlistTarget={onOpenShortlistTarget}
                   emptyStateActions={emptyStateActions}
                 />
-              </React.Suspense>
+              </LazyBoundary>
             ) : sortedRows.length > 0 ? (
               <div
                 data-surface="elevated"
@@ -1835,7 +1836,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           {/* Right Column: Market Comparison (Bargain Markets) or Squad Benchmarks */}
           <div className="lg:col-span-4 space-y-4">
             {viewMode === 'player_leaders' && (
-              <React.Suspense
+              <LazyBoundary
+                scopeLabel="Player Leaders Summary"
                 fallback={
                   <div
                     role="status"
@@ -1859,7 +1861,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   result={playerLeaderboardResult}
                   onSelectPlayer={onSelectPlayer}
                 />
-              </React.Suspense>
+              </LazyBoundary>
             )}
             {viewMode === 'bargain_markets' && hasQualifyingBargainMarkets && selectedBargainRow ? (
               <section

@@ -2,11 +2,11 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Low-priority post-import idle warmup for core offline workspace chunks (R871).
+ * Low-priority two-tier idle warmup for offline shell and core workspace chunks (R871/R908).
  * Because lazy JS chunks are served from a Workbox CacheFirst runtime cache
- * instead of install-time precache, warming up core workspace tabs and offline
- * engines during browser idle time after a save loads ensures offline readiness
- * without penalizing first-visit landing pages or public share links.
+ * instead of install-time precache, warming the pre-save landing shell + core overlays
+ * and post-save workspace tabs/modals during browser idle time ensures offline readiness
+ * without penalizing public share links or constrained networks.
  */
 
 export interface NetworkInformationLike {
@@ -14,8 +14,20 @@ export interface NetworkInformationLike {
   effectiveType?: string;
 }
 
+export type OfflineWarmupTier = 'shell' | 'workspace';
+
+export type WarmupLifecycleState = 'idle' | 'waiting' | 'scheduled' | 'running' | 'completed';
+
 export interface OfflineWorkspaceWarmupEnv {
   hasLoadedSave: boolean;
+  tier?: OfflineWarmupTier;
+  isShareRoute?: boolean;
+  onLine?: boolean;
+  connection?: NetworkInformationLike | null;
+}
+
+export interface OfflineShellWarmupEnv {
+  hasLoadedSave?: boolean;
   isShareRoute?: boolean;
   onLine?: boolean;
   connection?: NetworkInformationLike | null;
@@ -27,11 +39,21 @@ export interface ScheduleOfflineWarmupOptions extends OfflineWorkspaceWarmupEnv 
   loaders?: readonly ChunkLoader[];
   idleTimeoutMs?: number;
   fallbackDelayMs?: number;
+  swControllerTimeoutMs?: number;
   force?: boolean;
 }
 
-let warmupStarted = false;
-let warmupCompleted = false;
+const DEFAULT_SW_CONTROLLER_TIMEOUT_MS = 5000;
+
+const tierStates: Record<OfflineWarmupTier, WarmupLifecycleState> = {
+  shell: 'idle',
+  workspace: 'idle',
+};
+
+const completedLoaderIndices: Record<OfflineWarmupTier, Set<number>> = {
+  shell: new Set(),
+  workspace: new Set(),
+};
 
 export function isShareRouteLocation(loc?: Pick<Location, 'pathname' | 'search'> | null): boolean {
   if (!loc) return false;
@@ -50,8 +72,7 @@ export function readBrowserNetworkInformation(): NetworkInformationLike | null {
   return nav.connection ?? null;
 }
 
-export function shouldWarmupOfflineWorkspace(env: OfflineWorkspaceWarmupEnv): boolean {
-  if (!env.hasLoadedSave) return false;
+export function shouldWarmupOfflineShell(env: OfflineShellWarmupEnv = {}): boolean {
   const shareRoute =
     env.isShareRoute ??
     (typeof window !== 'undefined' ? isShareRouteLocation(window.location) : false);
@@ -70,6 +91,22 @@ export function shouldWarmupOfflineWorkspace(env: OfflineWorkspaceWarmupEnv): bo
   return true;
 }
 
+export function shouldWarmupOfflineWorkspace(env: OfflineWorkspaceWarmupEnv): boolean {
+  if (!env.hasLoadedSave) return false;
+  return shouldWarmupOfflineShell(env);
+}
+
+export function getOfflineShellWarmupLoaders(): readonly ChunkLoader[] {
+  return [
+    () => import('../components/AutoSyncWorkspace'),
+    () => import('../components/shell/MobileClubHome'),
+    () => import('../components/shell/AppOverlays'),
+    () => import('../components/shell/SaveLibraryDrawer'),
+    () => import('../components/BackupRestoreConfirmModal'),
+    () => import('../components/MobileMoreSheet'),
+  ];
+}
+
 export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
   return [
     () => import('../components/SquadAnalyticsTable'),
@@ -78,41 +115,119 @@ export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
     () => import('../components/MatchLogArchive'),
     () => import('../components/StaffDirectory'),
     () => import('./offlineBriefingEngine'),
+    () => import('../components/PlayerDetailModal'),
+    () => import('../components/StaffDetailModal'),
   ];
 }
 
+export function getOfflineWorkspaceWarmupState(
+  tier: OfflineWarmupTier = 'workspace',
+): WarmupLifecycleState {
+  return tierStates[tier];
+}
+
 export function resetOfflineWorkspaceWarmupForTests(): void {
-  warmupStarted = false;
-  warmupCompleted = false;
+  tierStates.shell = 'idle';
+  tierStates.workspace = 'idle';
+  completedLoaderIndices.shell.clear();
+  completedLoaderIndices.workspace.clear();
+}
+
+interface WarmupStep {
+  tier: OfflineWarmupTier;
+  loaderIndex: number;
+  trackCompletion: boolean;
+  load: ChunkLoader;
+}
+
+function isTierEligible(tier: OfflineWarmupTier, env: OfflineWorkspaceWarmupEnv): boolean {
+  return tier === 'shell' ? shouldWarmupOfflineShell(env) : shouldWarmupOfflineWorkspace(env);
+}
+
+function resolveTargetTiers(options: ScheduleOfflineWarmupOptions): OfflineWarmupTier[] {
+  if (options.tier) {
+    return [options.tier];
+  }
+  if (options.loaders !== undefined) {
+    return [options.hasLoadedSave ? 'workspace' : 'shell'];
+  }
+  return options.hasLoadedSave ? ['shell', 'workspace'] : ['shell'];
 }
 
 /**
- * Schedules a one-shot, best-effort idle warmup of core offline workspace chunks.
- * Runs at most one loader per idle/timeout turn and rechecks network eligibility
- * before scheduling or invoking each step.
- * Returns a cancel callback safe to invoke from a React effect cleanup.
+ * Schedules a best-effort, two-tier idle warmup of offline shell and workspace chunks.
+ * Waits for service worker control (with a bounded fallback timeout) before fetching
+ * chunks, runs at most one loader per idle/timeout turn, and resets non-completed tier
+ * state on cancellation or mid-pass eligibility loss so later retries succeed without force.
  */
 export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOptions): () => void {
-  if (!options.force && warmupStarted) {
-    return () => {};
+  const requestedTiers = resolveTargetTiers(options);
+  const ownedTiers: OfflineWarmupTier[] = [];
+
+  for (const tier of requestedTiers) {
+    if (!isTierEligible(tier, options)) continue;
+    if (!options.force && tierStates[tier] !== 'idle') continue;
+    ownedTiers.push(tier);
   }
-  if (!shouldWarmupOfflineWorkspace(options)) {
+
+  if (ownedTiers.length === 0) {
     return () => {};
   }
 
-  warmupStarted = true;
+  const steps: WarmupStep[] = [];
+  const remainingCountByTier: Record<OfflineWarmupTier, number> = {
+    shell: 0,
+    workspace: 0,
+  };
+
+  for (const tier of ownedTiers) {
+    const useCustomLoaders = options.loaders !== undefined;
+    if (options.force && !useCustomLoaders) {
+      completedLoaderIndices[tier].clear();
+    }
+    const tierLoaders = useCustomLoaders
+      ? (options.loaders as readonly ChunkLoader[])
+      : tier === 'shell'
+        ? getOfflineShellWarmupLoaders()
+        : getCoreOfflineWorkspaceLoaders();
+
+    for (let i = 0; i < tierLoaders.length; i += 1) {
+      if (!useCustomLoaders && completedLoaderIndices[tier].has(i)) {
+        continue;
+      }
+      steps.push({
+        tier,
+        loaderIndex: i,
+        trackCompletion: !useCustomLoaders,
+        load: tierLoaders[i],
+      });
+      remainingCountByTier[tier] += 1;
+    }
+
+    if (remainingCountByTier[tier] === 0) {
+      tierStates[tier] = 'completed';
+    }
+  }
+
+  const activeTiers = ownedTiers.filter((tier) => remainingCountByTier[tier] > 0);
+  if (activeTiers.length === 0) {
+    return () => {};
+  }
+
   let cancelled = false;
-  let finished = false;
   let nextIndex = 0;
   let idleHandle: number | null = null;
   let timerHandle: ReturnType<typeof setTimeout> | null = null;
+  let swFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  let swCleanup: (() => void) | null = null;
 
-  const loaders = options.loaders ?? getCoreOfflineWorkspaceLoaders();
-  if (loaders.length === 0) {
-    finished = true;
-    warmupCompleted = true;
-    return () => {};
-  }
+  const setActiveTiersState = (state: WarmupLifecycleState) => {
+    for (const tier of activeTiers) {
+      if (tierStates[tier] !== 'completed') {
+        tierStates[tier] = state;
+      }
+    }
+  };
 
   const idleWindow =
     typeof window !== 'undefined'
@@ -122,7 +237,20 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
         })
       : null;
 
+  const clearSwWait = () => {
+    if (swFallbackTimer !== null) {
+      clearTimeout(swFallbackTimer);
+      swFallbackTimer = null;
+    }
+    if (swCleanup !== null) {
+      const cleanup = swCleanup;
+      swCleanup = null;
+      cleanup();
+    }
+  };
+
   const clearScheduled = () => {
+    clearSwWait();
     if (idleHandle !== null && idleWindow && typeof idleWindow.cancelIdleCallback === 'function') {
       idleWindow.cancelIdleCallback(idleHandle);
       idleHandle = null;
@@ -133,31 +261,48 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
     }
   };
 
+  const abortToIdle = () => {
+    clearScheduled();
+    setActiveTiersState('idle');
+  };
+
   const runNextStep = () => {
     idleHandle = null;
     timerHandle = null;
-    if (cancelled || !shouldWarmupOfflineWorkspace(options)) {
-      return;
-    }
-    if (nextIndex >= loaders.length) {
-      finished = true;
-      warmupCompleted = true;
+    if (cancelled) return;
+    if (nextIndex >= steps.length) {
+      setActiveTiersState('completed');
       return;
     }
 
-    const load = loaders[nextIndex];
+    const step = steps[nextIndex];
+    if (!isTierEligible(step.tier, options)) {
+      abortToIdle();
+      return;
+    }
+
     nextIndex += 1;
+    tierStates[step.tier] = 'running';
 
+    let succeeded = false;
     void Promise.resolve()
-      .then(() => load())
+      .then(() => step.load())
+      .then(() => {
+        succeeded = true;
+      })
       .catch(() => {
         // Best-effort warmup; ignore transient network or chunk errors.
       })
       .finally(() => {
+        if (succeeded && step.trackCompletion) {
+          completedLoaderIndices[step.tier].add(step.loaderIndex);
+        }
         if (cancelled) return;
-        if (nextIndex >= loaders.length) {
-          finished = true;
-          warmupCompleted = true;
+        remainingCountByTier[step.tier] -= 1;
+        if (remainingCountByTier[step.tier] <= 0) {
+          tierStates[step.tier] = 'completed';
+        }
+        if (nextIndex >= steps.length) {
           return;
         }
         scheduleNextTurn();
@@ -165,13 +310,16 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
   };
 
   const scheduleNextTurn = () => {
-    if (cancelled || nextIndex >= loaders.length) {
+    if (cancelled || nextIndex >= steps.length) {
       return;
     }
-    if (!shouldWarmupOfflineWorkspace(options)) {
+    const nextStep = steps[nextIndex];
+    if (!isTierEligible(nextStep.tier, options)) {
+      abortToIdle();
       return;
     }
 
+    setActiveTiersState('scheduled');
     if (idleWindow && typeof idleWindow.requestIdleCallback === 'function') {
       idleHandle = idleWindow.requestIdleCallback(runNextStep, {
         timeout: options.idleTimeoutMs ?? 4000,
@@ -181,13 +329,35 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
     }
   };
 
-  scheduleNextTurn();
+  const serviceWorker = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker;
+  if (
+    serviceWorker &&
+    !serviceWorker.controller &&
+    typeof serviceWorker.addEventListener === 'function'
+  ) {
+    setActiveTiersState('waiting');
+    const proceed = () => {
+      clearSwWait();
+      if (cancelled) return;
+      scheduleNextTurn();
+    };
+    const onControllerChange = () => {
+      proceed();
+    };
+    swCleanup = () => {
+      serviceWorker.removeEventListener?.('controllerchange', onControllerChange);
+    };
+    swFallbackTimer = setTimeout(
+      proceed,
+      options.swControllerTimeoutMs ?? DEFAULT_SW_CONTROLLER_TIMEOUT_MS,
+    );
+    serviceWorker.addEventListener('controllerchange', onControllerChange, { once: true });
+  } else {
+    scheduleNextTurn();
+  }
 
   return () => {
     cancelled = true;
-    clearScheduled();
-    if (!finished && !warmupCompleted) {
-      warmupStarted = false;
-    }
+    abortToIdle();
   };
 }

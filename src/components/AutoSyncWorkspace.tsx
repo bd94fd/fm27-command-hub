@@ -1073,6 +1073,8 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     let cancelled = false;
     const start = () => {
       if (cancelled) return;
+      void import('./FmUploadProgressCard').catch(() => {});
+      void import('../hooks/fmSaveImportRuntime').catch(() => {});
       void fmSaveReaderLoader
         .load()
         .then((mod) => {

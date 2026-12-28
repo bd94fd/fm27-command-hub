@@ -132,7 +132,7 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
   const offenders: string[] = [];
   for (const file of walkSrc(path.join(ROOT, 'src'))) {
     const content = fs.readFileSync(file, 'utf8');
-    if (/<Suspense[^>]*fallback=\{\s*null\s*\}/.test(content)) {
+    if (/<(?:React\.)?Suspense[^>]*fallback=\{\s*null\s*\}/.test(content)) {
       offenders.push(path.relative(ROOT, file));
     }
   }
@@ -143,7 +143,7 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
   );
 
   const overlaysSrc = readSrc('src/components/shell/AppOverlays.tsx');
-  assert.doesNotMatch(overlaysSrc, /<Suspense\b/);
+  assert.doesNotMatch(overlaysSrc, /<(?:React\.)?Suspense\b/);
   const requiredOverlays = [
     'MobileMoreSheet',
     'ShareReportModal',
@@ -181,6 +181,7 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     'src/components/analyst/HubJourneySubTab.tsx',
     'src/components/SeasonRecapAwardsCard.tsx',
     'src/components/SaveChroniclePanel.tsx',
+    'src/components/SaveSnapshotDiffPanel.tsx',
     'src/components/MatchLogArchive.tsx',
     'src/components/recruitment/TransferDecisionsView.tsx',
   ];
@@ -188,7 +189,7 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     const fileSrc = readSrc(relPath);
     assert.doesNotMatch(
       fileSrc,
-      /<Suspense\b/,
+      /<(?:React\.)?Suspense\b/,
       `${relPath} must use LazyBoundary or OverlayBoundary instead of bare <Suspense>`,
     );
   }
@@ -218,6 +219,12 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     { file: 'src/components/analyst/HubJourneySubTab.tsx', component: 'SaveSnapshotDiffPanel' },
     { file: 'src/components/SeasonRecapAwardsCard.tsx', component: 'BestXiPitchCard' },
     { file: 'src/components/SaveChroniclePanel.tsx', component: 'BestXiPitchCard' },
+    {
+      file: 'src/components/SaveSnapshotDiffPanel.tsx',
+      component: 'SaveSnapshotAiBriefingBody',
+    },
+    { file: 'src/components/LeagueReportPanel.tsx', component: 'LeaguePlayerLeadersView' },
+    { file: 'src/components/LeagueReportPanel.tsx', component: 'PlayerLeadersSummaryCard' },
   ];
   for (const { file, component } of lazySubViewAssertions) {
     const fileSrc = readSrc(file);
@@ -265,6 +272,18 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
       scopeLabel: 'Contract Horizon',
       component: 'ContractHorizonView',
       siblingComponents: ['ContractExpiryCentre', 'LoanStrategyView', 'PositionalDepthView'],
+    },
+    {
+      file: 'src/components/LeagueReportPanel.tsx',
+      scopeLabel: 'Player Leaders',
+      component: 'LeaguePlayerLeadersView',
+      siblingComponents: ['PlayerLeadersSummaryCard'],
+    },
+    {
+      file: 'src/components/LeagueReportPanel.tsx',
+      scopeLabel: 'Player Leaders Summary',
+      component: 'PlayerLeadersSummaryCard',
+      siblingComponents: ['LeaguePlayerLeadersView'],
     },
   ];
   for (const { file, scopeLabel, component, siblingComponents } of isolatedLazyPanels) {
