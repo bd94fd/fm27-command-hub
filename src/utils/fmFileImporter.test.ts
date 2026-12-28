@@ -1012,3 +1012,80 @@ test('R864: detects export currency symbols across EUR HTML, USD CSV, value-only
     null,
   );
 });
+
+test('R905: strips raw 1-200 and negative PA columns from headers, rawPreviewLines, and promptContext across CSV, HTML, RTF, and all export types while preserving star columns', () => {
+  // 1) Attributes CSV with raw 1-200 CA and PA
+  const rawCsv = [
+    'Name,Pos,Age,CA,PA,Pac,Sta,Pas',
+    'Bukayo Saka,AM (R),25,172,184,16,15,15',
+    'Martin Odegaard,M (C),27,168,182,14,16,18',
+  ].join('\n');
+  const parsedCsv = parseFmStructuredExport(rawCsv, 'squad-ca-pa.csv');
+  assert.equal(parsedCsv.exportType, 'FM_ATTRIBUTES_TABLE');
+  assert.equal(parsedCsv.headers.includes('CA'), false);
+  assert.equal(parsedCsv.headers.includes('PA'), false);
+  assert.ok(parsedCsv.headers.includes('Pac'));
+  for (const leaked of ['172', '184', '168', '182']) {
+    assert.equal(parsedCsv.promptContext.includes(leaked), false);
+    assert.equal(parsedCsv.rawPreviewLines.join('\n').includes(leaked), false);
+  }
+  assert.ok(parsedCsv.promptContext.includes('Bukayo Saka'));
+
+  // 2) Stats HTML with negative PA range values (-9, -8.5)
+  const negPaHtml = `
+    <table>
+      <tr><th>Name</th><th>Pos</th><th>Av Rat</th><th>Minutes</th><th>Potential Ability</th><th>Ability</th></tr>
+      <tr><td>Ethan Nwaneri</td><td>AM (C)</td><td>7.35</td><td>1420</td><td>-9</td><td>3.5</td></tr>
+      <tr><td>Myles Lewis-Skelly</td><td>D (L)</td><td>7.18</td><td>1280</td><td>-8.5</td><td>3.0</td></tr>
+    </table>
+  `;
+  const parsedHtml = parseFmStructuredExport(negPaHtml, 'youth-stats.html');
+  assert.equal(parsedHtml.exportType, 'FM_STATS_TABLE');
+  assert.equal(parsedHtml.headers.includes('Potential Ability'), false);
+  assert.equal(parsedHtml.headers.includes('Ability'), true);
+  assert.equal(parsedHtml.parsedPlayers[0].ability, 3.5);
+  assert.equal(parsedHtml.parsedPlayers[0].potential, undefined);
+  assert.equal(parsedHtml.promptContext.includes('-9'), false);
+  assert.equal(parsedHtml.promptContext.includes('-8.5'), false);
+  assert.ok(parsedHtml.promptContext.includes('3.5'));
+
+  // 3) Generic RTF pipe export with CA/PA slash column
+  const rtfGeneric = [
+    '| Player | Club | CA/PA | Notes |',
+    '| --- | --- | --- | --- |',
+    '| Wonderkid A | Arsenal | 145/175 | High upside |',
+    '| Wonderkid B | Arsenal | 120/-10 | U19 standout |',
+  ].join('\n');
+  const parsedRtf = parseFmStructuredExport(rtfGeneric, 'shortlist-notes.rtf');
+  assert.equal(parsedRtf.exportType, 'FM_GENERIC_TABLE');
+  assert.equal(parsedRtf.headers.includes('CA/PA'), false);
+  assert.equal(parsedRtf.promptContext.includes('145/175'), false);
+  assert.equal(parsedRtf.promptContext.includes('120/-10'), false);
+  assert.ok(parsedRtf.promptContext.includes('High upside'));
+
+  // 4) Schedule CSV with an accidental raw Potential column
+  const scheduleCsv = [
+    'Date,Opponent,Venue,Potential',
+    '12/09/2027,Chelsea,H,175',
+    '19/09/2027,Liverpool,A,180',
+  ].join('\n');
+  const parsedSchedule = parseFmStructuredExport(scheduleCsv, 'fixtures.csv');
+  assert.equal(parsedSchedule.exportType, 'FM_SCHEDULE_TABLE');
+  assert.equal(parsedSchedule.headers.includes('Potential'), false);
+  assert.equal(parsedSchedule.promptContext.includes('175'), false);
+  assert.equal(parsedSchedule.promptContext.includes('180'), false);
+  assert.ok(parsedSchedule.promptContext.includes('Chelsea'));
+
+  // 5) Valid 0.5-5.0 star rating CSV stays completely intact in headers, parsedPlayers, and promptContext
+  const starCsv = [
+    'Name,Pos,Ability,Potential,Pac,Sta,Pas',
+    'Bukayo Saka,AM (R),4.5,5.0,16,15,15',
+  ].join('\n');
+  const parsedStars = parseFmStructuredExport(starCsv, 'stars-only.csv');
+  assert.equal(parsedStars.headers.includes('Ability'), true);
+  assert.equal(parsedStars.headers.includes('Potential'), true);
+  assert.equal(parsedStars.parsedPlayers[0].ability, 4.5);
+  assert.equal(parsedStars.parsedPlayers[0].potential, 5.0);
+  assert.ok(parsedStars.promptContext.includes('4.5'));
+  assert.ok(parsedStars.promptContext.includes('5.0'));
+});

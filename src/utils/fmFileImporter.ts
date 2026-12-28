@@ -721,12 +721,23 @@ function isNumericAttributeColumn(dataRows: string[][], idx: number): boolean {
   return sampled > 0 && numericInRange / sampled >= 0.7;
 }
 
+const RAW_CA_PA_HEADER_RE =
+  /^(?:(?:raw\s+)?(?:ca|pa|ca\s*\/\s*pa)|(?:current(?:\s+ability)?\s*\/\s*potential\s+ability|current\s+ability|potential\s+ability|ability|potential)(?:\s*\(\s*(?:ca|pa|ca\s*\/\s*pa)\s*\))?)$/i;
+
+function isRawCaPaNumericValue(n: number): boolean {
+  return n > 5.0 || (n <= -1 && n >= -10) || (n <= -15 && n >= -95);
+}
+
 function columnContainsRawCaPa(dataRows: string[][], idx: number): boolean {
   if (idx === -1) return false;
   for (const row of dataRows) {
     const raw = row[idx]?.replace(/[★⭐\s]|stars?/gi, '').trim();
-    const n = toNumber(raw, 'decimal');
-    if (n !== undefined && n > 5.0) return true;
+    if (!raw) continue;
+    const parts = raw.includes('/') ? raw.split('/') : [raw];
+    for (const part of parts) {
+      const n = toNumber(part, 'decimal');
+      if (n !== undefined && isRawCaPaNumericValue(n)) return true;
+    }
   }
   return false;
 }
@@ -813,9 +824,27 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
   }
   const useIndices =
     keptIndices.length > 0 ? keptIndices : rawHeaders.slice(0, 255).map((_, i) => i);
-  const headers = useIndices.map((i) => rawHeaders[i] ?? '');
-  const dataRows = rawDataRows.map((r) => useIndices.map((i) => r[i] ?? ''));
-  const lowerHeaders = headers.map((h) => h.toLowerCase().replace(/\s+/g, ' ').trim());
+  const initialHeaders = useIndices.map((i) => rawHeaders[i] ?? '');
+  const initialDataRows = rawDataRows.map((r) => useIndices.map((i) => r[i] ?? ''));
+  const initialLowerHeaders = initialHeaders.map((h) =>
+    h.toLowerCase().replace(/\s+/g, ' ').trim(),
+  );
+
+  // Zero-raw-CA/PA guardrail: strip any CA/PA column containing raw 1-200 or negative PA values
+  // across all export types while preserving valid 0.5-5.0 star rating columns.
+  const safeColIndices: number[] = [];
+  for (let i = 0; i < initialHeaders.length; i++) {
+    if (
+      RAW_CA_PA_HEADER_RE.test(initialLowerHeaders[i]) &&
+      columnContainsRawCaPa(initialDataRows, i)
+    ) {
+      continue;
+    }
+    safeColIndices.push(i);
+  }
+  const headers = safeColIndices.map((i) => initialHeaders[i]);
+  const dataRows = initialDataRows.map((r) => safeColIndices.map((i) => r[i] ?? ''));
+  const lowerHeaders = safeColIndices.map((i) => initialLowerHeaders[i]);
 
   const colIndex = (candidates: string[]): number => {
     for (const c of candidates) {
@@ -1064,7 +1093,8 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
   // Scope detectedDate strictly to schedule Date columns or explicit non-table date metadata
   const detectedDate = detectScopedDate(content, format, exportType, dataRows, dateIdx);
 
-  const rawPreviewLines = rows.slice(0, 35).map((r) => r.join(' | '));
+  const previewRows = headers.length > 0 ? [headers, ...dataRows] : [];
+  const rawPreviewLines = previewRows.slice(0, 35).map((r) => r.join(' | '));
 
   const promptContext = `[IMPORTED FM27 ${format} EXPORT: ${fileName} | Type: ${exportType} | Rows: ${dataRows.length}]
 Columns: ${headers.join(', ')}

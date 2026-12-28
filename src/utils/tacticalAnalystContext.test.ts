@@ -7352,3 +7352,57 @@ test('R863: applyAnalystPlayerUpdates prevents wrong-player overwrites, merges s
   assert.deepEqual(noOpRes.matchedNames, []);
   assert.equal(noOpRes.updatedPlayers[2], squad[2]);
 });
+
+test('R905: diagnoseTacticalAnalystPayload flags unscrubbed pipe/Markdown CA/PA tables and passes after scrubbing or clean FM import', async () => {
+  const { diagnoseTacticalAnalystPayload } = await import('./analystPayload.ts');
+  const { scrubRawCaPaTokens } = await import('./caPaPrivacy.ts');
+  const { parseFmStructuredExport } = await import('./fmFileImporter.ts');
+
+  const baseState = {
+    clubName: 'Arsenal',
+    managerName: 'Boss',
+    saveDate: '15 Feb 2027',
+    nextFixture: 'vs Chelsea',
+    leagueStandingSub: '#1 · 62 pts',
+    wageSpend: '£2,400,000/wk',
+    balance: '£85,000,000',
+    players: [],
+    matches: [],
+    hydratedFmSave: null,
+  };
+
+  const unscrubbedPipeTable = [
+    '[IMPORTED FM27 CSV EXPORT: squad.csv | Type: FM_ATTRIBUTES_TABLE | Rows: 2]',
+    'Name | Pos | CA | PA | Pac',
+    'Bukayo Saka | AM (R) | 172 | 184 | 16',
+    'Martin Odegaard | M (C) | 168 | 182 | 14',
+  ].join('\n');
+
+  const leakedReport = diagnoseTacticalAnalystPayload(baseState, {
+    liveAppContextOverride: 'Clean live context.',
+    importedFileContext: unscrubbedPipeTable,
+  });
+  assert.equal(leakedReport.privacyAudit.zeroRawCaPa, false);
+  assert.ok(leakedReport.privacyAudit.flaggedTokens.some((t) => t.includes('172')));
+  assert.ok(leakedReport.privacyAudit.flaggedTokens.some((t) => t.includes('184')));
+
+  const scrubbedReport = diagnoseTacticalAnalystPayload(baseState, {
+    liveAppContextOverride: 'Clean live context.',
+    importedFileContext: scrubRawCaPaTokens(unscrubbedPipeTable),
+  });
+  assert.equal(scrubbedReport.privacyAudit.zeroRawCaPa, true);
+
+  const importedCsv = parseFmStructuredExport(
+    [
+      'Name,Pos,CA,PA,Pac,Sta,Pas',
+      'Bukayo Saka,AM (R),172,184,16,15,15',
+      'Martin Odegaard,M (C),168,182,14,16,18',
+    ].join('\n'),
+    'squad.csv',
+  );
+  const cleanImportReport = diagnoseTacticalAnalystPayload(baseState, {
+    liveAppContextOverride: 'Clean live context.',
+    importedFileContext: importedCsv.promptContext,
+  });
+  assert.equal(cleanImportReport.privacyAudit.zeroRawCaPa, true);
+});

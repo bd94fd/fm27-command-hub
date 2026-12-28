@@ -1565,3 +1565,68 @@ test('fm27AccuracyCheck preserves exact warnings across IP/OOP/both/neither clau
   assert.equal(usdClean.passed, true);
   assert.deepEqual(usdClean.warnings, []);
 });
+
+test('R905: OOP and IP phase matchers are symmetric — valid OOP in-possession prose and adjacent dual-phase labels pass while explicit colon/dash/bare conflations fail', () => {
+  const validCoachingInputs = [
+    'The Tracking Winger in possession stays high to stretch the back line.',
+    'A Pressing Central Midfielder in-possession pushes into the half-space.',
+    'Have the Holding Full-Back in possession tuck inside to form a rest-defence three.',
+    'OOP: Tracking Winger IP: Inside Forward on the right flank.',
+    'IP: Inside Forward OOP: Tracking Winger on the right flank.',
+    'OOP=Holding Full-Back IP=Inside Wing-Back on the left.',
+    'IP=Channel Midfielder OOP=Pressing Central Midfielder in midfield.',
+    'Pair a Tracking Winger out of possession with an Inside Forward in possession.',
+  ];
+
+  for (const input of validCoachingInputs) {
+    const check = checkFm27ResponseWarnings(input);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected valid dual-phase coaching prose to pass cleanly: "${input}", got: ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+  }
+
+  const invalidOopAsIpInputs = [
+    'Saka: Tracking Winger: IP',
+    'Saka: Tracking Winger - IP',
+    'Saka: Tracking Winger — in-possession',
+    'Play Timber as Holding Full-Back (IP).',
+    'Use a Holding Full-Back role in possession.',
+    'Deploy Tracking Winger IP on the right.',
+  ];
+
+  for (const input of invalidOopAsIpInputs) {
+    const check = checkFm27ResponseWarnings(input);
+    assert.equal(
+      check.passed,
+      false,
+      `Expected explicit OOP-as-IP conflation to be flagged: "${input}"`,
+    );
+    assert.ok(
+      check.warnings.some((w) => w.includes('Out-of-Possession (OOP) role')),
+      `Expected OOP-as-IP warning for "${input}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+
+  const invalidIpAsOopInputs = [
+    'Saka: Inside Forward: OOP',
+    'Saka: Inside Forward - OOP',
+    'Deploy Inside Forward OOP on the right.',
+    'Play Saka as Inside Forward (OOP).',
+  ];
+
+  for (const input of invalidIpAsOopInputs) {
+    const check = checkFm27ResponseWarnings(input);
+    assert.equal(
+      check.passed,
+      false,
+      `Expected explicit IP-as-OOP conflation to be flagged: "${input}"`,
+    );
+    assert.ok(
+      check.warnings.some((w) => w.includes('In-Possession (IP) role')),
+      `Expected IP-as-OOP warning for "${input}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+});

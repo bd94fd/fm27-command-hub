@@ -44,7 +44,7 @@ const VS = `(?:${NEG}|\\d{2,3})`;
 const STAR = `${ci('star')}s?(?![A-Za-z0-9])`;
 const GUARD = `(?!\\.\\d|\\s*\\/\\s*5(?:\\s*(?:★|⭐|${STAR})|\\b)|\\s*(?:%|★|⭐)|(?<=(?:^|[^\\d.-])[1-5](?:\\s*[-–—]\\s*[1-5])?)(?:\\s*[-–—]\\s*[1-5])?\\s*${STAR})`;
 const REV = `(?:(?<=^|[\\s(,|])|(?<![A-Za-z0-9])${W_TOK})(?:[~≈]\\s*)?`;
-const CP = `(?:\\s*[:=]${W}\\s*|\\s+(?:${CONN}\\s+)?)`;
+const CP = `(?:\\s*[:=]${W}\\s*|\\s+[-–—]\\s+|\\s+(?:${CONN}\\s+)?)`;
 
 const mk = (l: string, v: string, f = 'g', c = CP): RegExp =>
   new RegExp(`${W_L}${l}${W_R}${c}${W_L}${APPROX}${v}${GUARD}${W_R}`, f);
@@ -58,28 +58,151 @@ const trio = (l: string, v: string, f = 'g'): RegExp[] => [
 export const RAW_CA_PA_PATTERNS: readonly RegExp[] = [
   ...trio('CA\\s*\\/\\s*PA', `${V13}\\s*\\/\\s*${APPROX}${V13}`),
   new RegExp(
-    `${REV}${VS}\\s*\\/\\s*${APPROX}${VS}\\s+(?:CA\\s*\\/\\s*PA|CA|PA)${W_R}(?!\\s*(?:[:=]|\\d|-\\d))`,
+    `${REV}${VS}\\s*\\/\\s*${APPROX}${VS}(?:\\s+(?:CA\\s*\\/\\s*PA|CA|PA)${W_R}(?!\\s*(?:[:=]|\\d|-\\d))|\\s*\\(\\s*(?:CA\\s*\\/\\s*PA|CA|PA)\\s*\\)${W_R})`,
+    'g',
+  ),
+  new RegExp(
+    `${REV}${VS}\\s*\\(\\s*CA\\s*\\)\\s*\\/\\s*${APPROX}${VS}\\s*\\(\\s*PA\\s*\\)${W_R}`,
     'g',
   ),
   new RegExp(`${W_L}CA\\s*${APPROX}\\d{2,3}\\s*\\/\\s*PA\\s*${APPROX}${VS}${GUARD}${W_R}`, 'g'),
   ...trio('(?:CA|PA)', `${V23}\\s*\\/\\s*${APPROX}${V23}`),
   ...trio(
-    'Current(?:\\s+Ability)?\\s*\\/\\s*Potential\\s+Ability',
+    'Current(?:\\s+Ability)?\\s*\\/\\s*Potential\\s+Ability(?:\\s*\\(\\s*CA\\s*\\/\\s*PA\\s*\\))?',
     `${V13}\\s*\\/\\s*${APPROX}${V13}`,
     'gi',
   ),
-  ...trio('(?:Current|Potential)\\s+Ability', `${V23}\\s*\\/\\s*${APPROX}${V23}`, 'gi'),
-  ...trio('(?:Current|Potential)\\s+Ability', V13, 'gi'),
-  new RegExp(`${REV}(?:${NEG}|\\d{2,3})\\s+(?:Current|Potential)\\s+Ability${W_R}`, 'gi'),
-  mk('(?:CA|PA)', V13, 'g', `\\s*[:=]${W}\\s*`),
+  ...trio(
+    '(?:Current|Potential)\\s+Ability(?:\\s*\\(\\s*(?:CA|PA)\\s*\\))?',
+    `${V23}\\s*\\/\\s*${APPROX}${V23}`,
+    'gi',
+  ),
+  ...trio('(?:Current|Potential)\\s+Ability(?:\\s*\\(\\s*(?:CA|PA)\\s*\\))?', V13, 'gi'),
+  new RegExp(
+    `${REV}(?:${NEG}|\\d{2,3})\\s+(?:Current|Potential)\\s+Ability(?:\\s*\\(\\s*(?:CA|PA)\\s*\\))?${W_R}`,
+    'gi',
+  ),
+  mk('(?:CA|PA)', V13, 'g', `(?:\\s*[:=]${W}\\s*|\\s+[-–—]\\s+)`),
   mk('(?:CA|PA)', V23, 'g', `\\s+(?:${CONN}\\s+)?`),
   trio('(?:CA|PA)', V23)[1],
   trio('(?:CA|PA)', V13)[2],
   new RegExp(`${W_L}(?:CA|PA)(?:[~≈]\\s*)?${VS}${GUARD}${W_R}`, 'g'),
-  new RegExp(`${REV}(?:${NEG}|\\d{2,3})\\s+(?:CA|PA)${W_R}(?!\\s*(?:[:=]|\\d|-\\d))`, 'g'),
+  new RegExp(
+    `${REV}${VS}(?:\\s+(?:CA|PA)${W_R}(?!\\s*(?:[:=]|\\d|-\\d))|\\s*\\(\\s*(?:CA|PA)\\s*\\)${W_R})`,
+    'g',
+  ),
 ];
 
 const FORBIDDEN_CA_PA_KEY_RE = /^(?:raw_?)?(?:ca|pa|ca_?pa|current_?ability|potential_?ability)$/i;
+
+const TABLE_CELL_WRAP_RE = /^[\s*_`"']+|[\s*_`"']+$/g;
+const TABLE_SEP_CELL_RE = /^:?-{2,}:?$/;
+const TABLE_CA_PA_HEADER_RE = new RegExp(
+  `^(?:(?:${ci('raw')}\\s+)?(?:CA|PA|CA\\s*\\/\\s*PA)|${ci('(?:current(?:\\s+ability)?\\s*\\/\\s*potential\\s+ability|current\\s+ability|potential\\s+ability|ability|potential)')}(?:\\s*\\(\\s*(?:CA|PA|CA\\s*\\/\\s*PA)\\s*\\))?)$`,
+);
+const TABLE_NEG_RE = new RegExp(`^${NEG}$`);
+const TABLE_RANGE_RE = /^(\d{1,3})\s*[-–—]\s*(\d{1,3})$/;
+
+function isRawCaPaCellPart(raw: string, allowLowInt: boolean): boolean {
+  const token = raw.replace(/^[~≈]\s*/, '').trim();
+  if (!token) return false;
+  if (TABLE_NEG_RE.test(token)) return true;
+  if (/^\d{1,3}$/.test(token)) {
+    const n = Number(token);
+    return allowLowInt ? n >= 1 && n <= 200 : n >= 6 && n <= 200;
+  }
+  const rangeMatch = token.match(TABLE_RANGE_RE);
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1]);
+    const b = Number(rangeMatch[2]);
+    const min = allowLowInt ? 1 : 6;
+    return a >= min && a <= 200 && b >= min && b <= 200;
+  }
+  return false;
+}
+
+function isRawCaPaTableCell(rawCell: string): boolean {
+  const cleaned = rawCell.replace(TABLE_CELL_WRAP_RE, '').trim();
+  if (!cleaned || /%|★|⭐|stars?/i.test(cleaned)) return false;
+  if (cleaned.includes('/')) {
+    const halves = cleaned.split('/');
+    if (halves.length !== 2) return false;
+    const [left, right] = halves;
+    if (!isRawCaPaCellPart(left, true) || !isRawCaPaCellPart(right, true)) return false;
+    return isRawCaPaCellPart(left, false) || isRawCaPaCellPart(right, false);
+  }
+  return isRawCaPaCellPart(cleaned, false);
+}
+
+function scanPipeTables(text: string, matches?: string[]): string {
+  if (!text.includes('|')) return text;
+  const segments = text.split(/(\r?\n)/);
+  let activeCols: Map<number, string> | null = null;
+  let changed = false;
+
+  for (let i = 0; i < segments.length; i += 2) {
+    const line = segments[i];
+    if (!line.includes('|')) {
+      activeCols = null;
+      continue;
+    }
+
+    const parts = line.split('|');
+    const lead = line.trimStart().startsWith('|') ? 1 : 0;
+    const trail = line.trimEnd().endsWith('|') ? 1 : 0;
+    const cellCount = parts.length - lead - trail;
+    if (cellCount <= 0) {
+      activeCols = null;
+      continue;
+    }
+
+    let nonEmpty = 0;
+    let sepCount = 0;
+    const headerCols = new Map<number, string>();
+    for (let c = 0; c < cellCount; c++) {
+      const cell = parts[lead + c].replace(TABLE_CELL_WRAP_RE, '').trim();
+      if (!cell) continue;
+      nonEmpty++;
+      if (TABLE_SEP_CELL_RE.test(cell)) {
+        sepCount++;
+      } else if (TABLE_CA_PA_HEADER_RE.test(cell)) {
+        headerCols.set(c, cell);
+      }
+    }
+
+    if (nonEmpty > 0 && sepCount === nonEmpty) {
+      continue;
+    }
+
+    if (headerCols.size > 0) {
+      activeCols = headerCols;
+      continue;
+    }
+
+    if (!activeCols) continue;
+
+    let lineChanged = false;
+    for (const [colIdx, headerLabel] of activeCols) {
+      if (colIdx >= cellCount) continue;
+      const partIdx = lead + colIdx;
+      const rawCell = parts[partIdx];
+      if (!isRawCaPaTableCell(rawCell)) continue;
+      if (matches) {
+        matches.push(`${headerLabel}: ${rawCell.trim()}`);
+      } else {
+        parts[partIdx] = rawCell.replace(/\S(?:[\s\S]*\S)?/, '[redacted]');
+        lineChanged = true;
+      }
+    }
+
+    if (lineChanged) {
+      segments[i] = parts.join('|');
+      changed = true;
+    }
+  }
+
+  return changed ? segments.join('') : text;
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -97,7 +220,7 @@ export function scrubRawCaPaTokens(text: string): string {
   for (const pattern of RAW_CA_PA_PATTERNS) {
     result = result.replace(pattern, '[redacted]');
   }
-  return result;
+  return scanPipeTables(result);
 }
 
 export interface ScrubRawCaPaPayloadOptions {
@@ -144,5 +267,6 @@ export function detectRawCaPaTokens(text: string): string[] {
       return ' '.repeat(hit.length);
     });
   }
+  scanPipeTables(remaining, matches);
   return matches;
 }
