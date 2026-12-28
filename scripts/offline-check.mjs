@@ -11,7 +11,7 @@
  *   - can a save still be decoded and exported with no signal at all?
  *   - when the server route is chosen offline, does it explain itself?
  *
- * Usage: npm run offline:check -- [--save=path.fm] [--url=http://localhost:12000]
+ * Usage: npm run offline:check -- [--save=path.fm | --seed=builtin] [--url=http://localhost:12000]
  *
  * Needs the production build being served and Chromium on port 9222.
  */
@@ -28,6 +28,7 @@ import {
   sleep,
   waitForJsonDownload,
 } from './lib/browser.mjs';
+import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((arg) => {
@@ -38,11 +39,22 @@ const args = Object.fromEntries(
 
 const URL_BASE = args.url || 'http://localhost:12000';
 const CDP = args.cdp || 'http://127.0.0.1:9222';
+const STATE_KEY = 'fm27_command_hub_state_v1';
 
-const savePath = findNewestSave(args.save, { throwOnMissingExplicit: false });
-if (!savePath || !existsSync(savePath)) {
-  console.error('FAIL: no .fm save found. Pass --save=/path/to/save.fm');
+const seedMode = typeof args.seed === 'string' && args.seed !== 'false' ? args.seed.trim() : '';
+if (seedMode && seedMode !== 'builtin') {
+  console.error(`FAIL: unsupported --seed=${seedMode}. Supported value: --seed=builtin`);
   process.exit(1);
+}
+const isSeededBuiltin = seedMode === 'builtin';
+
+let savePath = null;
+if (!isSeededBuiltin) {
+  savePath = findNewestSave(args.save, { throwOnMissingExplicit: false });
+  if (!savePath || !existsSync(savePath)) {
+    console.error('FAIL: no .fm save found. Pass --save=/path/to/save.fm or --seed=builtin');
+    process.exit(1);
+  }
 }
 
 const results = [];
@@ -152,36 +164,56 @@ async function main() {
     const controlled = await evaluate(`Boolean(navigator.serviceWorker?.controller)`);
     check('the page is controlled by the service worker before importing', Boolean(controlled));
 
-    // The cache check below is about the phone decoder. With the server reachable a
-    // desktop browser uploads instead, so ask for on-device decoding first.
-    await evaluate(`localStorage.setItem('fm27_decode_target_v1', 'local')`);
-    await client.navigate(URL_BASE, 3000);
-    check(
-      'the app decodes on the device for the cache check',
-      Boolean(await evaluate(`localStorage.getItem('fm27_decode_target_v1') === 'local'`)),
-    );
+    if (isSeededBuiltin) {
+      const seedJson = buildBuiltinCampaignSeed();
+      await evaluate(
+        `localStorage.setItem(${JSON.stringify(STATE_KEY)}, ${JSON.stringify(seedJson)}); true;`,
+      );
+      await client.navigate(URL_BASE, 3000);
+      const seededLoaded = await client
+        .waitFor(SQUAD_LOADED, {
+          timeout: 30000,
+          interval: 500,
+          label: 'the built-in seeded campaign to hydrate',
+        })
+        .catch(() => 0);
+      check(
+        'the built-in campaign seed hydrates while online',
+        Boolean(seededLoaded),
+        `${seededLoaded || 0} squad marker`,
+      );
+    } else {
+      // The cache check below is about the phone decoder. With the server reachable a
+      // desktop browser uploads instead, so ask for on-device decoding first.
+      await evaluate(`localStorage.setItem('fm27_decode_target_v1', 'local')`);
+      await client.navigate(URL_BASE, 3000);
+      check(
+        'the app decodes on the device for the cache check',
+        Boolean(await evaluate(`localStorage.getItem('fm27_decode_target_v1') === 'local'`)),
+      );
 
-    await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
-    const imported = await client
-      .waitFor(SQUAD_LOADED, { timeout: 300000, interval: 1500, label: 'the save to import' })
-      .catch(() => 0);
-    check('the save imports while online', Boolean(imported));
+      await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
+      const imported = await client
+        .waitFor(SQUAD_LOADED, { timeout: 300000, interval: 1500, label: 'the save to import' })
+        .catch(() => 0);
+      check('the save imports while online', Boolean(imported));
 
-    const pyodideFiles = await evaluate(`(async () => {
-      let hits = 0;
-      for (const name of await caches.keys()) {
-        const cache = await caches.open(name);
-        hits += (await cache.keys()).filter((r) => /pyodide/i.test(r.url)).length;
-      }
-      return hits;
-    })()`);
-    check(
-      'the phone decoder is kept in Cache Storage for offline use',
-      pyodideFiles > 0,
-      pyodideFiles > 0
-        ? `${pyodideFiles} Pyodide files cached`
-        : 'only the HTTP cache has it, which the browser may evict',
-    );
+      const pyodideFiles = await evaluate(`(async () => {
+        let hits = 0;
+        for (const name of await caches.keys()) {
+          const cache = await caches.open(name);
+          hits += (await cache.keys()).filter((r) => /pyodide/i.test(r.url)).length;
+        }
+        return hits;
+      })()`);
+      check(
+        'the phone decoder is kept in Cache Storage for offline use',
+        pyodideFiles > 0,
+        pyodideFiles > 0
+          ? `${pyodideFiles} Pyodide files cached`
+          : 'only the HTTP cache has it, which the browser may evict',
+      );
+    }
 
     // ---- Offline, with a save on the device.
     console.log('\noffline with a save');
@@ -391,49 +423,51 @@ async function main() {
       hint || 'no warning shown',
     );
 
-    await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath).catch(() => null);
-    const told = await client
-      .waitFor(
-        `(() => {
-          const text = ${PAGE_TEXT};
-          if (/not a valid Football Manager/i.test(text)) return 'WRONG: claims the save is invalid';
-          return /was not uploaded/i.test(text) ? text.match(/[^.]*was not uploaded[^.]*/)[0].slice(0, 200) : false;
-        })()`,
-        {
-          timeout: 60000,
-          interval: 1000,
-          label: 'an honest message about the offline server route',
-        },
-      )
-      .catch(() => null);
-    check(
-      'an offline server-route import says it was not uploaded, not that the save is broken',
-      Boolean(told) && !/^WRONG/.test(String(told)),
-      told ? String(told) : 'no message appeared',
-    );
+    if (!isSeededBuiltin) {
+      await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath).catch(() => null);
+      const told = await client
+        .waitFor(
+          `(() => {
+            const text = ${PAGE_TEXT};
+            if (/not a valid Football Manager/i.test(text)) return 'WRONG: claims the save is invalid';
+            return /was not uploaded/i.test(text) ? text.match(/[^.]*was not uploaded[^.]*/)[0].slice(0, 200) : false;
+          })()`,
+          {
+            timeout: 60000,
+            interval: 1000,
+            label: 'an honest message about the offline server route',
+          },
+        )
+        .catch(() => null);
+      check(
+        'an offline server-route import says it was not uploaded, not that the save is broken',
+        Boolean(told) && !/^WRONG/.test(String(told)),
+        told ? String(told) : 'no message appeared',
+      );
 
-    const switchedToPhone = await evaluate(`(() => {
-      const button = [...document.querySelectorAll('button')].find((b) => /Decode on this device/i.test(b.textContent || ''));
-      if (!button) return false;
-      button.click();
-      return true;
-    })()`);
-    check(
-      'the offline error offers a one-tap switch to on-device decoding',
-      Boolean(switchedToPhone),
-    );
-    const decodedOffline = await client
-      .waitFor(SQUAD_LOADED, {
-        timeout: 300000,
-        interval: 2000,
-        label: 'the save to decode with no network',
-      })
-      .catch(() => 0);
-    check(
-      'a save decodes on the phone with no signal at all',
-      Boolean(decodedOffline),
-      decodedOffline ? `${decodedOffline} first team` : 'no squad appeared',
-    );
+      const switchedToPhone = await evaluate(`(() => {
+        const button = [...document.querySelectorAll('button')].find((b) => /Decode on this device/i.test(b.textContent || ''));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`);
+      check(
+        'the offline error offers a one-tap switch to on-device decoding',
+        Boolean(switchedToPhone),
+      );
+      const decodedOffline = await client
+        .waitFor(SQUAD_LOADED, {
+          timeout: 300000,
+          interval: 2000,
+          label: 'the save to decode with no network',
+        })
+        .catch(() => 0);
+      check(
+        'a save decodes on the phone with no signal at all',
+        Boolean(decodedOffline),
+        decodedOffline ? `${decodedOffline} first team` : 'no squad appeared',
+      );
+    }
 
     // ---- Back online: the app must recover without a manual reload.
     console.log('\nback online');
