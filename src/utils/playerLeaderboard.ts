@@ -130,12 +130,15 @@ export interface NormalizePlayerLeaderboardInput {
   readonly competitionName?: string | null;
 }
 
-export interface BuildPlayerLeaderboardOptions extends NormalizePlayerLeaderboardInput {
+export interface RankPlayerLeaderboardOptions {
   readonly scope: PlayerLeaderboardScope;
   readonly positionGroup: PositionGroupFilter;
   readonly minMinutes: number;
   readonly metric: PlayerLeaderboardMetric;
 }
+
+export interface BuildPlayerLeaderboardOptions
+  extends NormalizePlayerLeaderboardInput, RankPlayerLeaderboardOptions {}
 
 const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
 
@@ -452,13 +455,13 @@ export function normalizePlayerLeaderboardRows({
 }
 
 /**
- * Filters, ranks, and summarizes unified player leaderboard rows for a given
- * scope, position group, minimum minutes threshold, and metric preset.
+ * Filters, ranks, and summarizes pre-normalized player leaderboard rows for a
+ * given scope, position group, minimum minutes threshold, and metric preset.
  */
-export function buildPlayerLeaderboard(
-  options: BuildPlayerLeaderboardOptions,
+export function rankPlayerLeaderboardRows(
+  normalized: readonly PlayerLeaderboardRow[],
+  options: RankPlayerLeaderboardOptions,
 ): PlayerLeaderboardResult {
-  const normalized = normalizePlayerLeaderboardRows(options);
   const minMinutes = Math.max(0, Number.isFinite(options.minMinutes) ? options.minMinutes : 0);
 
   let ownClubTotal = 0;
@@ -517,4 +520,15 @@ export function buildPlayerLeaderboard(
       ownClubTopRows,
     },
   };
+}
+
+/**
+ * Normalizes, filters, ranks, and summarizes unified player leaderboard rows
+ * for a given scope, position group, minimum minutes threshold, and metric preset.
+ */
+export function buildPlayerLeaderboard(
+  options: BuildPlayerLeaderboardOptions,
+): PlayerLeaderboardResult {
+  const normalized = normalizePlayerLeaderboardRows(options);
+  return rankPlayerLeaderboardRows(normalized, options);
 }

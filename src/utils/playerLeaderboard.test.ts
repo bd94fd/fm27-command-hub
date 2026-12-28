@@ -18,6 +18,7 @@ import {
   PLAYER_LEADERBOARD_METRICS,
   PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS,
   PLAYER_LEADERBOARD_SCOPES,
+  rankPlayerLeaderboardRows,
 } from './playerLeaderboard';
 
 function makePlayer(
@@ -582,5 +583,94 @@ describe('R881 playerLeaderboard selector', () => {
     assert.ok(Math.abs((extNegRow.ratingVsLeaguePeer ?? 0) - -0.3) < 1e-6);
     assert.equal(extNegRow.keyPassesPer90, 1.0);
     assert.equal(extNegRow.tacklesIntPer90, 1.0);
+  });
+
+  test('rankPlayerLeaderboardRows reuses pre-normalized rows with identical output to buildPlayerLeaderboard', () => {
+    const players = [
+      makePlayer({
+        id: 'p-own-1',
+        uid: 801,
+        name: 'Own Striker',
+        position: 'ST',
+        minutes: 1200,
+        goals: 11,
+        xG: 7.5,
+        rating: 7.55,
+      }),
+      makePlayer({
+        id: 'p-own-2',
+        uid: 802,
+        name: 'Own Midfielder',
+        position: 'MC',
+        minutes: 950,
+        goals: 3,
+        xG: 2.4,
+        assists: 7,
+        rating: 7.3,
+      }),
+    ];
+    const externalTargets = [
+      makeTarget(
+        { uid: 901, name: 'External Striker', primaryPosition: 'ST', currentClub: 'Club A' },
+        { minutes: 1400, goals: 14, expectedGoals: 9.0, goalsMinusXg: 5.0, averageRating: 7.6 },
+      ),
+      makeTarget(
+        { uid: 902, name: 'External Defender', primaryPosition: 'DC', currentClub: 'Club B' },
+        { minutes: 1100, goals: 1, expectedGoals: 0.8, tacklesIntPer90: 4.5, averageRating: 7.4 },
+      ),
+    ];
+
+    const normalized = normalizePlayerLeaderboardRows({
+      players,
+      externalTargets,
+      clubName: 'Arsenal',
+      competitionName: 'Premier League',
+    });
+    const snapshotKeys = normalized.map((row) => row.key);
+
+    const combinations = [
+      {
+        scope: 'everyone' as const,
+        positionGroup: 'ALL' as const,
+        minMinutes: 450,
+        metric: 'finishing_vs_xg' as const,
+      },
+      {
+        scope: 'my_club' as const,
+        positionGroup: 'ALL' as const,
+        minMinutes: 0,
+        metric: 'top_scorers' as const,
+      },
+      {
+        scope: 'external' as const,
+        positionGroup: 'DEF' as const,
+        minMinutes: 900,
+        metric: 'defensive_output' as const,
+      },
+      {
+        scope: 'everyone' as const,
+        positionGroup: 'FWD' as const,
+        minMinutes: 450,
+        metric: 'peer_adjusted_rating' as const,
+      },
+    ];
+
+    for (const opts of combinations) {
+      const fromCached = rankPlayerLeaderboardRows(normalized, opts);
+      const fromScratch = buildPlayerLeaderboard({
+        players,
+        externalTargets,
+        clubName: 'Arsenal',
+        competitionName: 'Premier League',
+        ...opts,
+      });
+      assert.deepEqual(fromCached, fromScratch);
+    }
+
+    // Reusing normalized rows across rankings must not mutate the cached array order
+    assert.deepEqual(
+      normalized.map((row) => row.key),
+      snapshotKeys,
+    );
   });
 });

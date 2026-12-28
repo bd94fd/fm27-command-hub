@@ -197,4 +197,104 @@ describe('JobMarketPanel', () => {
     );
     assert.ok(emptyView.getByText('No Verified Open First-Team Manager Jobs'));
   });
+
+  test('paginates desktop rows at 25 and mobile cards at 10, preserves selectedJob across paging, and resets on filter/sort/search', async () => {
+    const manyJobs: JobVacancyEntry[] = Array.from({ length: 60 }, (_, idx) => ({
+      clubUid: 5000 + idx,
+      club: `Market Club ${String(idx + 1).padStart(2, '0')}`,
+      league: idx % 2 === 0 ? 'Premier League' : 'La Liga',
+      role: 'Manager',
+      roleCode: 16,
+      teamSlot: 0,
+      leaguePosition: (idx % 18) + 1,
+      advertisedDate: '2027-03-13',
+      clubReputation: 9000 - idx * 20,
+      reputationDelta: idx < 40 ? 400 - idx * 5 : -100,
+      isStepUp: idx < 40,
+      realismTier: idx < 40 ? 'Step-Up' : 'Realistic',
+      balance: 50_000_000 - idx * 250_000,
+      transferBudget: 20_000_000 - idx * 100_000,
+      wageBudgetWeekly: 1_500_000,
+      visibleSquadStrength: 14.0,
+      verifiedOpenManager: true,
+    }));
+
+    const desktopView = render(
+      <JobMarketPanel jobVacancies={manyJobs} currentClub={currentClub} />,
+    );
+    const getJobTableRowCount = () =>
+      desktopView.container.querySelector('table')?.querySelectorAll('tbody tr').length ?? 0;
+    assert.equal(getJobTableRowCount(), 25);
+    assert.ok(desktopView.getByTestId('job-market-pagination'));
+    assert.ok(desktopView.getByText('Showing 25 of 60 jobs'));
+
+    // Expand to 50 rows and select a job from page 2 (Market Club 30)
+    await act(async () => {
+      fireEvent.click(desktopView.getByRole('button', { name: 'Show 25 more' }));
+    });
+    assert.equal(getJobTableRowCount(), 50);
+
+    await act(async () => {
+      fireEvent.click(desktopView.getByText('Market Club 30'));
+    });
+    assert.ok(
+      desktopView.container
+        .querySelector('aside[aria-label="Club comparison"]')
+        ?.textContent?.includes('Market Club 30'),
+    );
+
+    // Changing sort resets window back to 25 while keeping selectedJob synced in full rows
+    await act(async () => {
+      fireEvent.change(desktopView.getByLabelText('Sort open manager jobs'), {
+        target: { value: 'balance' },
+      });
+    });
+    assert.equal(getJobTableRowCount(), 25);
+    assert.ok(
+      desktopView.container
+        .querySelector('aside[aria-label="Club comparison"]')
+        ?.textContent?.includes('Market Club 30'),
+      'Expected Club Comparison to keep selectedJob synced against full filtered rows',
+    );
+
+    // Show all (60) renders all rows and hides pagination footer
+    await act(async () => {
+      fireEvent.click(desktopView.getByRole('button', { name: 'Show all (60)' }));
+    });
+    assert.equal(getJobTableRowCount(), 60);
+    assert.equal(desktopView.queryByTestId('job-market-pagination'), null);
+
+    // Deferred search narrows rows cleanly and resets pagination
+    await act(async () => {
+      fireEvent.change(desktopView.getByLabelText('Filter club or league'), {
+        target: { value: 'Market Club 05' },
+      });
+    });
+    assert.equal(getJobTableRowCount(), 1);
+    assert.ok(desktopView.getAllByText('Market Club 05').length >= 1);
+    desktopView.unmount();
+
+    // Mobile: caps initial cards at MOBILE_LIST_PAGE_SIZE (10)
+    harness.matchMedia.setMatches(() => true);
+    const mobileView = render(
+      <JobMarketPanel jobVacancies={manyJobs.slice(0, 25)} currentClub={currentClub} />,
+    );
+    const countMobileJobCards = () =>
+      Array.from(mobileView.container.querySelectorAll('button[aria-pressed]')).filter((btn) =>
+        btn.textContent?.includes('Market Club'),
+      ).length;
+    assert.equal(countMobileJobCards(), 10);
+    assert.ok(mobileView.getByText('Showing 10 of 25 jobs'));
+
+    await act(async () => {
+      fireEvent.click(mobileView.getByRole('button', { name: 'Show 10 more' }));
+    });
+    assert.equal(countMobileJobCards(), 20);
+
+    await act(async () => {
+      fireEvent.click(mobileView.getByRole('button', { name: 'Show 5 more' }));
+    });
+    assert.equal(countMobileJobCards(), 25);
+    assert.equal(mobileView.queryByTestId('job-market-pagination'), null);
+  });
 });

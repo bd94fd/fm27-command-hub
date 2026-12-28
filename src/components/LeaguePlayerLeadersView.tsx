@@ -7,11 +7,12 @@
  * Strictly read-only with zero raw CA/PA values.
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Trophy } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { MISSING_VALUE } from '../utils/formatting';
+import { nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import type { PositionGroupFilter } from '../utils/positionGroup';
 import {
   buildPlayerLeaderboard,
@@ -21,6 +22,7 @@ import {
   PLAYER_LEADERBOARD_POSITION_OPTIONS,
   PLAYER_LEADERBOARD_SCOPES,
   type PlayerLeaderboardMetric,
+  type PlayerLeaderboardResult,
   type PlayerLeaderboardScope,
   type RankedPlayerLeaderboardRow,
 } from '../utils/playerLeaderboard';
@@ -28,6 +30,8 @@ import { DataTable, type DataTableColumn } from './DataTable';
 import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+
+export const PLAYER_LEADERS_PAGE_SIZE = 50;
 
 export interface LeaguePlayerLeadersViewProps {
   readonly players: readonly PlayerRecord[];
@@ -38,6 +42,7 @@ export interface LeaguePlayerLeadersViewProps {
   readonly positionGroup: PositionGroupFilter;
   readonly minMinutes: number;
   readonly metric: PlayerLeaderboardMetric;
+  readonly result?: PlayerLeaderboardResult | null;
   readonly onScopeChange: (scope: PlayerLeaderboardScope) => void;
   readonly onPositionGroupChange: (positionGroup: PositionGroupFilter) => void;
   readonly onMinMinutesChange: (minMinutes: number) => void;
@@ -67,6 +72,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
     positionGroup,
     minMinutes,
     metric,
+    result: precomputedResult,
     onScopeChange,
     onPositionGroupChange,
     onMinMinutesChange,
@@ -78,6 +84,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
   }) => {
     const result = useMemo(
       () =>
+        precomputedResult ??
         buildPlayerLeaderboard({
           players,
           externalTargets,
@@ -89,6 +96,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           metric,
         }),
       [
+        precomputedResult,
         players,
         externalTargets,
         clubName,
@@ -98,6 +106,16 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
         minMinutes,
         metric,
       ],
+    );
+    const [visibleLimit, setVisibleLimit] = useState(PLAYER_LEADERS_PAGE_SIZE);
+
+    useEffect(() => {
+      setVisibleLimit(PLAYER_LEADERS_PAGE_SIZE);
+    }, [scope, positionGroup, minMinutes, metric]);
+
+    const visibleRows = useMemo(
+      () => takeLeadingWindow(result.rows, visibleLimit),
+      [result.rows, visibleLimit],
     );
     const activeMetricMeta =
       PLAYER_LEADERBOARD_METRICS.find((item) => item.id === metric) ??
@@ -317,8 +335,11 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
     const scopeLabel =
       PLAYER_LEADERBOARD_SCOPES.find((item) => item.id === scope)?.label ?? 'Everyone';
     const posLabel = positionGroup === 'ALL' ? 'all positions' : positionGroup;
-    const statusMessage = `Showing ${result.rows.length} of ${result.totalCandidates} players · ${scopeLabel} · ${posLabel} · Min ${minMinutes.toLocaleString()}' · Ranked by ${activeMetricMeta.label}`;
-    const statusKey = `${scope}|${positionGroup}|${minMinutes}|${metric}|${result.rows.length}|${result.totalCandidates}`;
+    const statusMessage =
+      visibleRows.length < result.rows.length
+        ? `Showing ${visibleRows.length} of ${result.rows.length} matching players (${result.totalCandidates} total) · ${scopeLabel} · ${posLabel} · Min ${minMinutes.toLocaleString()}' · Ranked by ${activeMetricMeta.label}`
+        : `Showing ${result.rows.length} of ${result.totalCandidates} players · ${scopeLabel} · ${posLabel} · Min ${minMinutes.toLocaleString()}' · Ranked by ${activeMetricMeta.label}`;
+    const statusKey = `${scope}|${positionGroup}|${minMinutes}|${metric}|${visibleRows.length}|${result.rows.length}|${result.totalCandidates}`;
 
     if (result.totalCandidates === 0) {
       return (
@@ -448,7 +469,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               label={`${competitionName} player leaders table`}
               caption={`${competitionName} player leaders ranked by ${activeMetricMeta.label}`}
               columns={columns}
-              rows={result.rows}
+              rows={visibleRows}
               dense
               getRowKey={(row) => row.key}
               onRowClick={handleRowActivate}
@@ -461,6 +482,43 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                 return `border-l-2 border-l-transparent hover:bg-slate-800/70 transition-colors ${interactiveCls}`.trim();
               }}
             />
+            {result.rows.length > visibleRows.length &&
+              (() => {
+                const remaining = result.rows.length - visibleRows.length;
+                const nextStep = Math.min(PLAYER_LEADERS_PAGE_SIZE, remaining);
+                return (
+                  <div
+                    data-testid="player-leaders-pagination"
+                    className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed"
+                  >
+                    <span className="type-meta text-slate-400">
+                      Showing {visibleRows.length} of {result.rows.length} matching players
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleLimit((prev) =>
+                            nextWindowLimit(prev, PLAYER_LEADERS_PAGE_SIZE, result.rows.length),
+                          )
+                        }
+                        className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        Show {nextStep} more
+                      </button>
+                      {remaining > PLAYER_LEADERS_PAGE_SIZE && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleLimit(result.rows.length)}
+                          className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        >
+                          Show all ({result.rows.length})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
           </div>
         ) : (
           <div
@@ -498,6 +556,7 @@ export interface PlayerLeadersSummaryCardProps {
   readonly positionGroup: PositionGroupFilter;
   readonly minMinutes: number;
   readonly metric: PlayerLeaderboardMetric;
+  readonly result?: PlayerLeaderboardResult | null;
   readonly onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
@@ -511,10 +570,12 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
     positionGroup,
     minMinutes,
     metric,
+    result: precomputedResult,
     onSelectPlayer,
   }) => {
     const result = useMemo(
       () =>
+        precomputedResult ??
         buildPlayerLeaderboard({
           players,
           externalTargets,
@@ -526,6 +587,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
           metric,
         }),
       [
+        precomputedResult,
         players,
         externalTargets,
         clubName,
