@@ -438,4 +438,94 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
     });
     assert.equal(searchInput.value, '');
   });
+
+  test('paginates desktop rows at 25 and mobile cards at 10 with Show more, Show all, and filter-change resets', async () => {
+    const manyCandidates: StaffMarketCandidate[] = Array.from({ length: 60 }, (_, idx) => ({
+      id: `mkt-bulk-${idx + 1}`,
+      uid: 1000 + idx,
+      name: `Coach Candidate ${String(idx + 1).padStart(2, '0')}`,
+      role: 'Coach',
+      age: 34 + (idx % 15),
+      nation: 'ENG',
+      club: idx % 2 === 0 ? 'Free Agent' : `Club ${idx + 1}`,
+      availability: idx % 2 === 0 ? 'free_agent' : 'expiring',
+      contractExpiryMonths: idx % 2 === 0 ? null : 4,
+      marketCohort: 'coaching',
+      wagePw: idx % 2 === 0 ? null : 1200,
+      expires: idx % 2 === 0 ? 'Free Agent' : '30/06/2027',
+      jobRatings: { coach: 18, fitness_coach: 10 },
+      attributes: makeAttrs({
+        attacking: 16,
+        defending: 15,
+        tactical: 16,
+        technical: 16,
+      }),
+    }));
+
+    // Desktop: caps initial table rows at 25
+    const desktopView = render(
+      <HireTargetsPanel candidates={manyCandidates} onSelectStaff={() => {}} />,
+    );
+    assert.equal(desktopView.container.querySelectorAll('tbody tr').length, 25);
+    assert.ok(desktopView.getByTestId('hire-targets-pagination'));
+    assert.ok(desktopView.getByText('Showing 25 of 60 targets'));
+
+    // Show 25 more -> 50 rows
+    await act(async () => {
+      fireEvent.click(desktopView.getByRole('button', { name: 'Show 25 more' }));
+    });
+    assert.equal(desktopView.container.querySelectorAll('tbody tr').length, 50);
+
+    // Filter change resets visible limit back to 25 (30 free agents -> capped at 25)
+    await act(async () => {
+      fireEvent.click(desktopView.getByText('Free Agent (30)'));
+    });
+    assert.equal(desktopView.container.querySelectorAll('tbody tr').length, 25);
+    assert.ok(desktopView.getByText('Showing 25 of 30 targets'));
+
+    // Show remaining 5 -> 30 rows and hides pagination footer
+    await act(async () => {
+      fireEvent.click(desktopView.getByRole('button', { name: 'Show 5 more' }));
+    });
+    assert.equal(desktopView.container.querySelectorAll('tbody tr').length, 30);
+    assert.equal(desktopView.queryByTestId('hire-targets-pagination'), null);
+
+    // Switch back to All (60) -> resets to 25, then Show all (60) expands all rows
+    await act(async () => {
+      fireEvent.click(desktopView.getByText('All (60)'));
+    });
+    assert.equal(desktopView.container.querySelectorAll('tbody tr').length, 25);
+    await act(async () => {
+      fireEvent.click(desktopView.getByRole('button', { name: 'Show all (60)' }));
+    });
+    assert.equal(desktopView.container.querySelectorAll('tbody tr').length, 60);
+    assert.equal(desktopView.queryByTestId('hire-targets-pagination'), null);
+    desktopView.unmount();
+
+    // Mobile: caps initial cards at MOBILE_LIST_PAGE_SIZE (10)
+    harness.matchMedia.setMatches(() => true);
+    const mobileView = render(
+      <HireTargetsPanel candidates={manyCandidates.slice(0, 25)} onSelectStaff={() => {}} />,
+    );
+    const countMobileCards = () =>
+      Array.from(mobileView.container.querySelectorAll('button')).filter((btn) =>
+        btn.textContent?.includes('Coach Candidate'),
+      ).length;
+    assert.equal(countMobileCards(), 10);
+    assert.ok(mobileView.getByText('Showing 10 of 25 targets'));
+
+    await act(async () => {
+      fireEvent.click(mobileView.getByRole('button', { name: 'Show 10 more' }));
+    });
+    assert.equal(countMobileCards(), 20);
+
+    // Search change resets mobile window and filters cleanly
+    await act(async () => {
+      fireEvent.change(mobileView.getByLabelText('Search staff hire targets'), {
+        target: { value: 'Coach Candidate 0' },
+      });
+    });
+    assert.equal(countMobileCards(), 9);
+    assert.equal(mobileView.queryByTestId('hire-targets-pagination'), null);
+  });
 });

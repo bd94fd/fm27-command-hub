@@ -16,6 +16,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { formatWeeklyWage } from '../../utils/formatting';
+import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { getStaffStarSuitabilityTone } from '../../design/statusTokens';
 import {
   formatStars,
@@ -57,6 +58,8 @@ export interface HireTargetsPanelProps {
   onRequestFullSync?: () => void;
 }
 
+const DESKTOP_HIRE_TARGETS_PAGE_SIZE = 25;
+
 const MIN_STAR_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
   { value: 0, label: 'Any Stars' },
   { value: 2.5, label: '2.5★+' },
@@ -77,6 +80,8 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
   const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('compact');
   const [filters, setFilters] = useState<HireTargetFilterState>(DEFAULT_HIRE_FILTER_STATE);
+  const [desktopLimit, setDesktopLimit] = useState(DESKTOP_HIRE_TARGETS_PAGE_SIZE);
+  const [mobileLimit, setMobileLimit] = useState(MOBILE_LIST_PAGE_SIZE);
 
   useEffect(() => {
     if (!deepLink) return;
@@ -115,6 +120,29 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
       filters.preferredAffinityKey,
       deferredSearch,
     ],
+  );
+
+  useEffect(() => {
+    setDesktopLimit(DESKTOP_HIRE_TARGETS_PAGE_SIZE);
+    setMobileLimit(MOBILE_LIST_PAGE_SIZE);
+  }, [
+    filters.availability,
+    filters.roleFilter,
+    filters.unitFilter,
+    filters.minStars,
+    filters.preferredAffinityKey,
+    deferredSearch,
+    deepLink,
+  ]);
+
+  const visibleDesktopRows = useMemo(
+    () => takeLeadingWindow(scoredRows, desktopLimit),
+    [scoredRows, desktopLimit],
+  );
+
+  const visibleMobileRows = useMemo(
+    () => takeLeadingWindow(scoredRows, mobileLimit),
+    [scoredRows, mobileLimit],
   );
 
   const columns: ReadonlyArray<DataTableColumn<ScoredStaffCandidate>> = useMemo(
@@ -245,12 +273,16 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
     onClearDeepLink?.();
   };
 
+  const visibleCount = isMobileViewport ? visibleMobileRows.length : visibleDesktopRows.length;
+
   const filterStatusMessage =
     scoredRows.length === 0
       ? 'No staff targets match these filters.'
-      : `${scoredRows.length} staff ${scoredRows.length === 1 ? 'target' : 'targets'} shown.`;
+      : visibleCount < scoredRows.length
+        ? `Showing ${visibleCount} of ${scoredRows.length} staff targets.`
+        : `${scoredRows.length} staff ${scoredRows.length === 1 ? 'target' : 'targets'} shown.`;
 
-  const filterStatusKey = `${scoredRows.length}|${filters.availability}|${filters.roleFilter}|${filters.unitFilter}|${filters.minStars}|${filters.preferredAffinityKey}|${deferredSearch}`;
+  const filterStatusKey = `${visibleCount}|${scoredRows.length}|${filters.availability}|${filters.roleFilter}|${filters.unitFilter}|${filters.minStars}|${filters.preferredAffinityKey}|${deferredSearch}`;
 
   return (
     <section className="space-y-3" aria-label="Backroom Staff Hire Targets">
@@ -420,74 +452,121 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
               Reset Filters
             </button>
           </div>
-        ) : isMobileViewport ? (
-          <div className="p-3 space-y-2">
-            {scoredRows.map((row) => (
-              <button
-                key={row.candidate.id}
-                type="button"
-                onClick={() => onSelectStaff(row.candidate)}
-                className="w-full min-h-[44px] text-left rounded-xl border border-slate-800 surface-recessed hover:border-emerald-500/45 px-3 py-2 space-y-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-white truncate">
-                    {row.candidate.name}
-                  </span>
-                  <StatusBadge
-                    tone={getStaffStarSuitabilityTone(row.focusedRating?.stars)}
-                    icon={
-                      row.focusedRating?.stars != null ? <Star className="h-3 w-3" /> : undefined
-                    }
-                    className="font-mono shrink-0"
-                  >
-                    {row.focusedRating?.stars != null ? formatStars(row.displayStars) : 'Unrated'}
-                  </StatusBadge>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 type-meta">
-                  <span className="text-emerald-300 font-semibold">{row.candidate.role}</span>
-                  {row.candidate.availability === 'free_agent' ? (
-                    <StatusBadge tone="positive">Free Agent</StatusBadge>
-                  ) : (
-                    <StatusBadge tone="warning">
-                      {typeof row.candidate.contractExpiryMonths === 'number'
-                        ? `Exp ≤${row.candidate.contractExpiryMonths}m`
-                        : 'Expiring'}
-                    </StatusBadge>
-                  )}
-                  <span className="text-slate-300 truncate">· {row.displayLabel}</span>
-                </div>
-                <div className="type-meta font-mono text-slate-400 truncate">
-                  Affinity: {row.affinitySummary}
-                </div>
-                <div className="flex items-center justify-between gap-2 type-meta font-mono tabular-nums text-slate-300">
-                  <span>
-                    {row.candidate.nation} · Age {row.candidate.age}
-                  </span>
-                  <span>
-                    {row.candidate.availability === 'free_agent'
-                      ? 'Unattached'
-                      : `${row.candidate.club} · ${formatWeeklyWage(row.candidate.wagePw, currencySymbol)}`}
-                  </span>
-                </div>
-              </button>
-            ))}
-          </div>
         ) : (
-          <DataTable
-            label="Staff hire targets"
-            columns={columns}
-            rows={scoredRows}
-            getRowKey={(row) => row.candidate.id}
-            rowTabIndex={0}
-            onRowClick={(row) => onSelectStaff(row.candidate)}
-            onRowKeyDown={(e, row) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onSelectStaff(row.candidate);
-              }
-            }}
-            rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          />
+          <>
+            {isMobileViewport ? (
+              <div className="p-3 space-y-2">
+                {visibleMobileRows.map((row) => (
+                  <button
+                    key={row.candidate.id}
+                    type="button"
+                    onClick={() => onSelectStaff(row.candidate)}
+                    className="w-full min-h-[44px] text-left rounded-xl border border-slate-800 surface-recessed hover:border-emerald-500/45 px-3 py-2 space-y-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-white truncate">
+                        {row.candidate.name}
+                      </span>
+                      <StatusBadge
+                        tone={getStaffStarSuitabilityTone(row.focusedRating?.stars)}
+                        icon={
+                          row.focusedRating?.stars != null ? (
+                            <Star className="h-3 w-3" />
+                          ) : undefined
+                        }
+                        className="font-mono shrink-0"
+                      >
+                        {row.focusedRating?.stars != null
+                          ? formatStars(row.displayStars)
+                          : 'Unrated'}
+                      </StatusBadge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 type-meta">
+                      <span className="text-emerald-300 font-semibold">{row.candidate.role}</span>
+                      {row.candidate.availability === 'free_agent' ? (
+                        <StatusBadge tone="positive">Free Agent</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="warning">
+                          {typeof row.candidate.contractExpiryMonths === 'number'
+                            ? `Exp ≤${row.candidate.contractExpiryMonths}m`
+                            : 'Expiring'}
+                        </StatusBadge>
+                      )}
+                      <span className="text-slate-300 truncate">· {row.displayLabel}</span>
+                    </div>
+                    <div className="type-meta font-mono text-slate-400 truncate">
+                      Affinity: {row.affinitySummary}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 type-meta font-mono tabular-nums text-slate-300">
+                      <span>
+                        {row.candidate.nation} · Age {row.candidate.age}
+                      </span>
+                      <span>
+                        {row.candidate.availability === 'free_agent'
+                          ? 'Unattached'
+                          : `${row.candidate.club} · ${formatWeeklyWage(row.candidate.wagePw, currencySymbol)}`}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <DataTable
+                label="Staff hire targets"
+                columns={columns}
+                rows={visibleDesktopRows}
+                getRowKey={(row) => row.candidate.id}
+                rowTabIndex={0}
+                onRowClick={(row) => onSelectStaff(row.candidate)}
+                onRowKeyDown={(e, row) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectStaff(row.candidate);
+                  }
+                }}
+                rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              />
+            )}
+            {scoredRows.length > visibleCount &&
+              (() => {
+                const pageSize = isMobileViewport
+                  ? MOBILE_LIST_PAGE_SIZE
+                  : DESKTOP_HIRE_TARGETS_PAGE_SIZE;
+                const remaining = scoredRows.length - visibleCount;
+                const nextStep = Math.min(pageSize, remaining);
+                const setLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
+                return (
+                  <div
+                    data-testid="hire-targets-pagination"
+                    className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed"
+                  >
+                    <span className="type-meta text-slate-400">
+                      Showing {visibleCount} of {scoredRows.length} targets
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLimit((prev) => nextWindowLimit(prev, pageSize, scoredRows.length))
+                        }
+                        className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        Show {nextStep} more
+                      </button>
+                      {remaining > pageSize && (
+                        <button
+                          type="button"
+                          onClick={() => setLimit(scoredRows.length)}
+                          className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        >
+                          Show all ({scoredRows.length})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+          </>
         )}
       </section>
     </section>

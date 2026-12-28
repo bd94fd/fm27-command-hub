@@ -6,7 +6,7 @@
  * Lazy-loaded from StaffDirectory to keep initial shell and Staff chunk lean.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Briefcase, CheckCircle2, Search, Sparkles, TrendingUp } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { JobVacancyEntry } from '../../types/fmSave';
@@ -14,6 +14,7 @@ import type { SemanticTone } from '../../design/statusTokens';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { formatWeeklyWage, MISSING_VALUE } from '../../utils/formatting';
+import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import {
   buildJobMarketAnalystPrompt,
   computeManagedClubSquadStrength,
@@ -46,6 +47,8 @@ export interface JobMarketPanelProps {
   onAskAnalyst?: (prompt: string) => void;
 }
 
+const DESKTOP_JOB_MARKET_PAGE_SIZE = 25;
+
 function tierBadgeTone(tier: JobVacancyEntry['realismTier']): SemanticTone {
   if (tier === 'Step-Up') return 'positive';
   if (tier === 'Stretch') return 'warning';
@@ -65,9 +68,12 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
   const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('compact');
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState<JobMarketFilter>('all');
   const [sortBy, setSortBy] = useState<JobMarketSortKey>('reputation');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [desktopLimit, setDesktopLimit] = useState(DESKTOP_JOB_MARKET_PAGE_SIZE);
+  const [mobileLimit, setMobileLimit] = useState(MOBILE_LIST_PAGE_SIZE);
 
   const currentClub = useMemo<CurrentClubComparisonContext>(
     () => ({
@@ -86,8 +92,23 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
   const counts = useMemo(() => countJobMarketFilters(verifiedJobs), [verifiedJobs]);
 
   const rows = useMemo(
-    () => filterAndSortManagerJobs(verifiedJobs, { filter, search, sortBy }),
-    [verifiedJobs, filter, search, sortBy],
+    () => filterAndSortManagerJobs(verifiedJobs, { filter, search: deferredSearch, sortBy }),
+    [verifiedJobs, filter, deferredSearch, sortBy],
+  );
+
+  useEffect(() => {
+    setDesktopLimit(DESKTOP_JOB_MARKET_PAGE_SIZE);
+    setMobileLimit(MOBILE_LIST_PAGE_SIZE);
+  }, [filter, deferredSearch, sortBy]);
+
+  const visibleDesktopRows = useMemo(
+    () => takeLeadingWindow(rows, desktopLimit),
+    [rows, desktopLimit],
+  );
+
+  const visibleMobileRows = useMemo(
+    () => takeLeadingWindow(rows, mobileLimit),
+    [rows, mobileLimit],
   );
 
   const rowKeyOf = (job: JobVacancyEntry): string =>
@@ -362,84 +383,130 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                 Try switching back to All Open or clearing your club search.
               </p>
             </div>
-          ) : isMobileViewport ? (
-            <div className="p-3 space-y-2">
-              {rows.map((job) => {
-                const key = rowKeyOf(job);
-                const isSelected = selectedJob && rowKeyOf(selectedJob) === key;
+          ) : (
+            <>
+              {isMobileViewport ? (
+                <div className="p-3 space-y-2">
+                  {visibleMobileRows.map((job) => {
+                    const key = rowKeyOf(job);
+                    const isSelected = selectedJob && rowKeyOf(selectedJob) === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={Boolean(isSelected)}
+                        onClick={() => setSelectedKey(key)}
+                        className={`w-full min-h-[44px] text-left rounded-xl border px-3 py-2 space-y-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          isSelected
+                            ? 'border-emerald-500/60 bg-emerald-500/10'
+                            : 'border-slate-800 surface-recessed hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-white truncate">
+                            {job.club || 'Unknown'}
+                          </span>
+                          {job.realismTier && (
+                            <StatusBadge tone={tierBadgeTone(job.realismTier)}>
+                              {job.realismTier}
+                            </StatusBadge>
+                          )}
+                        </div>
+                        <div className="type-meta text-slate-400 truncate">
+                          {job.league || 'League unknown'}
+                          {typeof job.leaguePosition === 'number' && job.leaguePosition > 0
+                            ? ` · ${formatOrdinalPosition(job.leaguePosition)}`
+                            : ''}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 type-meta font-mono tabular-nums text-slate-300">
+                          <span>
+                            Rep{' '}
+                            {typeof job.clubReputation === 'number'
+                              ? job.clubReputation.toLocaleString()
+                              : MISSING_VALUE}
+                            {typeof job.reputationDelta === 'number'
+                              ? ` (${job.reputationDelta >= 0 ? '+' : ''}${job.reputationDelta})`
+                              : ''}
+                          </span>
+                          <span>Bud {formatJobMoney(job.transferBudget, currencySymbol)}</span>
+                          <span>
+                            Squad{' '}
+                            {typeof job.visibleSquadStrength === 'number'
+                              ? `${job.visibleSquadStrength.toFixed(1)}/20`
+                              : MISSING_VALUE}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <DataTable
+                  label="Verified open first-team manager roles"
+                  columns={columns}
+                  rows={visibleDesktopRows}
+                  getRowKey={rowKeyOf}
+                  rowTabIndex={0}
+                  rowAriaCurrent={(job) =>
+                    selectedJob && rowKeyOf(selectedJob) === rowKeyOf(job) ? 'true' : undefined
+                  }
+                  onRowClick={(job) => setSelectedKey(rowKeyOf(job))}
+                  onRowKeyDown={(e, job) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedKey(rowKeyOf(job));
+                    }
+                  }}
+                  rowClassName={(job) =>
+                    selectedJob && rowKeyOf(selectedJob) === rowKeyOf(job)
+                      ? 'cursor-pointer bg-emerald-500/10 border-l-2 border-l-emerald-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500'
+                      : 'cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500'
+                  }
+                />
+              )}
+              {(() => {
+                const visibleCount = isMobileViewport
+                  ? visibleMobileRows.length
+                  : visibleDesktopRows.length;
+                if (rows.length <= visibleCount) return null;
+                const pageSize = isMobileViewport
+                  ? MOBILE_LIST_PAGE_SIZE
+                  : DESKTOP_JOB_MARKET_PAGE_SIZE;
+                const remaining = rows.length - visibleCount;
+                const nextStep = Math.min(pageSize, remaining);
+                const setLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
                 return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={Boolean(isSelected)}
-                    onClick={() => setSelectedKey(key)}
-                    className={`w-full min-h-[44px] text-left rounded-xl border px-3 py-2 space-y-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                      isSelected
-                        ? 'border-emerald-500/60 bg-emerald-500/10'
-                        : 'border-slate-800 surface-recessed hover:border-slate-700'
-                    }`}
+                  <div
+                    data-testid="job-market-pagination"
+                    className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-white truncate">
-                        {job.club || 'Unknown'}
-                      </span>
-                      {job.realismTier && (
-                        <StatusBadge tone={tierBadgeTone(job.realismTier)}>
-                          {job.realismTier}
-                        </StatusBadge>
+                    <span className="type-meta text-slate-400">
+                      Showing {visibleCount} of {rows.length} jobs
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLimit((prev) => nextWindowLimit(prev, pageSize, rows.length))
+                        }
+                        className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        Show {nextStep} more
+                      </button>
+                      {remaining > pageSize && (
+                        <button
+                          type="button"
+                          onClick={() => setLimit(rows.length)}
+                          className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        >
+                          Show all ({rows.length})
+                        </button>
                       )}
                     </div>
-                    <div className="type-meta text-slate-400 truncate">
-                      {job.league || 'League unknown'}
-                      {typeof job.leaguePosition === 'number' && job.leaguePosition > 0
-                        ? ` · ${formatOrdinalPosition(job.leaguePosition)}`
-                        : ''}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 type-meta font-mono tabular-nums text-slate-300">
-                      <span>
-                        Rep{' '}
-                        {typeof job.clubReputation === 'number'
-                          ? job.clubReputation.toLocaleString()
-                          : MISSING_VALUE}
-                        {typeof job.reputationDelta === 'number'
-                          ? ` (${job.reputationDelta >= 0 ? '+' : ''}${job.reputationDelta})`
-                          : ''}
-                      </span>
-                      <span>Bud {formatJobMoney(job.transferBudget, currencySymbol)}</span>
-                      <span>
-                        Squad{' '}
-                        {typeof job.visibleSquadStrength === 'number'
-                          ? `${job.visibleSquadStrength.toFixed(1)}/20`
-                          : MISSING_VALUE}
-                      </span>
-                    </div>
-                  </button>
+                  </div>
                 );
-              })}
-            </div>
-          ) : (
-            <DataTable
-              label="Verified open first-team manager roles"
-              columns={columns}
-              rows={rows}
-              getRowKey={rowKeyOf}
-              rowTabIndex={0}
-              rowAriaCurrent={(job) =>
-                selectedJob && rowKeyOf(selectedJob) === rowKeyOf(job) ? 'true' : undefined
-              }
-              onRowClick={(job) => setSelectedKey(rowKeyOf(job))}
-              onRowKeyDown={(e, job) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setSelectedKey(rowKeyOf(job));
-                }
-              }}
-              rowClassName={(job) =>
-                selectedJob && rowKeyOf(selectedJob) === rowKeyOf(job)
-                  ? 'cursor-pointer bg-emerald-500/10 border-l-2 border-l-emerald-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500'
-                  : 'cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500'
-              }
-            />
+              })()}
+            </>
           )}
         </section>
 

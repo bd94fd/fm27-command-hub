@@ -2454,4 +2454,104 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       resetLazyModuleFaults();
     }
   });
+
+  test('Player Leaders paginates at 50 rows, expands via Show more/Show all, resets on filter change, and keeps summary card synced to full ranking', async () => {
+    const ownPlayers: PlayerRecord[] = Array.from({ length: 4 }, (_, idx) =>
+      makePlayer({
+        id: `own-leader-${idx + 1}`,
+        uid: 7000 + idx,
+        name: `Own Star ${idx + 1}`,
+        position: 'ST',
+        minutes: 1500,
+        goals: 20 - idx,
+        xG: 10,
+        rating: 7.8 - idx * 0.05,
+      }),
+    );
+
+    const externalTargets: RecruitmentTarget[] = Array.from({ length: 120 }, (_, idx) => ({
+      uid: 8000 + idx,
+      name: `League Target ${String(idx + 1).padStart(3, '0')}`,
+      age: 24,
+      nationality: 'ENG',
+      primaryPosition: idx % 2 === 0 ? 'ST' : 'MC',
+      currentClub: `Rival ${idx + 1}`,
+      clubCountry: 'England',
+      isFreeAgent: false,
+      contractExpiryMonths: 18,
+      demandedWageEur: 20_000,
+      attributes: { finishing: 14 },
+      seasonStats: {
+        minutes: 1400,
+        starts: 16,
+        subApps: 0,
+        averageRating: 7.5 - idx * 0.005,
+        goals: Math.max(1, 18 - Math.floor(idx / 8)),
+        expectedGoals: 8.0,
+        assists: 4,
+        expectedAssists: 3.0,
+        keyPasses: 20,
+        tacklesCompleted: 15,
+        interceptions: 15,
+        goalsPer90: 0.5,
+        assistsPer90: 0.2,
+        xGPer90: 0.3,
+        xAPer90: 0.2,
+        keyPassesPer90: 1.5,
+        tacklesIntPer90: 2.0,
+        goalsMinusXg: 6.0 - idx * 0.05,
+        assistsMinusXa: 1.0,
+        leaguePeerMedianRating: 7.0,
+        ratingVsLeaguePeer: 0.4 - idx * 0.005,
+      },
+    }));
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Arsenal"
+          players={ownPlayers}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          shortlistOverlayTargets={externalTargets}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Off-tab: Player Leaders views are not mounted initially
+    assert.equal(screen.queryByTestId('player-leaders-panel'), null);
+    assert.equal(screen.queryByTestId('player-leaders-summary-card'), null);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+
+    await waitFor(() => {
+      assert.ok(screen.getByTestId('player-leaders-table'));
+      assert.ok(screen.getByTestId('player-leaders-summary-card'));
+    });
+
+    const tableContainer = screen.getByTestId('player-leaders-table');
+    // Initially capped at 50 rows out of 124 total matching players
+    assert.equal(tableContainer.querySelectorAll('tbody tr').length, 50);
+    assert.ok(screen.getByTestId('player-leaders-pagination'));
+    assert.ok(screen.getByText('Showing 50 of 124 matching players'));
+
+    // Summary card reflects full ranked Top 10 (all 4 own players have G-xG 10..7 > max external 6.0)
+    const summaryCard = screen.getByTestId('player-leaders-summary-card');
+    assert.match(summaryCard.textContent ?? '', /4 of 10/);
+    assert.match(summaryCard.textContent ?? '', /40% share/);
+
+    // Show 50 more -> 100 rows
+    fireEvent.click(screen.getByRole('button', { name: 'Show 50 more' }));
+    assert.equal(tableContainer.querySelectorAll('tbody tr').length, 100);
+    assert.ok(screen.getByText('Showing 100 of 124 matching players'));
+
+    // Filter change (metric preset) resets visible window back to 50
+    fireEvent.click(screen.getByRole('button', { name: 'Top Scorers' }));
+    assert.equal(tableContainer.querySelectorAll('tbody tr').length, 50);
+
+    // Show all (124) expands all rows and hides pagination footer
+    fireEvent.click(screen.getByRole('button', { name: 'Show all (124)' }));
+    assert.equal(tableContainer.querySelectorAll('tbody tr').length, 124);
+    assert.equal(screen.queryByTestId('player-leaders-pagination'), null);
+  });
 });

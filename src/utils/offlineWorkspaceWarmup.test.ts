@@ -103,6 +103,10 @@ test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, 
   resetOfflineWorkspaceWarmupForTests();
 
   const calls: string[] = [];
+  let markDone: (() => void) | null = null;
+  const done = new Promise<void>((resolve) => {
+    markDone = resolve;
+  });
   const cancel = scheduleOfflineWorkspaceWarmup({
     hasLoadedSave: true,
     isShareRoute: false,
@@ -119,6 +123,7 @@ test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, 
       },
       async () => {
         calls.push('tactics');
+        markDone?.();
       },
     ],
   });
@@ -138,7 +143,19 @@ test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, 
   });
   noopCancel();
 
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      done,
+      new Promise<void>((resolve) => {
+        safetyTimer = setTimeout(resolve, 2000);
+      }),
+    ]);
+  } finally {
+    if (safetyTimer !== null) {
+      clearTimeout(safetyTimer);
+    }
+  }
   assert.deepEqual(calls, ['squad', 'failing', 'tactics']);
   cancel();
 });
