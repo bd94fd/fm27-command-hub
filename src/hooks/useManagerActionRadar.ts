@@ -83,21 +83,24 @@ export function useManagerActionRadar({
           )
         : []),
     ];
-    if (
-      storage &&
-      !isMemoryStorage(storage) &&
-      typeof document !== 'undefined' &&
-      typeof document.addEventListener === 'function'
-    ) {
-      const handleVisibilityChange = () => {
-        if (document.visibilityState === 'visible') {
-          bumpRevision();
-        }
-      };
-      document.addEventListener('visibilitychange', handleVisibilityChange);
-      unsubs.push(() => {
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
-      });
+    if (storage && !isMemoryStorage(storage)) {
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        const handleVisibilityChange = () => {
+          if (document.visibilityState === 'visible') {
+            bumpRevision();
+          }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        unsubs.push(() => {
+          document.removeEventListener('visibilitychange', handleVisibilityChange);
+        });
+      }
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('focus', bumpRevision);
+        unsubs.push(() => {
+          window.removeEventListener('focus', bumpRevision);
+        });
+      }
     }
     return () => {
       for (const unsub of unsubs) unsub();

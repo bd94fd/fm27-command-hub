@@ -273,8 +273,13 @@ export async function runCompanionCrossTabSyncScenario({ client, profile, args, 
                 );
                 const text = (root.innerText || '').replace(/\\s+/g, ' ');
                 const hasRestore = /Restore\\s+\\d+\\s+dismissed|Restore\\s+dismissed/i.test(text);
-                const rawStored = localStorage.getItem(${JSON.stringify(RADAR_DISMISSALS_KEY)});
-                return \`stillVisible=\${stillVisible}, hasRestore=\${hasRestore}, hasStored=\${Boolean(rawStored)}, vis=\${document.visibilityState}\`;
+                let stored = null;
+                try {
+                  stored = JSON.parse(localStorage.getItem(${JSON.stringify(RADAR_DISMISSALS_KEY)}) || 'null');
+                } catch {}
+                const clubEntries = stored?.clubs ? Object.values(stored.clubs) : [];
+                const hasStoredIds = clubEntries.some((entry) => Array.isArray(entry?.alertIds) && entry.alertIds.length > 0);
+                return \`stillVisible=\${stillVisible}, hasRestore=\${hasRestore}, hasStoredIds=\${hasStoredIds}, vis=\${document.visibilityState}\`;
               })()`,
               )
               .catch(() => 'diag=error')) || '',

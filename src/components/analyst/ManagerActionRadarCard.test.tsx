@@ -1058,7 +1058,7 @@ describe('ManagerActionRadarCard interactive component tests', () => {
     ]);
   });
 
-  test('re-syncs persisted radar dismissals on document visibilitychange to visible without affecting Demo Mode', async () => {
+  test('re-syncs persisted radar dismissals on document visibilitychange to visible and window focus without affecting Demo Mode', async () => {
     const { createMemoryStorage } = await import('../../utils/browserStorage');
     const hydrated = makeRichHydratedSave();
     const persistentBacking = new Map<string, string>();
@@ -1129,9 +1129,16 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       });
       assert.ok(screen.queryByTestId('radar-row-promises-club') === null);
       assert.ok(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+
+      // Clearing persisted dismissals in another tab reconciles on window focus.
+      persistentBacking.delete(FM27_RADAR_DISMISSALS_KEY);
+      act(() => {
+        window.dispatchEvent(new harness.window.Event('focus'));
+      });
+      assert.ok(screen.getByTestId('radar-row-promises-club'));
       unmount();
 
-      // Demo Mode memory storage stays isolated from persistent visibilitychange events.
+      // Demo Mode memory storage stays isolated from persistent visibilitychange/focus events.
       const demoStorage = createMemoryStorage();
       render(
         <WorkspaceSessionProvider
@@ -1153,6 +1160,7 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       act(() => {
         setVisibilityState('visible');
         document.dispatchEvent(new harness.window.Event('visibilitychange'));
+        window.dispatchEvent(new harness.window.Event('focus'));
       });
       assert.ok(screen.getByTestId('radar-row-promises-club'));
     } finally {
