@@ -27,6 +27,7 @@ import {
   type RankedPlayerLeaderboardRow,
 } from '../utils/playerLeaderboard';
 import { DataTable, type DataTableColumn } from './DataTable';
+import { captureEvent } from '../utils/telemetry';
 import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
@@ -130,17 +131,72 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
       PLAYER_LEADERBOARD_METRICS.find((item) => item.id === extraColumnMetric) ??
       PLAYER_LEADERBOARD_METRICS[0];
 
+    const emitFilterTelemetry = React.useCallback(
+      (
+        control: 'scope' | 'position' | 'min_minutes' | 'metric' | 'reset',
+        next: {
+          scope?: PlayerLeaderboardScope;
+          position?: PositionGroupFilter;
+          minMinutes?: number;
+          metric?: PlayerLeaderboardMetric;
+        },
+      ) => {
+        const nextScope = next.scope ?? scope;
+        const nextPos = next.position ?? positionGroup;
+        const nextMins = next.minMinutes ?? minMinutes;
+        const nextMetric = next.metric ?? metric;
+        const nextResult = buildPlayerLeaderboard({
+          players,
+          externalTargets,
+          clubName,
+          competitionName,
+          scope: nextScope,
+          positionGroup: nextPos,
+          minMinutes: nextMins,
+          metric: nextMetric,
+        });
+        captureEvent('league_player_leaders_filtered', {
+          control,
+          scope: nextScope,
+          position: nextPos,
+          min_minutes: nextMins,
+          metric: nextMetric,
+          result_count: nextResult.rows.length,
+        });
+      },
+      [
+        clubName,
+        competitionName,
+        externalTargets,
+        metric,
+        minMinutes,
+        players,
+        positionGroup,
+        scope,
+      ],
+    );
+
     const handleRowActivate = React.useCallback(
       (row: RankedPlayerLeaderboardRow) => {
         if (row.source === 'my_club' && row.playerRecord && onSelectPlayer) {
+          captureEvent('league_player_leaders_drilldown', {
+            surface: 'table_row',
+            source: 'my_club',
+            metric,
+          });
           onSelectPlayer(row.playerRecord);
           return;
         }
         if (row.source === 'external' && row.recruitmentTarget && onOpenShortlistTarget) {
+          captureEvent('league_player_leaders_drilldown', {
+            surface: 'table_row',
+            source: 'external',
+            metric,
+          });
           onOpenShortlistTarget(row.recruitmentTarget);
         }
       },
-      [onSelectPlayer, onOpenShortlistTarget],
+      [metric, onSelectPlayer, onOpenShortlistTarget],
     );
 
     const isRowInteractive = React.useCallback(
@@ -377,7 +433,11 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                   key={item.id}
                   type="button"
                   aria-pressed={scope === item.id}
-                  onClick={() => onScopeChange(item.id)}
+                  onClick={() => {
+                    if (item.id === scope) return;
+                    onScopeChange(item.id);
+                    emitFilterTelemetry('scope', { scope: item.id });
+                  }}
                   className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     scope === item.id
                       ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold'
@@ -400,7 +460,11 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                   key={opt.id}
                   type="button"
                   aria-pressed={positionGroup === opt.id}
-                  onClick={() => onPositionGroupChange(opt.id)}
+                  onClick={() => {
+                    if (opt.id === positionGroup) return;
+                    onPositionGroupChange(opt.id);
+                    emitFilterTelemetry('position', { position: opt.id });
+                  }}
                   className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     positionGroup === opt.id
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
@@ -417,7 +481,12 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               <select
                 aria-label="Minimum minutes"
                 value={minMinutes}
-                onChange={(event) => onMinMinutesChange(Number(event.target.value))}
+                onChange={(event) => {
+                  const nextMins = Number(event.target.value);
+                  if (nextMins === minMinutes) return;
+                  onMinMinutesChange(nextMins);
+                  emitFilterTelemetry('min_minutes', { minMinutes: nextMins });
+                }}
                 className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 text-xs font-medium text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
               >
                 {PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS.map((mins) => (
@@ -440,7 +509,11 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                 key={preset.id}
                 type="button"
                 aria-pressed={metric === preset.id}
-                onClick={() => onMetricChange(preset.id)}
+                onClick={() => {
+                  if (preset.id === metric) return;
+                  onMetricChange(preset.id);
+                  emitFilterTelemetry('metric', { metric: preset.id });
+                }}
                 className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-lg text-xs font-medium border transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   metric === preset.id
                     ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
@@ -533,7 +606,14 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
             <div>
               <button
                 type="button"
-                onClick={onResetFilters}
+                onClick={() => {
+                  onResetFilters();
+                  emitFilterTelemetry('reset', {
+                    scope: 'everyone',
+                    position: 'ALL',
+                    minMinutes: 0,
+                  });
+                }}
                 className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Reset filters
@@ -655,6 +735,11 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
                       type="button"
                       onClick={() => {
                         if (row.playerRecord && onSelectPlayer) {
+                          captureEvent('league_player_leaders_drilldown', {
+                            surface: 'summary_card',
+                            source: 'my_club',
+                            metric,
+                          });
                           onSelectPlayer(row.playerRecord);
                         }
                       }}

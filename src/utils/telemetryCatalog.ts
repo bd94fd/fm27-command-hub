@@ -222,6 +222,21 @@ type LeagueReportViewModeValue =
   | 'charts'
   | 'bargain_markets'
   | 'player_leaders';
+export type LeaguePlayerLeadersFilterControlValue =
+  'scope' | 'position' | 'min_minutes' | 'metric' | 'reset';
+export type LeaguePlayerLeadersScopeValue = 'everyone' | 'my_club' | 'external';
+export type LeaguePlayerLeadersPositionValue = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
+export type LeaguePlayerLeadersMetricValue =
+  | 'top_scorers'
+  | 'goals_per_90'
+  | 'assists_per_90'
+  | 'finishing_vs_xg'
+  | 'peer_adjusted_rating'
+  | 'average_rating'
+  | 'key_passes_per_90'
+  | 'defensive_output';
+export type LeaguePlayerLeadersDrilldownSurfaceValue = 'table_row' | 'summary_card';
+export type LeaguePlayerLeadersDrilldownSourceValue = 'my_club' | 'external';
 type MentoringMapActionValue = 'view_mode_changed' | 'group_filter_changed';
 type MentoringMapViewModeValue = 'chart' | 'list';
 type MentoringMapGroupScopeValue = 'all' | 'group';
@@ -416,7 +431,12 @@ WS:squad|training|tactics|recruitment|matches
 WT:table|analytics|compare|training|progression|team|individual|pitch|prep|setpieces|decisions|shortlist|audit|raids|matches|trends
 CPC:navigation|formation_preset|squad_player|staff|scout_target|recent|settings
 CPI:keyboard|pointer
-LV:standings|finances|all|projections|charts|bargain_markets
+LV:standings|finances|all|projections|charts|bargain_markets|player_leaders
+LPLC:scope|position|min_minutes|metric|reset
+LPLS:everyone|my_club|external
+LPLM:top_scorers|goals_per_90|assists_per_90|finishing_vs_xg|peer_adjusted_rating|average_rating|key_passes_per_90|defensive_output
+LPLU:table_row|summary_card
+LPLD:my_club|external
 MA:view_mode_changed|group_filter_changed
 MV:chart|list
 MG:all|group
@@ -550,6 +570,8 @@ chronicle_chapter_restored:chapter_count=i
 chronicle_chapter_reordered:direction=CD,chapter_count=i
 league_report_scope_changed:scope=LS
 league_report_view_changed:view_mode=LV
+league_player_leaders_filtered:control=LPLC,scope=LPLS,position=YIP,min_minutes=i,metric=LPLM,result_count=i
+league_player_leaders_drilldown:surface=LPLU,source=LPLD,metric=LPLM
 league_rival_drawer_opened:is_next_opponent=b
 league_report_table_sorted:sort_key=LK,direction=SD
 league_report_analyst_handoff:kind=LH
@@ -1197,6 +1219,19 @@ export type AnalyticsEventProperties = {
     flagged_only: boolean;
     has_search: boolean;
     result_count: number;
+  };
+  league_player_leaders_filtered: {
+    control: LeaguePlayerLeadersFilterControlValue;
+    scope: LeaguePlayerLeadersScopeValue;
+    position: LeaguePlayerLeadersPositionValue;
+    min_minutes: number;
+    metric: LeaguePlayerLeadersMetricValue;
+    result_count: number;
+  };
+  league_player_leaders_drilldown: {
+    surface: LeaguePlayerLeadersDrilldownSurfaceValue;
+    source: LeaguePlayerLeadersDrilldownSourceValue;
+    metric: LeaguePlayerLeadersMetricValue;
   };
 };
 

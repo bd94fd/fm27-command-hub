@@ -26,6 +26,8 @@ import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { LeagueReportPanel } from './LeagueReportPanel';
 import { ClubBaselineStrip } from './shell/ClubBaselineStrip';
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../utils/usageSignals';
 
 function makePlayer(
   overrides: Partial<PlayerRecord> & { id: string; name: string; position: string },
@@ -2553,5 +2555,215 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all (124)' }));
     assert.equal(tableContainer.querySelectorAll('tbody tr').length, 124);
     assert.equal(screen.queryByTestId('player-leaders-pagination'), null);
+  });
+
+  test('Player Leaders emits view_mode, filter, reset, and drill-down telemetry without PII and honors opt-out', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    setUsageSignalsEnabled(true);
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_player_leaders_panel_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const ownStriker = makePlayer({
+      id: 'pl-own-1',
+      name: 'Oliver Grant',
+      position: 'ST',
+      minutes: 1080,
+      goals: 12,
+      xG: 8.5,
+      rating: 7.45,
+    });
+    const externalTarget: RecruitmentTarget = {
+      uid: 9101,
+      name: 'Mateo Silva',
+      age: 23,
+      nationality: 'ESP',
+      primaryPosition: 'ST',
+      currentClub: 'Kingsport United',
+      clubCountry: 'England',
+      isFreeAgent: false,
+      contractExpiryMonths: 36,
+      demandedWageEur: 45_000,
+      attributes: { finishing: 16 },
+      seasonStats: {
+        minutes: 990,
+        starts: 11,
+        subApps: 0,
+        averageRating: 7.38,
+        goals: 10,
+        expectedGoals: 7.2,
+        assists: 2,
+        expectedAssists: 1.8,
+        keyPasses: 18,
+        tacklesCompleted: 8,
+        interceptions: 4,
+        goalsPer90: 0.91,
+        assistsPer90: 0.18,
+        xGPer90: 0.65,
+        xAPer90: 0.16,
+        keyPassesPer90: 1.64,
+        tacklesIntPer90: 1.09,
+        goalsMinusXg: 2.8,
+        assistsMinusXa: 0.2,
+        leaguePeerMedianRating: 7.05,
+        ratingVsLeaguePeer: 0.33,
+      },
+    };
+
+    const selectedPlayers: string[] = [];
+    const openedTargets: string[] = [];
+
+    try {
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <LeagueReportPanel
+            clubName="Albion Rovers"
+            players={[ownStriker]}
+            shortlistOverlayTargets={[externalTarget]}
+            leagueStanding={{
+              competitionName: 'Premier League',
+              position: 2,
+              totalTeams: 16,
+              played: 22,
+              won: 14,
+              drawn: 5,
+              lost: 3,
+              goalsFor: 44,
+              goalsAgainst: 20,
+              goalDiff: 24,
+              points: 47,
+              nextOpponentStanding: null,
+              top5: [],
+              rows: make16ClubRows().slice(0, 4),
+            }}
+            divisionBenchmarks={SAMPLE_BENCHMARKS}
+            onSelectPlayer={(player) => selectedPlayers.push(player.id)}
+            onOpenShortlistTarget={(target) => openedTargets.push(target.name)}
+          />
+        </CurrencyProvider>,
+      );
+
+      // 1. Mode switch emits league_report_view_changed with view_mode: 'player_leaders'
+      fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+      await waitFor(() => {
+        assert.ok(screen.getByTestId('player-leaders-table'));
+        assert.ok(screen.getByTestId('player-leaders-summary-card'));
+      });
+      assert.ok(
+        captured.some(
+          (entry) =>
+            entry.event === 'league_report_view_changed' &&
+            entry.properties?.view_mode === 'player_leaders',
+        ),
+      );
+
+      // 2. Scope, position, min_minutes, and metric filter changes emit league_player_leaders_filtered
+      fireEvent.click(screen.getByRole('button', { name: 'External' }));
+      fireEvent.click(screen.getByRole('button', { name: 'FWD' }));
+      fireEvent.change(screen.getByLabelText('Minimum minutes'), { target: { value: '270' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Top Scorers' }));
+
+      const filterEvents = captured.filter(
+        (entry) => entry.event === 'league_player_leaders_filtered',
+      );
+      assert.deepEqual(
+        filterEvents.map((entry) => entry.properties?.control),
+        ['scope', 'position', 'min_minutes', 'metric'],
+      );
+      assert.equal(filterEvents[0].properties?.scope, 'external');
+      assert.equal(filterEvents[0].properties?.result_count, 1);
+      assert.equal(filterEvents[1].properties?.position, 'FWD');
+      assert.equal(filterEvents[2].properties?.min_minutes, 270);
+      assert.equal(filterEvents[3].properties?.metric, 'top_scorers');
+
+      // 3. Table row drilldown for external target
+      const table = screen.getByTestId('player-leaders-table');
+      const externalButton = Array.from(
+        table.querySelectorAll('button') as Iterable<HTMLButtonElement>,
+      ).find((btn) => btn.textContent?.includes('Mateo Silva'));
+      assert.ok(externalButton);
+      fireEvent.click(externalButton);
+      assert.deepEqual(openedTargets, ['Mateo Silva']);
+
+      // 4. Switch to empty result (GK) and click Reset filters
+      fireEvent.click(screen.getByRole('button', { name: 'GK' }));
+      await waitFor(() => {
+        assert.ok(screen.getByTestId('player-leaders-empty'));
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+      await waitFor(() => {
+        assert.ok(screen.getByTestId('player-leaders-table'));
+      });
+
+      const resetEvent = captured
+        .filter((entry) => entry.event === 'league_player_leaders_filtered')
+        .at(-1);
+      assert.equal(resetEvent?.properties?.control, 'reset');
+      assert.equal(resetEvent?.properties?.scope, 'everyone');
+      assert.equal(resetEvent?.properties?.position, 'ALL');
+      assert.equal(resetEvent?.properties?.min_minutes, 0);
+      assert.equal(resetEvent?.properties?.result_count, 2);
+
+      // 5. Table row drilldown for own-club player and summary card drilldown
+      const ownTableButton = Array.from(
+        screen
+          .getByTestId('player-leaders-table')
+          .querySelectorAll('button') as Iterable<HTMLButtonElement>,
+      ).find((btn) => btn.textContent?.includes('Oliver Grant'));
+      assert.ok(ownTableButton);
+      fireEvent.click(ownTableButton);
+
+      const summaryCardButton = Array.from(
+        screen
+          .getByTestId('player-leaders-summary-card')
+          .querySelectorAll('button') as Iterable<HTMLButtonElement>,
+      ).find((btn) => btn.textContent?.includes('Oliver Grant'));
+      assert.ok(summaryCardButton);
+      fireEvent.click(summaryCardButton);
+      assert.deepEqual(selectedPlayers, ['pl-own-1', 'pl-own-1']);
+
+      const drilldowns = captured.filter(
+        (entry) => entry.event === 'league_player_leaders_drilldown',
+      );
+      assert.deepEqual(
+        drilldowns.map((entry) => ({
+          surface: entry.properties?.surface,
+          source: entry.properties?.source,
+          metric: entry.properties?.metric,
+        })),
+        [
+          { surface: 'table_row', source: 'external', metric: 'top_scorers' },
+          { surface: 'table_row', source: 'my_club', metric: 'top_scorers' },
+          { surface: 'summary_card', source: 'my_club', metric: 'top_scorers' },
+        ],
+      );
+
+      // Verify zero PII leaked into captured properties
+      const serialized = JSON.stringify(captured);
+      assert.equal(serialized.includes('Oliver Grant'), false);
+      assert.equal(serialized.includes('Mateo Silva'), false);
+      assert.equal(serialized.includes('Albion Rovers'), false);
+
+      // 6. Opt-out suppresses subsequent Player Leaders telemetry
+      const countBeforeOptOut = captured.length;
+      setUsageSignalsEnabled(false);
+      fireEvent.click(screen.getByRole('button', { name: 'My Club' }));
+      fireEvent.click(summaryCardButton);
+      assert.equal(captured.length, countBeforeOptOut);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });
