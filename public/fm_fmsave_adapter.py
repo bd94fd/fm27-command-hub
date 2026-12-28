@@ -4396,10 +4396,14 @@ def extract_club_injuries_fast(
                 if squad_uids and sp.uid not in squad_uids:
                     continue
                 inj_date = decode_date(section, row_off + layout.date_offset)
-                # Typed rows store expected return date; active if return date >= game_date
-                is_active = (
-                    game_date is not None and inj_date is not None and inj_date >= game_date
-                )
+                # Typed rows store expected return date; active if return date is unset or >= game_date
+                if inj_date is None or game_date is None:
+                    is_active = True
+                else:
+                    try:
+                        is_active = inj_date >= game_date
+                    except TypeError:
+                        is_active = True
                 if not is_active:
                     continue
                 type_id = fv[subj_idx]

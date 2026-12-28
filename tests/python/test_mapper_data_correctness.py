@@ -816,5 +816,273 @@ class TestR468CompactDivisionBenchmarks(unittest.TestCase):
             mapper._evict_finished_player_phase_cache = orig_evict_player
 
 
+class _FakeSuspensionScope(StrEnum):
+    EUROPE = "europe"
+    LEAGUE = "league"
+    CUP = "cup"
+    ALL = "all"
+
+
+class _FakeMatchOutcome(StrEnum):
+    WIN = "win"
+    DRAW = "draw"
+    LOSS = "loss"
+
+
+class TestSuspensionScopeAndFallback(unittest.TestCase):
+    def test_normalize_suspension_scope_recognizes_europe_token(self) -> None:
+        self.assertEqual(mapper._normalize_suspension_scope("", _FakeSuspensionScope.EUROPE), "continental")
+        self.assertEqual(mapper._normalize_suspension_scope("", "europe"), "continental")
+        self.assertEqual(mapper._normalize_suspension_scope("UEFA Champions League", None), "continental")
+        self.assertEqual(mapper._normalize_suspension_scope("UEFA Europa League", None), "continental")
+        self.assertEqual(mapper._normalize_suspension_scope("FA Cup", _FakeSuspensionScope.CUP), "cup")
+        self.assertEqual(mapper._normalize_suspension_scope("", _FakeSuspensionScope.ALL), "all")
+        self.assertEqual(mapper._normalize_suspension_scope("Premier League", _FakeSuspensionScope.LEAGUE), "league")
+
+    def test_append_suspension_ban_classifies_unnamed_europe_ban_as_continental(self) -> None:
+        results: list[dict[str, object]] = []
+        seen: set[tuple[int, str, int]] = set()
+        players = {101: "Alice", 102: "Bob", 103: "Carol", 104: "Dan"}
+
+        # Unnamed SuspensionScope.EUROPE ban -> continental / "European Competition"
+        euro_ban = SimpleNamespace(
+            competition_id=None,
+            competition_name=None,
+            scope=_FakeSuspensionScope.EUROPE,
+            matches_remaining=2,
+            reason="Red Card",
+        )
+        self.assertTrue(mapper._append_suspension_ban(euro_ban, 101, players, {}, seen, results))
+        # Duplicate is deduplicated
+        self.assertFalse(mapper._append_suspension_ban(euro_ban, 101, players, {}, seen, results))
+
+        # Named UEFA competition preserves exact competition name
+        ucl_ban = SimpleNamespace(
+            competition_id=500,
+            competition_name=None,
+            scope=_FakeSuspensionScope.EUROPE,
+            matches_remaining=1,
+            reason="Yellow Cards",
+        )
+        self.assertTrue(
+            mapper._append_suspension_ban(ucl_ban, 102, players, {500: "UEFA Champions League"}, seen, results)
+        )
+
+        # Named cup ban remains cup
+        cup_ban = SimpleNamespace(
+            competition_id=None,
+            competition_name="Croky Cup",
+            scope=_FakeSuspensionScope.CUP,
+            matches_remaining=1,
+            reason="Two Bookings",
+        )
+        self.assertTrue(mapper._append_suspension_ban(cup_ban, 103, players, {}, seen, results))
+
+        # Unnamed domestic league ban keeps "Domestic League" / "league"
+        league_ban = SimpleNamespace(
+            competition_id=None,
+            competition_name=None,
+            scope=_FakeSuspensionScope.LEAGUE,
+            matches_remaining=3,
+            reason="Violent Conduct",
+        )
+        self.assertTrue(mapper._append_suspension_ban(league_ban, 104, players, {}, seen, results))
+
+        self.assertEqual(len(results), 4)
+        self.assertEqual(results[0]["scope"], "continental")
+        self.assertEqual(results[0]["competitionName"], "European Competition")
+        self.assertEqual(results[1]["scope"], "continental")
+        self.assertEqual(results[1]["competitionName"], "UEFA Champions League")
+        self.assertEqual(results[2]["scope"], "cup")
+        self.assertEqual(results[2]["competitionName"], "Croky Cup")
+        self.assertEqual(results[3]["scope"], "league")
+        self.assertEqual(results[3]["competitionName"], "Domestic League")
+
+
+class TestLeagueTableFormDerivation(unittest.TestCase):
+    def test_step_league_table_derives_form_from_matches_and_preserves_legacy_form(self) -> None:
+        row_short = SimpleNamespace(
+            club_uid=101,
+            club_name="Short Matches FC",
+            position=1,
+            played=3,
+            won=2,
+            drawn=1,
+            lost=0,
+            goals_for=6,
+            goals_against=2,
+            points=7,
+            matches=[
+                SimpleNamespace(outcome=_FakeMatchOutcome.WIN),
+                SimpleNamespace(outcome=_FakeMatchOutcome.DRAW),
+                SimpleNamespace(outcome=None),
+                SimpleNamespace(outcome="cancelled"),
+                SimpleNamespace(outcome=_FakeMatchOutcome.WIN),
+            ],
+        )
+        row_long = SimpleNamespace(
+            club_uid=102,
+            club_name="Long Matches FC",
+            position=2,
+            played=7,
+            won=4,
+            drawn=1,
+            lost=2,
+            goals_for=12,
+            goals_against=8,
+            points=13,
+            matches=[
+                SimpleNamespace(outcome=_FakeMatchOutcome.LOSS),
+                SimpleNamespace(outcome=_FakeMatchOutcome.LOSS),
+                SimpleNamespace(outcome=_FakeMatchOutcome.WIN),
+                SimpleNamespace(outcome=_FakeMatchOutcome.DRAW),
+                SimpleNamespace(outcome=_FakeMatchOutcome.WIN),
+                SimpleNamespace(outcome=_FakeMatchOutcome.WIN),
+                SimpleNamespace(outcome=_FakeMatchOutcome.LOSS),
+            ],
+        )
+        row_empty = SimpleNamespace(
+            club_uid=103,
+            club_name="Empty Matches FC",
+            position=3,
+            played=0,
+            won=0,
+            drawn=0,
+            lost=0,
+            goals_for=0,
+            goals_against=0,
+            points=0,
+            matches=[],
+        )
+        row_legacy = SimpleNamespace(
+            club_uid=104,
+            club_name="Legacy Form FC",
+            position=4,
+            played=4,
+            won=2,
+            drawn=1,
+            lost=1,
+            goals_for=5,
+            goals_against=4,
+            points=7,
+            form=["w", "d", "l", "w"],
+        )
+        fake_lt = SimpleNamespace(
+            competition_id=50,
+            competition_name="First Division",
+            club_count=4,
+            rows=[row_short, row_long, row_empty, row_legacy],
+        )
+
+        orig_fast_lt = mapper._extract_club_league_table_and_rules_fast
+        orig_evict_span = mapper._evict_finished_span_phase_cache
+        orig_evict_player = mapper._evict_finished_player_phase_cache
+        saved_state = dict(mapper._STATE)
+        try:
+            mapper._extract_club_league_table_and_rules_fast = lambda _s, _c: (fake_lt, row_short, {})
+            mapper._evict_finished_span_phase_cache = lambda _s: None
+            mapper._evict_finished_player_phase_cache = lambda _s: None
+            mapper._STATE.update(
+                {
+                    "save": SimpleNamespace(clubs=lambda: []),
+                    "club_uid": 101,
+                    "club_division_id": 50,
+                    "import_scope": "club_only",
+                    "fast_sync": True,
+                    "defer_division_benchmarks": False,
+                    "compact_club_benchmarks": None,
+                    "competition_rules": {},
+                    "division_benchmarks": None,
+                    "comp_name_by_id": {50: "First Division"},
+                    "played_matches": [],
+                    "upcoming_fixtures": [],
+                }
+            )
+
+            mapper.step_league_table()
+
+            rows_by_uid = {r["clubUid"]: r for r in mapper._STATE["league_standing"]["rows"]}
+            self.assertEqual(rows_by_uid[101]["form"], ["W", "D", "W"])
+            self.assertEqual(rows_by_uid[102]["form"], ["W", "D", "W", "W", "L"])
+            self.assertEqual(rows_by_uid[103]["form"], [])
+            self.assertEqual(rows_by_uid[104]["form"], ["W", "D", "L", "W"])
+        finally:
+            mapper._extract_club_league_table_and_rules_fast = orig_fast_lt
+            mapper._evict_finished_span_phase_cache = orig_evict_span
+            mapper._evict_finished_player_phase_cache = orig_evict_player
+            mapper._STATE.clear()
+            mapper._STATE.update(saved_state)
+
+
+class TestStepFixturesTeamMatchStatsDelegation(unittest.TestCase):
+    def test_step_fixtures_full_sync_skips_team_match_stats_and_avoids_colliding_team_id_corruption(self) -> None:
+        tms_calls = 0
+
+        def _fail_if_called() -> list[object]:
+            nonlocal tms_calls
+            tms_calls += 1
+            return [SimpleNamespace(team_id=500, date=date(2027, 3, 1))]
+
+        fixtures = [
+            SimpleNamespace(
+                id="m1",
+                date=date(2027, 3, 1),
+                home_club_uid=500,
+                home_team_slot=0,
+                away_club_uid=600,
+                away_team_slot=0,
+                home_club_name="My Club",
+                away_club_name="Rival FC",
+                competition_id=10,
+                competition_name=None,
+                is_friendly=False,
+                played=True,
+                home_goals=2,
+                away_goals=1,
+            ),
+        ]
+        sentinel_tms = [{"matchId": "existing", "opponent": "Real Opponent"}]
+
+        orig_fast_fix = mapper._extract_club_fixtures_fast
+        saved_state = dict(mapper._STATE)
+        try:
+            mapper._extract_club_fixtures_fast = lambda _s, _c: None
+            mapper._STATE.update(
+                {
+                    "save": SimpleNamespace(
+                        team_match_stats=_fail_if_called,
+                        fixtures=lambda: fixtures,
+                    ),
+                    "club_uid": 500,
+                    "first_team_id": 9999,
+                    "game_date": date(2027, 3, 15),
+                    "comp_name_by_id": {10: "First Division"},
+                    "team_match_stats": list(sentinel_tms),
+                    "played_matches": [],
+                    "upcoming_fixtures": [],
+                    "warnings": [],
+                    "step_timings_ms": {},
+                }
+            )
+
+            res = json.loads(mapper.step_fixtures(fast_sync=False))
+
+            self.assertEqual(tms_calls, 0, "step_fixtures must not scan save.team_match_stats()")
+            self.assertEqual(mapper._STATE["team_match_stats"], sentinel_tms)
+            self.assertEqual(res["playedCount"], 1)
+            self.assertEqual(res["upcomingCount"], 0)
+            played = mapper._STATE["played_matches"][0]
+            self.assertEqual(played["opponent"], "Rival FC")
+            self.assertIsNone(played["xGFor"])
+            self.assertIsNone(played["xGAgainst"])
+            self.assertIsNone(played["possession"])
+            self.assertIsNone(played["passCompletion"])
+            self.assertIsNone(played["shotsFor"])
+        finally:
+            mapper._extract_club_fixtures_fast = orig_fast_fix
+            mapper._STATE.clear()
+            mapper._STATE.update(saved_state)
+
+
 if __name__ == "__main__":
     unittest.main()
