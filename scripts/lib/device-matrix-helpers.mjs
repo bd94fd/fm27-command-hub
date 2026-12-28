@@ -7,6 +7,9 @@
  * unit tests and Chromium runs never require Playwright.
  */
 
+import { readFileSync, statSync } from 'node:fs';
+import { buildBuiltinCampaignSeed } from './campaign-seed.mjs';
+
 export const MATRIX_TABS = [
   'Hub & Analyst',
   'Squad',
@@ -19,6 +22,97 @@ export const MATRIX_TABS = [
 export const MIN_INPUT_FONT_PX = 16;
 
 export const STATE_KEY = 'fm27_command_hub_state_v1';
+
+export const MAX_SEED_FILE_BYTES = 5_000_000;
+
+/**
+ * Populated sub-views and modals swept by Chromium and WebKit device matrices
+ * when running with a seeded campaign state (`--seed=builtin` or `--seed=<file>`).
+ */
+export const MATRIX_SEEDED_VIEWS = [
+  {
+    kind: 'subview',
+    label: 'Hub — Finances',
+    tab: 'Hub & Analyst',
+    subTabMatch: '^(Finances|Balance)\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Squad — Progression',
+    tab: 'Squad',
+    subTabMatch: '^Progress(?:ion)?\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Squad — Training',
+    tab: 'Squad',
+    subTabMatch: '^Training\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Tactics — Match Prep',
+    tab: 'Tactics & Corners',
+    subTabMatch: '^Match Prep\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Transfers — Shortlist',
+    tab: 'Transfers',
+    subTabMatch: '^Shortlist\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Transfers — Contract Horizon',
+    tab: 'Transfers',
+    subTabMatch: '^Decisions\\b',
+    expandSummaryMatch: 'Longer-term contracts',
+  },
+  {
+    kind: 'modal',
+    label: 'Modal — Share Report',
+    tab: 'Hub & Analyst',
+    opener: 'share-report',
+    dialogSelector: '[role="dialog"][aria-modal="true"]',
+  },
+  {
+    kind: 'modal',
+    label: 'Modal — Scout Target Detail',
+    tab: 'Transfers',
+    subTabMatch: '^Shortlist\\b',
+    opener: 'scout-target-detail',
+    dialogSelector: '[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]',
+  },
+];
+
+/**
+ * Resolves `--seed` for Chromium and WebKit device matrices:
+ *  - falsy -> `null` (unseeded empty shell)
+ *  - `'builtin'` -> `buildBuiltinCampaignSeed()`
+ *  - file path -> validated JSON string (<= 5 MB, starts with `{`)
+ * @param {string | null | undefined} seedArg
+ * @returns {string | null}
+ */
+export function resolveMatrixSeed(seedArg) {
+  if (!seedArg) return null;
+  const trimmed = String(seedArg).trim();
+  if (!trimmed) return null;
+  if (trimmed === 'builtin') {
+    return buildBuiltinCampaignSeed();
+  }
+  const size = statSync(trimmed).size;
+  if (size > MAX_SEED_FILE_BYTES) {
+    throw new Error(
+      `Seed file is ${(size / 1e6).toFixed(1)} MB. Expected a JSON copy of ${STATE_KEY}, not a save.`,
+    );
+  }
+  const raw = readFileSync(trimmed, 'utf8');
+  if (!raw.trim().startsWith('{')) {
+    throw new Error(
+      `Seed file is not JSON: ${trimmed}. Copy ${STATE_KEY} from localStorage instead.`,
+    );
+  }
+  return raw;
+}
 
 /**
  * Parses CLI `--key` / `--key=value` flags against a per-script defaults map.
@@ -59,12 +153,12 @@ export function buildDeviceMatrixProbe(minTapPx, minInputFontPx = MIN_INPUT_FONT
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) return false;
-    if (rect.top > window.innerHeight || rect.bottom < 0) return false;
     const style = getComputedStyle(el);
     if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) < 0.05) return false;
     if (el.closest('[aria-hidden="true"]')) return false;
     // Visually-hidden skip links and screen-reader text are not tappable.
     if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)') return false;
+    if (style.clipPath === 'inset(50%)') return false;
     if (rect.width <= 1 && rect.height <= 1 && style.position === 'absolute') return false;
     return true;
   };
@@ -82,14 +176,16 @@ export function buildDeviceMatrixProbe(minTapPx, minInputFontPx = MIN_INPUT_FONT
     });
   }
 
-  // iOS zooms the page when a focused input is under 16px, so this is a real defect, not a preference.
-  const zoomRisk = [...document.querySelectorAll('input:not([type="hidden"]), select, textarea')]
-    .filter((el) => visible(el) && !['checkbox', 'radio', 'file'].includes(el.type))
-    .map((el) => ({
-      fontSize: parseFloat(getComputedStyle(el).fontSize),
-      label: (el.getAttribute('aria-label') || el.placeholder || el.type || el.tagName).slice(0, 32),
-    }))
-    .filter((entry) => entry.fontSize < MIN_FONT);
+  // iOS zooms the page when a focused input is under 16px, so this is a real defect on touch viewports.
+  const zoomRisk = MIN_FONT > 0
+    ? [...document.querySelectorAll('input:not([type="hidden"]), select, textarea')]
+        .filter((el) => visible(el) && !['checkbox', 'radio', 'file'].includes(el.type))
+        .map((el) => ({
+          fontSize: parseFloat(getComputedStyle(el).fontSize),
+          label: (el.getAttribute('aria-label') || el.placeholder || el.type || el.tagName).slice(0, 32),
+        }))
+        .filter((entry) => entry.fontSize < MIN_FONT)
+    : [];
 
   const clipped = [];
   for (const el of document.querySelectorAll('h1, h2, h3, p, span, td')) {
@@ -165,11 +261,194 @@ export function collectTabFailures(
     }
     if (!tab.opened) {
       const detail =
-        typeof unopenedMessage === 'function' ? unopenedMessage(tab.tab) : unopenedMessage;
+        tab.openError ||
+        (typeof unopenedMessage === 'function' ? unopenedMessage(tab.tab) : unopenedMessage);
       failures.push(`${tab.tab}: ${detail}`);
     }
   }
   return failures;
+}
+
+/**
+ * Navigates to a configured populated sub-view or opens a modal inside a seeded
+ * device-matrix session. Works identically across Chromium CDP and Playwright WebKit.
+ * @param {(expr: string) => Promise<unknown>} evaluate
+ * @param {(ms: number) => Promise<void>} sleep
+ * @param {(evaluate: (expr: string) => Promise<unknown>, sleep: (ms: number) => Promise<void>, label: string) => Promise<boolean>} clickTab
+ * @param {typeof MATRIX_SEEDED_VIEWS[number]} view
+ * @returns {Promise<{ opened: boolean; openError?: string }>}
+ */
+export async function openMatrixSeededView(evaluate, sleep, clickTab, view) {
+  const tabOpened = await clickTab(evaluate, sleep, view.tab);
+  if (!tabOpened) {
+    return { opened: false, openError: `parent tab "${view.tab}" could not be opened` };
+  }
+  await sleep(600);
+
+  if (view.subTabMatch) {
+    const findAndClickSubTab = `(() => {
+      const re = new RegExp(${JSON.stringify(view.subTabMatch)}, 'i');
+      const candidates = [...document.querySelectorAll('main [role="tab"], main button')].filter(
+        (el) => el.getClientRects().length > 0,
+      );
+      const tabMatch = candidates.find(
+        (el) =>
+          el.getAttribute('role') === 'tab' &&
+          re.test((el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      const btn =
+        tabMatch ||
+        candidates.find((el) =>
+          re.test((el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim()),
+        );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.click();
+      return true;
+    })()`;
+    let subOpened = await evaluate(findAndClickSubTab);
+    if (!subOpened && /^Hub\b/i.test(view.tab)) {
+      const returnedToHub = await evaluate(`(() => {
+        const backBtn = [...document.querySelectorAll('main button, nav[aria-label="Mobile sections"] button')].find(
+          (b) => b.getClientRects().length > 0 && /^(?:←\\s*)?Hub$/i.test((b.innerText || b.textContent || '').replace(/\\s+/g, ' ').trim()),
+        );
+        if (!backBtn) return false;
+        backBtn.click();
+        return true;
+      })()`);
+      if (returnedToHub) {
+        await sleep(500);
+        subOpened = await evaluate(findAndClickSubTab);
+      }
+    }
+    if (!subOpened) {
+      return { opened: false, openError: `sub-view selector /${view.subTabMatch}/i not found` };
+    }
+    await sleep(700);
+  }
+
+  if (view.expandSummaryMatch) {
+    const expanded = await evaluate(`(() => {
+      const re = new RegExp(${JSON.stringify(view.expandSummaryMatch)}, 'i');
+      const summary = [...document.querySelectorAll('main details > summary')].find(
+        (el) => el.getClientRects().length > 0 && re.test((el.textContent || '').trim()),
+      );
+      if (!summary) return false;
+      const details = summary.closest('details');
+      if (details && !details.open) {
+        summary.scrollIntoView({ block: 'center' });
+        summary.click();
+      }
+      return true;
+    })()`);
+    if (!expanded) {
+      return {
+        opened: false,
+        openError: `summary "${view.expandSummaryMatch}" could not be expanded`,
+      };
+    }
+    await sleep(500);
+  }
+
+  if (view.kind === 'modal') {
+    let triggered = false;
+    if (view.opener === 'share-report') {
+      triggered = Boolean(
+        await evaluate(`(async () => {
+          const direct = [...document.querySelectorAll('button')].find(
+            (b) => b.getClientRects().length > 0 && /Share and export/i.test(b.getAttribute('aria-label') || ''),
+          );
+          if (direct) {
+            direct.click();
+            return true;
+          }
+          const overflowBtn = [...document.querySelectorAll('header button')].find(
+            (b) => b.getClientRects().length > 0 && /More actions/i.test(b.getAttribute('aria-label') || ''),
+          );
+          if (overflowBtn) {
+            overflowBtn.click();
+            await new Promise((r) => setTimeout(r, 250));
+            const menu = document.getElementById('desktop-header-overflow-menu') || document;
+            const item = [...menu.querySelectorAll('[role="menuitem"], button')].find(
+              (b) => b.getClientRects().length > 0 && /Share/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '')),
+            );
+            if (item) {
+              item.click();
+              return true;
+            }
+          }
+          const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
+          const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
+          const more =
+            (menuBtn && menuBtn.getClientRects().length > 0 ? menuBtn : null) ||
+            (nav ? [...nav.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'More') : null);
+          if (more) {
+            more.click();
+            await new Promise((r) => setTimeout(r, 400));
+            const sheet = document.getElementById('mobile-more-sheet') || document;
+            const item = [...sheet.querySelectorAll('button')].find(
+              (b) =>
+                b.getClientRects().length > 0 &&
+                /Share and export|Share & Export|Share/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '')),
+            );
+            if (item) {
+              item.click();
+              return true;
+            }
+          }
+          return false;
+        })()`),
+      );
+    } else if (view.opener === 'scout-target-detail') {
+      triggered = Boolean(
+        await evaluate(`(() => {
+          const btn = [...document.querySelectorAll('main h3 button')].find(
+            (b) => b.getClientRects().length > 0 && (b.textContent || '').trim().length > 0,
+          );
+          if (!btn) return false;
+          btn.scrollIntoView({ block: 'center' });
+          btn.click();
+          return true;
+        })()`),
+      );
+    }
+    if (!triggered) {
+      return { opened: false, openError: `modal trigger "${view.opener}" not found` };
+    }
+    await sleep(700);
+    const dialogVisible = Boolean(
+      await evaluate(`(() => {
+        const dialog = document.querySelector(${JSON.stringify(view.dialogSelector || '[role="dialog"][aria-modal="true"]')});
+        return Boolean(dialog && dialog.getClientRects().length > 0);
+      })()`),
+    );
+    if (!dialogVisible) {
+      return { opened: false, openError: `modal dialog did not appear for "${view.label}"` };
+    }
+  }
+
+  return { opened: true };
+}
+
+/**
+ * Closes any open modal dialog after probing it in a device-matrix sweep.
+ * @param {(expr: string) => Promise<unknown>} evaluate
+ * @param {() => Promise<void>} pressEscape
+ * @param {(ms: number) => Promise<void>} sleep
+ */
+export async function closeMatrixModal(evaluate, pressEscape, sleep) {
+  await pressEscape();
+  await sleep(350);
+  await evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+    if (!dialog) return true;
+    const closeBtn = [...dialog.querySelectorAll('button')].find(
+      (b) => b.getClientRects().length > 0 && /Close/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()),
+    );
+    if (closeBtn) closeBtn.click();
+    return true;
+  })()`).catch(() => null);
+  await sleep(250);
 }
 
 export const GEMINI_API_KEY_ERROR_RE = /GEMINI_API_KEY/i;

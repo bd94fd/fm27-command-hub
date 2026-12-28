@@ -542,16 +542,20 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                       slot.rating !== null
                         ? `${fullPlayerName} (${slot.label}) — ${slot.rating.toFixed(2)}`
                         : `${fullPlayerName} (${slot.label})`;
-                    const nodeAriaLabelParts = [`${slot.label}: ${fullPlayerName}`];
+                    const visibleLabel =
+                      slot.rating !== null
+                        ? `${slot.label} ${displayName} ${slot.rating.toFixed(2)}`
+                        : `${slot.label} ${displayName}`;
+                    const detailParts = [fullPlayerName];
                     if (slot.rating !== null) {
-                      nodeAriaLabelParts.push(`rating ${slot.rating.toFixed(2)}`);
+                      detailParts.push(`rating ${slot.rating.toFixed(2)}`);
                     }
                     if (displayLegend) {
-                      nodeAriaLabelParts.push(
-                        slot.isNewArrival ? 'New arrival' : 'Returning starter',
-                      );
+                      detailParts.push(slot.isNewArrival ? 'New arrival' : 'Returning starter');
                     }
-                    const nodeAriaLabel = selectable ? nodeAriaLabelParts.join(', ') : undefined;
+                    const nodeAriaLabel = selectable
+                      ? `${visibleLabel} — ${detailParts.join(', ')}`
+                      : undefined;
 
                     return (
                       <g
@@ -566,7 +570,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                           selectable ? 'cursor-pointer focus:outline-none group' : undefined
                         }
                       >
-                        <title>{nodeTitle}</title>
+                        {!selectable && <title>{nodeTitle}</title>}
                         {selectable && (
                           <circle
                             cx={cx}
@@ -599,7 +603,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                           fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                         >
                           {slot.label}
-                        </text>
+                        </text>{' '}
                         <rect
                           x={pillX}
                           y={pillY}
@@ -620,18 +624,21 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
                           {displayName}
                         </text>
                         {slot.rating !== null && (
-                          <text
-                            aria-hidden={selectable ? 'true' : undefined}
-                            x={pillCenterX}
-                            y={cy + 49}
-                            textAnchor="middle"
-                            fill={ratingColor}
-                            fontSize={12}
-                            fontWeight={700}
-                            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                          >
-                            {slot.rating.toFixed(2)}
-                          </text>
+                          <>
+                            {' '}
+                            <text
+                              aria-hidden={selectable ? 'true' : undefined}
+                              x={pillCenterX}
+                              y={cy + 49}
+                              textAnchor="middle"
+                              fill={ratingColor}
+                              fontSize={12}
+                              fontWeight={700}
+                              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                            >
+                              {slot.rating.toFixed(2)}
+                            </text>
+                          </>
                         )}
                       </g>
                     );

@@ -216,10 +216,10 @@ describe('BestXiPitchCard (R840 SVG accessibility)', () => {
     );
 
     const gkNode = screen.getByRole('button', {
-      name: 'GK: Emiliano Martinez-Rodriguez, rating 7.34, Returning starter',
+      name: /GK .* 7\.34 — Emiliano Martinez-Rodriguez, rating 7\.34, Returning starter/,
     });
     const stNode = screen.getByRole('button', {
-      name: 'ST: Alexander Isaksson, New arrival',
+      name: /ST .* — Alexander Isaksson, New arrival/,
     });
 
     assert.equal(gkNode.tagName.toLowerCase(), 'g');
@@ -252,10 +252,10 @@ describe('BestXiPitchCard (R840 SVG accessibility)', () => {
     );
 
     const gkNode = screen.getByRole('button', {
-      name: 'GK: Emiliano Martinez-Rodriguez, rating 7.34',
+      name: /GK .* 7\.34 — Emiliano Martinez-Rodriguez, rating 7\.34$/,
     });
     const stNode = screen.getByRole('button', {
-      name: 'ST: Alexander Isaksson',
+      name: /ST .* — Alexander Isaksson$/,
     });
     assert.ok(gkNode);
     assert.ok(stNode);

@@ -114,7 +114,10 @@ export function buildBrowserSteps(browserMode, savePath = null) {
       label: 'ui:audit (seeded)',
       args: ['run', 'ui:audit', '--', '--seed=builtin'],
     });
-    browserSteps.push({ label: 'device:matrix', args: ['run', 'device:matrix'] });
+    browserSteps.push({
+      label: 'device:matrix (seeded)',
+      args: ['run', 'device:matrix', '--', '--seed=builtin'],
+    });
     return browserSteps;
   }
 
@@ -124,7 +127,10 @@ export function buildBrowserSteps(browserMode, savePath = null) {
   if (browserMode === 'ui' || browserMode === 'all') {
     if (savePath) {
       browserSteps.push({ label: 'ui:audit', args: ['run', 'ui:audit'] });
-      browserSteps.push({ label: 'device:matrix', args: ['run', 'device:matrix'] });
+      browserSteps.push({
+        label: 'device:matrix (seeded)',
+        args: ['run', 'device:matrix', '--', '--seed=builtin'],
+      });
       browserSteps.push({
         label: 'sanity:check',
         args: ['run', 'sanity:check', '--', `--save=${savePath}`],
@@ -146,7 +152,10 @@ export function buildBrowserSteps(browserMode, savePath = null) {
         label: 'a11y:audit (seeded)',
         args: ['run', 'a11y:audit', '--', '--seed=builtin'],
       });
-      browserSteps.push({ label: 'device:matrix', args: ['run', 'device:matrix'] });
+      browserSteps.push({
+        label: 'device:matrix (seeded)',
+        args: ['run', 'device:matrix', '--', '--seed=builtin'],
+      });
     }
   }
   if (browserMode === 'save' || browserMode === 'all') {

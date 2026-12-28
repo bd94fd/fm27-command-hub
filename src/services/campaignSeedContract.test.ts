@@ -9,8 +9,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   buildBuiltinCampaignSeed,
+  buildFastSyncCampaignSeed,
   buildProgressionArchiveSeed,
 } from '../../scripts/lib/campaign-seed.mjs';
+import { buildCashflowLedgerSummary } from '../utils/clubFinances';
 import { buildManagerActionRadar } from '../utils/managerActionRadar';
 import { buildOpponentConquestSummary } from '../utils/opponentConquest';
 import { buildPostDealBudgetLedger } from '../utils/postDealBudgetLedger';
@@ -585,4 +587,23 @@ test('R890: enriched seed covers R764-R768 and R799-R807 contracts with zero raw
   const legacyArchive = JSON.parse(legacyRaw) as ProgressionSnapshot[];
   const legacyDiff = computeProgressionDiff(legacyArchive[0]!, legacyArchive[1]!);
   assert.equal(legacyDiff.worldwideIntakeWave.available, false);
+});
+
+test('R891: buildBuiltinCampaignSeed seeds >=3 monthlyFinances records while buildFastSyncCampaignSeed stays empty', () => {
+  const builtin = JSON.parse(buildBuiltinCampaignSeed()) as {
+    hydratedFmSave?: HydratedSaveState;
+  };
+  const monthlyFinances = builtin.hydratedFmSave?.decodedPayload?.monthlyFinances ?? [];
+  assert.ok(
+    monthlyFinances.length >= 3,
+    `Expected >= 3 monthlyFinances records, got ${monthlyFinances.length}`,
+  );
+  const ledger = buildCashflowLedgerSummary(monthlyFinances);
+  assert.ok(ledger.months.length > 1, 'Cashflow ledger must expose > 1 month for UI disclosure');
+  assert.equal(ledger.hasDetailedBreakdown, true);
+
+  const fastSync = JSON.parse(buildFastSyncCampaignSeed()) as {
+    hydratedFmSave?: HydratedSaveState;
+  };
+  assert.deepEqual(fastSync.hydratedFmSave?.decodedPayload?.monthlyFinances, []);
 });

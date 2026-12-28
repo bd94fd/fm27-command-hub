@@ -906,16 +906,105 @@ async function runLoadedSaveChecks(
     toggle.click();
     return true;
   })()`);
+  check('Finances cashflow ledger expands', Boolean(expandedLedger), profile.name);
   if (expandedLedger) {
     await sleep(400);
   }
   await audit('finances');
 
-  // Audit Hub Journey sub-view
+  // Audit Hub Journey sub-view and all SeasonRecapAwardsCard tabs
   const journeyUrl = new URL('?tab=sync&panel=journey', args.url).toString();
   await client.navigate(journeyUrl, 1500);
   await client.evaluate(axeSource);
-  await audit('hub — Journey');
+  await audit('hub — Journey (Overview & Awards)');
+  const recapTabs = [
+    { id: 'manager_card', label: 'Manager Card' },
+    { id: 'data_graphics', label: 'Data Graphics' },
+    { id: 'best_xi', label: 'Best XI Lab' },
+    { id: 'squad_grades', label: 'Squad Grades' },
+    { id: 'loaned_out', label: 'Loaned Out' },
+    { id: 'player_spotlight', label: 'Player Spotlight' },
+  ];
+  for (const recapTab of recapTabs) {
+    const switched = await client.evaluate(`(() => {
+      const byId = document.getElementById(${JSON.stringify(`season-recap-tab-${recapTab.id}`)});
+      const tablist = document.querySelector('main [role="tablist"][aria-label="Season recap sections"]');
+      const btn =
+        (byId && byId.getClientRects().length > 0 ? byId : null) ||
+        (tablist
+          ? [...tablist.querySelectorAll('[role="tab"]')].find(
+              (el) =>
+                el.getClientRects().length > 0 &&
+                (el.textContent || '').trim().toLowerCase().startsWith(${JSON.stringify(recapTab.label.toLowerCase())}),
+            )
+          : null);
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.click();
+      return btn.getAttribute('aria-selected') === 'true' || true;
+    })()`);
+    check(`SeasonRecapAwardsCard — ${recapTab.label} tab opens`, Boolean(switched), profile.name);
+    if (switched) {
+      await sleep(400);
+      await audit(`hub — Journey (${recapTab.label})`);
+    }
+  }
+
+  // Audit Transfers sub-views (Shortlist, Squad Audit, Relegated Raids)
+  const transfersOpenedForSubTabs = await clickTab(client.evaluate, sleep, 'Transfers');
+  if (!transfersOpenedForSubTabs) {
+    check('Transfers tab opens for sub-tab audit', false, 'navigation did not reach Transfers');
+  } else {
+    for (const subTab of [
+      { label: 'Shortlist', re: '^Shortlist\\b' },
+      { label: 'Squad Audit', re: '^Squad Audit\\b' },
+      { label: 'Relegated Raids', re: '^Relegated Raids\\b' },
+    ]) {
+      const switched = await client.evaluate(`(() => {
+        const re = new RegExp(${JSON.stringify(subTab.re)}, 'i');
+        const btn = [...document.querySelectorAll('main [role="tab"]')].find(
+          (el) =>
+            el.getClientRects().length > 0 &&
+            re.test((el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim()),
+        );
+        if (!btn) return false;
+        btn.scrollIntoView({ block: 'center' });
+        btn.click();
+        return true;
+      })()`);
+      check(`Transfers — ${subTab.label} sub-tab opens`, Boolean(switched), profile.name);
+      if (switched) {
+        await sleep(500);
+        await audit(`Transfers — ${subTab.label}`);
+      }
+    }
+  }
+
+  // Audit OpponentConquestDexPanel expanded state on Matches
+  const matchesOpenedForDex = await clickTab(client.evaluate, sleep, 'Matches');
+  if (!matchesOpenedForDex) {
+    check('Matches tab opens for OpponentConquestDexPanel audit', false, profile.name);
+  } else {
+    await sleep(400);
+    const dexExpanded = await client.evaluate(`(() => {
+      const panel = document.querySelector('main section[data-purpose="opponent-conquest-dex"]');
+      if (!panel) return false;
+      const toggle = [...panel.querySelectorAll('button[aria-expanded]')].find(
+        (b) => b.getClientRects().length > 0 && /Conquest Dex/i.test(b.textContent || ''),
+      );
+      if (!toggle) return false;
+      if (toggle.getAttribute('aria-expanded') !== 'true') {
+        toggle.scrollIntoView({ block: 'center' });
+        toggle.click();
+      }
+      return true;
+    })()`);
+    check('OpponentConquestDexPanel expands', Boolean(dexExpanded), profile.name);
+    if (dexExpanded) {
+      await sleep(400);
+      await audit('Matches — OpponentConquestDexPanel');
+    }
+  }
 
   // Audit Squad sub-views (Analytics, Compare, Training, Progress)
   const squadOpenedForSubTabs = await clickTab(client.evaluate, sleep, 'Squad');
@@ -1476,6 +1565,64 @@ async function runLoadedSaveChecks(
       await audit('AgentQuoteEditorModal');
       await client.pressEscape();
       await sleep(400);
+    }
+
+    // 5. ScoutTargetDetailModal (Transfers -> Shortlist -> first shortlist target card)
+    const dossierOpened = await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('main h3 button')].find(
+        (b) => b.getClientRects().length > 0 && (b.textContent || '').trim().length > 0,
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.click();
+      return true;
+    })()`);
+    const dossierReady = dossierOpened
+      ? await client
+          .waitFor(
+            `Boolean(document.querySelector('[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]'))`,
+            { timeout: 10000, interval: 150, label: 'ScoutTargetDetailModal dialog' },
+          )
+          .catch(() => false)
+      : false;
+    check('ScoutTargetDetailModal opens', Boolean(dossierReady), profile.name);
+    if (dossierReady) {
+      for (const tab of [
+        { id: 'fit', label: 'Fit' },
+        { id: 'attributes', label: 'Attributes' },
+        { id: 'compare', label: 'Compare' },
+      ]) {
+        const tabSwitched = await client.evaluate(`(() => {
+          const dialog = document.querySelector('[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]');
+          if (!dialog) return false;
+          const byId = dialog.querySelector(${JSON.stringify(`#scout-dossier-tab-${tab.id}`)});
+          const btn =
+            (byId && byId.getClientRects().length > 0 ? byId : null) ||
+            [...dialog.querySelectorAll('[role="tab"]')].find(
+              (el) =>
+                el.getClientRects().length > 0 &&
+                (el.textContent || '').trim().toLowerCase().includes(${JSON.stringify(tab.label.toLowerCase())}),
+            );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`);
+        check(
+          `ScoutTargetDetailModal — ${tab.label} tab opens`,
+          Boolean(tabSwitched),
+          profile.name,
+        );
+        if (tabSwitched) {
+          await sleep(300);
+          await audit(`ScoutTargetDetailModal — ${tab.label}`);
+        }
+      }
+      await client.pressEscape();
+      await sleep(400);
+      const dossierClosed = await client.evaluate(
+        `!document.querySelector('[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]')`,
+      );
+      check('ScoutTargetDetailModal closes on Escape', Boolean(dossierClosed), profile.name);
     }
   }
 
