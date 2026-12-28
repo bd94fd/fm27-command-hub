@@ -752,15 +752,34 @@ function normalizePersistedMatch(match: MatchLogEntry): MatchLogEntry {
     : { ...match, xGFor, xGAgainst, shotsFor, shotsAgainst };
 }
 
+function filterPlainObjects<T>(v: unknown, field: string): T[] {
+  if (!Array.isArray(v)) return [];
+  const filtered = v.filter(isPlainObject);
+  if (filtered.length < v.length) {
+    warnStorage('dropping malformed persisted entries', `${field} (${v.length - filtered.length})`);
+  }
+  return filtered as T[];
+}
+
 function normalizePersistedHydratedSave(
   hydrated: HydratedSaveState | null | undefined,
 ): HydratedSaveState | null {
-  if (!hydrated || typeof hydrated !== 'object') return null;
+  if (!isPlainObject(hydrated)) {
+    if (hydrated !== null && hydrated !== undefined) {
+      warnStorage('dropping malformed hydratedFmSave', typeof hydrated);
+    }
+    return null;
+  }
   const updatedSquad = Array.isArray(hydrated.updatedSquad)
-    ? hydrated.updatedSquad.map(normalizePersistedPlayer)
+    ? filterPlainObjects<PlayerRecord>(hydrated.updatedSquad, 'hydratedFmSave.updatedSquad').map(
+        normalizePersistedPlayer,
+      )
     : hydrated.updatedSquad;
   const updatedMatches = Array.isArray(hydrated.updatedMatches)
-    ? hydrated.updatedMatches.map(normalizePersistedMatch)
+    ? filterPlainObjects<MatchLogEntry>(
+        hydrated.updatedMatches,
+        'hydratedFmSave.updatedMatches',
+      ).map(normalizePersistedMatch)
     : hydrated.updatedMatches;
   return updatedSquad === hydrated.updatedSquad && updatedMatches === hydrated.updatedMatches
     ? hydrated
@@ -824,7 +843,6 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     ? parsed.syncRevision
     : undefined;
   const str = (v: unknown, fb = '--') => (isStr(v) ? v : fb);
-  const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
   return {
     version: typeof parsed.version === 'number' ? parsed.version : 1,
@@ -837,11 +855,18 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     wageSpend: str(parsed.wageSpend),
     balance: str(parsed.balance),
     clubName: isStr(parsed.clubName) ? parsed.clubName : undefined,
-    players: arr<PlayerRecord>(parsed.players).map(normalizePersistedPlayer),
-    matches: arr<MatchLogEntry>(parsed.matches).map(normalizePersistedMatch),
-    staff: arr<StaffRecord>(parsed.staff),
-    recruitmentCases: arr<RecruitmentCase>(parsed.recruitmentCases),
-    shortlists: arr<ShortlistRecord>(parsed.shortlists),
+    players: filterPlainObjects<PlayerRecord>(parsed.players, 'players').map(
+      normalizePersistedPlayer,
+    ),
+    matches: filterPlainObjects<MatchLogEntry>(parsed.matches, 'matches').map(
+      normalizePersistedMatch,
+    ),
+    staff: filterPlainObjects<StaffRecord>(parsed.staff, 'staff'),
+    recruitmentCases: filterPlainObjects<RecruitmentCase>(
+      parsed.recruitmentCases,
+      'recruitmentCases',
+    ),
+    shortlists: filterPlainObjects<ShortlistRecord>(parsed.shortlists, 'shortlists'),
     hydratedFmSave: normalizePersistedHydratedSave(parsed.hydratedFmSave),
     activeShape,
     customSlots,
@@ -1469,7 +1494,7 @@ export async function readLatestStoredCampaignRevision(
 export async function savePersistedFmStateToIndexedDb(
   payload: FmHubPersistedState,
 ): Promise<boolean> {
-  return saveSplitFmStateToIndexedDb(payload, payload.hydratedFmSave ?? null);
+  return enqueueIndexedDbStateWrite(payload, payload.hydratedFmSave ?? null, undefined, true);
 }
 
 export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersistedState | null> {

@@ -8,7 +8,7 @@
  * without pulling tactics decoders or guidance registry data into backup chunks.
  */
 
-import { isRecord, readCleanString } from './storeSchemaGuards';
+import { isRecord, isSafeRecordKey, readCleanString } from './storeSchemaGuards';
 
 export const FM27_DICTIONARY_SCHEMA_VERSION = 1;
 export const FM27_DICTIONARY_STORAGE_KEY = 'fm27_binary_dictionary_v1';
@@ -241,7 +241,14 @@ export function normalizeFm27BinaryDictionary(
     const src = raw[key];
     if (isRecord(src)) {
       for (const [k, v] of Object.entries(src)) {
-        if (k.trim() && isRecord(v) && isValidDictionaryEntry(key, v)) {
+        const trimmedKey = k.trim();
+        if (
+          trimmedKey &&
+          isSafeRecordKey(k) &&
+          isSafeRecordKey(trimmedKey) &&
+          isRecord(v) &&
+          isValidDictionaryEntry(key, v)
+        ) {
           if (key === 'playerInstructionMappings' && typeof v.label === 'string') {
             clean[k] = {
               ...v,

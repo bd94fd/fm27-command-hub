@@ -6,6 +6,7 @@ import {
   type WritableStorage,
 } from '../utils/browserStorage';
 import type { ContractDecision } from '../utils/contractExpiryCentre';
+import { isSafeRecordKey } from '../utils/storeSchemaGuards';
 import { publishCrossTabUpdate } from './crossTabSync';
 
 export type { ReadonlyStorage as ReadableStorage, WritableStorage };
@@ -37,7 +38,8 @@ const isRowKey = (value: string): boolean => /^(player|staff):[A-Za-z0-9_.:-]{1,
 const isDecisionAllowedForRowKey = (rowKey: string, decision: ContractDecision): boolean =>
   !(rowKey.startsWith('staff:') && decision === 'sell');
 
-const isClubKey = (value: string): boolean => value.length > 0 && value.length <= 80;
+const isClubKey = (value: string): boolean =>
+  value.length > 0 && value.length <= 80 && isSafeRecordKey(value) && isSafeRecordKey(value.trim());
 
 /**
  * Purely validates and normalizes a parsed contract plan object.

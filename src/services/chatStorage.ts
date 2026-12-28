@@ -11,6 +11,7 @@ import {
   type StorageLike,
 } from '../utils/browserStorage';
 import { resolveClubKey } from '../utils/clubKey';
+import { isSafeRecordKey } from '../utils/storeSchemaGuards';
 import { publishCrossTabUpdate } from './crossTabSync';
 
 export type { StorageLike };
@@ -102,7 +103,17 @@ export function normalizeChatHistoryStore(raw: unknown): PersistedChatStore {
   }
   const clubs: Record<string, StoredClubChatRecord> = {};
   for (const [key, entry] of Object.entries(rawClubs as Record<string, unknown>)) {
-    if (!key.trim() || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const trimmedKey = key.trim();
+    if (
+      !trimmedKey ||
+      !isSafeRecordKey(key) ||
+      !isSafeRecordKey(trimmedKey) ||
+      !entry ||
+      typeof entry !== 'object' ||
+      Array.isArray(entry)
+    ) {
+      continue;
+    }
     const record = entry as { turns?: unknown; updatedAt?: unknown };
     if (!Array.isArray(record.turns)) continue;
     const sanitizedTurns = record.turns
@@ -145,6 +156,7 @@ function pruneClubs(
 
   const next: Record<string, StoredClubChatRecord> = {};
   for (const entry of entries) {
+    if (!isSafeRecordKey(entry.clubKey) || !isSafeRecordKey(entry.clubKey.trim())) continue;
     next[entry.clubKey] = entry;
   }
   return next;

@@ -14,6 +14,7 @@ import {
   type ReadonlyStorage,
   type StorageLike,
 } from './browserStorage';
+import { isSafeRecordKey } from './storeSchemaGuards';
 
 export const FM27_MATCHDAY_COMPANION_KEY = 'fm27_command_hub_matchday_companion_v1';
 export const MAX_STORED_MATCHDAY_FIXTURES = 5;
@@ -51,10 +52,20 @@ export function normalizeMatchdayCompanionState(raw: unknown): PersistedMatchday
     !Array.isArray(parsed.checkedByFixture)
   ) {
     for (const [fixtureKey, map] of Object.entries(parsed.checkedByFixture)) {
-      if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+      if (
+        !isSafeRecordKey(fixtureKey) ||
+        !isSafeRecordKey(fixtureKey.trim()) ||
+        !map ||
+        typeof map !== 'object' ||
+        Array.isArray(map)
+      ) {
+        continue;
+      }
       const cleanMap: Record<string, boolean> = {};
       for (const [itemId, val] of Object.entries(map)) {
-        if (val === true) cleanMap[itemId] = true;
+        if (val === true && isSafeRecordKey(itemId) && isSafeRecordKey(itemId.trim())) {
+          cleanMap[itemId] = true;
+        }
       }
       if (Object.keys(cleanMap).length > 0) {
         checkedByFixture[fixtureKey] = cleanMap;
@@ -64,14 +75,15 @@ export function normalizeMatchdayCompanionState(raw: unknown): PersistedMatchday
   const fixtureOrder = (
     Array.isArray(parsed.fixtureOrder)
       ? parsed.fixtureOrder.filter(
-          (k): k is string => typeof k === 'string' && Boolean(checkedByFixture[k]),
+          (k): k is string =>
+            typeof k === 'string' && isSafeRecordKey(k) && Object.hasOwn(checkedByFixture, k),
         )
       : Object.keys(checkedByFixture)
   ).slice(-MAX_STORED_FIXTURES);
 
   const prunedChecked: Record<string, Record<string, boolean>> = {};
   for (const key of fixtureOrder) {
-    if (checkedByFixture[key]) prunedChecked[key] = checkedByFixture[key];
+    if (Object.hasOwn(checkedByFixture, key)) prunedChecked[key] = checkedByFixture[key];
   }
 
   return {

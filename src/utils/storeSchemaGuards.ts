@@ -15,3 +15,7 @@ export function readCleanString(value: unknown, fallback = '', maxLen = 400): st
   const trimmed = value.trim();
   return trimmed ? trimmed.slice(0, maxLen) : fallback;
 }
+
+export function isSafeRecordKey(key: string): boolean {
+  return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+}
