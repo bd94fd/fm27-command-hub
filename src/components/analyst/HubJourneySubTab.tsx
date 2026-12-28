@@ -95,7 +95,10 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
   const refreshToken = `${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce}-${snapshotHistoryRevision}`;
   const openRecruitment = onNavigate ? () => onNavigate('recruitment') : undefined;
   const openConquestDex = useMemo(
-    () => (onNavigate ? () => onNavigate('matches', 'matches') : undefined),
+    () =>
+      onNavigate
+        ? () => onNavigate({ tab: 'matches', panel: 'matches', focus: 'conquest-dex' })
+        : undefined,
     [onNavigate],
   );
 

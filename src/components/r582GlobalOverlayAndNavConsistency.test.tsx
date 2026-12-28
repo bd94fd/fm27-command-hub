@@ -917,4 +917,47 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
       unmount();
     }
   });
+
+  test('R901: buildCommandPaletteNavItems resolves all 11 audited R764-R842 queries and related keywords to their target panels', () => {
+    const items = buildCommandPaletteNavItems({
+      playersCount: 25,
+      staffCount: 8,
+      scoutTargetsCount: 4,
+      onSelectTab: () => {},
+      onOpenKnowledgeBase: () => {},
+      onClose: () => {},
+    });
+
+    const queryExpectations: Array<[string, string]> = [
+      // All 11 audited queries
+      ['conquest', 'nav-matches'],
+      ['nemesis', 'nav-matches'],
+      ['action radar', 'nav-sync'],
+      ['stalled', 'nav-squad-progression'],
+      ['u23', 'nav-squad-progression'],
+      ['window planner', 'nav-contracts-loans'],
+      ['budget ledger', 'nav-finances'],
+      ['loan realism', 'nav-shortlist'],
+      ['youth intake', 'nav-squad-progression'],
+      ['manager report card', 'nav-journey'],
+      ['data graphics', 'nav-journey'],
+      // Additional R764-R884 feature keywords
+      ['post-deal', 'nav-finances'],
+      ['season recap', 'nav-journey'],
+      ['style fingerprint', 'nav-journey'],
+      ['squad grades', 'nav-journey'],
+      ['loaned out', 'nav-journey'],
+      ['player spotlight', 'nav-journey'],
+      ['last match blueprint', 'nav-tactics'],
+      ['conquest dex', 'nav-matches'],
+    ];
+
+    for (const [query, expectedId] of queryExpectations) {
+      const matchedIds = rankPaletteItems(items, query).map((entry) => entry.id);
+      assert.ok(
+        matchedIds.includes(expectedId),
+        `Expected query "${query}" to match "${expectedId}", got [${matchedIds.join(', ')}]`,
+      );
+    }
+  });
 });

@@ -17,7 +17,7 @@ Machine-readable companion: [`docs/app-map.json`](./app-map.json) — verified a
 | Workspace-local overlays | **10** | Mounted inside feature workspaces |
 | Express API endpoints | **14** | `server/routes/fm27Routes.ts` (7) + `server/routes/fmDecodeRoutes.ts` (7) |
 
-Runtime pins at verification (`452f4141`, 22 December 2026): `fmsave==0.25.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=105`.
+Runtime pins at verification (`0e84cfe6`, 28 December 2026): `fmsave==0.25.0`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=105`.
 
 ---
 
@@ -51,11 +51,11 @@ Runtime pins at verification (`452f4141`, 22 December 2026): `fmsave==0.25.0`, P
 
 | Tab (`?tab=`) | Label | Default `?panel=` | Workspace Owner | URL-Mapped Sub-Panels (`?panel=`) |
 | --- | --- | --- | --- | --- |
-| `sync` | Hub (`Hub & Analyst`) | `analyst` | `src/components/AutoSyncWorkspace.tsx` | `analyst` (Analyst), `league` (League), `finances` (Finances), `journey` (Journey), `quality` (Diagnostics — gated by Developer Mode) |
-| `squad` | Squad | `table` | `src/components/SquadAnalyticsTable.tsx` | `table` (Squad List), `analytics` (Analytics), `compare` (Compare), `training` (Training), `progression` (Progression) |
-| `tactics` | Tactics (`Tactics & Corners`) | `pitch` | `src/components/TacticalWarRoom.tsx` | `pitch` (Pitch XI), `prep` (Match Prep), `setpieces` (Set Pieces) |
-| `recruitment` | Transfers | `decisions` | `src/components/RecruitmentWorkspace.tsx` | `decisions` (Contracts & Loans), `shortlist` (Shortlist), `audit` (Depth Audit), `raids` (Relegated Raids) |
-| `matches` | Matches | `matches` | `src/components/MatchLogArchive.tsx` | `matches` (Match Log), `trends` (Trends & xG) |
+| `sync` | Hub (`Hub & Analyst`) | `analyst` | `src/components/AutoSyncWorkspace.tsx` | `analyst` (Analyst + `ManagerActionRadarCard`), `league` (League + Bargain Markets + Player Leaders), `finances` (Finances + Post-Deal Budget Ledger + `TransferPlanSandbox`), `journey` (Journey + 7-tab `SeasonRecapAwardsCard` + All-Clubs Save Chronicle), `quality` (Diagnostics — gated by Developer Mode) |
+| `squad` | Squad | `table` | `src/components/SquadAnalyticsTable.tsx` | `table` (Squad List), `analytics` (Analytics + Wage-Value surplus audit), `compare` (Compare), `training` (Training), `progression` (Progression + Stalled U23 Prospect Detector + Worldwide U18 Youth Intake Radar) |
+| `tactics` | Tactics (`Tactics & Corners`) | `pitch` | `src/components/TacticalWarRoom.tsx` | `pitch` (Pitch XI + collapsed Last Match Tactic Blueprint strip), `prep` (Match Prep), `setpieces` (Set Pieces) |
+| `recruitment` | Transfers | `decisions` | `src/components/RecruitmentWorkspace.tsx` | `decisions` (Contracts & Loans + `WindowTransferPlannerPanel`), `shortlist` (Shortlist + Loan-In Realism), `audit` (Depth Audit), `raids` (Relegated Raids) |
+| `matches` | Matches | `matches` | `src/components/MatchLogArchive.tsx` | `matches` (Match Log + `OpponentConquestDexPanel` + Saved Record Tables + Manager Notes), `trends` (Trends & xG) |
 | `staff` | Staff | `directory` | `src/components/StaffDirectory.tsx` | `directory` (Directory), `matrix` (Matrix), `chart` (Org Chart), `jobs` (Job Market), `targets` (Hire Targets) |
 
 ---
@@ -163,16 +163,18 @@ Mounted under `/api` in `server.ts`. All `/api/fm27/*` routes enforce `HUB_ACCES
 
 ## 9. Nested Sub-Views
 
-Inside the 24 URL-mapped panels and global drawers, six high-density surfaces expose local sub-views (alongside R715 `TeamType` squad units & agreed transfers filter, R716 `CaptaincyAuditPanel` & Former Players tracker, and R717 Ball-Zone Phase Simulator):
+Inside the 24 URL-mapped panels and global drawers, eight high-density surfaces expose local sub-views or embedded sandboxes (alongside R715 `TeamType` squad units & agreed transfers filter, R716 `CaptaincyAuditPanel` & Former Players tracker, R717 Ball-Zone Phase Simulator, R764–R842 Post-Deal Budget Ledger, Loan-In Realism, `WindowTransferPlannerPanel`, Worldwide U18 Youth Intake Radar, `OpponentConquestDexPanel`, `ManagerActionRadarCard`, Stalled U23 Prospect Detector, and collapsed Last Match Tactic Blueprint strip):
 
 | Parent | Component | Nested Sub-Views | Extras |
 | --- | --- | --- | --- |
 | `sync/league` | `LeagueReportPanel` (`src/components/LeagueReportPanel.tsx`) | `standings`, `finances`, `all`, `projections`, `charts`, `bargain_markets`, `player_leaders` | `RivalSquadDrawer`, Season Trajectory & Poisson odds |
-| `sync/journey` | `SaveSnapshotDiffPanel` (`src/components/SaveSnapshotDiffPanel.tsx`) | `summary`, `stats`, `risers`, `fallers`, `contracts`, `arrivals`, `departed` | `SeasonRecapAwardsCard`, `BestXiPitchCard`, `SaveChroniclePanel` |
-| `recruitment/decisions` | `TransferDecisionsView` (`src/components/recruitment/TransferDecisionsView.tsx`) | `expiring`, `sell_high`, `move_on`, `loans`, `gaps` | `TransferPlanSandbox` |
+| `sync/finances` | `HubFinancesPanel` (`src/components/analyst/HubFinancesPanel.tsx`) | — | `TransferPlanSandbox`, Post-Deal Budget Ledger (R764) |
+| `sync/journey` | `SeasonRecapAwardsCard` (`src/components/SeasonRecapAwardsCard.tsx`) | `overview`, `manager_card`, `data_graphics`, `best_xi`, `squad_grades`, `loaned_out`, `player_spotlight` | `ManagerReportCardPanel`, `SeasonDataGraphicsPanel`, `BestXiPitchCard`, Single-player PNG card export (R884) |
+| `sync/journey` | `SaveSnapshotDiffPanel` (`src/components/SaveSnapshotDiffPanel.tsx`) | `summary`, `stats`, `risers`, `fallers`, `contracts`, `arrivals`, `departed` | Former Players tracker (R716), AI Journey briefing |
+| `recruitment/decisions` | `TransferDecisionsView` (`src/components/recruitment/TransferDecisionsView.tsx`) | `expiring`, `sell_high`, `move_on`, `loans`, `gaps` | `WindowTransferPlannerPanel` |
 | `tactics/setpieces` | `SetPiecesAndTraining` (`src/components/SetPiecesAndTraining.tsx`) | `corners`, `free_kicks`, `throw_ins`, `penalties` | Multi-variant Rev-60 routine editor (R718), Team Training schedule |
 | `PlayerDetailModal` | `PlayerDetailModal` (`src/components/PlayerDetailModal.tsx`) | `overview`, `attributes`, `positions`, `metrics`, `contract` | PNG Player Card export |
-| `KnowledgeBasePanel` | `PersonalPlaybookManager` (`src/components/playbook/PersonalPlaybookManager.tsx`) | `kb_search`, `personal_playbook` | — |
+| `KnowledgeBasePanel` | `KnowledgeBasePanel` (`src/components/KnowledgeBasePanel.tsx`) | `mechanics`, `roles`, `playbook` | — |
 
 ---
 
@@ -208,4 +210,4 @@ Run locally or as part of `npm run verify:gate`:
 npm run check:app-map
 ```
 
-`scripts/check-app-map.mjs` extracts live tabs and URL panels from `src/utils/navigationUrl.ts`, global overlays from `src/components/shell/AppOverlays.tsx`, workspace-local overlays by recursively scanning `src/components/`, Express endpoints from `server.ts`, `server/routes/fm27Routes.ts`, and `server/routes/fmDecodeRoutes.ts`, and canonical runtime pins from `config/fmsave-release.json`, `src/data/fm27PatchVersion.ts`, and `src/utils/decoderVersion.ts`. It also validates `meta.counts` internal consistency, workspace-local overlay files and owner references (including `additionalOwners`), `nestedSubViews` file existence, full-document `docs/app-map.md` count/pin/table parity (global overlays, workspace-local overlays, API endpoints, nested sub-views, and every `fmsave==` / `?v=` occurrence), and guards `docs/navigation-ia.md` against stale local-only panel claims.
+`scripts/check-app-map.mjs` extracts live tabs and URL panels from `src/utils/navigationUrl.ts`, global overlays from `src/components/shell/AppOverlays.tsx`, workspace-local overlays by recursively scanning `src/components/`, Express endpoints from `server.ts`, `server/routes/fm27Routes.ts`, and `server/routes/fmDecodeRoutes.ts`, and canonical runtime pins from `config/fmsave-release.json`, `src/data/fm27PatchVersion.ts`, and `src/utils/decoderVersion.ts`. It also validates `meta.counts` internal consistency, workspace-local overlay files and owner references (including `additionalOwners`), `nestedSubViews` file existence plus `subViews` token and PascalCase `extras` component references inside each declared file, full-document `docs/app-map.md` count/pin/table parity (global overlays, workspace-local overlays, API endpoints, nested sub-views, and every `fmsave==` / `?v=` occurrence), and guards `docs/navigation-ia.md` against stale local-only panel claims.

@@ -2407,4 +2407,127 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
     assert.equal(Object.hasOwn(secondPayload.matchSummary ?? {}, 'managerNote'), false);
     await harness.flushMicrotasks(5);
   });
+
+  test('R901: expands, scrolls, and focuses Conquest Dex on mount and re-navigation without persisting expanded state to localStorage', async () => {
+    const matches = buildSampleMatches();
+    const scrollCalls: ScrollIntoViewOptions[] = [];
+    const originalScrollIntoView = harness.window.HTMLElement.prototype.scrollIntoView;
+    const originalMatchMedia = harness.window.matchMedia;
+
+    harness.window.HTMLElement.prototype.scrollIntoView = function (
+      arg?: boolean | ScrollIntoViewOptions,
+    ) {
+      if (typeof arg === 'object' && arg !== null) {
+        scrollCalls.push(arg);
+      } else {
+        scrollCalls.push({});
+      }
+    };
+
+    try {
+      // 1. Clean-storage normal visit stays collapsed
+      const normalView = render(
+        <MatchLogArchive
+          matches={matches}
+          clubName="Arsenal"
+          saveDate="01/10/2026"
+          importCoverage="full_save"
+          externalViewRequest={{ view: 'matches', requestId: 1 }}
+        />,
+      );
+      const normalToggle = normalView.getByRole('button', { name: /Expand Conquest Dex/i });
+      assert.equal(normalToggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(scrollCalls.length, 0);
+      normalView.unmount();
+
+      // 2. Mount with focus: 'conquest-dex' and reduced motion off -> smooth scroll, expanded, focused, not persisted
+      harness.window.matchMedia = ((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as typeof window.matchMedia;
+
+      const { rerender, unmount } = render(
+        <MatchLogArchive
+          matches={matches}
+          clubName="Arsenal"
+          saveDate="01/10/2026"
+          importCoverage="full_save"
+          externalViewRequest={{ view: 'matches', requestId: 2, focus: 'conquest-dex' }}
+        />,
+      );
+
+      const expandedToggle = screen.getByRole('button', { name: /Hide Conquest Dex/i });
+      assert.equal(expandedToggle.getAttribute('aria-expanded'), 'true');
+      assert.equal(harness.document.activeElement, expandedToggle);
+      assert.equal(scrollCalls.length, 1);
+      assert.deepEqual(scrollCalls[0], { behavior: 'smooth', block: 'start' });
+      assert.equal(
+        harness.window.localStorage.getItem('fm27_view_prefs_v1'),
+        null,
+        'External Conquest Dex focus must not persist expanded preference to localStorage',
+      );
+
+      // Collapse manually, switch to Trends, then re-navigate with reduced motion on -> switches to matches, expands, auto scrolls, focuses toggle
+      fireEvent.click(expandedToggle);
+      assert.equal(
+        screen.getByRole('button', { name: /Expand Conquest Dex/i }).getAttribute('aria-expanded'),
+        'false',
+      );
+      fireEvent.click(screen.getByRole('tab', { name: /Trends/i }));
+
+      harness.window.matchMedia = ((query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as typeof window.matchMedia;
+
+      rerender(
+        <MatchLogArchive
+          matches={matches}
+          clubName="Arsenal"
+          saveDate="01/10/2026"
+          importCoverage="full_save"
+          externalViewRequest={{ view: 'matches', requestId: 3, focus: 'conquest-dex' }}
+        />,
+      );
+
+      const reExpandedToggle = screen.getByRole('button', { name: /Hide Conquest Dex/i });
+      assert.equal(reExpandedToggle.getAttribute('aria-expanded'), 'true');
+      assert.equal(harness.document.activeElement, reExpandedToggle);
+      assert.equal(scrollCalls.length, 2);
+      assert.deepEqual(scrollCalls[1], { behavior: 'auto', block: 'start' });
+      unmount();
+
+      // 3. Guarded cleanly when matches.length === 0
+      const emptyView = render(
+        <MatchLogArchive
+          matches={[]}
+          clubName="Arsenal"
+          saveDate="01/10/2026"
+          importCoverage="none"
+          externalViewRequest={{ view: 'matches', requestId: 4, focus: 'conquest-dex' }}
+        />,
+      );
+      assert.equal(
+        emptyView.container.querySelector('[data-purpose="opponent-conquest-dex"]'),
+        null,
+      );
+      assert.equal(scrollCalls.length, 2);
+      emptyView.unmount();
+    } finally {
+      harness.window.HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+      harness.window.matchMedia = originalMatchMedia;
+    }
+  });
 });

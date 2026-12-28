@@ -23,6 +23,7 @@ import { MobileSectionBanner } from '../mobile/MobileSectionBanner';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type {
   HubPanel,
+  MatchesFocusTarget,
   MatchesPanel,
   RecruitmentPanel,
   SelectTabHandler,
@@ -144,7 +145,11 @@ export interface AppMainContentProps {
   tacticsSubTab: TacticsPanel;
   recruitmentPanelRequest?: { view: RecruitmentPanel; requestId: number } | null;
   squadPanelRequest?: { view: SquadPanel; requestId: number } | null;
-  matchesPanelRequest?: { view: MatchesPanel; requestId: number } | null;
+  matchesPanelRequest?: {
+    view: MatchesPanel;
+    requestId: number;
+    focus?: MatchesFocusTarget;
+  } | null;
   staffPanelRequest?: { view: StaffPanel; requestId: number } | null;
   dictionaryVersion: number;
   hubPanel: HubPanel;

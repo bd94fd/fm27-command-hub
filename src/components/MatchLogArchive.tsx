@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
-import type { MatchesPanel } from '../utils/navigationUrl';
+import type { MatchesFocusTarget, MatchesPanel } from '../utils/navigationUrl';
 import { Calendar, ChevronDown, ChevronUp, Filter, Trophy, X } from 'lucide-react';
 import { LazyBoundary } from './LazyBoundary';
 import { ToggleButton } from './ToggleButton';
@@ -238,7 +238,11 @@ interface MatchLogArchiveProps {
   isColdStartHydrated?: boolean;
   onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;
   onDeleteMatch?: (matchId: string) => void;
-  externalViewRequest?: { view: MatchesPanel; requestId: number } | null;
+  externalViewRequest?: {
+    view: MatchesPanel;
+    requestId: number;
+    focus?: MatchesFocusTarget;
+  } | null;
   onViewChange?: (view: MatchesPanel) => void;
 }
 
@@ -334,7 +338,9 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     () => readViewPreference(browserViewStorage(), 'matchesDesktopAnalytics') === 'expanded',
   );
   const [showDesktopConquestDex, setShowDesktopConquestDex] = useState<boolean>(
-    () => readViewPreference(browserViewStorage(), 'matchesDesktopConquestDex') === 'expanded',
+    () =>
+      externalViewRequest?.focus === 'conquest-dex' ||
+      readViewPreference(browserViewStorage(), 'matchesDesktopConquestDex') === 'expanded',
   );
 
   const toggleDesktopPref = (
@@ -765,10 +771,45 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     requestFocus: requestOpponentFilterFocus,
   } = useInlineFocusHandoff();
 
+  const conquestDexSectionRef = useRef<HTMLElement | null>(null);
+  const lastHandledConquestDexFocusRequestIdRef = useRef<number>(0);
+
   const conquestDexToggleRef = useMemo(
     () => registerOpponentFilterFocusTarget('conquest-dex-toggle'),
     [registerOpponentFilterFocusTarget],
   );
+
+  useEffect(() => {
+    if (
+      externalViewRequest?.focus !== 'conquest-dex' ||
+      !externalViewRequest.requestId ||
+      externalViewRequest.requestId === lastHandledConquestDexFocusRequestIdRef.current
+    ) {
+      return;
+    }
+    setMobileSection('matches');
+    setShowDesktopConquestDex(true);
+    if (matches.length === 0) {
+      lastHandledConquestDexFocusRequestIdRef.current = externalViewRequest.requestId;
+      return;
+    }
+    if (!shouldMountMatchList) {
+      return;
+    }
+    lastHandledConquestDexFocusRequestIdRef.current = externalViewRequest.requestId;
+    const section = conquestDexSectionRef.current;
+    if (section && typeof section.scrollIntoView === 'function') {
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      section.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    }
+    requestOpponentFilterFocus('conquest-dex-toggle');
+  }, [externalViewRequest, matches.length, shouldMountMatchList, requestOpponentFilterFocus]);
 
   const handleClearOpponentFilter = (
     source: Exclude<ConquestDexFilterSourceValue, 'table_row' | 'nemesis_spotlight'>,
@@ -1612,6 +1653,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 expanded={showDesktopConquestDex}
                 onToggleExpanded={handleToggleDesktopConquestDex}
                 toggleButtonRef={conquestDexToggleRef}
+                sectionRef={conquestDexSectionRef}
               />
             )}
 
