@@ -11,8 +11,7 @@
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join, relative, resolve } from 'node:path';
 
 const REPO_ROOT = process.cwd();
 const SCAN_ROOTS = [join(REPO_ROOT, 'src', 'components'), join(REPO_ROOT, 'src', 'utils')];
@@ -426,7 +425,7 @@ function runCli() {
 }
 
 const isDirectCli =
-  typeof process.argv[1] === 'string' && import.meta.url === pathToFileURL(process.argv[1]).href;
+  typeof process.argv[1] === 'string' && resolve(process.argv[1]) === import.meta.filename;
 if (isDirectCli) {
   runCli();
 }

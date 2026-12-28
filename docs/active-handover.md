@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 27 December 2026 (`Roadmap: R894`)
-- **Roadmap Status:** Complete (`R01`–`R894` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R895`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 27 December 2026 (`Roadmap: R895`)
+- **Roadmap Status:** Complete (`R01`–`R895` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R896`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R895`** — Improve Code Health (final batch of 3 cleanups: E2E/CLI helper consolidation, Tailwind v4 placeholder utility migration, and native `import.meta` path properties): consolidated duplicated IndexedDB save-cache seeding/teardown and Mentoring card open helpers into `scripts/lib/e2e-scenarios/helpers.mjs` across five scenario scripts (preserving `r726-e2e-arsenal`/`r774-e2e-arsenal` key prefixes and store-scoped `clearSaveLibraryStores`), reused `compareSemver` from `scripts/lib/upstream-watch.mjs` as `compareVersions` in `scripts/check-fmsave-upstream.mjs` with parity tests in `src/utils/upstreamFmsavePins.test.ts`; replaced the last three removed Tailwind v3 `placeholder-slate-400` classes in `ShortlistFilterDrawer.tsx` and `PlayerFilterControls.tsx` with `placeholder:text-slate-400` and added a `src/**/*.tsx` regression guard in `src/utils/accessibilityContract.test.ts`; and migrated `evals/analyst/fm27-provider.mjs`, `.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs`, `scripts/sync-posthog-dashboards.mjs`, and `scripts/check-formatting-contract.mjs` from `node:url` (`fileURLToPath`/`pathToFileURL`) to native `import.meta.dirname`/`import.meta.filename`.
 
 - **`Roadmap: R894`** — Improve Code Health (consolidated five groups of duplicated production helpers, AI error handling, share decoding, shortlist card markup, and surname particle lists): added zero-dependency `src/utils/valueGuards.ts` and `server/valueGuards.ts` (registered in `vite.config.ts` `shared-lazy-leaf-helpers`), replaced duplicated finite-number/coercion/name/`isRecord`/`isPlainObject`/`normalizeNonEmpty` guards and removed redundant `getPositionGroup` wrappers; added `createAiRequestTimeoutError` and `handle.resolveFailure` in `src/hooks/useCancellableAiRequest.ts` adopted by `MatchLogArchive.tsx`, `SaveSnapshotDiffPanel.tsx`, and `useAnalystDispatch.ts`; delegated `decodeShareSummary` to `decodeClubFields` in `src/utils/shareSummary.ts`; extracted module-private `ShortlistCardHeader`, `ShortlistTargetBadgeRow`, and `CompareTrayToggleButton` in `src/components/recruitment/ShortlistView.tsx` (aligning R771 `Future Contract Entry` dates and R811 squad-player wrapping); and unified the 21-particle `SURNAME_PARTICLES` set and `formatPlayerSurname` in `src/utils/playerSurname.ts` across `SelectionCompareDock.tsx`, `mobilePitchLayout.ts`, and `headToHeadViewHelpers.ts`.
 

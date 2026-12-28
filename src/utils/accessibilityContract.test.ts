@@ -117,6 +117,34 @@ test('dark-mode muted slate text and placeholders stay at slate-400 or brighter'
   );
 });
 
+test('TSX components use Tailwind v4 placeholder:text-slate-* syntax instead of removed placeholder-slate-*', () => {
+  const offenders: string[] = [];
+  const legacyPlaceholder = /\b(?:dark:)?placeholder-slate-\d+\b/;
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx')) continue;
+      const lines = read(full).split('\n');
+      lines.forEach((line, idx) => {
+        const match = line.match(legacyPlaceholder);
+        if (match) {
+          offenders.push(`${full}:${idx + 1} (${match[0]})`);
+        }
+      });
+    }
+  };
+  walk('src');
+  assert.deepEqual(
+    offenders,
+    [],
+    'Tailwind CSS v4 removed placeholder-<color> utilities; use placeholder:text-slate-* instead',
+  );
+});
+
 test('the empty-state hint is not the muted grey that failed the contrast check', () => {
   const src = read('src/components/EmptyStatePanel.tsx');
   assert.match(src, /text-slate-600 dark:text-slate-400/);

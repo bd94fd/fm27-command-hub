@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readPins } from '../../scripts/check-fmsave-upstream.mjs';
+import { compareVersions, readPins } from '../../scripts/check-fmsave-upstream.mjs';
+import { compareSemver } from '../../scripts/lib/upstream-watch.mjs';
 import {
   checkGithubRepo,
   checkNpmOutdated,
@@ -16,6 +17,17 @@ import { readWatchlistRepos } from '../../scripts/lib/watchlist.mjs';
 function read(relativePath: string): string {
   return readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 }
+
+test('compareVersions re-exports compareSemver and orders dotted numeric versions identically', () => {
+  assert.equal(compareVersions, compareSemver);
+  assert.ok(compareVersions('0.24.0', '0.25.0') < 0);
+  assert.ok(compareVersions('0.25.0', '0.24.0') > 0);
+  assert.ok(compareVersions('0.9.0', '0.10.0') < 0);
+  assert.equal(compareVersions('0.25.0', '0.25.0'), 0);
+  assert.equal(compareVersions('0.25', '0.25.0'), 0);
+  assert.equal(compareVersions('', '0.0.0'), 0);
+  assert.ok(compareVersions('27.2.1', '27.10.0') < 0);
+});
 
 test('fmsave pins agree across all 7 active pin sites including requirements-fmsave.txt and workflows', async () => {
   const dockerfile = read('../../Dockerfile').match(/fmsave==(\d+\.\d+\.\d+)/)?.[1];
