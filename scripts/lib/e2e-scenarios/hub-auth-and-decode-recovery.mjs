@@ -15,9 +15,11 @@
 
 import { withExpectedErrors, withFetchStub } from '../browser.mjs';
 import {
+  clearSaveCacheDb,
   hasErrorBoundary,
   reloadAndWaitHydrated,
   seedAndReload,
+  seedTwoJourneySnapshotsInIndexedDb,
   selectSubTabDeterministic,
   selectTabDeterministic,
 } from './helpers.mjs';
@@ -26,8 +28,6 @@ const HUB_TOKEN_KEY = 'fm27_hub_access_token_v1';
 const USAGE_SIGNALS_KEY = 'fm27_usage_signals_v1';
 const DECODE_TARGET_KEY = 'fm27_decode_target_v1';
 const VALID_HUB_TOKEN = 'r774-valid-hub-token';
-const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
-const SAVE_CACHE_DB_VERSION = 4;
 
 function normalizeHeaders(rawHeaders) {
   const out = {};
@@ -36,167 +36,6 @@ function normalizeHeaders(rawHeaders) {
     out[String(k).toLowerCase()] = String(v);
   }
   return out;
-}
-
-async function seedTwoJourneySnapshots(client, seedJson) {
-  const parsed = JSON.parse(seedJson);
-  const players = Array.isArray(parsed.players) ? parsed.players : [];
-  const matches = Array.isArray(parsed.matches) ? parsed.matches : [];
-  const basePlayers = players.map((p) => ({
-    uid: p.uid ?? p.id,
-    name: p.name,
-    position: p.position || 'MC',
-    age: p.age ?? 24,
-    apps: String(Math.max(1, Number.parseInt(String(p.apps ?? '6'), 10) - 4)),
-    goals: Math.max(0, (Number(p.goals) || 0) - 1),
-    assists: Math.max(0, (Number(p.assists) || 0) - 1),
-    avgRating: Math.max(6.4, Number(p.avgRating || 7.0) - 0.15),
-    wagePw: Number(p.wagePw) || 85000,
-    condition: 94,
-    sharpness: 92,
-  }));
-  const latestPlayers = players.map((p) => ({
-    uid: p.uid ?? p.id,
-    name: p.name,
-    position: p.position || 'MC',
-    age: p.age ?? 24,
-    apps: String(p.apps ?? '10'),
-    goals: Number(p.goals) || 1,
-    assists: Number(p.assists) || 1,
-    avgRating: Number(p.avgRating || 7.2),
-    wagePw: Number(p.wagePw) || 85000,
-    condition: 95,
-    sharpness: 95,
-  }));
-  const snapshots = [
-    {
-      cacheKey: 'r774-e2e-arsenal-sep',
-      saveName: 'Arsenal_2026_09_15.fm',
-      inGameDate: '2026-09-15',
-      seasonLabel: '2026/27',
-      clubName: 'Arsenal',
-      capturedAt: '2026-09-15T10:00:00.000Z',
-      balance: '£64.0M',
-      balanceNum: 64000000,
-      monthlyBurnRate: -1200000,
-      wagePayrollWeekly: 1480000,
-      wageBudgetWeekly: 1750000,
-      leaguePosition: 3,
-      played: 6,
-      won: 4,
-      drawn: 1,
-      lost: 1,
-      points: 13,
-      goalsFor: 12,
-      goalsAgainst: 5,
-      xgFor: 10.8,
-      xgAgainst: 4.9,
-      tacticName: 'Control Possession 4-3-3',
-      tacticFormation: '4-3-3 DM Wide',
-      tacticMentality: 'Positive',
-      activeInjuriesCount: 2,
-      activeSuspensionsCount: 0,
-      promisesAtRiskCount: 1,
-      managerExpires: '2028-06-30',
-      players: basePlayers,
-      matches: matches.slice(0, Math.max(1, Math.floor(matches.length / 2))),
-    },
-    {
-      cacheKey: 'r774-e2e-arsenal-nov',
-      saveName: 'Arsenal_2026_11_15.fm',
-      inGameDate: '2026-11-15',
-      seasonLabel: '2026/27',
-      clubName: 'Arsenal',
-      capturedAt: '2026-11-15T10:00:00.000Z',
-      balance: '£68.5M',
-      balanceNum: 68500000,
-      monthlyBurnRate: -850000,
-      wagePayrollWeekly: 1495000,
-      wageBudgetWeekly: 1750000,
-      leaguePosition: 1,
-      played: 12,
-      won: 9,
-      drawn: 2,
-      lost: 1,
-      points: 29,
-      goalsFor: 27,
-      goalsAgainst: 9,
-      xgFor: 24.6,
-      xgAgainst: 8.7,
-      tacticName: 'Control Possession 4-3-3',
-      tacticFormation: '4-3-3 DM Wide',
-      tacticMentality: 'Positive',
-      activeInjuriesCount: 1,
-      activeSuspensionsCount: 0,
-      promisesAtRiskCount: 0,
-      managerExpires: '2028-06-30',
-      players: latestPlayers,
-      matches,
-    },
-  ];
-
-  return Boolean(
-    await client.evaluate(`(async () => {
-      const db = await new Promise((resolve, reject) => {
-        const req = indexedDB.open(${JSON.stringify(SAVE_CACHE_DB_NAME)}, ${SAVE_CACHE_DB_VERSION});
-        req.onupgradeneeded = () => {
-          const d = req.result;
-          const tx = req.transaction;
-          const ensure = (name, idx, path) => {
-            const store = d.objectStoreNames.contains(name)
-              ? tx.objectStore(name)
-              : d.createObjectStore(name);
-            if (!store.indexNames.contains(idx)) store.createIndex(idx, path, { unique: false });
-          };
-          ensure('parsed_saves', 'by_cached_at', 'cachedAt');
-          ensure('snapshot_history', 'by_captured_at', 'capturedAt');
-          ensure('chronicle_chapters', 'by_club_scope', 'clubScope');
-          ensure('save_library_index', 'by_last_opened_at', 'lastOpenedAt');
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction(['parsed_saves', 'snapshot_history'], 'readwrite');
-        tx.objectStore('parsed_saves').clear();
-        const histStore = tx.objectStore('snapshot_history');
-        histStore.clear();
-        for (const snap of ${JSON.stringify(snapshots)}) {
-          histStore.put(snap, snap.cacheKey);
-        }
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = tx.onabort = () => reject(tx.error);
-      });
-      db.close();
-      return true;
-    })()`),
-  );
-}
-
-async function clearSaveCacheDb(client) {
-  await client
-    .evaluate(
-      `(async () => {
-      try {
-        const db = await new Promise((resolve, reject) => {
-          const req = indexedDB.open(${JSON.stringify(SAVE_CACHE_DB_NAME)}, ${SAVE_CACHE_DB_VERSION});
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => reject(req.error);
-        });
-        const stores = [...db.objectStoreNames];
-        if (stores.length > 0) {
-          await new Promise((resolve) => {
-            const tx = db.transaction(stores, 'readwrite');
-            for (const s of stores) tx.objectStore(s).clear();
-            tx.oncomplete = tx.onerror = tx.onabort = () => resolve(true);
-          });
-        }
-        db.close();
-      } catch {}
-      return true;
-    })()`,
-    )
-    .catch(() => null);
 }
 
 async function openAnalystView(client, profile, args) {
@@ -321,7 +160,7 @@ export async function runHubAuthAndDecodeRecoveryScenario({
   try {
     await client.navigate(args.url, 0);
     await seedAndReload(client, seedJson, 'clean Arsenal seed before Hub Auth & Decode Recovery');
-    await seedTwoJourneySnapshots(client, seedJson);
+    await seedTwoJourneySnapshotsInIndexedDb(client, seedJson, 'r774-e2e-arsenal');
     // Clear any stored hub token, opt in to usage signals so x-fm27-session-id is sent on AI routes,
     // and select server decode target so Part D exercises the online 503 -> browser worker fallback.
     await client.evaluate(`(() => {

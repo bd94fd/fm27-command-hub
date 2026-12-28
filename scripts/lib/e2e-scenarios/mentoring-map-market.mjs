@@ -8,50 +8,11 @@
 
 import {
   hasErrorBoundary,
+  MENTORING_CARD_SELECTOR as CARD_SELECTOR,
+  openMentoringCard,
   seedAndReload,
-  selectSubTabDeterministic,
-  selectTabDeterministic,
   TRACKED_TARGETS_KEY,
 } from './helpers.mjs';
-
-const CARD_SELECTOR = 'section[aria-label="FM27 Mentoring Group Optimiser"]';
-
-async function openMentoringCardExpanded(client, profileName) {
-  const onSquad = await selectTabDeterministic(client, 'Squad');
-  if (!onSquad) return false;
-  const onTraining = await selectSubTabDeterministic(
-    client,
-    'Training|Mentoring',
-    'Squad Training',
-  );
-  if (!onTraining) return false;
-
-  const cardMounted = Boolean(
-    await client
-      .waitFor(`Boolean(document.querySelector(${JSON.stringify(CARD_SELECTOR)}))`, {
-        timeout: 15000,
-        interval: 150,
-        label: 'MentoringOptimizerCard mounted for R605',
-      })
-      .catch(() => false),
-  );
-  if (!cardMounted) return false;
-
-  if (profileName === 'mobile') {
-    await client.evaluate(`(() => {
-      const card = document.querySelector(${JSON.stringify(CARD_SELECTOR)});
-      if (!card) return;
-      const detailsBtn = [...card.querySelectorAll('button')].find(
-        (b) =>
-          b.getClientRects().length > 0 &&
-          b.getAttribute('aria-expanded') === 'false' &&
-          /Details/i.test(b.textContent || ''),
-      );
-      if (detailsBtn) detailsBtn.click();
-    })()`);
-  }
-  return true;
-}
 
 export async function runMentoringMapMarketScenario({ client, profile, seedJson, check }) {
   try {
@@ -60,7 +21,11 @@ export async function runMentoringMapMarketScenario({ client, profile, seedJson,
       seedJson,
       'clean Arsenal seed before Mentoring Map & Market scenario',
     );
-    const cardReady = await openMentoringCardExpanded(client, profile.name);
+    const cardReady = await openMentoringCard(
+      client,
+      profile.name,
+      'MentoringOptimizerCard mounted for R605',
+    );
 
     let mapChartReady = false;
     let nodeInspected = false;

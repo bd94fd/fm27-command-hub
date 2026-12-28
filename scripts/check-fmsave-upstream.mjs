@@ -23,6 +23,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { compareSemver } from './lib/upstream-watch.mjs';
 
 const defaultRepoRoot = path.resolve(import.meta.dirname, '..');
 
@@ -74,23 +75,7 @@ export const EXPECTED_PIN_SITES = [
   },
 ];
 
-function versionTuple(version) {
-  return version
-    .split('.')
-    .map((part) => Number.parseInt(part, 10))
-    .map((part) => (Number.isFinite(part) ? part : 0));
-}
-
-export function compareVersions(a, b) {
-  const left = versionTuple(a);
-  const right = versionTuple(b);
-  const length = Math.max(left.length, right.length);
-  for (let i = 0; i < length; i += 1) {
-    const delta = (left[i] ?? 0) - (right[i] ?? 0);
-    if (delta !== 0) return delta;
-  }
-  return 0;
-}
+export { compareSemver as compareVersions };
 
 export async function readPins(rootDir = defaultRepoRoot) {
   const pins = [];
@@ -212,7 +197,7 @@ if (isDirectExecution) {
     process.exit(strict ? 1 : 0);
   }
 
-  const behind = uniquePinned.some((version) => compareVersions(version, latest) < 0);
+  const behind = uniquePinned.some((version) => compareSemver(version, latest) < 0);
   if (jsonMode) {
     console.log(
       JSON.stringify(

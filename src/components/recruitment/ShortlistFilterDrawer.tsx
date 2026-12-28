@@ -451,7 +451,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                   placeholder="Preset name (e.g. U23 Pressing WB)"
                   aria-label="New filter preset name"
                   required
-                  className="min-h-[44px] desktop-shell:min-h-[36px] min-w-0 flex-1 basis-full sm:basis-[10rem] desktop-shell:basis-48 max-w-full px-3 py-1 rounded-lg border border-emerald-500/60 bg-white dark:bg-slate-900 text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] min-w-0 flex-1 basis-full sm:basis-[10rem] desktop-shell:basis-48 max-w-full px-3 py-1 rounded-lg border border-emerald-500/60 bg-white dark:bg-slate-900 text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   autoFocus
                 />
                 <PrimaryButton
@@ -535,7 +535,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-3 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                   nationalityFilter.trim().length > 0
                     ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
-                    : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder:text-slate-400'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-400'
                 }`}
               />
             </div>

@@ -8,50 +8,11 @@
 
 import {
   hasErrorBoundary,
+  MENTORING_CARD_SELECTOR as CARD_SELECTOR,
+  openMentoringCard,
   reloadAndWaitHydrated,
   seedAndReload,
-  selectSubTabDeterministic,
-  selectTabDeterministic,
 } from './helpers.mjs';
-
-const CARD_SELECTOR = 'section[aria-label="FM27 Mentoring Group Optimiser"]';
-
-async function openMentoringCard(client, profileName) {
-  const onSquad = await selectTabDeterministic(client, 'Squad');
-  if (!onSquad) return false;
-  const onTraining = await selectSubTabDeterministic(
-    client,
-    'Training|Mentoring',
-    'Squad Training',
-  );
-  if (!onTraining) return false;
-
-  const cardMounted = Boolean(
-    await client
-      .waitFor(`Boolean(document.querySelector(${JSON.stringify(CARD_SELECTOR)}))`, {
-        timeout: 15000,
-        interval: 150,
-        label: 'MentoringOptimizerCard mounted',
-      })
-      .catch(() => false),
-  );
-  if (!cardMounted) return false;
-
-  if (profileName === 'mobile') {
-    await client.evaluate(`(() => {
-      const card = document.querySelector(${JSON.stringify(CARD_SELECTOR)});
-      if (!card) return;
-      const detailsBtn = [...card.querySelectorAll('button')].find(
-        (b) =>
-          b.getClientRects().length > 0 &&
-          b.getAttribute('aria-expanded') === 'false' &&
-          /Details/i.test(b.textContent || ''),
-      );
-      if (detailsBtn) detailsBtn.click();
-    })()`);
-  }
-  return true;
-}
 
 export async function runMentoringEditorScenario({ client, profile, seedJson, check }) {
   const customGroupName = `R585 Leadership Trio (${profile.name})`;

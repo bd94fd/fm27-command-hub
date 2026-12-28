@@ -15,7 +15,7 @@
  *   POSTHOG_APP_HOST          Optional override (defaults to spec.host, e.g. https://eu.posthog.com)
  */
 
-import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 import {
   DEFAULT_POSTHOG_SPEC_PATH,
   loadDashboardSpec,
@@ -683,7 +683,7 @@ async function main() {
 }
 
 const isDirectExecution =
-  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+  Boolean(process.argv[1]) && resolve(process.argv[1]) === import.meta.filename;
 
 if (isDirectExecution) {
   await main();

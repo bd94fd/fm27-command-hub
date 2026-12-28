@@ -10,7 +10,6 @@
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   buildZelzateEvalSaveState,
   createInMemoryStorage,
@@ -19,7 +18,7 @@ import {
 export const VALID_REASONING_MODES = ['fast_lite', 'deep_high', 'max_xhigh'];
 export const VALID_ENDPOINTS = ['tactical-chat', 'match-debrief', 'journey-report'];
 
-const EVAL_DIR = path.dirname(fileURLToPath(import.meta.url));
+const EVAL_DIR = import.meta.dirname;
 
 const DEFAULT_CLUB_NAME = 'KVV Zelzate';
 const DEFAULT_SAVE_DATE = '15/09/2027';

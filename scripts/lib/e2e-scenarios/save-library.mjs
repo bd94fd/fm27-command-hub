@@ -6,10 +6,15 @@
  * persistence, two-step per-save deletion, and Demo Mode read-only isolation.
  */
 
-import { hasErrorBoundary, reloadAndWait, seedAndReload } from './helpers.mjs';
+import {
+  hasErrorBoundary,
+  reloadAndWait,
+  SAVE_CACHE_DB_NAME,
+  SAVE_CACHE_DB_VERSION,
+  SAVE_CACHE_ONUPGRADENEEDED_EXPR,
+  seedAndReload,
+} from './helpers.mjs';
 
-const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
-const SAVE_CACHE_DB_VERSION = 4;
 const ARSENAL_KEY = 'r604-e2e-arsenal-2026-11-15';
 const BRIGHTON_KEY = 'r604-e2e-brighton-2026-11-18';
 const SECOND_CLUB = 'Brighton & Hove Albion';
@@ -196,18 +201,7 @@ async function seedTwoCareersInIndexedDb(client) {
     await client.evaluate(`(async () => {
       const db = await new Promise((resolve, reject) => {
         const req = indexedDB.open(${JSON.stringify(SAVE_CACHE_DB_NAME)}, ${SAVE_CACHE_DB_VERSION});
-        req.onupgradeneeded = () => {
-          const d = req.result;
-          const tx = req.transaction;
-          const ensure = (name, idx, path) => {
-            const store = d.objectStoreNames.contains(name) ? tx.objectStore(name) : d.createObjectStore(name);
-            if (!store.indexNames.contains(idx)) store.createIndex(idx, path, { unique: false });
-          };
-          ensure('parsed_saves', 'by_cached_at', 'cachedAt');
-          ensure('snapshot_history', 'by_captured_at', 'capturedAt');
-          ensure('chronicle_chapters', 'by_club_scope', 'clubScope');
-          ensure('save_library_index', 'by_last_opened_at', 'lastOpenedAt');
-        };
+        req.onupgradeneeded = ${SAVE_CACHE_ONUPGRADENEEDED_EXPR};
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });

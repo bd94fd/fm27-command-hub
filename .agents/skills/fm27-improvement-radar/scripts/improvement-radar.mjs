@@ -17,7 +17,6 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   evaluateRadarCandidate,
   formatRadarMarkdownReport,
@@ -27,8 +26,7 @@ import {
 } from '../../../../src/utils/improvementRadar.ts';
 import { readWatchlistRepos } from '../../../../scripts/lib/watchlist.mjs';
 
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(scriptDir, '..', '..', '..', '..');
+const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..', '..');
 
 const args = process.argv.slice(2);
 const outArg = args.find((a) => a.startsWith('--out='));
