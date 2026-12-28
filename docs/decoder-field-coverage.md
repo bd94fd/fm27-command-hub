@@ -473,8 +473,8 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Governance | Benchmark club count | `divisionBenchmarks.clubCount` | decoder-optional | 0/3 | missing | The whole block is null in all three audit saves. |
 | Governance | Benchmarks by position | `divisionBenchmarks.byPositionGroup` | decoder-optional | 0/3 | missing | The whole block is null in all three audit saves. |
 | Governance | Facilities block | `facilities` | decoder-optional | 3/3 | supplied |  |
-| Governance | Training facilities | `facilities.training` | decoder-optional | 0/3 (`0.14.5` baseline) | partial | Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.25.0; null -> Unknown when absent or 0). |
-| Governance | Youth facilities | `facilities.youth` | decoder-optional | 0/3 (`0.14.5` baseline) | partial | Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.25.0; null -> Unknown when absent or 0). |
+| Governance | Training facilities | `facilities.training` | decoder-optional | 0/3 (`0.14.5` baseline) | partial | Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.26.0; null -> Unknown when absent or 0). |
+| Governance | Youth facilities | `facilities.youth` | decoder-optional | 0/3 (`0.14.5` baseline) | partial | Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.26.0; null -> Unknown when absent or 0). |
 | Governance | Corporate facilities | `facilities.corporate` | decoder-optional | 3/3 | supplied |  |
 | Diagnostics | Senior squad count | `extractionManifest.seniorSquad` | decoder | 3/3 | supplied |  |
 | Diagnostics | Youth/reserve count | `extractionManifest.youthReserves` | decoder | 3/3 | supplied |  |
@@ -525,7 +525,7 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Governance | Academy coaching | `facilities.academyCoaching` | decoder-optional | 1/1 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatClubFacilitiesSummary. |
 | Governance | Youth recruitment | `facilities.youthRecruitment` | decoder-optional | 1/1 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatClubFacilitiesSummary. |
 | Squad profile | Weaker-foot training flag | `players[].weakerFootTraining` | decoder-optional | 47/47 | supplied | Decoded from fmsave 0.18.0 Player.weaker_foot_training (FM27) and formatted via formatPlayerTrainingPlanBadge (R150). |
-| Squad profile | Individual training intensity | `players[].individualTrainingIntensity` | decoder-optional | 0/47 | partial | Decoded from fmsave 0.18.0+ Player.individual_training_intensity on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.25.0) and formatted via formatPlayerTrainingPlanBadge (R150). |
+| Squad profile | Individual training intensity | `players[].individualTrainingIntensity` | decoder-optional | 0/47 | partial | Decoded from fmsave 0.18.0+ Player.individual_training_intensity on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.26.0) and formatted via formatPlayerTrainingPlanBadge (R150). |
 | Squad profile | Loan-in terms & wage split | `players[].loanDetails` | decoder-optional | 0/47 | partial | Decoded from active `has_terms=False` contract chain entry for loaned-in players (R158). |
 | Loans Out | Club-owned players away on loan | `loansOut[]` | decoder-optional | 0/40 | partial | Decoded via contract-chain scan without polluting `players[]`, with season stats & wage split (R158). |
 | Staff | Staff nation scouting knowledge | `staff[].scoutingKnowledge` | decoder-optional | 38/118 | partial | Decoded from fmsave 0.18.0 Staff.scouting_knowledge (top-5 resolved nations) (R150). |
