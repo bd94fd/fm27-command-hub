@@ -185,10 +185,6 @@ test('R137: SquadCompareView renders sticky VS header (zero duplicate boxes) and
   const html = renderToStaticMarkup(
     React.createElement(SquadCompareView, {
       players: [p1, p2, p3],
-      comparePlayerA: p1,
-      comparePlayerB: p2,
-      setCompareAId: () => undefined,
-      setCompareBId: () => undefined,
       onAskAnalyst: () => undefined,
     }),
   );
@@ -320,10 +316,6 @@ test('R250: SquadCompareView sticky VS header aligns to desktop-shell:top-16 ins
   const html = renderToStaticMarkup(
     React.createElement(SquadCompareView, {
       players: [starter, backup],
-      comparePlayerA: starter,
-      comparePlayerB: backup,
-      setCompareAId: () => undefined,
-      setCompareBId: () => undefined,
     }),
   );
 

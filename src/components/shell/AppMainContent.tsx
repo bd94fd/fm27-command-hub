@@ -62,7 +62,6 @@ import type {
   PresetTeamInstructions,
 } from '../../services/fmStorage';
 import type { DeepJourneyReport } from '../../services/saveCache';
-import type { BackgroundSyncStatus } from './backgroundSync';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import { resolveImportCoverage } from '../../utils/sectionLabels';
 import { MISSING_VALUE } from '../../utils/formatting';
@@ -110,7 +109,6 @@ export interface AppMainContentProps {
   activeTab: ActiveTab;
   mobileHomeOpen: boolean;
   isKeyboardOpen: boolean;
-  backgroundSyncStatus?: BackgroundSyncStatus | null;
   hydratedFmSave: HydratedSaveState | null;
   liveGovernance: ClubGovernanceState | null;
   liveLastMatchTactic: LastMatchTacticBlueprint | null;
@@ -242,7 +240,6 @@ function AppMainContentInner(props: AppMainContentProps) {
     activeTab,
     mobileHomeOpen,
     isKeyboardOpen,
-    backgroundSyncStatus,
     hydratedFmSave,
     liveGovernance,
     liveLastMatchTactic,
@@ -780,9 +777,7 @@ function AppMainContentInner(props: AppMainContentProps) {
           : 'pb-[calc(1rem+max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px)))]'
       } desktop-shell:pb-8 space-y-3 sm:space-y-5 desktop-shell:space-y-3 ${swipeAnimClass}`}
     >
-      {activeTab !== 'sync' && (
-        <BackgroundSyncPill status={backgroundSyncStatus} onOpenSync={handleOpenSyncAnalyst} />
-      )}
+      {activeTab !== 'sync' && <BackgroundSyncPill onOpenSync={handleOpenSyncAnalyst} />}
 
       {mobileHomeOpen && isMobileViewport && (
         <AppErrorBoundary scopeLabel="Club Home" headingLevel={1}>

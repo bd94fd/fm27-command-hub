@@ -67,7 +67,6 @@ interface KnowledgeBasePanelProps {
   onClose: () => void;
   players?: PlayerRecord[];
   initialQuery?: string;
-  saveCompatibility?: SaveCompatibilityResolution | null;
   saveMeta?: SaveCompatibilityMetaInput | null;
   developerDiagnosticsEnabled?: boolean;
 }
@@ -122,7 +121,6 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   onClose,
   players = EMPTY_PLAYERS,
   initialQuery = '',
-  saveCompatibility = null,
   saveMeta = null,
   developerDiagnosticsEnabled = false,
 }) => {
@@ -159,11 +157,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     (effectiveTier !== 'All' ? 1 : 0) +
     (effectiveStatus !== 'active' ? 1 : 0);
 
-  const activeCompatibility = useMemo<SaveCompatibilityResolution | null>(() => {
-    if (saveCompatibility) return saveCompatibility;
-    if (saveMeta) return resolveSaveCompatibility(saveMeta);
-    return null;
-  }, [saveCompatibility, saveMeta]);
+  const activeCompatibility = useMemo<SaveCompatibilityResolution | null>(
+    () => (saveMeta ? resolveSaveCompatibility(saveMeta) : null),
+    [saveMeta],
+  );
 
   useEffect(() => {
     if (isOpen) {

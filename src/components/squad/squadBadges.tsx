@@ -15,14 +15,9 @@ import {
   getAvailabilityTone,
   getDurabilityTone,
   getRenewalRiskTone,
-  getStatusBadgeClass,
   getStatusTextClass,
 } from '../../design/statusTokens';
 import { StatusBadge } from '../ui/StatusBadge';
-
-export function durabilityBadgeClass(tier: EnrichedSquadRow['durability']['tier']): string {
-  return getStatusBadgeClass(getDurabilityTone(tier));
-}
 
 export function physicalTierClass(tier: EnrichedSquadRow['physical']['tier']): string {
   switch (tier) {

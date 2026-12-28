@@ -41,7 +41,6 @@ export interface PitchPositionCoverSheetProps {
   onClose: () => void;
   slot: SolvedSlot | undefined;
   candidates: PositionCoverCandidate[];
-  shortlistCandidates?: ShortlistCoverCandidate[];
   recruitmentTargets?: readonly RecruitmentTarget[];
   currencySymbol?: CurrencySymbol;
   sessionStorage?: Parameters<typeof readShortlistAgentQuotes>[0];
@@ -59,7 +58,6 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
     onClose,
     slot,
     candidates,
-    shortlistCandidates,
     recruitmentTargets,
     currencySymbol = DEFAULT_CURRENCY_SYMBOL,
     sessionStorage = null,
@@ -76,7 +74,6 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
     );
 
     const resolvedShortlistCandidates = useMemo(() => {
-      if (shortlistCandidates !== undefined) return shortlistCandidates;
       if (!isOpen || !slot || !recruitmentTargets?.length) return EMPTY_SHORTLIST_CANDIDATES;
       return findShortlistCoverTargets(
         recruitmentTargets,
@@ -86,15 +83,7 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
         currencySymbol,
         customRoleWeights,
       );
-    }, [
-      shortlistCandidates,
-      isOpen,
-      slot,
-      recruitmentTargets,
-      sessionStorage,
-      currencySymbol,
-      customRoleWeights,
-    ]);
+    }, [isOpen, slot, recruitmentTargets, sessionStorage, currencySymbol, customRoleWeights]);
 
     const shortlistComparison = useMemo(() => {
       if (!compareShortlistTarget || !slot?.player) return null;

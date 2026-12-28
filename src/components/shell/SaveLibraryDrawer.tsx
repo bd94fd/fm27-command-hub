@@ -23,7 +23,6 @@ export const DEFAULT_MAX_CACHED_SAVES = 5;
 export interface SaveLibraryDrawerProps {
   isOpen: boolean;
   entries: readonly SaveLibraryEntry[];
-  maxCachedSaves?: number;
   activeSaveKey: string | null;
   loading?: boolean;
   loadError?: string | null;
@@ -65,7 +64,6 @@ export function formatSaveLibraryOpenedAt(iso: string, nowMs: number = Date.now(
 export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
   isOpen,
   entries,
-  maxCachedSaves = DEFAULT_MAX_CACHED_SAVES,
   activeSaveKey,
   loading = false,
   loadError = null,
@@ -118,7 +116,8 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
       title="Save Library"
       headerContent={
         <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 tabular-nums">
-          {entries.length} of {maxCachedSaves} cached careers stored locally in this browser
+          {entries.length} of {DEFAULT_MAX_CACHED_SAVES} cached careers stored locally in this
+          browser
         </p>
       }
       closeButtonAriaLabel="Close Save Library"

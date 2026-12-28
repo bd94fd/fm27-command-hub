@@ -235,31 +235,6 @@ function compareScoredCandidates<T extends RankableItem>(
 }
 
 /**
- * Higher is better. A name that starts with the query outranks a command whose
- * description happens to contain it, while exact status keywords rank cleanly
- * ahead of incidental subtitle matches.
- */
-export function scorePaletteItem(item: RankableItem, query: string): number {
-  const q = normalise(query);
-  if (!q) return 0;
-  const title = normalise(item.title);
-  const subtitle = normalise(item.subtitle ?? '');
-  const category = normalise(item.category);
-  const keywords = (item.keywords ?? []).map(normalise).filter(Boolean);
-
-  if (title === q) return 120;
-  if (title.startsWith(q)) return 100;
-  if (title.split(TITLE_WORD_SPLIT_RE).some((word) => word.startsWith(q))) return 80;
-  if (keywords.some((kw) => kw === q)) return 70;
-  if (title.includes(q)) return 60;
-  if (keywords.some((kw) => kw.startsWith(q))) return 55;
-  if (keywords.some((kw) => kw.includes(q))) return 40;
-  if (subtitle.includes(q)) return 30;
-  if (category.includes(q)) return 15;
-  return 0;
-}
-
-/**
  * Ranks items from a pre-indexed palette using bounded per-category top-K
  * insertion and a shared Intl.Collator, preserving exact ordering parity with
  * full-array sorting.

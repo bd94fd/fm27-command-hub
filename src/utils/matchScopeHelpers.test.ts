@@ -18,7 +18,6 @@ import {
   formatCompetitionBucketTag,
   formatLeagueHomeAwaySplit,
   formatMatchScoreBadgeLabel,
-  formatSignedCurrency,
   getCupOutcomeNote,
   isKnockoutCupDraw,
   isPreSeasonCalendarWindow,
@@ -161,8 +160,6 @@ test('summarizeMatchesByScope and extractMatchSeasons keep seasons and friendlie
   assert.equal(formatCompetitionBucketTag('cup'), 'CUP');
   assert.equal(formatCompetitionBucketTag('friendly'), 'FRD');
   assert.deepEqual(parseScoreGoals('3-2'), [3, 2]);
-  assert.equal(formatSignedCurrency(-103), '-£103');
-  assert.equal(formatSignedCurrency(0), '£0');
   assert.match(formatBucketCompactSummary(scope.competitive), /2 GP \(1W-1D-0L, 3:2\)/);
 });
 

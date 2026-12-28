@@ -70,8 +70,6 @@ test('R189: useAutoHideMobileHeader hides on keyboard open strictly below 768px 
 test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 16px textarea and Send, keeping desktop inline buttons', () => {
   const html = renderToStaticMarkup(
     React.createElement(AnalystComposer, {
-      messageInput: '',
-      onMessageInputChange: () => undefined,
       onSubmit: () => undefined,
       isSending: false,
       isDecoding: false,

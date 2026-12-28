@@ -414,13 +414,7 @@ describe('R380: DOM integration for bottom docks, sticky VS header, and DataTabl
 
     const view = render(
       <CurrencyProvider currencySymbol="£">
-        <SquadCompareView
-          players={[playerA, playerB]}
-          comparePlayerA={playerA}
-          comparePlayerB={playerB}
-          setCompareAId={() => {}}
-          setCompareBId={() => {}}
-        />
+        <SquadCompareView players={[playerA, playerB]} />
       </CurrencyProvider>,
     );
 

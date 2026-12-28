@@ -5,20 +5,17 @@
 
 import React from 'react';
 import { RefreshCw } from 'lucide-react';
-import { useBackgroundSyncStatus, type BackgroundSyncStatus } from './backgroundSync';
+import { useBackgroundSyncStatus } from './backgroundSync';
 
 interface BackgroundSyncPillProps {
-  status?: BackgroundSyncStatus | null;
   onOpenSync: () => void;
 }
 
 /** Shown on other tabs while a save is still being read, so progress is not hidden. */
 export const BackgroundSyncPill = React.memo(function BackgroundSyncPill({
-  status: controlledStatus,
   onOpenSync,
 }: BackgroundSyncPillProps) {
-  const storeStatus = useBackgroundSyncStatus();
-  const status = controlledStatus !== undefined ? controlledStatus : storeStatus;
+  const status = useBackgroundSyncStatus();
   if (!status) return null;
   return (
     <div

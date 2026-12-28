@@ -21,7 +21,8 @@ import {
   type PrioritizedStatusPill,
   type SemanticTone,
 } from '../design/statusTokens';
-import { durabilityBadgeClass, physicalTierClass } from '../components/squad/squadBadges';
+import { physicalTierClass } from '../components/squad/squadBadges';
+import { durabilityBadgeClass } from './playerDetailFormat';
 import { SQUAD_SORT_CATEGORIES } from './squadSortCatalog';
 import type { PlayerRecord } from '../types/fm27';
 

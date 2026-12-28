@@ -56,15 +56,12 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
 
   test('supports uncontrolled typing, imperative ref handle, Enter submission, and Shift+Enter newline', () => {
     const composerRef = React.createRef<AnalystComposerHandle>();
-    const changes: string[] = [];
     let submits = 0;
 
     render(
       <AnalystComposer
         {...buildProps({
           composerRef,
-          initialMessageInput: 'Initial',
-          onMessageInputChange: (v) => changes.push(v),
           onSubmit: (e) => {
             e?.preventDefault();
             submits += 1;
@@ -76,6 +73,12 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
     const textarea = screen.getByLabelText(
       'Message your FM27 Tactical Analyst',
     ) as HTMLTextAreaElement;
+    assert.equal(textarea.value, '');
+    assert.equal(composerRef.current?.getValue(), '');
+
+    act(() => {
+      composerRef.current?.setValue('Initial');
+    });
     assert.equal(textarea.value, 'Initial');
     assert.equal(composerRef.current?.getValue(), 'Initial');
 
@@ -100,7 +103,7 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
       composerRef.current?.clear();
     });
     assert.equal(textarea.value, '');
-    assert.ok(changes.includes('Check wingbacks'));
+    assert.equal(composerRef.current?.getValue(), '');
   });
 
   test('toggles compact attach menu, triggers import/paste callbacks, and toggles sync options & recovery nonce', () => {
@@ -111,7 +114,6 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
     const { rerender } = render(
       <AnalystComposer
         {...buildProps({
-          messageInput: 'Controlled text',
           onPasteButtonClick: () => {
             pasteClicks += 1;
           },

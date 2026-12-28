@@ -52,7 +52,7 @@ function makeOptions(
     fastSync: false,
     importScope: 'club_and_division',
     isDeviceOnline: true,
-    messageInput: '',
+    getMessageInput: () => '',
     setAttachedFmFiles: () => {},
     setCacheHitNotice: () => {},
     setChatError: (value) => {
@@ -361,7 +361,7 @@ test('a cache hit keeps the file for one-tap Re-decode fresh and forceRefresh by
 
     const ingestDefault = useFmFileIngest(
       makeOptions(capturedHit, {
-        messageInput: 'Keep attached without auto-dispatch',
+        getMessageInput: () => 'Keep attached without auto-dispatch',
         setCacheHitNotice: (v) => {
           notices.push(typeof v === 'function' ? null : v);
         },
@@ -922,7 +922,7 @@ test('R266: useFmFileIngest skips poisoned partial checkpoint cache entries and 
       makeOptions(capturedPartial, {
         decodeTarget: 'server',
         fastSync: false,
-        messageInput: 'Keep attached without auto-dispatch',
+        getMessageInput: () => 'Keep attached without auto-dispatch',
         onApplyDecodedFmSave: async (decoded) => {
           appliedStages.push(decoded.checkpointStage);
           return {
@@ -967,7 +967,7 @@ test('R266: useFmFileIngest skips poisoned partial checkpoint cache entries and 
       makeOptions(capturedComplete, {
         decodeTarget: 'server',
         fastSync: false,
-        messageInput: 'Keep attached without auto-dispatch',
+        getMessageInput: () => 'Keep attached without auto-dispatch',
         setCacheHitNotice: (v) => {
           cacheNotices.push(typeof v === 'function' ? null : v);
         },
@@ -1493,7 +1493,7 @@ test('R310: local .fm ingest warms browser decoder, handles cache lookup/write e
     const ingest = useFmFileIngest(
       makeOptions(captured, {
         decodeTarget: 'local',
-        messageInput: '',
+        getMessageInput: () => '',
         getLatestJourneyReportAsync: async () =>
           ({
             fromDate: '01/11/2027',
@@ -1592,7 +1592,7 @@ test('R310: local .fm ingest warms browser decoder, handles cache lookup/write e
     const ingestNoJourney = useFmFileIngest(
       makeOptions(captured, {
         decodeTarget: 'local',
-        messageInput: '',
+        getMessageInput: () => '',
         dispatchToAnalyst: async (args) => {
           noJourneyPrompts.push(args.promptText);
           return { status: 'completed' };
@@ -1716,7 +1716,7 @@ test('R310: useFmFileIngest covers empty input, forceLocal/fastSyncOverride, mes
       makeOptions(captured, {
         decodeTarget: 'server',
         fastSync: false,
-        messageInput: 'Draft tactical note',
+        getMessageInput: () => 'Draft tactical note',
         onBulkMergePlayers: async (players) => ({
           updatedSquad: players.map((p, idx) => ({
             id: `p-${idx}`,
@@ -2499,7 +2499,7 @@ test('R495: local fallback decode reports phone transport, resolved reason, canc
     const ingestFallbackOk = useFmFileIngest(
       makeOptions(captured1, {
         decodeTarget: 'server',
-        messageInput: '',
+        getMessageInput: () => '',
         onApplyDecodedFmSave: async () =>
           ({
             analystPromptContext: 'ctx',
@@ -2879,7 +2879,7 @@ test('R577: useFmFileIngest keeps stage_1_squad and stage_4_fixtures_league chec
         makeOptions(captured, {
           decodeTarget: 'server',
           fastSync: false,
-          messageInput: '',
+          getMessageInput: () => '',
           getLatestJourneyReportAsync: async () => {
             journeyLookups += 1;
             return null;
@@ -4450,7 +4450,7 @@ test('R693: useFmFileIngest passes persistent browser storage to recordFm27Build
     const ingest = useFmFileIngest(
       makeOptions(captured, {
         isDemoMode: true,
-        messageInput: 'hold auto dispatch',
+        getMessageInput: () => 'hold auto dispatch',
         onApplyDecodedFmSave: async () =>
           ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
             ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
@@ -4538,7 +4538,7 @@ test('R774: forwards historicalPlayerUids, bypasses in Demo Mode, tolerates coll
       latestJourneyReport: {
         clubName: 'KVV Zelzate',
       } as FmFileIngestOptions['latestJourneyReport'],
-      messageInput: 'hold auto dispatch',
+      getMessageInput: () => 'hold auto dispatch',
       onApplyDecodedFmSave: async () =>
         ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
           ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
@@ -4582,7 +4582,7 @@ test('R774: forwards historicalPlayerUids, bypasses in Demo Mode, tolerates coll
     makeOptions(captured2, {
       isDemoMode: true,
       latestJourneyReport: { clubName: 'Demo FC' } as FmFileIngestOptions['latestJourneyReport'],
-      messageInput: 'hold auto dispatch',
+      getMessageInput: () => 'hold auto dispatch',
       onApplyDecodedFmSave: async () =>
         ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
           ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
@@ -4624,7 +4624,7 @@ test('R774: forwards historicalPlayerUids, bypasses in Demo Mode, tolerates coll
   const ingestErr = useFmFileIngest(
     makeOptions(captured3, {
       isDemoMode: false,
-      messageInput: 'hold auto dispatch',
+      getMessageInput: () => 'hold auto dispatch',
       onApplyDecodedFmSave: async () =>
         ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
           ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
@@ -4674,7 +4674,7 @@ test('R774: forwards historicalPlayerUids, bypasses in Demo Mode, tolerates coll
   const ingestSuperseded = useFmFileIngest(
     makeOptions(captured4, {
       isDemoMode: false,
-      messageInput: 'hold auto dispatch',
+      getMessageInput: () => 'hold auto dispatch',
       onApplyDecodedFmSave: async () =>
         ({ analystPromptContext: 'ctx' }) as unknown as Awaited<
           ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>

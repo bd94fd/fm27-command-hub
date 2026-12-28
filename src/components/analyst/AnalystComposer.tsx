@@ -63,7 +63,6 @@ export interface AnalystComposerProps {
   /** Optional ref attached to the composer textarea for inline focus handoff (R841). */
   textareaRef?: React.Ref<HTMLTextAreaElement>;
   initialMessageInput?: string;
-  messageInput?: string;
   onMessageInputChange?: (value: string) => void;
   onSubmit: (event?: React.SubmitEvent<HTMLFormElement>) => void;
   isSending: boolean;
@@ -87,7 +86,6 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
   composerRef,
   textareaRef: externalTextareaRef,
   initialMessageInput = '',
-  messageInput: controlledMessageInput,
   onMessageInputChange,
   onSubmit,
   isSending,
@@ -110,9 +108,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const attachMenuRef = useRef<HTMLDivElement | null>(null);
   const attachTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [internalMessageInput, setInternalMessageInput] = useState(initialMessageInput);
-  const isControlled = controlledMessageInput !== undefined;
-  const messageInput = isControlled ? controlledMessageInput : internalMessageInput;
+  const [messageInput, setMessageInput] = useState(initialMessageInput);
   const valueRef = useRef<string>(messageInput);
   valueRef.current = messageInput;
   const [showSyncOptions, setShowSyncOptions] = useState(false);
@@ -130,12 +126,10 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
     (next: string | ((prev: string) => string)) => {
       const resolved = typeof next === 'function' ? next(valueRef.current) : next;
       valueRef.current = resolved;
-      if (!isControlled) {
-        setInternalMessageInput(resolved);
-      }
+      setMessageInput(resolved);
       onMessageInputChange?.(resolved);
     },
-    [isControlled, onMessageInputChange],
+    [onMessageInputChange],
   );
 
   useImperativeHandle(

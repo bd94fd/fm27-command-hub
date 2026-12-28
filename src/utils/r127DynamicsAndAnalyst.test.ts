@@ -254,8 +254,6 @@ test('R127: Fast, Deep, and Max reasoning tiers receive differentiated depth gui
 test('R127: Mobile chat composer expands without single-line clipping and Jump to latest never floats over replies', () => {
   const composerHtml = renderToStaticMarkup(
     React.createElement(AnalystComposer, {
-      messageInput: 'Re-evaluate my squad with Boudry as captain',
-      onMessageInputChange: () => undefined,
       onSubmit: () => undefined,
       isSending: false,
       isDecoding: false,

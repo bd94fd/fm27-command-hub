@@ -321,5 +321,3 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
     </div>
   );
 };
-
-export default FinanceScenarioPanel;

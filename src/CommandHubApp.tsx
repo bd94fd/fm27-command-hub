@@ -491,7 +491,7 @@ export function CommandHubApp({
     }
   }, [activeTab, hubPanel, mobileHomeOpen, hasUnreadJourneyDiff, setHasUnreadJourneyDiff]);
 
-  // Global toast notifications are hosted in FeedbackToastHost (inside AppOverlays)
+  // Global toast notifications are hosted in FeedbackToastHost at the shell root
   // so emitting or dismissing a toast never re-renders CommandHubApp or workspaces.
 
   useEffect(() => {
@@ -1981,7 +1981,6 @@ export function CommandHubApp({
                     onCompareReplacement={handleCompareReplacement}
                     onCloseCompareReplacement={handleCloseCompareReplacement}
                     onToggleTrackTarget={handleToggleTrackTarget}
-                    feedbackMessage={null}
                     confirmResetPending={confirmResetPending}
                     isClearingMemory={isClearing}
                     resetStatusMessage=""

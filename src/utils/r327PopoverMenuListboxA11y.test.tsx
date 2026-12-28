@@ -229,8 +229,6 @@ describe('R327: Popover menu and listbox accessibility', () => {
   test('AnalystComposer mobile attach menu focuses first menuitem, supports Arrow/Home/End, and restores focus to trigger on Escape', async () => {
     render(
       <AnalystComposer
-        messageInput=""
-        onMessageInputChange={() => {}}
         onSubmit={() => {}}
         isSending={false}
         isDecoding={false}

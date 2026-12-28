@@ -585,7 +585,7 @@ describe('R336: shortlist companion stores, quota warnings, filter reset, and sc
         fastSync: false,
         importScope: 'club_and_division',
         isDeviceOnline: true,
-        messageInput: '',
+        getMessageInput: () => '',
         onImportScoutingTargets: () => ({
           ok: false,
           quotaExceeded: true,

@@ -24,6 +24,8 @@ import {
 import type { PendingBackupRestore } from '../../hooks/useBackupTransfer';
 import type { AppOverlaysProps } from './AppOverlays';
 import { AppOverlays } from './AppOverlays';
+import { FeedbackToastHost } from '../FeedbackToast';
+import { emitFeedback } from '../../utils/feedbackBus';
 import { PLAYER_COPY } from '../../utils/playerCopyCatalog';
 import { CANONICAL_LABELS } from '../../utils/sectionLabels';
 import { CompareTrayProvider } from '../../context/CompareTrayContext';
@@ -51,7 +53,6 @@ function makeBaseOverlayProps(overrides: Partial<AppOverlaysProps> = {}): AppOve
     calibrationLabTab: 'roles',
     selectedPlayer: null,
     selectedStaff: null,
-    feedbackMessage: null,
     confirmResetPending: false,
     isRestoredFromMemory: false,
     pwa: {
@@ -105,7 +106,6 @@ function makeBaseOverlayProps(overrides: Partial<AppOverlaysProps> = {}): AppOve
     onExportBackup: () => {},
     onRequestRestore: () => {},
     onClearMemory: () => {},
-    onDismissToast: () => {},
     onToast: () => {},
     onTrackPlayer: () => {},
     onToggleTrack: () => {},
@@ -171,30 +171,6 @@ describe('AppOverlays lazy overlays and callbacks', () => {
   afterEach(() => {
     harness.window.localStorage.clear();
     harness.cleanup();
-  });
-
-  test('renders FeedbackToast and invokes onDismissToast when dismissed', async () => {
-    const dismissedIds: number[] = [];
-    render(
-      <AppOverlays
-        {...makeBaseOverlayProps({
-          feedbackMessage: {
-            id: 77,
-            text: 'Squad updated from save',
-            tone: 'success',
-            durationMs: 6000,
-          },
-          onDismissToast: (id) => dismissedIds.push(id),
-        })}
-      />,
-    );
-
-    assert.ok(screen.getByText('Squad updated from save'));
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }));
-    assert.deepEqual(dismissedIds, [77]);
-    await act(async () => {
-      await harness.flushMicrotasks(10);
-    });
   });
 
   test('mounts MobileMoreSheet and triggers PWA install, update check, apply update, share, and KB callbacks', async () => {
@@ -526,12 +502,6 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     const sharedProps = makeBaseOverlayProps({
       findSimilarPlayer: departingPlayer,
       similarCandidates: [candidateTarget, olderCandidateTarget],
-      feedbackMessage: {
-        id: 91,
-        text: 'Tracked Lukas Bergstrom',
-        tone: 'success',
-        durationMs: 6000,
-      },
       onCloseFindSimilar: () => {
         drawerCloseCalls += 1;
       },
@@ -548,7 +518,16 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     });
 
     // 1. Mount FindSimilarReplacementsDrawer and pick U26 Succession filter
-    const { rerender } = render(<AppOverlays {...sharedProps} />);
+    const { rerender } = render(
+      <>
+        <FeedbackToastHost />
+        <AppOverlays {...sharedProps} />
+      </>,
+    );
+
+    act(() => {
+      emitFeedback({ text: 'Tracked Lukas Bergstrom', tone: 'success' });
+    });
 
     await waitFor(() => {
       assert.ok(screen.getByTestId('find-similar-drawer'));
@@ -569,7 +548,12 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     assert.equal(screen.queryByText('Tomasz Zielinski'), null);
 
     // 2. Open ScoutTargetDetailModal while drawer stays mounted -> renders at z-[65]
-    rerender(<AppOverlays {...sharedProps} selectedShortlistTarget={candidateTarget} />);
+    rerender(
+      <>
+        <FeedbackToastHost />
+        <AppOverlays {...sharedProps} selectedShortlistTarget={candidateTarget} />
+      </>,
+    );
 
     await waitFor(() => {
       assert.ok(
@@ -589,7 +573,12 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     assert.equal(drawerCloseCalls, 0);
 
     // Unmount profile modal -> drawer remains mounted with U26 filter intact and focus inside drawer
-    rerender(<AppOverlays {...sharedProps} selectedShortlistTarget={null} />);
+    rerender(
+      <>
+        <FeedbackToastHost />
+        <AppOverlays {...sharedProps} selectedShortlistTarget={null} />
+      </>,
+    );
     await waitFor(() => {
       assert.equal(getModalStackDepth(), 1);
     });
@@ -601,10 +590,13 @@ describe('AppOverlays lazy overlays and callbacks', () => {
 
     // 3. Open ReplacementCompareOverlay while drawer stays mounted -> renders at z-[65] with departing-player copy
     rerender(
-      <AppOverlays
-        {...sharedProps}
-        compareReplacement={{ target: candidateTarget, departingPlayer }}
-      />,
+      <>
+        <FeedbackToastHost />
+        <AppOverlays
+          {...sharedProps}
+          compareReplacement={{ target: candidateTarget, departingPlayer }}
+        />
+      </>,
     );
 
     await waitFor(() => {
@@ -636,11 +628,14 @@ describe('AppOverlays lazy overlays and callbacks', () => {
 
     // Transition from compare -> profile while drawer remains active underneath
     rerender(
-      <AppOverlays
-        {...sharedProps}
-        compareReplacement={null}
-        selectedShortlistTarget={candidateTarget}
-      />,
+      <>
+        <FeedbackToastHost />
+        <AppOverlays
+          {...sharedProps}
+          compareReplacement={null}
+          selectedShortlistTarget={candidateTarget}
+        />
+      </>,
     );
     await waitFor(() => {
       assert.ok(
@@ -656,12 +651,15 @@ describe('AppOverlays lazy overlays and callbacks', () => {
 
     // 4. Standalone ScoutTargetDetailModal without drawer keeps default z-50
     rerender(
-      <AppOverlays
-        {...sharedProps}
-        findSimilarPlayer={null}
-        compareReplacement={null}
-        selectedShortlistTarget={candidateTarget}
-      />,
+      <>
+        <FeedbackToastHost />
+        <AppOverlays
+          {...sharedProps}
+          findSimilarPlayer={null}
+          compareReplacement={null}
+          selectedShortlistTarget={candidateTarget}
+        />
+      </>,
     );
     await waitFor(() => {
       assert.ok(

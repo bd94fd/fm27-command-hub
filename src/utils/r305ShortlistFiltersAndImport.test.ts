@@ -550,7 +550,7 @@ test('R305: useFmFileIngest routes scouting exports to recruitment_shortlist wit
     fastSync: false,
     importScope: 'club_and_division',
     isDeviceOnline: true,
-    messageInput: '',
+    getMessageInput: () => '',
     onBulkMergePlayers: () => {
       bulkMergeCalls += 1;
       return {

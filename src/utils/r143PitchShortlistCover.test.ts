@@ -15,6 +15,7 @@ import { measureWithGuardrail } from '../testUtils/timingGuardrail';
 import { PitchPositionCoverSheet } from '../components/pitch/PitchPositionCoverSheet';
 import { mapSolvedSlotToBucketCode } from '../components/recruitment/recruitmentTypes';
 import type { ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
+import { SHORTLIST_AGENT_QUOTES_KEY } from './shortlistAgentQuotesSchema';
 
 function makeStarter(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -207,15 +208,16 @@ test('R143: PitchPositionCoverSheet renders Shortlist Fits section with VS Start
       updatedAt: '2027-10-09',
     },
   };
-  const shortlistCandidates = findShortlistCoverTargets([target], slot, quotes, 3);
-
   const html = renderToStaticMarkup(
     React.createElement(PitchPositionCoverSheet, {
       isOpen: true,
       onClose: () => {},
       slot,
       candidates: [],
-      shortlistCandidates,
+      recruitmentTargets: [target],
+      sessionStorage: {
+        getItem: (key) => (key === SHORTLIST_AGENT_QUOTES_KEY ? JSON.stringify(quotes) : null),
+      },
       onAskAnalyst: () => {},
     }),
   );
@@ -314,7 +316,6 @@ test('R369: mapSolvedSlotToBucketCode maps tactical slots cleanly and PitchPosit
       onClose: () => {},
       slot,
       candidates: [],
-      shortlistCandidates: [],
       onOpenFullShortlistForSlot: () => {},
     }),
   );

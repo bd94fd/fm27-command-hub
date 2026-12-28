@@ -48,8 +48,6 @@ test('shouldSubmitComposerOnKeyDown submits on plain desktop Enter only', () => 
 test('AnalystComposer renders accessible Send button tooltip and wires onKeyDown without hidden md:flex', () => {
   const html = renderToStaticMarkup(
     React.createElement(AnalystComposer, {
-      messageInput: 'Check our 4-3-3 midfield',
-      onMessageInputChange: () => {},
       onSubmit: () => {},
       isSending: false,
       isDecoding: false,

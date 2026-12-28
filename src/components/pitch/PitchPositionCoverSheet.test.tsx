@@ -18,10 +18,7 @@ import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SolvedSlot } from '../../utils/bestXiSolver';
 import type { PositionCoverCandidate } from '../../utils/pitchLensHelpers';
-import {
-  findShortlistCoverTargets,
-  type ShortlistCoverCandidate,
-} from '../../utils/pitchShortlistCover';
+import { findShortlistCoverTargets } from '../../utils/pitchShortlistCover';
 import { PitchPositionCoverSheet } from './PitchPositionCoverSheet';
 
 function makeSlot(withPlayer = true): SolvedSlot {
@@ -49,38 +46,6 @@ function makeSlot(withPlayer = true): SolvedSlot {
     x: 50,
     y: 16,
   } as SolvedSlot;
-}
-
-function makeShortlistCandidate(
-  uid: number,
-  name: string,
-  tone: 'emerald' | 'amber' | 'rose',
-  isNaturalPosition: boolean,
-): ShortlistCoverCandidate {
-  const target: RecruitmentTarget = {
-    uid,
-    name,
-    age: 21,
-    nationality: 'BEL',
-    primaryPosition: 'ST (C)',
-    currentClub: tone === 'emerald' ? 'KSC Lokeren' : '',
-    shortlistOrigin: 'in_game_shortlist',
-    currentWagePw: 1400,
-    transferValue: 350000,
-    isFreeAgent: tone !== 'emerald',
-    contractExpiryMonths: 10,
-    demandedWageEur: 1500,
-    attributes: { pace: 16, finishing: 15, offTheBall: 15 },
-  };
-  return {
-    target,
-    isNaturalPosition,
-    combinedFitPct: isNaturalPosition ? 86 : 74,
-    fitDeltaVsStarter: isNaturalPosition ? 4 : -8,
-    dealLabel: '£350K',
-    wageLabel: '£1.5K/wk',
-    quoteBadge: { label: `${tone} quote`, tone },
-  } as unknown as ShortlistCoverCandidate;
 }
 
 describe('R723 PitchPositionCoverSheet interactions', () => {
@@ -144,10 +109,78 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
       } as PositionCoverCandidate,
     ];
 
-    const shortlistCandidates = [
-      makeShortlistCandidate(9001, 'Kobe De Smet', 'emerald', true),
-      makeShortlistCandidate(9002, 'Lucas Maes', 'amber', false),
-      makeShortlistCandidate(9003, 'Daan Willems', 'rose', false),
+    const recruitmentTargets: RecruitmentTarget[] = [
+      {
+        uid: 9001,
+        name: 'Kobe De Smet',
+        age: 21,
+        nationality: 'BEL',
+        primaryPosition: 'ST (C)',
+        currentClub: 'KSC Lokeren',
+        shortlistOrigin: 'in_game_shortlist',
+        currentWagePw: 1400,
+        transferValue: 350000,
+        isFreeAgent: false,
+        contractExpiryMonths: 10,
+        demandedWageEur: 1500,
+        attributes: {
+          pace: 17,
+          acceleration: 17,
+          finishing: 17,
+          offTheBall: 17,
+          composure: 16,
+          firstTouch: 16,
+          decisions: 16,
+          workRate: 16,
+          stamina: 16,
+          anticipation: 16,
+          dribbling: 16,
+          agility: 16,
+        },
+      },
+      {
+        uid: 9002,
+        name: 'Lucas Maes',
+        age: 22,
+        nationality: 'BEL',
+        primaryPosition: 'ST (C)',
+        currentClub: '',
+        shortlistOrigin: 'in_game_shortlist',
+        currentWagePw: 0,
+        transferValue: 0,
+        isFreeAgent: true,
+        contractExpiryMonths: 0,
+        demandedWageEur: 1100,
+        attributes: {
+          pace: 14,
+          acceleration: 14,
+          finishing: 14,
+          offTheBall: 14,
+          composure: 13,
+          firstTouch: 13,
+          decisions: 13,
+        },
+      },
+      {
+        uid: 9003,
+        name: 'Daan Willems',
+        age: 23,
+        nationality: 'BEL',
+        primaryPosition: 'ST (C)',
+        currentClub: 'SK Beveren',
+        shortlistOrigin: 'in_game_shortlist',
+        currentWagePw: 1000,
+        transferValue: 250000,
+        isFreeAgent: false,
+        contractExpiryMonths: 12,
+        demandedWageEur: 1200,
+        attributes: {
+          pace: 13,
+          acceleration: 13,
+          finishing: 13,
+          offTheBall: 13,
+        },
+      },
     ];
 
     const swapped: string[] = [];
@@ -155,7 +188,11 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
     const openedShortlistFor: SolvedSlot[] = [];
     let closedCount = 0;
 
-    const slot = makeSlot(true);
+    const slot: SolvedSlot = {
+      ...makeSlot(true),
+      positionGroup: 'Striker',
+      combinedFitPct: 70,
+    };
 
     // 1. readOnly=true hides Swap buttons
     const view = render(
@@ -166,7 +203,7 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
         }}
         slot={slot}
         candidates={candidates}
-        shortlistCandidates={shortlistCandidates}
+        recruitmentTargets={recruitmentTargets}
         readOnly={true}
         onSwapIntoSlot={(id) => swapped.push(id)}
         onSelectPlayer={(p) => selected.push(p)}
@@ -174,7 +211,7 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
       />,
     );
     assert.equal(screen.queryByRole('button', { name: /Swap into ST/i }), null);
-    assert.ok(screen.getByText(/\+4% vs Starter/));
+    assert.ok(screen.getByText(/\+\d+% vs Starter/));
     assert.ok(screen.getAllByText(/Free Agent/).length >= 1);
 
     // 2. readOnly=false exposes Swap buttons and triggers onSwapIntoSlot + onClose
@@ -186,7 +223,7 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
         }}
         slot={slot}
         candidates={candidates}
-        shortlistCandidates={shortlistCandidates}
+        recruitmentTargets={recruitmentTargets}
         readOnly={false}
         onSwapIntoSlot={(id) => swapped.push(id)}
         onSelectPlayer={(p) => selected.push(p)}

@@ -511,10 +511,6 @@ test('R133 & R134: Unified SquadCompareView, HeadToHeadPanel, and 14-zone PitchZ
   const compareHtml = renderToStaticMarkup(
     React.createElement(SquadCompareView, {
       players: [p1, p2, p3],
-      comparePlayerA: p1,
-      comparePlayerB: p2,
-      setCompareAId: () => undefined,
-      setCompareBId: () => undefined,
       onAskAnalyst: () => undefined,
     }),
   );
