@@ -25,6 +25,7 @@ import {
   isPeerDepsContractFile,
   isPrettierFile,
   isPythonFile,
+  isTypographyCheckFile,
   runPreCommit,
 } from '../../scripts/run-pre-commit.mjs';
 
@@ -75,6 +76,7 @@ function createTempGitWorkspace(): {
   copyFileSync(path.join(PROJECT_ROOT, '.prettierignore'), path.join(repoRoot, '.prettierignore'));
 
   writeRepoFile(repoRoot, 'README.md', '# Test Repo\n');
+  writeRepoFile(repoRoot, 'scripts/typography-baseline.json', '{"files":{}}\n');
   runGit(repoRoot, ['add', '.']);
   runGit(repoRoot, ['commit', '-m', 'Initial commit']);
 
@@ -87,13 +89,14 @@ function createTempGitWorkspace(): {
   };
 }
 
-test('R289: isFormattingContractFile matches non-test TypeScript files under src/components and src/utils', () => {
+test('R289/R898: isFormattingContractFile matches non-test TypeScript files under src/components and src/utils plus self-check script', () => {
   const matched = [
     'src/components/AppHeader.tsx',
     'src/components/analyst/HubOnboardingCard.tsx',
     'src/components/shell/helpers.ts',
     'src/utils/formatting.ts',
     'src/utils/nested/moneyHelpers.tsx',
+    'scripts/check-formatting-contract.mjs',
   ];
   for (const file of matched) {
     assert.equal(isFormattingContractFile(file), true, `Expected ${file} to match`);
@@ -115,7 +118,42 @@ test('R289: isFormattingContractFile matches non-test TypeScript files under src
   }
 });
 
-test('R289: isFmsaveSyncFile matches fmsave pin files, workflows, synced docs, and excludes unrelated files', () => {
+test('R898: isTypographyCheckFile matches non-test src/**/*.{ts,tsx} plus typography baseline and audit scripts', () => {
+  const matched = [
+    'src/App.tsx',
+    'src/components/AppHeader.tsx',
+    'src/utils/formatting.ts',
+    'src/services/saveCache.ts',
+    'scripts/typography-baseline.json',
+    'scripts/lib/typography-audit.mjs',
+    'scripts/lib/ast-audit-helpers.mjs',
+    'scripts/check-typography.mjs',
+  ];
+  for (const file of matched) {
+    assert.equal(isTypographyCheckFile(file), true, `Expected ${file} to match typography check`);
+  }
+
+  const skipped = [
+    'src/components/AppHeader.test.tsx',
+    'src/utils/designSystem.test.ts',
+    'src/components/AppHeader.spec.tsx',
+    'src/utils/designSystem.spec.ts',
+    'src/index.css',
+    'src/data/fm27Roles.json',
+    'server/routes/fm27Routes.ts',
+    'scripts/run-pre-commit.mjs',
+    'docs/release-process.md',
+  ];
+  for (const file of skipped) {
+    assert.equal(
+      isTypographyCheckFile(file),
+      false,
+      `Expected ${file} to be skipped by typography check`,
+    );
+  }
+});
+
+test('R289/R898: isFmsaveSyncFile matches fmsave pin files, coverage contract files, workflows, synced docs, and self-check script', () => {
   const matched = [
     'config/fmsave-release.json',
     'Dockerfile',
@@ -127,14 +165,17 @@ test('R289: isFmsaveSyncFile matches fmsave pin files, workflows, synced docs, a
     '.github/workflows/release.yml',
     '.github/workflows/weekly-upstream-check.yml',
     'src/utils/fm27SaveCompatibility.ts',
+    'src/utils/decoderFieldCoverage.ts',
     'src/data/fm27KnowledgeBase.ts',
     'src/data/fm27PatchVersion.ts',
     'src/data/fm27GuidanceRegistry.ts',
     'src/data/fm27Roles.json',
     'docs/save-compatibility-matrix.md',
+    'docs/data-parity-contract-map.md',
     'docs/upstream-fmsave-watch.md',
     'docs/release-process.md',
     'AGENTS.md',
+    'scripts/check-fmsave-sync.mjs',
   ];
   for (const file of matched) {
     assert.equal(isFmsaveSyncFile(file), true, `Expected ${file} to match`);
@@ -154,7 +195,7 @@ test('R289: isFmsaveSyncFile matches fmsave pin files, workflows, synced docs, a
   }
 });
 
-test('R430: isOxlintFile matches src/server/scripts files plus worker, eval provider, and root entrypoints', () => {
+test('R430/R898: isOxlintFile matches src/server/scripts/evals files plus worker, skill scripts, and root entrypoints', () => {
   const matched = [
     'public/fm-save-worker.js',
     'server.ts',
@@ -162,6 +203,8 @@ test('R430: isOxlintFile matches src/server/scripts files plus worker, eval prov
     'evals/analyst/fm27-provider.mjs',
     'evals/analyst/fm27-guardrail-assert.mjs',
     'evals/analyst/fm27-contract-assert.mjs',
+    'evals/analyst/fixtures/zelzate-save-state.mjs',
+    'evals/analyst/other.mjs',
     '.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs',
     '.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs',
     '.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs',
@@ -179,7 +222,7 @@ test('R430: isOxlintFile matches src/server/scripts files plus worker, eval prov
     'public/fm-save-mapper.py',
     'public/other-worker.js',
     'evals/analyst/promptfooconfig.yaml',
-    'evals/analyst/other.mjs',
+    'evals/analyst/fixtures/sample-match-screen.png',
     'package.json',
     'tsconfig.json',
     'src/index.css',
@@ -194,7 +237,7 @@ test('R430: isOxlintFile matches src/server/scripts files plus worker, eval prov
   }
 });
 
-test('R430: isPrettierFile matches configured Prettier surface including worker, eval provider, and root entrypoints', () => {
+test('R430/R898: isPrettierFile matches configured Prettier surface including evals/**/*.mjs, worker, and root entrypoints', () => {
   const matched = [
     'public/fm-save-worker.js',
     'server.ts',
@@ -202,6 +245,8 @@ test('R430: isPrettierFile matches configured Prettier surface including worker,
     'evals/analyst/fm27-provider.mjs',
     'evals/analyst/fm27-guardrail-assert.mjs',
     'evals/analyst/fm27-contract-assert.mjs',
+    'evals/analyst/fixtures/zelzate-save-state.mjs',
+    'evals/analyst/other.mjs',
     '.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs',
     '.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs',
     '.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs',
@@ -224,7 +269,7 @@ test('R430: isPrettierFile matches configured Prettier surface including worker,
     'public/fm-save-mapper.py',
     'public/other-worker.js',
     'evals/analyst/promptfooconfig.yaml',
-    'evals/analyst/other.mjs',
+    'evals/analyst/fixtures/sample-match-screen.png',
     'scripts/run-python-tests.py',
     'server/notes.md',
     'src/assets/icon.svg',
@@ -390,7 +435,7 @@ test('R568: clean staging runs directly on the working tree with zero temp-dir o
     assert.equal(result.usedTempDir, false);
     assert.equal(result.tempDir, null);
     assert.deepEqual(result.overlappingFiles, []);
-    assert.deepEqual(result.checksRun, ['oxlint', 'prettier --check']);
+    assert.deepEqual(result.checksRun, ['oxlint', 'prettier --check', 'check-typography']);
     assert.deepEqual(readdirSync(workspace.tempDirParent), []);
   } finally {
     workspace.cleanup();
@@ -572,6 +617,7 @@ test('R568: clean staged content passes even when the working tree has broken ed
     assert.ok(result.checksRun.includes('oxlint'));
     assert.ok(result.checksRun.includes('prettier --check'));
     assert.ok(result.checksRun.includes('python3 -m py_compile'));
+    assert.ok(result.checksRun.includes('check-typography'));
     assert.ok(result.checksRun.includes('check-formatting-contract'));
     assert.ok(result.checksRun.includes('check-licenses'));
 
@@ -839,6 +885,97 @@ test('R719: check-app-map runs with staged-index temp-dir isolation (drifted sta
       driftedAppMapJson,
     );
     assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBeforePass);
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+test('R898: check-typography CLI supports --repo-root and pre-commit runs it under staged-index temp-dir isolation', () => {
+  const workspace = createTempGitWorkspace();
+  try {
+    const cleanComponent = 'export const Badge = () => <span className="text-xs">Ready</span>;\n';
+    const brokenComponent = 'export const Badge = () => <span className="text-3xs">Tiny</span>;\n';
+
+    // 1. Staged typography violation fails even when working tree is clean.
+    writeRepoFile(workspace.repoRoot, 'src/services/TypographyBadge.tsx', brokenComponent);
+    runGit(workspace.repoRoot, ['add', 'src/services/TypographyBadge.tsx']);
+    writeRepoFile(workspace.repoRoot, 'src/services/TypographyBadge.tsx', cleanComponent);
+
+    const statusBeforeFail = runGit(workspace.repoRoot, ['status', '--porcelain']);
+    const failResult = runPreCommit({
+      repoRoot: workspace.repoRoot,
+      toolsRoot: PROJECT_ROOT,
+      tempDirParent: workspace.tempDirParent,
+      stdio: 'pipe',
+      quiet: true,
+    });
+
+    assert.equal(failResult.ok, false);
+    assert.equal(failResult.usedTempDir, true);
+    assert.ok(failResult.tempDir !== null);
+    assert.equal(existsSync(failResult.tempDir), false);
+    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+    assert.ok(failResult.checksRun.includes('check-typography'));
+    assert.ok(failResult.failedChecks.includes('check-typography'));
+    assert.equal(
+      readFileSync(path.join(workspace.repoRoot, 'src/services/TypographyBadge.tsx'), 'utf8'),
+      cleanComponent,
+    );
+    assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBeforeFail);
+
+    // 2. Clean staged component passes even when working tree has a typography violation.
+    writeRepoFile(workspace.repoRoot, 'src/services/TypographyBadge.tsx', cleanComponent);
+    runGit(workspace.repoRoot, ['add', 'src/services/TypographyBadge.tsx']);
+    writeRepoFile(workspace.repoRoot, 'src/services/TypographyBadge.tsx', brokenComponent);
+
+    const statusBeforePass = runGit(workspace.repoRoot, ['status', '--porcelain']);
+    const passResult = runPreCommit({
+      repoRoot: workspace.repoRoot,
+      toolsRoot: PROJECT_ROOT,
+      tempDirParent: workspace.tempDirParent,
+      stdio: 'pipe',
+      quiet: true,
+    });
+
+    assert.equal(passResult.ok, true);
+    assert.equal(passResult.usedTempDir, true);
+    assert.ok(passResult.tempDir !== null);
+    assert.equal(existsSync(passResult.tempDir), false);
+    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+    assert.deepEqual(passResult.failedChecks, []);
+    assert.ok(passResult.checksRun.includes('check-typography'));
+    assert.equal(
+      readFileSync(path.join(workspace.repoRoot, 'src/services/TypographyBadge.tsx'), 'utf8'),
+      brokenComponent,
+    );
+    assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBeforePass);
+
+    // 3. Direct CLI invocation prints violations to stderr on failure and summary line on success.
+    const cliFail = spawnSync(
+      process.execPath,
+      [
+        path.join(PROJECT_ROOT, 'scripts', 'check-typography.mjs'),
+        `--repo-root=${workspace.repoRoot}`,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(cliFail.status, 1);
+    assert.match(cliFail.stderr, /text-3xs/);
+
+    writeRepoFile(workspace.repoRoot, 'src/services/TypographyBadge.tsx', cleanComponent);
+    const cliPass = spawnSync(
+      process.execPath,
+      [
+        path.join(PROJECT_ROOT, 'scripts', 'check-typography.mjs'),
+        `--repo-root=${workspace.repoRoot}`,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(cliPass.status, 0);
+    assert.match(
+      cliPass.stdout,
+      /AST scanned 1 files, 0 non-pitch text-3xs, 0 baseline regressions \(0 legacy sub-12px tokens capped\)/,
+    );
   } finally {
     workspace.cleanup();
   }

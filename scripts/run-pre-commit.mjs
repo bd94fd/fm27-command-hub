@@ -5,11 +5,11 @@
  *
  * Fast, read-only staged-file pre-commit runner invoked by `.githooks/pre-commit`.
  * Runs oxlint, Prettier (`--check`), Python `py_compile` (with
- * `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), the formatting contract check
- * (`src/components/` and `src/utils/`), the offline fmsave / FM27 release
- * sync check, the peer-deps contract check, the app-map drift check, and the
- * production license check on matching staged files without mutating the
- * working tree or Git index.
+ * `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), the static AST typography audit,
+ * the formatting contract check (`src/components/` and `src/utils/`), the
+ * offline fmsave / FM27 release sync check, the peer-deps contract check, the
+ * app-map drift check, and the production license check on matching staged
+ * files without mutating the working tree or Git index.
  *
  * When any staged file also has unstaged working-tree modifications, the staged
  * index snapshot is materialized into a temporary directory via
@@ -30,9 +30,6 @@ const OXLINT_EXACT_FILES = new Set([
   'server.ts',
   'vite.config.ts',
   'public/fm-save-worker.js',
-  'evals/analyst/fm27-provider.mjs',
-  'evals/analyst/fm27-guardrail-assert.mjs',
-  'evals/analyst/fm27-contract-assert.mjs',
   '.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs',
   '.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs',
   '.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs',
@@ -44,12 +41,15 @@ const PRETTIER_EXACT_FILES = new Set([
   'server.ts',
   'vite.config.ts',
   'public/fm-save-worker.js',
-  'evals/analyst/fm27-provider.mjs',
-  'evals/analyst/fm27-guardrail-assert.mjs',
-  'evals/analyst/fm27-contract-assert.mjs',
   '.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs',
   '.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs',
   '.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs',
+]);
+const TYPOGRAPHY_CHECK_FILES = new Set([
+  'scripts/typography-baseline.json',
+  'scripts/lib/typography-audit.mjs',
+  'scripts/lib/ast-audit-helpers.mjs',
+  'scripts/check-typography.mjs',
 ]);
 const FMSAVE_SYNC_FILES = new Set([
   'config/fmsave-release.json',
@@ -61,14 +61,17 @@ const FMSAVE_SYNC_FILES = new Set([
   '.github/workflows/smoke-e2e.yml',
   '.github/workflows/release.yml',
   'src/utils/fm27SaveCompatibility.ts',
+  'src/utils/decoderFieldCoverage.ts',
   'src/data/fm27KnowledgeBase.ts',
   'src/data/fm27PatchVersion.ts',
   'src/data/fm27GuidanceRegistry.ts',
   'src/data/fm27Roles.json',
   'docs/save-compatibility-matrix.md',
+  'docs/data-parity-contract-map.md',
   'docs/upstream-fmsave-watch.md',
   'docs/release-process.md',
   'AGENTS.md',
+  'scripts/check-fmsave-sync.mjs',
 ]);
 const PEER_DEPS_CONTRACT_FILES = new Set([
   'Dockerfile',
@@ -159,12 +162,13 @@ export function materializeStagedIndex(repoRoot, targetDir, options = {}) {
 
 export function isOxlintFile(file) {
   if (OXLINT_EXACT_FILES.has(file)) return true;
-  return /^(?:src|server|scripts)\/.*\.(?:ts|tsx|js|mjs)$/.test(file);
+  return /^(?:src|server|scripts|evals)\/.*\.(?:ts|tsx|js|mjs)$/.test(file);
 }
 
 export function isPrettierFile(file) {
   if (PRETTIER_EXACT_FILES.has(file)) return true;
   if (/^\.github\/.*\.yml$/.test(file)) return true;
+  if (/^evals\/.*\.mjs$/.test(file)) return true;
   if (/^scripts\/.*\.mjs$/.test(file)) return true;
   if (/^server\/.*\.ts$/.test(file)) return true;
   if (/^src\/.*\.(?:ts|tsx|css)$/.test(file)) return true;
@@ -177,7 +181,23 @@ export function isPythonFile(file) {
 
 export const isPublicPythonFile = isPythonFile;
 
+export function isTypographyCheckFile(file) {
+  if (TYPOGRAPHY_CHECK_FILES.has(file)) {
+    return true;
+  }
+  return (
+    /^src\/.*\.(?:ts|tsx)$/.test(file) &&
+    !file.endsWith('.test.ts') &&
+    !file.endsWith('.test.tsx') &&
+    !file.endsWith('.spec.ts') &&
+    !file.endsWith('.spec.tsx')
+  );
+}
+
 export function isFormattingContractFile(file) {
+  if (file === 'scripts/check-formatting-contract.mjs') {
+    return true;
+  }
   return (
     /^src\/(?:components|utils)\/.*\.(?:ts|tsx)$/.test(file) &&
     !file.endsWith('.test.ts') &&
@@ -293,6 +313,7 @@ export function runPreCommit(options = {}) {
   const oxlintFiles = stagedFiles.filter(isOxlintFile);
   const prettierFiles = stagedFiles.filter(isPrettierFile);
   const pythonFiles = stagedFiles.filter(isPythonFile);
+  const needsTypographyCheck = stagedFiles.some(isTypographyCheckFile);
   const needsFormattingContract = stagedFiles.some(isFormattingContractFile);
   const needsFmsaveSync = stagedFiles.some(isFmsaveSyncFile);
   const needsPeerDepsContract = stagedFiles.some(isPeerDepsContractFile);
@@ -303,6 +324,7 @@ export function runPreCommit(options = {}) {
     oxlintFiles.length === 0 &&
     prettierFiles.length === 0 &&
     pythonFiles.length === 0 &&
+    !needsTypographyCheck &&
     !needsFormattingContract &&
     !needsFmsaveSync &&
     !needsPeerDepsContract &&
@@ -324,6 +346,7 @@ export function runPreCommit(options = {}) {
   const overlappingFiles = getOverlappingStagedFiles(stagedFiles, unstagedFiles);
   const useTempDir = overlappingFiles.length > 0;
   const needsContractCheck =
+    needsTypographyCheck ||
     needsFormattingContract ||
     needsFmsaveSync ||
     needsPeerDepsContract ||
@@ -394,6 +417,14 @@ export function runPreCommit(options = {}) {
       log(`pre-commit: python3 -m py_compile (${pythonFiles.length} file(s))`);
       const pyEnv = { ...process.env, PYTHONPYCACHEPREFIX: PYCACHE_DIR };
       executeCheck('python3 -m py_compile', 'python3', ['-m', 'py_compile', ...pythonFiles], pyEnv);
+    }
+
+    if (needsTypographyCheck) {
+      log('pre-commit: check-typography');
+      executeCheck('check-typography', process.execPath, [
+        path.join(toolsRoot, 'scripts', 'check-typography.mjs'),
+        `--repo-root=${checkRoot}`,
+      ]);
     }
 
     if (needsFormattingContract) {

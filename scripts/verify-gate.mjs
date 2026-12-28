@@ -15,7 +15,6 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { findNewestSave } from './lib/browser.mjs';
-import { runTypographyAudit } from './lib/typography-audit.mjs';
 
 const REPO_ROOT = process.cwd();
 const PYCACHE_DIR = '/tmp/fm27-pycache';
@@ -330,23 +329,6 @@ function lastNonEmptyLine(text) {
   );
 }
 
-function runStaticTypographyCheck(index, total) {
-  const started = Date.now();
-  const audit = runTypographyAudit({ repoRoot: REPO_ROOT });
-  const elapsed = ((Date.now() - started) / 1000).toFixed(1);
-  if (audit.violations.length > 0) {
-    console.error(`\n[${index}/${total}] FAIL static typography audit (${elapsed}s)`);
-    for (const line of audit.violations.slice(0, 25)) console.error(`  - ${line}`);
-    if (audit.violations.length > 25) {
-      console.error(`  ...and ${audit.violations.length - 25} more`);
-    }
-    process.exit(1);
-  }
-  console.log(
-    `[${index}/${total}] ok   static typography audit (${elapsed}s) — AST scanned ${audit.scannedFiles} files, 0 non-pitch text-3xs, 0 baseline regressions (${audit.totalSub12} legacy sub-12px tokens capped)`,
-  );
-}
-
 async function main() {
   const args = parseArgs(process.argv);
   if (args.help) {
@@ -389,7 +371,14 @@ async function main() {
   runSyncStep(++step, totalSteps, 'format:check', 'npm', ['run', 'format:check'], (out) =>
     lastNonEmptyLine(out),
   );
-  runStaticTypographyCheck(++step, totalSteps);
+  runSyncStep(
+    ++step,
+    totalSteps,
+    'static typography audit',
+    'npm',
+    ['run', 'check:typography'],
+    (out) => lastNonEmptyLine(out),
+  );
   runSyncStep(++step, totalSteps, 'check:formatting', 'npm', ['run', 'check:formatting'], (out) =>
     lastNonEmptyLine(out),
   );

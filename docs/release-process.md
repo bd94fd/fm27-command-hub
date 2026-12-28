@@ -10,11 +10,12 @@ Running `npm install` in a local clone automatically executes the `prepare` scri
 
 `.githooks/pre-commit` invokes `node scripts/run-pre-commit.mjs` to run fast, read-only checks on staged files only:
 
-- `npx --no-install oxlint` on staged `.ts`, `.tsx`, `.js`, and `.mjs` files under `src/`, `server/`, and `scripts/`, plus `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, `evals/analyst/fm27-contract-assert.mjs`, and the three wired `.agents/skills/*/scripts/*.mjs` audit scripts (`mobile-ux-audit.mjs`, `bug-hunt-walk.mjs`, `improvement-radar.mjs`)
-- `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, `evals/analyst/fm27-contract-assert.mjs`, `.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs`, `.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs`, `.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
+- `npx --no-install oxlint` on staged `.ts`, `.tsx`, `.js`, and `.mjs` files under `src/`, `server/`, `scripts/`, and `evals/`, plus `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, and the three wired `.agents/skills/*/scripts/*.mjs` audit scripts (`mobile-ux-audit.mjs`, `bug-hunt-walk.mjs`, `improvement-radar.mjs`)
+- `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, `evals/**/*.mjs`, `.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs`, `.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs`, `.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
 - `python3 -m py_compile` on staged `public/*.py`, `scripts/*.py`, and `tests/python/*.py` files with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache` (preventing `__pycache__` pollution)
-- `node scripts/check-formatting-contract.mjs` when staged files include non-test `.ts` or `.tsx` files under `src/components/` or `src/utils/`
-- `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `src/data/fm27Roles.json`, `docs/save-compatibility-matrix.md`, `docs/upstream-fmsave-watch.md`, `docs/release-process.md`, or `AGENTS.md`)
+- `node scripts/check-typography.mjs` when staged files include non-test `src/**/*.{ts,tsx}` files, `scripts/typography-baseline.json`, `scripts/lib/typography-audit.mjs`, `scripts/lib/ast-audit-helpers.mjs`, or `scripts/check-typography.mjs`
+- `node scripts/check-formatting-contract.mjs` when staged files include non-test `.ts` or `.tsx` files under `src/components/` or `src/utils/`, or `scripts/check-formatting-contract.mjs`
+- `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/utils/decoderFieldCoverage.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `src/data/fm27Roles.json`, `docs/save-compatibility-matrix.md`, `docs/data-parity-contract-map.md`, `docs/upstream-fmsave-watch.md`, `docs/release-process.md`, `AGENTS.md`, or `scripts/check-fmsave-sync.mjs`)
 - `node scripts/check-peer-deps-contract.mjs` when staged files include active build, container, workflow, or setup files (`Dockerfile`, `.devcontainer/devcontainer.json`, `README.md`, `docs/github-repository-health.md`, `package.json`, `vercel.json`, `scripts/check-peer-deps-contract.mjs`, `.github/workflows/*.{yml,yaml}`, or `.github/actions/**/action.{yml,yaml}`)
 - `node scripts/check-licenses.mjs` when staged files include `package-lock.json` or `scripts/check-licenses.mjs`
 - `node scripts/check-app-map.mjs` when staged files include app-map files (`scripts/check-app-map.mjs`, `docs/app-map.json`, `docs/app-map.md`, `docs/navigation-ia.md`, `config/fmsave-release.json`, `src/utils/decoderVersion.ts`, `src/data/fm27PatchVersion.ts`, `src/utils/navigationUrl.ts`, `src/components/shell/AppOverlays.tsx`, non-test `src/components/**/*.tsx`, `server.ts`, `server/routes/fm27Routes.ts`, or `server/routes/fmDecodeRoutes.ts`)
@@ -38,7 +39,7 @@ python -m py_compile public/*.py scripts/*.py   # 1. Python syntax check (with P
 python scripts/run-python-tests.py              # 2. Python unit tests + line coverage floors (CI provisions Python 3.14 + fmsave==0.25.0)
 npm run lint                                    # 3. TypeScript and oxlint
 npm run format:check                            # 4. Prettier on src, scripts, server, workflows, configs, and wired skill scripts
-# 5. Static typography audit (runStaticTypographyCheck in scripts/verify-gate.mjs)
+npm run check:typography                        # 5. Static AST typography audit
 npm run check:formatting                        # 6. UI and utils formatting contract check
 npm run check:peer-deps                         # 7. No --legacy-peer-deps contract check
 npm run check:fmsave:sync                       # 8. Offline fmsave / FM27 release sync check
@@ -72,10 +73,9 @@ npm run audit:security # high or critical dependency advisories
 
 1. `tsc --noEmit` for types, unused locals, unused parameters and the strict
    compiler flags recorded in `docs/type-safety.md`.
-2. `oxlint` across `src`, `server`, `scripts`, `server.ts`, `vite.config.ts`,
-   `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`,
-   `evals/analyst/fm27-guardrail-assert.mjs`, `evals/analyst/fm27-contract-assert.mjs`,
-   and the three wired `.agents/skills/*/scripts/*.mjs` audit scripts for correctness
+2. `oxlint` across `src`, `server`, `scripts`, `evals`, `server.ts`, `vite.config.ts`,
+   `public/fm-save-worker.js`, and the three wired `.agents/skills/*/scripts/*.mjs`
+   audit scripts for correctness
    rules that TypeScript does not express, such as an unused catch binding, an unsafe
    optional chain, or a regular expression with a needless escape.
 
@@ -95,7 +95,7 @@ The formatted surface covers:
 
 - `.github/**/*.yml`
 - `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`
-- `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, `evals/analyst/fm27-contract-assert.mjs`
+- `public/fm-save-worker.js`, `evals/**/*.mjs`
 - `.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs`, `.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs`, `.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs`
 - `scripts/**/*.mjs`
 - `server/**/*.ts`
