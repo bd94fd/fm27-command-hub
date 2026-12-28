@@ -35,6 +35,7 @@ import {
 } from './matchScopeHelpers';
 import type { MatchLogEntry } from '../types/fm27';
 import type {
+  BoardObjectiveRecord,
   FormerPlayerRecord,
   FormerPlayerSeasonStats,
   FormerPlayerStatus,
@@ -466,8 +467,8 @@ export function diffSaveHistoryPoints(
       toWageBudgetWeekly: toFiniteNumber(current.wageBudgetWeekly),
       fromBalance: previous.balance,
       toBalance: current.balance,
-      fromLeaguePosition: previous.leaguePosition ?? null,
-      toLeaguePosition: current.leaguePosition ?? null,
+      fromLeaguePosition: toPositiveFiniteNumber(previous.leaguePosition),
+      toLeaguePosition: toPositiveFiniteNumber(current.leaguePosition),
     },
   };
 }
@@ -507,7 +508,7 @@ function mapSnapshotsToJourneyTimeline(
       seasonLabel: snapSeason,
       ...(s.clubName ? { clubName: s.clubName } : {}),
       divisionName: s.divisionName ?? null,
-      leaguePosition: s.leaguePosition ?? null,
+      leaguePosition: toPositiveFiniteNumber(s.leaguePosition),
       points: s.points ?? null,
       played: s.played ?? null,
       ppg,
@@ -566,7 +567,10 @@ export function buildDeepJourneyReport(
   allSnapshots: SaveHistoryPoint[] = [previous, current],
   liveMatches?: MatchLogEntry[],
   explicitCurrencySymbol?: CurrencySymbol,
-  options?: { includeAllClubsTimeline?: boolean },
+  options?: {
+    includeAllClubsTimeline?: boolean;
+    liveBoardObjectives?: BoardObjectiveRecord[];
+  },
 ): DeepJourneyReport {
   const currencySymbol =
     explicitCurrencySymbol ??
@@ -939,7 +943,7 @@ export function buildDeepJourneyReport(
       : null;
 
   const buildLeagueSnapshot = (s: SaveHistoryPoint, bd: CompetitionScopeBreakdown | null) => ({
-    position: s.leaguePosition ?? null,
+    position: toPositiveFiniteNumber(s.leaguePosition),
     played: s.played ?? bd?.league.played ?? null,
     won: s.won ?? bd?.league.won ?? null,
     drawn: s.drawn ?? bd?.league.drawn ?? null,
@@ -954,6 +958,18 @@ export function buildDeepJourneyReport(
       pos: r.position,
       age: r.age,
       starDelta: r.abilityDelta,
+    }));
+
+  const normalizedBoardObjectives = (options?.liveBoardObjectives ?? [])
+    .filter((o) => Boolean(o && (o.title?.trim() || o.target?.trim())))
+    .slice(0, 6)
+    .map((o) => ({
+      title: o.title?.trim() ?? '',
+      target: o.target?.trim() ?? '',
+      category: o.category,
+      importance: o.importance ?? null,
+      status: o.status ?? null,
+      source: o.source,
     }));
 
   const aiPayload = {
@@ -1009,6 +1025,10 @@ export function buildDeepJourneyReport(
       managerExpires: current.managerExpires ?? null,
       boardGrade: current.boardGrade ?? 'Not exposed in save binary',
       supporterGrade: current.supporterGrade ?? 'Not exposed in save binary',
+      competitionObjectives:
+        normalizedBoardObjectives.length > 0
+          ? normalizedBoardObjectives
+          : 'Not exposed in save binary',
       promisesAtRiskFrom: previous.promisesAtRiskCount ?? null,
       promisesAtRiskTo: current.promisesAtRiskCount ?? null,
     },

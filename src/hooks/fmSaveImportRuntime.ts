@@ -437,6 +437,8 @@ export function createFmSaveImportController(
               pair.latest,
               pair.sameClub,
               hydrated.updatedMatches,
+              undefined,
+              { liveBoardObjectives: hydrated.governance?.boardObjectives },
             );
             d.setLatestJourneyReport(report);
             d.setHasUnreadJourneyDiff?.(true);

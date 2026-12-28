@@ -153,7 +153,12 @@ export function buildSaveHistoryPointDraft(
     wagePayrollWeekly: decoded.finances?.wagePayrollWeekly ?? null,
     wageBudgetWeekly: decoded.finances?.wageBudgetWeekly ?? null,
     transferBudgetRemaining: decoded.finances?.transferBudgetRemaining ?? null,
-    leaguePosition: standing?.position ?? parseLeaguePosition(hydrated.leagueStandingLabel),
+    leaguePosition:
+      typeof standing?.position === 'number' &&
+      Number.isFinite(standing.position) &&
+      standing.position > 0
+        ? standing.position
+        : parseLeaguePosition(hydrated.leagueStandingLabel),
     played: standing?.played ?? null,
     won: standing?.won ?? null,
     drawn: standing?.drawn ?? null,

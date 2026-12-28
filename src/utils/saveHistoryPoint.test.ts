@@ -197,3 +197,41 @@ test('R859: buildCompactDivisionClubs keeps distinct club data for clubUid 0 and
   assert.equal(clubs[1].weeklyWageBill, 35_000);
   assert.equal(clubs[1].roster?.[0]?.name, 'Beta Keeper');
 });
+
+test('buildSaveHistoryPointDraft normalizes non-positive standing.position to null and falls back to leagueStandingLabel', () => {
+  const baseHydrated = {
+    saveDateLabel: '15/08/2027',
+    updatedSquad: [],
+    updatedMatches: [],
+    activeSuspensions: [],
+  } as unknown as HydratedSaveState;
+
+  // Unranked 0 sentinel without a valid label normalizes to null
+  const unrankedDraft = buildSaveHistoryPointDraft(baseHydrated, {
+    meta: { clubName: 'Preseason FC' },
+    leagueStanding: { position: 0, played: 0, points: 0 },
+  } as unknown as DecodedFmSavePayload);
+  assert.equal(unrankedDraft.leaguePosition, null);
+
+  // Unranked 0 sentinel falls back to a valid leagueStandingLabel
+  const fallbackDraft = buildSaveHistoryPointDraft(
+    { ...baseHydrated, leagueStandingLabel: '#5 · 3 GP' } as unknown as HydratedSaveState,
+    {
+      meta: { clubName: 'Preseason FC' },
+      leagueStanding: { position: 0, played: 3, points: 6 },
+    } as unknown as DecodedFmSavePayload,
+  );
+  assert.equal(fallbackDraft.leaguePosition, 5);
+
+  // Negative and non-finite positions also normalize to null when label is unranked
+  for (const invalidPos of [-2, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const draft = buildSaveHistoryPointDraft(
+      { ...baseHydrated, leagueStandingLabel: '#0' } as unknown as HydratedSaveState,
+      {
+        meta: { clubName: 'Preseason FC' },
+        leagueStanding: { position: invalidPos, played: 0, points: 0 },
+      } as unknown as DecodedFmSavePayload,
+    );
+    assert.equal(draft.leaguePosition, null);
+  }
+});
