@@ -426,15 +426,43 @@ function findMinReleaseClause(target: RecruitmentTarget): number | undefined {
   return min;
 }
 
-function evaluateBudgetGate(
+interface TargetBudgetProfile {
+  target: RecruitmentTarget;
+  audit: SquadTransferAuditSummary;
+  managedClubCountry?: string | null;
+  currencySymbol: ReturnType<typeof resolveCurrencySymbol>;
+  isInDebt: boolean;
+  isOverWageCap: boolean;
+  wageHeadroom: number | null;
+  availableTransferCash: number;
+  maxSoloWage: number;
+  minReleaseClause: number | undefined;
+  effectiveExpiryMonths: number;
+  estimatedFee: number | null;
+  knownDemandedWage: number;
+  loanReferenceWage: number;
+  dealRoute: ShortlistBudgetEvaluation['dealRoute'];
+  expectedWagePw: number;
+  loanParentWageBlocked: boolean;
+}
+
+interface BudgetGateNumericProbe {
+  passesBudgetGate: boolean;
+  feePasses: boolean;
+  wagePasses: boolean;
+  netWeeklyWageDelta: number | null;
+  expectedWagePw: number;
+  incumbentWage: number;
+  incumbentMarketVal: number;
+}
+
+function extractTargetBudgetProfile(
   target: RecruitmentTarget,
-  incumbent: PlayerRecord | null,
   audit: SquadTransferAuditSummary,
   transferBudgetRemaining: number | null | undefined,
   managedClubCountry?: string | null,
-  pendingBidsTransferBudgetRemaining?: number | null,
   precomputedCurrencySymbol?: ReturnType<typeof resolveCurrencySymbol>,
-): ShortlistBudgetEvaluation {
+): TargetBudgetProfile {
   const { clubProfile, leagueLevelCalibration, loanAdvice, tierBenchmarks } = audit;
   const currencySymbol =
     precomputedCurrencySymbol ??
@@ -444,10 +472,6 @@ function evaluateBudgetGate(
   const isInDebt = clubProfile.isInDebt;
   const isOverWageCap = clubProfile.isMateriallyOverWageBudget;
   const wageHeadroom = clubProfile.wageHeadroomWeekly;
-  const incumbentWage = incumbent ? Math.max(0, incumbent.wagePw || 0) : 0;
-  const incumbentMarketVal = incumbent
-    ? (readValidMarketValue(incumbent, { requirePositive: true }) ?? 0)
-    : 0;
 
   // Resolve release clause if lower than valuation
   const minReleaseClause = findMinReleaseClause(target);
@@ -490,9 +514,7 @@ function evaluateBudgetGate(
   // Determine deal route & expected weekly wage (R781: prefer finite demandedWageEur > 0 over currentWagePw for permanent/pre-contract/free deals; keep loanReferenceWage separate for loan share & parent-club guardrails)
   let dealRoute: ShortlistBudgetEvaluation['dealRoute'] = 'cash_fee';
   let expectedWagePw = preferredTargetWage;
-  let feeLabel = 'Fee Required';
 
-  const zeroFeeLabel = formatExactMoney(0, currencySymbol);
   const availableTransferCash =
     typeof transferBudgetRemaining === 'number' && Number.isFinite(transferBudgetRemaining)
       ? Math.max(0, transferBudgetRemaining)
@@ -513,15 +535,12 @@ function evaluateBudgetGate(
             ),
       ),
     );
-    feeLabel = `${zeroFeeLabel} Free Transfer`;
   } else if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= preContractWindowMonths) {
     dealRoute = 'pre_contract';
     expectedWagePw = preferredTargetWage;
-    feeLabel = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left)`;
   } else if (target.transferValueState === 'capped') {
     // R141: Never turn a Not For Sale player into a speculative £0 Loan Path
     dealRoute = 'not_for_sale';
-    feeLabel = 'Not For Sale';
   } else if (
     target.isLoanCandidate &&
     (isInDebt ||
@@ -536,18 +555,65 @@ function evaluateBudgetGate(
         Math.round(loanReferenceWage * 0.35),
       Math.round(loanReferenceWage * 0.35),
     );
-    feeLabel = `Loan Enquiry · 1-Yr Cover (${estimatedFee ? `Val ${formatClubMoney(estimatedFee, currencySymbol)}` : 'Club'} · terms unverified)`;
   } else {
     dealRoute = 'cash_fee';
     expectedWagePw = preferredTargetWage;
-    if (minReleaseClause && estimatedFee === minReleaseClause) {
-      feeLabel = `Clause ${formatClubMoney(minReleaseClause, currencySymbol)}`;
-    } else if (estimatedFee !== null && estimatedFee > 0) {
-      feeLabel = `Est. ${formatClubMoney(estimatedFee, currencySymbol)}`;
-    } else {
-      feeLabel = 'Transfer Fee Required';
-    }
   }
+
+  const maxSoloWage =
+    wageHeadroom !== null
+      ? Math.max(0, wageHeadroom)
+      : Math.max(tierBenchmarks.p75PaidWeeklyWage, 250);
+
+  // Lower-league debt guardrail: even loan candidates whose parent wage is huge (> 3.5x squad p75) won't realistically come on 0-30% share
+  const loanParentWageBlocked =
+    dealRoute === 'loan_option' &&
+    loanReferenceWage > Math.max(1500, (tierBenchmarks.p75PaidWeeklyWage || 400) * 4.5) &&
+    (isInDebt ||
+      leagueLevelCalibration.divisionMedianWeeklyWage === null ||
+      leagueLevelCalibration.divisionMedianWeeklyWage < 600);
+
+  return {
+    target,
+    audit,
+    managedClubCountry,
+    currencySymbol,
+    isInDebt,
+    isOverWageCap,
+    wageHeadroom,
+    availableTransferCash,
+    maxSoloWage,
+    minReleaseClause,
+    effectiveExpiryMonths,
+    estimatedFee,
+    knownDemandedWage,
+    loanReferenceWage,
+    dealRoute,
+    expectedWagePw,
+    loanParentWageBlocked,
+  };
+}
+
+function probeBudgetGateNumeric(
+  profile: TargetBudgetProfile,
+  incumbent: PlayerRecord | null,
+): BudgetGateNumericProbe {
+  const {
+    isInDebt,
+    isOverWageCap,
+    wageHeadroom,
+    availableTransferCash,
+    maxSoloWage,
+    estimatedFee,
+    dealRoute,
+    expectedWagePw,
+    loanParentWageBlocked,
+  } = profile;
+
+  const incumbentWage = incumbent ? Math.max(0, incumbent.wagePw || 0) : 0;
+  const incumbentMarketVal = incumbent
+    ? (readValidMarketValue(incumbent, { requirePositive: true }) ?? 0)
+    : 0;
 
   const netWeeklyWageDelta =
     incumbent && Number.isFinite(expectedWagePw) && expectedWagePw > 0
@@ -555,78 +621,109 @@ function evaluateBudgetGate(
       : null;
 
   // Strict Club Budget Gate — 1) Fee Check
-
   let feePasses = true;
-  let feeBlockReason: string | null = null;
   if (dealRoute === 'not_for_sale') {
     feePasses = false;
-    feeBlockReason = `${target.currentClub || 'His club'} lists him as Not For Sale`;
   } else if (dealRoute === 'cash_fee') {
     if (estimatedFee === null) {
-      if (isInDebt) {
+      if (isInDebt || availableTransferCash <= 0) {
         feePasses = false;
-        feeBlockReason = `Transfer fee is required but unvalued — blocked while club is in ${clubProfile.balanceLabel} debt`;
-      } else if (availableTransferCash <= 0) {
-        feePasses = false;
-        feeBlockReason = `Transfer fee is required but unvalued — no available transfer budget (${zeroFeeLabel}) to fund a cash deal`;
       }
     } else {
-      const reqFee = estimatedFee;
       const fundedBySale =
-        !isInDebt && incumbentMarketVal > 0 && incumbentMarketVal + availableTransferCash >= reqFee;
-      if (isInDebt && reqFee > 0) {
+        !isInDebt &&
+        incumbentMarketVal > 0 &&
+        incumbentMarketVal + availableTransferCash >= estimatedFee;
+      if (
+        (isInDebt && estimatedFee > 0) ||
+        (estimatedFee > availableTransferCash && !fundedBySale)
+      ) {
         feePasses = false;
-        feeBlockReason = `Cash fee (${formatClubMoney(reqFee, currencySymbol)}) blocked while club is in ${clubProfile.balanceLabel} debt`;
-      } else if (reqFee > availableTransferCash && !fundedBySale) {
-        feePasses = false;
-        feeBlockReason = `Est. fee (${formatClubMoney(reqFee, currencySymbol)}) exceeds available transfer budget (${formatClubMoney(availableTransferCash, currencySymbol)})`;
       }
     }
   }
 
   // Strict Club Budget Gate — 2) Wage Check
   let wagePasses = true;
-  let wageBlockReason: string | null = null;
-  const maxSoloWage =
-    wageHeadroom !== null
-      ? Math.max(0, wageHeadroom)
-      : Math.max(tierBenchmarks.p75PaidWeeklyWage, 250);
-  const maxFundedWage = Math.max(0, (wageHeadroom ?? 0) + incumbentWage);
-
   if (isOverWageCap) {
-    // When materially over wage cap, must either be cheaper/equal to incumbent or virtually free (<= £120/wk)
-    if (incumbent && expectedWagePw > incumbentWage) {
+    if ((incumbent && expectedWagePw > incumbentWage) || (!incumbent && expectedWagePw > 120)) {
       wagePasses = false;
-      wageBlockReason = `Wage (${formatWeeklyWage(expectedWagePw, currencySymbol)}) is ${formatSignedWeeklyWageDelta(expectedWagePw - incumbentWage, currencySymbol, 'compact')} higher than ${incumbent.name} while over wage cap`;
-    } else if (!incumbent && expectedWagePw > 120) {
-      wagePasses = false;
-      wageBlockReason = `Wage (${formatWeeklyWage(expectedWagePw, currencySymbol)}) adds payroll while ${clubProfile.wageComplianceLabel}`;
     }
   } else if (wageHeadroom !== null) {
-    const allowedWage = incumbent ? maxFundedWage : maxSoloWage;
-    // Allow tiny 10% negotiation buffer when not in debt
+    const allowedWage = incumbent ? Math.max(0, wageHeadroom + incumbentWage) : maxSoloWage;
     const ceiling = isInDebt ? allowedWage : Math.round(allowedWage * 1.1);
     if (expectedWagePw > ceiling && expectedWagePw > 0) {
       wagePasses = false;
-      wageBlockReason = incumbent
-        ? `Wage (${formatWeeklyWage(expectedWagePw, currencySymbol)}) exceeds headroom even after offloading ${incumbent.name} (${formatCompactWeeklyWageOrZero(incumbentWage, currencySymbol)})`
-        : `Wage (${formatWeeklyWage(expectedWagePw, currencySymbol)}) exceeds remaining weekly headroom (${formatCompactWeeklyWageOrZero(Math.max(0, wageHeadroom), currencySymbol)})`;
     }
   }
 
-  // Lower-league debt guardrail: even loan candidates whose parent wage is huge (> 3.5x squad p75) won't realistically come on 0-30% share
-  if (
-    dealRoute === 'loan_option' &&
-    loanReferenceWage > Math.max(1500, (tierBenchmarks.p75PaidWeeklyWage || 400) * 4.5) &&
-    (isInDebt ||
-      leagueLevelCalibration.divisionMedianWeeklyWage === null ||
-      leagueLevelCalibration.divisionMedianWeeklyWage < 600)
-  ) {
+  if (loanParentWageBlocked) {
     wagePasses = false;
-    wageBlockReason = `Parent club wage (${formatWeeklyWage(loanReferenceWage, currencySymbol)}) is far above ${leagueLevelCalibration.competitionName} scale`;
   }
 
-  const passesBudgetGate = feePasses && wagePasses;
+  return {
+    passesBudgetGate: feePasses && wagePasses,
+    feePasses,
+    wagePasses,
+    netWeeklyWageDelta,
+    expectedWagePw,
+    incumbentWage,
+    incumbentMarketVal,
+  };
+}
+
+function finalizeBudgetEvaluation(
+  profile: TargetBudgetProfile,
+  incumbent: PlayerRecord | null,
+  probe: BudgetGateNumericProbe,
+  pendingBidsTransferBudgetRemaining?: number | null,
+): ShortlistBudgetEvaluation {
+  const {
+    target,
+    audit,
+    managedClubCountry,
+    currencySymbol,
+    isInDebt,
+    isOverWageCap,
+    wageHeadroom,
+    availableTransferCash,
+    minReleaseClause,
+    effectiveExpiryMonths,
+    estimatedFee,
+    knownDemandedWage,
+    loanReferenceWage,
+    dealRoute,
+    expectedWagePw,
+    loanParentWageBlocked,
+  } = profile;
+  const { clubProfile, leagueLevelCalibration } = audit;
+  const {
+    passesBudgetGate,
+    feePasses,
+    wagePasses,
+    netWeeklyWageDelta,
+    incumbentWage,
+    incumbentMarketVal,
+  } = probe;
+
+  const zeroFeeLabel = formatExactMoney(0, currencySymbol);
+  let feeLabel: string;
+  if (dealRoute === 'free_agent') {
+    feeLabel = `${zeroFeeLabel} Free Transfer`;
+  } else if (dealRoute === 'pre_contract') {
+    feeLabel = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left)`;
+  } else if (dealRoute === 'not_for_sale') {
+    feeLabel = 'Not For Sale';
+  } else if (dealRoute === 'loan_option') {
+    feeLabel = `Loan Enquiry · 1-Yr Cover (${estimatedFee ? `Val ${formatClubMoney(estimatedFee, currencySymbol)}` : 'Club'} · terms unverified)`;
+  } else if (minReleaseClause && estimatedFee === minReleaseClause) {
+    feeLabel = `Clause ${formatClubMoney(minReleaseClause, currencySymbol)}`;
+  } else if (estimatedFee !== null && estimatedFee > 0) {
+    feeLabel = `Est. ${formatClubMoney(estimatedFee, currencySymbol)}`;
+  } else {
+    feeLabel = 'Transfer Fee Required';
+  }
+
   let pendingBidsExhaustBudget = false;
   let pendingBidsWarning: string | null = null;
   if (
@@ -680,6 +777,36 @@ function evaluateBudgetGate(
       budgetSummary = `${budgetSummary} · ${pendingBidsWarning}`;
     }
   } else {
+    let feeBlockReason: string | null = null;
+    if (!feePasses) {
+      if (dealRoute === 'not_for_sale') {
+        feeBlockReason = `${target.currentClub || 'His club'} lists him as Not For Sale`;
+      } else if (estimatedFee === null) {
+        feeBlockReason = isInDebt
+          ? `Transfer fee is required but unvalued — blocked while club is in ${clubProfile.balanceLabel} debt`
+          : `Transfer fee is required but unvalued — no available transfer budget (${zeroFeeLabel}) to fund a cash deal`;
+      } else if (isInDebt && estimatedFee > 0) {
+        feeBlockReason = `Cash fee (${formatClubMoney(estimatedFee, currencySymbol)}) blocked while club is in ${clubProfile.balanceLabel} debt`;
+      } else {
+        feeBlockReason = `Est. fee (${formatClubMoney(estimatedFee, currencySymbol)}) exceeds available transfer budget (${formatClubMoney(availableTransferCash, currencySymbol)})`;
+      }
+    }
+
+    let wageBlockReason: string | null = null;
+    if (!feeBlockReason && !wagePasses) {
+      if (loanParentWageBlocked) {
+        wageBlockReason = `Parent club wage (${formatWeeklyWage(loanReferenceWage, currencySymbol)}) is far above ${leagueLevelCalibration.competitionName} scale`;
+      } else if (isOverWageCap) {
+        wageBlockReason = incumbent
+          ? `Wage (${formatWeeklyWage(expectedWagePw, currencySymbol)}) is ${formatSignedWeeklyWageDelta(expectedWagePw - incumbentWage, currencySymbol, 'compact')} higher than ${incumbent.name} while over wage cap`
+          : `Wage (${formatWeeklyWage(expectedWagePw, currencySymbol)}) adds payroll while ${clubProfile.wageComplianceLabel}`;
+      } else {
+        wageBlockReason = incumbent
+          ? `Wage (${formatWeeklyWage(expectedWagePw, currencySymbol)}) exceeds headroom even after offloading ${incumbent.name} (${formatCompactWeeklyWageOrZero(incumbentWage, currencySymbol)})`
+          : `Wage (${formatWeeklyWage(expectedWagePw, currencySymbol)}) exceeds remaining weekly headroom (${formatCompactWeeklyWageOrZero(Math.max(0, wageHeadroom ?? 0), currencySymbol)})`;
+      }
+    }
+
     budgetSummary = feeBlockReason || wageBlockReason || 'Outside current club budget';
     const monthsToBosman = !feePasses
       ? getMonthsUntilPreContractWindow(
@@ -1052,26 +1179,69 @@ export interface EvaluateShortlistAsyncOptions {
   onProgress?: (progress: { processed: number; total: number }) => void;
 }
 
-interface ShortlistNarratives {
-  headline: string;
+interface ShortlistDetailNarratives {
   howFitsNow: string;
   howFitsFuture: string;
   whyUpgradeOrHold: string;
   dealStructureAdvice: string;
 }
 
-function buildShortlistTargetNarratives(
+interface ShortlistNarrativeState {
+  hasReplaceBeforeSelling: boolean;
+  beatsStarterClearly: boolean;
+  hasKnownTargetWage: boolean;
+  isSuccessionGap: boolean;
+  attrEdgeText: string;
+  charBit: string;
+  formationLabel: string;
+  competitionName: string;
+  currencySymbol: ReturnType<typeof resolveCurrencySymbol>;
+  headline: string | null;
+  details: ShortlistDetailNarratives | null;
+}
+
+const SHORTLIST_NARRATIVE_STATE = Symbol('shortlistNarrativeState');
+
+type ShortlistAdviceWithNarrativeState = ShortlistTargetAdvice & {
+  [SHORTLIST_NARRATIVE_STATE]: ShortlistNarrativeState;
+};
+
+function buildShortlistTargetHeadline(
   advice: ShortlistTargetAdvice,
-  hasReplaceBeforeSelling: boolean,
-  beatsStarterClearly: boolean,
-  hasKnownTargetWage: boolean,
-  isSuccessionGap: boolean,
-  attrEdgeText: string,
-  charBit: string,
-  formationLabel: string,
-  competitionName: string,
-  currencySymbol: ReturnType<typeof resolveCurrencySymbol>,
-): ShortlistNarratives {
+  state: ShortlistNarrativeState,
+): string {
+  const { target, bucketCode, tier, targetIncumbent, budget, matchedNeed: need } = advice;
+  const { hasReplaceBeforeSelling, beatsStarterClearly, currencySymbol } = state;
+
+  if (tier === 'direct_xi_upgrade' && targetIncumbent) {
+    return `Direct First-Team Upgrade on ${targetIncumbent.name} (${bucketCode})`;
+  }
+  if (tier === 'fills_gap_now') {
+    return hasReplaceBeforeSelling && targetIncumbent
+      ? `Unlocks Selling ${targetIncumbent.name} & Covers ${bucketCode} Now`
+      : `Plugs Immediate ${bucketCode} Depth Gap (${need?.effectiveReadyCount ?? 0}/${need?.idealMin ?? 2} Ready)`;
+  }
+  if (tier === 'cheaper_squad_upgrade' && targetIncumbent) {
+    const savedPw = Math.abs(budget.netWeeklyWageDelta ?? 0);
+    return `Cheaper ${bucketCode} Upgrade vs ${targetIncumbent.name} (Saves ${formatWeeklyWage(savedPw, currencySymbol)})`;
+  }
+  if (tier === 'future_succession') {
+    return `U23 ${bucketCode} Successor for Next 12–24 Months (Age ${formatAge(target.age)})`;
+  }
+  if (tier === 'monitor_budget_blocked') {
+    return targetIncumbent && beatsStarterClearly
+      ? `Football Upgrade on ${targetIncumbent.name} — Blocked by Club Budget Today`
+      : `Strong ${bucketCode} Fit — Outside Current Club Budget`;
+  }
+  return need?.status === 'Promote Internal'
+    ? `Skip — Promote Ready U21 at ${bucketCode} Instead`
+    : `No Clear Upgrade Over Current ${bucketCode} Options`;
+}
+
+function buildShortlistTargetDetailNarratives(
+  advice: ShortlistTargetAdvice,
+  state: ShortlistNarrativeState,
+): ShortlistDetailNarratives {
   const {
     target,
     syntheticPlayer: synthetic,
@@ -1087,8 +1257,17 @@ function buildShortlistTargetNarratives(
     character,
     matchedNeed: need,
   } = advice;
+  const {
+    beatsStarterClearly,
+    hasKnownTargetWage,
+    isSuccessionGap,
+    attrEdgeText,
+    charBit,
+    formationLabel,
+    competitionName,
+    currencySymbol,
+  } = state;
 
-  let headline = '';
   let howFitsNow = '';
   let howFitsFuture = '';
   let whyUpgradeOrHold = '';
@@ -1110,7 +1289,6 @@ function buildShortlistTargetNarratives(
       safeDelta > 0
         ? `Beats ${targetIncumbent.name} by +${safeDelta.toFixed(1)} overall role/DNA score`
         : `Matches ${targetIncumbent.name} on overall role/DNA score (${safeDelta.toFixed(1)})`;
-    headline = `Direct First-Team Upgrade on ${targetIncumbent.name} (${bucketCode})`;
     howFitsNow = `Steps straight into your ${formationLabel} starting XI as ${bestIpRole} (IP ${ipRoleFitPct}%) / ${bestOopRole} (OOP ${oopRoleFitPct}%), directly improving on ${targetIncumbent.name}${attrEdgeText} while ${wagePhrase}.`;
     howFitsFuture =
       validTargetAge === null
@@ -1122,10 +1300,6 @@ function buildShortlistTargetNarratives(
             : `Experienced bridge (Age ${validTargetAge}) — raises your matchday floor right now while you develop a U23 successor behind him.`;
     whyUpgradeOrHold = `${deltaPhrase}${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
   } else if (tier === 'fills_gap_now') {
-    headline =
-      hasReplaceBeforeSelling && targetIncumbent
-        ? `Unlocks Selling ${targetIncumbent.name} & Covers ${bucketCode} Now`
-        : `Plugs Immediate ${bucketCode} Depth Gap (${need?.effectiveReadyCount ?? 0}/${need?.idealMin ?? 2} Ready)`;
     howFitsNow = `Fills an open first-team ${bucketCode} slot immediately in your ${formationLabel} as ${bestIpRole} (IP ${ipRoleFitPct}%) / ${bestOopRole} (OOP ${oopRoleFitPct}%), meeting your ${competitionName} standard without stretching finances.`;
     howFitsFuture =
       validTargetAge === null
@@ -1136,7 +1310,6 @@ function buildShortlistTargetNarratives(
     whyUpgradeOrHold = `Directly resolves your ${bucketCode} shortage${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
   } else if (tier === 'cheaper_squad_upgrade' && targetIncumbent) {
     const savedPw = Math.abs(budget.netWeeklyWageDelta ?? 0);
-    headline = `Cheaper ${bucketCode} Upgrade vs ${targetIncumbent.name} (Saves ${formatWeeklyWage(savedPw, currencySymbol)})`;
     howFitsNow = `Replaces ${targetIncumbent.name} (${formatCompactWeeklyWageOrZero(targetIncumbent.wagePw, currencySymbol)}) in the ${bucketCode} rotation as ${bestIpRole} / ${bestOopRole} (${ipRoleFitPct}% IP fit) while trimming ${formatWeeklyWage(savedPw, currencySymbol)} off payroll.`;
     howFitsFuture =
       validTargetAge !== null && validIncumbentAge !== null && validTargetAge < validIncumbentAge
@@ -1146,7 +1319,6 @@ function buildShortlistTargetNarratives(
   } else if (tier === 'future_succession') {
     const validDet = readValidAttribute(synthetic.attributes?.determination);
     const detSuffix = validDet !== null ? `, Det ${validDet}/20` : '';
-    headline = `U23 ${bucketCode} Successor for Next 12–24 Months (Age ${formatAge(target.age)})`;
     howFitsNow = `Joins as rotational ${bucketCode} cover (${bestIpRole} IP ${ipRoleFitPct}% / ${bestOopRole} OOP ${oopRoleFitPct}%) to learn your ${formationLabel} without blocking your current starter.`;
     howFitsFuture =
       budget.dealRoute === 'loan_option'
@@ -1156,10 +1328,6 @@ function buildShortlistTargetNarratives(
           : `Potential future ${bucketCode} option when expiring contracts depart — confirm interest and wage demands in FM27 before committing.`;
     whyUpgradeOrHold = `Strong age-curve & character fit (Age ${formatAge(target.age)}, ${character.personalityLabel}${charBit}). ${budget.budgetSummary}.`;
   } else if (tier === 'monitor_budget_blocked') {
-    headline =
-      targetIncumbent && beatsStarterClearly
-        ? `Football Upgrade on ${targetIncumbent.name} — Blocked by Club Budget Today`
-        : `Strong ${bucketCode} Fit — Outside Current Club Budget`;
     howFitsNow = `On the pitch he would ${beatsStarterClearly && targetIncumbent ? `upgrade ${targetIncumbent.name}${attrEdgeText}` : `strengthen ${bucketCode}`} as ${bestIpRole} (${ipRoleFitPct}% IP), but ${budget.budgetSummary}.`;
     howFitsFuture =
       budget.whenViableNote ||
@@ -1167,10 +1335,6 @@ function buildShortlistTargetNarratives(
     whyUpgradeOrHold =
       `Blocked by Strict Club Budget Gate: ${budget.budgetSummary}. ${budget.whenViableNote || ''}`.trim();
   } else {
-    headline =
-      need?.status === 'Promote Internal'
-        ? `Skip — Promote Ready U21 at ${bucketCode} Instead`
-        : `No Clear Upgrade Over Current ${bucketCode} Options`;
     howFitsNow = targetIncumbent
       ? `Currently behind ${targetIncumbent.name} for ${bestIpRole} IP / ${bestOopRole} OOP (${ipRoleFitPct}% fit) with ${need?.effectiveReadyCount ?? 0} ready options already at the club.`
       : `Depth at ${bucketCode} is already covered internally.`;
@@ -1198,7 +1362,6 @@ function buildShortlistTargetNarratives(
   }
 
   return {
-    headline,
     howFitsNow,
     howFitsFuture,
     whyUpgradeOrHold,
@@ -1206,27 +1369,76 @@ function buildShortlistTargetNarratives(
   };
 }
 
-const SHORTLIST_NARRATIVE_KEYS: ReadonlyArray<keyof ShortlistNarratives> = [
-  'headline',
-  'howFitsNow',
-  'howFitsFuture',
-  'whyUpgradeOrHold',
-  'dealStructureAdvice',
-];
+const SHORTLIST_ADVICE_PROTO = Object.defineProperties(Object.create(Object.prototype), {
+  headline: {
+    configurable: true,
+    enumerable: true,
+    get(this: ShortlistAdviceWithNarrativeState): string {
+      const state = this[SHORTLIST_NARRATIVE_STATE];
+      return (state.headline ??= buildShortlistTargetHeadline(this, state));
+    },
+  },
+  howFitsNow: {
+    configurable: true,
+    enumerable: true,
+    get(this: ShortlistAdviceWithNarrativeState): string {
+      const state = this[SHORTLIST_NARRATIVE_STATE];
+      return (state.details ??= buildShortlistTargetDetailNarratives(this, state)).howFitsNow;
+    },
+  },
+  howFitsFuture: {
+    configurable: true,
+    enumerable: true,
+    get(this: ShortlistAdviceWithNarrativeState): string {
+      const state = this[SHORTLIST_NARRATIVE_STATE];
+      return (state.details ??= buildShortlistTargetDetailNarratives(this, state)).howFitsFuture;
+    },
+  },
+  whyUpgradeOrHold: {
+    configurable: true,
+    enumerable: true,
+    get(this: ShortlistAdviceWithNarrativeState): string {
+      const state = this[SHORTLIST_NARRATIVE_STATE];
+      return (state.details ??= buildShortlistTargetDetailNarratives(this, state)).whyUpgradeOrHold;
+    },
+  },
+  dealStructureAdvice: {
+    configurable: true,
+    enumerable: true,
+    get(this: ShortlistAdviceWithNarrativeState): string {
+      const state = this[SHORTLIST_NARRATIVE_STATE];
+      return (state.details ??= buildShortlistTargetDetailNarratives(this, state))
+        .dealStructureAdvice;
+    },
+  },
+  toJSON: {
+    configurable: true,
+    enumerable: false,
+    value(this: ShortlistAdviceWithNarrativeState): ShortlistTargetAdvice {
+      return {
+        ...this,
+        headline: this.headline,
+        howFitsNow: this.howFitsNow,
+        howFitsFuture: this.howFitsFuture,
+        whyUpgradeOrHold: this.whyUpgradeOrHold,
+        dealStructureAdvice: this.dealStructureAdvice,
+      };
+    },
+  },
+}) as ShortlistTargetAdvice;
 
-function attachLazyShortlistNarratives(
-  advice: ShortlistTargetAdvice,
-  build: () => ShortlistNarratives,
+function createLazyShortlistAdvice(
+  base: Omit<
+    ShortlistTargetAdvice,
+    'headline' | 'howFitsNow' | 'howFitsFuture' | 'whyUpgradeOrHold' | 'dealStructureAdvice'
+  >,
+  narrativeState: ShortlistNarrativeState,
 ): ShortlistTargetAdvice {
-  let cached: ShortlistNarratives | null = null;
-  const resolve = (): ShortlistNarratives => (cached ??= build());
-  for (const key of SHORTLIST_NARRATIVE_KEYS) {
-    Object.defineProperty(advice, key, {
-      configurable: true,
-      enumerable: true,
-      get: () => resolve()[key],
-    });
-  }
+  const advice = Object.assign(
+    Object.create(SHORTLIST_ADVICE_PROTO),
+    base,
+  ) as ShortlistAdviceWithNarrativeState;
+  advice[SHORTLIST_NARRATIVE_STATE] = narrativeState;
   return advice;
 }
 
@@ -1598,17 +1810,14 @@ function createShortlistTargetEvaluator(
     let comparison = squadMatch.comparison;
     let comparisonChanged = false;
 
-    const evalBudget = (incumbent: PlayerRecord | null) =>
-      evaluateBudgetGate(
-        target,
-        incumbent,
-        audit,
-        transferBudgetRemaining,
-        managedClubCountry,
-        pendingBidsTransferBudgetRemaining,
-        currencySymbol,
-      );
-    let budget = evalBudget(targetIncumbent);
+    const budgetProfile = extractTargetBudgetProfile(
+      target,
+      audit,
+      transferBudgetRemaining,
+      managedClubCountry,
+      currencySymbol,
+    );
+    let budgetProbe = probeBudgetGateNumeric(budgetProfile, targetIncumbent);
 
     // Classify into exact tier
     let tierState: [ShortlistRecommendationTier, string, ShortlistTargetAdvice['badgeTone']] = [
@@ -1623,22 +1832,22 @@ function createShortlistTargetEvaluator(
       (typeof target.currentWagePw === 'number' && target.currentWagePw > 0) ||
       (typeof target.demandedWageEur === 'number' && target.demandedWageEur > 0);
 
-    const budgetFor = (candidate: { player: PlayerRecord } | null) =>
+    const probeFor = (candidate: { player: PlayerRecord } | null) =>
       candidate && targetIncumbent?.id !== candidate.player.id
-        ? evalBudget(candidate.player)
-        : budget;
+        ? probeBudgetGateNumeric(budgetProfile, candidate.player)
+        : budgetProbe;
 
-    const switchIncumbent = (next: PlayerRecord, nextBudget: typeof budget) => {
+    const switchIncumbent = (next: PlayerRecord, nextProbe: BudgetGateNumericProbe) => {
       if (targetIncumbent?.id !== next.id) {
         targetIncumbent = next;
         comparison = buildComparisonForIncumbent(next);
         comparisonChanged = true;
-        budget = nextBudget;
+        budgetProbe = nextProbe;
       }
     };
 
-    const starterBudget = budgetFor(bestStarterToUpgrade);
-    const backupBudget = budgetFor(bestExitOrBackup);
+    const starterBudget = probeFor(bestStarterToUpgrade);
+    const backupBudget = probeFor(bestExitOrBackup);
 
     const cheaperThanStarterSameLevel =
       bestStarterToUpgrade !== null &&
@@ -1668,9 +1877,11 @@ function createShortlistTargetEvaluator(
       ((isSuccessionGap || hasLetExpireExit) && isYoungSuccessorProfile);
 
     const canUseFutureSuccession =
-      budget.passesBudgetGate && (isSuccessionGap || hasLetExpireExit) && isYoungSuccessorProfile;
+      budgetProbe.passesBudgetGate &&
+      (isSuccessionGap || hasLetExpireExit) &&
+      isYoungSuccessorProfile;
 
-    if (!budget.passesBudgetGate && !cheaperThanStarterSameLevel && !cheaperBackupUpgrade) {
+    if (!budgetProbe.passesBudgetGate && !cheaperThanStarterSameLevel && !cheaperBackupUpgrade) {
       tierState = isFootballUpgradeOrGapFit
         ? ['monitor_budget_blocked', 'Watch · Fee/Wage Blocked', 'amber']
         : ['below_squad_level', 'Skip · Covered & Costly', 'slate'];
@@ -1685,7 +1896,7 @@ function createShortlistTargetEvaluator(
       }
       tierState = ['direct_xi_upgrade', 'Direct XI Upgrade', 'emerald'];
     } else if (
-      budget.passesBudgetGate &&
+      budgetProbe.passesBudgetGate &&
       (isGenuineSigningGap || hasReplaceBeforeSelling) &&
       meetsStarterBaseline
     ) {
@@ -1714,6 +1925,13 @@ function createShortlistTargetEvaluator(
       ];
     }
 
+    const budget = finalizeBudgetEvaluation(
+      budgetProfile,
+      targetIncumbent,
+      budgetProbe,
+      pendingBidsTransferBudgetRemaining,
+    );
+
     const [tier, tierLabel, badgeTone] = tierState;
 
     const isActionable =
@@ -1731,40 +1949,33 @@ function createShortlistTargetEvaluator(
       ipRoleFitPct * 0.4 +
       (budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0 ? 18 : 0);
 
-    const advice = {
-      target,
-      syntheticPlayer: synthetic,
-      bucketCode,
-      exactSlot,
-      tier,
-      tierLabel,
-      badgeTone,
-      priorityScore: Math.round(priorityScore * 10) / 10,
-      isActionable,
-      bestIpRole,
-      bestOopRole,
-      ipRoleFitPct,
-      oopRoleFitPct,
-      dnaFitPct: dnaScore,
-      archetypeName: archetype.name,
-      archetypeScore: archetype.score,
-      targetIncumbent,
-      incumbentRoleLabel,
-      comparison,
-      footballDelta,
-      budget,
-      character,
-      matchedNeed: need,
-      headline: '',
-      howFitsNow: '',
-      howFitsFuture: '',
-      whyUpgradeOrHold: '',
-      dealStructureAdvice: '',
-    } as ShortlistTargetAdvice;
-
-    attachLazyShortlistNarratives(advice, () =>
-      buildShortlistTargetNarratives(
-        advice,
+    const advice = createLazyShortlistAdvice(
+      {
+        target,
+        syntheticPlayer: synthetic,
+        bucketCode,
+        exactSlot,
+        tier,
+        tierLabel,
+        badgeTone,
+        priorityScore: Math.round(priorityScore * 10) / 10,
+        isActionable,
+        bestIpRole,
+        bestOopRole,
+        ipRoleFitPct,
+        oopRoleFitPct,
+        dnaFitPct: dnaScore,
+        archetypeName: archetype.name,
+        archetypeScore: archetype.score,
+        targetIncumbent,
+        incumbentRoleLabel,
+        comparison,
+        footballDelta,
+        budget,
+        character,
+        matchedNeed: need,
+      },
+      {
         hasReplaceBeforeSelling,
         beatsStarterClearly,
         hasKnownTargetWage,
@@ -1774,7 +1985,9 @@ function createShortlistTargetEvaluator(
         formationLabel,
         competitionName,
         currencySymbol,
-      ),
+        headline: null,
+        details: null,
+      },
     );
 
     targetAdviceCache.set(target, advice);

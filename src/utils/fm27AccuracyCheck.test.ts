@@ -1471,3 +1471,97 @@ test('R862: closes single-underscore, paired/negative CA/PA, and parenthesized (
     );
   }
 });
+
+test('fm27AccuracyCheck preserves exact warnings across IP/OOP/both/neither clauses, repeated/custom hidden leaks, and foreign currencies', () => {
+  // 1. Neither IP nor OOP phase cue: passes cleanly without phase-conflation warnings
+  const neitherCue = checkFm27ResponseWarnings(
+    'Focus on vertical passing, compact spacing, and sharp transitions across both halves.',
+  );
+  assert.equal(neitherCue.passed, true);
+  assert.deepEqual(neitherCue.warnings, []);
+
+  // 2. IP cue only: catches OOP-only role assigned as IP
+  const ipOnlyConflict = checkFm27ResponseWarnings(
+    'In possession, deploy a Tracking Winger on the left flank.',
+  );
+  assert.equal(ipOnlyConflict.passed, false);
+  assert.deepEqual(ipOnlyConflict.warnings, [
+    'Conflated FM27 phase: "Tracking Winger" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.',
+  ]);
+
+  // 3. OOP cue only: catches IP-only role assigned as OOP
+  const oopOnlyConflict = checkFm27ResponseWarnings(
+    'Out of possession, play an Inside Forward on the right wing.',
+  );
+  assert.equal(oopOnlyConflict.passed, false);
+  assert.deepEqual(oopOnlyConflict.warnings, [
+    'Conflated FM27 phase: "Inside Forward" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.',
+  ]);
+
+  // 4. Both IP and OOP cues in the same clause: explicit phase-role swaps still caught while valid dual-phase pairing passes
+  const bothValid = checkFm27ResponseWarnings(
+    'Use an Inside Forward in possession and a Tracking Winger out of possession on the left.',
+  );
+  assert.equal(bothValid.passed, true);
+  assert.deepEqual(bothValid.warnings, []);
+
+  const bothSwapped = checkFm27ResponseWarnings(
+    'Set IP: Tracking Winger and OOP: Inside Forward on the left flank.',
+  );
+  assert.equal(bothSwapped.passed, false);
+  assert.ok(
+    bothSwapped.warnings.some((w) =>
+      w.includes('"Tracking Winger" is an Out-of-Possession (OOP) role'),
+    ),
+  );
+  assert.ok(
+    bothSwapped.warnings.some((w) => w.includes('"Inside Forward" is an In-Possession (IP) role')),
+  );
+
+  // 5. Repeated hidden-attribute scans (default precompiled + custom non-global & stateful global RegExp)
+  const scorelineThenLeak =
+    'We won big matches 2-1 against rivals, then scouts leaked Consistency 17/20 in notes.';
+  assert.equal(findHiddenAttributeLeak(scorelineThenLeak), 'Consistency 17/20');
+  assert.equal(findHiddenAttributeLeak(scorelineThenLeak), 'Consistency 17/20');
+
+  const customNonGlobal = /\bhidden_stat:\s*\d{1,2}\b/i;
+  assert.equal(
+    findHiddenAttributeLeak('Notes say hidden_stat: 15 today.', [customNonGlobal]),
+    'hidden_stat: 15',
+  );
+  assert.equal(
+    findHiddenAttributeLeak('Second call hidden_stat: 18 today.', [customNonGlobal]),
+    'hidden_stat: 18',
+  );
+
+  const customStatefulGlobal = /\bsecret_rating\s+\d{1,2}\b/gi;
+  customStatefulGlobal.lastIndex = 20;
+  assert.equal(
+    findHiddenAttributeLeak('secret_rating 14 appears at index 0.', [customStatefulGlobal]),
+    'secret_rating 14',
+  );
+
+  // 6. Precompiled foreign currency regex checks across all three supported symbols
+  const gbpCheck = checkFm27ResponseWarnings('Offer €450K and $500K for the striker.', {
+    expectedCurrencySymbol: '£',
+  });
+  assert.equal(gbpCheck.passed, false);
+  assert.deepEqual(gbpCheck.warnings, [
+    'Detected foreign currency symbol "€" — active save currency is "£".',
+    'Detected foreign currency symbol "$" — active save currency is "£".',
+  ]);
+
+  const eurCheck = checkFm27ResponseWarnings('Fee is £250K with €12K/wk wages.', {
+    expectedCurrencySymbol: '€',
+  });
+  assert.equal(eurCheck.passed, false);
+  assert.deepEqual(eurCheck.warnings, [
+    'Detected foreign currency symbol "£" — active save currency is "€".',
+  ]);
+
+  const usdClean = checkFm27ResponseWarnings('Transfer budget sits at $1.5M.', {
+    expectedCurrencySymbol: '$',
+  });
+  assert.equal(usdClean.passed, true);
+  assert.deepEqual(usdClean.warnings, []);
+});

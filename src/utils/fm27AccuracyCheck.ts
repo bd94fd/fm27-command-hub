@@ -188,6 +188,27 @@ export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [
   ),
 ];
 
+const GLOBAL_HIDDEN_ATTRIBUTE_LEAK_PATTERNS: readonly RegExp[] = HIDDEN_ATTRIBUTE_LEAK_PATTERNS.map(
+  (pattern) =>
+    new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`),
+);
+
+const CUSTOM_GLOBAL_LEAK_PATTERN_CACHE = new WeakMap<RegExp, RegExp>();
+
+function toGlobalLeakPattern(pattern: RegExp): RegExp {
+  if (pattern.global) {
+    pattern.lastIndex = 0;
+    return pattern;
+  }
+  let cached = CUSTOM_GLOBAL_LEAK_PATTERN_CACHE.get(pattern);
+  if (!cached) {
+    cached = new RegExp(pattern.source, `${pattern.flags}g`);
+    CUSTOM_GLOBAL_LEAK_PATTERN_CACHE.set(pattern, cached);
+  }
+  cached.lastIndex = 0;
+  return cached;
+}
+
 const HYPHENATED_PAIR_RE = /\b(\d{1,2})\s*[-–—]\s*(\d{1,2})\b/;
 const SCORELINE_ATTR_BARE_PAIR_RE =
   /^(?:big matches|important matches|pressure)\s+(\d{1,2})\s*[-–—]\s*(\d{1,2})$/i;
@@ -229,9 +250,11 @@ export function findHiddenAttributeLeak(
   patterns: readonly RegExp[] = HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
 ): string | null {
   if (!safeText) return null;
-  for (const pattern of patterns) {
-    const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
-    const globalPattern = new RegExp(pattern.source, flags);
+  const useDefault = patterns === HIDDEN_ATTRIBUTE_LEAK_PATTERNS;
+  const activePatterns = useDefault ? GLOBAL_HIDDEN_ATTRIBUTE_LEAK_PATTERNS : patterns;
+  for (const pattern of activePatterns) {
+    const globalPattern = useDefault ? pattern : toGlobalLeakPattern(pattern);
+    globalPattern.lastIndex = 0;
     for (const match of safeText.matchAll(globalPattern)) {
       const matchText = match[0];
       const pairMatch = matchText.match(HYPHENATED_PAIR_RE);
@@ -489,6 +512,13 @@ export interface Fm27ResponseWarningOptions {
 
 const SUPPORTED_CURRENCY_SYMBOLS = ['£', '€', '$'] as const;
 
+const CURRENCY_AMOUNT_REGEX_BY_SYMBOL = Object.fromEntries(
+  SUPPORTED_CURRENCY_SYMBOLS.map((symbol) => [
+    symbol,
+    new RegExp(`${escapeRegexLiteral(symbol)}\\s*\\d`),
+  ]),
+) as Readonly<Record<(typeof SUPPORTED_CURRENCY_SYMBOLS)[number], RegExp>>;
+
 function collectSensitiveLeakWarnings(
   safeText: string,
   options?: Fm27ResponseWarningOptions,
@@ -521,8 +551,7 @@ function collectSensitiveLeakWarnings(
   ) {
     for (const foreignSymbol of SUPPORTED_CURRENCY_SYMBOLS) {
       if (foreignSymbol === expectedCurrency) continue;
-      const foreignAmountRegex = new RegExp(`${escapeRegexLiteral(foreignSymbol)}\\s*\\d`);
-      if (foreignAmountRegex.test(safeText)) {
+      if (CURRENCY_AMOUNT_REGEX_BY_SYMBOL[foreignSymbol].test(safeText)) {
         warnings.push(
           `Detected foreign currency symbol "${foreignSymbol}" — active save currency is "${expectedCurrency}".`,
         );
@@ -625,39 +654,46 @@ export function checkFm27ResponseWarnings(
     }
   }
 
-  const clausePhaseMeta = positiveClauses.map((clause) => {
+  const ipClauses: Array<{ clause: string; ipOnlyProse: boolean }> = [];
+  const oopClauses: Array<{ clause: string; oopOnlyProse: boolean }> = [];
+  for (const clause of positiveClauses) {
     const hasIp = IP_PHASE_CUE_RE.test(clause);
     const hasOop = OOP_PHASE_CUE_RE.test(clause);
-    return {
-      clause,
-      ipOnlyProse: hasIp && !hasOop,
-      oopOnlyProse: hasOop && !hasIp,
-    };
-  });
-
-  for (const { role, assignmentRegex, patterns } of OOP_ROLE_AS_IP_MATCHERS) {
-    if (
-      clausePhaseMeta.some(
-        ({ clause, ipOnlyProse }) =>
-          patterns.some((p) => p.test(clause)) || (ipOnlyProse && assignmentRegex.test(clause)),
-      )
-    ) {
-      warnings.push(
-        `Conflated FM27 phase: "${role}" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.`,
-      );
+    if (hasIp) {
+      ipClauses.push({ clause, ipOnlyProse: !hasOop });
+    }
+    if (hasOop) {
+      oopClauses.push({ clause, oopOnlyProse: !hasIp });
     }
   }
 
-  for (const { role, assignmentRegex, patterns } of IP_ROLE_AS_OOP_MATCHERS) {
-    if (
-      clausePhaseMeta.some(
-        ({ clause, oopOnlyProse }) =>
-          patterns.some((p) => p.test(clause)) || (oopOnlyProse && assignmentRegex.test(clause)),
-      )
-    ) {
-      warnings.push(
-        `Conflated FM27 phase: "${role}" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.`,
-      );
+  if (ipClauses.length > 0) {
+    for (const { role, assignmentRegex, patterns } of OOP_ROLE_AS_IP_MATCHERS) {
+      if (
+        ipClauses.some(
+          ({ clause, ipOnlyProse }) =>
+            patterns.some((p) => p.test(clause)) || (ipOnlyProse && assignmentRegex.test(clause)),
+        )
+      ) {
+        warnings.push(
+          `Conflated FM27 phase: "${role}" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.`,
+        );
+      }
+    }
+  }
+
+  if (oopClauses.length > 0) {
+    for (const { role, assignmentRegex, patterns } of IP_ROLE_AS_OOP_MATCHERS) {
+      if (
+        oopClauses.some(
+          ({ clause, oopOnlyProse }) =>
+            patterns.some((p) => p.test(clause)) || (oopOnlyProse && assignmentRegex.test(clause)),
+        )
+      ) {
+        warnings.push(
+          `Conflated FM27 phase: "${role}" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.`,
+        );
+      }
     }
   }
 

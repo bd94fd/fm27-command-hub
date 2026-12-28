@@ -98,6 +98,8 @@ const LINE_PREFIX_SIDE_MAP: Readonly<
 };
 
 const PAREN_GROUP_RE = /([A-Z]+(?:\s*\/\s*[A-Z]+)*)\s*\(([^)]+)\)/g;
+const MAX_PARSED_POSITIONS_CACHE_SIZE = 512;
+const PARSED_POSITIONS_CACHE = new Map<string, readonly CanonicalFmPositionCode[]>();
 
 /**
  * Normalizes a single FM position code or compact alias into one of the
@@ -173,6 +175,9 @@ export function parseFmPositions(raw: string | null | undefined): CanonicalFmPos
   const upper = raw.trim().toUpperCase();
   if (!upper) return [];
 
+  const cached = PARSED_POSITIONS_CACHE.get(upper);
+  if (cached) return cached.slice();
+
   const result: CanonicalFmPositionCode[] = [];
   const seen = new Set<CanonicalFmPositionCode>();
 
@@ -203,7 +208,14 @@ export function parseFmPositions(raw: string | null | undefined): CanonicalFmPos
     parseStandaloneTokens(upper.slice(lastIndex));
   }
 
-  return result;
+  if (PARSED_POSITIONS_CACHE.size >= MAX_PARSED_POSITIONS_CACHE_SIZE) {
+    const oldestKey = PARSED_POSITIONS_CACHE.keys().next().value;
+    if (oldestKey !== undefined) {
+      PARSED_POSITIONS_CACHE.delete(oldestKey);
+    }
+  }
+  PARSED_POSITIONS_CACHE.set(upper, result);
+  return result.slice();
 }
 
 /**
