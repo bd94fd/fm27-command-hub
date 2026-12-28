@@ -1466,3 +1466,173 @@ test('R854: replaceCompanionStores and clearAllCompanionStores notify shortlistA
     for (const unsub of unsubs) unsub();
   }
 });
+
+test('all nine companion store normalizers reject __proto__, constructor, and prototype keys without mutating prototypes', async () => {
+  const { normalizeFm27BinaryDictionary } = await import('../utils/fm27BinaryDictionarySchema');
+  const { normalizeRoleWeightProfilesStore } = await import('../utils/roleWeightProfilesSchema');
+  const { normalizeMatchdayCompanionState } = await import('../utils/matchdayCompanionState');
+  const { normalizeTacticRoleOverrides } = await import('../utils/tacticRoleOverridesSchema');
+  const { normalizeRadarDismissalsStore } =
+    await import('../utils/managerActionRadarDismissalsSchema');
+  const { normalizeChatHistoryStore } = await import('./chatStorage');
+  const { normalizeMentoringPlanStore } = await import('./mentoringPlan');
+  const { normalizeContractPlan } = await import('./contractPlan');
+  const { normalizeTransferPlanStore } = await import('./transferPlan');
+
+  const assertCleanPlainMap = (map: Record<string, unknown>, label: string) => {
+    assert.equal(
+      Object.getPrototypeOf(map),
+      Object.prototype,
+      `${label} must preserve Object.prototype`,
+    );
+    assert.equal(Object.hasOwn(map, '__proto__'), false, `${label} must reject __proto__`);
+    assert.equal(Object.hasOwn(map, 'constructor'), false, `${label} must reject constructor`);
+    assert.equal(Object.hasOwn(map, 'prototype'), false, `${label} must reject prototype`);
+  };
+
+  // 1. fm27BinaryDictionarySchema
+  const validRoleEntry = {
+    key: 'ST::ip::r:1',
+    roleName: 'Poacher',
+    phase: 'in_possession',
+    positionBucket: 'ST',
+    rawCode: 'r:1',
+    confidence: 'verified',
+    source: 'user',
+    updatedAtIso: '2027-01-01T00:00:00.000Z',
+  };
+  const dict = normalizeFm27BinaryDictionary(
+    JSON.parse(
+      JSON.stringify({
+        schemaVersion: 1,
+        roleMappings: {
+          ['__proto__']: validRoleEntry,
+          constructor: validRoleEntry,
+          prototype: validRoleEntry,
+          'ST::ip::r:1': validRoleEntry,
+        },
+      }).replace('"__proto__"', '"__proto__"'),
+    ),
+  );
+  // Build raw JSON string explicitly so __proto__ is parsed as an own property
+  const dictRaw = JSON.parse(
+    `{"schemaVersion":1,"roleMappings":{"__proto__":${JSON.stringify(validRoleEntry)},"constructor":${JSON.stringify(validRoleEntry)},"prototype":${JSON.stringify(validRoleEntry)},"ST::ip::r:1":${JSON.stringify(validRoleEntry)}}}`,
+  );
+  const dictNorm = normalizeFm27BinaryDictionary(dictRaw);
+  assertCleanPlainMap(dict.roleMappings, 'binaryDictionary.roleMappings');
+  assertCleanPlainMap(dictNorm.roleMappings, 'binaryDictionary.roleMappings(raw)');
+  assert.deepEqual(Object.keys(dictNorm.roleMappings), ['ST::ip::r:1']);
+
+  // 2. roleWeightProfilesSchema (including whitespace-padded " __proto__ ")
+  const validProfile = {
+    id: 'p1',
+    name: 'Pressing',
+    updatedAt: '2027-01-01T00:00:00.000Z',
+    roles: { 'in::Poacher': { finishing: 4 } },
+  };
+  const validClubProfiles = { activeProfileId: 'p1', profiles: [validProfile] };
+  const roleWeights = normalizeRoleWeightProfilesStore(
+    JSON.parse(
+      `{"version":1,"clubs":{"__proto__":${JSON.stringify(validClubProfiles)}," __proto__ ":${JSON.stringify(validClubProfiles)},"constructor":${JSON.stringify(validClubProfiles)},"prototype":${JSON.stringify(validClubProfiles)},"club:arsenal":${JSON.stringify(validClubProfiles)}}}`,
+    ),
+  );
+  assertCleanPlainMap(roleWeights.clubs, 'roleWeightProfiles.clubs');
+  assert.deepEqual(Object.keys(roleWeights.clubs), ['club:arsenal']);
+
+  // 3. matchdayCompanionState (checkedByFixture, itemId, and fixtureOrder)
+  const matchday = normalizeMatchdayCompanionState(
+    JSON.parse(
+      '{"checkedByFixture":{"__proto__":{"item1":true},"constructor":{"item1":true},"prototype":{"item1":true},"01/01/2027::Rival":{"__proto__":true,"constructor":true,"prototype":true,"ok-item":true}},"fixtureOrder":["__proto__","constructor","prototype","toString","01/01/2027::Rival"],"wakeLockEnabled":true}',
+    ),
+  );
+  assertCleanPlainMap(matchday.checkedByFixture, 'matchday.checkedByFixture');
+  assert.deepEqual(matchday.fixtureOrder, ['01/01/2027::Rival']);
+  assertCleanPlainMap(matchday.checkedByFixture['01/01/2027::Rival'], 'matchday.itemMap');
+  assert.deepEqual(Object.keys(matchday.checkedByFixture['01/01/2027::Rival']), ['ok-item']);
+
+  // 4. tacticRoleOverridesSchema
+  const overrides = normalizeTacticRoleOverrides(
+    JSON.parse(
+      '{"bySlot":{"__proto__":{"ipRole":"Poacher"},"constructor":{"ipRole":"Poacher"},"prototype":{"ipRole":"Poacher"},"t1::0":{"ipRole":"Poacher"}},"byFingerprint":{"__proto__":"Poacher","constructor":"Poacher","prototype":"Poacher","ST::ip::fp1":"Poacher"}}',
+    ),
+  );
+  assertCleanPlainMap(overrides.bySlot, 'tacticRoleOverrides.bySlot');
+  assertCleanPlainMap(overrides.byFingerprint, 'tacticRoleOverrides.byFingerprint');
+  assert.deepEqual(Object.keys(overrides.bySlot), ['t1::0']);
+  assert.deepEqual(Object.keys(overrides.byFingerprint), ['ST::ip::fp1']);
+
+  // 5. managerActionRadarDismissalsSchema
+  const radar = normalizeRadarDismissalsStore(
+    JSON.parse(
+      '{"v":1,"clubs":{"__proto__":{"saveDate":"2027-01-01","alertIds":["a1"]},"constructor":{"saveDate":"2027-01-01","alertIds":["a1"]},"prototype":{"saveDate":"2027-01-01","alertIds":["a1"]},"club:arsenal":{"saveDate":"2027-01-01","alertIds":["a1"]}}}',
+    ),
+  );
+  assertCleanPlainMap(radar.clubs, 'radarDismissals.clubs');
+  assert.deepEqual(Object.keys(radar.clubs), ['club:arsenal']);
+
+  // 6. chatStorage
+  const validTurn = {
+    id: 't1',
+    role: 'user',
+    content: 'Hello',
+    timestamp: '2027-01-01T00:00:00.000Z',
+  };
+  const chatClub = { updatedAt: '2027-01-01T00:00:00.000Z', turns: [validTurn] };
+  const chat = normalizeChatHistoryStore(
+    JSON.parse(
+      `{"version":1,"clubs":{"__proto__":${JSON.stringify(chatClub)},"constructor":${JSON.stringify(chatClub)},"prototype":${JSON.stringify(chatClub)},"club:arsenal":${JSON.stringify(chatClub)}}}`,
+    ),
+  );
+  assertCleanPlainMap(chat.clubs, 'chatHistory.clubs');
+  assert.deepEqual(Object.keys(chat.clubs), ['club:arsenal']);
+
+  // 7. mentoringPlan
+  const validMentoring = {
+    updatedAt: '2027-01-01T00:00:00.000Z',
+    groups: [
+      {
+        id: 'g1',
+        name: 'Leaders',
+        mentorIds: ['p1'],
+        menteeIds: ['p2'],
+        appliedInFm: false,
+      },
+    ],
+  };
+  const mentoring = normalizeMentoringPlanStore(
+    JSON.parse(
+      `{"v":1,"clubs":{"__proto__":${JSON.stringify(validMentoring)},"constructor":${JSON.stringify(validMentoring)},"prototype":${JSON.stringify(validMentoring)},"club:arsenal":${JSON.stringify(validMentoring)}}}`,
+    ),
+  );
+  assertCleanPlainMap(mentoring.clubs, 'mentoringPlan.clubs');
+  assert.deepEqual(Object.keys(mentoring.clubs), ['club:arsenal']);
+
+  // 8. contractPlan
+  const contract = normalizeContractPlan(
+    JSON.parse(
+      '{"v":1,"clubs":{"__proto__":{"player:1":"renew"},"constructor":{"player:1":"renew"},"prototype":{"player:1":"renew"},"club:arsenal":{"player:1":"renew"}}}',
+    ),
+  );
+  assertCleanPlainMap(contract.clubs, 'contractPlan.clubs');
+  assert.deepEqual(Object.keys(contract.clubs), ['club:arsenal']);
+
+  // 9. transferPlan
+  const validMove = {
+    id: 'm1',
+    kind: 'sign',
+    playerId: '1',
+    playerName: 'Striker',
+    position: 'FWD',
+    age: 22,
+    wagePw: 10000,
+    fee: 500000,
+    note: '',
+  };
+  const transfer = normalizeTransferPlanStore(
+    JSON.parse(
+      `{"version":2,"clubs":{"__proto__":[${JSON.stringify(validMove)}],"constructor":[${JSON.stringify(validMove)}],"prototype":[${JSON.stringify(validMove)}],"club:arsenal":[${JSON.stringify(validMove)}]}}`,
+    ),
+  );
+  assertCleanPlainMap(transfer.clubs, 'transferPlan.clubs');
+  assert.deepEqual(Object.keys(transfer.clubs), ['club:arsenal']);
+});

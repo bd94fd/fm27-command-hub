@@ -20,7 +20,7 @@ import {
   type StorageWriteResult,
 } from './browserStorage';
 import { publishCrossTabUpdate, subscribeCrossTabStore } from '../services/crossTabSync';
-import { isRecord, readCleanString } from './storeSchemaGuards';
+import { isRecord, isSafeRecordKey, readCleanString } from './storeSchemaGuards';
 
 export const ROLE_WEIGHT_PROFILES_STORAGE_KEY = 'fm27_role_weight_profiles_v1';
 export const DEFAULT_ROLE_WEIGHT_PROFILE_ID = 'default';
@@ -190,7 +190,7 @@ export function normalizeRoleWeightProfilesStore(raw: unknown): StoredRoleWeight
 
   for (const [clubKey, rawClub] of Object.entries(raw.clubs)) {
     const cleanClubKey = clubKey.trim();
-    if (!cleanClubKey || !isRecord(rawClub)) continue;
+    if (!cleanClubKey || !isSafeRecordKey(cleanClubKey) || !isRecord(rawClub)) continue;
     const rawProfiles = Array.isArray(rawClub.profiles) ? rawClub.profiles : [];
     const seenIds = new Set<string>();
     const profiles: RoleWeightProfile[] = [];

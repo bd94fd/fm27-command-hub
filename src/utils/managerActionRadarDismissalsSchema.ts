@@ -14,7 +14,7 @@ import {
   notifyGovernanceStoreUpdated,
   subscribeGovernanceStoreUpdates,
 } from './governanceStoreSync';
-import { isRecord, readCleanString } from './storeSchemaGuards';
+import { isRecord, isSafeRecordKey, readCleanString } from './storeSchemaGuards';
 
 export const FM27_RADAR_DISMISSALS_KEY = 'fm27_manager_action_radar_dismissals_v1';
 export const MAX_RADAR_DISMISSAL_CLUBS = 16;
@@ -35,7 +35,15 @@ export function normalizeRadarDismissalsStore(raw: unknown): StoredRadarDismissa
   if (!isRecord(raw) || !isRecord(raw.clubs)) return { v: 1, clubs };
   let count = 0;
   for (const [key, entry] of Object.entries(raw.clubs)) {
-    if (!key || key.length > 80 || !isRecord(entry)) continue;
+    if (
+      !key ||
+      key.length > 80 ||
+      !isSafeRecordKey(key) ||
+      !isSafeRecordKey(key.trim()) ||
+      !isRecord(entry)
+    ) {
+      continue;
+    }
     const saveDate = readCleanString(entry.saveDate);
     if (!saveDate || !Array.isArray(entry.alertIds)) continue;
     const seen = new Set<string>();

@@ -55,7 +55,11 @@ function normalizeSaveHistoryPoints(raw: unknown): SaveHistoryPoint[] {
   return raw.filter((item): item is SaveHistoryPoint => {
     if (!item || typeof item !== 'object') return false;
     const point = item as Partial<SaveHistoryPoint>;
-    return typeof point.cacheKey === 'string' && Array.isArray(point.players);
+    return (
+      typeof point.cacheKey === 'string' &&
+      typeof point.capturedAt === 'string' &&
+      Array.isArray(point.players)
+    );
   });
 }
 
@@ -357,6 +361,13 @@ export async function commitFmStateBackup(
   backup: ParsedFmStateBackup,
 ): Promise<CommitFmStateBackupResult> {
   const storage = resolvePersistentBrowserStorage();
+  const hasLocalStorageExtras =
+    backup.trackedScoutTargets.length > 0 ||
+    (backup.companionStores !== undefined && Object.keys(backup.companionStores).length > 0);
+  if (!storage && hasLocalStorageExtras) {
+    return makeFailedCommitResult(backup);
+  }
+
   const normalizedChapters = normalizeChronicleChapters(backup.chronicleChapters);
   const allCompanionStoreIds: CrossTabStoreId[] = COMPANION_STORE_REGISTRY.map((entry) => entry.id);
   let previousCoreLocalRaw: string | null = null;
@@ -450,13 +461,6 @@ export async function commitFmStateBackup(
     publishRollbackInvalidations(mutatedStores);
     return makeFailedCommitResult(backup);
   };
-
-  const hasLocalStorageExtras =
-    backup.trackedScoutTargets.length > 0 ||
-    (backup.companionStores !== undefined && Object.keys(backup.companionStores).length > 0);
-  if (!storage && hasLocalStorageExtras) {
-    return failWithRollback([], ['campaign']);
-  }
 
   let persisted = false;
   try {

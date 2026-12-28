@@ -20,7 +20,7 @@ import {
   type SyncStorageIdentity,
 } from '../utils/governanceStoreSync';
 import { publishCrossTabUpdate } from './crossTabSync';
-import { isRecord, readCleanString } from '../utils/storeSchemaGuards';
+import { isRecord, isSafeRecordKey, readCleanString } from '../utils/storeSchemaGuards';
 
 export type { ReadonlyStorage as ReadableStorage, WritableStorage };
 
@@ -58,7 +58,8 @@ export interface MentoringPlanWriteResult extends StorageWriteResult {
   plan: ClubMentoringPlan | null;
 }
 
-const isClubKey = (value: string): boolean => value.length > 0 && value.length <= 80;
+const isClubKey = (value: string): boolean =>
+  value.length > 0 && value.length <= 80 && isSafeRecordKey(value) && isSafeRecordKey(value.trim());
 
 function normalizeIdList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];

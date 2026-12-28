@@ -8,7 +8,7 @@
  * without pulling tactics inference engines into backup chunks.
  */
 
-import { isRecord, readCleanString } from './storeSchemaGuards';
+import { isRecord, isSafeRecordKey, readCleanString } from './storeSchemaGuards';
 
 export const TACTIC_ROLE_OVERRIDES_STORAGE_KEY = 'fm27_tactic_role_overrides_v1';
 export const MAX_TACTIC_ROLE_NAME_LENGTH = 80;
@@ -26,7 +26,10 @@ export function normalizeTacticRoleOverrides(raw: unknown): StoredTacticRoleOver
   const bySlot: StoredTacticRoleOverrides['bySlot'] = {};
   if (isRecord(raw.bySlot)) {
     for (const [k, v] of Object.entries(raw.bySlot)) {
-      if (!k.trim() || !isRecord(v)) continue;
+      const trimmedKey = k.trim();
+      if (!trimmedKey || !isSafeRecordKey(k) || !isSafeRecordKey(trimmedKey) || !isRecord(v)) {
+        continue;
+      }
       const ipRole = readCleanString(v.ipRole, '', MAX_TACTIC_ROLE_NAME_LENGTH);
       const oopRole = readCleanString(v.oopRole, '', MAX_TACTIC_ROLE_NAME_LENGTH);
       if (ipRole || oopRole) {
@@ -38,7 +41,11 @@ export function normalizeTacticRoleOverrides(raw: unknown): StoredTacticRoleOver
   const byFingerprint: StoredTacticRoleOverrides['byFingerprint'] = {};
   if (isRecord(raw.byFingerprint)) {
     for (const [k, v] of Object.entries(raw.byFingerprint)) {
-      const role = k.trim() ? readCleanString(v, '', MAX_TACTIC_ROLE_NAME_LENGTH) : '';
+      const trimmedKey = k.trim();
+      const role =
+        trimmedKey && isSafeRecordKey(k) && isSafeRecordKey(trimmedKey)
+          ? readCleanString(v, '', MAX_TACTIC_ROLE_NAME_LENGTH)
+          : '';
       if (role) byFingerprint[k] = role;
     }
   }

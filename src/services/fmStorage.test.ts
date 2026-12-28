@@ -2,6 +2,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   savePersistedFmState,
+  savePersistedFmStateToIndexedDb,
   loadPersistedFmState,
   loadPersistedFmStateFromIndexedDb,
   clearPersistedFmState,
@@ -21,6 +22,7 @@ import {
   setSaveCacheDbLoaderForTests,
   validateCoreStateSchema,
   validateStateSchema,
+  type FmHubPersistedState,
 } from './fmStorage';
 import {
   BACKUP_FORMAT_VERSION,
@@ -704,7 +706,8 @@ test('parseFmStateBackupJson validates purely without mutating storage and retur
     hydratedFmSave: null,
     trackedScoutTargets: [{ uid: 202, name: 'Incoming Target' }, { invalid: true }],
     saveHistory: [
-      { cacheKey: 'k1', players: [] },
+      { cacheKey: 'k1', capturedAt: '2027-03-02T12:00:00.000Z', players: [] },
+      { cacheKey: 'missing-captured-at', players: [] },
       { cacheKey: 123, players: 'bad' },
     ],
   });
@@ -3100,5 +3103,277 @@ test('R755: savePersistedFmState runs IndexedDB autosave directly without loadin
     setSaveCacheDbLoaderForTests(null);
     (globalThis as { window?: unknown }).window = prevWindow;
     (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+  }
+});
+
+test('migratePersistedState, loadPersistedFmState, and loadPersistedFmStateFromIndexedDb filter malformed array items and non-plain-object hydratedFmSave', async () => {
+  const prevWarn = console.warn;
+  const warnings: unknown[][] = [];
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args);
+  };
+
+  try {
+    const corruptedRaw = {
+      version: 1,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      lastSyncedAt: '2027-03-10T12:00:00.000Z',
+      saveDate: '10/03/2027',
+      nextFixture: 'vs Club Brugge',
+      leagueStandingSub: '#1',
+      wageSpend: '£10K',
+      balance: '£500K',
+      players: [null, 'bad-player', 42, ['nested'], samplePlayer],
+      matches: [null, 'bad-match', 99, ['nested'], sampleMatch],
+      staff: [null, 'bad-staff', { id: 'st-1', name: 'Coach A', role: 'Assistant Manager' }],
+      recruitmentCases: [null, 123, { id: 'rc-1', name: 'Case A' }],
+      shortlists: [null, ['bad'], { id: 'sl-1', name: 'Main Shortlist' }],
+      hydratedFmSave: ['not-a-plain-object'],
+    };
+
+    const migrated = migratePersistedState(corruptedRaw);
+    assert.ok(migrated);
+    assert.equal(migrated.players.length, 1);
+    assert.equal(migrated.players[0].name, samplePlayer.name);
+    assert.equal(migrated.matches.length, 1);
+    assert.equal(migrated.matches[0].id, sampleMatch.id);
+    assert.equal(migrated.staff?.length, 1);
+    assert.equal(migrated.recruitmentCases?.length, 1);
+    assert.equal(migrated.shortlists?.length, 1);
+    assert.equal(migrated.hydratedFmSave, null);
+    // Downstream match checks (like useCampaignSummaries) must not throw
+    assert.equal(
+      migrated.matches.some((m) => m.source === 'CHAT'),
+      false,
+    );
+    assert.ok(
+      warnings.some((entry) => String(entry[0]).includes('dropping malformed persisted entries')),
+      'expected warnStorage when malformed array entries are dropped',
+    );
+
+    // Valid hydratedFmSave object with malformed updatedSquad/updatedMatches drops only bad items
+    const hydratedWithCorruptArrays = migratePersistedState({
+      ...corruptedRaw,
+      players: [null, 'only-bad'],
+      matches: [null, 123],
+      hydratedFmSave: {
+        updatedSquad: [null, 'bad', samplePlayer],
+        updatedMatches: [null, ['bad'], sampleMatch],
+      },
+    });
+    assert.ok(hydratedWithCorruptArrays);
+    assert.deepEqual(hydratedWithCorruptArrays.players, []);
+    assert.deepEqual(hydratedWithCorruptArrays.matches, []);
+    assert.equal(hydratedWithCorruptArrays.hydratedFmSave?.updatedSquad.length, 1);
+    assert.equal(hydratedWithCorruptArrays.hydratedFmSave?.updatedMatches.length, 1);
+
+    // loadPersistedFmState filters malformed entries from localStorage
+    mockLocalStorage.clear();
+    mockLocalStorage.setItem(FM27_STORAGE_KEY, JSON.stringify(corruptedRaw));
+    const fromLocal = loadPersistedFmState();
+    assert.ok(fromLocal);
+    assert.equal(fromLocal.players.length, 1);
+    assert.equal(fromLocal.matches.length, 1);
+    assert.equal(fromLocal.hydratedFmSave, null);
+
+    // loadPersistedFmStateFromIndexedDb filters malformed entries from split IndexedDB records
+    const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const idbStore = new Map<string, unknown>([
+      [FM27_STORAGE_KEY, { ...corruptedRaw, hydratedFmSave: null }],
+      [FM27_HYDRATED_SAVE_KEY, ['array-hydrated-save']],
+    ]);
+    const fakeIdb = {
+      open: () => {
+        const req: Record<string, unknown> = {};
+        const db = {
+          objectStoreNames: { contains: () => true },
+          transaction: () => ({
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            objectStore: () => ({
+              get: (key: string) => {
+                const getReq: Record<string, unknown> = { result: idbStore.get(key) };
+                queueMicrotask(() => (getReq.onsuccess as (() => void) | null)?.());
+                return getReq;
+              },
+            }),
+          }),
+          close: () => {},
+        };
+        queueMicrotask(() => {
+          req.result = db;
+          (req.onsuccess as (() => void) | null)?.();
+        });
+        return req;
+      },
+    };
+    (globalThis as { indexedDB?: unknown }).indexedDB = fakeIdb;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: mockLocalStorage,
+      indexedDB: fakeIdb,
+    };
+    try {
+      const fromIdb = await loadPersistedFmStateFromIndexedDb();
+      assert.ok(fromIdb);
+      assert.equal(fromIdb.players.length, 1);
+      assert.equal(fromIdb.matches.length, 1);
+      assert.equal(fromIdb.hydratedFmSave, null);
+    } finally {
+      (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  } finally {
+    console.warn = prevWarn;
+  }
+});
+
+test('savePersistedFmStateToIndexedDb forces FM27_HYDRATED_SAVE_KEY restore/delete when ref matches and serializes behind active queued writes', async () => {
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const hubStore = new Map<string, unknown>();
+  let activeReadWriteTx = 0;
+  let maxConcurrentReadWriteTx = 0;
+  let holdFirstWrite = true;
+  let releaseFirstWrite!: () => void;
+  let firstWriteStartedResolve: (() => void) | null = null;
+  const firstWriteStarted = new Promise<void>((resolve) => {
+    firstWriteStartedResolve = resolve;
+  });
+
+  const fakeIdb = {
+    open: () => {
+      const req: Record<string, unknown> = {};
+      const db = {
+        objectStoreNames: { contains: () => true },
+        transaction: (_storeName: string, mode: string) => {
+          const tx: Record<string, unknown> = {
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            error: null,
+          };
+          const isWrite = mode === 'readwrite';
+          if (isWrite) {
+            activeReadWriteTx += 1;
+            maxConcurrentReadWriteTx = Math.max(maxConcurrentReadWriteTx, activeReadWriteTx);
+          }
+          const finishTx = () => {
+            if (isWrite) activeReadWriteTx -= 1;
+            (tx.oncomplete as (() => void) | null)?.();
+          };
+          const ops: Array<() => void> = [];
+          tx.objectStore = () => ({
+            put: (value: unknown, key: string) => {
+              ops.push(() => hubStore.set(key, value));
+            },
+            delete: (key: string) => {
+              ops.push(() => hubStore.delete(key));
+            },
+            get: (key: string) => {
+              const getReq: Record<string, unknown> = { result: hubStore.get(key) };
+              queueMicrotask(() => (getReq.onsuccess as (() => void) | null)?.());
+              return getReq;
+            },
+          });
+          if (isWrite) {
+            if (holdFirstWrite) {
+              holdFirstWrite = false;
+              firstWriteStartedResolve?.();
+              releaseFirstWrite = () => {
+                for (const op of ops) op();
+                finishTx();
+              };
+            } else {
+              queueMicrotask(() => {
+                for (const op of ops) op();
+                finishTx();
+              });
+            }
+          }
+          return tx;
+        },
+        close: () => {},
+      };
+      queueMicrotask(() => {
+        req.result = db;
+        (req.onsuccess as (() => void) | null)?.();
+      });
+      return req;
+    },
+  };
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = fakeIdb;
+  (globalThis as { window?: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: fakeIdb,
+  };
+
+  try {
+    const sharedHydrated = {
+      updatedSquad: [samplePlayer],
+      updatedMatches: [sampleMatch],
+    } as never;
+
+    const payloadA: FmHubPersistedState = {
+      version: 1,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      lastSyncedAt: '2027-04-01T10:00:00.000Z',
+      saveDate: '01/04/2027',
+      nextFixture: 'vs Antwerp',
+      leagueStandingSub: '#1',
+      wageSpend: '£10K',
+      balance: '£500K',
+      players: [samplePlayer],
+      matches: [sampleMatch],
+      hydratedFmSave: sharedHydrated,
+    };
+
+    const payloadB: FmHubPersistedState = {
+      ...payloadA,
+      nextFixture: 'vs Genk (rollback)',
+    };
+
+    // Start first write (held open) and queue rollback write behind it
+    const firstPromise = savePersistedFmStateToIndexedDb(payloadA);
+    await firstWriteStarted;
+    const secondPromise = savePersistedFmStateToIndexedDb(payloadB);
+    releaseFirstWrite?.();
+    const [okA, okB] = await Promise.all([firstPromise, secondPromise]);
+
+    assert.equal(okA, true);
+    assert.equal(okB, true);
+    assert.equal(
+      maxConcurrentReadWriteTx,
+      1,
+      'savePersistedFmStateToIndexedDb must serialize through the write queue without overlapping readwrite transactions',
+    );
+    assert.equal(
+      (hubStore.get(FM27_STORAGE_KEY) as { nextFixture?: string } | undefined)?.nextFixture,
+      'vs Genk (rollback)',
+    );
+    assert.equal(hubStore.get(FM27_HYDRATED_SAVE_KEY), sharedHydrated);
+
+    // Simulate external deletion of FM27_HYDRATED_SAVE_KEY while lastPersistedHydratedRef still matches sharedHydrated
+    hubStore.delete(FM27_HYDRATED_SAVE_KEY);
+    const restoredOk = await savePersistedFmStateToIndexedDb(payloadB);
+    assert.equal(restoredOk, true);
+    assert.equal(
+      hubStore.get(FM27_HYDRATED_SAVE_KEY),
+      sharedHydrated,
+      'forceHydratedWrite=true must rewrite FM27_HYDRATED_SAVE_KEY even when lastPersistedHydratedRef matches',
+    );
+
+    // When hydratedFmSave is null, forceHydratedWrite=true must delete stale FM27_HYDRATED_SAVE_KEY
+    const clearedHydratedOk = await savePersistedFmStateToIndexedDb({
+      ...payloadB,
+      hydratedFmSave: null,
+    });
+    assert.equal(clearedHydratedOk, true);
+    assert.equal(hubStore.has(FM27_HYDRATED_SAVE_KEY), false);
+  } finally {
+    (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    (globalThis as { window?: unknown }).window = prevWindow;
   }
 });

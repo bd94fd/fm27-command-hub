@@ -3421,3 +3421,159 @@ test('R792: saveChronicleChaptersOrder returns false without cross-tab broadcast
     }
   }
 });
+
+test('saveCache guards async onsuccess throws and settles with valid rows when snapshot_history or chronicle_chapters contain malformed entries', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const originalWindow = (globalThis as { window?: unknown }).window;
+
+  const malformedHistoryRows = [
+    { cacheKey: 'missing-captured-at', clubName: 'KVV Zelzate', players: [] },
+    { cacheKey: 'non-string-captured-at', capturedAt: 42, clubName: 123, players: [] },
+    {
+      cacheKey: 'valid-snap',
+      capturedAt: '2027-08-15T10:00:00.000Z',
+      clubName: 'KVV Zelzate',
+      players: [],
+    },
+  ];
+
+  const malformedChronicleRows = [
+    null,
+    { id: 'bad-scope', clubScope: 123, sortOrder: 0, createdAt: '2027-08-01T00:00:00.000Z' },
+    { id: 'ch-missing-created', clubScope: 'kvv_zelzate', sortOrder: 1, createdAt: null },
+    {
+      id: 'ch-valid',
+      clubScope: 'kvv_zelzate',
+      title: 'Opening Day',
+      kicker: '',
+      pullQuote: '',
+      body: '',
+      startDate: '',
+      endDate: '',
+      sortOrder: 0,
+      createdAt: '2027-08-01T00:00:00.000Z',
+      updatedAt: '2027-08-01T00:00:00.000Z',
+    },
+  ];
+
+  let throwOnHistoryGetAll = false;
+  let invalidStateOnce = false;
+  let openCalls = 0;
+
+  const mockIndexedDb = {
+    open: () => {
+      openCalls += 1;
+      const dbObj = {
+        objectStoreNames: {
+          contains: (name: string) =>
+            name === SNAPSHOT_HISTORY_STORE ||
+            name === CHRONICLE_CHAPTERS_STORE ||
+            name === SAVE_CACHE_STORE,
+        },
+        close: () => {},
+        transaction: (storeNames: string | string[]) => {
+          const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+          const tx: Record<string, unknown> = {
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            error: null,
+            objectStore: (storeName: string) => ({
+              indexNames: { contains: () => false },
+              getAll: () => {
+                const req: Record<string, unknown> = {};
+                if (storeName === SNAPSHOT_HISTORY_STORE && throwOnHistoryGetAll) {
+                  Object.defineProperty(req, 'result', {
+                    get() {
+                      if (invalidStateOnce) {
+                        invalidStateOnce = false;
+                        const err = new Error('The database connection is closing.');
+                        err.name = 'InvalidStateError';
+                        throw err;
+                      }
+                      throw new TypeError('Unexpected getter failure');
+                    },
+                  });
+                } else {
+                  req.result =
+                    storeName === SNAPSHOT_HISTORY_STORE
+                      ? malformedHistoryRows
+                      : malformedChronicleRows;
+                }
+                queueMicrotask(() => {
+                  (req.onsuccess as (() => void) | null)?.();
+                  if (names.length === 1) {
+                    (tx.oncomplete as (() => void) | null)?.();
+                  }
+                });
+                return req;
+              },
+              put: () => {
+                throw new Error('Unexpected put failure');
+              },
+            }),
+          };
+          return tx;
+        },
+      };
+      const req: Record<string, unknown> = { result: dbObj };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  try {
+    (globalThis as { indexedDB?: unknown }).indexedDB = mockIndexedDb;
+    (globalThis as { window?: unknown }).window = { indexedDB: mockIndexedDb };
+    invalidateSaveHistoryPointsCache();
+
+    // 1. Malformed snapshot_history rows are filtered without throwing or hanging
+    const history = await listSaveHistoryPoints();
+    assert.equal(history.length, 1);
+    assert.equal(history[0].cacheKey, 'valid-snap');
+
+    // 2. Malformed chronicle_chapters rows do not crash listChronicleChapters or listAllChronicleChapters
+    const clubChapters = await listChronicleChapters('KVV Zelzate');
+    assert.equal(clubChapters.length, 2);
+    assert.equal(clubChapters[0].id, 'ch-valid');
+    assert.equal(clubChapters[1].id, 'ch-missing-created');
+
+    const allChapters = await listAllChronicleChapters();
+    assert.equal(allChapters.length, 2);
+    assert.equal(allChapters[0].id, 'ch-valid');
+
+    // 3. saveChronicleChaptersOrder catches unexpected errors inside readReq.onsuccess cleanly
+    const reordered = await saveChronicleChaptersOrder('KVV Zelzate', ['ch-valid']);
+    assert.equal(reordered, false);
+
+    // 4. Unexpected throw inside async req.onsuccess resolves to fallback instead of hanging
+    invalidateSaveHistoryPointsCache();
+    throwOnHistoryGetAll = true;
+    invalidStateOnce = false;
+    const fallbackHistory = await listSaveHistoryPoints();
+    assert.deepEqual(fallbackHistory, []);
+
+    // 5. InvalidStateError inside async req.onsuccess still rejects to trigger stale-handle retry
+    invalidateSaveHistoryPointsCache();
+    throwOnHistoryGetAll = true;
+    invalidStateOnce = true;
+    const opensBeforeRetry = openCalls;
+    await listSaveHistoryPoints();
+    assert.ok(
+      openCalls > opensBeforeRetry,
+      'InvalidStateError inside onsuccess must trigger a stale-handle reopen retry',
+    );
+  } finally {
+    invalidateSaveHistoryPointsCache();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
+});

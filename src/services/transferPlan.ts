@@ -5,6 +5,7 @@ import {
   type StorageLike,
 } from '../utils/browserStorage';
 import type { PlanMove, PlanMoveKind, PlanPositionGroup } from '../utils/transferPlan';
+import { isSafeRecordKey } from '../utils/storeSchemaGuards';
 import { reportStorageWriteFailure } from '../utils/telemetry';
 import { publishCrossTabUpdate } from './crossTabSync';
 
@@ -33,7 +34,8 @@ export type StoredTransferPlan = StoredTransferPlanV1 | StoredTransferPlanV2;
 const KINDS: PlanMoveKind[] = ['sign', 'sell', 'release', 'wage'];
 const GROUPS: PlanPositionGroup[] = ['GK', 'DEF', 'MID', 'FWD'];
 
-const isValidClubKey = (value: string): boolean => value.length > 0 && value.length <= 80;
+const isValidClubKey = (value: string): boolean =>
+  value.length > 0 && value.length <= 80 && isSafeRecordKey(value) && isSafeRecordKey(value.trim());
 
 const normalizeClubKey = (clubKey?: string | null): string => {
   const trimmed = typeof clubKey === 'string' ? clubKey.trim() : '';

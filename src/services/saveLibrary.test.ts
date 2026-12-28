@@ -569,3 +569,53 @@ test('R668: deleteSaveLibraryEntry returns false for blank keys or when IndexedD
     }
   }
 });
+
+test('listSaveLibraryEntries and touchSaveLibraryEntryOpened handle malformed index rows with missing or non-string fields without throwing or hanging', async () => {
+  const mock = createMockIndexedDb(4);
+  try {
+    const libraryStore = mock.stores.get(SAVE_LIBRARY_INDEX_STORE)!.data;
+    libraryStore.set('corrupt-non-strings', {
+      id: 123,
+      cacheKey: 'corrupt-non-strings',
+      clubName: 'KVV Zelzate',
+      saveFileName: null,
+      lastOpenedAt: 999,
+      cachedAt: undefined,
+    });
+    libraryStore.set('invalid-missing-club', {
+      cacheKey: 'invalid-missing-club',
+      clubName: null,
+    });
+    libraryStore.set(
+      'valid-entry',
+      makeSampleEntry({
+        id: 'valid-entry',
+        cacheKey: 'valid-entry',
+        clubName: 'Arsenal FC',
+        lastOpenedAt: '2027-06-01T12:00:00.000Z',
+        cachedAt: '2027-06-01T12:00:00.000Z',
+      }),
+    );
+
+    const entries = await listSaveLibraryEntries();
+    assert.equal(entries.length, 2);
+    const repaired = entries.find((e) => e.cacheKey === 'corrupt-non-strings');
+    assert.ok(repaired);
+    assert.equal(repaired.id, 'corrupt-non-strings');
+    assert.equal(repaired.saveFileName, 'save.fm');
+    assert.equal(typeof repaired.lastOpenedAt, 'string');
+    assert.equal(typeof repaired.cachedAt, 'string');
+
+    // touchSaveLibraryEntryOpened also normalizes and updates a malformed row cleanly
+    const touched = await touchSaveLibraryEntryOpened(
+      'corrupt-non-strings',
+      '2027-07-01T00:00:00.000Z',
+    );
+    assert.equal(touched, true);
+    const afterTouch = await listSaveLibraryEntries();
+    assert.equal(afterTouch[0].cacheKey, 'corrupt-non-strings');
+    assert.equal(afterTouch[0].lastOpenedAt, '2027-07-01T00:00:00.000Z');
+  } finally {
+    mock.restore();
+  }
+});

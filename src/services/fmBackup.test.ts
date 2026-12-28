@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BACKUP_FORMAT_VERSION, commitFmStateBackup, exportFmStateBackupJson } from './fmBackup';
+import {
+  BACKUP_FORMAT_VERSION,
+  commitFmStateBackup,
+  exportFmStateBackupJson,
+  parseFmStateBackupJson,
+} from './fmBackup';
 import { resetCrossTabSyncForTests } from './crossTabSync';
 import {
   CURRENT_SCHEMA_VERSION,
@@ -345,24 +350,86 @@ test('R656: exportFmStateBackupJson exports tracked targets and companion stores
   }
 });
 
-test('R656: commitFmStateBackup fails closed when localStorage is unavailable and backup carries localStorage-backed extras', async () => {
+test('R656: commitFmStateBackup fails closed when localStorage is unavailable and backup carries localStorage-backed extras without writing IDB or broadcasting', async () => {
   const { commitFmStateBackup } = await import('./fmBackup.ts');
   const prevWindow = (globalThis as { window?: unknown }).window;
   const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const prevBroadcastChannel = (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
   const prevGlobalLocalStorageDescriptor = Object.getOwnPropertyDescriptor(
     globalThis,
     'localStorage',
   );
+
+  let idbOpenCalls = 0;
+  let idbWriteCalls = 0;
+  const broadcastMessages: unknown[] = [];
+
+  class SpyBroadcastChannel {
+    name: string;
+    onmessage: ((ev: MessageEvent) => void) | null = null;
+    constructor(name: string) {
+      this.name = name;
+    }
+    postMessage(msg: unknown) {
+      broadcastMessages.push(msg);
+    }
+    close() {}
+  }
+
+  const spyIndexedDb = {
+    open: () => {
+      idbOpenCalls += 1;
+      const req: Record<string, unknown> = {};
+      const db = {
+        objectStoreNames: { contains: () => true },
+        transaction: (_store: string, mode: string) => {
+          if (mode === 'readwrite') idbWriteCalls += 1;
+          const tx: Record<string, unknown> = {
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            objectStore: () => ({
+              get: () => {
+                const r: Record<string, unknown> = { result: null };
+                queueMicrotask(() => (r.onsuccess as (() => void) | null)?.());
+                return r;
+              },
+              put: () => {
+                idbWriteCalls += 1;
+              },
+              delete: () => {
+                idbWriteCalls += 1;
+              },
+            }),
+          };
+          if (mode === 'readwrite') {
+            queueMicrotask(() => (tx.oncomplete as (() => void) | null)?.());
+          }
+          return tx;
+        },
+        close: () => {},
+      };
+      queueMicrotask(() => {
+        req.result = db;
+        (req.onsuccess as (() => void) | null)?.();
+      });
+      return req;
+    },
+  };
+
+  resetCrossTabSyncForTests();
+  (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel = SpyBroadcastChannel;
   (globalThis as { window: unknown }).window = {
     localStorage: undefined,
-    indexedDB: undefined,
+    indexedDB: spyIndexedDb,
+    BroadcastChannel: SpyBroadcastChannel,
   };
   Object.defineProperty(globalThis, 'localStorage', {
     value: undefined,
     configurable: true,
     writable: true,
   });
-  delete (globalThis as { indexedDB?: unknown }).indexedDB;
+  (globalThis as { indexedDB?: unknown }).indexedDB = spyIndexedDb;
 
   try {
     const result = await commitFmStateBackup({
@@ -389,7 +456,20 @@ test('R656: commitFmStateBackup fails closed when localStorage is unavailable an
     assert.equal(result.ok, false);
     assert.equal(result.persisted, false);
     assert.equal(result.error, 'storage_write_failed');
+    assert.equal(idbOpenCalls, 0, 'pre-write abort must not open IndexedDB');
+    assert.equal(idbWriteCalls, 0, 'pre-write abort must perform zero IndexedDB writes');
+    assert.equal(
+      broadcastMessages.length,
+      0,
+      'pre-write abort must emit zero BroadcastChannel messages',
+    );
   } finally {
+    resetCrossTabSyncForTests();
+    if (prevBroadcastChannel === undefined) {
+      delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
+    } else {
+      (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel = prevBroadcastChannel;
+    }
     if (prevGlobalLocalStorageDescriptor) {
       Object.defineProperty(globalThis, 'localStorage', prevGlobalLocalStorageDescriptor);
     } else {
@@ -690,5 +770,62 @@ test('R826: commitFmStateBackup defers same-tab governance & radar notifications
     } else {
       (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
     }
+  }
+});
+
+test('parseFmStateBackupJson filters malformed core array entries, rejects array hydratedFmSave, and drops saveHistory missing capturedAt', () => {
+  const prevWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const parsed = parseFmStateBackupJson(
+      JSON.stringify({
+        backupFormatVersion: BACKUP_FORMAT_VERSION,
+        version: 1,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        lastSyncedAt: '2027-11-12T10:00:00.000Z',
+        saveDate: '12/11/2027',
+        nextFixture: 'vs Anderlecht',
+        leagueStandingSub: '#2',
+        wageSpend: '£12K',
+        balance: '£1.2M',
+        players: [null, 'bad', 123, { id: 'p-1', name: 'Valid Player', xG: 1.5 }],
+        matches: [
+          null,
+          'bad-match',
+          ['nested'],
+          {
+            id: 'm-1',
+            source: 'FM_SAVE',
+            shotsFor: '10',
+            shotsAgainst: '5',
+            xGFor: 1.4,
+            xGAgainst: 0.7,
+          },
+        ],
+        staff: [null, 'bad-staff', { id: 's-1', name: 'Valid Coach' }],
+        recruitmentCases: [null, { id: 'rc-1', name: 'Valid Case' }],
+        shortlists: [null, { id: 'sl-1', name: 'Valid List' }],
+        hydratedFmSave: ['invalid-array-hydrated'],
+        saveHistory: [
+          { cacheKey: 'missing-captured-at', players: [] },
+          { cacheKey: 'non-string-captured-at', capturedAt: 12345, players: [] },
+          { cacheKey: 'valid-history', capturedAt: '2027-11-12T10:00:00.000Z', players: [] },
+        ],
+      }),
+    );
+
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.backup.state.players.length, 1);
+      assert.equal(parsed.backup.state.matches.length, 1);
+      assert.equal(parsed.backup.state.staff?.length, 1);
+      assert.equal(parsed.backup.state.recruitmentCases?.length, 1);
+      assert.equal(parsed.backup.state.shortlists?.length, 1);
+      assert.equal(parsed.backup.state.hydratedFmSave, null);
+      assert.equal(parsed.backup.saveHistory.length, 1);
+      assert.equal(parsed.backup.saveHistory[0].cacheKey, 'valid-history');
+    }
+  } finally {
+    console.warn = prevWarn;
   }
 });
