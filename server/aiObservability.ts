@@ -8,6 +8,7 @@ import { PostHogGoogleGenAI } from '@posthog/ai/gemini';
 import { PostHog } from 'posthog-node';
 import { normalizeSentryRelease } from '../src/utils/sentryRelease.ts';
 import { DEFAULT_POSTHOG_HOST, normalizePostHogHost } from './config.ts';
+import { normalizeNonEmpty } from './valueGuards.ts';
 
 export const DEFAULT_AI_DISTINCT_ID = 'fm27-command-hub-server';
 export const TELEMETRY_OPT_OUT_HEADER = 'x-fm27-telemetry-opt-out';
@@ -132,12 +133,6 @@ export interface AiObservabilityRuntime {
     extraOptions?: Omit<GoogleGenAIOptions, 'apiKey'>,
   ) => ObservedGeminiClientLike;
   shutdown: () => Promise<void>;
-}
-
-function normalizeNonEmpty(value: string | null | undefined): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
 }
 
 export function buildPostHogMonitoringArgs(

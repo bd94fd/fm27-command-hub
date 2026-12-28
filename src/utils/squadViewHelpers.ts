@@ -19,6 +19,7 @@ import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { isPlaceholderValue } from './displayValue';
 import { canRenewPlayerContract, resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
+import { isFiniteNumber as isValidFiniteNumber } from './valueGuards';
 
 import { isSuspensionActiveForCompetition } from './suspensionHelpers';
 import {
@@ -506,10 +507,6 @@ export function savePersistedSquadColumns(
   return result;
 }
 
-export function getPositionGroup(pos: string): Exclude<PositionGroupFilter, 'ALL'> {
-  return classifyPositionGroup(pos);
-}
-
 function rankSinglePositionToken(token: string): number {
   const p = token.toUpperCase().trim();
   if (!p) return 8;
@@ -626,7 +623,7 @@ export function buildEnrichedSquadRows(
 ): EnrichedSquadRow[] {
   const weights = dnaWeights || loadPersistedClubDnaWeights() || DEFAULT_CLUB_DNA_WEIGHTS;
   return players.map((player) => {
-    const posGroup = getPositionGroup(player.position);
+    const posGroup = classifyPositionGroup(player.position);
     const durability = evaluateDurability(player);
     const physical = evaluatePhysicalVerdict(player);
     const dna = evaluatePlayerClubDna(
@@ -758,10 +755,6 @@ export function countActiveSecondaryFilters(opts: {
     }
   }
   return n;
-}
-
-function isValidFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
 }
 
 export function readSquadSortNumericValue(

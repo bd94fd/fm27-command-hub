@@ -16,6 +16,7 @@ import {
   isIncomingLoanPlayer,
   resolveIncomingLoanMonthsLeft,
 } from './loanSemantics';
+import { toFiniteOrNull as finiteOrNull } from './valueGuards';
 
 export type LoanDirection = 'out' | 'in';
 
@@ -81,10 +82,6 @@ export interface LoanWatchInput {
 
 const GOOD_RATING = 6.9;
 const POOR_RATING = 6.45;
-
-function finiteOrNull(v: unknown): number | null {
-  return typeof v === 'number' && Number.isFinite(v) ? v : null;
-}
 
 function positiveOrNull(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;

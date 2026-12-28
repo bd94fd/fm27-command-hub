@@ -1306,3 +1306,13 @@ test('R866: v2 club share payloads carry optional fastSync flag within token bud
   assert.ok(decodedHostile && decodedHostile.v === 2 && decodedHostile.mode === 'club');
   assert.equal(decodedHostile.fastSync, undefined);
 });
+
+test('R894: decodeShareSummary and decodeSharePayload return equal ShareSummary objects for valid v1 tokens', () => {
+  const summary = buildShareSummary(sources);
+  const token = encodeShareSummary(summary);
+  assert.ok(token);
+  const viaSummary = decodeShareSummary(token);
+  const viaPayload = decodeSharePayload(token);
+  assert.ok(viaSummary);
+  assert.deepEqual(viaSummary, viaPayload);
+});

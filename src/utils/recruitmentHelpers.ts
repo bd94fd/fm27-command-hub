@@ -92,10 +92,6 @@ export function classifyPositionSlot(position: string): PositionSlot {
   return 'DM_MC';
 }
 
-export function getPositionGroup(position: string): Exclude<ScoutPositionGroup, 'ALL'> {
-  return classifyPositionGroup(position);
-}
-
 type AttrKey = keyof RecruitmentTarget['attributes'];
 
 function readTargetAttr(target: RecruitmentTarget, keys: readonly AttrKey[]): number {
@@ -739,11 +735,11 @@ export function findTopSeniorStarterForPosition(
     return secondary.some((tok) => classifyExactPositionSlot(tok) === exactSlot);
   });
 
-  const targetGroup = getPositionGroup(targetPosition);
+  const targetGroup = classifyPositionGroup(targetPosition);
   const pool =
     exactMatches.length > 0
       ? exactMatches
-      : seniors.filter((p) => getPositionGroup(p.position) === targetGroup);
+      : seniors.filter((p) => classifyPositionGroup(p.position) === targetGroup);
 
   if (pool.length === 0) return null;
 

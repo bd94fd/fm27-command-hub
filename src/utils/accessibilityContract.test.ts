@@ -1169,8 +1169,14 @@ test('R379: WCAG 2.2 SC 2.5.3 Label in Name contract across ChartPointInspector,
     [];
   assert.equal(
     trayLabelMatches.length,
+    1,
+    'Expected shared CompareTrayToggleButton in ShortlistView to use In Tray / Tray prefix aria-label (SC 2.5.3)',
+  );
+  const trayButtonUsages = shortlistView.match(/<CompareTrayToggleButton\b/g) ?? [];
+  assert.equal(
+    trayButtonUsages.length,
     3,
-    'Expected all 3 ShortlistView Compare Tray ToggleButtons to use In Tray / Tray prefix aria-label (SC 2.5.3)',
+    'Expected all 3 ShortlistView card render sites to use shared CompareTrayToggleButton (SC 2.5.3)',
   );
   assert.match(
     shortlistView,

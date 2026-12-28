@@ -14,6 +14,7 @@
  */
 
 import React from 'react';
+import { createAiRequestTimeoutError } from './useCancellableAiRequest';
 import type { ChatTurnPayload } from '../services/chatStorage';
 import { loadClubChatHistory, resolveChatClubKey } from '../services/chatStorage';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
@@ -874,12 +875,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             throw err;
           }
           if (timedOut) {
-            throw new ApiResponseError('The AI request timed out before finishing.', {
-              status: 408,
-              kind: 'http',
-              retryable: true,
-              reason: 'Client request timeout',
-            });
+            throw createAiRequestTimeoutError();
           }
           throw toApiResponseError(err);
         } finally {

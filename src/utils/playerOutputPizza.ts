@@ -12,6 +12,7 @@ import type { PlayerRecord } from '../types/fm27';
 import type { DivisionBenchmarks } from '../types/fmSave';
 import { classifyPositionGroup } from './positionGroup';
 import { classifyPlayerPositionGroup, computeMedian, isSameBroadCohort } from './percentileCohort';
+import { isFiniteNumber } from './valueGuards';
 
 export type OutputPizzaDomain = 'Attacking' | 'Possession' | 'Pressing & Defending' | 'Goalkeeping';
 
@@ -55,10 +56,6 @@ const MIN_POSITION_GROUP_COHORT = 3;
 
 export function classifyOutputPositionGroup(position: string): OutputPositionGroup {
   return classifyPositionGroup(position, { wingersAsForward: true });
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
 }
 
 function computePer90(total: number | null | undefined, minutes: number): number | null {

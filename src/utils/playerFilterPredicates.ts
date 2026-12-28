@@ -13,6 +13,7 @@ import {
   FM27_TOUCHLINE_ROLES,
   type TouchlineRoleDefinition,
 } from './dualPhaseRoleEngine';
+import { isFiniteNumber } from './valueGuards';
 
 export interface NumericRangeFilter {
   min?: number | null;
@@ -150,19 +151,17 @@ export function getAttributeFilterLabel(key: PlayerAttributeFilterKey): string {
   return ATTRIBUTE_LABEL_BY_KEY.get(key) ?? key.slice(5);
 }
 
-export function isFiniteFilterNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
+export { isFiniteNumber as isFiniteFilterNumber };
 
 export function hasActiveNumericRange(range?: NumericRangeFilter): boolean {
   if (!range) return false;
-  return isFiniteFilterNumber(range.min) || isFiniteFilterNumber(range.max);
+  return isFiniteNumber(range.min) || isFiniteNumber(range.max);
 }
 
 export function matchesNumericRange(value: number | null, range?: NumericRangeFilter): boolean {
   if (!range) return true;
-  const hasMin = isFiniteFilterNumber(range.min);
-  const hasMax = isFiniteFilterNumber(range.max);
+  const hasMin = isFiniteNumber(range.min);
+  const hasMax = isFiniteNumber(range.max);
   if (!hasMin && !hasMax) return true;
   if (value === null || !Number.isFinite(value)) return false;
   if (hasMin && value < (range.min as number)) return false;

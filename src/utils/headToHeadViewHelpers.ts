@@ -12,6 +12,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { HeadToHeadEdgeCallout, HeadToHeadSide } from './headToHeadComparison';
+import { formatPlayerSurname } from './playerSurname';
 
 export interface GroupedComparePickerPlayers {
   samePosition: PlayerRecord[];
@@ -102,18 +103,16 @@ export function groupPlayersForComparePicker(
   return { samePosition, others };
 }
 
-function shortSurname(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return parts.length > 1 ? parts[parts.length - 1] : parts[0] || name;
-}
-
 /**
  * Convert verbose HeadToHeadEdgeCallout rows into compact scannable Edge Chips
  * for the R137 Verdict banner.
  */
 export function buildCompactEdgeChips(edges: readonly HeadToHeadEdgeCallout[]): CompactEdgeChip[] {
   return edges.map((edge) => {
-    const shortWinner = edge.winner === 'even' ? 'Even' : shortSurname(edge.winnerName);
+    const shortWinner =
+      edge.winner === 'even'
+        ? 'Even'
+        : formatPlayerSurname(edge.winnerName, { emptyFallback: edge.winnerName });
     return {
       key: edge.category,
       category: edge.category,

@@ -6,6 +6,7 @@ import {
   scrubSentrySpan,
 } from '../src/utils/sentryEventScrubber.ts';
 import { isTelemetryOptOutRequest, type HeaderLookupMap } from './aiObservability.ts';
+import { normalizeNonEmpty } from './valueGuards.ts';
 
 export interface ServerSentryConfig {
   dsn?: string | null;
@@ -43,12 +44,6 @@ export interface ServerSentryRuntime {
 }
 
 export type ServerSentrySink = Pick<ServerSentryRuntime, 'enabled' | 'captureException'>;
-
-function normalizeNonEmpty(value: string | null | undefined): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
 
 /**
  * Defense-in-depth server Sentry `beforeSend` / `beforeSendTransaction` privacy

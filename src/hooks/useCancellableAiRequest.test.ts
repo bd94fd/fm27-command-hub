@@ -13,7 +13,9 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { CurrencyProvider } from '../context/CurrencyContext';
+import { ApiResponseError } from '../utils/apiResponse';
 import {
+  createAiRequestTimeoutError,
   isAbortError,
   useCancellableAiRequest,
   type UseCancellableAiRequestResult,
@@ -144,6 +146,73 @@ describe('useCancellableAiRequest (R689)', () => {
     assert.equal(settledReq.signal.aborted, false);
     assert.equal(settledReq.didTimeout(), false);
     assert.equal(settledReq.isCurrent(), true);
+
+    unmount();
+  });
+
+  test('R894: createAiRequestTimeoutError returns the canonical retryable HTTP 408 ApiResponseError', () => {
+    const err = createAiRequestTimeoutError();
+    assert.ok(err instanceof ApiResponseError);
+    assert.equal(err.message, 'The AI request timed out before finishing.');
+    assert.equal(err.status, 408);
+    assert.equal(err.kind, 'http');
+    assert.equal(err.retryable, true);
+    assert.equal(err.reason, 'Client request timeout');
+  });
+
+  test('R894: resolveFailure suppresses stale and non-timeout aborts while classifying timeouts and real failures', async () => {
+    let latest: UseCancellableAiRequestResult | null = null;
+
+    function Probe() {
+      latest = useCancellableAiRequest();
+      return null;
+    }
+
+    const { unmount } = render(
+      createElement(CurrencyProvider, {
+        currencySymbol: '£',
+        children: createElement(Probe),
+      }),
+    );
+
+    assert.ok(latest);
+
+    // 1. Standard HTTP or network error on active request returns error + classification
+    const activeReq = (latest as UseCancellableAiRequestResult).beginRequest();
+    const serverErr = new ApiResponseError('Gateway error', {
+      status: 503,
+      kind: 'http',
+      retryable: true,
+    });
+    const resolvedServer = activeReq.resolveFailure(serverErr);
+    assert.ok(resolvedServer);
+    assert.equal(resolvedServer.error, serverErr);
+    assert.equal(resolvedServer.classified.reason, 'server_error');
+    assert.equal(resolvedServer.classified.httpStatus, 503);
+
+    // 2. Non-timeout AbortError on active request is suppressed
+    const abortErr = new Error('The operation was aborted.');
+    abortErr.name = 'AbortError';
+    assert.equal(activeReq.resolveFailure(abortErr), null);
+
+    // 3. Stale (superseded) request suppresses all errors
+    const newerReq = (latest as UseCancellableAiRequestResult).beginRequest();
+    assert.equal(activeReq.resolveFailure(new Error('network boom')), null);
+
+    // 4. Manual cancel suppresses all errors
+    (latest as UseCancellableAiRequestResult).cancel();
+    assert.equal(newerReq.resolveFailure(new Error('cancelled failure')), null);
+
+    // 5. Client timeout replaces AbortError with canonical 408 timeout error and classifies as timeout
+    const timedReq = (latest as UseCancellableAiRequestResult).beginRequest(15);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const resolvedTimeout = timedReq.resolveFailure(abortErr);
+    assert.ok(resolvedTimeout);
+    assert.ok(resolvedTimeout.error instanceof ApiResponseError);
+    assert.equal((resolvedTimeout.error as ApiResponseError).status, 408);
+    assert.equal((resolvedTimeout.error as ApiResponseError).reason, 'Client request timeout');
+    assert.equal(resolvedTimeout.classified.reason, 'timeout');
+    assert.equal(resolvedTimeout.classified.httpStatus, 408);
 
     unmount();
   });

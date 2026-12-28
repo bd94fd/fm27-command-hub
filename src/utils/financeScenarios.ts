@@ -6,6 +6,7 @@ import {
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
+import { isFiniteNumber } from './valueGuards';
 
 /**
  * A week is 52/12 of a month. FM27 reports wages per week and cash flow per month, so
@@ -75,10 +76,6 @@ export interface FinanceScenarioProjection {
   wageHeadroomAfterWeekly: number | null;
   wageHeadroomAfterLabel: string;
   verdict: string;
-}
-
-function isFiniteNumber(value: number | null | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
 }
 
 function sanitizeFiniteDelta(value: number | null | undefined): number {

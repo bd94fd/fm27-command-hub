@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useCurrency } from '../context/CurrencyContext';
+import { ApiResponseError } from '../utils/apiResponse';
 import type { CurrencySymbol } from '../utils/formatting';
+import { classifyAiFailure } from '../utils/telemetry';
 
 export interface UseCancellableAiRequestOptions {
   /**
@@ -20,6 +22,9 @@ export interface CancellableAiRequestHandle {
   epoch: number;
   isCurrent: () => boolean;
   didTimeout: () => boolean;
+  resolveFailure: (
+    err: unknown,
+  ) => { error: unknown; classified: ReturnType<typeof classifyAiFailure> } | null;
   finish: () => void;
 }
 
@@ -36,6 +41,19 @@ export interface UseCancellableAiRequestResult {
 export function isAbortError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   return (err as { name?: unknown }).name === 'AbortError';
+}
+
+/**
+ * Builds the canonical client-side HTTP 408 timeout error shared across
+ * tactical chat, match debrief, and journey briefing AI requests.
+ */
+export function createAiRequestTimeoutError(): ApiResponseError {
+  return new ApiResponseError('The AI request timed out before finishing.', {
+    status: 408,
+    kind: 'http',
+    retryable: true,
+    reason: 'Client request timeout',
+  });
 }
 
 /**
@@ -107,14 +125,27 @@ export function useCancellableAiRequest(
         timeoutIdRef.current = localTimerId;
       }
 
+      const isCurrent = () =>
+        isMountedRef.current &&
+        epochRef.current === epoch &&
+        (!controller.signal.aborted || timedOut);
+
       return {
         signal: controller.signal,
         epoch,
-        isCurrent: () =>
-          isMountedRef.current &&
-          epochRef.current === epoch &&
-          (!controller.signal.aborted || timedOut),
+        isCurrent,
         didTimeout: () => timedOut,
+        resolveFailure: (err: unknown) => {
+          if (!isCurrent()) return null;
+          if (!timedOut && (controller.signal.aborted || isAbortError(err))) {
+            return null;
+          }
+          const error = timedOut ? createAiRequestTimeoutError() : err;
+          return {
+            error,
+            classified: classifyAiFailure(error),
+          };
+        },
         finish: clearOwnTimer,
       };
     },

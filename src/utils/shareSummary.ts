@@ -368,54 +368,9 @@ export function decodeShareSummary(token: string | null | undefined): ShareSumma
   if (raw.v !== SHARE_VERSION) return null;
   const club = safeText(raw.club, 60);
   if (!club) return null;
-  const top = Array.isArray(raw.top)
-    ? raw.top
-        .slice(0, 10)
-        .map((entry) => {
-          const item = (entry ?? {}) as Record<string, unknown>;
-          return {
-            n: safeText(item.n, 40),
-            p: safeText(item.p, 16),
-            r: safeText(item.r, 6),
-          };
-        })
-        .filter((item) => item.n)
-    : [];
-  let tactic: ShareTacticSummary | undefined;
-  if (raw.tactic && typeof raw.tactic === 'object' && !Array.isArray(raw.tactic)) {
-    const rawTac = raw.tactic as Record<string, unknown>;
-    const f = safeText(rawTac.f, 24);
-    if (f) {
-      const p = safeText(rawTac.p, 24);
-      const m = safeText(rawTac.m, 20);
-      const rawRd = safeNumber(rawTac.rd);
-      const rd = rawRd === null ? null : Math.max(0, Math.min(100, Math.round(rawRd)));
-      tactic = {
-        f,
-        ...(p ? { p } : {}),
-        ...(m ? { m } : {}),
-        rd,
-      };
-    }
-  }
-  const explicitCurrency =
-    safeCurrencySymbol(raw.currency) ?? safeCurrencySymbol(raw.currencySymbol);
-  const currencySymbol = explicitCurrency ?? DEFAULT_CURRENCY_SYMBOL;
   return {
     v: SHARE_VERSION,
-    club,
-    saveDate: safeText(raw.saveDate, 40),
-    squad: Math.max(0, Math.min(999, Math.round(safeNumber(raw.squad) ?? 0))),
-    staff: Math.max(0, Math.min(999, Math.round(safeNumber(raw.staff) ?? 0))),
-    wageBillPw: safeNumber(raw.wageBillPw),
-    wageBudgetPw: safeNumber(raw.wageBudgetPw),
-    balance: safeNumber(raw.balance),
-    runway: safeText(raw.runway, 40),
-    top,
-    ...(explicitCurrency ? { currency: explicitCurrency } : {}),
-    currencySymbol,
-    ...(tactic ? { tactic } : {}),
-    created: safeText(raw.created, 10),
+    ...decodeClubFields(raw, club),
   };
 }
 

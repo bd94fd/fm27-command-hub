@@ -16,7 +16,7 @@ import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
-import { isAbortError, useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
+import { useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './ui/FilteredEmptyState';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
@@ -74,11 +74,7 @@ import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShe
 import { MISSING_VALUE } from '../utils/formatting';
 import { mergeAnalystCitations } from '../utils/analystCitations';
 import { mergeFm27AccuracyWarnings } from '../utils/fm27AccuracyCheck';
-import {
-  captureEvent,
-  classifyAiFailure,
-  type ConquestDexFilterSourceValue,
-} from '../utils/telemetry';
+import { captureEvent, type ConquestDexFilterSourceValue } from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 
 const EMPTY_VENUE_SPLITS = buildVenueSplits([]);
@@ -391,7 +387,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         );
         return;
       }
-      const { signal, isCurrent, didTimeout, finish } = beginDebriefRequest();
+      const { signal, isCurrent, resolveFailure, finish } = beginDebriefRequest();
       setLoadingAiMatchId(m.id);
       handleDismissAiDebriefError(m.id);
       captureEvent('ai_match_debrief_requested', {
@@ -489,23 +485,13 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           );
         }
       } catch (err) {
-        if (!isCurrent()) return;
-        const timedOut = didTimeout();
-        if (!timedOut && (signal.aborted || isAbortError(err))) return;
-        const effectiveError = timedOut
-          ? new ApiResponseError('The AI request timed out before finishing.', {
-              status: 408,
-              kind: 'http',
-              retryable: true,
-              reason: 'Client request timeout',
-            })
-          : err;
-        const classified = classifyAiFailure(effectiveError);
+        const failure = resolveFailure(err);
+        if (!failure) return;
         captureEvent('ai_match_debrief_failed', {
-          reason: classified.reason,
-          http_status: classified.httpStatus,
+          reason: failure.classified.reason,
+          http_status: failure.classified.httpStatus,
         });
-        setDebriefError(formatAiErrorMessage(effectiveError, { surface: 'match-debrief' }));
+        setDebriefError(formatAiErrorMessage(failure.error, { surface: 'match-debrief' }));
       } finally {
         finish();
         if (isCurrent()) {

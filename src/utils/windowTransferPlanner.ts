@@ -33,6 +33,10 @@ import {
 import { resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
+import {
+  toPositiveRoundedInt as toFiniteMoney,
+  toRoundedFiniteOrNull as toFiniteNullable,
+} from './valueGuards';
 import { readValidMarketValue } from './valuationGuards';
 
 export const WINDOW_PLAN_BUCKET_ORDER: readonly PositionBucketCode[] = [
@@ -200,14 +204,6 @@ export function getWindowPlanCandidateKey(advice: ShortlistTargetAdvice): string
 
 export function getDealRouteLabel(route: WindowPlanDealRoute): string {
   return DEAL_ROUTE_LABELS[route];
-}
-
-function toFiniteMoney(value: number | null | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
-}
-
-function toFiniteNullable(value: number | null | undefined): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
 }
 
 function resolveCandidateFeeCost(advice: ShortlistTargetAdvice): number | null {
