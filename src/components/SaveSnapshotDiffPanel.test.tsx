@@ -496,6 +496,80 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.equal(body.currencySymbol, '€');
   });
 
+  test('forwards liveBoardObjectives in /api/fm27/journey-report POST body when club matches and omits for a different club', async () => {
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+    const objectives = [
+      {
+        id: 'comp-1',
+        category: 'competition' as const,
+        title: 'First Amateur Division',
+        target: 'Finish in promotion play-off places',
+        importance: 'Required',
+        status: 'on_track' as const,
+        source: 'save_binary' as const,
+      },
+    ];
+
+    const { unmount } = render(
+      <CurrencyProvider currencySymbol="€">
+        <SaveSnapshotDiffPanel
+          refreshToken="live-obj-match"
+          liveBoardObjectives={objectives}
+          activeClubName={newer.clubName}
+        />
+      </CurrencyProvider>,
+    );
+
+    await screen.findByText('Strong promotion push');
+    const matchingCall = harness.fetchStub.calls.find((c) =>
+      c.url.includes('/api/fm27/journey-report'),
+    );
+    assert.ok(matchingCall, 'Expected POST /api/fm27/journey-report request for matching club');
+    const matchingBody = JSON.parse(String(matchingCall.init?.body ?? '{}')) as {
+      journeySummary?: { governanceCheckpoint?: { competitionObjectives?: unknown } };
+    };
+    assert.deepEqual(matchingBody.journeySummary?.governanceCheckpoint?.competitionObjectives, [
+      {
+        title: 'First Amateur Division',
+        target: 'Finish in promotion play-off places',
+        category: 'competition',
+        importance: 'Required',
+        status: 'on_track',
+        source: 'save_binary',
+      },
+    ]);
+    unmount();
+
+    // Clear cached briefing and test cross-club guard
+    harness.fetchStub.calls.length = 0;
+    restoreIdb();
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <SaveSnapshotDiffPanel
+          refreshToken="live-obj-other-club"
+          liveBoardObjectives={objectives}
+          activeClubName="Different FC"
+        />
+      </CurrencyProvider>,
+    );
+
+    await screen.findByText('Strong promotion push');
+    const otherClubCall = harness.fetchStub.calls.find((c) =>
+      c.url.includes('/api/fm27/journey-report'),
+    );
+    assert.ok(otherClubCall, 'Expected POST /api/fm27/journey-report request for other club');
+    const otherBody = JSON.parse(String(otherClubCall.init?.body ?? '{}')) as {
+      journeySummary?: { governanceCheckpoint?: { competitionObjectives?: unknown } };
+    };
+    assert.equal(
+      otherBody.journeySummary?.governanceCheckpoint?.competitionObjectives,
+      'Not exposed in save binary',
+    );
+  });
+
   test('R487: SaveSnapshotDiffPanel reloads on external snapshotHistory invalidation and stays isolated in Demo Mode', async () => {
     const { CROSS_TAB_IDB_BEACON_KEYS, resetCrossTabSyncForTests } =
       await import('../services/crossTabSync');

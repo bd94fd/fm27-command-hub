@@ -1317,6 +1317,22 @@ test('R904: saveJourneyReport ignores zero leaguePosition sentinels and zero wag
       false,
     );
   }
+  const zeroToFourPayload = zeroToFour.aiPayload as {
+    leagueTableSnapshot: {
+      previous: { position: number | null };
+      current: { position: number | null };
+    };
+    kpiDeltas: { fromLeaguePosition: number | null; toLeaguePosition: number | null };
+    timeline: Array<{ leaguePosition: number | null }>;
+  };
+  assert.equal(zeroToFourPayload.leagueTableSnapshot.previous.position, null);
+  assert.equal(zeroToFourPayload.leagueTableSnapshot.current.position, 4);
+  assert.equal(zeroToFourPayload.kpiDeltas.fromLeaguePosition, null);
+  assert.equal(zeroToFourPayload.kpiDeltas.toLeaguePosition, 4);
+  assert.equal(zeroToFourPayload.timeline[0].leaguePosition, null);
+  assert.equal(zeroToFourPayload.timeline[1].leaguePosition, 4);
+  assert.equal(zeroToFour.timeline[0].leaguePosition, null);
+  assert.equal(zeroToFour.baseDiff.kpiDeltas.fromLeaguePosition, null);
 
   // 2. diffSaveHistoryPoints guards zero wages for contractChanges and formerPlayers
   const prev = snap({
@@ -1378,4 +1394,76 @@ test('R904: saveJourneyReport ignores zero leaguePosition sentinels and zero wag
   );
   assert.equal(diff.formerPlayers.find((f) => f.uid === 5)?.currentWagePw, null);
   assert.equal(diff.formerPlayers.find((f) => f.uid === 6)?.currentWagePw, 1200);
+});
+
+test('buildDeepJourneyReport serializes liveBoardObjectives into aiPayload.governanceCheckpoint.competitionObjectives with 6-item cap and fallback', () => {
+  const prev = snap({
+    cacheKey: 'obj-prev',
+    inGameDate: '01/08/2027',
+    capturedAt: '2027-08-01T10:00:00.000Z',
+  });
+  const curr = snap({
+    cacheKey: 'obj-curr',
+    inGameDate: '01/11/2027',
+    capturedAt: '2027-11-01T10:00:00.000Z',
+  });
+
+  // Fallback when absent or empty
+  const withoutObjectives = buildDeepJourneyReport(prev, curr, [prev, curr], []);
+  const emptyObjectives = buildDeepJourneyReport(prev, curr, [prev, curr], [], undefined, {
+    liveBoardObjectives: [],
+  });
+  for (const report of [withoutObjectives, emptyObjectives]) {
+    const gov = (report.aiPayload as { governanceCheckpoint: Record<string, unknown> })
+      .governanceCheckpoint;
+    assert.equal(gov.competitionObjectives, 'Not exposed in save binary');
+  }
+
+  // Populated objectives with blank entry filtered and capped at 6 items
+  const eightObjectives = Array.from({ length: 8 }, (_, idx) => ({
+    id: `obj-${idx + 1}`,
+    category: 'competition' as const,
+    title: `Objective ${idx + 1}`,
+    target: `Reach target ${idx + 1}`,
+    importance: idx === 0 ? 'Required' : 'Desired',
+    status: 'on_track' as const,
+    source: 'save_binary' as const,
+  }));
+  const withObjectives = buildDeepJourneyReport(prev, curr, [prev, curr], [], undefined, {
+    liveBoardObjectives: [
+      {
+        id: 'blank',
+        category: 'competition',
+        title: '   ',
+        target: '',
+        source: 'save_binary',
+      },
+      ...eightObjectives,
+    ],
+  });
+  const govWithObjectives = (
+    withObjectives.aiPayload as {
+      governanceCheckpoint: {
+        competitionObjectives: Array<{
+          title: string;
+          target: string;
+          category: string;
+          importance: string | null;
+          status: string | null;
+          source: string;
+        }>;
+      };
+    }
+  ).governanceCheckpoint;
+  assert.equal(Array.isArray(govWithObjectives.competitionObjectives), true);
+  assert.equal(govWithObjectives.competitionObjectives.length, 6);
+  assert.deepEqual(govWithObjectives.competitionObjectives[0], {
+    title: 'Objective 1',
+    target: 'Reach target 1',
+    category: 'competition',
+    importance: 'Required',
+    status: 'on_track',
+    source: 'save_binary',
+  });
+  assert.equal(govWithObjectives.competitionObjectives[5].title, 'Objective 6');
 });

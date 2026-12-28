@@ -4315,3 +4315,328 @@ test('R864: offline Season Recap forwards Euro and Dollar save currency into bui
     }
   }
 });
+
+test('FM_EXPORT merged squad is used in live context, offline briefing, pre-merged updates, multi-export and .fm precedence, and empty-squad fallback', async () => {
+  const originalFetch = globalThis.fetch;
+  const baseSquad = makeComponentSquad();
+  const exportStriker: PlayerRecord = {
+    ...baseSquad[0],
+    id: 'exp-striker-1',
+    name: 'Mikel Oyarzabal',
+    position: 'ST',
+    goals: 14,
+    apps: '18',
+    rating: 7.42,
+    teamSlot: 0,
+    onTrial: false,
+  };
+  const updatedStriker: PlayerRecord = {
+    ...exportStriker,
+    goals: 21,
+    apps: '24',
+    rating: 7.68,
+  };
+  const newSigning: PlayerRecord = {
+    ...baseSquad[1],
+    id: 'exp-signing-2',
+    name: 'Luka Sucic',
+    position: 'MC',
+    goals: 5,
+    assists: 7,
+    apps: '15',
+    rating: 7.35,
+    teamSlot: 0,
+    onTrial: false,
+  };
+  const saveOnlyPlayer: PlayerRecord = {
+    ...baseSquad[2],
+    id: 'save-only-3',
+    name: 'Binary Save Keeper',
+    position: 'GK',
+    teamSlot: 0,
+    onTrial: false,
+  };
+
+  try {
+    // 1. Fresh live import via onBulkMergePlayers + detectedClubName fallback
+    let capturedRequestBody: Record<string, unknown> | null = null;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      capturedRequestBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      return new Response(
+        JSON.stringify({
+          screenDetected: 'Squad Overview',
+          analysisMarkdown: 'Mikel Oyarzabal leads the line with 14 goals.',
+          suggestedActions: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const freshLiveTurns: ChatTurnPayload[] = [];
+    const freshLiveDispatch = useAnalystDispatch(
+      makeOptions(freshLiveTurns, {
+        players: [],
+        clubName: '--',
+        isDemoMode: true,
+        onBulkMergePlayers: () => ({
+          updatedSquad: [exportStriker, ...baseSquad.slice(1)],
+          matchedCount: 1,
+          addedCount: 1,
+          replacedCount: 0,
+          mode: 'merge',
+          changedPlayers: [{ name: exportStriker.name, changes: ['Added to squad'] }],
+        }),
+      }),
+    );
+
+    const freshExportFile: AttachedFmFile = {
+      id: 'exp-fresh',
+      name: 'real-sociedad-squad.html',
+      kind: 'FM_EXPORT',
+      badgeLabel: 'real-sociedad-squad.html',
+      promptContext: 'Squad export: Mikel Oyarzabal',
+      parsedExport: {
+        parsedPlayers: [{ name: exportStriker.name }],
+        detectedDate: '15/09/2027',
+        detectedClubName: 'Real Sociedad',
+        summary: '1 player',
+      } as unknown as NonNullable<AttachedFmFile['parsedExport']>,
+    };
+
+    const freshLiveOutcome = await freshLiveDispatch({
+      promptText: 'Review my imported squad',
+      imagesToSend: [],
+      fmFilesToSend: [freshExportFile],
+    });
+    assert.equal(freshLiveOutcome.status, 'completed');
+    assert.ok(capturedRequestBody, 'Expected live request payload');
+    const freshLiveCtx = String(capturedRequestBody['liveAppContext'] ?? '');
+    assert.equal(
+      freshLiveCtx.includes('AWAITING .FM SAVE OR EXPORT IMPORT'),
+      false,
+      'Fresh FM_EXPORT import must not emit awaiting-save banner',
+    );
+    assert.ok(
+      freshLiveCtx.includes('Mikel Oyarzabal'),
+      'Fresh FM_EXPORT import must include merged players in liveAppContext',
+    );
+    assert.equal(
+      capturedRequestBody['clubName'],
+      'Real Sociedad',
+      'Fresh FM_EXPORT import must fall back to detectedClubName when clubName is unknown',
+    );
+
+    // 2. Fresh offline fallback uses merged export squad instead of awaiting-save placeholder
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ code: 'AI_KEY_MISSING', error: 'No API key' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    const freshOfflineTurns: ChatTurnPayload[] = [];
+    const freshOfflineDispatch = useAnalystDispatch(
+      makeOptions(freshOfflineTurns, {
+        players: [],
+        clubName: '--',
+        isDemoMode: true,
+        onBulkMergePlayers: () => ({
+          updatedSquad: [exportStriker, ...baseSquad.slice(1)],
+          matchedCount: 1,
+          addedCount: 1,
+          replacedCount: 0,
+          mode: 'merge',
+          changedPlayers: [{ name: exportStriker.name, changes: ['Added to squad'] }],
+        }),
+      }),
+    );
+
+    const freshOfflineOutcome = await freshOfflineDispatch({
+      promptText: 'Review my squad',
+      imagesToSend: [],
+      fmFilesToSend: [freshExportFile],
+    });
+    assert.equal(freshOfflineOutcome.status, 'offline_fallback');
+    const offlineAssistant = freshOfflineTurns.find((t) => t.role === 'assistant');
+    assert.ok(offlineAssistant);
+    assert.ok(
+      (offlineAssistant.analysisMarkdown ?? '').includes('Mikel Oyarzabal') ||
+        (offlineAssistant.analysisMarkdown ?? '').includes('Real Sociedad'),
+      'Offline briefing on fresh FM_EXPORT must be grounded in merged squad',
+    );
+    assert.equal(
+      (offlineAssistant.analysisMarkdown ?? '').includes('No `.fm` save or squad export loaded'),
+      false,
+      'Offline briefing on fresh FM_EXPORT must not show awaiting-save placeholder',
+    );
+
+    // 3. Existing-squad pre-merged update (initialMergeResult without onBulkMergePlayers)
+    capturedRequestBody = null;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      capturedRequestBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      return new Response(
+        JSON.stringify({
+          screenDetected: 'Squad Overview',
+          analysisMarkdown: 'Updated squad reviewed.',
+          suggestedActions: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const preMergedTurns: ChatTurnPayload[] = [];
+    const preMergedDispatch = useAnalystDispatch(
+      makeOptions(preMergedTurns, {
+        players: [exportStriker, ...baseSquad.slice(1)],
+        clubName: 'Real Sociedad',
+        isDemoMode: true,
+        // onBulkMergePlayers intentionally omitted
+      }),
+    );
+
+    const preMergedExport: AttachedFmFile = {
+      id: 'exp-premerged',
+      name: 'squad-update.html',
+      kind: 'FM_EXPORT',
+      badgeLabel: 'squad-update.html',
+      promptContext: 'Updated squad export',
+      parsedExport: {
+        parsedPlayers: [{ name: updatedStriker.name }, { name: newSigning.name }],
+        detectedDate: '20/10/2027',
+        summary: '2 players',
+      } as unknown as NonNullable<AttachedFmFile['parsedExport']>,
+      initialMergeResult: {
+        updatedSquad: [updatedStriker, newSigning, ...baseSquad.slice(2)],
+        matchedCount: 1,
+        addedCount: 1,
+        replacedCount: 0,
+        mode: 'merge',
+        changedPlayers: [{ name: updatedStriker.name, changes: ['Goals: 14 -> 21'] }],
+      },
+    };
+
+    const preMergedOutcome = await preMergedDispatch({
+      promptText: 'Who are my top scorers and new signings?',
+      imagesToSend: [],
+      fmFilesToSend: [preMergedExport],
+    });
+    assert.equal(preMergedOutcome.status, 'completed');
+    const preMergedCtx = String(capturedRequestBody?.['liveAppContext'] ?? '');
+    assert.ok(
+      preMergedCtx.includes('Luka Sucic'),
+      'Pre-merged FM_EXPORT must surface newly added player in liveAppContext',
+    );
+    assert.ok(
+      preMergedCtx.includes('21') && preMergedCtx.includes('Mikel Oyarzabal'),
+      'Pre-merged FM_EXPORT must surface updated stats in liveAppContext',
+    );
+
+    // 4. Multi-export merge & .fm + FM_EXPORT attachment-order precedence
+    capturedRequestBody = null;
+    const multiTurns: ChatTurnPayload[] = [];
+    const multiDispatch = useAnalystDispatch(
+      makeOptions(multiTurns, {
+        players: [],
+        clubName: 'Real Sociedad',
+        isDemoMode: true,
+      }),
+    );
+
+    const firstExport: AttachedFmFile = {
+      ...preMergedExport,
+      id: 'exp-first',
+      initialMergeResult: {
+        updatedSquad: [exportStriker, ...baseSquad.slice(1)],
+        matchedCount: 1,
+        addedCount: 0,
+        replacedCount: 0,
+        mode: 'merge',
+        changedPlayers: [],
+      },
+    };
+
+    // Two FM_EXPORT attachments -> second non-empty updatedSquad wins
+    await multiDispatch({
+      promptText: 'Compare two exports',
+      imagesToSend: [],
+      fmFilesToSend: [firstExport, preMergedExport],
+    });
+    const multiExportCtx = String(capturedRequestBody?.['liveAppContext'] ?? '');
+    assert.ok(
+      multiExportCtx.includes('Luka Sucic'),
+      'When two FM_EXPORT files are attached, the last non-empty updatedSquad must win',
+    );
+
+    const binarySaveAttachment: AttachedFmFile = {
+      id: 'fm-save-order',
+      name: 'save.fm',
+      kind: 'FM_SAVE_DECODED',
+      badgeLabel: 'save.fm',
+      promptContext: 'binary save',
+      hydratedSave: makeHydratedSave({
+        updatedSquad: [saveOnlyPlayer, ...baseSquad.slice(1)],
+      }),
+    };
+
+    // .fm followed by FM_EXPORT -> FM_EXPORT wins
+    capturedRequestBody = null;
+    await multiDispatch({
+      promptText: 'Compare attached files',
+      imagesToSend: [],
+      fmFilesToSend: [binarySaveAttachment, preMergedExport],
+    });
+    const exportLastCtx = String(capturedRequestBody?.['liveAppContext'] ?? '');
+    assert.ok(
+      exportLastCtx.includes('Luka Sucic'),
+      'When FM_EXPORT follows .fm save, FM_EXPORT updatedSquad must win',
+    );
+    assert.equal(exportLastCtx.includes('Binary Save Keeper'), false);
+
+    // FM_EXPORT followed by .fm -> .fm wins
+    capturedRequestBody = null;
+    await multiDispatch({
+      promptText: 'Compare attached files reversed',
+      imagesToSend: [],
+      fmFilesToSend: [preMergedExport, binarySaveAttachment],
+    });
+    const saveLastCtx = String(capturedRequestBody?.['liveAppContext'] ?? '');
+    assert.ok(
+      saveLastCtx.includes('Binary Save Keeper'),
+      'When .fm save follows FM_EXPORT, .fm updatedSquad must win',
+    );
+
+    // 5. Empty updatedSquad: [] falls back safely to existing players prop
+    capturedRequestBody = null;
+    const emptyFallbackTurns: ChatTurnPayload[] = [];
+    const emptyFallbackDispatch = useAnalystDispatch(
+      makeOptions(emptyFallbackTurns, {
+        players: [exportStriker, ...baseSquad.slice(1)],
+        clubName: 'Real Sociedad',
+        isDemoMode: true,
+      }),
+    );
+    const emptyStubExport: AttachedFmFile = {
+      ...preMergedExport,
+      id: 'exp-empty-stub',
+      initialMergeResult: {
+        updatedSquad: [],
+        matchedCount: 1,
+        addedCount: 0,
+        replacedCount: 0,
+        mode: 'merge',
+        changedPlayers: [],
+      },
+    };
+    await emptyFallbackDispatch({
+      promptText: 'Audit squad with empty merge stub',
+      imagesToSend: [],
+      fmFilesToSend: [emptyStubExport],
+    });
+    const emptyFallbackCtx = String(capturedRequestBody?.['liveAppContext'] ?? '');
+    assert.ok(
+      emptyFallbackCtx.includes('Mikel Oyarzabal'),
+      'Empty updatedSquad stub must fall back safely to existing players prop',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

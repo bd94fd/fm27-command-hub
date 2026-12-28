@@ -2835,6 +2835,7 @@ function resolveLiveAnalystAssemblerOrEmpty(
       state.leagueStandingSub,
       state.wageSpend,
       state.balance,
+      currencySymbol,
       players,
       players.length,
       matches,

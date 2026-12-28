@@ -249,14 +249,25 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     const resolvedFmFiles: AttachedFmFile[] = [];
     let detectedExportDate: string | null = null;
     let detectedExportCurrency: CurrencySymbol | null = null;
+    let detectedExportClubName: string | null = null;
+    let latestAttachedUpdatedSquad: PlayerRecord[] | null = null;
 
     for (const fmFile of fmFilesToSend) {
-      if (fmFile.kind === 'FM_EXPORT' && fmFile.parsedExport?.detectedCurrencySymbol) {
-        detectedExportCurrency = fmFile.parsedExport.detectedCurrencySymbol;
+      if (fmFile.kind === 'FM_EXPORT') {
+        if (fmFile.parsedExport?.detectedCurrencySymbol) {
+          detectedExportCurrency = fmFile.parsedExport.detectedCurrencySymbol;
+        }
+        const rawExportClub = fmFile.parsedExport?.detectedClubName?.trim();
+        if (rawExportClub && rawExportClub !== '--' && !/^unknown$/i.test(rawExportClub)) {
+          detectedExportClubName = rawExportClub;
+        }
       }
       if (fmFile.kind === 'FM_SAVE_DECODED' && fmFile.hydratedSave) {
         resolvedFmFiles.push(fmFile);
         detectedExportDate = fmFile.hydratedSave.saveDateLabel;
+        if (fmFile.hydratedSave.updatedSquad.length > 0) {
+          latestAttachedUpdatedSquad = fmFile.hydratedSave.updatedSquad;
+        }
         for (const cp of fmFile.hydratedSave.changedPlayers) {
           if (!bulkUpdatedPlayerNames.includes(cp.name)) {
             bulkUpdatedPlayerNames.push(cp.name);
@@ -264,16 +275,20 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         }
       } else if (
         fmFile.kind === 'FM_EXPORT' &&
-        fmFile.parsedExport &&
-        fmFile.parsedExport.parsedPlayers.length > 0 &&
-        onBulkMergePlayers
+        (fmFile.initialMergeResult ||
+          (fmFile.parsedExport &&
+            fmFile.parsedExport.parsedPlayers.length > 0 &&
+            onBulkMergePlayers))
       ) {
         const mergeRes =
           fmFile.initialMergeResult ??
-          (await onBulkMergePlayers(fmFile.parsedExport.parsedPlayers));
+          (await onBulkMergePlayers!(fmFile.parsedExport!.parsedPlayers));
         resolvedFmFiles.push(
           fmFile.initialMergeResult ? fmFile : { ...fmFile, initialMergeResult: mergeRes },
         );
+        if (mergeRes.updatedSquad.length > 0) {
+          latestAttachedUpdatedSquad = mergeRes.updatedSquad;
+        }
         if (mergeRes.changedPlayers.length > 0) {
           for (const cp of mergeRes.changedPlayers) {
             bulkUpdatedPlayerNames.push(cp.name);
@@ -285,7 +300,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           );
         }
         if (
-          typeof fmFile.parsedExport.detectedDate === 'string' &&
+          typeof fmFile.parsedExport?.detectedDate === 'string' &&
           fmFile.parsedExport.detectedDate.trim().length > 0
         ) {
           detectedExportDate = fmFile.parsedExport.detectedDate.trim();
@@ -353,11 +368,11 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       promptText ||
       `Imported ${attachedNames.join(', ')} — analyse my squad, played results, league standing, finances, and injuries against ${activePlaybookName}, and give me a concise tactical & rotation plan from ${detectedExportDate || currentSaveDate} forward.`;
 
-    // Only override live React squad/matches when a brand-new .fm save is attached on THIS turn;
+    // Override live React squad when a brand-new .fm save or FM_EXPORT squad merge is attached on THIS turn;
     // on subsequent turns keep live `players`/`matches` so Analyst updates, CSV merges & match logs persist.
     const effectivePlayers =
-      newlyAttachedHydratedSave && newlyAttachedHydratedSave.updatedSquad.length > 0
-        ? newlyAttachedHydratedSave.updatedSquad
+      latestAttachedUpdatedSquad && latestAttachedUpdatedSquad.length > 0
+        ? latestAttachedUpdatedSquad
         : players.length > 0
           ? players
           : latestHydratedSave?.updatedSquad || [];
@@ -371,7 +386,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
 
     const effectiveClubName =
       latestHydratedSave?.decodedPayload?.meta?.clubName ||
-      (clubName && clubName !== '--' ? clubName : '--');
+      (clubName && clubName !== '--' ? clubName : detectedExportClubName || '--');
 
     const effectiveManagerName =
       latestHydratedSave?.decodedPayload?.meta?.managerName ||

@@ -32,6 +32,7 @@ import {
   UserMinus,
 } from 'lucide-react';
 import type { MatchLogEntry } from '../types/fm27';
+import type { BoardObjectiveRecord } from '../types/fmSave';
 import { JourneyPanelSkeleton } from './WorkspaceSkeletons';
 import {
   AiJourneyBriefingResult,
@@ -98,6 +99,10 @@ interface SaveSnapshotDiffPanelProps {
   liveMatches?: MatchLogEntry[];
   /** Optional FM27 save build string (e.g. "27.2.1+2536568") forwarded to AI Journey Briefing */
   activeBuild?: string | null;
+  /** Optional live board objectives from the active save's governance state */
+  liveBoardObjectives?: BoardObjectiveRecord[];
+  /** Optional active club name used to guard liveBoardObjectives against cross-club snapshot comparisons */
+  activeClubName?: string | null;
   /** Optional callback notifying parent of the active DeepJourneyReport (for Analyst Chat context) */
   onJourneyReportChange?: (report: DeepJourneyReport | null) => void;
   /** Optional callback notifying parent that persisted snapshot history changed (delete, undo restore, clear-all) */
@@ -159,6 +164,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   refreshToken,
   liveMatches = EMPTY_LIVE_MATCHES,
   activeBuild = null,
+  liveBoardObjectives,
+  activeClubName,
   onJourneyReportChange,
   onSnapshotHistoryMutated,
   onAskAnalyst,
@@ -289,8 +296,23 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     if (!fromSnapshot || !toSnapshot || fromSnapshot.cacheKey === toSnapshot.cacheKey) {
       return null;
     }
-    return buildDeepJourneyReport(fromSnapshot, toSnapshot, snapshots, liveMatches);
-  }, [fromSnapshot, toSnapshot, snapshots, liveMatches]);
+    const normalizedActiveClub = activeClubName?.trim().toLowerCase() ?? '';
+    const normalizedToClub = toSnapshot.clubName?.trim().toLowerCase() ?? '';
+    const matchingLiveObjectives =
+      liveBoardObjectives &&
+      liveBoardObjectives.length > 0 &&
+      (!normalizedActiveClub || normalizedToClub === normalizedActiveClub)
+        ? liveBoardObjectives
+        : undefined;
+    return buildDeepJourneyReport(
+      fromSnapshot,
+      toSnapshot,
+      snapshots,
+      liveMatches,
+      undefined,
+      matchingLiveObjectives ? { liveBoardObjectives: matchingLiveObjectives } : undefined,
+    );
+  }, [fromSnapshot, toSnapshot, snapshots, liveMatches, liveBoardObjectives, activeClubName]);
 
   const briefingContextKey = `${isDemoMode ? 'demo' : 'real'}::${sessionResetNonce}::${fromSnapshot?.cacheKey ?? ''}::${toSnapshot?.cacheKey ?? ''}::${journey?.clubName ?? ''}`;
   const {

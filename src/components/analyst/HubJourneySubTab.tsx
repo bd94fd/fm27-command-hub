@@ -155,6 +155,8 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
           refreshToken={refreshToken}
           liveMatches={matches}
           activeBuild={meta?.patchCompatibility?.detectedBuild ?? meta?.build ?? null}
+          liveBoardObjectives={(liveGovernance ?? decodedSavePayload?.governance)?.boardObjectives}
+          activeClubName={meta?.clubName ?? clubName ?? null}
           onJourneyReportChange={onJourneyReportChange}
           onSnapshotHistoryMutated={onSnapshotHistoryMutated}
           onAskAnalyst={(prompt) => onAskAnalyst(prompt, true)}

@@ -5,6 +5,7 @@ import {
   assemblePriorityBudgetedContext,
   buildConversationTranscript,
   buildLiveTacticalAnalystContext,
+  buildLiveTacticalAnalystContextAsync,
   formatCompactPositionRatings,
   incrementPlayerApps,
   isCaptaincyQuery,
@@ -14,6 +15,7 @@ import {
   isThreeTierDepthQuery,
   LIVE_ANALYST_SOFT_MAX_CHARS,
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
+  type LiveAnalystStateInput,
   type PriorityContextBlock,
 } from './tacticalAnalystContext';
 import { buildSeasonRecapReport, isSeasonRecapQuery } from './seasonRecapAwards';
@@ -6603,6 +6605,86 @@ test('R825: buildLiveTacticalAnalystContext caches save-derived snapshot across 
     afterPlaybookEdit,
     'Changing customSlots must invalidate cached analyst snapshot',
   );
+});
+
+test('R825 currency invalidation: switching resolved currencySymbol invalidates both sync and async analyst snapshot caches while keeping same-symbol cache hits and storage:null isolation', async () => {
+  const { createMemoryStorage } = await import('./browserStorage.ts');
+  const storage = createMemoryStorage();
+  const wagePlayer: PlayerRecord = {
+    ...samplePlayers[0],
+    id: 'r825-currency-player',
+    name: 'Currency Striker',
+    wagePw: 560,
+    teamSlot: 0,
+    onTrial: false,
+  };
+  const baseCurrencyState: LiveAnalystStateInput = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '12/08/2027',
+    nextFixture: 'vs Gent',
+    leagueStandingSub: '3rd',
+    wageSpend: '--',
+    balance: '--',
+    players: [wagePlayer, ...samplePlayers.slice(1)],
+    matches: [],
+    hydratedFmSave: null,
+    storage,
+    userQuery: 'Review our wage structure',
+  };
+
+  // Initial GBP build
+  const gbpSync = buildLiveTacticalAnalystContext({
+    ...baseCurrencyState,
+    currencySymbol: '£',
+  });
+  assert.ok(gbpSync.includes('£560/wk'), 'Expected GBP wage formatting in initial sync build');
+
+  // Repeat GBP build hits cache with same symbol
+  const gbpRepeat = buildLiveTacticalAnalystContext({
+    ...baseCurrencyState,
+    currencySymbol: '£',
+  });
+  assert.equal(gbpRepeat, gbpSync, 'Same resolved currencySymbol must keep cached snapshot output');
+
+  // Switch to EUR: sync build must invalidate and emit € with no stale £
+  const eurSync = buildLiveTacticalAnalystContext({
+    ...baseCurrencyState,
+    currencySymbol: '€',
+  });
+  assert.ok(eurSync.includes('€560/wk'), 'Expected EUR wage formatting after currency switch');
+  assert.equal(eurSync.includes('£560/wk'), false, 'Stale GBP wage must not leak into EUR context');
+
+  // Switch back to GBP then to EUR via async builder
+  const gbpAsync = await buildLiveTacticalAnalystContextAsync({
+    ...baseCurrencyState,
+    currencySymbol: '£',
+  });
+  assert.ok(gbpAsync && gbpAsync.includes('£560/wk'), 'Expected GBP wage in async build');
+
+  const eurAsync = await buildLiveTacticalAnalystContextAsync({
+    ...baseCurrencyState,
+    currencySymbol: '€',
+  });
+  assert.ok(
+    eurAsync && eurAsync.includes('€560/wk'),
+    'Expected EUR wage formatting in async build after currency switch',
+  );
+  assert.equal(
+    eurAsync?.includes('£560/wk'),
+    false,
+    'Stale GBP wage must not leak into async EUR context',
+  );
+
+  // storage: null stays isolated and respects its own currencySymbol
+  const usdNullStorage = buildLiveTacticalAnalystContext({
+    ...baseCurrencyState,
+    storage: null,
+    currencySymbol: '$',
+  });
+  assert.ok(usdNullStorage.includes('$560/wk'), 'Expected USD wage for storage: null');
+  assert.equal(usdNullStorage.includes('€560/wk'), false);
+  assert.equal(usdNullStorage.includes('£560/wk'), false);
 });
 
 test('R831: isSeasonRecapQuery matches season recap, awards, POTS, and loanee review prompts deterministically', () => {
