@@ -371,7 +371,8 @@ for arg in sys.argv[1:]:
       },
     ],
     build: {
-      sourcemap: mode === 'production' ? 'hidden' : false,
+      sourcemap:
+        mode === 'production' && Boolean(process.env.VITE_SENTRY_DSN?.trim()) ? 'hidden' : false,
       rolldownOptions: {
         output: {
           codeSplitting: {

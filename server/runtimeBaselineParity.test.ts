@@ -1723,6 +1723,137 @@ test('Dockerfile declares public VITE_* telemetry build args before npm run buil
   }
 });
 
+test('Dockerfile uses python-runtime for builder compaction, slims runtime copies, strips p.version from package.min.json, uses BuildKit npm cache mounts, and vite.config.ts gates hidden sourcemaps on VITE_SENTRY_DSN', () => {
+  const dockerfile = read('Dockerfile');
+
+  assert.match(
+    dockerfile,
+    /^# syntax=docker\/dockerfile:1\r?\n/,
+    'Dockerfile must declare # syntax=docker/dockerfile:1 at the top for BuildKit mounts',
+  );
+
+  const manifestStageMatch = dockerfile.match(
+    /^FROM\s+node:26-slim\s+AS\s+manifest$([\s\S]*?)^FROM\s+node:26-slim\s+AS\s+prod-deps$/m,
+  );
+  assert.ok(manifestStageMatch, 'Dockerfile must define a manifest stage before prod-deps');
+  const manifestStage = manifestStageMatch[1];
+  assert.doesNotMatch(
+    manifestStage,
+    /\bp\.version\b/,
+    'Dockerfile manifest stage must omit p.version from package.min.json so version bumps do not bust npm ci caches',
+  );
+  assert.match(
+    manifestStage,
+    /version:\s*['"]0\.0\.0['"]/,
+    'Dockerfile manifest stage must write a static 0.0.0 version placeholder into package.min.json',
+  );
+
+  const prodDepsStageMatch = dockerfile.match(
+    /^FROM\s+node:26-slim\s+AS\s+prod-deps$([\s\S]*?)^FROM\s+node:26-slim\s+AS\s+python-runtime$/m,
+  );
+  assert.ok(prodDepsStageMatch, 'Dockerfile must define prod-deps before python-runtime');
+  assert.match(
+    prodDepsStageMatch[1],
+    /RUN\s+--mount=type=cache,target=\/root\/\.npm\s+npm\s+ci\s+--omit=dev\s+--ignore-scripts\b/,
+    'Dockerfile prod-deps stage must use a BuildKit /root/.npm cache mount for npm ci',
+  );
+
+  const pythonRuntimeStageMatch = dockerfile.match(
+    /^FROM\s+node:26-slim\s+AS\s+python-runtime$([\s\S]*?)^FROM\s+node:26-slim\s+AS\s+builder$/m,
+  );
+  assert.ok(
+    pythonRuntimeStageMatch,
+    'Dockerfile must define a node:26-slim python-runtime stage before builder',
+  );
+  const pythonRuntimeStage = pythonRuntimeStageMatch[1];
+  assert.match(
+    pythonRuntimeStage,
+    /--mount=from=uv-bin,source=\/uv,target=\/usr\/local\/bin\/uv\b/,
+    'Dockerfile python-runtime stage must mount uv from uv-bin',
+  );
+  assert.match(
+    pythonRuntimeStage,
+    /--mount=type=cache,target=\/root\/\.cache\/uv\b/,
+    'Dockerfile python-runtime stage must use a BuildKit cache mount for /root/.cache/uv',
+  );
+  assert.match(
+    pythonRuntimeStage,
+    /uv\s+venv\s+\/opt\/fmsave-venv\s+--python\s+3\.14\b/,
+    'Dockerfile python-runtime stage must create /opt/fmsave-venv with Python 3.14',
+  );
+  assert.match(
+    pythonRuntimeStage,
+    /chmod\s+-R\s+a\+rX\s+\/opt\/uv-python\s+\/opt\/fmsave-venv\b/,
+    'Dockerfile python-runtime stage must keep /opt/uv-python and /opt/fmsave-venv world-readable/executable for non-root USER node',
+  );
+
+  const builderStageMatch = dockerfile.match(
+    /^FROM\s+node:26-slim\s+AS\s+builder$([\s\S]*?)^FROM\s+node:26-slim\s+AS\s+runtime$/m,
+  );
+  assert.ok(builderStageMatch, 'Dockerfile must define builder before runtime');
+  const builderStage = builderStageMatch[1];
+  assert.match(
+    builderStage,
+    /RUN\s+--mount=type=cache,target=\/root\/\.npm\s+npm\s+ci\s+--ignore-scripts\b/,
+    'Dockerfile builder stage must use a BuildKit /root/.npm cache mount for npm ci',
+  );
+
+  const buildIndex = builderStage.indexOf('RUN npm run build');
+  assert.ok(buildIndex > -1, 'Dockerfile builder stage must execute RUN npm run build');
+  const beforeBuild = builderStage.slice(0, buildIndex);
+  assert.match(
+    beforeBuild,
+    /^COPY\s+--from=python-runtime\s+\/opt\/uv-python\s+\/opt\/uv-python$/m,
+    'Dockerfile builder stage must copy /opt/uv-python from python-runtime before npm run build',
+  );
+  assert.match(
+    beforeBuild,
+    /^COPY\s+--from=python-runtime\s+\/opt\/fmsave-venv\s+\/opt\/fmsave-venv$/m,
+    'Dockerfile builder stage must copy /opt/fmsave-venv from python-runtime before npm run build',
+  );
+  assert.match(
+    beforeBuild,
+    /^ENV\s+PATH=["']?\/opt\/fmsave-venv\/bin:\$\{?PATH\}?["']?$/m,
+    'Dockerfile builder stage must put /opt/fmsave-venv/bin on PATH before npm run build so Vite compacts dist/*.py',
+  );
+
+  const runtimeStageMatch = dockerfile.match(/^FROM\s+node:26-slim\s+AS\s+runtime$([\s\S]*)$/m);
+  assert.ok(runtimeStageMatch, 'Dockerfile must define a runtime stage');
+  const runtimeStage = runtimeStageMatch[1];
+  assert.doesNotMatch(
+    runtimeStage,
+    /\/usr\/local\/bin\/uv\b/,
+    'Dockerfile runtime stage must not include /usr/local/bin/uv',
+  );
+  assert.match(
+    runtimeStage,
+    /^COPY\s+--from=python-runtime\s+\/opt\/uv-python\s+\/opt\/uv-python$/m,
+    'Dockerfile runtime stage must copy /opt/uv-python from python-runtime',
+  );
+  assert.match(
+    runtimeStage,
+    /^COPY\s+--from=python-runtime\s+\/opt\/fmsave-venv\s+\/opt\/fmsave-venv$/m,
+    'Dockerfile runtime stage must copy /opt/fmsave-venv from python-runtime',
+  );
+  assert.match(
+    runtimeStage,
+    /^COPY\s+--from=builder\s+--chown=node:node\s+\/app\/public\/\*\.py\s+\.\/public\/$/m,
+    'Dockerfile runtime stage must copy only public/*.py from builder',
+  );
+  assert.doesNotMatch(
+    runtimeStage,
+    /^COPY\s+--from=builder\s+--chown=node:node\s+\/app\/public\s+\.\/public$/m,
+    'Dockerfile runtime stage must not copy all of public/',
+  );
+
+  const viteConfig = read('vite.config.ts');
+  assert.match(
+    viteConfig,
+    /sourcemap:\s*\n?\s*mode\s*===\s*['"]production['"]\s*&&\s*Boolean\(process\.env\.VITE_SENTRY_DSN\?\.trim\(\)\)\s*\?\s*['"]hidden['"]\s*:\s*false/,
+    'vite.config.ts must gate hidden production sourcemaps on a non-empty VITE_SENTRY_DSN',
+  );
+});
+
 test('render.yaml aligns PostHog hosts to EU and declares all required telemetry environment variables', () => {
   const renderYaml = read('render.yaml');
   assert.doesNotMatch(
