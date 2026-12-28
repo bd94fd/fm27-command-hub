@@ -353,6 +353,161 @@ import type { ShortlistDrilldownState } from './recruitmentTypes';
 const SHORTLIST_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
 const EMPTY_DIFF_BADGES: ReadonlyArray<ShortlistWatchlistChangeBadge> = [];
 
+interface ShortlistCardHeaderProps {
+  selectionId: string;
+  isCardSelected: boolean;
+  onToggleSelect: (id: string) => void;
+  name: string;
+  onOpen: () => void;
+  position: string;
+  age?: number | null;
+  club: string;
+  nationality?: string | null;
+  secondNationality?: string | null;
+  trailingAction?: React.ReactNode;
+}
+
+const ShortlistCardHeader: React.FC<ShortlistCardHeaderProps> = ({
+  selectionId,
+  isCardSelected,
+  onToggleSelect,
+  name,
+  onOpen,
+  position,
+  age,
+  club,
+  nationality,
+  secondNationality,
+  trailingAction,
+}) => {
+  const cardMeta = formatShortlistCardMetadata({
+    position,
+    age,
+    club,
+    nationality,
+    secondNationality,
+  });
+  return (
+    <div className="flex flex-wrap items-start gap-2 min-w-0">
+      <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={isCardSelected}
+          onChange={() => onToggleSelect(selectionId)}
+          aria-label={`Select ${name}`}
+          className="h-4 w-4 rounded-md border-slate-600 bg-slate-900/95 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+        />
+      </label>
+      <div className="min-w-[8rem] flex-1">
+        <SectionHeading level={3} scale="card" className="text-white">
+          <button
+            type="button"
+            onClick={onOpen}
+            className="inline-flex items-center min-h-[36px] desktop-shell:min-h-6 max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
+          >
+            {name}
+          </button>
+        </SectionHeading>
+        <p className="type-body text-slate-400 break-words" title={cardMeta.fullText}>
+          <span className="font-mono font-semibold text-emerald-300">{cardMeta.position}</span> ·{' '}
+          {cardMeta.ageLabel} · {cardMeta.clubLabel} · {cardMeta.nationalityLabel}
+        </p>
+      </div>
+      {trailingAction}
+    </div>
+  );
+};
+
+interface ShortlistTargetBadgeRowProps {
+  tierTone: ShortlistTargetAdvice['badgeTone'];
+  tierLabel: string;
+  target: RecruitmentTarget;
+  diffBadges: ReadonlyArray<ShortlistWatchlistChangeBadge>;
+  unavailableBadge?: React.ReactNode;
+  extraBadges?: React.ReactNode;
+}
+
+const ShortlistTargetBadgeRow: React.FC<ShortlistTargetBadgeRowProps> = ({
+  tierTone,
+  tierLabel,
+  target,
+  diffBadges,
+  unavailableBadge,
+  extraBadges,
+}) => {
+  const dest = target.agreedTransferClub?.trim();
+  const dt = target.agreedTransferDate?.trim();
+  const futureTransferLabel =
+    dest && dt
+      ? `Future Contract Entry · ${dest} (${dt})`
+      : dest
+        ? `Future Contract Entry · ${dest}`
+        : dt
+          ? `Future Contract Entry (${dt})`
+          : 'Future Contract Entry';
+  const futureTransferTitle = `${
+    dest
+      ? `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry for ${dest}${dt ? ` (${dt})` : ''}`
+      : `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry${dt ? ` (${dt})` : ''}`
+  }. FM27 save contract chains can include unaccepted offers, so this does not prove an agreed move.`;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <StatusBadge tone={getShortlistTierTone(tierTone)} wrap className="font-bold max-w-full">
+        {tierLabel}
+      </StatusBadge>
+      {target.transferValueState === 'capped' && (
+        <StatusBadge tone="warning" wrap className="max-w-full">
+          Not For Sale
+        </StatusBadge>
+      )}
+      {unavailableBadge}
+      {target.hasAgreedFutureTransfer === true && (
+        <StatusBadge tone="warning" wrap className="max-w-full" title={futureTransferTitle}>
+          {futureTransferLabel}
+        </StatusBadge>
+      )}
+      {extraBadges}
+      {diffBadges.map((badge, idx) => (
+        <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone} wrap className="max-w-full">
+          {badge.label}
+        </StatusBadge>
+      ))}
+    </div>
+  );
+};
+
+interface CompareTrayToggleButtonProps {
+  inCompareTray: boolean;
+  playerName: string;
+  onToggle: () => void;
+  layoutClassName: string;
+}
+
+const CompareTrayToggleButton: React.FC<CompareTrayToggleButtonProps> = ({
+  inCompareTray,
+  playerName,
+  onToggle,
+  layoutClassName,
+}) => (
+  <ToggleButton
+    pressed={inCompareTray}
+    aria-label={buildVisiblePrefixAriaLabel(
+      inCompareTray ? 'In Tray' : 'Tray',
+      `for ${playerName}`,
+      ' ',
+    )}
+    onClick={onToggle}
+    className={`min-h-[44px] ${layoutClassName} max-w-full inline-flex items-center justify-center rounded-lg border px-2 py-1 font-semibold whitespace-normal text-center leading-tight transition cursor-pointer ${
+      inCompareTray
+        ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+        : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
+    }`}
+  >
+    {inCompareTray ? 'In Tray' : '+ Tray'}
+  </ToggleButton>
+);
+
 interface ShortlistTargetCardProps {
   item: ShortlistTargetAdvice;
   cardSelectionId: string;
@@ -453,173 +608,110 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
       >
         {/* Line 1: Full-width Header + Multi-Select Checkbox, followed by dedicated Verdict Badge row */}
         <div className="space-y-1.5">
-          <div className="flex flex-wrap items-start gap-2 min-w-0">
-            <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isCardSelected}
-                onChange={() => onToggleSelect(cardSelectionId)}
-                aria-label={`Select ${target.name}`}
-                className="h-4 w-4 rounded-md border-slate-600 bg-slate-900/95 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-              />
-            </label>
-            <div className="min-w-[8rem] flex-1">
-              <SectionHeading level={3} scale="card" className="text-white">
-                <button
-                  type="button"
-                  onClick={() => onOpenTargetCard(target)}
-                  className="inline-flex items-center min-h-[36px] desktop-shell:min-h-6 max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
-                >
-                  {target.name}
-                </button>
-              </SectionHeading>
-              {(() => {
-                const cardMeta = formatShortlistCardMetadata({
-                  position: target.primaryPosition,
-                  age: target.age,
-                  club: target.currentClub || 'Free Agent',
-                  nationality: target.nationality,
-                  secondNationality: target.secondNationality,
-                });
-                return (
-                  <p className="type-body text-slate-400 break-words" title={cardMeta.fullText}>
-                    <span className="font-mono font-semibold text-emerald-300">
-                      {cardMeta.position}
-                    </span>{' '}
-                    · {cardMeta.ageLabel} · {cardMeta.clubLabel} · {cardMeta.nationalityLabel}
-                  </p>
-                );
-              })()}
-            </div>
-            {(hasSaveAgentQuote || hasClearAgentQuote) && (
-              <div className="relative z-10 shrink-0 ml-auto">
-                {isDismissedOrUnwilling ? (
-                  <button
-                    type="button"
-                    onClick={() => onRestoreDismissedTarget(target)}
-                    aria-label={`Restore ${target.name} to active shortlist`}
-                    className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1 type-meta font-semibold text-emerald-200 transition cursor-pointer"
+          <ShortlistCardHeader
+            selectionId={cardSelectionId}
+            isCardSelected={isCardSelected}
+            onToggleSelect={onToggleSelect}
+            name={target.name}
+            onOpen={() => onOpenTargetCard(target)}
+            position={target.primaryPosition}
+            age={target.age}
+            club={target.currentClub || 'Free Agent'}
+            nationality={target.nationality}
+            secondNationality={target.secondNationality}
+            trailingAction={
+              hasSaveAgentQuote || hasClearAgentQuote ? (
+                <div className="relative z-10 shrink-0 ml-auto">
+                  {isDismissedOrUnwilling ? (
+                    <button
+                      type="button"
+                      onClick={() => onRestoreDismissedTarget(target)}
+                      aria-label={`Restore ${target.name} to active shortlist`}
+                      className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1 type-meta font-semibold text-emerald-200 transition cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Restore</span>
+                    </button>
+                  ) : hasSaveAgentQuote ? (
+                    <button
+                      type="button"
+                      aria-expanded={isDismissMenuOpen}
+                      aria-label={`Dismiss ${target.name} from active shortlist`}
+                      onClick={() => onToggleDismissMenu(target.uid)}
+                      className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
+                        isDismissMenuOpen
+                          ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
+                          : 'border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-300 hover:text-rose-200'
+                      }`}
+                    >
+                      <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Dismiss</span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : undefined
+            }
+          />
+          <ShortlistTargetBadgeRow
+            tierTone={item.badgeTone}
+            tierLabel={item.tierLabel}
+            target={target}
+            diffBadges={diffBadges}
+            extraBadges={
+              <>
+                {eligibility.shortBadgeLabel && (
+                  <StatusBadge tone="warning" wrap className="max-w-full">
+                    {eligibility.shortBadgeLabel}
+                  </StatusBadge>
+                )}
+                {eligibility.hasEuEeaPassport &&
+                  (passportFilter === 'EU_EEA' || eligibility.hasDualNationality) && (
+                    <StatusBadge tone="positive" wrap className="max-w-full">
+                      EU / EEA Passport
+                    </StatusBadge>
+                  )}
+                {eligibility.needsNoWorkPermit &&
+                  (passportFilter === 'NO_WORK_PERMIT' || eligibility.hasDualNationality) && (
+                    <StatusBadge tone="positive" wrap className="max-w-full">
+                      No Work Permit
+                    </StatusBadge>
+                  )}
+                {item.willingness && item.willingness.verdict !== 'Unknown' && (
+                  <StatusBadge
+                    wrap
+                    className="max-w-full"
+                    tone={
+                      item.willingness.verdict === 'Likely'
+                        ? 'positive'
+                        : item.willingness.verdict === 'Possible'
+                          ? 'warning'
+                          : 'critical'
+                    }
                   >
-                    <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>Restore</span>
-                  </button>
-                ) : hasSaveAgentQuote ? (
-                  <button
-                    type="button"
-                    aria-expanded={isDismissMenuOpen}
-                    aria-label={`Dismiss ${target.name} from active shortlist`}
-                    onClick={() => onToggleDismissMenu(target.uid)}
-                    className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
-                      isDismissMenuOpen
-                        ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
-                        : 'border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-300 hover:text-rose-200'
-                    }`}
-                  >
-                    <X className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>Dismiss</span>
-                  </button>
-                ) : null}
-              </div>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge
-              tone={getShortlistTierTone(item.badgeTone)}
-              wrap
-              className="font-bold max-w-full"
-            >
-              {item.tierLabel}
-            </StatusBadge>
-            {target.transferValueState === 'capped' && (
-              <StatusBadge tone="warning" wrap className="max-w-full">
-                Not For Sale
-              </StatusBadge>
-            )}
-            {target.hasAgreedFutureTransfer === true && (
-              <StatusBadge
-                tone="warning"
-                wrap
-                className="max-w-full"
-                title={(() => {
-                  const dest = target.agreedTransferClub?.trim();
-                  const dt = target.agreedTransferDate?.trim();
-                  const base = dest
-                    ? `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry for ${dest}${dt ? ` (${dt})` : ''}`
-                    : `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry${dt ? ` (${dt})` : ''}`;
-                  return `${base}. FM27 save contract chains can include unaccepted offers, so this does not prove an agreed move.`;
-                })()}
-              >
-                {(() => {
-                  const dest = target.agreedTransferClub?.trim();
-                  const dt = target.agreedTransferDate?.trim();
-                  if (dest && dt) return `Future Contract Entry · ${dest} (${dt})`;
-                  if (dest) return `Future Contract Entry · ${dest}`;
-                  if (dt) return `Future Contract Entry (${dt})`;
-                  return 'Future Contract Entry';
-                })()}
-              </StatusBadge>
-            )}
-            {eligibility.shortBadgeLabel && (
-              <StatusBadge tone="warning" wrap className="max-w-full">
-                {eligibility.shortBadgeLabel}
-              </StatusBadge>
-            )}
-            {eligibility.hasEuEeaPassport &&
-              (passportFilter === 'EU_EEA' || eligibility.hasDualNationality) && (
-                <StatusBadge tone="positive" wrap className="max-w-full">
-                  EU / EEA Passport
-                </StatusBadge>
-              )}
-            {eligibility.needsNoWorkPermit &&
-              (passportFilter === 'NO_WORK_PERMIT' || eligibility.hasDualNationality) && (
-                <StatusBadge tone="positive" wrap className="max-w-full">
-                  No Work Permit
-                </StatusBadge>
-              )}
-            {item.willingness && item.willingness.verdict !== 'Unknown' && (
-              <StatusBadge
-                wrap
-                className="max-w-full"
-                tone={
-                  item.willingness.verdict === 'Likely'
-                    ? 'positive'
-                    : item.willingness.verdict === 'Possible'
-                      ? 'warning'
-                      : 'critical'
-                }
-              >
-                Rep: {item.willingness.verdict}
-              </StatusBadge>
-            )}
-            {(showLoanRealismBadge ||
-              item.budget.dealRoute === 'loan_option' ||
-              item.target.isLoanCandidate) &&
-              item.loanRealism && (
-                <StatusBadge
-                  wrap
-                  className="max-w-full"
-                  tone={
-                    item.loanRealism.verdict === 'Realistic'
-                      ? 'positive'
-                      : item.loanRealism.verdict === 'Stretch'
-                        ? 'warning'
-                        : 'critical'
-                  }
-                >
-                  {item.loanRealism.badgeLabel}
-                </StatusBadge>
-              )}
-            {diffBadges.map((badge, idx) => (
-              <StatusBadge
-                key={`${badge.kind}-${idx}`}
-                tone={badge.tone}
-                wrap
-                className="max-w-full"
-              >
-                {badge.label}
-              </StatusBadge>
-            ))}
-          </div>
+                    Rep: {item.willingness.verdict}
+                  </StatusBadge>
+                )}
+                {(showLoanRealismBadge ||
+                  item.budget.dealRoute === 'loan_option' ||
+                  item.target.isLoanCandidate) &&
+                  item.loanRealism && (
+                    <StatusBadge
+                      wrap
+                      className="max-w-full"
+                      tone={
+                        item.loanRealism.verdict === 'Realistic'
+                          ? 'positive'
+                          : item.loanRealism.verdict === 'Stretch'
+                            ? 'warning'
+                            : 'critical'
+                      }
+                    >
+                      {item.loanRealism.badgeLabel}
+                    </StatusBadge>
+                  )}
+              </>
+            }
+          />
           {eligibility.fifaMinorWarning && (
             <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-200 flex items-start gap-1.5">
               <AlertTriangle
@@ -837,22 +929,12 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
             onLogAgentQuote ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
           } gap-1.5 pt-1 border-t border-slate-800/80`}
         >
-          <ToggleButton
-            pressed={inCompareTray}
-            aria-label={buildVisiblePrefixAriaLabel(
-              inCompareTray ? 'In Tray' : 'Tray',
-              `for ${target.name}`,
-              ' ',
-            )}
-            onClick={() => onToggleCompareTray(target)}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] min-w-0 max-w-full inline-flex items-center justify-center rounded-lg border px-2 py-1 type-meta font-semibold whitespace-normal text-center leading-tight transition cursor-pointer ${
-              inCompareTray
-                ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
-                : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
-            }`}
-          >
-            {inCompareTray ? 'In Tray' : '+ Tray'}
-          </ToggleButton>
+          <CompareTrayToggleButton
+            inCompareTray={inCompareTray}
+            playerName={target.name}
+            onToggle={() => onToggleCompareTray(target)}
+            layoutClassName="desktop-shell:min-h-[32px] min-w-0 type-meta"
+          />
           <button
             type="button"
             onClick={() => onCompareTarget(target)}
@@ -962,95 +1044,38 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
           }`}
         >
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-start gap-2 min-w-0">
-              <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isCardSelected}
-                  onChange={() => onToggleSelect(entryId)}
-                  aria-label={`Select ${target.name}`}
-                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-900/95 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-                />
-              </label>
-              <div className="min-w-[8rem] flex-1">
-                <SectionHeading level={3} scale="card" className="text-white">
-                  <button
-                    type="button"
-                    onClick={() => onOpenTargetCard(target)}
-                    className="inline-flex items-center min-h-[36px] desktop-shell:min-h-6 max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
+            <ShortlistCardHeader
+              selectionId={entryId}
+              isCardSelected={isCardSelected}
+              onToggleSelect={onToggleSelect}
+              name={target.name}
+              onOpen={() => onOpenTargetCard(target)}
+              position={target.primaryPosition}
+              age={target.age}
+              club={target.currentClub || 'Free Agent'}
+              nationality={target.nationality}
+              secondNationality={target.secondNationality}
+            />
+            <ShortlistTargetBadgeRow
+              tierTone={advice.badgeTone}
+              tierLabel={advice.tierLabel}
+              target={target}
+              diffBadges={diffBadges}
+              unavailableBadge={
+                customUnavailableReason && target.transferValueState !== 'capped' ? (
+                  <StatusBadge
+                    tone={customUnavailableReason === 'dismissed' ? 'neutral' : 'critical'}
+                    wrap
+                    className="max-w-full"
                   >
-                    {target.name}
-                  </button>
-                </SectionHeading>
-                {(() => {
-                  const cardMeta = formatShortlistCardMetadata({
-                    position: target.primaryPosition,
-                    age: target.age,
-                    club: target.currentClub || 'Free Agent',
-                    nationality: target.nationality,
-                    secondNationality: target.secondNationality,
-                  });
-                  return (
-                    <p className="type-body text-slate-400 break-words" title={cardMeta.fullText}>
-                      <span className="font-mono font-semibold text-emerald-300">
-                        {cardMeta.position}
-                      </span>{' '}
-                      · {cardMeta.ageLabel} · {cardMeta.clubLabel} · {cardMeta.nationalityLabel}
-                    </p>
-                  );
-                })()}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <StatusBadge
-                tone={getShortlistTierTone(advice.badgeTone)}
-                wrap
-                className="font-bold max-w-full"
-              >
-                {advice.tierLabel}
-              </StatusBadge>
-              {target.transferValueState === 'capped' && (
-                <StatusBadge tone="warning" wrap className="max-w-full">
-                  Not For Sale
-                </StatusBadge>
-              )}
-              {customUnavailableReason && target.transferValueState !== 'capped' && (
-                <StatusBadge
-                  tone={customUnavailableReason === 'dismissed' ? 'neutral' : 'critical'}
-                  wrap
-                  className="max-w-full"
-                >
-                  {customQuoteBadge?.label ??
-                    (customUnavailableReason === 'not_interested' ? 'Not Interested' : 'Dismissed')}
-                </StatusBadge>
-              )}
-              {target.hasAgreedFutureTransfer === true && (
-                <StatusBadge
-                  tone="warning"
-                  wrap
-                  className="max-w-full"
-                  title={
-                    target.agreedTransferClub
-                      ? `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry for ${target.agreedTransferClub}${target.agreedTransferDate ? ` on ${target.agreedTransferDate}` : ''}. FM27 save contract chains can include unaccepted offers, so this does not prove an agreed move.`
-                      : 'Unconfirmed future contract entry. FM27 save contract chains can include unaccepted offers, so this does not prove an agreed move.'
-                  }
-                >
-                  {target.agreedTransferClub
-                    ? `Future Contract Entry · ${target.agreedTransferClub}`
-                    : 'Future Contract Entry'}
-                </StatusBadge>
-              )}
-              {diffBadges.map((badge, idx) => (
-                <StatusBadge
-                  key={`${badge.kind}-${idx}`}
-                  tone={badge.tone}
-                  wrap
-                  className="max-w-full"
-                >
-                  {badge.label}
-                </StatusBadge>
-              ))}
-            </div>
+                    {customQuoteBadge?.label ??
+                      (customUnavailableReason === 'not_interested'
+                        ? 'Not Interested'
+                        : 'Dismissed')}
+                  </StatusBadge>
+                ) : undefined
+              }
+            />
           </div>
 
           <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80">
@@ -1101,22 +1126,12 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
           )}
 
           <div className="relative z-10 flex flex-wrap gap-1.5 pt-1 border-t border-slate-800/80">
-            <ToggleButton
-              pressed={inCompareTray}
-              aria-label={buildVisiblePrefixAriaLabel(
-                inCompareTray ? 'In Tray' : 'Tray',
-                `for ${target.name}`,
-                ' ',
-              )}
-              onClick={() => onToggleCompareTray(target)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-fit max-w-full inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold whitespace-normal text-center leading-tight transition cursor-pointer ${
-                inCompareTray
-                  ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
-                  : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
-              }`}
-            >
-              {inCompareTray ? 'In Tray' : '+ Tray'}
-            </ToggleButton>
+            <CompareTrayToggleButton
+              inCompareTray={inCompareTray}
+              playerName={target.name}
+              onToggle={() => onToggleCompareTray(target)}
+              layoutClassName="desktop-shell:min-h-[36px] flex-1 min-w-fit text-xs"
+            />
             <button
               type="button"
               onClick={() => onCompareTarget(target)}
@@ -1151,46 +1166,19 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
           }`}
         >
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-start gap-2 min-w-0">
-              <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isCardSelected}
-                  onChange={() => onToggleSelect(entryId)}
-                  aria-label={`Select ${player.name}`}
-                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-900/95 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-                />
-              </label>
-              <div className="min-w-[8rem] flex-1">
-                <SectionHeading level={3} scale="card" className="text-white">
-                  <button
-                    type="button"
-                    onClick={() => onSelectPlayer?.(player)}
-                    className="block max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
-                  >
-                    {player.name}
-                  </button>
-                </SectionHeading>
-                {(() => {
-                  const cardMeta = formatShortlistCardMetadata({
-                    position: player.position,
-                    age: player.age,
-                    club: clubName || 'Managed Squad',
-                    nationality: player.nation,
-                  });
-                  return (
-                    <p className="type-body text-slate-400 break-words" title={cardMeta.fullText}>
-                      <span className="font-mono font-semibold text-emerald-300">
-                        {cardMeta.position}
-                      </span>{' '}
-                      · {cardMeta.ageLabel} · {cardMeta.clubLabel} · {cardMeta.nationalityLabel}
-                    </p>
-                  );
-                })()}
-              </div>
-            </div>
+            <ShortlistCardHeader
+              selectionId={entryId}
+              isCardSelected={isCardSelected}
+              onToggleSelect={onToggleSelect}
+              name={player.name}
+              onOpen={() => onSelectPlayer?.(player)}
+              position={player.position}
+              age={player.age}
+              club={clubName || 'Managed Squad'}
+              nationality={player.nation}
+            />
             <div className="flex flex-wrap items-center gap-1.5">
-              <StatusBadge tone="neutral" className="font-bold">
+              <StatusBadge tone="neutral" wrap className="font-bold max-w-full">
                 {player.status || 'Squad'}
               </StatusBadge>
             </div>
@@ -1222,22 +1210,12 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
           </div>
 
           <div className="relative z-10 grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
-            <ToggleButton
-              pressed={inCompareTray}
-              aria-label={buildVisiblePrefixAriaLabel(
-                inCompareTray ? 'In Tray' : 'Tray',
-                `for ${player.name}`,
-                ' ',
-              )}
-              onClick={() => onToggleCompareTray(compareTarget)}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
-                inCompareTray
-                  ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
-                  : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
-              }`}
-            >
-              {inCompareTray ? 'In Tray' : '+ Tray'}
-            </ToggleButton>
+            <CompareTrayToggleButton
+              inCompareTray={inCompareTray}
+              playerName={player.name}
+              onToggle={() => onToggleCompareTray(compareTarget)}
+              layoutClassName="desktop-shell:min-h-[36px] min-w-0 text-xs"
+            />
             {onRemoveFromShortlist && (
               <button
                 type="button"

@@ -1894,9 +1894,12 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       assert.ok(screen.getByText('Wout Agreed'));
       fireEvent.change(searchInput, { target: { value: '' } });
 
-      // 7. Switch to custom shortlist -> CustomShortlistEntryCard renders Future Contract Entry badge
+      // 7. Switch to custom shortlist -> CustomShortlistEntryCard renders Future Contract Entry badge with club & date
       fireEvent.click(screen.getByRole('button', { name: /R774 Watchlist/i }));
-      assert.match(harness.document.body.textContent ?? '', /Future Contract Entry · Club Brugge/);
+      assert.match(
+        harness.document.body.textContent ?? '',
+        /Future Contract Entry · Club Brugge \(01\/07\/2027\)/,
+      );
     } finally {
       harness.window.localStorage.removeItem('fm27_role_weight_profiles_v1');
     }
@@ -2237,11 +2240,17 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
         tierLabel: 'Watch · Fee/Wage Blocked',
       }),
     ]);
+    const squadPlayer = makeComponentPlayer({
+      id: 'sq-r811',
+      uid: 81102,
+      name: 'Bukayo Saka',
+      status: 'First Team Starter',
+    });
     const customList: ShortlistRecord = {
       id: 'sl-r811',
       name: 'Wonderkids',
       description: 'U18 targets',
-      playerIds: [String(foreignMinor.uid)],
+      playerIds: [String(foreignMinor.uid), squadPlayer.id],
       createdAt: '2026-08-01',
     };
 
@@ -2254,6 +2263,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
           managedClubCountry="England"
           saveDate="15/08/2026"
           shortlists={[customList]}
+          players={[squadPlayer]}
           onRemoveFromShortlist={() => {}}
           handleAskAnalystCompareShortlist={() => {}}
           handleOpenTargetCard={() => {}}
@@ -2283,7 +2293,9 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     const customTierBadge = screen.getByText('Watch · Fee/Wage Blocked');
     assert.ok(customTierBadge.className.split(/\s+/).includes('whitespace-normal'));
 
-    const removeBtn = screen.getByRole('button', { name: 'Remove' });
+    const removeBtns = screen.getAllByRole('button', { name: 'Remove' });
+    assert.equal(removeBtns.length, 2);
+    const removeBtn = removeBtns[0];
     const customFooter = removeBtn.parentElement;
     assert.ok(customFooter);
     const customFooterTokens = customFooter.className.split(/\s+/);
@@ -2291,9 +2303,10 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.ok(customFooterTokens.includes('flex-wrap'));
     assert.equal(customFooterTokens.includes('grid-cols-3'), false);
 
+    const compareBtns = screen.getAllByRole('button', { name: 'Compare' });
     for (const btn of [
       screen.getByRole('button', { name: /Tray for Estevao Willian/i }),
-      screen.getByRole('button', { name: 'Compare' }),
+      compareBtns[0],
       removeBtn,
     ]) {
       const tokens = btn.className.split(/\s+/);
@@ -2303,6 +2316,17 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       assert.ok(tokens.includes('max-w-full'));
       assert.ok(tokens.includes('whitespace-normal'));
     }
+
+    // R894: Squad-player branch in CustomShortlistEntryCard also wraps its status badge and compare tray button
+    const squadStatusBadge = screen.getByText('First Team Starter');
+    const squadBadgeTokens = squadStatusBadge.className.split(/\s+/);
+    assert.ok(squadBadgeTokens.includes('whitespace-normal'));
+    assert.ok(squadBadgeTokens.includes('max-w-full'));
+
+    const squadTrayBtn = screen.getByRole('button', { name: /Tray for Bukayo Saka/i });
+    const squadTrayTokens = squadTrayBtn.className.split(/\s+/);
+    assert.ok(squadTrayTokens.includes('whitespace-normal'));
+    assert.ok(squadTrayTokens.includes('max-w-full'));
   });
 
   test('R838: removes single-line truncation on shortlist card metadata, section headings, and mobile subtitles and wraps badges', () => {

@@ -137,7 +137,7 @@ test('R137: buildCompactEdgeChips formats surname winners and Even ties cleanly'
     {
       category: 'Wage Value',
       winner: 'right',
-      winnerName: 'Kobe Maes',
+      winnerName: 'Virgil van Dijk',
       detail: 'Lower weekly wage',
     },
     { category: 'Output', winner: 'even', winnerName: 'Even', detail: 'Matched per-90 output' },
@@ -145,7 +145,7 @@ test('R137: buildCompactEdgeChips formats surname winners and Even ties cleanly'
 
   assert.deepEqual(
     chips.map((c) => c.shortLabel),
-    ['Role Fit: Peeters', 'Wage Value: Maes', 'Output: Even'],
+    ['Role Fit: Peeters', 'Wage Value: van Dijk', 'Output: Even'],
   );
   assert.equal(chips[0].winner, 'left');
   assert.equal(chips[1].winner, 'right');

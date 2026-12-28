@@ -451,7 +451,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|browserStorage|checkpointStageLabel|clubKey|playerIdentity|feedbackBus|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|browserStorage|checkpointStageLabel|clubKey|playerIdentity|playerSurname|feedbackBus|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray|valueGuards)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -723,7 +723,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|uploadMetrics|fmSaveUiHelpers|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|services[\\/]saveCacheDb\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|uploadMetrics|fmSaveUiHelpers|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|hooks[\\/]useCancellableAiRequest\.ts|services[\\/]saveCacheDb\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -921,7 +921,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]squad[\\/]SquadStatsNotice\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useCancellableAiRequest|useDeveloperDiagnostics|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]squad[\\/]SquadStatsNotice\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

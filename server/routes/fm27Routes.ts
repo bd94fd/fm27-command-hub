@@ -65,18 +65,13 @@ import {
 import { extractStructuredJsonObject, normalizeTacticalChatHistory } from '../jsonExtractor.ts';
 import { attachServerAccuracyWarnings } from '../accuracyValidator.ts';
 import { validateAiRouteResponseContract } from '../responseContract.ts';
+import { isPlainObject } from '../valueGuards.ts';
 import { mergeRouteAnalystCitations } from '../../src/utils/analystCitations.ts';
 
 const AI_KEY_MISSING_RESPONSE = {
   code: 'AI_KEY_MISSING',
   error: 'Live AI briefings are unavailable on this server right now.',
 } as const;
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return (
-    value !== null && typeof value === 'object' && !Array.isArray(value) && !Buffer.isBuffer(value)
-  );
-}
 
 function isOptionalString(value: unknown): value is string | undefined {
   return value === undefined || typeof value === 'string';

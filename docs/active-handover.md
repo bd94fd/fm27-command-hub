@@ -5,9 +5,9 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
 ## Live Status
 
 - **Repository:** `bd94fd/fm27-command-hub` (default branch `main`)
-- **Last Updated:** 27 December 2026 (`Roadmap: R893`)
-- **Roadmap Status:** Complete (`R01`–`R893` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
-- **Next Roadmap Number:** **`Roadmap: R894`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
+- **Last Updated:** 27 December 2026 (`Roadmap: R894`)
+- **Roadmap Status:** Complete (`R01`–`R894` done; `0` open items · v1.1.0; `ROADMAP.md` trimmed to ~50 KB with `R661`–`R714` archived in `docs/roadmap-2026-12-23.md`)
+- **Next Roadmap Number:** **`Roadmap: R895`** (always verify the latest `Roadmap: R<N>` on `main` and check `gh pr list --state open` before opening a PR)
 - **Latest Real-Save Verification (`Kvv Zelzate 3.10.27.fm`, 257.2 MB, headless Chromium on Linux desktop — not physical phone):**
   - `smoke:e2e`: **56/56 pass** (desktop + mobile backup, wipe, restore, reload)
   - `offline:check`: **29/29 pass** (including full offline decode with zero signal)
@@ -20,6 +20,8 @@ Persistent queue of remaining work across all 14 loops so new chats never lose t
   1. Add `Kvv Zelzate 3.10.27.fm` (SHA-256 `b84ae3cf...`) to `tests/fixtures/real-saves/manifest.json` via `scripts/real-save-manifest.py` (with `fmsave` venv) — requires the local `.fm` save file on the user's machine (not committed in the repo).
 
 ### Recent Merged PRs
+
+- **`Roadmap: R894`** — Improve Code Health (consolidated five groups of duplicated production helpers, AI error handling, share decoding, shortlist card markup, and surname particle lists): added zero-dependency `src/utils/valueGuards.ts` and `server/valueGuards.ts` (registered in `vite.config.ts` `shared-lazy-leaf-helpers`), replaced duplicated finite-number/coercion/name/`isRecord`/`isPlainObject`/`normalizeNonEmpty` guards and removed redundant `getPositionGroup` wrappers; added `createAiRequestTimeoutError` and `handle.resolveFailure` in `src/hooks/useCancellableAiRequest.ts` adopted by `MatchLogArchive.tsx`, `SaveSnapshotDiffPanel.tsx`, and `useAnalystDispatch.ts`; delegated `decodeShareSummary` to `decodeClubFields` in `src/utils/shareSummary.ts`; extracted module-private `ShortlistCardHeader`, `ShortlistTargetBadgeRow`, and `CompareTrayToggleButton` in `src/components/recruitment/ShortlistView.tsx` (aligning R771 `Future Contract Entry` dates and R811 squad-player wrapping); and unified the 21-particle `SURNAME_PARTICLES` set and `formatPlayerSurname` in `src/utils/playerSurname.ts` across `SelectionCompareDock.tsx`, `mobilePitchLayout.ts`, and `headToHeadViewHelpers.ts`.
 
 - **`Roadmap: R893`** — Improve Code Health (bundled dead props, unreachable toast plumbing, and 14 unused exports cleanup, zero runtime or visual behaviour changes): removed superseded legacy props from `SquadCompareView` (`comparePlayerA`, `comparePlayerB`, `setCompareAId`, `setCompareBId`), `PitchPositionCoverSheet` (`shortlistCandidates`), `AnalystComposer` (controlled `messageInput` + `isControlled` branch, keeping `initialMessageInput`/`onMessageInputChange` actively used by `AutoSyncWorkspace`), `useFmFileIngest` (`messageInput` option), and `AppMainContent`/`BackgroundSyncPill` (`backgroundSyncStatus`/`status`); removed dead controlled-toast plumbing and unreachable fallback `FeedbackToastHost` in `AppOverlays` + hardcoded `feedbackMessage={null}` in `CommandHubApp` along with four zero-caller props (`saveCompatibility` in `KnowledgeBasePanel`, `disableWindowEscape` in `MobileSheetFrame`, `initialFilter` in `ShortlistView`, `maxCachedSaves` in `SaveLibraryDrawer`); deleted eight unused FIFA eligibility exports in `src/utils/fifaEligibility.ts` (migrating unique edge cases to `evaluateTargetEligibility`); deleted six unused exports (`scorePaletteItem`, `formatSignedMoneyDelta`, `formatSignedCurrency`, `durabilityBadgeClass` in `squadBadges.tsx`, default export in `FinanceScenarioPanel.tsx`, `SquadViewFileFormat`) and updated `scripts/check-formatting-contract.mjs` plus all affected unit and component test suites.
 

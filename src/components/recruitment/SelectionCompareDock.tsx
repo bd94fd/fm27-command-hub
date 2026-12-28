@@ -17,6 +17,7 @@ import {
   resolveCompareTrayComparable,
 } from '../../utils/headToHeadComparison';
 import { isPlayerRecord } from '../../utils/comparisonPlayerNormalizer';
+import { formatPlayerSurname } from '../../utils/playerSurname';
 import { isScoutTargetTracked } from '../../services/fmStorage';
 import { useCompareTray } from '../../context/CompareTrayContext';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -48,35 +49,8 @@ const TRAY_MODE_TABS: readonly { id: TraySheetMode; label: string }[] = [
   { id: 'bars', label: 'Bars' },
 ];
 
-const SURNAME_PARTICLES = new Set([
-  'al',
-  'da',
-  'de',
-  'del',
-  'della',
-  'den',
-  'der',
-  'di',
-  'du',
-  'el',
-  'la',
-  'le',
-  'st',
-  'st.',
-  'ten',
-  'ter',
-  'van',
-  'von',
-]);
-
 export function formatCompactPlayerSurname(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length <= 1) return parts[0] ?? '';
-  const prev = parts[parts.length - 2].toLowerCase();
-  if (parts.length >= 2 && SURNAME_PARTICLES.has(prev)) {
-    return `${parts[parts.length - 2]} ${parts[parts.length - 1]}`;
-  }
-  return parts[parts.length - 1];
+  return formatPlayerSurname(fullName);
 }
 
 export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.memo(

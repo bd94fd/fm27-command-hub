@@ -1,4 +1,5 @@
 import { MAX_JOURNEY_REPORT_PAYLOAD_CHARS, MAX_MATCH_DEBRIEF_PAYLOAD_CHARS } from './config.ts';
+import { isPlainObject } from './valueGuards.ts';
 
 export interface CompactJsonOptions {
   maxChars: number;
@@ -60,10 +61,6 @@ const JOURNEY_TRIM_PRIORITY = [
   'governanceCheckpoint',
   'tacticalShift',
 ] as const;
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function safeStringify(value: unknown): string | null {
   try {

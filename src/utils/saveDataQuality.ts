@@ -1,6 +1,7 @@
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { auditDecoderFieldCoverage } from './decoderFieldCoverage';
 import { extractDegradedSaveSections } from './fm27SaveCompatibility';
+import { isFiniteNumber as isNumber } from './valueGuards';
 
 export type DataQualitySeverity = 'ok' | 'info' | 'warn' | 'critical';
 
@@ -39,10 +40,6 @@ export interface SaveDataQualityReport {
   warnings: string[];
   missingSections: string[];
   degradedSections: string[];
-}
-
-function isNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
 }
 
 function isText(value: unknown): value is string {

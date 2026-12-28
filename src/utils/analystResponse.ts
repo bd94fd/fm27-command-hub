@@ -6,6 +6,7 @@ import {
   isOopOnlyFm27Role,
   isRetiredFm24Role,
 } from './fm27AccuracyCheck';
+import { isRecord } from './storeSchemaGuards';
 
 export const ANALYST_SQUAD_STATUSES = [
   'Starter',
@@ -66,9 +67,6 @@ export interface AnalystChatResponse {
   /** Repairs the parser had to make. Empty means the model answered in the documented shape. */
   issues: string[];
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 

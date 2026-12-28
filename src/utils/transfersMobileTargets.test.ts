@@ -128,8 +128,14 @@ test('R473: ShortlistView toolbar controls enforce 44px mobile height with min-w
     shortlistViewSource.match(/flex flex-wrap items-start gap-2 min-w-0/g) ?? [];
   assert.equal(
     wrappingCardHeaders.length,
+    1,
+    `Expected shared ShortlistCardHeader in ShortlistView to use flex-wrap, found ${wrappingCardHeaders.length}`,
+  );
+  const cardHeaderUsages = shortlistViewSource.match(/<ShortlistCardHeader\b/g) ?? [];
+  assert.equal(
+    cardHeaderUsages.length,
     3,
-    `Expected all 3 full ShortlistView card headers to use flex-wrap, found ${wrappingCardHeaders.length}`,
+    `Expected all 3 full ShortlistView card headers to use shared ShortlistCardHeader, found ${cardHeaderUsages.length}`,
   );
 });
 

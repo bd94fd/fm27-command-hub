@@ -1,4 +1,5 @@
 import type { SaveLoadBenchmarkRecord } from './saveLoadBenchmark';
+import { toPositiveRoundedInt as positive } from './valueGuards';
 
 export interface DecodeStepProfile {
   key: string;
@@ -45,10 +46,6 @@ const STEP_LABELS: Record<string, string> = {
   step_5_fixtures: 'Fixtures & results',
   step_5_2_league_table: 'League table',
 };
-
-function positive(value: number | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
-}
 
 function duration(
   marks: SaveLoadBenchmarkRecord['marksMs'],

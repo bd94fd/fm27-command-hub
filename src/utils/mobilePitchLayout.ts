@@ -12,6 +12,7 @@ import {
   type SolvedSlot,
 } from './bestXiSolver';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
+import { formatPlayerSurname } from './playerSurname';
 
 export interface MobilePitchCoord {
   slotId: string;
@@ -195,44 +196,11 @@ export function resolveMobilePitchCoordinates(
   return resolved;
 }
 
-const SURNAME_PARTICLES = new Set([
-  'van',
-  'von',
-  'de',
-  'del',
-  'della',
-  'di',
-  'da',
-  'dos',
-  'das',
-  'el',
-  'al',
-  'le',
-  'la',
-  'st',
-  'st.',
-  'san',
-  'ter',
-  'ten',
-  'den',
-]);
-
 /**
  * Extracts a crisp, readable surname for compact mobile pitch badges.
  */
 export function formatMobileSurname(fullName: string): string {
-  const cleaned = (fullName || '').trim().replace(/\s+/g, ' ');
-  if (!cleaned) return 'Empty';
-  const parts = cleaned.split(' ');
-  if (parts.length === 1) return parts[0];
-
-  const last = parts[parts.length - 1];
-  const prev = parts[parts.length - 2];
-  if (prev && SURNAME_PARTICLES.has(prev.toLowerCase())) {
-    const combined = `${prev} ${last}`;
-    if (combined.length <= 12) return combined;
-  }
-  return last;
+  return formatPlayerSurname(fullName, { emptyFallback: 'Empty', maxCombinedLength: 12 });
 }
 
 export interface BenchRailEntry {

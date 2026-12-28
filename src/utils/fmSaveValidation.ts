@@ -1,4 +1,5 @@
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
+import { isRecord } from './storeSchemaGuards';
 
 export type FmSaveValidationMode = 'full' | 'checkpoint';
 
@@ -30,10 +31,6 @@ export class FmSaveValidationError extends Error {
 type ValidationContext = {
   issues: FmSaveValidationIssue[];
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;

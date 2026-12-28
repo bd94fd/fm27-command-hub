@@ -13,7 +13,7 @@ import {
   type ClubDnaPillarWeights,
 } from './clubDnaWeightsSchema';
 import { parseFmPositionSet, type CanonicalFmPositionCode } from './fmPositionParser';
-import { getPositionGroup } from './recruitmentHelpers';
+import { classifyPositionGroup } from './positionGroup';
 
 export {
   DEFAULT_CLUB_DNA_WEIGHTS,
@@ -172,7 +172,7 @@ function readAttr(attrs: ClubDnaAttributeInput | undefined, key: string): number
 }
 
 function computePillarScores(
-  posGroup: ReturnType<typeof getPositionGroup>,
+  posGroup: ReturnType<typeof classifyPositionGroup>,
   attrs: ClubDnaAttributeInput | undefined,
 ): ClubDnaEvaluationResult['pillarScores'] {
   const r = (k: string) => readAttr(attrs, k);
@@ -284,7 +284,7 @@ function computePillarComposite(
 }
 
 function computeDivisionCalibrationBonus(
-  posGroup: ReturnType<typeof getPositionGroup>,
+  posGroup: ReturnType<typeof classifyPositionGroup>,
   attrs: ClubDnaAttributeInput | undefined,
   divisionBenchmarks?: DivisionBenchmarks | null,
 ): number {
@@ -307,7 +307,7 @@ function computeDivisionCalibrationBonus(
 }
 
 function scoreArchetypeBest(
-  posGroup: ReturnType<typeof getPositionGroup>,
+  posGroup: ReturnType<typeof classifyPositionGroup>,
   posCodes: ReadonlySet<CanonicalFmPositionCode>,
   attrs: ClubDnaAttributeInput | undefined,
 ): {
@@ -353,7 +353,7 @@ function scoreArchetypeBest(
 }
 
 function finalizeDnaVectorAndOverall(
-  posGroup: ReturnType<typeof getPositionGroup>,
+  posGroup: ReturnType<typeof classifyPositionGroup>,
   attrs: ClubDnaAttributeInput | undefined,
   bestArchRaw: number | null,
   customPillarComposite: number | null,
@@ -388,7 +388,7 @@ export function evaluatePlayerClubDna(
   pillarWeights: ClubDnaPillarWeights = DEFAULT_CLUB_DNA_WEIGHTS,
   divisionBenchmarks?: DivisionBenchmarks | null,
 ): ClubDnaEvaluationResult {
-  const posGroup = getPositionGroup(position || 'MC');
+  const posGroup = classifyPositionGroup(position || 'MC');
   const posCodes = parseFmPositionSet(position);
   const pillarScores = computePillarScores(posGroup, attrs);
   const customPillarComposite = computePillarComposite(pillarScores, pillarWeights);
@@ -482,7 +482,7 @@ const OUTFIELD_BENCHMARK_KEYS = ['pace', 'stamina', 'passing', 'tackling', 'deci
 
 function matchesCandidateArchetype(
   a: StrategicDnaArchetypeDefinition,
-  posGroup: ReturnType<typeof getPositionGroup>,
+  posGroup: ReturnType<typeof classifyPositionGroup>,
   posCodes: ReadonlySet<CanonicalFmPositionCode>,
 ): boolean {
   if (posGroup === 'GK') return a.id === 'SWEEPER_KEEPER_WALL';
@@ -515,7 +515,7 @@ export function evaluatePlayerClubDnaScore(
   pillarWeights: ClubDnaPillarWeights = DEFAULT_CLUB_DNA_WEIGHTS,
   divisionBenchmarks?: DivisionBenchmarks | null,
 ): number | null {
-  const posGroup = getPositionGroup(position || 'MC');
+  const posGroup = classifyPositionGroup(position || 'MC');
   const posCodes = parseFmPositionSet(position);
   const customPillarComposite = computePillarComposite(
     computePillarScores(posGroup, attrs),

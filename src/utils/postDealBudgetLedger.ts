@@ -27,6 +27,11 @@ import type { CompactPlayerSnapshot, SaveHistoryPoint } from '../services/saveCa
 import { filterPendingAgreedIncomingDeals } from './agreedDealsFilter';
 import { parseFmDate } from './fmDate';
 import {
+  normalizeNameKey,
+  toPositiveRoundedInt as toFiniteNonNeg,
+  toRoundedFiniteOrNull as toFiniteOrNull,
+} from './valueGuards';
+import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
   formatCompactWeeklyWageOrZero,
@@ -127,18 +132,6 @@ export interface PostDealBudgetLedgerInput {
 
 const DEFAULT_LOAN_FEE_MONTHS = 10;
 const INACTIVE_OFFER_STATUS_RE = /\b(reject|withdraw|cancel|declin|collaps|expir|refus)/i;
-
-function normalizeNameKey(name: string | null | undefined): string {
-  return (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-function toFiniteNonNeg(value: number | null | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
-}
-
-function toFiniteOrNull(value: number | null | undefined): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
-}
 
 function readValidPlayerUid(uid?: number | null): number | null {
   return typeof uid === 'number' && Number.isFinite(uid) && uid > 0 ? uid : null;

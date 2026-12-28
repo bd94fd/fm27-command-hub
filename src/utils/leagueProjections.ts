@@ -18,6 +18,7 @@ import type {
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import type { StandingsZone } from './divisionComparison';
 import { formatOrdinal } from './formatting';
+import { normalizeNameKey as normalizeName } from './valueGuards';
 
 export { formatOrdinal };
 
@@ -136,10 +137,6 @@ export interface SeasonTrajectoryResult {
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, value));
-}
-
-function normalizeName(name: string | null | undefined): string {
-  return (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function resolveRowUid(row: LeagueTableRow, index: number): number {

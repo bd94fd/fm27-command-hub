@@ -8,7 +8,7 @@ import {
   isDeviceOffline,
   parseJsonApiResponse,
 } from '../utils/apiResponse';
-import { captureEvent, classifyAiFailure, reportStorageWriteFailure } from '../utils/telemetry';
+import { captureEvent, reportStorageWriteFailure } from '../utils/telemetry';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { SectionHeading } from './ui/SectionHeading';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
@@ -74,7 +74,7 @@ import {
   restoreDismissedAgentQuote,
 } from '../utils/shortlistAgentQuotesDismissal';
 import { parseFmDate } from '../utils/fmDate';
-import { isAbortError, useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
+import { useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
@@ -470,7 +470,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         }
         return;
       }
-      const { signal, isCurrent, didTimeout, finish } = beginBriefingRequest();
+      const { signal, isCurrent, resolveFailure, finish } = beginBriefingRequest();
       const trigger: 'auto' | 'manual' = silentOnFailure ? 'auto' : 'manual';
       setAiLoading(true);
       setAiError(null);
@@ -534,25 +534,15 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           await putCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey, withTime);
         }
       } catch (err) {
-        if (!isCurrent()) return;
-        const timedOut = didTimeout();
-        if (!timedOut && (signal.aborted || isAbortError(err))) return;
-        const effectiveError = timedOut
-          ? new ApiResponseError('The AI request timed out before finishing.', {
-              status: 408,
-              kind: 'http',
-              retryable: true,
-              reason: 'Client request timeout',
-            })
-          : err;
-        const classified = classifyAiFailure(effectiveError);
+        const failure = resolveFailure(err);
+        if (!failure) return;
         captureEvent('ai_journey_briefing_failed', {
           trigger,
-          reason: classified.reason,
-          http_status: classified.httpStatus,
+          reason: failure.classified.reason,
+          http_status: failure.classified.httpStatus,
         });
         if (!silentOnFailure) {
-          setAiError(formatAiErrorMessage(effectiveError, { surface: 'journey' }));
+          setAiError(formatAiErrorMessage(failure.error, { surface: 'journey' }));
         }
       } finally {
         finish();

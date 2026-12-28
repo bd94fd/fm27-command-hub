@@ -26,6 +26,7 @@ import { formatClubMoney, formatSignedClubMoney, formatWeeklyAmount } from './mo
 import { buildPostDealBudgetLedger, type PostDealBudgetLedger } from './postDealBudgetLedger';
 import { computeSquadWageSubtotal, type SquadWageSubtotal } from './squadWageSubtotal';
 import { computeWeeklyStaffPayroll, formatWeeklyStaffPayroll } from './staffContractHelpers';
+import { toRoundedFiniteOrNull as finiteOrNull } from './valueGuards';
 
 export {
   computeSquadWageSubtotal,
@@ -459,10 +460,6 @@ export function formatFinanceMonthLabel(month: string): string {
   const idx = Number(m[2]) - 1;
   if (idx < 0 || idx > 11) return month;
   return `${SHORT_MONTH_NAMES[idx]} ${m[1]}`;
-}
-
-function finiteOrNull(value: number | null | undefined): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
 }
 
 /**
