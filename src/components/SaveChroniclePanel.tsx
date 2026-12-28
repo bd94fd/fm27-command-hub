@@ -108,7 +108,6 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   const [selectedId, setSelectedId] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'dirty'>('saved');
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
 
   const [draft, setDraft] = useState<ChronicleChapter | null>(null);
   const draftIdRef = useRef<string | null>(null);
@@ -172,7 +171,6 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     pendingDeleteFocusRef.current = null;
     setDraft(null);
     setSaveState('saved');
-    setHasUnsavedChanges(false);
     setChronicleScope('club');
     setSelectedSpellId(null);
     setSelectedId('');
@@ -198,6 +196,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     };
   }, [chronicleStorage.isDemoMode, loadData]);
 
+  const hasUnsavedChanges = saveState !== 'saved';
   useEffect(() => {
     if (!hasUnsavedChanges) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -206,9 +205,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-    };
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
   const recapReport = useSeasonRecapReport({
@@ -322,15 +319,12 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       setDraft(stashed);
       dirtyRef.current = true;
       setSaveState('dirty');
-      setHasUnsavedChanges(true);
       return;
     }
     draftIdRef.current = active?.id ?? null;
     setDraft(active);
     dirtyRef.current = false;
-    const hasPendingOther = pendingDraftsRef.current.size > 0;
-    setSaveState(hasPendingOther ? 'dirty' : 'saved');
-    setHasUnsavedChanges(hasPendingOther);
+    setSaveState(pendingDraftsRef.current.size > 0 ? 'dirty' : 'saved');
   }, [selectedId, scopedChapters]);
 
   // Apply queued focus target after chapter deletion commits to the DOM (WCAG 2.2 SC 2.4.3)
@@ -364,9 +358,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         if (draftIdRef.current === stamped.id) {
           dirtyRef.current = false;
         }
-        const stillUnsaved = dirtyRef.current || pendingDraftsRef.current.size > 0;
-        setSaveState(stillUnsaved ? 'dirty' : 'saved');
-        setHasUnsavedChanges(stillUnsaved);
+        setSaveState(dirtyRef.current || pendingDraftsRef.current.size > 0 ? 'dirty' : 'saved');
         captureEvent('chronicle_chapter_saved', {
           has_notes: stamped.body.trim().length > 0,
           has_date_range: stamped.startDate.trim().length > 0 && stamped.endDate.trim().length > 0,
@@ -375,7 +367,6 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       }
       pendingDraftsRef.current.set(chapterToSave.id, chapterToSave);
       setSaveState('dirty');
-      setHasUnsavedChanges(true);
       reportChronicleStorageFailure('save_chapter', 'put');
       feedback.error('Could not save chapter in browser storage.');
       return null;
@@ -385,13 +376,8 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
   const flushActiveDraftIfDirty = async (startSessionKey: string): Promise<boolean> => {
     if (!draft || !dirtyRef.current) return true;
-    const saved = await persistChapter(draft);
-    if (sessionKeyRef.current !== startSessionKey) return false;
-    if (!saved) {
-      pendingDraftsRef.current.set(draft.id, draft);
-      setHasUnsavedChanges(true);
-    }
-    return true;
+    await persistChapter(draft);
+    return sessionKeyRef.current === startSessionKey;
   };
 
   const handleSelectScope = async (nextScope: ChronicleScope) => {
@@ -466,36 +452,23 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     const targetClubSnaps =
       indexedChronicleData.snapshotsByClub?.get(targetClubScope) ??
       indexedChronicleData.sameClubSnapshots;
-    const earliestSnapDate = targetClubSnaps.find((s) => isValidChronicleDate(s.item.inGameDate))
-      ?.item.inGameDate;
-    let defaultStart: string;
-    let defaultEnd: string;
-    if (chronicleScope === 'all' && activeSpell && !activeSpell.isCurrent) {
-      let latestSnapDate: string | undefined;
-      for (let i = targetClubSnaps.length - 1; i >= 0; i -= 1) {
-        const candidate = targetClubSnaps[i]?.item.inGameDate;
-        if (isValidChronicleDate(candidate)) {
-          latestSnapDate = candidate;
-          break;
-        }
-      }
-      const spellStart = isValidChronicleDate(activeSpell.startDate)
-        ? activeSpell.startDate
-        : (earliestSnapDate ?? '');
-      const spellEnd = isValidChronicleDate(activeSpell.endDate)
+    const validDates = targetClubSnaps.map((s) => s.item.inGameDate).filter(isValidChronicleDate);
+    const earliestSnapDate = validDates[0];
+    const isPastSpell = chronicleScope === 'all' && Boolean(activeSpell && !activeSpell.isCurrent);
+    const fallbackEnd = isPastSpell
+      ? isValidChronicleDate(activeSpell?.endDate)
         ? activeSpell.endDate
-        : (latestSnapDate ?? '');
-      defaultStart = clubChapters.length === 0 ? spellStart : spellEnd;
-      defaultEnd = spellEnd;
-    } else {
-      defaultStart =
-        clubChapters.length === 0 && earliestSnapDate
-          ? earliestSnapDate
-          : saveDate !== '--'
-            ? saveDate
-            : '';
-      defaultEnd = saveDate !== '--' ? saveDate : '';
-    }
+        : (validDates[validDates.length - 1] ?? '')
+      : saveDate !== '--'
+        ? saveDate
+        : '';
+    const firstStart = isPastSpell
+      ? isValidChronicleDate(activeSpell?.startDate)
+        ? activeSpell.startDate
+        : (earliestSnapDate ?? '')
+      : (earliestSnapDate ?? fallbackEnd);
+    const defaultStart = clubChapters.length === 0 ? firstStart : fallbackEnd;
+    const defaultEnd = fallbackEnd;
 
     const created = createDraftChronicleChapter({
       clubName: targetClubName,
@@ -511,9 +484,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       draftIdRef.current = created.id;
       setDraft(created);
       dirtyRef.current = false;
-      const hasPendingOther = pendingDraftsRef.current.size > 0;
-      setSaveState(hasPendingOther ? 'dirty' : 'saved');
-      setHasUnsavedChanges(hasPendingOther);
+      setSaveState(pendingDraftsRef.current.size > 0 ? 'dirty' : 'saved');
       captureEvent('chronicle_chapter_created', { chapter_count: clubChapters.length + 1 });
       feedback.success('Chapter added to Save Chronicle.');
     } else {
@@ -544,7 +515,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     if (draftIdRef.current === id) {
       dirtyRef.current = false;
     }
-    setHasUnsavedChanges(dirtyRef.current || pendingDraftsRef.current.size > 0);
+    setSaveState(dirtyRef.current || pendingDraftsRef.current.size > 0 ? 'dirty' : 'saved');
     const renderedIds = enrichedChapters.map((item) => item.chapter.id);
     const deletedIndex = renderedIds.indexOf(id);
     const remainingIds = renderedIds.filter((cid) => cid !== id);
@@ -661,7 +632,6 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     });
     dirtyRef.current = true;
     setSaveState('dirty');
-    setHasUnsavedChanges(true);
   };
 
   const dateValidation = useMemo(() => {
@@ -712,7 +682,6 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         if (saved) {
           latestAllChapters = latestAllChapters.map((c) => (c.id === saved.id ? saved : c));
         } else {
-          pendingDraftsRef.current.set(id, pendingChapter);
           unpersistedOverrides.set(id, pendingChapter);
         }
       }

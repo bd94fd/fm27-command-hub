@@ -795,6 +795,19 @@ export interface BuildSaveChronicleExportPayloadInput {
   isDemoMode?: boolean;
 }
 
+export function hasMultiClubChronicleData(
+  spells: ReadonlyArray<CareerClubSpell>,
+  chapters: ReadonlyArray<ChronicleChapter>,
+  clubName: string,
+): boolean {
+  const activeClubScope = normalizeChronicleClubScope(clubName);
+  return (
+    spells.length > 1 ||
+    chapters.some((c) => c.clubScope !== activeClubScope) ||
+    (spells.length === 1 && spells[0].clubScope !== activeClubScope && chapters.length > 0)
+  );
+}
+
 export function buildSaveChronicleExportPayload(
   input: BuildSaveChronicleExportPayloadInput,
 ): SaveChronicleExportInput {
