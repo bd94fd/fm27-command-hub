@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { formatPlayerSurname, SURNAME_PARTICLES } from './playerSurname';
+import { foldLatinText, formatPlayerSurname, SURNAME_PARTICLES } from './playerSurname';
 
 describe('playerSurname (R894)', () => {
   test('exports the unified 21-entry SURNAME_PARTICLES set including all five previously drifted particles', () => {
@@ -42,5 +42,32 @@ describe('playerSurname (R894)', () => {
       'Vennegoor',
     );
     assert.equal(formatPlayerSurname('Virgil van Dijk', { maxCombinedLength: 12 }), 'van Dijk');
+  });
+
+  test('foldLatinText folds NFD diacritics and non-NFD Latin letters including ð, ø, ł, đ, ß, æ, œ, þ, ı', () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ['Martin Ødegaard', 'martin odegaard'],
+      ['Rasmus Højlund', 'rasmus hojlund'],
+      ['Pascal Groß', 'pascal gross'],
+      ['Alexander Sørloth', 'alexander sorloth'],
+      ['Robert Lewandowski', 'robert lewandowski'],
+      ['Łukasz Skorupski', 'lukasz skorupski'],
+      ['Filip Đuričić', 'filip duricic'],
+      ['Albert Guðmundsson', 'albert gudmundsson'],
+      ['Oliver Kærgård', 'oliver kaergard'],
+      ['Cœur', 'coeur'],
+      ['Þór', 'thor'],
+      ['Acun Ilıcalı', 'acun ilicali'],
+      ['  GROẞ ÐØŁĐÆŒÞİ  ', 'gross doldaethoi'.replace('doldaethoi', 'doldaeoethi')],
+      ['', ''],
+      ['   ', ''],
+    ];
+    for (const [input, expected] of cases) {
+      assert.equal(
+        foldLatinText(input),
+        expected,
+        `expected foldLatinText(${JSON.stringify(input)})`,
+      );
+    }
   });
 });

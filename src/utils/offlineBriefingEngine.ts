@@ -26,6 +26,7 @@ import {
   formatBucketCompactSummary,
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
+import { foldLatinText } from './playerSurname';
 import {
   formatActiveTransferOffersSummary,
   formatAgreedDealsSummary,
@@ -236,13 +237,6 @@ const joinTop = <T>(
 const formatSlotGap = (slot: { label: string; ipRole: string; oopRole: string }): string =>
   `${slot.label} (${slot.ipRole} IP / ${slot.oopRole} OOP)`;
 
-function normalizeSearchText(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-}
-
 function hasBoundedMatch(haystack: string, needle: string): boolean {
   if (!needle) return false;
   const isAlnum = (c: number) => (c >= 97 && c <= 122) || (c >= 48 && c <= 57);
@@ -260,12 +254,12 @@ function matchNamedSquadPlayers(
 ): PlayerRecord[] {
   const rawQuery = (userQuery || '').trim();
   if (!rawQuery || !players?.length) return [];
-  const normQuery = normalizeSearchText(rawQuery);
+  const normQuery = foldLatinText(rawQuery);
   const normalizedPlayers: Array<readonly [PlayerRecord, string, string]> = [];
   const surnameCounts = new Map<string, number>();
   for (const player of players) {
     if (typeof player?.name !== 'string') continue;
-    const normName = normalizeSearchText(player.name).trim();
+    const normName = foldLatinText(player.name);
     if (!normName) continue;
     const tokens = normName.split(/\s+/);
     const last = tokens[tokens.length - 1] ?? '';

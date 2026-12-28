@@ -7,6 +7,11 @@ import {
   buildLiveTacticalAnalystContext,
   formatCompactPositionRatings,
   incrementPlayerApps,
+  isCaptaincyQuery,
+  isMentoringQuery,
+  isPlayVsInstructionsQuery,
+  isPressingLeadersQuery,
+  isThreeTierDepthQuery,
   LIVE_ANALYST_SOFT_MAX_CHARS,
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
   type PriorityContextBlock,
@@ -7405,4 +7410,376 @@ test('R905: diagnoseTacticalAnalystPayload flags unscrubbed pipe/Markdown CA/PA 
     importedFileContext: importedCsv.promptContext,
   });
   assert.equal(cleanImportReport.privacyAudit.zeroRawCaPa, true);
+});
+
+test('promotes queried P3 analytical blocks to P1 on 25-player and dense 45-player saves while keeping unqueried turns lazy and respecting !gov and R470 guards', () => {
+  // Deterministic query-intent matcher sanity checks
+  assert.equal(isMentoringQuery('Suggest mentoring groups for our youth'), true);
+  assert.equal(isMentoringQuery('Who are our bad influences in the dressing room?'), true);
+  assert.equal(isMentoringQuery('Who is injured?'), false);
+  assert.equal(isMentoringQuery(''), false);
+
+  assert.equal(isPressingLeadersQuery('Who are our pressing leaders?'), true);
+  assert.equal(isPressingLeadersQuery('Show pressures per 90 stats'), true);
+  assert.equal(isPressingLeadersQuery('What is our transfer budget?'), false);
+
+  assert.equal(isCaptaincyQuery('Who should be our next captain?'), true);
+  assert.equal(isCaptaincyQuery('Run a leadership succession audit'), true);
+  assert.equal(isCaptaincyQuery('How are our finances?'), false);
+
+  assert.equal(isThreeTierDepthQuery('Show our 3-tier depth across positions'), true);
+  assert.equal(isThreeTierDepthQuery('Where is our squad depth thinnest?'), true);
+  assert.equal(isThreeTierDepthQuery('Who scored last game?'), false);
+
+  assert.equal(isPlayVsInstructionsQuery('Check play vs instructions alignment'), true);
+  assert.equal(isPlayVsInstructionsQuery('Are we following our team instructions?'), true);
+  assert.equal(isPlayVsInstructionsQuery('Who is out of contract?'), false);
+
+  const buildRealisticSquad = (count: number): PlayerRecord[] => {
+    const positions = ['GK', 'DR', 'DC', 'DC', 'DL', 'DM', 'MC', 'MC', 'AMR', 'AML', 'ST'];
+    return Array.from({ length: count }, (_, i) => ({
+      ...samplePlayers[i % samplePlayers.length],
+      id: `p3-promo-${i}`,
+      uid: 91000 + i,
+      name: `Squad Member ${i + 1}`,
+      position: positions[i % positions.length],
+      age: i === 0 ? 30 : i < 6 ? 27 : i < 16 ? 24 : 19,
+      ability: Math.max(2.0, 4.5 - i * 0.05),
+      potential: Math.max(2.5, 4.8 - i * 0.04),
+      minutes: i < 18 ? 1800 - i * 50 : 320,
+      apps: i < 18 ? `${20 - Math.floor(i / 2)}` : '5 (2)',
+      rating: Number((7.45 - i * 0.02).toFixed(2)),
+      status: i < 11 ? 'Starter' : i < 22 ? 'Rotation' : 'Youth',
+      teamSlot: i < 24 ? 0 : 1,
+      personality:
+        i === 1
+          ? 'Model Citizen'
+          : i === 2
+            ? 'Model Professional'
+            : i === 18
+              ? 'Temperamental'
+              : 'Professional',
+      contractEnd: '2029-06-30',
+      wage: '£45k/wk',
+      wageNum: 45_000,
+      pressuresAttempted: i === 0 ? 0 : 180 - i * 3,
+      pressuresCompleted: i === 0 ? 0 : 68 - i,
+      pressuresPer90: i === 0 ? 0 : Number((18.4 - i * 0.25).toFixed(1)),
+      pressureSuccessPct: i === 0 ? undefined : 38,
+      attributes: {
+        ...samplePlayers[i % samplePlayers.length].attributes,
+        leadership: i === 1 ? 18 : i === 2 ? 16 : 11,
+        determination: i === 18 ? 5 : 16,
+        teamwork: 15,
+        workRate: 16,
+        stamina: 15,
+      },
+    }));
+  };
+
+  const tenMatches: MatchLogEntry[] = Array.from({ length: 10 }, (_, i) => ({
+    id: `p3-m-${i}`,
+    eventNumber: i + 1,
+    date: `2027-02-${String(i + 1).padStart(2, '0')}`,
+    competition: 'Premier League',
+    opponent: `League Rival ${i + 1}`,
+    venue: i % 2 === 0 ? 'H' : 'A',
+    result: i % 4 === 3 ? 'D' : 'W',
+    score: i % 4 === 3 ? '1-1' : '2-0',
+    xGFor: 2.1,
+    xGAgainst: 0.75,
+    possession: 59,
+    passCompletion: 86,
+    shotsFor: '15',
+    shotsAgainst: '7',
+    cccFor: 3,
+    cccAgainst: 1,
+    goalTimeline: "22' Squad Member 10",
+    potm: 'Squad Member 10',
+    defensiveWatchpoints: 'Track overlap',
+    tacticalAudit: 'Controlled midfield',
+  }));
+
+  const hydratedNoGov = {
+    clubName: 'Arsenal FC',
+    saveDateLabel: '14/03/2027',
+    balanceLabel: '£70M',
+    wageComplianceLabel: '£1.8M/wk / £2.2M/wk',
+    canonicalBalanceNum: 70_000_000,
+    clubCountry: 'England',
+    clubReputation: 8600,
+    lastMatchTactic: {
+      tacticName: 'High-Press 4-3-3',
+      inPossessionFormation: '4-3-3 DM Wide',
+      outOfPossessionFormation: '4-4-2',
+      mentality: 'Positive',
+      styleName: 'Gegenpress',
+      tacticalEffectivenessScore: 84,
+      teamInstructions: {
+        inPossession: ['Shorter Passing', 'Work Ball Into Box'],
+        outOfPossession: ['High Press', 'Trigger Press More Often'],
+        inTransition: ['Counter-Press'],
+      },
+      starters: [],
+      substitutes: [],
+      tacticalEffectivenessNotes: [],
+    },
+    decodedPayload: {
+      meta: { clubName: 'Arsenal FC', gameDateIso: '2027-03-14', clubCountry: 'England' },
+      finances: {
+        balance: 70_000_000,
+        wagePayrollWeekly: 1_800_000,
+        wageBudgetWeekly: 2_200_000,
+        transferBudgetRemaining: 40_000_000,
+      },
+      leagueStanding: {
+        competitionName: 'Premier League',
+        position: 1,
+        totalTeams: 20,
+        played: 28,
+        points: 68,
+        goalDiff: 38,
+      },
+    },
+  } as unknown as Parameters<typeof buildLiveTacticalAnalystContext>[0]['hydratedFmSave'];
+
+  const squad25 = buildRealisticSquad(25);
+  const base25Input = {
+    clubName: 'Arsenal FC',
+    managerName: 'Mikel Arteta',
+    saveDate: '14/03/2027',
+    nextFixture: 'Chelsea (H)',
+    leagueStandingSub: '#1 · 68 pts',
+    wageSpend: '£1.8M/wk / £2.2M/wk',
+    balance: '£70M',
+    players: squad25,
+    matches: tenMatches,
+    hydratedFmSave: hydratedNoGov,
+  };
+
+  const topicCases: ReadonlyArray<{
+    name: string;
+    query: string;
+    marker: string;
+    noGov?: boolean;
+  }> = [
+    {
+      name: 'mentoring_optimizer',
+      query: 'Recommend mentoring groups and flag bad influences',
+      marker: 'MENTORING',
+    },
+    {
+      name: 'pressing_leaders',
+      query: 'Who are our pressing leaders by pressures per 90?',
+      marker: 'PRESSING',
+    },
+    {
+      name: 'captaincy_audit',
+      query: 'Who should be our club captain and vice-captain?',
+      marker: 'CAPTAINCY & SUCCESSION AUDIT',
+      noGov: true,
+    },
+    {
+      name: 'three_tier_depth',
+      query: 'Audit our 3-tier depth and thin positions',
+      marker: '3-TIER',
+    },
+    {
+      name: 'play_vs_instructions',
+      query: 'Check play vs instructions tactical alignment',
+      marker: 'PLAY VS INSTRUCTIONS',
+    },
+  ];
+
+  // 1. 25-player save: each direct query promotes its matching report
+  for (const tc of topicCases) {
+    const ctx = buildLiveTacticalAnalystContext({
+      ...base25Input,
+      hydratedFmSave: tc.noGov ? null : hydratedNoGov,
+      userQuery: tc.query,
+    });
+    assert.ok(
+      ctx.includes(tc.marker),
+      `Expected ${tc.name} ("${tc.marker}") to be promoted on 25-player save for query "${tc.query}"`,
+    );
+    assert.ok(ctx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS);
+    assert.equal(ctx.includes('[Context trimmed]'), false);
+  }
+
+  // 2. Unrelated query on the same 25-player save omits all five P3 blocks when above soft cap
+  const unrelatedCtx = buildLiveTacticalAnalystContext({
+    ...base25Input,
+    userQuery: 'Summarise our recent league form',
+  });
+  const unrelatedNoGovCtx = buildLiveTacticalAnalystContext({
+    ...base25Input,
+    hydratedFmSave: null,
+    userQuery: 'Summarise our recent league form',
+  });
+  for (const tc of topicCases) {
+    const targetCtx = tc.noGov ? unrelatedNoGovCtx : unrelatedCtx;
+    assert.equal(
+      targetCtx.includes(tc.marker),
+      false,
+      `Expected unrelated query to omit ${tc.name} ("${tc.marker}")`,
+    );
+  }
+
+  // 3. Dense 45-player save: stays <= 15,500 chars with no [Context trimmed], preserves P0 & R470 zero-read guard
+  const squad45 = buildRealisticSquad(45);
+  for (const tc of topicCases) {
+    const readKeys: string[] = [];
+    const spyStorage = {
+      getItem: (key: string) => {
+        readKeys.push(key);
+        return null;
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    };
+    const denseCtx = buildLiveTacticalAnalystContext({
+      ...base25Input,
+      hydratedFmSave: tc.noGov ? null : hydratedNoGov,
+      players: squad45,
+      storage: spyStorage,
+      userQuery: tc.query,
+    });
+    assert.ok(
+      denseCtx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS,
+      `Expected dense ${tc.name} context <= ${MAX_LIVE_ANALYST_CONTEXT_CHARS}, got ${denseCtx.length}`,
+    );
+    assert.equal(denseCtx.includes('[Context trimmed]'), false);
+    assert.ok(denseCtx.includes('CLUB SNAPSHOT'));
+    assert.ok(denseCtx.includes('SQUAD PROFILES'));
+    assert.ok(
+      denseCtx.includes(tc.marker),
+      `Expected ${tc.name} ("${tc.marker}") to appear on dense 45-player save`,
+    );
+    assert.equal(
+      readKeys.some((k) => k.toLowerCase().includes('club_dna') || k.toLowerCase().includes('dna')),
+      false,
+      `Expected zero Club DNA reads without shortlist targets on ${tc.name}, got: ${JSON.stringify(readKeys)}`,
+    );
+  }
+
+  // 4. Preserves !gov guard on captaincy_audit when decoded governance already supplies captaincy at P0
+  const hydratedWithGov = {
+    ...hydratedNoGov,
+    decodedPayload: {
+      ...hydratedNoGov!.decodedPayload,
+      governance: {
+        captainUid: 91001,
+        captainName: 'Squad Member 2',
+        viceCaptainUid: 91002,
+        viceCaptainName: 'Squad Member 3',
+        promises: [],
+      },
+    },
+  } as unknown as Parameters<typeof buildLiveTacticalAnalystContext>[0]['hydratedFmSave'];
+  const govCaptainCtx = buildLiveTacticalAnalystContext({
+    ...base25Input,
+    hydratedFmSave: hydratedWithGov,
+    userQuery: 'Who should be our club captain?',
+  });
+  assert.equal(govCaptainCtx.includes('=== CAPTAINCY & SUCCESSION AUDIT ==='), false);
+});
+
+test('appends bounded, CA/PA-scrubbed, delimiter-safe manager notes to recent_matches while leaving empty notes unchanged', () => {
+  const baseMatch: MatchLogEntry = {
+    id: 'note-m-1',
+    eventNumber: 1,
+    date: '2027-02-20',
+    competition: 'Premier League',
+    opponent: 'Tottenham',
+    venue: 'H',
+    result: 'W',
+    score: '3-1',
+    xGFor: 2.45,
+    xGAgainst: 0.8,
+    possession: 60,
+    passCompletion: 88,
+    shotsFor: '16',
+    shotsAgainst: '6',
+    cccFor: 4,
+    cccAgainst: 1,
+    goalTimeline: "12' Saka",
+    potm: 'Saka',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+  };
+
+  // 1. Populated note with newlines, pipes, and raw CA/PA tokens
+  const longNoteWithSecrets =
+    'Switched to mid-block\n\tafter 60m | shut down Son | CA: 172 and PA 185 target looked sharp ' +
+    'while controlling transitions across the right half-space for the final thirty minutes.';
+  const ctxWithNotes = buildLiveTacticalAnalystContext({
+    clubName: 'Arsenal FC',
+    managerName: 'Boss',
+    saveDate: '21/02/2027',
+    nextFixture: 'Chelsea (A)',
+    leagueStandingSub: '#1',
+    wageSpend: '£1.8M/wk',
+    balance: '£70M',
+    players: samplePlayers,
+    matches: [
+      { ...baseMatch, managerNote: longNoteWithSecrets },
+      {
+        ...baseMatch,
+        id: 'note-m-2',
+        eventNumber: 2,
+        date: '2027-02-14',
+        opponent: 'Everton',
+        managerNote: '   \n\t  ',
+      },
+      { ...baseMatch, id: 'note-m-3', eventNumber: 3, date: '2027-02-07', opponent: 'Fulham' },
+    ],
+    hydratedFmSave: null,
+  });
+
+  const recentLine = ctxWithNotes.split('\n').find((line) => line.startsWith('Recent Results:'));
+  assert.ok(recentLine, 'Expected Recent Results line');
+
+  // Pipe inside note must be replaced with '/' so ' | ' still splits into exactly 3 match entries
+  const matchSegments = recentLine.replace(/^Recent Results:\s*/, '').split(' | ');
+  assert.equal(matchSegments.length, 3);
+
+  // First match carries bounded, scrubbed note
+  const noteMatch = matchSegments[0].match(/ \[Note: (.+)\]$/);
+  assert.ok(noteMatch, `Expected [Note: ...] on Tottenham row, got: ${matchSegments[0]}`);
+  assert.ok(
+    noteMatch[1].length <= 100,
+    `Expected fullText note <= 100 chars, got ${noteMatch[1].length}`,
+  );
+  assert.equal(noteMatch[1].includes('|'), false);
+  assert.equal(noteMatch[1].includes('\n'), false);
+  assert.equal(/\bCA\s*[:=]?\s*172|\bPA\s*[:=]?\s*185/i.test(noteMatch[1]), false);
+  assert.ok(noteMatch[1].includes('Switched to mid-block after 60m / shut down Son'));
+
+  // Whitespace-only and undefined notes emit no [Note: ...] suffix
+  assert.equal(matchSegments[1].includes('[Note:'), false);
+  assert.equal(matchSegments[2].includes('[Note:'), false);
+
+  // 2. Six populated notes stay well within MAX_LIVE_ANALYST_CONTEXT_CHARS
+  const sixNotedMatches: MatchLogEntry[] = Array.from({ length: 6 }, (_, i) => ({
+    ...baseMatch,
+    id: `note-6-${i}`,
+    eventNumber: i + 1,
+    date: `2027-02-${String(20 - i).padStart(2, '0')}`,
+    opponent: `Opponent ${i + 1}`,
+    managerNote: `Tactical note ${i + 1}: pressed high early then dropped into a compact 4-4-2 mid-block after taking the lead to protect legs for midweek.`,
+  }));
+  const sixCtx = buildLiveTacticalAnalystContext({
+    clubName: 'Arsenal FC',
+    managerName: 'Boss',
+    saveDate: '21/02/2027',
+    nextFixture: 'Chelsea (A)',
+    leagueStandingSub: '#1',
+    wageSpend: '£1.8M/wk',
+    balance: '£70M',
+    players: samplePlayers,
+    matches: sixNotedMatches,
+    hydratedFmSave: null,
+  });
+  assert.ok(sixCtx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS);
+  assert.equal(sixCtx.includes('[Context trimmed]'), false);
 });

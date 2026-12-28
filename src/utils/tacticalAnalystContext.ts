@@ -138,8 +138,10 @@ import {
   formatCompactMatchStatsSummary,
   formatCompetitionBucketTag,
   formatLeagueHomeAwaySplit,
+  normalizeManagerNote,
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
+import { foldLatinText } from './playerSurname';
 import { buildDecodedTrainingSummary, formatDecodedSetPiecesSummary } from './trainingPlanner';
 import { buildLiveKnowledgeGroundingBlock, type LiveKnowledgeSignals } from './knowledgeGrounding';
 import {
@@ -684,6 +686,69 @@ function isSameAnalystSnapshotKey(
       ))
   );
 }
+
+const RECENT_MATCH_NOTE_FULL_MAX_CHARS = 100;
+const RECENT_MATCH_NOTE_COMPACT_MAX_CHARS = 72;
+
+function formatRecentMatchManagerNote(note: string | null | undefined, maxChars: number): string {
+  const normalized = normalizeManagerNote(note);
+  if (!normalized) return '';
+  const scrubbed = scrubRawCaPaTokens(normalized).replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+  if (!scrubbed) return '';
+  const bounded =
+    scrubbed.length > maxChars ? `${scrubbed.slice(0, maxChars - 1).trimEnd()}…` : scrubbed;
+  return ` [Note: ${bounded}]`;
+}
+
+const MENTORING_QUERY_PATTERN =
+  /\b(mentor(?:ing|s|ed)?|mentees?|bad\s+influences?|dressing[- ]?room\s+influences?|personalit(?:y|ies)\s+(?:groups?|mentoring|influences?|audit)|tutor(?:ing|s)?)\b/i;
+
+const PRESSING_LEADERS_QUERY_PATTERN =
+  /\b(pressing\s*(?:leaders?|leaderboard|stats?|numbers?|metrics?|output|intensity|rank(?:ing|s)?|audit)|(?:top|best|most|highest)\s*press(?:ers?|ing)|pressures?\s*(?:per\s*90|\/90|attempted|completed|success)|who\s+press(?:es)?\s+(?:the\s+)?most)\b/i;
+
+const CAPTAINCY_QUERY_PATTERN =
+  /\b(captain(?:cy|s)?|vice[- ]?captain(?:cy|s)?|armband|leadership\s*(?:group|audit|rank(?:ing|s)?|succession|candidates?))\b/i;
+
+const THREE_TIER_DEPTH_QUERY_PATTERN =
+  /\b((?:3|three)[- ]?tier\s*depth|squad\s*depth|positional\s*depth|position(?:al)?\s*cover|depth\s*(?:chart|audit|verdicts?|gaps?|breakdown|review|tiers?)|thin\s*(?:positions?|backup|depth)|backup\s*depth)\b/i;
+
+const PLAY_VS_INSTRUCTIONS_QUERY_PATTERN =
+  /\b(play\s*(?:vs\.?|versus)\s*instructions?|tactical\s*(?:alignment|execution|drift)|instructions?\s*(?:alignment|check|audit|drift|mismatch)|following\s+(?:our\s+)?(?:team\s+)?instructions?|executing\s+(?:our\s+)?(?:tactics?|instructions?))\b/i;
+
+function matchesQueryPattern(pattern: RegExp, userQuery?: string | null): boolean {
+  const trimmed = (userQuery || '').trim();
+  return trimmed.length > 0 && pattern.test(trimmed);
+}
+
+export function isMentoringQuery(userQuery?: string | null): boolean {
+  return matchesQueryPattern(MENTORING_QUERY_PATTERN, userQuery);
+}
+
+export function isPressingLeadersQuery(userQuery?: string | null): boolean {
+  return matchesQueryPattern(PRESSING_LEADERS_QUERY_PATTERN, userQuery);
+}
+
+export function isCaptaincyQuery(userQuery?: string | null): boolean {
+  return matchesQueryPattern(CAPTAINCY_QUERY_PATTERN, userQuery);
+}
+
+export function isThreeTierDepthQuery(userQuery?: string | null): boolean {
+  return matchesQueryPattern(THREE_TIER_DEPTH_QUERY_PATTERN, userQuery);
+}
+
+export function isPlayVsInstructionsQuery(userQuery?: string | null): boolean {
+  return matchesQueryPattern(PLAY_VS_INSTRUCTIONS_QUERY_PATTERN, userQuery);
+}
+
+const PROMOTABLE_P3_BLOCK_MATCHERS: Readonly<
+  Record<string, (userQuery?: string | null) => boolean>
+> = {
+  play_vs_instructions: isPlayVsInstructionsQuery,
+  pressing_leaders: isPressingLeadersQuery,
+  three_tier_depth: isThreeTierDepthQuery,
+  mentoring_optimizer: isMentoringQuery,
+  captaincy_audit: isCaptaincyQuery,
+};
 
 function memoizeLazyP3Block(
   id: string,
@@ -1944,7 +2009,7 @@ function createCachedAnalystAssembler(
     );
     const recentToList =
       recentCompMatches.length > 0 ? recentCompMatches.slice(0, 6) : matches.slice(0, 5);
-    const matchLines = recentToList.map((m) => {
+    const matchRows = recentToList.map((m) => {
       const tag = formatCompetitionBucketTag(classifyMatchCompetitionBucket(m.competition));
       const seasonTag = deriveFootballSeasonLabel(m.date);
       const outcomeSuffix = formatAnalystMatchOutcomeSuffix(m, matches);
@@ -1957,7 +2022,11 @@ function createCachedAnalystAssembler(
           : '';
       const detailStats = formatCompactMatchStatsSummary(m);
       const detailPart = detailStats ? ` (${detailStats})` : '';
-      return `[${tag} ${seasonTag}] ${m.date} ${m.opponent}(${m.venue}) ${m.result} ${m.score}${outcomeSuffix}${xgPart}${detailPart}`;
+      const baseLine = `[${tag} ${seasonTag}] ${m.date} ${m.opponent}(${m.venue}) ${m.result} ${m.score}${outcomeSuffix}${xgPart}${detailPart}`;
+      return {
+        full: `${baseLine}${formatRecentMatchManagerNote(m.managerNote, RECENT_MATCH_NOTE_FULL_MAX_CHARS)}`,
+        compact: `${baseLine}${formatRecentMatchManagerNote(m.managerNote, RECENT_MATCH_NOTE_COMPACT_MAX_CHARS)}`,
+      };
     });
     const matchHeader = '=== RECENT MATCHES & XG ANALYTICS (BY SEASON & COMPETITION) ===';
     const scopeBody = scopeLines.join('\n') || `Season Record: ${summary.played}GP`;
@@ -1966,8 +2035,11 @@ function createCachedAnalystAssembler(
     blocks.push({
       id: 'recent_matches',
       tier: 'P1',
-      fullText: `${matchHeader}\n${scopeBody}${rollingSuffix}\nRecent Results: ${matchLines.join(' | ')}`,
-      compactText: `${matchHeader}\n${scopeBody}${rollingSuffix}\nRecent Results: ${matchLines.slice(0, 3).join(' | ')}`,
+      fullText: `${matchHeader}\n${scopeBody}${rollingSuffix}\nRecent Results: ${matchRows.map((r) => r.full).join(' | ')}`,
+      compactText: `${matchHeader}\n${scopeBody}${rollingSuffix}\nRecent Results: ${matchRows
+        .slice(0, 3)
+        .map((r) => r.compact)
+        .join(' | ')}`,
     });
   }
 
@@ -1985,15 +2057,19 @@ function createCachedAnalystAssembler(
   }
 
   // 7a-ii. Play vs Instructions tactical alignment, Pressing Leaders & 3-tier Squad Depth verdicts (R107, R113) — P3
-  const playVsInstr = buildPlayVsInstructionsReport(matches, lastTactic ?? null, players);
-  if (playVsInstr.hasEnoughData) {
-    blocks.push({
-      id: 'play_vs_instructions',
-      tier: 'P3',
-      fullText: `=== ${formatPlayVsInstructionsForAnalyst(playVsInstr)}`,
-      compactText: `Play vs Instructions: ${playVsInstr.headline}`,
-    });
-  }
+  let cachedPlayVsInstr: ReturnType<typeof buildPlayVsInstructionsReport> | null = null;
+  const getPlayVsInstr = () =>
+    (cachedPlayVsInstr ??= buildPlayVsInstructionsReport(matches, lastTactic ?? null, players));
+  blocks.push(
+    memoizeLazyP3Block('play_vs_instructions', () => {
+      const playVsInstr = getPlayVsInstr();
+      if (!playVsInstr.hasEnoughData) return null;
+      return {
+        fullText: `=== ${formatPlayVsInstructionsForAnalyst(playVsInstr)}`,
+        compactText: `Play vs Instructions: ${playVsInstr.headline}`,
+      };
+    }),
+  );
 
   if (players.length > 0) {
     blocks.push(
@@ -2326,10 +2402,12 @@ function createCachedAnalystAssembler(
 
   // 9. Live FM27 Knowledge Hub Grounding signals (R123 / R224 / R283 / R825)
   const hasFixtureCongestion = hasUpcomingFixtureCongestion(decoded?.upcomingFixtures);
+  const playVsInstrForSignals = getPlayVsInstr();
   const knowledgeSignals: LiveKnowledgeSignals = {
     hasTacticalMismatch:
-      playVsInstr.overallStatus === 'mismatch' || playVsInstr.overallStatus === 'drifting',
-    hasPressingIssue: playVsInstr.checks.some(
+      playVsInstrForSignals.overallStatus === 'mismatch' ||
+      playVsInstrForSignals.overallStatus === 'drifting',
+    hasPressingIssue: playVsInstrForSignals.checks.some(
       (c) => c.id === 'pressing' && (c.status === 'mismatch' || c.status === 'drifting'),
     ),
     hasMentoringBadInfluences: hasMentoringBadInfluences(players),
@@ -2561,6 +2639,19 @@ function createCachedAnalystAssembler(
             id: block.id,
             tier: 'P0',
             fullText: resolved.fullText,
+          });
+        }
+        continue;
+      }
+      const p1Matcher = PROMOTABLE_P3_BLOCK_MATCHERS[block.id];
+      if (p1Matcher && block.resolveLazy && p1Matcher(queryState.userQuery)) {
+        const resolved = block.resolveLazy();
+        if (resolved && resolved.fullText.trim().length > 0) {
+          perTurnBlocks.push({
+            id: block.id,
+            tier: 'P1',
+            fullText: resolved.fullText,
+            compactText: resolved.compactText,
           });
         }
         continue;
@@ -2915,26 +3006,6 @@ export function incrementPlayerApps(apps: string | number | null | undefined): s
   const starts = Number.parseInt(match[1], 10);
   const subsSuffix = match[2] ?? '';
   return `${starts + 1}${subsSuffix}`;
-}
-
-const LATIN_TRANSLITERATIONS: Record<string, string> = {
-  ø: 'o',
-  ł: 'l',
-  đ: 'd',
-  ß: 'ss',
-  æ: 'ae',
-  œ: 'oe',
-  þ: 'th',
-  ı: 'i',
-};
-
-function foldLatinText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[øłđßæœþı]/g, (ch) => LATIN_TRANSLITERATIONS[ch] ?? ch)
-    .trim();
 }
 
 function tokenizeFoldedName(folded: string): string[] {
