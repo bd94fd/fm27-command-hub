@@ -21,18 +21,22 @@
  * Exit code 1 means the engine found a defect, which is the point of running it.
  */
 
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { clickTab, sleep } from './lib/browser.mjs';
 import {
+  MATRIX_SEEDED_VIEWS,
   MATRIX_TABS,
   MIN_INPUT_FONT_PX,
   STATE_KEY,
   buildDeviceMatrixProbe,
   classifyMatrixHttpErrors,
   clearBrowserCaches,
+  closeMatrixModal,
   collectTabFailures,
+  openMatrixSeededView,
   parseMatrixArgs,
   reportMatrixResults,
+  resolveMatrixSeed,
 } from './lib/device-matrix-helpers.mjs';
 
 const MIN_TAP_PX_PHONE = 36;
@@ -87,8 +91,7 @@ async function loadPlaywright() {
 
 async function run() {
   const args = parseMatrixArgs(process.argv, DEFAULT_ARGS);
-  const seed = args.seed && existsSync(args.seed) ? readFileSync(args.seed, 'utf8') : null;
-  if (args.seed && !seed) throw new Error(`Seed file not found: ${args.seed}`);
+  const seed = resolveMatrixSeed(args.seed);
   if (args.screenshots) mkdirSync(args.screenshots, { recursive: true });
 
   const { webkit } = await loadPlaywright();
@@ -165,6 +168,26 @@ async function run() {
         await page.screenshot({
           path: `${args.screenshots}/${profile.name}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`,
         });
+      }
+    }
+    if (seed) {
+      for (const view of MATRIX_SEEDED_VIEWS) {
+        const outcome = await openMatrixSeededView(evaluate, sleep, clickTab, view);
+        const probe = await evaluate(probeExpr);
+        entry.tabs.push({
+          tab: view.label,
+          opened: outcome.opened,
+          ...(outcome.openError ? { openError: outcome.openError } : {}),
+          ...probe,
+        });
+        if (args.screenshots && outcome.opened) {
+          await page.screenshot({
+            path: `${args.screenshots}/${profile.name}-${view.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`,
+          });
+        }
+        if (view.kind === 'modal' && outcome.opened) {
+          await closeMatrixModal(evaluate, () => page.keyboard.press('Escape'), sleep);
+        }
       }
     }
     entry.failures.push(

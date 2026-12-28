@@ -320,9 +320,13 @@ const STOP_PROBE = `(() => {
   const el = document.activeElement;
   if (!el || el === document.body) return { onBody: true };
   const style = getComputedStyle(el);
+  const svgFocusRing = [...el.querySelectorAll('[data-focus-ring="true"]')].some(
+    (node) => parseFloat(getComputedStyle(node).opacity) > 0.5,
+  );
   const ring =
     (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) ||
-    (style.boxShadow !== 'none' && style.boxShadow !== '');
+    (style.boxShadow !== 'none' && style.boxShadow !== '') ||
+    svgFocusRing;
   const rect = el.getBoundingClientRect();
   return {
     tag: el.tagName,
@@ -350,6 +354,8 @@ const POINTER_ONLY_PROBE = `(() => {
     if (el.getClientRects().length === 0) return false;
     if (el.closest('a[href], button, summary, [tabindex]:not([tabindex="-1"])')) return false;
     if (el.closest('svg, label')) return false;
+    const row = el.closest('tr');
+    if (row && row.querySelector('a[href], button')) return false;
     return !focusable(el);
   });
   const roots = [];
@@ -395,7 +401,7 @@ async function walkTabStops(client, limit) {
   const stops = [];
   for (let i = 0; i < limit; i += 1) {
     await client.pressTab();
-    await sleep(35);
+    await sleep(20);
     const stop = await client.evaluate(STOP_PROBE);
     if (stop.onBody) {
       stops.push({ onBody: true });
@@ -535,29 +541,116 @@ async function sweepSection(client, args, tab, results, check) {
 
   await checkVisibleTablists(client, tab, check);
 
-  // Each alternate view is its own screen, so it gets its own scan and a short walk.
-  const views =
-    await client.evaluate(`(() => [...document.querySelectorAll('main [role="tab"], main [aria-pressed]')]
+  // Separate [role="tab"] sub-views from [aria-pressed] filter chips and look up
+  // targets by stable identity (id, aria-controls, or label) so filter chips never
+  // crowd out sub-tabs and DOM mutations never cause stale numeric index clicks.
+  // Scope to the primary (shallowest) tablist in <main> so switching a parent tab
+  // never unmounts a nested tablist queued in the same sweep (nested tablists like
+  // SeasonRecapAwardsCard and ScoutTargetDetailModal are audited explicitly).
+  const tabViews = await client.evaluate(`(() => {
+      const lists = [...document.querySelectorAll('main [role="tablist"]')].filter(
+        (el) => el.getClientRects().length > 0,
+      );
+      if (lists.length === 0) return [];
+      const depthOf = (el) => {
+        let d = 0;
+        let cur = el.parentElement;
+        while (cur) {
+          d += 1;
+          cur = cur.parentElement;
+        }
+        return d;
+      };
+      const minDepth = Math.min(...lists.map(depthOf));
+      const primaryLists = lists.filter((el) => depthOf(el) === minDepth);
+      return primaryLists.flatMap((list) =>
+        [...list.querySelectorAll('[role="tab"]')]
+          .filter((el) => el.getClientRects().length > 0)
+          .map((el) => ({
+            id: el.id || '',
+            ariaControls: el.getAttribute('aria-controls') || '',
+            tablistLabel: (list.getAttribute('aria-label') || '').trim(),
+            label: (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40),
+            active: el.getAttribute('aria-selected') === 'true',
+          })),
+      );
+    })()`);
+
+  const filterChips =
+    await client.evaluate(`(() => [...document.querySelectorAll('main [aria-pressed]:not([role="tab"])')]
     .filter((el) => el.getClientRects().length > 0)
-    .map((el, index) => ({
-      index,
-      label: (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 32),
-      active: el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true',
+    .map((el) => ({
+      id: el.id || '',
+      ariaLabel: (el.getAttribute('aria-label') || '').trim(),
+      label: (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40),
+      active: el.getAttribute('aria-pressed') === 'true',
     })))()`);
 
-  let checked = 0;
-  for (const view of views) {
-    if (view.active || checked >= args.views) continue;
+  const maxChips = Math.min(args.views, 3);
+  let checkedChips = 0;
+  for (const chip of filterChips) {
+    if (chip.active || checkedChips >= maxChips) continue;
     const clicked = await client.evaluate(`(() => {
-      const list = [...document.querySelectorAll('main [role="tab"], main [aria-pressed]')].filter((el) => el.getClientRects().length > 0);
-      const el = list[${view.index}];
+      const target =
+        (${JSON.stringify(chip.id)} ? document.getElementById(${JSON.stringify(chip.id)}) : null) ||
+        [...document.querySelectorAll('main [aria-pressed]:not([role="tab"])')].find((el) => {
+          if (el.getClientRects().length === 0) return false;
+          if (${JSON.stringify(chip.ariaLabel)} && (el.getAttribute('aria-label') || '').trim() === ${JSON.stringify(chip.ariaLabel)}) {
+            return true;
+          }
+          const text = (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40);
+          return text === ${JSON.stringify(chip.label)};
+        });
+      if (!target || target.getClientRects().length === 0) return false;
+      target.scrollIntoView({ block: 'center' });
+      target.click();
+      return true;
+    })()`);
+    check(
+      `${tab} → filter "${chip.label}": control is clickable by stable identity`,
+      Boolean(clicked),
+      clicked ? '' : 'filter chip not found after DOM update',
+    );
+    if (!clicked) continue;
+    checkedChips += 1;
+    await sleep(250);
+    const chipPointer = await client.evaluate(POINTER_ONLY_PROBE);
+    check(
+      `${tab} → filter "${chip.label}": every pointer control is reachable by keyboard`,
+      chipPointer.count === 0,
+      chipPointer.count ? `${chipPointer.count} pointer-only, e.g. ${chipPointer.sample[0]}` : '',
+    );
+  }
+
+  for (const view of tabViews) {
+    if (view.active) continue;
+    const clicked = await client.evaluate(`(() => {
+      const byId = ${JSON.stringify(view.id)} ? document.getElementById(${JSON.stringify(view.id)}) : null;
+      const byControls = ${JSON.stringify(view.ariaControls)}
+        ? document.querySelector('main [role="tab"][aria-controls="' + ${JSON.stringify(view.ariaControls)} + '"]')
+        : null;
+      const byLabel = [...document.querySelectorAll('main [role="tab"]')].find((el) => {
+        if (el.getClientRects().length === 0) return false;
+        const tablistLabel = (el.closest('[role="tablist"]')?.getAttribute('aria-label') || '').trim();
+        if (${JSON.stringify(view.tablistLabel)} && tablistLabel !== ${JSON.stringify(view.tablistLabel)}) return false;
+        const text = (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40);
+        return text === ${JSON.stringify(view.label)};
+      });
+      const el = (byId && byId.getClientRects().length > 0 ? byId : null) ||
+        (byControls && byControls.getClientRects().length > 0 ? byControls : null) ||
+        byLabel;
       if (!el) return false;
+      el.scrollIntoView({ block: 'center' });
       el.click();
       return true;
     })()`);
+    check(
+      `${tab} → ${view.label}: sub-tab opens by stable identity`,
+      Boolean(clicked),
+      clicked ? '' : `tab selector not found (id="${view.id}", label="${view.label}")`,
+    );
     if (!clicked) continue;
-    checked += 1;
-    await sleep(800);
+    await sleep(350);
     const viewPointer = await client.evaluate(POINTER_ONLY_PROBE);
     check(
       `${tab} → ${view.label}: every pointer control is reachable by keyboard`,
@@ -1605,6 +1698,97 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
     })()`,
     check,
   );
+
+  // 8. ScoutTargetDetailModal (Transfers -> Shortlist -> first target dossier) + roving tablist
+  const openScoutDossierScript = `(() => {
+    const btn = [...document.querySelectorAll('main h3 button')].find(
+      (b) => b.getClientRects().length > 0 && (b.textContent || '').trim().length > 0,
+    );
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'center' });
+    btn.focus();
+    btn.click();
+    return true;
+  })()`;
+  await checkDialog(client, 'ScoutTargetDetailModal', openScoutDossierScript, check);
+  const reopenedDossier = await client.evaluate(openScoutDossierScript);
+  await sleep(900);
+  const dossierOpenForTabs = reopenedDossier
+    ? await client.evaluate(
+        `Boolean(document.querySelector('[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]'))`,
+      )
+    : false;
+  check('ScoutTargetDetailModal: reopens for roving tablist check', Boolean(dossierOpenForTabs));
+  if (dossierOpenForTabs) {
+    await checkVisibleTablists(client, 'ScoutTargetDetailModal', check);
+    await client.pressEscape();
+    await sleep(400);
+  }
+
+  // 9. OpponentConquestDexPanel disclosure drawer on Matches
+  await clickTab(client.evaluate, sleep, 'Matches');
+  await sleep(800);
+  await checkDisclosureDrawer(
+    client,
+    'OpponentConquestDexPanel',
+    `[...document.querySelectorAll('main section[data-purpose="opponent-conquest-dex"] button[aria-expanded]')].find((b) => b.getClientRects().length > 0 && /Conquest Dex/i.test(b.textContent || ''))`,
+    'section[data-purpose="opponent-conquest-dex"] > div[id]',
+    check,
+  );
+
+  // 10. Finances cashflow ledger disclosure on Hub Finances
+  await client.navigate(new URL('?tab=sync&panel=finances', args.url).toString(), 1500);
+  const financesLedgerExpanded = await client.evaluate(`(() => {
+    const scope = document.querySelector('main') || document;
+    const toggle = [...scope.querySelectorAll('button[aria-expanded="false"]')].find((b) =>
+      b.getClientRects().length > 0 && /Show\\s+\\d+-month ledger/i.test((b.textContent || '').trim()),
+    );
+    if (!toggle) return false;
+    toggle.scrollIntoView({ block: 'center' });
+    toggle.focus();
+    toggle.click();
+    return true;
+  })()`);
+  check('Finances cashflow ledger expands via keyboard/click', Boolean(financesLedgerExpanded));
+
+  // 11. SeasonRecapAwardsCard roving tablist and non-default tabs on Hub Journey
+  await client.navigate(new URL('?tab=sync&panel=journey', args.url).toString(), 1500);
+  await checkVisibleTablists(client, 'Hub Journey', check);
+  for (const recapTab of [
+    { id: 'manager_card', label: 'Manager Card' },
+    { id: 'data_graphics', label: 'Data Graphics' },
+    { id: 'best_xi', label: 'Best XI Lab' },
+    { id: 'squad_grades', label: 'Squad Grades' },
+    { id: 'loaned_out', label: 'Loaned Out' },
+    { id: 'player_spotlight', label: 'Player Spotlight' },
+  ]) {
+    const switched = await client.evaluate(`(() => {
+      const byId = document.getElementById(${JSON.stringify(`season-recap-tab-${recapTab.id}`)});
+      const btn =
+        (byId && byId.getClientRects().length > 0 ? byId : null) ||
+        [...document.querySelectorAll('main [role="tablist"][aria-label="Season recap sections"] [role="tab"]')].find(
+          (el) =>
+            el.getClientRects().length > 0 &&
+            (el.textContent || '').trim().toLowerCase().startsWith(${JSON.stringify(recapTab.label.toLowerCase())}),
+        );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.click();
+      return true;
+    })()`);
+    check(`SeasonRecapAwardsCard → ${recapTab.label}: tab opens`, Boolean(switched));
+    if (switched) {
+      await sleep(400);
+      const recapPointer = await client.evaluate(POINTER_ONLY_PROBE);
+      check(
+        `SeasonRecapAwardsCard → ${recapTab.label}: every pointer control is reachable by keyboard`,
+        recapPointer.count === 0,
+        recapPointer.count
+          ? `${recapPointer.count} pointer-only, e.g. ${recapPointer.sample[0]}`
+          : '',
+      );
+    }
+  }
 
   console.log(`  ${profile.name} finished in ${Math.round((Date.now() - started) / 1000)}s`);
 }

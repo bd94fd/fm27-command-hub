@@ -2043,8 +2043,11 @@ test('R508: verify-gate.mjs parses --browser=ci, deduplicates --browser=ui, comp
     '--browser=ui without a save must queue seeded a11y:audit',
   );
   assert.ok(
-    uiNoSave.some((s: { args: string[] }) => s.args[1] === 'device:matrix'),
-    '--browser=ui without a save must queue device:matrix',
+    uiNoSave.some(
+      (s: { args: string[] }) =>
+        JSON.stringify(s.args) === JSON.stringify(['run', 'device:matrix', '--', '--seed=builtin']),
+    ),
+    '--browser=ui without a save must queue seeded device:matrix',
   );
 
   // 4. --browser=ui with a save runs unseeded ui:audit once plus real-save checks
@@ -2058,6 +2061,13 @@ test('R508: verify-gate.mjs parses --browser=ci, deduplicates --browser=ui, comp
     '--browser=ui with a save must queue unseeded ui:audit once',
   );
   assert.deepEqual(uiAuditStepsWithSave[0].args, ['run', 'ui:audit']);
+  assert.ok(
+    uiWithSave.some(
+      (s: { args: string[] }) =>
+        JSON.stringify(s.args) === JSON.stringify(['run', 'device:matrix', '--', '--seed=builtin']),
+    ),
+    '--browser=ui with a save must queue seeded device:matrix',
+  );
   assert.ok(uiWithSave.some((s: { args: string[] }) => s.args[1] === 'sanity:check'));
   assert.ok(uiWithSave.some((s: { args: string[] }) => s.args[1] === 'mobile:gate'));
 
@@ -2069,7 +2079,7 @@ test('R508: verify-gate.mjs parses --browser=ci, deduplicates --browser=ui, comp
       ['run', 'e2e:seeded'],
       ['run', 'a11y:audit', '--', '--seed=builtin'],
       ['run', 'ui:audit', '--', '--seed=builtin'],
-      ['run', 'device:matrix'],
+      ['run', 'device:matrix', '--', '--seed=builtin'],
     ],
   );
 

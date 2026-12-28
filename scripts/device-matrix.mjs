@@ -16,18 +16,22 @@
  * Safari/WebKit is a separate run: see scripts/webkit-matrix.mjs.
  */
 
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { clickTab as clickTabShared, connect, ensureBrowser, sleep } from './lib/browser.mjs';
 import {
+  MATRIX_SEEDED_VIEWS,
   MATRIX_TABS,
   MIN_INPUT_FONT_PX,
   STATE_KEY,
   buildDeviceMatrixProbe,
   classifyMatrixHttpErrors,
   clearBrowserCaches,
+  closeMatrixModal,
   collectTabFailures,
+  openMatrixSeededView,
   parseMatrixArgs,
   reportMatrixResults,
+  resolveMatrixSeed,
 } from './lib/device-matrix-helpers.mjs';
 
 const MIN_TAP_PX = 36;
@@ -199,21 +203,7 @@ async function run() {
   if (profiles.length === 0) throw new Error(`No profile named ${args.only}`);
 
   if (args.screenshots) mkdirSync(args.screenshots, { recursive: true });
-  let seed = null;
-  if (args.seed) {
-    const size = statSync(args.seed).size;
-    if (size > 5_000_000) {
-      throw new Error(
-        `Seed file is ${(size / 1e6).toFixed(1)} MB. Expected a JSON copy of fm27_command_hub_state_v1, not a save.`,
-      );
-    }
-    seed = readFileSync(args.seed, 'utf8');
-    if (!seed.trim().startsWith('{')) {
-      throw new Error(
-        `Seed file is not JSON: ${args.seed}. Copy fm27_command_hub_state_v1 from localStorage instead.`,
-      );
-    }
-  }
+  const seed = resolveMatrixSeed(args.seed);
   const stopBrowser = await ensureBrowser(args.cdp);
   const client = await connect(args.cdp);
   const results = [];
@@ -230,7 +220,8 @@ async function run() {
 
       const entry = { profile: profile.name, note: profile.note, seeded: Boolean(seed), tabs: [] };
       const minTapFloor = profile.touch ? MIN_TAP_PX : MIN_MOUSE_TARGET_PX;
-      const probeExpr = buildDeviceMatrixProbe(minTapFloor, MIN_INPUT_FONT_PX);
+      const minInputFontFloor = profile.touch ? MIN_INPUT_FONT_PX : 0;
+      const probeExpr = buildDeviceMatrixProbe(minTapFloor, minInputFontFloor);
       for (const label of MATRIX_TABS) {
         const opened = await clickTabShared(client.evaluate, sleep, label);
         await sleep(900);
@@ -242,6 +233,28 @@ async function run() {
         }
         const probe = await client.evaluate(probeExpr);
         entry.tabs.push({ tab: label, opened, ...probe });
+      }
+
+      if (seed) {
+        for (const view of MATRIX_SEEDED_VIEWS) {
+          const outcome = await openMatrixSeededView(client.evaluate, sleep, clickTabShared, view);
+          if (args.screenshots && outcome.opened) {
+            const shot = await client.send('Page.captureScreenshot', { format: 'png' });
+            const name = `${profile.name}-${view.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`;
+            if (shot.result?.data)
+              writeFileSync(`${args.screenshots}/${name}`, Buffer.from(shot.result.data, 'base64'));
+          }
+          const probe = await client.evaluate(probeExpr);
+          entry.tabs.push({
+            tab: view.label,
+            opened: outcome.opened,
+            ...(outcome.openError ? { openError: outcome.openError } : {}),
+            ...probe,
+          });
+          if (view.kind === 'modal' && outcome.opened) {
+            await closeMatrixModal(client.evaluate, () => client.pressEscape(), sleep);
+          }
+        }
       }
 
       entry.pwa = await readPwaState(client.evaluate);

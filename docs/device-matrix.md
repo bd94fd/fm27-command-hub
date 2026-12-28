@@ -22,20 +22,28 @@ only, and making every install and CI run download a second engine is not worth 
 The WebKit harness says so and exits with instructions when Playwright is missing.
 
 Both take a seeded state, so the dense screens are measured with real data rather
-than empty states:
+than empty states. Use `--seed=builtin` for the deterministic built-in campaign seed
+(no external file required), or pass a local JSON snapshot via `--seed=<state.json>`:
 
 ```bash
 npm run build
 NODE_ENV=production PORT=12000 npm start
 
-npm run device:matrix -- --seed=.agents_tmp/seed-r28.json
-npm run device:webkit -- --seed=.agents_tmp/seed-r28.json
+npm run device:matrix -- --seed=builtin
+npm run device:webkit -- --seed=builtin
 ```
 
-`--seed` is a JSON copy of `fm27_command_hub_state_v1` from a browser that has
-decoded a real save. It lives in `.agents_tmp/`, which is gitignored; no save data
-enters the repository. Without `--seed` the harness still runs but only measures
-empty states, which is a much weaker signal.
+`--seed=builtin` hydrates `fm27_command_hub_state_v1` from `buildBuiltinCampaignSeed()`
+in `scripts/lib/campaign-seed.mjs` and automatically sweeps populated sub-views and
+modals (`Hub — Finances`, `Squad — Progression`, `Squad — Training`, `Tactics — Match Prep`,
+`Transfers — Shortlist`, `Transfers — Contract Horizon`, `Modal — Share Report`, and
+`Modal — Scout Target Detail`) in addition to the six top-level tabs.
+
+`--seed=<path.json>` continues to accept a JSON copy of `fm27_command_hub_state_v1` from
+a browser that has decoded a real save (up to 5 MB; stored in gitignored `.agents_tmp/`).
+`npm run verify:gate -- --browser=ci`, `--browser=ui`, and `--browser=all` invoke
+`device:matrix` with `--seed=builtin` by default. Without `--seed`, both harnesses still
+run against the empty onboarding shell for first-run checks.
 
 Other flags: `--json` for machine-readable output, `--only=<profile>` to run one
 profile, `--screenshots=<dir>` to capture every tab, `--url` and `--cdp` to point at
@@ -64,9 +72,12 @@ WebKit (`device:webkit`):
 
 ## What each profile is checked for
 
-Measured on every tab (Hub & Analyst, Squad, Tactics & Corners, Transfers, Matches,
-Staff), after waiting for webfonts and with any stale service worker removed so the
-numbers describe the current `dist/`:
+Measured on every top-level tab (Hub & Analyst, Squad, Tactics & Corners, Transfers,
+Matches, Staff) and—when seeded—every configured populated sub-view and modal, after
+waiting for webfonts and with any stale service worker removed so the numbers describe
+the current `dist/`. The probe inspects the full rendered document (including elements
+below the initial viewport fold) while still excluding hidden, `opacity < 0.05`,
+`aria-hidden="true"`, and `sr-only` clipped nodes:
 
 - Horizontal overflow: `documentElement.scrollWidth` against the viewport width.
 - Touch targets under 36px on phones, under 32px on tablets, under 24px with a mouse.
