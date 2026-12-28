@@ -915,3 +915,38 @@ test('R863: sanitizeAnalystPlayerUpdate and parseAnalystChatResponse reject empt
   assert.ok(parsed.issues.some((issue) => issue.includes('Mezzala')));
   assert.ok(parsed.issues.some((issue) => issue.includes('dropped 2 player updates')));
 });
+
+test('sanitizeAnalystPlayerUpdate records a diagnostic warning in issues when a non-empty status fails parseStatus', () => {
+  const issues: string[] = [];
+  const update = sanitizeAnalystPlayerUpdate(
+    {
+      name: 'Nathan Kaninda',
+      status: 'First Team',
+      notes: 'Needs consistent starts on the right flank.',
+    },
+    issues,
+  );
+  assert.deepEqual(update, {
+    name: 'Nathan Kaninda',
+    notes: 'Needs consistent starts on the right flank.',
+  });
+  assert.ok(
+    issues.some((issue) => issue.includes('First Team') && issue.includes('Nathan Kaninda')),
+    `Expected unrecognized status diagnostic in issues, got: ${JSON.stringify(issues)}`,
+  );
+
+  const emptyStatusIssues: string[] = [];
+  const emptyStatusUpdate = sanitizeAnalystPlayerUpdate(
+    {
+      name: 'Nathan Kaninda',
+      status: '   ',
+      notes: 'Still a key starter.',
+    },
+    emptyStatusIssues,
+  );
+  assert.deepEqual(emptyStatusUpdate, {
+    name: 'Nathan Kaninda',
+    notes: 'Still a key starter.',
+  });
+  assert.deepEqual(emptyStatusIssues, []);
+});

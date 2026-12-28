@@ -9,6 +9,17 @@
  * Shortlist context blocks without browser `localStorage` dependencies.
  */
 
+import { readFileSync } from 'node:fs';
+
+const FMSAVE_RELEASE_CONFIG = JSON.parse(
+  readFileSync(new URL('../../../config/fmsave-release.json', import.meta.url), 'utf8'),
+);
+const DEFAULT_FMSAVE_VERSION =
+  typeof FMSAVE_RELEASE_CONFIG?.fmsaveVersion === 'string' &&
+  FMSAVE_RELEASE_CONFIG.fmsaveVersion.trim().length > 0
+    ? FMSAVE_RELEASE_CONFIG.fmsaveVersion.trim()
+    : '0.26.0';
+
 function makeVisibleAttrs(base, overrides = {}) {
   return {
     pace: base,
@@ -442,7 +453,7 @@ const DEFAULT_ZELZATE_PLAYERS = [
       workRate: 14,
     }),
     ipRole: 'Deep-Lying Forward',
-    oopRole: 'Pressing Centre Forward',
+    oopRole: 'Tracking Centre Forward',
   }),
   // In-Game Surplus transfer-listed veteran (triggers IN-GAME SURPLUS block)
   makePlayer({
@@ -639,21 +650,20 @@ const DEFAULT_ZELZATE_MATCHES = [
 
 const DEFAULT_ZELZATE_SHORTLIST = [
   {
-    id: 'sl-1',
     uid: 99001,
     name: 'Milan Van Acker',
-    position: 'D (C)',
+    primaryPosition: 'D (C)',
     age: 21,
-    club: 'KAA Gent U23',
-    nation: 'BEL',
-    ability: 3.5,
-    potential: 4.0,
-    wagePw: 320,
-    value: '£0',
-    valueNumeric: 0,
-    contractEnd: '30/06/2028',
+    currentClub: 'KAA Gent U23',
+    nationality: 'BEL',
+    currentWagePw: 320,
+    transferValue: 0,
+    transferValueState: 'zero',
+    contractExpiryMonths: 9,
+    expires: '30/06/2028',
+    demandedWageEur: 320,
     isFreeAgent: false,
-    shortlistSource: 'in_game',
+    shortlistOrigin: 'in_game_shortlist',
     attributes: makeVisibleAttrs(11, {
       pace: 14,
       acceleration: 14,
@@ -665,21 +675,20 @@ const DEFAULT_ZELZATE_SHORTLIST = [
     }),
   },
   {
-    id: 'sl-2',
     uid: 99002,
     name: 'Soren De Backer',
-    position: 'DM, M (C)',
+    primaryPosition: 'DM, M (C)',
     age: 22,
-    club: 'Free Agent',
-    nation: 'BEL',
-    ability: 3.5,
-    potential: 4.0,
-    wagePw: 0,
-    value: '£0',
-    valueNumeric: 0,
-    contractEnd: '',
+    currentClub: 'Free Agent',
+    nationality: 'BEL',
+    currentWagePw: 0,
+    transferValue: 0,
+    transferValueState: 'zero',
+    contractExpiryMonths: 0,
+    expires: null,
+    demandedWageEur: 430,
     isFreeAgent: true,
-    shortlistSource: 'in_game',
+    shortlistOrigin: 'in_game_shortlist',
     attributes: makeVisibleAttrs(11, {
       pace: 13,
       acceleration: 13,
@@ -691,21 +700,20 @@ const DEFAULT_ZELZATE_SHORTLIST = [
     }),
   },
   {
-    id: 'sl-3',
     uid: 99003,
     name: 'Ilias Benali',
-    position: 'AM (R), ST (C)',
+    primaryPosition: 'AM (R), ST (C)',
     age: 20,
-    club: 'Cercle Brugge',
-    nation: 'BEL',
-    ability: 3.5,
-    potential: 4.5,
-    wagePw: 480,
-    value: '£180K',
-    valueNumeric: 180000,
-    contractEnd: '30/06/2029',
+    currentClub: 'Cercle Brugge',
+    nationality: 'BEL',
+    currentWagePw: 480,
+    transferValue: 180000,
+    transferValueState: 'ok',
+    contractExpiryMonths: 21,
+    expires: '30/06/2029',
+    demandedWageEur: 550,
     isFreeAgent: false,
-    shortlistSource: 'in_game',
+    shortlistOrigin: 'in_game_shortlist',
     attributes: makeVisibleAttrs(11, {
       pace: 15,
       acceleration: 15,
@@ -764,18 +772,23 @@ const DEFAULT_ZELZATE_GOVERNANCE = {
   ],
   boardRequests: [],
   captaincy: {
-    captain: { name: 'Bram De Smet', uid: 91004 },
-    viceCaptain: { name: 'René Vanden Borre', uid: 91001 },
+    captainUid: 91004,
+    captainName: 'Bram De Smet',
+    viceCaptainUid: 91001,
+    viceCaptainName: 'René Vanden Borre',
   },
   playerPromiseAudits: [
     {
+      playerId: 'p-7',
+      playerUid: 91007,
       playerName: 'Nathan Kaninda',
       position: 'AM (R), ST (C)',
-      agreedPlayingTime: 'Star Player',
-      actualStartPct: 62,
-      expectedStartPct: 80,
+      promisedPlayingTime: 'Star Player',
+      expectedMinMinutesSharePct: 80,
+      actualMinutesSharePct: 62,
+      minutesPlayed: 450,
       status: 'at_risk',
-      detail: 'Started 5 of 8 matches; needs consistent league starts to keep promise intact.',
+      note: 'Started 5 of 8 matches; needs consistent league starts to keep promise intact.',
     },
   ],
   seasonStatsAvailable: true,
@@ -803,7 +816,7 @@ export function buildZelzateEvalSaveState(options = {}) {
   const clubName = options.clubName ?? 'KVV Zelzate';
   const saveDate = options.saveDate ?? '15/09/2027';
   const activeBuild = options.activeBuild ?? '27.2.1+2536568';
-  const fmsaveVersion = options.fmsaveVersion ?? '0.25.0';
+  const fmsaveVersion = options.fmsaveVersion ?? DEFAULT_FMSAVE_VERSION;
   const storage = options.storage ?? createInMemoryStorage();
   const { currencySymbol, currency } = resolveFixtureCurrency(
     options.currencySymbol,
@@ -811,7 +824,6 @@ export function buildZelzateEvalSaveState(options = {}) {
   );
   const recruitmentTargets = DEFAULT_ZELZATE_SHORTLIST.map((target) => ({
     ...target,
-    value: target.value.replace(/^£/, currencySymbol),
   }));
 
   return {
@@ -849,7 +861,9 @@ export function buildZelzateEvalSaveState(options = {}) {
         meta: {
           clubName,
           saveDate,
-          gameVersion: activeBuild,
+          build: activeBuild,
+          game: 'FM27',
+          knownBuild: true,
           fmsaveVersion,
           divisionName: 'Belgian 1e Nationale VV',
           divisionTier: 3,

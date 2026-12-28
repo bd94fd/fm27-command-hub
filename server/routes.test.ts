@@ -5064,6 +5064,49 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.match(matchFieldsProps.result?.description ?? '', /W,\s*D,\s*or\s*L/i);
   });
 
+  it('enforces schema-contract parity for minItems on all requiredStringArrays and canonical status enum', async () => {
+    const { buildJourneyReportSchema, buildMatchDebriefSchema, buildTacticalChatSchema } =
+      await import('./schemas.ts');
+    const { AI_ROUTE_RESPONSE_CONTRACTS } = await import('./responseContract.ts');
+    const { ANALYST_SQUAD_STATUSES } = await import('../src/utils/analystResponse.ts');
+
+    const schemasByRoute = {
+      'tactical-chat': buildTacticalChatSchema('27.2.1'),
+      'match-debrief': buildMatchDebriefSchema({ activeBuild: '27.2.1' }),
+      'journey-report': buildJourneyReportSchema('27.2.1'),
+    } as const;
+
+    for (const [routeKey, contract] of Object.entries(AI_ROUTE_RESPONSE_CONTRACTS)) {
+      const schema = schemasByRoute[routeKey as keyof typeof schemasByRoute];
+      const props = schema.properties;
+      assert.ok(props, `Expected properties on ${routeKey} schema`);
+
+      for (const arrayField of contract.requiredStringArrays) {
+        assert.equal(
+          props[arrayField]?.minItems,
+          '1',
+          `Expected ${routeKey} schema.${arrayField}.minItems to be '1'`,
+        );
+      }
+
+      assert.equal(
+        props.sourceCitations?.minItems,
+        '1',
+        `Expected ${routeKey} schema.sourceCitations.minItems to be '1'`,
+      );
+    }
+
+    const tacticalProps = schemasByRoute['tactical-chat'].properties;
+    assert.equal(
+      tacticalProps?.playerUpdates?.minItems,
+      undefined,
+      'Expected tactical-chat playerUpdates to stay unconstrained for pure Q&A turns',
+    );
+    assert.deepEqual(tacticalProps?.playerUpdates?.items?.properties?.status?.enum, [
+      ...ANALYST_SQUAD_STATUSES,
+    ]);
+  });
+
   it('R661: enforces required response arrays, match-debrief currency, CA/PA scrubbing, input normalization, and disconnect abort propagation', async () => {
     const { validateAiRouteResponseContract } = await import('./responseContract.ts');
     const { buildMatchDebriefSystemPrompt } = await import('./prompts.ts');
