@@ -16,7 +16,11 @@ import type {
 import type { ManagerReportCard } from './managerReportCard';
 import type { OpponentConquestSummary } from './opponentConquest';
 import type { SeasonDataGraphics } from './seasonDataGraphics';
-import type { CareerClubSpell, ChronicleScope, EnrichedChronicleChapter } from './saveChronicle';
+import type {
+  CareerClubSpell,
+  EnrichedChronicleChapter,
+  SaveChronicleExportInput,
+} from './saveChronicle';
 import { formatBestXiMarkdownTable, renderBestXiPitchSvgString } from './bestXiPitch';
 import {
   renderAttackDefenceScatterSvgString,
@@ -528,15 +532,7 @@ export function buildSeasonRecapMarkdown(
   return `${lines.join('\n').trim()}\n`;
 }
 
-export interface SaveChronicleExportInput {
-  clubName: string;
-  saveDate: string;
-  chapters: ReadonlyArray<EnrichedChronicleChapter>;
-  recap?: SeasonRecapReport | null;
-  isDemoMode?: boolean;
-  scope?: ChronicleScope;
-  careerSpells?: ReadonlyArray<CareerClubSpell>;
-}
+export type { SaveChronicleExportInput };
 
 function formatSpellFinishLabel(spell: CareerClubSpell): string {
   if (spell.finalLeaguePosition === null) return MISSING_VALUE;

@@ -32,6 +32,7 @@ import { normalizeChronicleClubScope } from '../utils/chronicleScope';
 import { useChronicleStorage } from '../hooks/useChronicleStorage';
 import { useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import {
+  buildSaveChronicleExportPayload,
   createDraftChronicleChapter,
   enrichChronicleChapters,
   formatOrdinal,
@@ -79,6 +80,9 @@ const MILESTONE_TONE_TO_SEMANTIC: Readonly<Record<ChronicleMilestoneTone, Semant
   slate: 'neutral',
 };
 
+const isValidChronicleDate = (value?: string | null): value is string =>
+  Boolean(value && value.trim() && value.trim() !== '--');
+
 const reportChronicleStorageFailure = (
   stage: string,
   operation: 'put' | 'delete' | 'restore' | 'reorder',
@@ -104,6 +108,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   const [selectedId, setSelectedId] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'dirty'>('saved');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
 
   const [draft, setDraft] = useState<ChronicleChapter | null>(null);
   const draftIdRef = useRef<string | null>(null);
@@ -167,6 +172,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     pendingDeleteFocusRef.current = null;
     setDraft(null);
     setSaveState('saved');
+    setHasUnsavedChanges(false);
     setChronicleScope('club');
     setSelectedSpellId(null);
     setSelectedId('');
@@ -191,6 +197,19 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       unsubSnapshots();
     };
   }, [chronicleStorage.isDemoMode, loadData]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!dirtyRef.current && pendingDraftsRef.current.size === 0) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [hasUnsavedChanges]);
 
   const recapReport = useSeasonRecapReport({
     clubName,
@@ -249,15 +268,22 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   );
 
   const enrichedChapters = useMemo<EnrichedChronicleChapter[]>(() => {
-    const idx = draft ? baseEnrichedChapters.findIndex((i) => i.chapter.id === draft.id) : -1;
-    if (idx < 0 || !draft) return baseEnrichedChapters;
-    const prev = baseEnrichedChapters[idx];
-    const next = [...baseEnrichedChapters];
-    next[idx] =
-      prev.chapter.startDate === draft.startDate && prev.chapter.endDate === draft.endDate
-        ? { ...prev, chapter: draft }
-        : enrichWithIndex([draft])[0];
-    return next;
+    const hasPending = pendingDraftsRef.current.size > 0;
+    if (!draft && !hasPending) return baseEnrichedChapters;
+    let changed = false;
+    const next = baseEnrichedChapters.map((prev) => {
+      const override =
+        draft && draft.id === prev.chapter.id
+          ? draft
+          : pendingDraftsRef.current.get(prev.chapter.id);
+      if (!override || override === prev.chapter) return prev;
+      changed = true;
+      return prev.chapter.startDate === override.startDate &&
+        prev.chapter.endDate === override.endDate
+        ? { ...prev, chapter: override }
+        : enrichWithIndex([override])[0];
+    });
+    return changed ? next : baseEnrichedChapters;
   }, [baseEnrichedChapters, draft, enrichWithIndex]);
 
   const selectedEnriched =
@@ -296,12 +322,15 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       setDraft(stashed);
       dirtyRef.current = true;
       setSaveState('dirty');
+      setHasUnsavedChanges(true);
       return;
     }
     draftIdRef.current = active?.id ?? null;
     setDraft(active);
     dirtyRef.current = false;
-    setSaveState('saved');
+    const hasPendingOther = pendingDraftsRef.current.size > 0;
+    setSaveState(hasPendingOther ? 'dirty' : 'saved');
+    setHasUnsavedChanges(hasPendingOther);
   }, [selectedId, scopedChapters]);
 
   // Apply queued focus target after chapter deletion commits to the DOM (WCAG 2.2 SC 2.4.3)
@@ -332,15 +361,21 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       if (ok) {
         setAllChapters((prev) => prev.map((c) => (c.id === stamped.id ? stamped : c)));
         pendingDraftsRef.current.delete(stamped.id);
-        dirtyRef.current = false;
-        setSaveState('saved');
+        if (draftIdRef.current === stamped.id) {
+          dirtyRef.current = false;
+        }
+        const stillUnsaved = dirtyRef.current || pendingDraftsRef.current.size > 0;
+        setSaveState(stillUnsaved ? 'dirty' : 'saved');
+        setHasUnsavedChanges(stillUnsaved);
         captureEvent('chronicle_chapter_saved', {
           has_notes: stamped.body.trim().length > 0,
           has_date_range: stamped.startDate.trim().length > 0 && stamped.endDate.trim().length > 0,
         });
         return stamped;
       }
+      pendingDraftsRef.current.set(chapterToSave.id, chapterToSave);
       setSaveState('dirty');
+      setHasUnsavedChanges(true);
       reportChronicleStorageFailure('save_chapter', 'put');
       feedback.error('Could not save chapter in browser storage.');
       return null;
@@ -348,10 +383,21 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     [chronicleStorage],
   );
 
-  const handleSelectScope = (nextScope: ChronicleScope) => {
-    if (nextScope === chronicleScope) return;
-    if (draft && dirtyRef.current) {
+  const flushActiveDraftIfDirty = async (startSessionKey: string): Promise<boolean> => {
+    if (!draft || !dirtyRef.current) return true;
+    const saved = await persistChapter(draft);
+    if (sessionKeyRef.current !== startSessionKey) return false;
+    if (!saved) {
       pendingDraftsRef.current.set(draft.id, draft);
+      setHasUnsavedChanges(true);
+    }
+    return true;
+  };
+
+  const handleSelectScope = async (nextScope: ChronicleScope) => {
+    if (nextScope === chronicleScope) return;
+    if (draft && dirtyRef.current && !(await flushActiveDraftIfDirty(sessionKeyRef.current))) {
+      return;
     }
     setChronicleScope(nextScope);
     if (nextScope === 'club') {
@@ -363,7 +409,10 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     });
   };
 
-  const handleToggleSpell = (spell: CareerClubSpell) => {
+  const handleToggleSpell = async (spell: CareerClubSpell) => {
+    if (draft && dirtyRef.current && !(await flushActiveDraftIfDirty(sessionKeyRef.current))) {
+      return;
+    }
     if (selectedSpellId === spell.id) {
       setSelectedSpellId(null);
       captureEvent('chronicle_spell_filter_changed', {
@@ -373,9 +422,6 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         spell_count: careerSpells.length,
       });
       return;
-    }
-    if (draft && dirtyRef.current) {
-      pendingDraftsRef.current.set(draft.id, draft);
     }
     if (chronicleScope === 'club' && spell.clubScope !== activeClubScope) {
       setChronicleScope('all');
@@ -389,22 +435,30 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     });
   };
 
+  const handleShowAllSpells = async () => {
+    if (!activeSpell) return;
+    if (draft && dirtyRef.current && !(await flushActiveDraftIfDirty(sessionKeyRef.current))) {
+      return;
+    }
+    captureEvent('chronicle_spell_filter_changed', {
+      action: 'cleared',
+      source: 'reset_button',
+      is_current_club: activeSpell.isCurrent,
+      spell_count: careerSpells.length,
+    });
+    setSelectedSpellId(null);
+    setChronicleScope('all');
+  };
+
   const handleSelectChapter = async (nextId: string) => {
     if (nextId === selectedId) return;
-    const startSessionKey = sessionKeyRef.current;
-    if (draft && dirtyRef.current) {
-      await persistChapter(draft);
-      if (sessionKeyRef.current !== startSessionKey) return;
-    }
+    if (!(await flushActiveDraftIfDirty(sessionKeyRef.current))) return;
     setSelectedId(nextId);
   };
 
   const handleAddChapter = async () => {
     const startSessionKey = sessionKeyRef.current;
-    if (draft && dirtyRef.current) {
-      await persistChapter(draft);
-      if (sessionKeyRef.current !== startSessionKey) return;
-    }
+    if (!(await flushActiveDraftIfDirty(startSessionKey))) return;
     const targetClubName =
       chronicleScope === 'all' && activeSpell ? activeSpell.clubName : clubName;
     const targetClubScope = normalizeChronicleClubScope(targetClubName);
@@ -412,16 +466,36 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     const targetClubSnaps =
       indexedChronicleData.snapshotsByClub?.get(targetClubScope) ??
       indexedChronicleData.sameClubSnapshots;
-    const earliestSnapDate = targetClubSnaps.find(
-      (s) => s.item.inGameDate && s.item.inGameDate !== '--',
-    )?.item.inGameDate;
-    const defaultStart =
-      clubChapters.length === 0 && earliestSnapDate
-        ? earliestSnapDate
-        : saveDate !== '--'
-          ? saveDate
-          : '';
-    const defaultEnd = saveDate !== '--' ? saveDate : '';
+    const earliestSnapDate = targetClubSnaps.find((s) => isValidChronicleDate(s.item.inGameDate))
+      ?.item.inGameDate;
+    let defaultStart: string;
+    let defaultEnd: string;
+    if (chronicleScope === 'all' && activeSpell && !activeSpell.isCurrent) {
+      let latestSnapDate: string | undefined;
+      for (let i = targetClubSnaps.length - 1; i >= 0; i -= 1) {
+        const candidate = targetClubSnaps[i]?.item.inGameDate;
+        if (isValidChronicleDate(candidate)) {
+          latestSnapDate = candidate;
+          break;
+        }
+      }
+      const spellStart = isValidChronicleDate(activeSpell.startDate)
+        ? activeSpell.startDate
+        : (earliestSnapDate ?? '');
+      const spellEnd = isValidChronicleDate(activeSpell.endDate)
+        ? activeSpell.endDate
+        : (latestSnapDate ?? '');
+      defaultStart = clubChapters.length === 0 ? spellStart : spellEnd;
+      defaultEnd = spellEnd;
+    } else {
+      defaultStart =
+        clubChapters.length === 0 && earliestSnapDate
+          ? earliestSnapDate
+          : saveDate !== '--'
+            ? saveDate
+            : '';
+      defaultEnd = saveDate !== '--' ? saveDate : '';
+    }
 
     const created = createDraftChronicleChapter({
       clubName: targetClubName,
@@ -437,7 +511,9 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       draftIdRef.current = created.id;
       setDraft(created);
       dirtyRef.current = false;
-      setSaveState('saved');
+      const hasPendingOther = pendingDraftsRef.current.size > 0;
+      setSaveState(hasPendingOther ? 'dirty' : 'saved');
+      setHasUnsavedChanges(hasPendingOther);
       captureEvent('chronicle_chapter_created', { chapter_count: clubChapters.length + 1 });
       feedback.success('Chapter added to Save Chronicle.');
     } else {
@@ -465,6 +541,10 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       return;
     }
     pendingDraftsRef.current.delete(id);
+    if (draftIdRef.current === id) {
+      dirtyRef.current = false;
+    }
+    setHasUnsavedChanges(dirtyRef.current || pendingDraftsRef.current.size > 0);
     const renderedIds = enrichedChapters.map((item) => item.chapter.id);
     const deletedIndex = renderedIds.indexOf(id);
     const remainingIds = renderedIds.filter((cid) => cid !== id);
@@ -581,6 +661,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     });
     dirtyRef.current = true;
     setSaveState('dirty');
+    setHasUnsavedChanges(true);
   };
 
   const dateValidation = useMemo(() => {
@@ -602,7 +683,9 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     if (draft && dirtyRef.current) void persistChapter(draft);
   };
 
-  const canExport = enrichedChapters.length > 0 || recapReport.hasData;
+  const exportableChapterCount =
+    chronicleScope === 'all' ? allChapters.length : scopedChapters.length;
+  const canExport = exportableChapterCount > 0 || recapReport.hasData;
   const exportDisabledTitle =
     'Add a chapter or load a save with squad or match data to export a chronicle.';
 
@@ -613,9 +696,27 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     if (!canExport || exportInFlightRef.current) return;
     exportInFlightRef.current = true;
     setExportingFormat(format);
+    const startSessionKey = sessionKeyRef.current;
     const isHtml = format === 'html';
     const label = isHtml ? 'HTML' : 'Markdown';
     try {
+      const draftsToFlush = new Map<string, ChronicleChapter>(pendingDraftsRef.current);
+      if (draft && dirtyRef.current) {
+        draftsToFlush.set(draft.id, draft);
+      }
+      let latestAllChapters = allChapters;
+      const unpersistedOverrides = new Map<string, ChronicleChapter>();
+      for (const [id, pendingChapter] of draftsToFlush.entries()) {
+        const saved = await persistChapter(pendingChapter);
+        if (sessionKeyRef.current !== startSessionKey) return;
+        if (saved) {
+          latestAllChapters = latestAllChapters.map((c) => (c.id === saved.id ? saved : c));
+        } else {
+          pendingDraftsRef.current.set(id, pendingChapter);
+          unpersistedOverrides.set(id, pendingChapter);
+        }
+      }
+
       const [
         { buildChronicleExportFilename, buildSaveChronicleHtml, buildSaveChronicleMarkdown },
         { downloadTextFile },
@@ -623,16 +724,20 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         import('../utils/chronicleExport'),
         import('../utils/reportDelivery'),
       ]);
+      if (sessionKeyRef.current !== startSessionKey) return;
       const isDemoMode = chronicleStorage.isDemoMode;
-      const payload = {
+      const payload = buildSaveChronicleExportPayload({
         clubName,
         saveDate,
-        chapters: enrichedChapters,
-        recap: recapReport.hasData ? recapReport : null,
-        isDemoMode,
         scope: chronicleScope,
-        careerSpells: chronicleScope === 'all' ? careerSpells : undefined,
-      };
+        chapters: latestAllChapters,
+        draftOverrides: unpersistedOverrides,
+        indexed: indexedChronicleData,
+        careerSpells,
+        recap: recapReport,
+        currencySymbol,
+        isDemoMode,
+      });
       const content = isHtml
         ? buildSaveChronicleHtml(payload)
         : buildSaveChronicleMarkdown(payload);
@@ -842,7 +947,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                 <ToggleButton
                   key={scopeKey}
                   pressed={active}
-                  onClick={() => handleSelectScope(scopeKey)}
+                  onClick={() => void handleSelectScope(scopeKey)}
                   className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                     active
                       ? 'bg-sky-500/15 border border-sky-500/40 text-sky-300'
@@ -893,15 +998,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
               {activeSpell && (
                 <button
                   type="button"
-                  onClick={() => {
-                    captureEvent('chronicle_spell_filter_changed', {
-                      action: 'cleared',
-                      source: 'reset_button',
-                      is_current_club: activeSpell.isCurrent,
-                      spell_count: careerSpells.length,
-                    });
-                    setSelectedSpellId(null);
-                  }}
+                  onClick={() => void handleShowAllSpells()}
                   className="min-h-[44px] desktop-shell:min-h-[28px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-800 text-xs font-medium text-slate-200 hover:border-sky-500/60 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -931,7 +1028,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     )}
                     <ToggleButton
                       pressed={isSpellSelected}
-                      onClick={() => handleToggleSpell(spell)}
+                      onClick={() => void handleToggleSpell(spell)}
                       className={`flex-1 min-w-[210px] min-h-[44px] rounded-xl border p-3 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                         isSpellSelected
                           ? 'border-sky-500 bg-sky-500/15 text-slate-100'

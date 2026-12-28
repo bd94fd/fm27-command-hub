@@ -24,6 +24,7 @@ import {
 import { openSaveCacheDb } from '../services/saveCacheDb.ts';
 import { buildSeasonRecapReport } from './seasonRecapAwards.ts';
 import {
+  buildSaveChronicleExportPayload,
   createDraftChronicleChapter,
   enrichChronicleChapters,
   selectCareerClubSpells,
@@ -1368,4 +1369,102 @@ test('R904: selectCareerClubSpells classifies second-tier divisions accurately a
   assert.equal(activeMultiSeason[0].isCurrent, true);
   assert.ok(activeMultiSeason[0].milestones.some((m) => m.kind === 'title'));
   assert.ok(activeMultiSeason[0].milestones.some((m) => m.kind === 'promotion'));
+});
+
+test('R906: buildSaveChronicleExportPayload unifies club vs all-clubs chapters, draft overrides, and careerSpells', () => {
+  const wrexhamSnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'wrexham.fm',
+      inGameDate: '15/05/2026',
+      clubName: 'Wrexham AFC',
+      divisionName: 'National League',
+      seasonLabel: '2025/26',
+      leaguePosition: 1,
+      points: 98,
+      players: [makePlayer({ uid: 10, name: 'Paul Mullin', ability: 3.5 })],
+    }),
+    capturedAt: '2026-05-15T10:00:00Z',
+  };
+  const coventrySnap = {
+    ...createSaveHistoryPoint({
+      saveName: 'coventry.fm',
+      inGameDate: '10/01/2029',
+      clubName: 'Coventry City',
+      divisionName: 'Championship',
+      seasonLabel: '2028/29',
+      leaguePosition: 6,
+      points: 44,
+      players: [makePlayer({ uid: 20, name: 'Ben Sheaf', ability: 4.0 })],
+    }),
+    capturedAt: '2029-01-10T10:00:00Z',
+  };
+  const wrexhamChapter: ChronicleChapter = {
+    id: 'ch-wrx',
+    clubScope: 'wrexham_afc',
+    title: 'Racecourse Title',
+    kicker: '2025/26',
+    pullQuote: '',
+    body: 'Original Wrexham notes',
+    startDate: '01/08/2025',
+    endDate: '15/05/2026',
+    sortOrder: 0,
+    createdAt: '2026-05-15T10:00:00Z',
+    updatedAt: '2026-05-15T10:00:00Z',
+  };
+  const coventryChapter: ChronicleChapter = {
+    id: 'ch-cov',
+    clubScope: 'coventry_city',
+    title: 'Championship Push',
+    kicker: '2028/29',
+    pullQuote: '',
+    body: 'Coventry notes',
+    startDate: '01/08/2028',
+    endDate: '10/01/2029',
+    sortOrder: 0,
+    createdAt: '2029-01-10T10:00:00Z',
+    updatedAt: '2029-01-10T10:00:00Z',
+  };
+
+  // Club scope filters to active club and omits careerSpells
+  const clubPayload = buildSaveChronicleExportPayload({
+    clubName: 'Coventry City',
+    saveDate: '10/01/2029',
+    scope: 'club',
+    chapters: [wrexhamChapter, coventryChapter],
+    snapshots: [wrexhamSnap, coventrySnap],
+  });
+  assert.equal(clubPayload.scope, 'club');
+  assert.equal(clubPayload.careerSpells, undefined);
+  assert.deepEqual(
+    clubPayload.chapters.map((c) => c.chapter.id),
+    ['ch-cov'],
+  );
+  const clubHtml = buildSaveChronicleHtml(clubPayload);
+  assert.match(clubHtml, /Coventry City — Save Chronicle/);
+  assert.doesNotMatch(clubHtml, /Road to Here/);
+  assert.doesNotMatch(clubHtml, /Racecourse Title/);
+
+  // All-clubs scope includes all chapters, applies draftOverrides, and derives careerSpells
+  const draftOverrides = new Map<string, ChronicleChapter>([
+    ['ch-wrx', { ...wrexhamChapter, title: 'Racecourse Title (Draft Override)' }],
+  ]);
+  const allPayload = buildSaveChronicleExportPayload({
+    clubName: 'Coventry City',
+    saveDate: '10/01/2029',
+    scope: 'all',
+    chapters: [wrexhamChapter, coventryChapter],
+    draftOverrides,
+    snapshots: [wrexhamSnap, coventrySnap],
+  });
+  assert.equal(allPayload.scope, 'all');
+  assert.equal(allPayload.careerSpells?.length, 2);
+  assert.deepEqual(
+    allPayload.chapters.map((c) => c.chapter.title),
+    ['Racecourse Title (Draft Override)', 'Championship Push'],
+  );
+  const allMd = buildSaveChronicleMarkdown(allPayload);
+  assert.match(allMd, /# Coventry City — All-Clubs Save Chronicle/);
+  assert.match(allMd, /## Road to Here/);
+  assert.match(allMd, /Racecourse Title \(Draft Override\)/);
+  assert.match(allMd, /Championship Push/);
 });

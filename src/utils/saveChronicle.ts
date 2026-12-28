@@ -770,6 +770,79 @@ export function enrichChronicleChapters(input: EnrichChronicleInput): EnrichedCh
   });
 }
 
+export interface SaveChronicleExportInput {
+  clubName: string;
+  saveDate: string;
+  chapters: ReadonlyArray<EnrichedChronicleChapter>;
+  recap?: SeasonRecapReport | null;
+  isDemoMode?: boolean;
+  scope?: ChronicleScope;
+  careerSpells?: ReadonlyArray<CareerClubSpell>;
+}
+
+export interface BuildSaveChronicleExportPayloadInput {
+  clubName: string;
+  saveDate: string;
+  scope: ChronicleScope;
+  chapters: ReadonlyArray<ChronicleChapter>;
+  draftOverrides?: ReadonlyMap<string, ChronicleChapter>;
+  snapshots?: ReadonlyArray<SaveHistoryPoint>;
+  matches?: ReadonlyArray<MatchLogEntry>;
+  indexed?: IndexedChronicleData;
+  careerSpells?: ReadonlyArray<CareerClubSpell>;
+  recap?: SeasonRecapReport | null;
+  currencySymbol?: CurrencySymbol;
+  isDemoMode?: boolean;
+}
+
+export function buildSaveChronicleExportPayload(
+  input: BuildSaveChronicleExportPayloadInput,
+): SaveChronicleExportInput {
+  const scope: ChronicleScope = input.scope;
+  const activeClubScope = normalizeChronicleClubScope(input.clubName);
+  const currencySymbol = input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
+
+  const mergedChapters =
+    input.draftOverrides && input.draftOverrides.size > 0
+      ? input.chapters.map((chapter) => input.draftOverrides?.get(chapter.id) ?? chapter)
+      : input.chapters;
+
+  const exportRawChapters =
+    scope === 'all'
+      ? mergedChapters
+      : mergedChapters.filter((chapter) => chapter.clubScope === activeClubScope);
+
+  const enrichedChapters = enrichChronicleChapters({
+    clubName: input.clubName,
+    scope,
+    chapters: exportRawChapters,
+    snapshots: input.snapshots,
+    matches: input.matches,
+    indexed: input.indexed,
+    recapReport: input.recap,
+    currencySymbol,
+  });
+
+  const resolvedCareerSpells =
+    scope === 'all'
+      ? (input.careerSpells ??
+        selectCareerClubSpells(input.snapshots ?? [], {
+          activeClubName: input.clubName,
+          currencySymbol,
+        }))
+      : undefined;
+
+  return {
+    clubName: input.clubName,
+    saveDate: input.saveDate,
+    chapters: enrichedChapters,
+    recap: input.recap && input.recap.hasData ? input.recap : null,
+    isDemoMode: Boolean(input.isDemoMode),
+    scope,
+    careerSpells: resolvedCareerSpells,
+  };
+}
+
 export function createDraftChronicleChapter(params: {
   clubName: string;
   existingCount: number;
