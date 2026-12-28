@@ -17,7 +17,7 @@ import {
   renderMonthlyPointsSvgString,
   renderRollingPpgWaveSvgString,
 } from './seasonDataGraphicsSvg';
-import { buildSeasonRecapReport } from './seasonRecapAwards';
+import { buildSeasonRecapReport, enrichSeasonRecapForExport } from './seasonRecapAwards';
 
 function makeMatch(id: number, overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
   return {
@@ -261,7 +261,7 @@ describe('seasonDataGraphicsSvg renderers & chronicleExport integration', () => 
     assert.match(renderAttackDefenceScatterSvgString(emptyGraphics), /chart-card/);
   });
 
-  test('buildSeasonRecapHtml and buildSeasonRecapMarkdown embed Manager Report Card and Data Graphics with Demo Mode & XSS protection', () => {
+  test('buildSeasonRecapHtml and buildSeasonRecapMarkdown embed Manager Report Card and Data Graphics with Demo Mode & XSS protection', async () => {
     const players: PlayerRecord[] = [
       {
         id: 'p-1',
@@ -298,7 +298,7 @@ describe('seasonDataGraphicsSvg renderers & chronicleExport integration', () => 
       },
     ];
 
-    const report = buildSeasonRecapReport({
+    const recapInput = {
       clubName: 'AFC <Richmond>',
       saveDate: '30/10/2026',
       players,
@@ -319,7 +319,8 @@ describe('seasonDataGraphicsSvg renderers & chronicleExport integration', () => 
         wageBudgetWeekly: 180_000,
       },
       governance: { boardConfidence: { available: true, grade: 'A', summary: 'Delighted' } },
-    });
+    };
+    const report = await enrichSeasonRecapForExport(buildSeasonRecapReport(recapInput), recapInput);
 
     const html = buildSeasonRecapHtml(report, { isDemoMode: true });
     assert.match(html, /Demo Mode/i);
@@ -338,7 +339,7 @@ describe('seasonDataGraphicsSvg renderers & chronicleExport integration', () => 
     assert.match(md, /6-Match Rolling PPG Range/);
   });
 
-  test('R859: excludes non-finite league points, deduplicates zero/null/duplicate scatter IDs, and guards NaN in SVG & Markdown renderers', () => {
+  test('R859: excludes non-finite league points, deduplicates zero/null/duplicate scatter IDs, and guards NaN in SVG & Markdown renderers', async () => {
     const rows = makeLeagueRows();
     const malformedRows: LeagueTableRow[] = [
       { ...rows[0], clubUid: 0, clubName: 'Zero Alpha', points: 20 },
@@ -387,7 +388,7 @@ describe('seasonDataGraphicsSvg renderers & chronicleExport integration', () => 
     assert.doesNotMatch(svg, /League avg/);
 
     // Direct Markdown export with NaN leagueAvgPpg and finite leagueLeaderPpg formats cleanly without NaN
-    const reportWithPartialNaN = buildSeasonRecapReport({
+    const partialNanInput = {
       clubName: 'AFC Richmond',
       saveDate: '30/10/2026',
       players: [],
@@ -403,7 +404,11 @@ describe('seasonDataGraphicsSvg renderers & chronicleExport integration', () => 
         goalDiff: 13,
         rows,
       },
-    });
+    };
+    const reportWithPartialNaN = await enrichSeasonRecapForExport(
+      buildSeasonRecapReport(partialNanInput),
+      partialNanInput,
+    );
     assert.ok(reportWithPartialNaN.dataGraphics);
     const mutatedReport = {
       ...reportWithPartialNaN,

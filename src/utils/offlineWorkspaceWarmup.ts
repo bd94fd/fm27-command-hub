@@ -31,6 +31,7 @@ export interface ScheduleOfflineWarmupOptions extends OfflineWorkspaceWarmupEnv 
 }
 
 let warmupStarted = false;
+let warmupCompleted = false;
 
 export function isShareRouteLocation(loc?: Pick<Location, 'pathname' | 'search'> | null): boolean {
   if (!loc) return false;
@@ -77,16 +78,18 @@ export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
     () => import('../components/MatchLogArchive'),
     () => import('../components/StaffDirectory'),
     () => import('./offlineBriefingEngine'),
-    () => import('../hooks/backupTransferRuntime'),
   ];
 }
 
 export function resetOfflineWorkspaceWarmupForTests(): void {
   warmupStarted = false;
+  warmupCompleted = false;
 }
 
 /**
  * Schedules a one-shot, best-effort idle warmup of core offline workspace chunks.
+ * Runs at most one loader per idle/timeout turn and rechecks network eligibility
+ * before scheduling or invoking each step.
  * Returns a cancel callback safe to invoke from a React effect cleanup.
  */
 export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOptions): () => void {
@@ -99,20 +102,17 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
 
   warmupStarted = true;
   let cancelled = false;
+  let finished = false;
+  let nextIndex = 0;
   let idleHandle: number | null = null;
   let timerHandle: ReturnType<typeof setTimeout> | null = null;
 
   const loaders = options.loaders ?? getCoreOfflineWorkspaceLoaders();
-  const runWarmup = async () => {
-    for (const load of loaders) {
-      if (cancelled) return;
-      try {
-        await load();
-      } catch {
-        // Best-effort warmup; ignore transient network or chunk errors.
-      }
-    }
-  };
+  if (loaders.length === 0) {
+    finished = true;
+    warmupCompleted = true;
+    return () => {};
+  }
 
   const idleWindow =
     typeof window !== 'undefined'
@@ -122,27 +122,7 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
         })
       : null;
 
-  if (idleWindow && typeof idleWindow.requestIdleCallback === 'function') {
-    idleHandle = idleWindow.requestIdleCallback(
-      () => {
-        idleHandle = null;
-        if (!cancelled) {
-          void runWarmup();
-        }
-      },
-      { timeout: options.idleTimeoutMs ?? 4000 },
-    );
-  } else {
-    timerHandle = setTimeout(() => {
-      timerHandle = null;
-      if (!cancelled) {
-        void runWarmup();
-      }
-    }, options.fallbackDelayMs ?? 1500);
-  }
-
-  return () => {
-    cancelled = true;
+  const clearScheduled = () => {
     if (idleHandle !== null && idleWindow && typeof idleWindow.cancelIdleCallback === 'function') {
       idleWindow.cancelIdleCallback(idleHandle);
       idleHandle = null;
@@ -150,6 +130,64 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
     if (timerHandle !== null) {
       clearTimeout(timerHandle);
       timerHandle = null;
+    }
+  };
+
+  const runNextStep = () => {
+    idleHandle = null;
+    timerHandle = null;
+    if (cancelled || !shouldWarmupOfflineWorkspace(options)) {
+      return;
+    }
+    if (nextIndex >= loaders.length) {
+      finished = true;
+      warmupCompleted = true;
+      return;
+    }
+
+    const load = loaders[nextIndex];
+    nextIndex += 1;
+
+    void Promise.resolve()
+      .then(() => load())
+      .catch(() => {
+        // Best-effort warmup; ignore transient network or chunk errors.
+      })
+      .finally(() => {
+        if (cancelled) return;
+        if (nextIndex >= loaders.length) {
+          finished = true;
+          warmupCompleted = true;
+          return;
+        }
+        scheduleNextTurn();
+      });
+  };
+
+  const scheduleNextTurn = () => {
+    if (cancelled || nextIndex >= loaders.length) {
+      return;
+    }
+    if (!shouldWarmupOfflineWorkspace(options)) {
+      return;
+    }
+
+    if (idleWindow && typeof idleWindow.requestIdleCallback === 'function') {
+      idleHandle = idleWindow.requestIdleCallback(runNextStep, {
+        timeout: options.idleTimeoutMs ?? 4000,
+      });
+    } else {
+      timerHandle = setTimeout(runNextStep, options.fallbackDelayMs ?? 1500);
+    }
+  };
+
+  scheduleNextTurn();
+
+  return () => {
+    cancelled = true;
+    clearScheduled();
+    if (!finished && !warmupCompleted) {
+      warmupStarted = false;
     }
   };
 }

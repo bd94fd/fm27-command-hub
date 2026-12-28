@@ -8,18 +8,23 @@
  * ChartPointInspector keyboard inspection, and canonical CHART_COLORS.
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { BarChart3, Crosshair, Flame, TrendingUp } from 'lucide-react';
 import { CHART_COLORS } from '../design/chartTokens';
 import { formatDisplayDate } from '../utils/formatting';
-import type { SeasonDataGraphics } from '../utils/seasonDataGraphics';
+import {
+  buildSeasonDataGraphics,
+  type SeasonDataGraphics,
+  type SeasonDataGraphicsInput,
+} from '../utils/seasonDataGraphics';
 import { ChartPointInspector } from './charts/ChartPointInspector';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 
 export interface SeasonDataGraphicsPanelProps {
-  graphics: SeasonDataGraphics;
+  graphics?: SeasonDataGraphics | null;
+  graphicsInput?: SeasonDataGraphicsInput | null;
   statsPending?: boolean;
 }
 
@@ -28,22 +33,29 @@ function formatMargin(margin: number): string {
 }
 
 export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = ({
-  graphics,
+  graphics: providedGraphics,
+  graphicsInput,
   statsPending = false,
 }) => {
+  const graphics = useMemo(
+    () => providedGraphics ?? (graphicsInput ? buildSeasonDataGraphics(graphicsInput) : null),
+    [providedGraphics, graphicsInput],
+  );
   const [goalMarginIdx, setGoalMarginIdx] = useState<number>(() =>
-    Math.max(0, graphics.goalMargins.length - 1),
+    Math.max(0, (graphics?.goalMargins.length ?? 0) - 1),
   );
   const [monthIdx, setMonthIdx] = useState<number>(() =>
-    Math.max(0, graphics.monthlyPoints.length - 1),
+    Math.max(0, (graphics?.monthlyPoints.length ?? 0) - 1),
   );
   const [rollingIdx, setRollingIdx] = useState<number>(() =>
-    Math.max(0, graphics.rollingPpg.length - 1),
+    Math.max(0, (graphics?.rollingPpg.length ?? 0) - 1),
   );
   const [scatterIdx, setScatterIdx] = useState<number>(() => {
-    const managedIndex = graphics.attackDefenceScatter.findIndex((row) => row.isManagedClub);
+    const managedIndex = graphics?.attackDefenceScatter.findIndex((row) => row.isManagedClub) ?? -1;
     return managedIndex >= 0 ? managedIndex : 0;
   });
+
+  if (!graphics) return null;
 
   const clampIdx = (idx: number, len: number) => (len > 0 ? Math.min(idx, len - 1) : 0);
   const safeGoalMarginIdx = clampIdx(goalMarginIdx, graphics.goalMargins.length);

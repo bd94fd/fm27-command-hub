@@ -1099,6 +1099,19 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       },
     });
 
+  const resolveSeasonRecapForExport = async (
+    recap: SeasonRecapReport,
+  ): Promise<SeasonRecapReport> => {
+    if (!recap.hasData || (recap.managerReportCard && recap.dataGraphics)) {
+      return recap;
+    }
+    const mod = await resolvedLoaders.loadSeasonRecap();
+    if (typeof mod.enrichSeasonRecapForExport === 'function') {
+      return mod.enrichSeasonRecapForExport(recap, seasonRecapInput);
+    }
+    return recap;
+  };
+
   const handleExportStandaloneHtml = async () => {
     if (!isActiveReportReady) return;
     const isChronicle = kind === 'save_chronicle';
@@ -1109,6 +1122,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         resolvedLoaders.loadChronicleExport(),
       ]);
       const chapters = isChronicle ? await resolveChronicleChapters(recap) : [];
+      const exportRecap = isChronicle ? recap : await resolveSeasonRecapForExport(recap);
       const html = isChronicle
         ? exportMod.buildSaveChronicleHtml({
             clubName,
@@ -1117,7 +1131,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             recap: recap.hasData ? recap : null,
             isDemoMode,
           })
-        : exportMod.buildSeasonRecapHtml(recap, { isDemoMode });
+        : exportMod.buildSeasonRecapHtml(exportRecap, { isDemoMode });
       const filename = exportMod.buildChronicleExportFilename(
         clubName,
         saveDate,
@@ -1151,6 +1165,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         resolvedLoaders.loadChronicleExport(),
       ]);
       const chapters = isChronicle ? await resolveChronicleChapters(recap) : [];
+      const exportRecap = isChronicle ? recap : await resolveSeasonRecapForExport(recap);
       const markdown = isChronicle
         ? exportMod.buildSaveChronicleMarkdown({
             clubName,
@@ -1159,7 +1174,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             recap: recap.hasData ? recap : null,
             isDemoMode,
           })
-        : exportMod.buildSeasonRecapMarkdown(recap, { isDemoMode });
+        : exportMod.buildSeasonRecapMarkdown(exportRecap, { isDemoMode });
       const filename = exportMod.buildChronicleExportFilename(
         clubName,
         saveDate,

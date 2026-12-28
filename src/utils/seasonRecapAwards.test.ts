@@ -6,6 +6,7 @@ import {
   buildSeasonRecapPrompt,
   buildSeasonRecapReport,
   classifySeasonPositionGroup,
+  enrichSeasonRecapForExport,
   formatSeasonRecapForAnalyst,
   mapScoreToSeasonGrade,
 } from './seasonRecapAwards.ts';
@@ -1052,8 +1053,8 @@ test('R833: buildSeasonRecapReport attaches conquestSummary from active-season c
   assert.doesNotMatch(buildSeasonRecapPrompt(fastSyncReport), /Opponent Conquest/i);
 });
 
-test('R834: buildSeasonRecapReport forwards isFastSync and rawLoaneeCount into managerReportCard', () => {
-  const report = buildSeasonRecapReport({
+test('R834: buildSeasonRecapReport defers managerReportCard/dataGraphics off overview and enrichSeasonRecapForExport forwards isFastSync and rawLoaneeCount', async () => {
+  const input = {
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
     players: [mkPlayer({ minutes: 0, rating: null, goals: 0, assists: 0 })],
@@ -1086,11 +1087,16 @@ test('R834: buildSeasonRecapReport forwards isFastSync and rawLoaneeCount into m
     ],
     bankBalance: 750_000,
     isFastSync: true,
-  });
+  };
+  const baseReport = buildSeasonRecapReport(input);
 
-  assert.equal(report.statsPending, true);
-  assert.equal(report.squadGrades?.length, 0);
-  assert.equal(report.loanedOutGrades?.length, 0);
+  assert.equal(baseReport.statsPending, true);
+  assert.equal(baseReport.squadGrades?.length, 0);
+  assert.equal(baseReport.loanedOutGrades?.length, 0);
+  assert.equal(baseReport.managerReportCard, null);
+  assert.equal(baseReport.dataGraphics, null);
+
+  const report = await enrichSeasonRecapForExport(baseReport, input);
   assert.ok(report.managerReportCard);
   assert.equal(report.managerReportCard.statsPending, true);
   assert.equal(report.managerReportCard.overallScore, null);
@@ -1099,4 +1105,16 @@ test('R834: buildSeasonRecapReport forwards isFastSync and rawLoaneeCount into m
   assert.ok(loaneesSubject);
   assert.match(loaneesSubject.rationale, /1 loaned-out player detected.*Full Sync/i);
   assert.doesNotMatch(loaneesSubject.rationale, /No club-owned players currently out on loan/i);
+
+  // Calling enrichSeasonRecapForExport on an already-enriched report is a no-op.
+  const sameReport = await enrichSeasonRecapForExport(report, input);
+  assert.strictEqual(sameReport, report);
+
+  // Calling enrichSeasonRecapForExport when includeDetailedGrades is false skips enrichment.
+  const lightReport = buildSeasonRecapReport({ ...input, includeDetailedGrades: false });
+  const unenrichedLight = await enrichSeasonRecapForExport(lightReport, {
+    ...input,
+    includeDetailedGrades: false,
+  });
+  assert.strictEqual(unenrichedLight, lightReport);
 });

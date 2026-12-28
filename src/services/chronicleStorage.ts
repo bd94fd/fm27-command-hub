@@ -18,18 +18,10 @@ import {
   writeJsonStorage,
   type DemoStorageSession,
 } from '../utils/browserStorage';
-import {
-  clearChronicleChapters,
-  deleteChronicleChapter,
-  listAllChronicleChapters,
-  listChronicleChapters,
-  listSaveHistoryPoints,
-  normalizeChronicleClubScope,
-  putChronicleChapter,
-  saveChronicleChaptersOrder,
-  type ChronicleChapter,
-  type SaveHistoryPoint,
-} from './saveCache';
+import { normalizeChronicleClubScope } from '../utils/chronicleScope';
+import type { ChronicleChapter, SaveHistoryPoint } from './saveCache';
+
+const loadSaveCache = () => import('./saveCache');
 
 export const DEMO_CHRONICLE_STORAGE_KEY = 'fm27_demo_chronicle_chapters_v1';
 
@@ -76,13 +68,14 @@ export function createChronicleStorageAdapter(
 ): ChronicleStorageAdapter {
   if (!session.isDemoMode) {
     return {
-      listChapters: listChronicleChapters,
-      listAllChapters: listAllChronicleChapters,
-      putChapter: putChronicleChapter,
-      deleteChapter: deleteChronicleChapter,
-      saveChaptersOrder: saveChronicleChaptersOrder,
-      clearChapters: clearChronicleChapters,
-      listHistoryPoints: listSaveHistoryPoints,
+      listChapters: async (clubName) => (await loadSaveCache()).listChronicleChapters(clubName),
+      listAllChapters: async () => (await loadSaveCache()).listAllChronicleChapters(),
+      putChapter: async (chapter) => (await loadSaveCache()).putChronicleChapter(chapter),
+      deleteChapter: async (id) => (await loadSaveCache()).deleteChronicleChapter(id),
+      saveChaptersOrder: async (clubName, orderedIds) =>
+        (await loadSaveCache()).saveChronicleChaptersOrder(clubName, orderedIds),
+      clearChapters: async (clubName) => (await loadSaveCache()).clearChronicleChapters(clubName),
+      listHistoryPoints: async () => (await loadSaveCache()).listSaveHistoryPoints(),
     };
   }
 
