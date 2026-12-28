@@ -40,9 +40,8 @@ export const PERFORMANCE_BUDGETS = {
     // R883: +~15 KB dist / +~4 KB gzip from All Clubs chronicle scope, Road to Here progression strip, selectCareerClubSpells, buildCareerTrajectoryTimeline, and All Clubs HTML/Markdown export grouping (initial/shell/largest-async/font/precache unchanged).
     // R884: +~25 KB dist / +~6 KB gzip from lazy SeasonPlayerSpotlightPanel and dynamic-imported seasonPlayerCardExport PNG canvas exporter (SeasonRecapAwardsCard closure, initial/shell/largest-async/font/precache unchanged).
     // R905: Scoped Tailwind v4 scanning (`source(none)` + `@source`), subsetted Outfit font to latin/latin-ext (`-4.4 KB` / `-1` precache entry), removed `@custom-variant dark` and converted 4,327 `dark:*` utilities across 114 production files into direct dark-theme classes (`totalDistBytes` `5,338,167 → 5,198,738 B`, `totalJsGzipBytes` `1,231,087 → 1,223,161 B`, `initialCssGzipBytes` `28,993 → 24,230 B`, `precacheEntries` `24 → 23`); tightened `totalDistBytes` (`5_345_000 → 5_280_000`) and `initialCssGzipBytes` (`30_000 → 27_500`) while keeping `totalJsGzipBytes` (`1_235_000`) and `precacheEntries` (`30`) with comfortable headroom for upcoming chunk-splitting PRs.
-    // R907: +~1.3 KB gzip from progressive pagination controls in HireTargetsPanel, JobMarketPanel, and LeaguePlayerLeadersView plus lifted leaderboard memoization in LeagueReportPanel (`totalJsGzipBytes` `1,235,989 B` vs `1,235,000 B`; totalDist, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     totalDistBytes: 5_280_000,
-    totalJsGzipBytes: 1_240_000,
+    totalJsGzipBytes: 1_235_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,
     initialShellGzipBytes: 180_000,

@@ -194,35 +194,21 @@ export function getPlayerLeaderboardMetricValue(
   }
 }
 
+function formatSigned(value: number, decimals: number): string {
+  const rounded = roundTo(value, decimals);
+  const formatted = Math.abs(rounded).toFixed(decimals);
+  return rounded > 0 ? `+${formatted}` : rounded < 0 ? `-${formatted}` : formatted;
+}
+
 export function formatPlayerLeaderboardMetricValue(
   metric: PlayerLeaderboardMetric,
   value: number | null | undefined,
 ): string {
   if (!isFiniteNumber(value)) return MISSING_VALUE;
-  switch (metric) {
-    case 'top_scorers':
-      return String(Math.round(value));
-    case 'finishing_vs_xg': {
-      const rounded = roundTo(value, 1);
-      const formatted = Math.abs(rounded).toFixed(1);
-      if (rounded > 0) return `+${formatted}`;
-      if (rounded < 0) return `-${formatted}`;
-      return '0.0';
-    }
-    case 'peer_adjusted_rating': {
-      const rounded = roundTo(value, 2);
-      const formatted = Math.abs(rounded).toFixed(2);
-      if (rounded > 0) return `+${formatted}`;
-      if (rounded < 0) return `-${formatted}`;
-      return '0.00';
-    }
-    case 'goals_per_90':
-    case 'assists_per_90':
-    case 'average_rating':
-    case 'key_passes_per_90':
-    case 'defensive_output':
-      return value.toFixed(2);
-  }
+  if (metric === 'top_scorers') return String(Math.round(value));
+  if (metric === 'finishing_vs_xg') return formatSigned(value, 1);
+  if (metric === 'peer_adjusted_rating') return formatSigned(value, 2);
+  return value.toFixed(2);
 }
 
 /**
@@ -328,27 +314,18 @@ export function normalizePlayerLeaderboardRows({
     const minutes =
       stats && isFiniteNumber(stats.minutes) && stats.minutes > 0 ? Math.round(stats.minutes) : 0;
     const hasMinutes = minutes > 0;
+    const readStat = (v: unknown) => (hasMinutes && stats ? readNonNegativeNumber(v) : null);
+    const resolvePer90 = (raw: number | null, total: number | null) =>
+      raw !== null ? raw : hasMinutes && total !== null ? (total * 90) / minutes : null;
     const averageRating =
       hasMinutes && stats && isFiniteNumber(stats.averageRating) && stats.averageRating > 0
         ? stats.averageRating
         : null;
-    const goals = hasMinutes && stats ? readNonNegativeNumber(stats.goals) : null;
-    const expectedGoals = hasMinutes && stats ? readNonNegativeNumber(stats.expectedGoals) : null;
-    const assists = hasMinutes && stats ? readNonNegativeNumber(stats.assists) : null;
-    const rawGoalsPer90 = hasMinutes && stats ? readNonNegativeNumber(stats.goalsPer90) : null;
-    const goalsPer90 =
-      rawGoalsPer90 !== null
-        ? rawGoalsPer90
-        : hasMinutes && goals !== null
-          ? (goals * 90) / minutes
-          : null;
-    const rawAssistsPer90 = hasMinutes && stats ? readNonNegativeNumber(stats.assistsPer90) : null;
-    const assistsPer90 =
-      rawAssistsPer90 !== null
-        ? rawAssistsPer90
-        : hasMinutes && assists !== null
-          ? (assists * 90) / minutes
-          : null;
+    const goals = readStat(stats?.goals);
+    const expectedGoals = readStat(stats?.expectedGoals);
+    const assists = readStat(stats?.assists);
+    const goalsPer90 = resolvePer90(readStat(stats?.goalsPer90), goals);
+    const assistsPer90 = resolvePer90(readStat(stats?.assistsPer90), assists);
     const goalsMinusXg = hasMinutes
       ? stats && isFiniteNumber(stats.goalsMinusXg)
         ? stats.goalsMinusXg
@@ -356,27 +333,18 @@ export function normalizePlayerLeaderboardRows({
           ? goals - expectedGoals
           : null
       : null;
-    const rawKeyPassesPer90 =
-      hasMinutes && stats ? readNonNegativeNumber(stats.keyPassesPer90) : null;
-    const rawKeyPasses = hasMinutes && stats ? readNonNegativeNumber(stats.keyPasses) : null;
-    const keyPassesPer90 =
-      rawKeyPassesPer90 !== null
-        ? rawKeyPassesPer90
-        : hasMinutes && rawKeyPasses !== null
-          ? (rawKeyPasses * 90) / minutes
-          : null;
-    const rawTacklesIntPer90 =
-      hasMinutes && stats ? readNonNegativeNumber(stats.tacklesIntPer90) : null;
-    const rawTacklesCompleted =
-      hasMinutes && stats ? readNonNegativeNumber(stats.tacklesCompleted) : null;
-    const rawInterceptions =
-      hasMinutes && stats ? readNonNegativeNumber(stats.interceptions) : null;
-    const tacklesIntPer90 =
-      rawTacklesIntPer90 !== null
-        ? rawTacklesIntPer90
-        : hasMinutes && rawTacklesCompleted !== null && rawInterceptions !== null
-          ? ((rawTacklesCompleted + rawInterceptions) * 90) / minutes
-          : null;
+    const keyPassesPer90 = resolvePer90(
+      readStat(stats?.keyPassesPer90),
+      readStat(stats?.keyPasses),
+    );
+    const rawTacklesCompleted = readStat(stats?.tacklesCompleted);
+    const rawInterceptions = readStat(stats?.interceptions);
+    const tacklesIntPer90 = resolvePer90(
+      readStat(stats?.tacklesIntPer90),
+      rawTacklesCompleted !== null && rawInterceptions !== null
+        ? rawTacklesCompleted + rawInterceptions
+        : null,
+    );
     const ratingVsLeaguePeer = hasMinutes
       ? stats && isFiniteNumber(stats.ratingVsLeaguePeer)
         ? stats.ratingVsLeaguePeer

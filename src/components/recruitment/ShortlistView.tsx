@@ -49,7 +49,8 @@ import {
 } from '../../utils/recruitmentHelpers';
 import { formatAge, formatNation } from '../../utils/displayValue';
 import { ToggleButton } from '../ToggleButton';
-import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
+import { MOBILE_LIST_PAGE_SIZE, takeLeadingWindow } from '../../utils/listWindow';
+import { ListWindowFooter } from '../ui/ListWindowFooter';
 import {
   getDefaultSortDir,
   SHORTLIST_SORT_OPTIONS,
@@ -3544,45 +3545,14 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     renderCustomEntryCard,
                   );
                 })()}
-                {customListEntries.length > visibleCustomListEntries.length &&
-                  (() => {
-                    const remaining = customListEntries.length - visibleCustomListEntries.length;
-                    const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
-                    return (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <span className="type-meta text-slate-400">
-                          Showing {visibleCustomListEntries.length} of {customListEntries.length}{' '}
-                          shortlisted players
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCustomVisibleLimit((prev) =>
-                                nextWindowLimit(
-                                  prev,
-                                  SHORTLIST_PAGE_SIZE,
-                                  customListEntries.length,
-                                ),
-                              )
-                            }
-                            className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                          >
-                            Show {nextStep} More
-                          </button>
-                          {remaining > SHORTLIST_PAGE_SIZE && (
-                            <button
-                              type="button"
-                              onClick={() => setCustomVisibleLimit(customListEntries.length)}
-                              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
-                            >
-                              Show All ({customListEntries.length})
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })()}
+                <ListWindowFooter
+                  visibleCount={visibleCustomListEntries.length}
+                  totalCount={customListEntries.length}
+                  pageSize={SHORTLIST_PAGE_SIZE}
+                  itemLabel="shortlisted players"
+                  titleCase
+                  onLimitChange={setCustomVisibleLimit}
+                />
               </>
             )}
           </>
@@ -3960,40 +3930,14 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             </section>
           )}
 
-          {filteredItems.length > visibleItems.length &&
-            (() => {
-              const remaining = filteredItems.length - visibleItems.length;
-              const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
-              return (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <span className="type-meta text-slate-400">
-                    Showing {visibleItems.length} of {filteredItems.length} shortlisted players
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVisibleLimit((prev) =>
-                          nextWindowLimit(prev, SHORTLIST_PAGE_SIZE, filteredItems.length),
-                        )
-                      }
-                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                    >
-                      Show {nextStep} More
-                    </button>
-                    {remaining > SHORTLIST_PAGE_SIZE && (
-                      <button
-                        type="button"
-                        onClick={() => setVisibleLimit(filteredItems.length)}
-                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
-                      >
-                        Show All ({filteredItems.length})
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
+          <ListWindowFooter
+            visibleCount={visibleItems.length}
+            totalCount={filteredItems.length}
+            pageSize={SHORTLIST_PAGE_SIZE}
+            itemLabel="shortlisted players"
+            titleCase
+            onLimitChange={setVisibleLimit}
+          />
         </>
       )}
 

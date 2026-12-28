@@ -56,13 +56,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
-import {
-  normalizePlayerLeaderboardRows,
-  rankPlayerLeaderboardRows,
-  type PlayerLeaderboardMetric,
-  type PlayerLeaderboardResult,
-  type PlayerLeaderboardScope,
-} from '../utils/playerLeaderboard';
+import type { PlayerLeaderboardMetric, PlayerLeaderboardScope } from '../utils/playerLeaderboard';
 import type { PositionGroupFilter } from '../utils/positionGroup';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
@@ -968,34 +962,6 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       competitionRules?.competitionName ||
       'Domestic League';
 
-    const isPlayerLeadersView = viewMode === 'player_leaders';
-
-    const normalizedLeaderboardRows = useMemo(
-      () =>
-        isPlayerLeadersView
-          ? normalizePlayerLeaderboardRows({
-              players,
-              externalTargets: shortlistOverlayTargets,
-              clubName,
-              competitionName,
-            })
-          : null,
-      [isPlayerLeadersView, players, shortlistOverlayTargets, clubName, competitionName],
-    );
-
-    const playerLeaderboardResult = useMemo<PlayerLeaderboardResult | null>(
-      () =>
-        normalizedLeaderboardRows
-          ? rankPlayerLeaderboardRows(normalizedLeaderboardRows, {
-              scope: leadersScope,
-              positionGroup: leadersPosGroup,
-              minMinutes: leadersMinMinutes,
-              metric: leadersMetric,
-            })
-          : null,
-      [normalizedLeaderboardRows, leadersScope, leadersPosGroup, leadersMinMinutes, leadersMetric],
-    );
-
     const hasQualifyingBargainMarkets =
       Boolean(crossLeagueValueIndex) && (crossLeagueValueIndex?.leagues?.length ?? 0) >= 2;
 
@@ -1776,7 +1742,6 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   positionGroup={leadersPosGroup}
                   minMinutes={leadersMinMinutes}
                   metric={leadersMetric}
-                  result={playerLeaderboardResult}
                   onScopeChange={setLeadersScope}
                   onPositionGroupChange={setLeadersPosGroup}
                   onMinMinutesChange={setLeadersMinMinutes}
@@ -1856,7 +1821,6 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   positionGroup={leadersPosGroup}
                   minMinutes={leadersMinMinutes}
                   metric={leadersMetric}
-                  result={playerLeaderboardResult}
                   onSelectPlayer={onSelectPlayer}
                 />
               </React.Suspense>

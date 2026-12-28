@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CheckCircle2, GitCompare, Sparkles } from 'lucide-react';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import type { PlayerRecord } from '../../types/fm27';
@@ -7,7 +7,8 @@ import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import type { TransferActionVerdict } from '../../utils/transferAudit';
 import { formatAge, formatContractExpiry } from '../../utils/displayValue';
 import { formatCompactCurrency, formatWeeklyWage } from '../../utils/formatting';
-import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
+import { MOBILE_LIST_PAGE_SIZE } from '../../utils/listWindow';
+import { ListWindowFooter, useListWindow } from '../ui/ListWindowFooter';
 import {
   getDefaultSortDir,
   SortDirection,
@@ -60,19 +61,16 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
   const isMobileViewport = useIsMobileViewport('compact');
   const [sortBy, setSortBy] = useState<SquadAdviceSortKey>('priority');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
-  const [visibleLimit, setVisibleLimit] = useState(MOBILE_LIST_PAGE_SIZE);
-  useEffect(() => {
-    setVisibleLimit(MOBILE_LIST_PAGE_SIZE);
-  }, [verdictFilter, search, sortBy, sortDir]);
 
   const sortedAdvice = useMemo(
     () => sortSquadAdviceItems(filteredAdvice, sortBy, sortDir),
     [filteredAdvice, sortBy, sortDir],
   );
 
-  const visibleAdvice = useMemo(
-    () => takeLeadingWindow(sortedAdvice, visibleLimit),
-    [sortedAdvice, visibleLimit],
+  const { visibleItems: visibleAdvice, setLimit: setVisibleLimit } = useListWindow(
+    sortedAdvice,
+    MOBILE_LIST_PAGE_SIZE,
+    `${verdictFilter}|${search}|${sortBy}|${sortDir}`,
   );
 
   const adviceChips = useMemo(
@@ -407,40 +405,14 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
               </div>
             );
           })}
-          {filteredAdvice.length > visibleAdvice.length &&
-            (() => {
-              const remaining = filteredAdvice.length - visibleAdvice.length;
-              const nextStep = Math.min(MOBILE_LIST_PAGE_SIZE, remaining);
-              return (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-                  <span className="type-meta text-slate-400">
-                    Showing {visibleAdvice.length} of {filteredAdvice.length} players
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVisibleLimit((prev) =>
-                          nextWindowLimit(prev, MOBILE_LIST_PAGE_SIZE, filteredAdvice.length),
-                        )
-                      }
-                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                    >
-                      Show {nextStep} More
-                    </button>
-                    {remaining > MOBILE_LIST_PAGE_SIZE && (
-                      <button
-                        type="button"
-                        onClick={() => setVisibleLimit(filteredAdvice.length)}
-                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 cursor-pointer transition"
-                      >
-                        Show All ({filteredAdvice.length})
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
+          <ListWindowFooter
+            visibleCount={visibleAdvice.length}
+            totalCount={filteredAdvice.length}
+            pageSize={MOBILE_LIST_PAGE_SIZE}
+            itemLabel="players"
+            titleCase
+            onLimitChange={setVisibleLimit}
+          />
         </div>
       )}
     </div>

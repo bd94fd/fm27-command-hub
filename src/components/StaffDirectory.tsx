@@ -36,7 +36,8 @@ import {
 import { PlayerRecord, StaffRecord } from '../types/fm27';
 import { formatContractExpiry } from '../utils/displayValue';
 import { formatExactWeeklyWage, formatWeeklyWage, MISSING_VALUE } from '../utils/formatting';
-import { nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
+import { takeLeadingWindow } from '../utils/listWindow';
+import { ListWindowFooter } from './ui/ListWindowFooter';
 import { useCurrency } from '../context/CurrencyContext';
 import { JobVacancyEntry, StaffMarketCandidate } from '../types/fmSave';
 import { normalizeJobVacancy } from '../utils/jobVacancies';
@@ -863,40 +864,14 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                     }}
                     rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   />
-                  {filtered.length > visibleDesktopStaff.length &&
-                    (() => {
-                      const remaining = filtered.length - visibleDesktopStaff.length;
-                      const nextStep = Math.min(DESKTOP_STAFF_PAGE_SIZE, remaining);
-                      return (
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed">
-                          <span className="type-meta text-slate-400">
-                            Showing {visibleDesktopStaff.length} of {filtered.length} staff
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDesktopStaffLimit((prev) =>
-                                  nextWindowLimit(prev, DESKTOP_STAFF_PAGE_SIZE, filtered.length),
-                                )
-                              }
-                              className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition"
-                            >
-                              Show {nextStep} More
-                            </button>
-                            {remaining > DESKTOP_STAFF_PAGE_SIZE && (
-                              <button
-                                type="button"
-                                onClick={() => setDesktopStaffLimit(filtered.length)}
-                                className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition"
-                              >
-                                Show All ({filtered.length})
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })()}
+                  <ListWindowFooter
+                    visibleCount={visibleDesktopStaff.length}
+                    totalCount={filtered.length}
+                    pageSize={DESKTOP_STAFF_PAGE_SIZE}
+                    itemLabel="staff"
+                    titleCase
+                    onLimitChange={setDesktopStaffLimit}
+                  />
                 </>
               )}
             </div>

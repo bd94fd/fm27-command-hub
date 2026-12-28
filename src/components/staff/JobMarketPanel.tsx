@@ -14,7 +14,7 @@ import type { SemanticTone } from '../../design/statusTokens';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { formatWeeklyWage, MISSING_VALUE } from '../../utils/formatting';
-import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
+import { MOBILE_LIST_PAGE_SIZE } from '../../utils/listWindow';
 import {
   buildJobMarketAnalystPrompt,
   computeManagedClubSquadStrength,
@@ -30,6 +30,7 @@ import {
 } from '../../utils/jobMarketAdvisor';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
+import { ListWindowFooter, useListWindow } from '../ui/ListWindowFooter';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -72,8 +73,6 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
   const [filter, setFilter] = useState<JobMarketFilter>('all');
   const [sortBy, setSortBy] = useState<JobMarketSortKey>('reputation');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [desktopLimit, setDesktopLimit] = useState(DESKTOP_JOB_MARKET_PAGE_SIZE);
-  const [mobileLimit, setMobileLimit] = useState(MOBILE_LIST_PAGE_SIZE);
 
   const currentClub = useMemo<CurrentClubComparisonContext>(
     () => ({
@@ -96,19 +95,11 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
     [verifiedJobs, filter, deferredSearch, sortBy],
   );
 
-  useEffect(() => {
-    setDesktopLimit(DESKTOP_JOB_MARKET_PAGE_SIZE);
-    setMobileLimit(MOBILE_LIST_PAGE_SIZE);
-  }, [filter, deferredSearch, sortBy]);
-
-  const visibleDesktopRows = useMemo(
-    () => takeLeadingWindow(rows, desktopLimit),
-    [rows, desktopLimit],
-  );
-
-  const visibleMobileRows = useMemo(
-    () => takeLeadingWindow(rows, mobileLimit),
-    [rows, mobileLimit],
+  const pageSize = isMobileViewport ? MOBILE_LIST_PAGE_SIZE : DESKTOP_JOB_MARKET_PAGE_SIZE;
+  const { visibleItems: visibleRows, setLimit } = useListWindow(
+    rows,
+    pageSize,
+    `${filter}|${deferredSearch}|${sortBy}`,
   );
 
   const rowKeyOf = (job: JobVacancyEntry): string =>
@@ -228,24 +219,34 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
       }
     : undefined;
 
-  if (isFastSync && verifiedJobs.length === 0) {
+  if (verifiedJobs.length === 0) {
     return (
       <section
         aria-label="Career Job Market Advisor"
-        className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center space-y-3"
+        className={`rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center ${
+          isFastSync ? 'space-y-3' : 'space-y-2'
+        }`}
       >
-        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-300">
+        <div
+          className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${
+            isFastSync
+              ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
+              : 'bg-slate-800 border-slate-700 text-slate-300'
+          }`}
+        >
           <Briefcase className="h-5 w-5" aria-hidden="true" />
         </div>
         <SectionHeading level={2} scale="section" className="text-white">
-          Full Sync Required for Career Job Market
+          {isFastSync
+            ? 'Full Sync Required for Career Job Market'
+            : 'No Verified Open First-Team Manager Jobs'}
         </SectionHeading>
         <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-          Fast Sync skips cross-club vacancy verification, club finances, and visible squad strength
-          scans. Re-import your save with Full Sync to compare verified open first-team manager
-          roles.
+          {isFastSync
+            ? 'Fast Sync skips cross-club vacancy verification, club finances, and visible squad strength scans. Re-import your save with Full Sync to compare verified open first-team manager roles.'
+            : 'Every advertised first-team manager role in this save is currently filled or belongs to your managed club. Re-sync later in the season after managerial changes.'}
         </p>
-        {fullSyncAction && (
+        {isFastSync && fullSyncAction && (
           <div className="pt-1">
             <PrimaryButton onClick={fullSyncAction} className="gap-2">
               <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -253,26 +254,6 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
             </PrimaryButton>
           </div>
         )}
-      </section>
-    );
-  }
-
-  if (verifiedJobs.length === 0) {
-    return (
-      <section
-        aria-label="Career Job Market Advisor"
-        className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center space-y-2"
-      >
-        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-300">
-          <Briefcase className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <SectionHeading level={2} scale="section" className="text-white">
-          No Verified Open First-Team Manager Jobs
-        </SectionHeading>
-        <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-          Every advertised first-team manager role in this save is currently filled or belongs to
-          your managed club. Re-sync later in the season after managerial changes.
-        </p>
       </section>
     );
   }
@@ -387,7 +368,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
             <>
               {isMobileViewport ? (
                 <div className="p-3 space-y-2">
-                  {visibleMobileRows.map((job) => {
+                  {visibleRows.map((job) => {
                     const key = rowKeyOf(job);
                     const isSelected = selectedJob && rowKeyOf(selectedJob) === key;
                     return (
@@ -444,7 +425,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                 <DataTable
                   label="Verified open first-team manager roles"
                   columns={columns}
-                  rows={visibleDesktopRows}
+                  rows={visibleRows}
                   getRowKey={rowKeyOf}
                   rowTabIndex={0}
                   rowAriaCurrent={(job) =>
@@ -464,48 +445,14 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                   }
                 />
               )}
-              {(() => {
-                const visibleCount = isMobileViewport
-                  ? visibleMobileRows.length
-                  : visibleDesktopRows.length;
-                if (rows.length <= visibleCount) return null;
-                const pageSize = isMobileViewport
-                  ? MOBILE_LIST_PAGE_SIZE
-                  : DESKTOP_JOB_MARKET_PAGE_SIZE;
-                const remaining = rows.length - visibleCount;
-                const nextStep = Math.min(pageSize, remaining);
-                const setLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
-                return (
-                  <div
-                    data-testid="job-market-pagination"
-                    className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed"
-                  >
-                    <span className="type-meta text-slate-400">
-                      Showing {visibleCount} of {rows.length} jobs
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLimit((prev) => nextWindowLimit(prev, pageSize, rows.length))
-                        }
-                        className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                      >
-                        Show {nextStep} more
-                      </button>
-                      {remaining > pageSize && (
-                        <button
-                          type="button"
-                          onClick={() => setLimit(rows.length)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                        >
-                          Show all ({rows.length})
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
+              <ListWindowFooter
+                visibleCount={visibleRows.length}
+                totalCount={rows.length}
+                pageSize={pageSize}
+                itemLabel="jobs"
+                testId="job-market-pagination"
+                onLimitChange={setLimit}
+              />
             </>
           )}
         </section>
@@ -563,55 +510,45 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                         : MISSING_VALUE}
                     </td>
                   </tr>
-                  <tr>
-                    <td className="py-2 font-sans text-slate-400">Balance</td>
-                    <td className="py-2 text-right text-white">
-                      {formatJobMoney(selectedJob.balance, currencySymbol)}
-                    </td>
-                    <td className="py-2 text-right text-slate-300">
-                      {formatJobMoney(currentClub.balance, currencySymbol)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 font-sans text-slate-400">Transfer Budget</td>
-                    <td className="py-2 text-right text-white">
-                      {formatJobMoney(selectedJob.transferBudget, currencySymbol)}
-                    </td>
-                    <td className="py-2 text-right text-slate-300">
-                      {formatJobMoney(currentClub.transferBudget, currencySymbol)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 font-sans text-slate-400">Wage Budget</td>
-                    <td className="py-2 text-right text-white">
-                      {formatWeeklyWage(selectedJob.wageBudgetWeekly ?? null, currencySymbol)}
-                    </td>
-                    <td className="py-2 text-right text-slate-300">
-                      {formatWeeklyWage(currentClub.wageBudgetWeekly ?? null, currencySymbol)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 font-sans text-slate-400">League Position</td>
-                    <td className="py-2 text-right text-white">
-                      {formatOrdinalPosition(selectedJob.leaguePosition)}
-                    </td>
-                    <td className="py-2 text-right text-slate-300">
-                      {formatOrdinalPosition(currentClub.leaguePosition)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 font-sans text-slate-400">Visible Squad Strength</td>
-                    <td className="py-2 text-right text-white">
-                      {typeof selectedJob.visibleSquadStrength === 'number'
-                        ? selectedJob.visibleSquadStrength.toFixed(1)
-                        : MISSING_VALUE}
-                    </td>
-                    <td className="py-2 text-right text-slate-300">
-                      {typeof currentClub.visibleSquadStrength === 'number'
-                        ? currentClub.visibleSquadStrength.toFixed(1)
-                        : MISSING_VALUE}
-                    </td>
-                  </tr>
+                  {(
+                    [
+                      [
+                        'Balance',
+                        formatJobMoney(selectedJob.balance, currencySymbol),
+                        formatJobMoney(currentClub.balance, currencySymbol),
+                      ],
+                      [
+                        'Transfer Budget',
+                        formatJobMoney(selectedJob.transferBudget, currencySymbol),
+                        formatJobMoney(currentClub.transferBudget, currencySymbol),
+                      ],
+                      [
+                        'Wage Budget',
+                        formatWeeklyWage(selectedJob.wageBudgetWeekly ?? null, currencySymbol),
+                        formatWeeklyWage(currentClub.wageBudgetWeekly ?? null, currencySymbol),
+                      ],
+                      [
+                        'League Position',
+                        formatOrdinalPosition(selectedJob.leaguePosition),
+                        formatOrdinalPosition(currentClub.leaguePosition),
+                      ],
+                      [
+                        'Visible Squad Strength',
+                        typeof selectedJob.visibleSquadStrength === 'number'
+                          ? selectedJob.visibleSquadStrength.toFixed(1)
+                          : MISSING_VALUE,
+                        typeof currentClub.visibleSquadStrength === 'number'
+                          ? currentClub.visibleSquadStrength.toFixed(1)
+                          : MISSING_VALUE,
+                      ],
+                    ] as const
+                  ).map(([label, targetVal, currentVal]) => (
+                    <tr key={label}>
+                      <td className="py-2 font-sans text-slate-400">{label}</td>
+                      <td className="py-2 text-right text-white">{targetVal}</td>
+                      <td className="py-2 text-right text-slate-300">{currentVal}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </ScrollableTableRegion>

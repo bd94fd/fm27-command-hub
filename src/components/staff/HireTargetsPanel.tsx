@@ -16,7 +16,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { formatWeeklyWage } from '../../utils/formatting';
-import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
+import { MOBILE_LIST_PAGE_SIZE } from '../../utils/listWindow';
 import { getStaffStarSuitabilityTone } from '../../design/statusTokens';
 import {
   formatStars,
@@ -39,6 +39,7 @@ import {
 } from '../../utils/staffHireTargets';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
+import { ListWindowFooter, useListWindow } from '../ui/ListWindowFooter';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { captureEvent } from '../../utils/telemetry';
@@ -59,6 +60,8 @@ export interface HireTargetsPanelProps {
 }
 
 const DESKTOP_HIRE_TARGETS_PAGE_SIZE = 25;
+const FILTER_SELECT_CLS =
+  'min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
 
 const MIN_STAR_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
   { value: 0, label: 'Any Stars' },
@@ -80,8 +83,6 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
   const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('compact');
   const [filters, setFilters] = useState<HireTargetFilterState>(DEFAULT_HIRE_FILTER_STATE);
-  const [desktopLimit, setDesktopLimit] = useState(DESKTOP_HIRE_TARGETS_PAGE_SIZE);
-  const [mobileLimit, setMobileLimit] = useState(MOBILE_LIST_PAGE_SIZE);
 
   useEffect(() => {
     if (!deepLink) return;
@@ -122,27 +123,12 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
     ],
   );
 
-  useEffect(() => {
-    setDesktopLimit(DESKTOP_HIRE_TARGETS_PAGE_SIZE);
-    setMobileLimit(MOBILE_LIST_PAGE_SIZE);
-  }, [
-    filters.availability,
-    filters.roleFilter,
-    filters.unitFilter,
-    filters.minStars,
-    filters.preferredAffinityKey,
-    deferredSearch,
-    deepLink,
-  ]);
-
-  const visibleDesktopRows = useMemo(
-    () => takeLeadingWindow(scoredRows, desktopLimit),
-    [scoredRows, desktopLimit],
-  );
-
-  const visibleMobileRows = useMemo(
-    () => takeLeadingWindow(scoredRows, mobileLimit),
-    [scoredRows, mobileLimit],
+  const pageSize = isMobileViewport ? MOBILE_LIST_PAGE_SIZE : DESKTOP_HIRE_TARGETS_PAGE_SIZE;
+  const filterResetKey = `${filters.availability}|${filters.roleFilter}|${filters.unitFilter}|${filters.minStars}|${filters.preferredAffinityKey}|${deferredSearch}|${deepLink?.nonce ?? ''}`;
+  const { visibleItems: visibleRows, setLimit } = useListWindow(
+    scoredRows,
+    pageSize,
+    filterResetKey,
   );
 
   const columns: ReadonlyArray<DataTableColumn<ScoredStaffCandidate>> = useMemo(
@@ -229,34 +215,26 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
       }
     : undefined;
 
-  if (isFastSync && candidates.length === 0) {
-    return (
-      <PartialSaveNotice
-        variant="card"
-        tone="amber"
-        ariaLabel="Backroom Staff Hire Targets"
-        title="Full Sync Unlocks Free-Agent & Expiring Staff Targets"
-        description="Fast Sync skips free-agent and expiring staff listings. Run Full Sync to search available coaches, scouts, and medical staff using visible 1–20 attributes and 5-star suitability."
-        actionLabel="Run Full Sync"
-        onAction={fullSyncAction}
-        icon={<UserPlus className="h-5 w-5" aria-hidden="true" />}
-        testId="hire-targets-fast-sync-notice"
-      />
-    );
-  }
-
   if (candidates.length === 0) {
     return (
       <PartialSaveNotice
         variant="card"
-        tone="slate"
+        tone={isFastSync ? 'amber' : 'slate'}
         ariaLabel="Backroom Staff Hire Targets"
-        title="No Staff Market Candidates Cached"
-        description="Re-import your .fm save with Full Sync to populate free-agent and expiring staff targets with visible 1–20 attributes and preferred job ratings."
+        title={
+          isFastSync
+            ? 'Full Sync Unlocks Free-Agent & Expiring Staff Targets'
+            : 'No Staff Market Candidates Cached'
+        }
+        description={
+          isFastSync
+            ? 'Fast Sync skips free-agent and expiring staff listings. Run Full Sync to search available coaches, scouts, and medical staff using visible 1–20 attributes and 5-star suitability.'
+            : 'Re-import your .fm save with Full Sync to populate free-agent and expiring staff targets with visible 1–20 attributes and preferred job ratings.'
+        }
         actionLabel="Run Full Sync"
         onAction={fullSyncAction}
         icon={<UserPlus className="h-5 w-5" aria-hidden="true" />}
-        testId="hire-targets-empty-notice"
+        testId={isFastSync ? 'hire-targets-fast-sync-notice' : 'hire-targets-empty-notice'}
       />
     );
   }
@@ -273,7 +251,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
     onClearDeepLink?.();
   };
 
-  const visibleCount = isMobileViewport ? visibleMobileRows.length : visibleDesktopRows.length;
+  const visibleCount = visibleRows.length;
 
   const filterStatusMessage =
     scoredRows.length === 0
@@ -282,7 +260,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
         ? `Showing ${visibleCount} of ${scoredRows.length} staff targets.`
         : `${scoredRows.length} staff ${scoredRows.length === 1 ? 'target' : 'targets'} shown.`;
 
-  const filterStatusKey = `${visibleCount}|${scoredRows.length}|${filters.availability}|${filters.roleFilter}|${filters.unitFilter}|${filters.minStars}|${filters.preferredAffinityKey}|${deferredSearch}`;
+  const filterStatusKey = `${visibleCount}|${scoredRows.length}|${filterResetKey}`;
 
   return (
     <section className="space-y-3" aria-label="Backroom Staff Hire Targets">
@@ -355,7 +333,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
             aria-label="Filter by department or role"
             value={filters.roleFilter}
             onChange={(e) => setFilters((prev) => ({ ...prev, roleFilter: e.target.value }))}
-            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className={FILTER_SELECT_CLS}
           >
             {HIRE_ROLE_FILTER_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -373,7 +351,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                 unitFilter: e.target.value as StaffRoleRatingKey | 'all',
               }))
             }
-            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className={FILTER_SELECT_CLS}
           >
             {HIRE_UNIT_FILTER_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -386,7 +364,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
             aria-label="Filter by minimum star rating"
             value={String(filters.minStars)}
             onChange={(e) => setFilters((prev) => ({ ...prev, minStars: Number(e.target.value) }))}
-            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className={FILTER_SELECT_CLS}
           >
             {MIN_STAR_OPTIONS.map((opt) => (
               <option key={opt.value} value={String(opt.value)}>
@@ -404,7 +382,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                 preferredAffinityKey: e.target.value as keyof StaffJobRatings | 'all',
               }))
             }
-            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className={FILTER_SELECT_CLS}
           >
             {HIRE_AFFINITY_FILTER_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -456,7 +434,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           <>
             {isMobileViewport ? (
               <div className="p-3 space-y-2">
-                {visibleMobileRows.map((row) => (
+                {visibleRows.map((row) => (
                   <button
                     key={row.candidate.id}
                     type="button"
@@ -514,7 +492,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
               <DataTable
                 label="Staff hire targets"
                 columns={columns}
-                rows={visibleDesktopRows}
+                rows={visibleRows}
                 getRowKey={(row) => row.candidate.id}
                 rowTabIndex={0}
                 onRowClick={(row) => onSelectStaff(row.candidate)}
@@ -527,45 +505,14 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                 rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               />
             )}
-            {scoredRows.length > visibleCount &&
-              (() => {
-                const pageSize = isMobileViewport
-                  ? MOBILE_LIST_PAGE_SIZE
-                  : DESKTOP_HIRE_TARGETS_PAGE_SIZE;
-                const remaining = scoredRows.length - visibleCount;
-                const nextStep = Math.min(pageSize, remaining);
-                const setLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
-                return (
-                  <div
-                    data-testid="hire-targets-pagination"
-                    className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed"
-                  >
-                    <span className="type-meta text-slate-400">
-                      Showing {visibleCount} of {scoredRows.length} targets
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLimit((prev) => nextWindowLimit(prev, pageSize, scoredRows.length))
-                        }
-                        className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                      >
-                        Show {nextStep} more
-                      </button>
-                      {remaining > pageSize && (
-                        <button
-                          type="button"
-                          onClick={() => setLimit(scoredRows.length)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                        >
-                          Show all ({scoredRows.length})
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
+            <ListWindowFooter
+              visibleCount={visibleCount}
+              totalCount={scoredRows.length}
+              pageSize={pageSize}
+              itemLabel="targets"
+              testId="hire-targets-pagination"
+              onLimitChange={setLimit}
+            />
           </>
         )}
       </section>
