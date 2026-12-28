@@ -393,8 +393,8 @@ describe('MatchLogCard interactive handlers', () => {
     fireEvent.click(hideButtons[0]);
     assert.equal(debriefToggles, 1);
 
-    // Debrief panel content, accuracy warning, and citations
-    assert.ok(screen.getByText('Clinical home control'));
+    // Debrief panel content, accuracy warning, and citations (lazy-loaded via Suspense)
+    assert.ok(await screen.findByText('Clinical home control'));
     assert.ok(screen.getByText(/Shots on target estimated from summary/));
     assert.ok(screen.getByText('FM27 Tactical Guide'));
 
@@ -664,6 +664,51 @@ describe('MatchLogCard interactive handlers', () => {
     );
     assert.ok(screen.getByText('Pressed their CBs aggressively.'));
     assert.equal(screen.queryByRole('button', { name: 'Edit Note' }), null);
+    await harness.flushMicrotasks(5);
+  });
+
+  test('defers MatchLogDebriefPanel until expanded and renders markdown, warnings, and citations on open', async () => {
+    const match = makeComponentMatch({ id: 'match-lazy-debrief' });
+    const debrief = makeDebrief({
+      headlineVerdict: 'Dominant **pressing** win',
+      accuracyWarnings: ['Check opposition xG'],
+      sourceCitations: ['FM27 Tactical Guide'],
+    });
+
+    const { rerender } = render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={false}
+        onToggleDebrief={() => {}}
+        debrief={debrief}
+        hasAiDebrief={true}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+      />,
+    );
+
+    assert.equal(screen.queryByText(/Primary Tactical Flaws/), null);
+    assert.equal(screen.queryByText('FM27 Tactical Guide'), null);
+
+    rerender(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={true}
+        onToggleDebrief={() => {}}
+        debrief={debrief}
+        hasAiDebrief={true}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+      />,
+    );
+
+    assert.ok(await screen.findByText('Primary Tactical Flaws'));
+    assert.ok(screen.getByText(/Check opposition xG/));
+    assert.ok(screen.getByText('FM27 Tactical Guide'));
     await harness.flushMicrotasks(5);
   });
 });

@@ -432,8 +432,9 @@ test('R205 WCAG 2.2 SC 4.1.3: all six workspace components adopt StatusBanner fo
   );
   assert.match(autoSync, /\{chatError\s*&&\s*\(\s*<InlineAiErrorBanner/);
 
-  // 2. MatchLogCard: aiError (via InlineAiErrorBanner -> StatusBanner)
-  const matchLog = read('src/components/MatchLogCard.tsx');
+  // 2. MatchLogCard + MatchLogDebriefPanel: aiError (via InlineAiErrorBanner -> StatusBanner)
+  const matchLog =
+    read('src/components/MatchLogCard.tsx') + read('src/components/MatchLogDebriefPanel.tsx');
   assert.match(matchLog, /\{aiError\s*&&\s*\(\s*<InlineAiErrorBanner/);
 
   // 3. Fm27BinaryCalibrationLab: statusNotice (persistent polite status) + diffError (assertive alert)

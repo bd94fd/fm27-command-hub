@@ -243,7 +243,7 @@ describe('SquadListView interactive flows', () => {
     fireEvent.click(screen.getByLabelText('Select Sam Peeters'));
 
     // 1. Success path (singular "1 selected player")
-    fireEvent.click(screen.getByRole('button', { name: 'Export Selected CSV' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export Selected CSV' }));
     await waitFor(() => {
       assert.equal(harness.downloads.entries.length, 1);
       assert.ok(

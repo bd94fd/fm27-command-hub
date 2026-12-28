@@ -877,12 +877,27 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-palette-helpers',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:formationPresetKeys|contractExpiryHelper|staffContractHelpers|loanSemantics)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-palette-helpers';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-leaf-helpers',
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffContractHelpers|staffStandardRoles|squadWageSubtotal|agreedDealsFilter|rivalTargetResolver|contractExpiryHelper|formationPresetKeys|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|loanSemantics|analystContextGuards|positionGroup|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|positionGroup|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -936,7 +951,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:BulkSelectionBar|mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|hooks[\\/]useRowSelection\.ts|utils[\\/](?:comparisonPlayerNormalizer|playerComparisonEngine|headToHeadViewHelpers|headToHeadComparison)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:BulkSelectionBar|mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|utils[\\/](?:comparisonPlayerNormalizer|playerComparisonEngine|headToHeadViewHelpers|headToHeadComparison)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -951,7 +966,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:StatusPillOverflow|filters[\\/]PlayerFilterControls|mobile[\\/]MobilePlayerCard)\.tsx|utils[\\/]mobilePlayerCardSignals\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:StatusPillOverflow|filters[\\/]PlayerFilterControls|mobile[\\/]MobilePlayerCard|recruitment[\\/]LazySelectionCompareDock)\.tsx|utils[\\/]mobilePlayerCardSignals\.ts)$/.test(
                       moduleId,
                     )
                   ) {

@@ -141,7 +141,7 @@ import {
   getAgentQuoteForTarget,
   stabilizeQuotedTargets,
 } from '../utils/shortlistAgentQuotes';
-import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
+import { LazySelectionCompareDock } from './recruitment/LazySelectionCompareDock';
 import { useCompareTrayActions } from '../context/CompareTrayContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { usePriorSnapshots } from '../hooks/usePriorSnapshots';
@@ -1504,7 +1504,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         </OverlayBoundary>
       )}
 
-      <SelectionCompareDock
+      <LazySelectionCompareDock
         auditPlayers={auditPlayers}
         shortlistAdviceByUid={shortlistAdviceByUid}
         trackedTargets={trackedTargets}

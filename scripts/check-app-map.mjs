@@ -29,6 +29,7 @@ export const WORKSPACE_OVERLAY_ALLOWLIST = new Set([
   'src/components/DetailEntitySwitcherBar.tsx',
   'src/components/AnchoredListboxPicker.tsx',
   'src/components/BulkSelectionBar.tsx',
+  'src/components/recruitment/LazySelectionCompareDock.tsx',
   'src/components/MetricInfoPopover.tsx',
   'src/components/StatusPillOverflow.tsx',
   'src/components/meta/MetaRatingBadge.tsx',

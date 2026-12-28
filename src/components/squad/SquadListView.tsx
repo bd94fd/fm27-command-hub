@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { Suspense, useMemo } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
+import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { RotateCcw } from 'lucide-react';
 import type { PlayerRecord, ShortlistRecord } from '../../types/fm27';
 import { PrimaryButton } from '../ui/PrimaryButton';
@@ -34,7 +35,12 @@ import { SquadCardsList } from './SquadCardsList';
 import { SquadDataTable } from './SquadDataTable';
 import { SquadListFooter } from './SquadListFooter';
 import { useRowSelection } from '../../hooks/useRowSelection';
-import { BulkSelectionBar } from '../BulkSelectionBar';
+
+const BulkSelectionBar = createRetryableLazy(() =>
+  import('../BulkSelectionBar').then((m) => ({
+    default: m.BulkSelectionBar,
+  })),
+);
 import { useCompareTrayActions } from '../../context/CompareTrayContext';
 import { buildCompareTargetFromSquadPlayer } from '../../utils/recruitmentHelpers';
 import { feedback } from '../../utils/feedbackBus';
@@ -420,26 +426,30 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
         />
       </div>
 
-      <BulkSelectionBar
-        selectedCount={selectedPlayers.length}
-        onClear={selection.clear}
-        shortlists={shortlists}
-        onAddToShortlist={onAddPlayersToShortlist ? handleBulkAddToShortlist : undefined}
-        onCreateShortlistAndAdd={
-          onCreateShortlist
-            ? (name, description) => {
-                onCreateShortlist(
-                  name,
-                  description,
-                  selectedPlayers.map((player) => player.id),
-                );
-                selection.clear();
-              }
-            : undefined
-        }
-        onBulkAddToCompare={handleBulkAddToCompare}
-        onExportSelectedCsv={handleExportSelectedCsv}
-      />
+      {selectedPlayers.length > 0 && (
+        <Suspense fallback={<span className="sr-only" aria-hidden="true" />}>
+          <BulkSelectionBar
+            selectedCount={selectedPlayers.length}
+            onClear={selection.clear}
+            shortlists={shortlists}
+            onAddToShortlist={onAddPlayersToShortlist ? handleBulkAddToShortlist : undefined}
+            onCreateShortlistAndAdd={
+              onCreateShortlist
+                ? (name, description) => {
+                    onCreateShortlist(
+                      name,
+                      description,
+                      selectedPlayers.map((player) => player.id),
+                    );
+                    selection.clear();
+                  }
+                : undefined
+            }
+            onBulkAddToCompare={handleBulkAddToCompare}
+            onExportSelectedCsv={handleExportSelectedCsv}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

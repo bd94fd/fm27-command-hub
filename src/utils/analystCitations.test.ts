@@ -169,7 +169,7 @@ test('Analyst reply footer renders the grounded-in chips and copy text', () => {
   assert.match(source, /sourceCitations: mergeAnalystCitations\(/);
   assert.match(source, /parts\.push\(`Grounded in:/);
 
-  const matchCard = read('MatchLogCard.tsx');
+  const matchCard = read('MatchLogCard.tsx') + read('MatchLogDebriefPanel.tsx');
   const matchArchive = read('MatchLogArchive.tsx');
   const journeyPanel = read('SaveSnapshotDiffPanel.tsx') + read('SaveSnapshotAiBriefingBody.tsx');
   const inlineMarkdown = read('analyst/AnalystInlineMarkdown.tsx');

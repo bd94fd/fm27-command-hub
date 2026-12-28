@@ -6,17 +6,11 @@ import { LazyBoundary } from './LazyBoundary';
 import { ToggleButton } from './ToggleButton';
 import { ChartStackSkeleton } from './WorkspaceSkeletons';
 import { hubAuthFetch } from '../utils/hubAuth';
-import {
-  ApiResponseError,
-  formatAiErrorMessage,
-  isDeviceOffline,
-  parseJsonApiResponse,
-} from '../utils/apiResponse';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
-import { useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
+import { useCurrency } from '../context/CurrencyContext';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './ui/FilteredEmptyState';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
@@ -72,10 +66,19 @@ import {
 import { buildOpponentConquestSummary, matchesOpponentFilter } from '../utils/opponentConquest';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { MISSING_VALUE } from '../utils/formatting';
-import { mergeAnalystCitations } from '../utils/analystCitations';
-import { mergeFm27AccuracyWarnings } from '../utils/fm27AccuracyCheck';
-import { captureEvent, type ConquestDexFilterSourceValue } from '../utils/telemetry';
+import {
+  captureEvent,
+  classifyAiFailure,
+  type ConquestDexFilterSourceValue,
+} from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
+
+const DEFAULT_AI_DEBRIEF_TIMEOUT_MS = 55_000;
+
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  return (err as { name?: unknown }).name === 'AbortError';
+}
 
 const EMPTY_VENUE_SPLITS = buildVenueSplits([]);
 const EMPTY_FORMATION_SPLITS = buildFormationSplits([]);
@@ -325,14 +328,82 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   );
   const [loadingAiMatchId, setLoadingAiMatchId] = useState<string | null>(null);
   const debriefContextKey = `${clubName ?? ''}::${liveSaveFileName ?? ''}::${saveDate ?? ''}::${isDemoMode ? 'demo' : 'real'}`;
-  const { currencySymbol, beginRequest: beginDebriefRequest } = useCancellableAiRequest({
-    contextKey: debriefContextKey,
-    onContextReset: () => {
+  const { currencySymbol } = useCurrency();
+  const debriefAbortRef = useRef<AbortController | null>(null);
+  const debriefTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debriefEpochRef = useRef(0);
+  const isMountedRef = useRef(true);
+  const prevDebriefContextKeyRef = useRef<string>(debriefContextKey);
+
+  const cancelDebriefRequest = useCallback(() => {
+    if (debriefTimeoutRef.current !== null) {
+      clearTimeout(debriefTimeoutRef.current);
+      debriefTimeoutRef.current = null;
+    }
+    debriefEpochRef.current += 1;
+    const controller = debriefAbortRef.current;
+    debriefAbortRef.current = null;
+    if (controller && !controller.signal.aborted) {
+      controller.abort();
+    }
+  }, []);
+
+  const beginDebriefRequest = useCallback(() => {
+    cancelDebriefRequest();
+    const epoch = debriefEpochRef.current;
+    const controller = new AbortController();
+    debriefAbortRef.current = controller;
+    let timedOut = false;
+    let localTimerId: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      localTimerId = null;
+      debriefTimeoutRef.current = null;
+      if (isMountedRef.current && debriefEpochRef.current === epoch && !controller.signal.aborted) {
+        timedOut = true;
+        controller.abort();
+      }
+    }, DEFAULT_AI_DEBRIEF_TIMEOUT_MS);
+    debriefTimeoutRef.current = localTimerId;
+
+    const finish = () => {
+      if (localTimerId !== null) {
+        clearTimeout(localTimerId);
+        if (debriefTimeoutRef.current === localTimerId) {
+          debriefTimeoutRef.current = null;
+        }
+        localTimerId = null;
+      }
+    };
+
+    const isCurrent = () =>
+      isMountedRef.current &&
+      debriefEpochRef.current === epoch &&
+      (!controller.signal.aborted || timedOut);
+
+    return {
+      signal: controller.signal,
+      isCurrent,
+      didTimeout: () => timedOut,
+      finish,
+    };
+  }, [cancelDebriefRequest]);
+
+  useEffect(() => {
+    if (debriefContextKey !== prevDebriefContextKeyRef.current) {
+      prevDebriefContextKeyRef.current = debriefContextKey;
+      cancelDebriefRequest();
       setAiDebriefByMatchId({});
       setAiDebriefErrorByMatchId({});
       setLoadingAiMatchId(null);
-    },
-  });
+    }
+  }, [debriefContextKey, cancelDebriefRequest]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      cancelDebriefRequest();
+    };
+  }, [cancelDebriefRequest]);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [showDesktopAnalytics, setShowDesktopAnalytics] = useState<boolean>(
     () => readViewPreference(browserViewStorage(), 'matchesDesktopAnalytics') === 'expanded',
@@ -379,21 +450,30 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     async (m: MatchLogEntry) => {
       const setDebriefError = (msg: string) =>
         setAiDebriefErrorByMatchId((prev) => ({ ...prev, [m.id]: msg }));
-      if (isDeviceOffline()) {
-        setDebriefError(
-          formatAiErrorMessage(
-            new ApiResponseError('Device is offline', {
-              status: 0,
-              kind: 'network',
-              retryable: true,
-              reason: 'Device is offline',
-            }),
-            { surface: 'match-debrief' },
-          ),
-        );
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        try {
+          const { ApiResponseError, formatAiErrorMessage } = await import('../utils/apiResponse');
+          if (!isMountedRef.current) return;
+          setDebriefError(
+            formatAiErrorMessage(
+              new ApiResponseError('Device is offline', {
+                status: 0,
+                kind: 'network',
+                retryable: true,
+                reason: 'Device is offline',
+              }),
+              { surface: 'match-debrief' },
+            ),
+          );
+        } catch {
+          if (!isMountedRef.current) return;
+          setDebriefError(
+            'You are currently offline. Reconnect to run Live AI Match Debrief — deterministic Playbook audit remains available.',
+          );
+        }
         return;
       }
-      const { signal, isCurrent, resolveFailure, finish } = beginDebriefRequest();
+      const { signal, isCurrent, didTimeout, finish } = beginDebriefRequest();
       setLoadingAiMatchId(m.id);
       handleDismissAiDebriefError(m.id);
       captureEvent('ai_match_debrief_requested', {
@@ -402,6 +482,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       const trimOpt = (v?: string | null) => (typeof v === 'string' && v.trim()) || undefined;
       const rawBuild = trimOpt(activeBuild);
       const normalizedManagerNote = normalizeManagerNote(m.managerNote);
+      const apiResponsePromise = import('../utils/apiResponse');
 
       try {
         const res = await hubAuthFetch('/api/fm27/match-debrief', {
@@ -437,17 +518,28 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           }),
         });
         if (!isCurrent()) return;
+        const apiResponseMod = await apiResponsePromise;
+        if (!isCurrent()) return;
         if (res.status === 404) {
           captureEvent('ai_match_debrief_failed', {
             reason: 'endpoint_not_found',
             http_status: 404,
           });
-          setDebriefError(formatAiErrorMessage({ status: 404 }, { surface: 'match-debrief' }));
+          setDebriefError(
+            apiResponseMod.formatAiErrorMessage({ status: 404 }, { surface: 'match-debrief' }),
+          );
           return;
         }
-        const [{ parseMatchDebriefResponse }, rawData] = await Promise.all([
+        const [
+          { parseMatchDebriefResponse },
+          { mergeAnalystCitations },
+          { mergeFm27AccuracyWarnings },
+          rawData,
+        ] = await Promise.all([
           import('../utils/analystResponse'),
-          parseJsonApiResponse<unknown>(
+          import('../utils/analystCitations'),
+          import('../utils/fm27AccuracyCheck'),
+          apiResponseMod.parseJsonApiResponse<unknown>(
             res,
             'Live AI Match Debrief could not complete this request.',
           ),
@@ -491,13 +583,30 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           );
         }
       } catch (err) {
-        const failure = resolveFailure(err);
-        if (!failure) return;
+        if (!isCurrent()) return;
+        if (!didTimeout() && (signal.aborted || isAbortError(err))) return;
+        const apiResponseMod = await apiResponsePromise.catch(() => null);
+        if (!isCurrent()) return;
+        const error = didTimeout()
+          ? apiResponseMod
+            ? new apiResponseMod.ApiResponseError('The AI request timed out before finishing.', {
+                status: 408,
+                kind: 'http',
+                retryable: true,
+                reason: 'Client request timeout',
+              })
+            : { status: 408 }
+          : err;
+        const classified = classifyAiFailure(error);
         captureEvent('ai_match_debrief_failed', {
-          reason: failure.classified.reason,
-          http_status: failure.classified.httpStatus,
+          reason: classified.reason,
+          http_status: classified.httpStatus,
         });
-        setDebriefError(formatAiErrorMessage(failure.error, { surface: 'match-debrief' }));
+        setDebriefError(
+          apiResponseMod
+            ? apiResponseMod.formatAiErrorMessage(error, { surface: 'match-debrief' })
+            : 'Live AI Match Debrief could not complete this request.',
+        );
       } finally {
         finish();
         if (isCurrent()) {

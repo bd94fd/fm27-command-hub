@@ -19,6 +19,7 @@ import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import { SelectionCompareDock, formatCompactPlayerSurname } from './SelectionCompareDock';
+import { LazySelectionCompareDock } from './LazySelectionCompareDock';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -269,5 +270,33 @@ describe('SelectionCompareDock floating dock and multi-player comparison sheet',
     assert.ok(desktopTokens.includes('rounded-lg'));
     assert.ok(!desktopTokens.includes('rounded-xl'));
     assert.ok(mobileClear.className.split(/\s+/).includes('min-h-[44px]'));
+  });
+
+  test('LazySelectionCompareDock renders nothing when empty, mounts lazily on tray add, and resets onSingleShortlistTargetChange on clear', async () => {
+    const t1 = makeTarget({ uid: 951, name: 'Sander Peeters', primaryPosition: 'ST (C)' });
+    const singleFlags: boolean[] = [];
+
+    render(
+      <CompareTrayProvider>
+        <TrayDriver seedTargets={[t1]} />
+        <LazySelectionCompareDock
+          auditPlayers={[]}
+          trackedTargets={[]}
+          onSingleShortlistTargetChange={(hasSingle) => singleFlags.push(hasSingle)}
+        />
+      </CompareTrayProvider>,
+    );
+
+    assert.equal(screen.queryByLabelText('Player comparison dock'), null);
+    assert.equal(singleFlags[singleFlags.length - 1], false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seed Tray' }));
+    assert.ok(await screen.findByLabelText('Player comparison dock'));
+    assert.equal(singleFlags[singleFlags.length - 1], true);
+
+    const clearButtons = screen.getAllByRole('button', { name: 'Clear' });
+    fireEvent.click(clearButtons[0]!);
+    assert.equal(screen.queryByLabelText('Player comparison dock'), null);
+    assert.equal(singleFlags[singleFlags.length - 1], false);
   });
 });
