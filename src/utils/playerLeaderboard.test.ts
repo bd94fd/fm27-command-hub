@@ -673,4 +673,114 @@ describe('R881 playerLeaderboard selector', () => {
       snapshotKeys,
     );
   });
+
+  test('keeps summary counts scope-independent across everyone, my_club, and external scopes and exposes readiness flags', () => {
+    const own1 = makePlayer({
+      id: 'p1',
+      uid: 1001,
+      name: 'Own Striker',
+      position: 'ST',
+      minutes: 1200,
+      goals: 12,
+      xG: 8.0,
+    });
+    const own2 = makePlayer({
+      id: 'p2',
+      uid: 1002,
+      name: 'Own Winger',
+      position: 'AMR',
+      minutes: 1100,
+      goals: 6,
+      xG: 5.0,
+    });
+    const ext1 = makeTarget(
+      { uid: 2001, name: 'External Striker', primaryPosition: 'ST' },
+      { minutes: 1400, goals: 15, expectedGoals: 9.0, goalsMinusXg: 6.0 },
+    );
+    const ext2 = makeTarget(
+      { uid: 2002, name: 'External Winger', primaryPosition: 'AML' },
+      { minutes: 1300, goals: 8, expectedGoals: 6.0, goalsMinusXg: 2.0 },
+    );
+
+    const baseOpts = {
+      players: [own1, own2],
+      externalTargets: [ext1, ext2],
+      clubName: 'Arsenal',
+      competitionName: 'Premier League',
+      positionGroup: 'ALL' as const,
+      minMinutes: 450,
+      metric: 'finishing_vs_xg' as const,
+    };
+
+    const everyone = buildPlayerLeaderboard({ ...baseOpts, scope: 'everyone' });
+    const myClub = buildPlayerLeaderboard({ ...baseOpts, scope: 'my_club' });
+    const external = buildPlayerLeaderboard({ ...baseOpts, scope: 'external' });
+
+    assert.equal(everyone.hasSeasonStats, true);
+    assert.equal(everyone.hasExternalComparison, true);
+    assert.equal(everyone.summary.topWindowSize, 4);
+    assert.equal(everyone.summary.ownClubInTopCount, 2);
+    assert.equal(everyone.summary.ownClubTopSharePct, 50);
+
+    assert.deepEqual(myClub.summary, everyone.summary);
+    assert.deepEqual(external.summary, everyone.summary);
+    assert.deepEqual(
+      myClub.rows.map((r) => [r.rank, r.name]),
+      [
+        [1, 'Own Striker'],
+        [2, 'Own Winger'],
+      ],
+    );
+    assert.deepEqual(
+      external.rows.map((r) => [r.rank, r.name]),
+      [
+        [1, 'External Striker'],
+        [2, 'External Winger'],
+      ],
+    );
+
+    // Empty dataset
+    const empty = buildPlayerLeaderboard({
+      players: [],
+      externalTargets: [],
+      clubName: 'Arsenal',
+      scope: 'everyone',
+      positionGroup: 'ALL',
+      minMinutes: 450,
+      metric: 'finishing_vs_xg',
+    });
+    assert.equal(empty.hasSeasonStats, false);
+    assert.equal(empty.hasExternalComparison, false);
+
+    // Fast Sync (candidates present, all 0 minutes)
+    const fastSync = buildPlayerLeaderboard({
+      players: [makePlayer({ id: 'z1', uid: 3001, name: 'Zero Own', position: 'ST', minutes: 0 })],
+      externalTargets: [
+        makeTarget({ uid: 3002, name: 'Zero Ext', primaryPosition: 'ST' }, { minutes: 0 }),
+      ],
+      clubName: 'Arsenal',
+      scope: 'everyone',
+      positionGroup: 'ALL',
+      minMinutes: 450,
+      metric: 'finishing_vs_xg',
+    });
+    assert.equal(fastSync.totalCandidates, 2);
+    assert.equal(fastSync.hasSeasonStats, false);
+    assert.equal(fastSync.hasExternalComparison, false);
+
+    // Partial save (own-club minutes > 0, no external targets with minutes > 0)
+    const ownOnly = buildPlayerLeaderboard({
+      players: [own1],
+      externalTargets: [
+        makeTarget({ uid: 3003, name: 'Zero Ext', primaryPosition: 'ST' }, { minutes: 0 }),
+      ],
+      clubName: 'Arsenal',
+      scope: 'everyone',
+      positionGroup: 'ALL',
+      minMinutes: 450,
+      metric: 'finishing_vs_xg',
+    });
+    assert.equal(ownOnly.hasSeasonStats, true);
+    assert.equal(ownOnly.hasExternalComparison, false);
+  });
 });

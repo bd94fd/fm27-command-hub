@@ -417,9 +417,31 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
         </div>
       </div>
 
+      {/* Inline Squad Grades Filter Notice */}
+      {isSquadScope &&
+        hasActiveSquadFilters &&
+        squadPlayers.length < totalSquadCount &&
+        activePlayer && (
+          <div
+            data-testid="season-recap-spotlight-filter-notice"
+            className="rounded-xl border border-sky-500/35 bg-sky-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span className="text-xs text-sky-100">
+              Filtered by Squad Grades: showing {squadPlayers.length} of {totalSquadCount} players.
+            </span>
+            <button
+              type="button"
+              onClick={onResetSquadFilters}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-sky-500/40 bg-slate-900 text-xs font-semibold text-sky-300 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              Reset squad filters
+            </button>
+          </div>
+        )}
+
       {/* Empty or Fast Sync Pending States */}
       {!activePlayer ? (
-        statsPending && totalSquadCount === 0 && loanedOutPlayers.length === 0 ? (
+        statsPending && (isSquadScope ? totalSquadCount === 0 : loanedOutPlayers.length === 0) ? (
           <PartialSaveNotice
             variant="inline"
             tone="amber"

@@ -17,6 +17,7 @@ import {
   type PositionGroup,
   type PositionGroupFilter,
 } from './positionGroup';
+import { isFiniteNumber } from './valueGuards';
 
 export type PlayerLeaderboardScope = 'everyone' | 'my_club' | 'external';
 
@@ -44,13 +45,10 @@ export const PLAYER_LEADERBOARD_SCOPES: ReadonlyArray<PlayerLeaderboardScopeOpti
 export const PLAYER_LEADERBOARD_POSITION_OPTIONS: ReadonlyArray<{
   readonly id: PositionGroupFilter;
   readonly label: string;
-}> = [
-  { id: 'ALL', label: 'All' },
-  { id: 'GK', label: 'GK' },
-  { id: 'DEF', label: 'DEF' },
-  { id: 'MID', label: 'MID' },
-  { id: 'FWD', label: 'FWD' },
-];
+}> = (['ALL', 'GK', 'DEF', 'MID', 'FWD'] as const).map((id) => ({
+  id,
+  label: id === 'ALL' ? 'All' : id,
+}));
 
 export const PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS = [0, 270, 450, 900, 1350] as const;
 
@@ -120,6 +118,8 @@ export interface PlayerLeaderboardResult {
   readonly totalCandidates: number;
   readonly ownClubTotal: number;
   readonly externalTotal: number;
+  readonly hasSeasonStats: boolean;
+  readonly hasExternalComparison: boolean;
   readonly summary: PlayerLeaderboardSummary;
 }
 
@@ -142,16 +142,12 @@ export interface BuildPlayerLeaderboardOptions
 
 const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
 function readNonNegativeNumber(value: unknown): number | null {
   return isFiniteNumber(value) && value >= 0 ? value : null;
 }
 
 function normalizePositiveUid(uid: unknown): number | null {
-  if (typeof uid !== 'number' || !Number.isFinite(uid)) return null;
+  if (!isFiniteNumber(uid)) return null;
   const rounded = Math.trunc(uid);
   return rounded > 0 ? rounded : null;
 }
@@ -164,34 +160,25 @@ function roundTo(value: number, decimals: number): number {
 function compareNullableDesc(a: number | null, b: number | null): number {
   const aValid = isFiniteNumber(a);
   const bValid = isFiniteNumber(b);
-  if (!aValid && !bValid) return 0;
-  if (!aValid) return 1;
-  if (!bValid) return -1;
-  return b - a;
+  return aValid && bValid ? b - a : aValid ? -1 : bValid ? 1 : 0;
 }
+
+const METRIC_FIELDS = {
+  top_scorers: 'goals',
+  goals_per_90: 'goalsPer90',
+  assists_per_90: 'assistsPer90',
+  finishing_vs_xg: 'goalsMinusXg',
+  peer_adjusted_rating: 'ratingVsLeaguePeer',
+  average_rating: 'averageRating',
+  key_passes_per_90: 'keyPassesPer90',
+  defensive_output: 'tacklesIntPer90',
+} as const;
 
 export function getPlayerLeaderboardMetricValue(
   row: PlayerLeaderboardRow,
   metric: PlayerLeaderboardMetric,
 ): number | null {
-  switch (metric) {
-    case 'top_scorers':
-      return row.goals;
-    case 'goals_per_90':
-      return row.goalsPer90;
-    case 'assists_per_90':
-      return row.assistsPer90;
-    case 'finishing_vs_xg':
-      return row.goalsMinusXg;
-    case 'peer_adjusted_rating':
-      return row.ratingVsLeaguePeer;
-    case 'average_rating':
-      return row.averageRating;
-    case 'key_passes_per_90':
-      return row.keyPassesPer90;
-    case 'defensive_output':
-      return row.tacklesIntPer90;
-  }
+  return row[METRIC_FIELDS[metric]];
 }
 
 export function formatPlayerLeaderboardMetricValue(
@@ -202,19 +189,12 @@ export function formatPlayerLeaderboardMetricValue(
   switch (metric) {
     case 'top_scorers':
       return String(Math.round(value));
-    case 'finishing_vs_xg': {
-      const rounded = roundTo(value, 1);
-      const formatted = Math.abs(rounded).toFixed(1);
-      if (rounded > 0) return `+${formatted}`;
-      if (rounded < 0) return `-${formatted}`;
-      return '0.0';
-    }
+    case 'finishing_vs_xg':
     case 'peer_adjusted_rating': {
-      const rounded = roundTo(value, 2);
-      const formatted = Math.abs(rounded).toFixed(2);
-      if (rounded > 0) return `+${formatted}`;
-      if (rounded < 0) return `-${formatted}`;
-      return '0.00';
+      const decimals = metric === 'finishing_vs_xg' ? 1 : 2;
+      const rounded = roundTo(value, decimals);
+      const formatted = Math.abs(rounded).toFixed(decimals);
+      return rounded > 0 ? `+${formatted}` : rounded < 0 ? `-${formatted}` : formatted;
     }
     case 'goals_per_90':
     case 'assists_per_90':
@@ -327,64 +307,37 @@ export function normalizePlayerLeaderboardRows({
     const stats = target.seasonStats ?? null;
     const minutes =
       stats && isFiniteNumber(stats.minutes) && stats.minutes > 0 ? Math.round(stats.minutes) : 0;
-    const hasMinutes = minutes > 0;
+    const s = minutes > 0 ? stats : null;
+    const per90 = (raw: unknown, count: number | null): number | null =>
+      readNonNegativeNumber(raw) ?? (minutes > 0 && count !== null ? (count * 90) / minutes : null);
     const averageRating =
-      hasMinutes && stats && isFiniteNumber(stats.averageRating) && stats.averageRating > 0
-        ? stats.averageRating
-        : null;
-    const goals = hasMinutes && stats ? readNonNegativeNumber(stats.goals) : null;
-    const expectedGoals = hasMinutes && stats ? readNonNegativeNumber(stats.expectedGoals) : null;
-    const assists = hasMinutes && stats ? readNonNegativeNumber(stats.assists) : null;
-    const rawGoalsPer90 = hasMinutes && stats ? readNonNegativeNumber(stats.goalsPer90) : null;
-    const goalsPer90 =
-      rawGoalsPer90 !== null
-        ? rawGoalsPer90
-        : hasMinutes && goals !== null
-          ? (goals * 90) / minutes
-          : null;
-    const rawAssistsPer90 = hasMinutes && stats ? readNonNegativeNumber(stats.assistsPer90) : null;
-    const assistsPer90 =
-      rawAssistsPer90 !== null
-        ? rawAssistsPer90
-        : hasMinutes && assists !== null
-          ? (assists * 90) / minutes
-          : null;
-    const goalsMinusXg = hasMinutes
-      ? stats && isFiniteNumber(stats.goalsMinusXg)
-        ? stats.goalsMinusXg
+      s && isFiniteNumber(s.averageRating) && s.averageRating > 0 ? s.averageRating : null;
+    const goals = readNonNegativeNumber(s?.goals);
+    const expectedGoals = readNonNegativeNumber(s?.expectedGoals);
+    const assists = readNonNegativeNumber(s?.assists);
+    const goalsPer90 = per90(s?.goalsPer90, goals);
+    const assistsPer90 = per90(s?.assistsPer90, assists);
+    const goalsMinusXg = s
+      ? isFiniteNumber(s.goalsMinusXg)
+        ? s.goalsMinusXg
         : goals !== null && expectedGoals !== null
           ? goals - expectedGoals
           : null
       : null;
-    const rawKeyPassesPer90 =
-      hasMinutes && stats ? readNonNegativeNumber(stats.keyPassesPer90) : null;
-    const rawKeyPasses = hasMinutes && stats ? readNonNegativeNumber(stats.keyPasses) : null;
-    const keyPassesPer90 =
-      rawKeyPassesPer90 !== null
-        ? rawKeyPassesPer90
-        : hasMinutes && rawKeyPasses !== null
-          ? (rawKeyPasses * 90) / minutes
-          : null;
-    const rawTacklesIntPer90 =
-      hasMinutes && stats ? readNonNegativeNumber(stats.tacklesIntPer90) : null;
-    const rawTacklesCompleted =
-      hasMinutes && stats ? readNonNegativeNumber(stats.tacklesCompleted) : null;
-    const rawInterceptions =
-      hasMinutes && stats ? readNonNegativeNumber(stats.interceptions) : null;
-    const tacklesIntPer90 =
-      rawTacklesIntPer90 !== null
-        ? rawTacklesIntPer90
-        : hasMinutes && rawTacklesCompleted !== null && rawInterceptions !== null
-          ? ((rawTacklesCompleted + rawInterceptions) * 90) / minutes
-          : null;
-    const ratingVsLeaguePeer = hasMinutes
-      ? stats && isFiniteNumber(stats.ratingVsLeaguePeer)
-        ? stats.ratingVsLeaguePeer
+    const keyPassesPer90 = per90(s?.keyPassesPer90, readNonNegativeNumber(s?.keyPasses));
+    const tacklesCompleted = readNonNegativeNumber(s?.tacklesCompleted);
+    const interceptions = readNonNegativeNumber(s?.interceptions);
+    const tacklesIntPer90 = per90(
+      s?.tacklesIntPer90,
+      tacklesCompleted !== null && interceptions !== null ? tacklesCompleted + interceptions : null,
+    );
+    const ratingVsLeaguePeer = s
+      ? isFiniteNumber(s.ratingVsLeaguePeer)
+        ? s.ratingVsLeaguePeer
         : averageRating !== null &&
-            stats &&
-            isFiniteNumber(stats.leaguePeerMedianRating) &&
-            stats.leaguePeerMedianRating > 0
-          ? averageRating - stats.leaguePeerMedianRating
+            isFiniteNumber(s.leaguePeerMedianRating) &&
+            s.leaguePeerMedianRating > 0
+          ? averageRating - s.leaguePeerMedianRating
           : null
       : null;
 
@@ -418,39 +371,26 @@ export function normalizePlayerLeaderboardRows({
 
   // Compute position-group median ratings across all merged rows with valid ratings
   // so own-club rows without a precomputed peer delta get an accurate peer-adjusted delta.
-  const ratingsByGroup: Record<PositionGroup, number[]> = {
-    GK: [],
-    DEF: [],
-    MID: [],
-    FWD: [],
-  };
-  for (const row of drafts) {
-    if (row.averageRating !== null) {
-      ratingsByGroup[row.positionGroup].push(row.averageRating);
-    }
-  }
-  const medianByGroup: Record<PositionGroup, number | null> = {
-    GK: computeMedian(ratingsByGroup.GK),
-    DEF: computeMedian(ratingsByGroup.DEF),
-    MID: computeMedian(ratingsByGroup.MID),
-    FWD: computeMedian(ratingsByGroup.FWD),
-  };
+  const medianByGroup = (['GK', 'DEF', 'MID', 'FWD'] as const).reduce(
+    (acc, group) => {
+      acc[group] = computeMedian(
+        drafts
+          .filter((r) => r.positionGroup === group && r.averageRating !== null)
+          .map((r) => r.averageRating!),
+      );
+      return acc;
+    },
+    {} as Record<PositionGroup, number | null>,
+  );
 
   return drafts.map((row) => {
-    if (row.ratingVsLeaguePeer !== null) {
-      return row;
-    }
-    if (row.source !== 'my_club' || row.averageRating === null) {
+    if (row.ratingVsLeaguePeer !== null || row.source !== 'my_club' || row.averageRating === null) {
       return row;
     }
     const groupMedian = medianByGroup[row.positionGroup];
-    if (groupMedian === null) {
-      return row;
-    }
-    return {
-      ...row,
-      ratingVsLeaguePeer: roundTo(row.averageRating - groupMedian, 2),
-    };
+    return groupMedian === null
+      ? row
+      : { ...row, ratingVsLeaguePeer: roundTo(row.averageRating - groupMedian, 2) };
   });
 }
 
@@ -466,22 +406,25 @@ export function rankPlayerLeaderboardRows(
 
   let ownClubTotal = 0;
   let externalTotal = 0;
+  let hasSeasonStats = false;
+  let hasExternalComparison = false;
   for (const row of normalized) {
     if (row.source === 'my_club') ownClubTotal += 1;
     else externalTotal += 1;
+    if (row.minutes > 0) {
+      hasSeasonStats = true;
+      if (row.source === 'external') hasExternalComparison = true;
+    }
   }
 
-  const filtered = normalized.filter((row) => {
-    if (options.scope === 'my_club' && row.source !== 'my_club') return false;
-    if (options.scope === 'external' && row.source !== 'external') return false;
+  const combinedFiltered = normalized.filter((row) => {
     if (options.positionGroup !== 'ALL' && row.positionGroup !== options.positionGroup) {
       return false;
     }
-    if (row.minutes < minMinutes) return false;
-    return true;
+    return row.minutes >= minMinutes;
   });
 
-  const sorted = [...filtered].sort((a, b) => {
+  const combinedSorted = [...combinedFiltered].sort((a, b) => {
     const valA = getPlayerLeaderboardMetricValue(a, options.metric);
     const valB = getPlayerLeaderboardMetricValue(b, options.metric);
     const primaryDiff = compareNullableDesc(valA, valB);
@@ -496,14 +439,20 @@ export function rankPlayerLeaderboardRows(
     return NAME_COLLATOR.compare(a.name, b.name);
   });
 
-  const ranked: RankedPlayerLeaderboardRow[] = sorted.map((row, idx) => ({
+  const combinedRanked: RankedPlayerLeaderboardRow[] = combinedSorted.map((row, idx) => ({
     ...row,
     rank: idx + 1,
     primaryValue: getPlayerLeaderboardMetricValue(row, options.metric),
   }));
+  const ranked =
+    options.scope === 'everyone'
+      ? combinedRanked
+      : combinedRanked
+          .filter((row) => row.source === options.scope)
+          .map((row, idx) => ({ ...row, rank: idx + 1 }));
 
-  const topWindowSize = Math.min(10, ranked.length);
-  const topWindow = ranked.slice(0, topWindowSize);
+  const topWindowSize = Math.min(10, combinedRanked.length);
+  const topWindow = combinedRanked.slice(0, topWindowSize);
   const ownClubTopRows = topWindow.filter((row) => row.source === 'my_club');
   const ownClubTopSharePct =
     topWindowSize > 0 ? Math.round((ownClubTopRows.length / topWindowSize) * 100) : 0;
@@ -513,6 +462,8 @@ export function rankPlayerLeaderboardRows(
     totalCandidates: normalized.length,
     ownClubTotal,
     externalTotal,
+    hasSeasonStats,
+    hasExternalComparison,
     summary: {
       topWindowSize,
       ownClubInTopCount: ownClubTopRows.length,
