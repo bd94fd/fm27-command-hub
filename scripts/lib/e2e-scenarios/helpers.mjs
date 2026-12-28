@@ -36,6 +36,57 @@ export async function hasErrorBoundary(client) {
   );
 }
 
+export const OFFLINE_NETWORK = {
+  offline: true,
+  latency: 0,
+  downloadThroughput: 0,
+  uploadThroughput: 0,
+};
+
+export const ONLINE_NETWORK = {
+  offline: false,
+  latency: 0,
+  downloadThroughput: -1,
+  uploadThroughput: -1,
+};
+
+export async function enableServiceWorkerAndCache(client) {
+  await client.send('Network.emulateNetworkConditions', ONLINE_NETWORK);
+  await client.send('Network.setBypassServiceWorker', { bypass: false });
+  await client.send('Network.setCacheDisabled', { cacheDisabled: false });
+}
+
+export async function restoreDefaultNetworkEmulation(client) {
+  await client.send('Network.emulateNetworkConditions', ONLINE_NETWORK).catch(() => null);
+  await client.send('Network.setBypassServiceWorker', { bypass: true }).catch(() => null);
+  await client.send('Network.setCacheDisabled', { cacheDisabled: true }).catch(() => null);
+}
+
+export async function withServiceWorkerEnabled(client, fn) {
+  await enableServiceWorkerAndCache(client);
+  try {
+    return await fn();
+  } finally {
+    await client.send('Network.emulateNetworkConditions', ONLINE_NETWORK).catch(() => null);
+    await client
+      .evaluate(
+        `(async () => {
+          try {
+            const regs = (await navigator.serviceWorker?.getRegistrations?.()) ?? [];
+            await Promise.all(regs.map((r) => r.unregister()));
+          } catch {}
+          try {
+            const keys = (await caches?.keys?.()) ?? [];
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          } catch {}
+          return true;
+        })()`,
+      )
+      .catch(() => null);
+    await restoreDefaultNetworkEmulation(client);
+  }
+}
+
 export async function applyProfileEmulation(client, profile) {
   await client.send('Network.setBypassServiceWorker', { bypass: true });
   await client.send('Network.setCacheDisabled', { cacheDisabled: true });
@@ -155,10 +206,10 @@ export async function seedAndReload(client, seedJson, label = 'seeded campaign h
 export async function reloadAndWait(
   client,
   predicateExpr,
-  { timeout = 20000, interval = 200, label = 'post-reload readiness' } = {},
+  { timeout = 20000, interval = 200, label = 'post-reload readiness', ignoreCache = true } = {},
 ) {
   await client.evaluate(`window.__fm27ReloadPending = true; true;`).catch(() => null);
-  await client.send('Page.reload', { ignoreCache: true });
+  await client.send('Page.reload', { ignoreCache });
   return client.waitFor(`!window.__fm27ReloadPending && Boolean(${predicateExpr})`, {
     timeout,
     interval,
@@ -166,11 +217,16 @@ export async function reloadAndWait(
   });
 }
 
-export async function reloadAndWaitHydrated(client, label = 'seeded campaign reload hydration') {
+export async function reloadAndWaitHydrated(
+  client,
+  label = 'seeded campaign reload hydration',
+  { ignoreCache = true } = {},
+) {
   return reloadAndWait(client, SEEDED_HYDRATED_EXPR, {
     timeout: 20000,
     interval: 200,
     label,
+    ignoreCache,
   });
 }
 

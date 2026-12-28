@@ -75,16 +75,19 @@ import {
 import { runBackupRestoreConfirmScenario } from './lib/e2e-scenarios/backup-restore-confirm.mjs';
 import { runCancellableAiRequestsScenario } from './lib/e2e-scenarios/cancellable-ai-requests.mjs';
 import { runCommandPaletteScenario } from './lib/e2e-scenarios/command-palette.mjs';
+import { runCompanionCrossTabSyncScenario } from './lib/e2e-scenarios/companion-cross-tab-sync.mjs';
 import { runCrossTabEditConflictScenario } from './lib/e2e-scenarios/cross-tab-edit-conflict.mjs';
 import { runDemoModeRehydrationScenario } from './lib/e2e-scenarios/demo-mode-rehydration.mjs';
 import { runFastSyncRecoveryScenario } from './lib/e2e-scenarios/fast-sync-recovery.mjs';
 import { runFinanceShortlistPlannerScenario } from './lib/e2e-scenarios/finance-shortlist-planner.mjs';
+import { runFmDecodeCancellationScenario } from './lib/e2e-scenarios/fm-decode-cancellation.mjs';
 import { runHubAuthAndDecodeRecoveryScenario } from './lib/e2e-scenarios/hub-auth-and-decode-recovery.mjs';
 import { runLeagueRivalsProjectionsScenario } from './lib/e2e-scenarios/league-rivals-projections.mjs';
 import { runMarketScanAndFindSimilarScenario } from './lib/e2e-scenarios/market-scan-find-similar.mjs';
 import { runMentoringEditorScenario } from './lib/e2e-scenarios/mentoring-editor.mjs';
 import { runMentoringMapMarketScenario } from './lib/e2e-scenarios/mentoring-map-market.mjs';
 import { runMultiTabClearSyncScenario } from './lib/e2e-scenarios/multi-tab-clear-sync.mjs';
+import { runOfflinePwaAndUpdateDeferralScenario } from './lib/e2e-scenarios/offline-pwa-and-update-deferral.mjs';
 import { runPersonalPlaybookManagerScenario } from './lib/e2e-scenarios/personal-playbook-manager.mjs';
 import { runRecapAndYouthRadarScenario } from './lib/e2e-scenarios/recap-and-youth-radar.mjs';
 import { runRecapConquestRadarProgressionScenario } from './lib/e2e-scenarios/recap-conquest-radar-progression.mjs';
@@ -1358,6 +1361,9 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     await runFinanceShortlistPlannerScenario(scenarioCtx);
     await runRecapAndYouthRadarScenario(scenarioCtx);
     await runRecapConquestRadarProgressionScenario(scenarioCtx);
+    await runFmDecodeCancellationScenario(scenarioCtx);
+    await runCompanionCrossTabSyncScenario(scenarioCtx);
+    await runOfflinePwaAndUpdateDeferralScenario(scenarioCtx);
 
     // 9. Corrupt localStorage state boots cleanly to empty onboarding
     await resetBrowserState(client, args.url);
