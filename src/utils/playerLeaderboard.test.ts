@@ -447,4 +447,140 @@ describe('R881 playerLeaderboard selector', () => {
     assert.doesNotMatch(selectorSrc, forbidden);
     assert.doesNotMatch(viewSrc, forbidden);
   });
+
+  test('R904: guards negative stat sentinels, zero/negative peer medians, and filters onTrial/onLoan players from my_club', () => {
+    const sentinelOwn = makePlayer({
+      id: 'p-sentinel',
+      uid: 501,
+      name: 'Sentinel Own Striker',
+      position: 'ST',
+      minutes: 900,
+      goals: -1,
+      xG: -1,
+      assists: -1,
+      intPer90: -1,
+      rating: 7.4,
+    });
+    const validNegDeltaOwn = makePlayer({
+      id: 'p-valid-neg',
+      uid: 502,
+      name: 'Underperforming Own Striker',
+      position: 'ST',
+      minutes: 900,
+      goals: 2,
+      xG: 5.5,
+      assists: 1,
+      intPer90: 0.5,
+      rating: 6.8,
+    });
+    const trialistOwn = makePlayer({
+      id: 'p-trial',
+      uid: 503,
+      name: 'Trialist Striker',
+      position: 'ST',
+      minutes: 900,
+      goals: 25,
+      rating: 9.0,
+      onTrial: true,
+    });
+    const loanedInOwn = makePlayer({
+      id: 'p-loan',
+      uid: 504,
+      name: 'Loaned Striker',
+      position: 'ST',
+      minutes: 900,
+      goals: 20,
+      rating: 8.8,
+      onLoan: true,
+    });
+    const zeroPeerExt = makeTarget(
+      { uid: 601, name: 'Zero Peer External', primaryPosition: 'ST', currentClub: 'Other FC' },
+      {
+        minutes: 900,
+        averageRating: 7.25,
+        ratingVsLeaguePeer: null,
+        leaguePeerMedianRating: 0,
+        goals: -1,
+        expectedGoals: -1,
+        assists: -1,
+        goalsPer90: -1,
+        assistsPer90: -1,
+        goalsMinusXg: null,
+        keyPassesPer90: -1,
+        keyPasses: -1,
+        tacklesIntPer90: -1,
+        tacklesCompleted: -1,
+        interceptions: -1,
+      },
+    );
+    const negDeltaExt = makeTarget(
+      { uid: 602, name: 'Valid Negative Delta External', primaryPosition: 'ST' },
+      {
+        minutes: 900,
+        averageRating: 6.7,
+        ratingVsLeaguePeer: null,
+        leaguePeerMedianRating: 7.0,
+        goals: 1,
+        expectedGoals: 3.5,
+        assists: 0,
+        goalsPer90: null,
+        assistsPer90: null,
+        goalsMinusXg: null,
+        keyPassesPer90: null,
+        keyPasses: 10,
+        tacklesIntPer90: null,
+        tacklesCompleted: 5,
+        interceptions: 5,
+      },
+    );
+
+    const rows = normalizePlayerLeaderboardRows({
+      players: [sentinelOwn, validNegDeltaOwn, trialistOwn, loanedInOwn],
+      externalTargets: [zeroPeerExt, negDeltaExt],
+      clubName: 'Arsenal',
+    });
+
+    // Trialist and loaned players must not appear in my_club rows
+    assert.equal(
+      rows.some((r) => r.uid === 503 || r.uid === 504),
+      false,
+    );
+    assert.equal(rows.filter((r) => r.source === 'my_club').length, 2);
+
+    // Own-club negative sentinels normalize to null (no negative rates or fake G-xG)
+    const ownSentRow = rows.find((r) => r.uid === 501)!;
+    assert.equal(ownSentRow.goals, null);
+    assert.equal(ownSentRow.expectedGoals, null);
+    assert.equal(ownSentRow.assists, null);
+    assert.equal(ownSentRow.goalsPer90, null);
+    assert.equal(ownSentRow.assistsPer90, null);
+    assert.equal(ownSentRow.goalsMinusXg, null);
+    assert.equal(ownSentRow.tacklesIntPer90, null);
+    // FWD ratings without trialist (9.0) or loanee (8.8): [7.4, 6.8, 7.25, 6.7] -> median 7.025
+    assert.equal(ownSentRow.ratingVsLeaguePeer, 0.38);
+
+    // Legitimate negative signed deltas are preserved
+    const ownNegRow = rows.find((r) => r.uid === 502)!;
+    assert.equal(ownNegRow.goalsMinusXg, -3.5);
+    assert.equal(ownNegRow.ratingVsLeaguePeer, -0.23);
+
+    // External target with leaguePeerMedianRating: 0 and -1 stats normalizes all to null
+    const extZeroRow = rows.find((r) => r.uid === 601)!;
+    assert.equal(extZeroRow.goals, null);
+    assert.equal(extZeroRow.expectedGoals, null);
+    assert.equal(extZeroRow.assists, null);
+    assert.equal(extZeroRow.goalsPer90, null);
+    assert.equal(extZeroRow.assistsPer90, null);
+    assert.equal(extZeroRow.goalsMinusXg, null);
+    assert.equal(extZeroRow.keyPassesPer90, null);
+    assert.equal(extZeroRow.tacklesIntPer90, null);
+    assert.equal(extZeroRow.ratingVsLeaguePeer, null);
+
+    // External target with valid inputs preserves legitimate negative signed deltas
+    const extNegRow = rows.find((r) => r.uid === 602)!;
+    assert.equal(extNegRow.goalsMinusXg, -2.5);
+    assert.ok(Math.abs((extNegRow.ratingVsLeaguePeer ?? 0) - -0.3) < 1e-6);
+    assert.equal(extNegRow.keyPassesPer90, 1.0);
+    assert.equal(extNegRow.tacklesIntPer90, 1.0);
+  });
 });

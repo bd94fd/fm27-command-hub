@@ -1195,3 +1195,174 @@ test('R883: enrichChronicleChapters in All Clubs scope enriches chapters per clu
   assert.equal(enriched[1].leagueFinish?.position, 7);
   assert.equal(enriched[1].record.played, 1);
 });
+
+test('R904: selectCareerClubSpells classifies second-tier divisions accurately and gates active-season Title Finish badges', () => {
+  // 1. Bundesliga -> 2. Bundesliga emits Relegation (not dropped as Tier 1 -> Tier 1)
+  const bundesligaRelegation = selectCareerClubSpells([
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'ger_1.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'FC Koln',
+        divisionName: 'Bundesliga',
+        seasonLabel: '2025/26',
+        leaguePosition: 14,
+        points: 35,
+        players: [],
+      }),
+      capturedAt: '2026-05-15T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'ger_2.fm',
+        inGameDate: '15/08/2026',
+        clubName: 'FC Koln',
+        divisionName: '2. Bundesliga',
+        seasonLabel: '2026/27',
+        leaguePosition: 3,
+        points: 6,
+        players: [],
+      }),
+      capturedAt: '2026-08-15T10:00:00Z',
+    },
+  ]);
+  assert.equal(bundesligaRelegation.length, 1);
+  assert.ok(bundesligaRelegation[0].milestones.some((m) => m.kind === 'relegation'));
+  assert.equal(
+    bundesligaRelegation[0].milestones.some((m) => m.kind === 'promotion'),
+    false,
+  );
+
+  // 2. Jupiler Pro League -> Challenger Pro League emits Relegation
+  const belgianRelegation = selectCareerClubSpells([
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'bel_1.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'KV Kortrijk',
+        divisionName: 'Jupiler Pro League',
+        seasonLabel: '2025/26',
+        leaguePosition: 14,
+        points: 28,
+        players: [],
+      }),
+      capturedAt: '2026-05-15T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'bel_2.fm',
+        inGameDate: '15/08/2026',
+        clubName: 'KV Kortrijk',
+        divisionName: 'Challenger Pro League',
+        seasonLabel: '2026/27',
+        leaguePosition: 2,
+        points: 6,
+        players: [],
+      }),
+      capturedAt: '2026-08-15T10:00:00Z',
+    },
+  ]);
+  assert.equal(belgianRelegation.length, 1);
+  assert.ok(belgianRelegation[0].milestones.some((m) => m.kind === 'relegation'));
+
+  // 3. La Liga 2 -> La Liga emits Promotion
+  const spanishPromotion = selectCareerClubSpells([
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'esp_1.fm',
+        inGameDate: '25/05/2026',
+        clubName: 'Real Oviedo',
+        divisionName: 'La Liga 2',
+        seasonLabel: '2025/26',
+        leaguePosition: 8,
+        points: 66,
+        players: [],
+      }),
+      capturedAt: '2026-05-25T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'esp_2.fm',
+        inGameDate: '20/08/2026',
+        clubName: 'Real Oviedo',
+        divisionName: 'La Liga',
+        seasonLabel: '2026/27',
+        leaguePosition: 9,
+        points: 3,
+        players: [],
+      }),
+      capturedAt: '2026-08-20T10:00:00Z',
+    },
+  ]);
+  assert.equal(spanishPromotion.length, 1);
+  assert.ok(spanishPromotion[0].milestones.some((m) => m.kind === 'promotion'));
+  assert.equal(
+    spanishPromotion[0].milestones.some((m) => m.kind === 'relegation'),
+    false,
+  );
+
+  // 4. Active August spell in 1st place (6 pts) must NOT receive a premature Title Finish badge
+  const activeLeader = selectCareerClubSpells(
+    [
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'aug_leader.fm',
+          inGameDate: '20/08/2026',
+          clubName: 'KVV Zelzate',
+          divisionName: 'Challenger Pro League',
+          seasonLabel: '2026/27',
+          leaguePosition: 1,
+          points: 6,
+          players: [],
+        }),
+        capturedAt: '2026-08-20T10:00:00Z',
+      },
+    ],
+    { activeClubName: 'KVV Zelzate' },
+  );
+  assert.equal(activeLeader.length, 1);
+  assert.equal(activeLeader[0].isCurrent, true);
+  assert.equal(activeLeader[0].finalLeaguePosition, 1);
+  assert.equal(activeLeader[0].finalPoints, 6);
+  assert.equal(
+    activeLeader[0].milestones.some((m) => m.kind === 'title'),
+    false,
+  );
+
+  // 5. Completed prior season inside an active multi-season spell still preserves Title Finish
+  const activeMultiSeason = selectCareerClubSpells(
+    [
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'zelzate_s1_end.fm',
+          inGameDate: '18/05/2026',
+          clubName: 'KVV Zelzate',
+          divisionName: 'Challenger Pro League',
+          seasonLabel: '2025/26',
+          leaguePosition: 1,
+          points: 72,
+          players: [],
+        }),
+        capturedAt: '2026-05-18T10:00:00Z',
+      },
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'zelzate_s2_aug.fm',
+          inGameDate: '20/08/2026',
+          clubName: 'KVV Zelzate',
+          divisionName: 'Jupiler Pro League',
+          seasonLabel: '2026/27',
+          leaguePosition: 5,
+          points: 4,
+          players: [],
+        }),
+        capturedAt: '2026-08-20T10:00:00Z',
+      },
+    ],
+    { activeClubName: 'KVV Zelzate' },
+  );
+  assert.equal(activeMultiSeason.length, 1);
+  assert.equal(activeMultiSeason[0].isCurrent, true);
+  assert.ok(activeMultiSeason[0].milestones.some((m) => m.kind === 'title'));
+  assert.ok(activeMultiSeason[0].milestones.some((m) => m.kind === 'promotion'));
+});

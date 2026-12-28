@@ -1293,3 +1293,89 @@ test('R883: JourneyTimelinePoint carries clubName/divisionName and buildCareerTr
   assert.equal(careerTimeline[2].clubName, 'Coventry City');
   assert.equal(careerTimeline[2].divisionName, 'Championship');
 });
+
+test('R904: saveJourneyReport ignores zero leaguePosition sentinels and zero wagePw sentinels while preserving valid changes', () => {
+  // 1. Same-season leaguePosition 0 -> 4 and 4 -> 0 emit no standing movement findings
+  const posZero = snap({
+    cacheKey: 'pos-0',
+    inGameDate: '01/10/2027',
+    capturedAt: '2027-10-01T10:00:00.000Z',
+    leaguePosition: 0,
+  });
+  const posFour = snap({
+    cacheKey: 'pos-4',
+    inGameDate: '15/11/2027',
+    capturedAt: '2027-11-15T10:00:00.000Z',
+    leaguePosition: 4,
+  });
+  const zeroToFour = buildDeepJourneyReport(posZero, posFour, [posZero, posFour], []);
+  const fourToZero = buildDeepJourneyReport(posFour, posZero, [posFour, posZero], []);
+  for (const report of [zeroToFour, fourToZero]) {
+    const allFindings = [...report.improved, ...report.worsened];
+    assert.equal(
+      allFindings.some((f) => /league place/i.test(f.title) || /#0\b/.test(f.detail)),
+      false,
+    );
+  }
+
+  // 2. diffSaveHistoryPoints guards zero wages for contractChanges and formerPlayers
+  const prev = snap({
+    cacheKey: 'wage-prev',
+    inGameDate: '01/10/2027',
+    capturedAt: '2027-10-01T10:00:00.000Z',
+    players: [
+      player({ uid: 1, name: 'Zero To Valid Same Exp', wagePw: 0, expires: '30/06/2028' }),
+      player({ uid: 2, name: 'Valid To Zero Same Exp', wagePw: 500, expires: '30/06/2028' }),
+      player({ uid: 3, name: 'Zero Wage Expiry Extended', wagePw: 0, expires: '30/06/2028' }),
+      player({ uid: 4, name: 'Valid Wage Raise', wagePw: 500, expires: '30/06/2028' }),
+      player({ uid: 5, name: 'Departed Zero Wage', wagePw: 600 }),
+      player({ uid: 6, name: 'Departed Valid Wage', wagePw: 600 }),
+    ],
+  });
+  const curr = snap({
+    cacheKey: 'wage-curr',
+    inGameDate: '15/11/2027',
+    capturedAt: '2027-11-15T10:00:00.000Z',
+    players: [
+      player({ uid: 1, name: 'Zero To Valid Same Exp', wagePw: 500, expires: '30/06/2028' }),
+      player({ uid: 2, name: 'Valid To Zero Same Exp', wagePw: 0, expires: '30/06/2028' }),
+      player({ uid: 3, name: 'Zero Wage Expiry Extended', wagePw: 500, expires: '30/06/2030' }),
+      player({ uid: 4, name: 'Valid Wage Raise', wagePw: 750, expires: '30/06/2028' }),
+    ],
+    formerPlayers: [
+      {
+        uid: 5,
+        name: 'Departed Zero Wage',
+        position: 'MC',
+        age: 24,
+        ability: 3.5,
+        marketValue: 250_000,
+        wagePw: 0,
+        status: 'at_new_club',
+        currentClub: 'Rival FC',
+      },
+      {
+        uid: 6,
+        name: 'Departed Valid Wage',
+        position: 'MC',
+        age: 24,
+        ability: 3.5,
+        marketValue: 250_000,
+        wagePw: 1200,
+        status: 'at_new_club',
+        currentClub: 'Rival FC',
+      },
+    ],
+  });
+
+  const diff = diffSaveHistoryPoints(prev, curr);
+  assert.deepEqual(
+    diff.contractChanges.map((c) => [c.uid, c.wageDeltaPw, c.previousExpires, c.currentExpires]),
+    [
+      [4, 250, '30/06/2028', '30/06/2028'],
+      [3, 0, '30/06/2028', '30/06/2030'],
+    ],
+  );
+  assert.equal(diff.formerPlayers.find((f) => f.uid === 5)?.currentWagePw, null);
+  assert.equal(diff.formerPlayers.find((f) => f.uid === 6)?.currentWagePw, 1200);
+});

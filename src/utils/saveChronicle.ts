@@ -214,14 +214,14 @@ export function indexChronicleData(
 }
 
 const KNOWN_DIVISION_TIER_PATTERNS: ReadonlyArray<readonly [RegExp, number]> = [
-  [/\b(?:premier league|la\s?liga|bundesliga|serie a|ligue 1|eredivisie|pro league|jupiler)\b/i, 1],
+  [/\b(?:national league|vanarama|conference|derde afdeling)\b/i, 5],
+  [/\b(?:league two|tweede afdeling|2de afdeling)\b/i, 4],
+  [/\b(?:league one|3\.\s*liga|serie c|national 1|eerste nationale|1ste nationale)\b/i, 3],
   [
-    /\b(?:championship|2\.\s*bundesliga|serie b|ligue 2|segunda|eerste divisie|challenger pro)\b/i,
+    /\b(?:championship|2\.\s*bundesliga|la\s?liga\s*2|serie b|ligue 2|segunda|eerste divisie|challenger pro)\b/i,
     2,
   ],
-  [/\b(?:league one|3\.\s*liga|serie c|national 1|eerste nationale|1ste nationale)\b/i, 3],
-  [/\b(?:league two|tweede afdeling|2de afdeling)\b/i, 4],
-  [/\b(?:national league|vanarama|conference|derde afdeling)\b/i, 5],
+  [/\b(?:premier league|la\s?liga|bundesliga|serie a|ligue 1|eredivisie|pro league|jupiler)\b/i, 1],
 ];
 
 function inferDivisionTier(divisionName: string | null | undefined): number | null {
@@ -365,12 +365,19 @@ export function selectCareerClubSpells(
       });
     }
 
-    // Track per-season final snapshots inside this spell for title / promotion / relegation
+    const isCurrent = spellIndex === currentSpellIdx;
+
+    // Track per-season final snapshots inside this spell for title detection.
+    // Exclude the final snapshot of an active spell so in-progress leaders do not
+    // receive premature Title Finish badges before the season concludes, while
+    // preserving completed prior seasons in multi-season spells and completed prior club spells.
     const seasonFinalSnaps: SaveHistoryPoint[] = [];
     for (let i = 0; i < snaps.length; i += 1) {
       const currSeason = resolveSnapshotSeason(snaps[i]);
       const nextSeason = i + 1 < snaps.length ? resolveSnapshotSeason(snaps[i + 1]) : null;
-      if (i === snaps.length - 1 || (currSeason && nextSeason && currSeason !== nextSeason)) {
+      const isSeasonBoundary = Boolean(currSeason && nextSeason && currSeason !== nextSeason);
+      const isCompletedSpellFinal = i === snaps.length - 1 && !isCurrent;
+      if (isCompletedSpellFinal || isSeasonBoundary) {
         seasonFinalSnaps.push(snaps[i]);
       }
     }
@@ -444,7 +451,7 @@ export function selectCareerClubSpells(
       finalPoints,
       balanceChange,
       milestones,
-      isCurrent: spellIndex === currentSpellIdx,
+      isCurrent,
     };
   });
 }
