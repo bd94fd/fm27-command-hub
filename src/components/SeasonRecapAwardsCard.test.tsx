@@ -1844,6 +1844,9 @@ describe('SeasonRecapAwardsCard (R767)', () => {
         within(spotlight).getByTestId('season-recap-spotlight-counter').textContent,
         '1 of 2',
       );
+      const filterNotice = within(spotlight).getByTestId('season-recap-spotlight-filter-notice');
+      assert.match(filterNotice.textContent ?? '', /2 of 11/);
+      assert.ok(within(filterNotice).getByRole('button', { name: /Reset squad filters/i }));
       assert.ok(within(spotlight).getByRole('heading', { name: 'Jamie Tartt' }));
       assert.ok(within(spotlight).getByText('Player of the Season'));
       assert.ok(within(spotlight).getByText(/Best XI/i));
@@ -1894,6 +1897,9 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Will Kitman' }));
       const loaneeSpotlight = await screen.findByTestId('season-recap-player-spotlight');
       assert.ok(within(loaneeSpotlight).getByRole('heading', { name: 'Will Kitman' }));
+      assert.ok(
+        within(loaneeSpotlight).queryByTestId('season-recap-spotlight-filter-notice') === null,
+      );
       assert.ok(within(loaneeSpotlight).getByTestId('season-recap-spotlight-loan-info'));
       assert.ok(within(loaneeSpotlight).getByText('Bristol City'));
       assert.ok(within(loaneeSpotlight).getByText(/Loan ends 31\/05\/2027/));
@@ -1907,12 +1913,23 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       assert.ok(within(loaneeSpotlight).getByRole('heading', { name: 'Moe Bumbercatch' }));
       assert.ok(within(loaneeSpotlight).getByText('Watford'));
 
-      // Scope toggle switches back to Active Squad
+      // Scope toggle switches back to Active Squad and Reset squad filters clears the inline notice
       const scopeGroup = within(loaneeSpotlight).getByRole('group', {
         name: 'Spotlight player scope',
       });
       fireEvent.click(within(scopeGroup).getByRole('button', { name: /Active Squad/i }));
       assert.ok(within(loaneeSpotlight).getByRole('heading', { name: 'Jamie Tartt' }));
+      const activeNotice = within(loaneeSpotlight).getByTestId(
+        'season-recap-spotlight-filter-notice',
+      );
+      fireEvent.click(within(activeNotice).getByRole('button', { name: /Reset squad filters/i }));
+      assert.equal(
+        within(loaneeSpotlight).getByTestId('season-recap-spotlight-counter').textContent,
+        '1 of 11',
+      );
+      assert.ok(
+        within(loaneeSpotlight).queryByTestId('season-recap-spotlight-filter-notice') === null,
+      );
     } finally {
       unsubscribe();
     }
@@ -1966,6 +1983,44 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(within(emptyState).getByText(/No graded loaned-out players/i));
     fireEvent.click(within(emptyState).getByRole('button', { name: /View Active Squad/i }));
     assert.ok(within(spotlight).getByRole('heading', { name: 'Jamie Tartt' }));
+
+    // Fast Sync with active squad populated but 0 loaned-out players -> Loaned Out scope shows per-scope Fast Sync notice
+    rerender(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-08-01"
+        players={makeFullSquad()}
+        matches={[]}
+        loansOut={[]}
+        isFastSync
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(within(scopeGroup).getByRole('button', { name: /Loaned Out \(0\)/i }));
+    const loaneeFastSync = await screen.findByTestId('season-recap-spotlight-fast-sync-notice');
+    fireEvent.click(within(loaneeFastSync).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 2);
+
+    // Fast Sync with 0 active squad players but 1 graded loanee -> Active Squad scope shows per-scope Fast Sync notice
+    rerender(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-08-01"
+        players={zeroSquad}
+        matches={[]}
+        loansOut={makeLoansOut()}
+        isFastSync
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(within(scopeGroup).getByRole('button', { name: /Active Squad \(0\)/i }));
+    const squadFastSync = await screen.findByTestId('season-recap-spotlight-fast-sync-notice');
+    fireEvent.click(within(squadFastSync).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 3);
   });
 
   test('R888: SeasonRecapAwardsCard BestXiPitchCard chunk rejection triggers Season Best XI LazyBoundary and recovers on Reload View', async () => {

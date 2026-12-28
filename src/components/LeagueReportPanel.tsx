@@ -58,6 +58,7 @@ import { DataTable, type DataTableColumn } from './DataTable';
 import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
 import {
   normalizePlayerLeaderboardRows,
+  PLAYER_LEADERBOARD_POSITION_OPTIONS,
   rankPlayerLeaderboardRows,
   type PlayerLeaderboardMetric,
   type PlayerLeaderboardResult,
@@ -151,13 +152,7 @@ interface BargainMarketRow {
 const BARGAIN_POSITION_OPTIONS: ReadonlyArray<{
   readonly id: BargainPositionFilter;
   readonly label: string;
-}> = [
-  { id: 'ALL', label: 'All' },
-  { id: 'GK', label: 'GK' },
-  { id: 'DEF', label: 'DEF' },
-  { id: 'MID', label: 'MID' },
-  { id: 'FWD', label: 'FWD' },
-];
+}> = PLAYER_LEADERBOARD_POSITION_OPTIONS;
 
 function computePctDiff(value: number, baseline: number): number | null {
   if (!Number.isFinite(value) || !Number.isFinite(baseline) || baseline <= 0) return null;
@@ -1326,6 +1321,20 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
 
     const playerLeadersSubtitle = `${competitionName} · Own squad & external targets`;
 
+    const leadersSharedProps = {
+      players,
+      externalTargets: shortlistOverlayTargets,
+      clubName,
+      competitionName,
+      scope: leadersScope,
+      positionGroup: leadersPosGroup,
+      minMinutes: leadersMinMinutes,
+      metric: leadersMetric,
+      result: playerLeaderboardResult,
+      onSelectPlayer,
+      onRequestFullSync,
+    };
+
     const projectionsSubtitle = `${competitionName}${
       projection?.hasFullSchedule
         ? ` · ${projection.iterations.toLocaleString()} Monte Carlo runs · ${projection.remainingFixturesCount} remaining fixtures`
@@ -1769,21 +1778,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 }
               >
                 <LeaguePlayerLeadersView
-                  players={players}
-                  externalTargets={shortlistOverlayTargets}
-                  clubName={clubName}
-                  competitionName={competitionName}
-                  scope={leadersScope}
-                  positionGroup={leadersPosGroup}
-                  minMinutes={leadersMinMinutes}
-                  metric={leadersMetric}
-                  result={playerLeaderboardResult}
+                  {...leadersSharedProps}
                   onScopeChange={setLeadersScope}
                   onPositionGroupChange={setLeadersPosGroup}
                   onMinMinutesChange={setLeadersMinMinutes}
                   onMetricChange={setLeadersMetric}
                   onResetFilters={handleResetLeadersFilters}
-                  onSelectPlayer={onSelectPlayer}
                   onOpenShortlistTarget={onOpenShortlistTarget}
                   emptyStateActions={emptyStateActions}
                 />
@@ -1835,7 +1835,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
 
           {/* Right Column: Market Comparison (Bargain Markets) or Squad Benchmarks */}
           <div className="lg:col-span-4 space-y-4">
-            {viewMode === 'player_leaders' && (
+            {viewMode === 'player_leaders' && playerLeaderboardResult?.hasSeasonStats && (
               <LazyBoundary
                 scopeLabel="Player Leaders Summary"
                 fallback={
@@ -1849,18 +1849,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   </div>
                 }
               >
-                <PlayerLeadersSummaryCard
-                  players={players}
-                  externalTargets={shortlistOverlayTargets}
-                  clubName={clubName}
-                  competitionName={competitionName}
-                  scope={leadersScope}
-                  positionGroup={leadersPosGroup}
-                  minMinutes={leadersMinMinutes}
-                  metric={leadersMetric}
-                  result={playerLeaderboardResult}
-                  onSelectPlayer={onSelectPlayer}
-                />
+                <PlayerLeadersSummaryCard {...leadersSharedProps} />
               </LazyBoundary>
             )}
             {viewMode === 'bargain_markets' && hasQualifyingBargainMarkets && selectedBargainRow ? (

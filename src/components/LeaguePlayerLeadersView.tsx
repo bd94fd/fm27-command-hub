@@ -29,6 +29,7 @@ import {
 import { DataTable, type DataTableColumn } from './DataTable';
 import { captureEvent } from '../utils/telemetry';
 import { FilterResultsStatus } from './ui/FilterResultsStatus';
+import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 
@@ -51,6 +52,7 @@ export interface LeaguePlayerLeadersViewProps {
   readonly onResetFilters: () => void;
   readonly onSelectPlayer?: (player: PlayerRecord) => void;
   readonly onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
+  readonly onRequestFullSync?: () => void;
   readonly emptyStateActions?: React.ReactNode;
 }
 
@@ -81,6 +83,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
     onResetFilters,
     onSelectPlayer,
     onOpenShortlistTarget,
+    onRequestFullSync,
     emptyStateActions,
   }) => {
     const result = useMemo(
@@ -417,6 +420,23 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
       );
     }
 
+    if (!result.hasSeasonStats) {
+      return (
+        <PartialSaveNotice
+          variant="card"
+          tone="amber"
+          headingLevel={3}
+          testId="player-leaders-fast-sync-notice"
+          icon={<Trophy aria-hidden="true" className="w-5 h-5" />}
+          title="Full Sync required for Player Leaders"
+          description="Fast Sync skips season minutes, goals, and match ratings. Run a Full Sync of your .fm save to rank your squad alongside external league targets."
+          onAction={onRequestFullSync}
+          telemetryEventName="full_sync_cta_clicked"
+          telemetrySource="league_report"
+        />
+      );
+    }
+
     return (
       <div className="space-y-3" data-testid="player-leaders-panel">
         {/* Compact Filter Toolbar */}
@@ -532,6 +552,19 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           testId="player-leaders-filter-status"
         />
 
+        {!result.hasExternalComparison && (
+          <PartialSaveNotice
+            variant="inline"
+            tone="amber"
+            testId="player-leaders-external-sync-notice"
+            title="External league peers not loaded"
+            description="Showing own-club players only. Run a Full Sync to compare against external league targets."
+            onAction={onRequestFullSync}
+            telemetryEventName="full_sync_cta_clicked"
+            telemetrySource="league_report"
+          />
+        )}
+
         {result.rows.length > 0 ? (
           <div
             data-surface="elevated"
@@ -638,6 +671,7 @@ export interface PlayerLeadersSummaryCardProps {
   readonly metric: PlayerLeaderboardMetric;
   readonly result?: PlayerLeaderboardResult | null;
   readonly onSelectPlayer?: (player: PlayerRecord) => void;
+  readonly onRequestFullSync?: () => void;
 }
 
 export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> = React.memo(
@@ -652,6 +686,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
     metric,
     result: precomputedResult,
     onSelectPlayer,
+    onRequestFullSync,
   }) => {
     const result = useMemo(
       () =>
@@ -678,7 +713,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
         metric,
       ],
     );
-    if (result.totalCandidates === 0) return null;
+    if (result.totalCandidates === 0 || !result.hasSeasonStats) return null;
     const activeMetricMeta =
       PLAYER_LEADERBOARD_METRICS.find((item) => item.id === metric) ??
       PLAYER_LEADERBOARD_METRICS[0];
@@ -700,28 +735,41 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
           </StatusBadge>
         </div>
 
-        <div
-          data-surface="elevated"
-          className="surface-elevated border rounded-lg p-3 flex flex-wrap items-baseline justify-between gap-2"
-        >
-          <div>
-            <div className="font-mono text-lg font-semibold text-emerald-300 tabular-nums">
-              {summary.topWindowSize > 0
-                ? `${summary.ownClubInTopCount} of ${summary.topWindowSize}`
-                : MISSING_VALUE}
+        {result.hasExternalComparison ? (
+          <div
+            data-surface="elevated"
+            className="surface-elevated border rounded-lg p-3 flex flex-wrap items-baseline justify-between gap-2"
+          >
+            <div>
+              <div className="font-mono text-lg font-semibold text-emerald-300 tabular-nums">
+                {summary.topWindowSize > 0
+                  ? `${summary.ownClubInTopCount} of ${summary.topWindowSize}`
+                  : MISSING_VALUE}
+              </div>
+              <div className="text-xs text-slate-400">
+                {summary.topWindowSize > 0
+                  ? `Own-club players in Top ${summary.topWindowSize} (all loaded players)`
+                  : 'No qualified players in current filter'}
+              </div>
             </div>
-            <div className="text-xs text-slate-400">
-              {summary.topWindowSize > 0
-                ? `Own-club players in Top ${summary.topWindowSize}`
-                : 'No qualified players in current filter'}
-            </div>
+            {summary.topWindowSize > 0 && (
+              <span className="font-mono text-xs font-semibold text-emerald-300 tabular-nums">
+                {summary.ownClubTopSharePct}% share
+              </span>
+            )}
           </div>
-          {summary.topWindowSize > 0 && (
-            <span className="font-mono text-xs font-semibold text-emerald-300 tabular-nums">
-              {summary.ownClubTopSharePct}% share
-            </span>
-          )}
-        </div>
+        ) : (
+          <PartialSaveNotice
+            variant="inline"
+            tone="amber"
+            testId="player-leaders-summary-external-notice"
+            title="External peers needed for Top 10 share"
+            description="Run a Full Sync to benchmark your squad against external league leaders."
+            onAction={onRequestFullSync}
+            telemetryEventName="full_sync_cta_clicked"
+            telemetrySource="league_report"
+          />
+        )}
 
         {summary.ownClubTopRows.length > 0 ? (
           <div className="divide-y divide-slate-800">

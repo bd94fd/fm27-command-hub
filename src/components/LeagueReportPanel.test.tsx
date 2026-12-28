@@ -11,6 +11,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
@@ -2291,15 +2292,20 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /#2 Bukayo Saka/ }));
     assert.equal(selectedPlayers.length, 2);
 
-    // Switch scope to My Club -> external players disappear
+    // Switch scope to My Club -> external players disappear, summary stays constant (2 of 4 · 50% share)
     fireEvent.click(screen.getByRole('button', { name: 'My Club' }));
     assert.ok(screen.queryByText('Bryan Mbeumo') === null);
     assert.ok(screen.getByText('William Saliba'));
+    assert.match(summaryCard.textContent ?? '', /2 of 4/);
+    assert.match(summaryCard.textContent ?? '', /50% share/);
+    assert.match(summaryCard.textContent ?? '', /all loaded players/i);
 
-    // Switch scope to External -> own-club players disappear
+    // Switch scope to External -> own-club players disappear from table, summary stays constant (2 of 4 · 50% share)
     fireEvent.click(screen.getByRole('button', { name: 'External' }));
     assert.ok(screen.queryByText('William Saliba') === null);
     assert.ok(screen.getByText('Cole Palmer'));
+    assert.match(summaryCard.textContent ?? '', /2 of 4/);
+    assert.match(summaryCard.textContent ?? '', /50% share/);
 
     // Switch back to Everyone & filter position to MID + switch to Key Passes/90
     fireEvent.click(screen.getByRole('button', { name: 'Everyone' }));
@@ -2348,6 +2354,111 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       assert.ok(screen.getByTestId('player-leaders-no-data'));
       assert.ok(screen.getByText('No player statistics loaded'));
     });
+  });
+
+  test('Player Leaders renders Fast Sync card when minutes are 0 and inline external notice without 100% share on own-club-only saves', async () => {
+    let fullSyncCalls = 0;
+    const zeroMinSquad: PlayerRecord[] = [
+      {
+        id: 'fs-saka',
+        uid: 8001,
+        number: 7,
+        name: 'Bukayo Saka',
+        position: 'AMR',
+        apps: '0',
+        minutes: 0,
+        rating: null,
+        goals: 0,
+        xG: 0,
+        xGPer90: 0,
+        assists: 0,
+        xA: 0,
+        xAPer90: 0,
+        drbPer90: 0,
+        prPassesPer90: 0,
+        hdrPct: 0,
+        intPer90: 0,
+        tckPct: 0,
+        personality: 'Model Citizen',
+        age: 24,
+        ability: 4.5,
+        potential: 5.0,
+        expires: '2029',
+        nation: 'ENG',
+        wagePw: 200_000,
+        status: 'Starter',
+        squadUnit: 'First Team',
+        ipRole: 'Inside Forward',
+        oopRole: 'Tracking Winger',
+        notes: '',
+        attributes: { finishing: 16 },
+      },
+    ];
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Arsenal"
+          players={zeroMinSquad}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          shortlistOverlayTargets={[]}
+          onRequestFullSync={() => {
+            fullSyncCalls += 1;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+
+    const fastSyncCard = await screen.findByTestId('player-leaders-fast-sync-notice');
+    assert.ok(screen.queryByTestId('player-leaders-summary-card') === null);
+    assert.ok(screen.queryByTestId('player-leaders-empty') === null);
+    fireEvent.click(within(fastSyncCard).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 1);
+
+    // Partial save: own-club minutes > 0, no external targets loaded
+    const ownWithMinutes: PlayerRecord[] = [
+      {
+        ...zeroMinSquad[0],
+        apps: '18',
+        minutes: 1500,
+        rating: 7.55,
+        goals: 12,
+        xG: 8.5,
+      },
+    ];
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Arsenal"
+          players={ownWithMinutes}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          shortlistOverlayTargets={[]}
+          onRequestFullSync={() => {
+            fullSyncCalls += 1;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByTestId('player-leaders-table'));
+      assert.ok(screen.getByTestId('player-leaders-external-sync-notice'));
+      assert.ok(screen.getByTestId('player-leaders-summary-card'));
+    });
+
+    const externalNotice = screen.getByTestId('player-leaders-external-sync-notice');
+    fireEvent.click(within(externalNotice).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 2);
+
+    const summaryCard = screen.getByTestId('player-leaders-summary-card');
+    assert.ok(within(summaryCard).getByTestId('player-leaders-summary-external-notice'));
+    assert.doesNotMatch(summaryCard.textContent ?? '', /100% share/i);
+    fireEvent.click(within(summaryCard).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 3);
   });
 
   test('R888: RivalSquadDrawer chunk rejection triggers OverlayBoundary, Close Overlay clears selectedRivalKey, and Reload View recovers', async () => {
