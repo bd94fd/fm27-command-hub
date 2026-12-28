@@ -741,6 +741,10 @@ test('R706: all five FM27 save compatibility surfaces document every declared fm
     new URL('./decoderFieldCoverage.ts', import.meta.url),
     'utf8',
   );
+  const decoderCoverageDoc = readFileSync(
+    new URL('../../docs/decoder-field-coverage.md', import.meta.url),
+    'utf8',
+  );
   const parityMapDoc = readFileSync(
     new URL('../../docs/data-parity-contract-map.md', import.meta.url),
     'utf8',
@@ -840,12 +844,38 @@ test('R706: all five FM27 save compatibility surfaces document every declared fm
     compatDoc.includes('contract.chain') && compatDoc.includes('#207'),
     'Expected docs/save-compatibility-matrix.md to document the fmsave 0.25.0 (#207) contract.chain caveat',
   );
+  assert.match(
+    matrixText272,
+    /ACCEPTED or absent offer_status/i,
+    'Expected row 27.2 to document R815 ACCEPTED or absent offer_status filtering',
+  );
+  assert.match(
+    matrixText272,
+    /await club confirmation/i,
+    'Expected row 27.2 to document the fmsave 0.25.0 PR #211 awaiting-club-confirmation caveat',
+  );
+  assert.match(
+    compatDoc,
+    /offer_status.*ACCEPTED.*absent/i,
+    'Expected docs/save-compatibility-matrix.md to document R815 ACCEPTED or absent offer_status filtering',
+  );
+  assert.match(
+    compatDoc,
+    /await club confirmation/i,
+    'Expected docs/save-compatibility-matrix.md to document the fmsave 0.25.0 PR #211 awaiting-club-confirmation caveat',
+  );
+  assert.doesNotMatch(
+    compatDoc,
+    /tracked as a separate follow-up/i,
+    'Expected docs/save-compatibility-matrix.md to remove stale pre-R815 offer_status follow-up wording',
+  );
 
-  // Active build-gate notes in decoderFieldCoverage.ts and data-parity-contract-map.md must match VERIFIED_FMSAVE_BASELINE
+  // Active build-gate notes in decoderFieldCoverage.ts, decoder-field-coverage.md, and data-parity-contract-map.md must match VERIFIED_FMSAVE_BASELINE
   const activeGateVersionRe =
     /(?:disabled|empty|build-gated)\s+on\s+[^;)\n]*?\bin\s+`?fmsave\s+(\d+\.\d+\.\d+)`?/gi;
   for (const [surfaceName, surfaceText] of [
     ['src/utils/decoderFieldCoverage.ts', decoderCoverageSrc],
+    ['docs/decoder-field-coverage.md', decoderCoverageDoc],
     ['docs/data-parity-contract-map.md', parityMapDoc],
   ] as const) {
     const versions = [...surfaceText.matchAll(activeGateVersionRe)].map((m) => m[1]);

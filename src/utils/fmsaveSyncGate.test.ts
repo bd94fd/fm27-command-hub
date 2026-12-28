@@ -23,6 +23,7 @@ const SYNCED_FILES = [
   'src/data/fm27GuidanceRegistry.ts',
   'src/data/fm27Roles.json',
   'docs/save-compatibility-matrix.md',
+  'docs/decoder-field-coverage.md',
   'docs/data-parity-contract-map.md',
   'docs/upstream-fmsave-watch.md',
   'docs/release-process.md',
@@ -301,7 +302,7 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     assert.ok(agentsDocFail.errors.some((e) => e.includes('AGENTS.md')));
     await fs.writeFile(agentsDocPath, agentsDocOriginal);
 
-    // 13. Mutate active build-gate version labels in decoderFieldCoverage.ts and data-parity-contract-map.md
+    // 13. Mutate active build-gate version labels in decoderFieldCoverage.ts, decoder-field-coverage.md, and data-parity-contract-map.md
     const decoderCoveragePath = path.join(tmpDir, 'src/utils/decoderFieldCoverage.ts');
     const decoderCoverageOriginal = await fs.readFile(decoderCoveragePath, 'utf8');
     await fs.writeFile(
@@ -319,6 +320,24 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
       ),
     );
     await fs.writeFile(decoderCoveragePath, decoderCoverageOriginal);
+
+    const decoderCoverageDocPath = path.join(tmpDir, 'docs/decoder-field-coverage.md');
+    const decoderCoverageDocOriginal = await fs.readFile(decoderCoverageDocPath, 'utf8');
+    await fs.writeFile(
+      decoderCoverageDocPath,
+      decoderCoverageDocOriginal.replace(
+        'disabled on 27.2.1 in fmsave 0.25.0',
+        'disabled on 27.2.1 in fmsave 0.21.0',
+      ),
+    );
+    const decoderCoverageDocFail = await checkFmsaveSync(tmpDir);
+    assert.equal(decoderCoverageDocFail.ok, false);
+    assert.ok(
+      decoderCoverageDocFail.errors.some(
+        (e) => e.includes('docs/decoder-field-coverage.md') && e.includes('0.21.0'),
+      ),
+    );
+    await fs.writeFile(decoderCoverageDocPath, decoderCoverageDocOriginal);
 
     const parityMapPath = path.join(tmpDir, 'docs/data-parity-contract-map.md');
     const parityMapOriginal = await fs.readFile(parityMapPath, 'utf8');
