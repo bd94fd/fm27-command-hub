@@ -50,18 +50,14 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
       data-testid={compact ? 'match-log-upcoming-run-in' : 'match-prep-fixture-run-in'}
       className={
         compact
-          ? 'min-w-0 max-w-full overflow-x-clip rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-3'
-          : 'min-w-0 max-w-full overflow-x-clip rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3'
+          ? 'min-w-0 max-w-full overflow-x-clip rounded-xl border border-slate-800 surface-recessed p-3 space-y-3'
+          : 'min-w-0 max-w-full overflow-x-clip rounded-xl border border-slate-800 surface-recessed p-4 space-y-3'
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <SectionHeading
-            level={headingLevel}
-            scale="card"
-            className="text-slate-900 dark:text-slate-100 truncate"
-          >
+          <Calendar className="w-4 h-4 text-emerald-400 shrink-0" />
+          <SectionHeading level={headingLevel} scale="card" className="text-slate-100 truncate">
             {title}
           </SectionHeading>
         </div>
@@ -98,10 +94,10 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
           {summary.items.map((item, idx) => {
             const isNextMatch = idx === 0;
             const cardBorderClass = isNextMatch
-              ? 'border-emerald-500/70 bg-white dark:bg-slate-900'
+              ? 'border-emerald-500/70 bg-slate-900'
               : item.isCongested
-                ? 'border-amber-500/60 bg-amber-50/60 dark:bg-amber-950/25'
-                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
+                ? 'border-amber-500/60 bg-amber-950/25'
+                : 'border-slate-800 bg-slate-900';
 
             return (
               <li
@@ -113,7 +109,7 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
                     <div
                       aria-hidden="true"
                       className={`h-px ${
-                        item.isCongested ? 'w-7 bg-amber-500' : 'w-5 bg-slate-300 dark:bg-slate-700'
+                        item.isCongested ? 'w-7 bg-amber-500' : 'w-5 bg-slate-700'
                       }`}
                     />
                     {item.restDaysFromPrev !== null && (
@@ -131,7 +127,7 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
                         ) : (
                           <span
                             aria-hidden="true"
-                            className="mt-1 font-mono text-xs tabular-nums whitespace-nowrap text-slate-500 dark:text-slate-400"
+                            className="mt-1 font-mono text-xs tabular-nums whitespace-nowrap text-slate-400"
                           >
                             {item.restDaysFromPrev}d
                           </span>
@@ -152,10 +148,10 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
                     <span
                       className={`font-mono text-xs font-semibold tabular-nums ${
                         isNextMatch
-                          ? 'text-emerald-700 dark:text-emerald-400'
+                          ? 'text-emerald-400'
                           : item.isCongested
-                            ? 'text-amber-800 dark:text-amber-300'
-                            : 'text-slate-600 dark:text-slate-400'
+                            ? 'text-amber-300'
+                            : 'text-slate-400'
                       }`}
                     >
                       {item.dateLabel}
@@ -170,14 +166,14 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
                   </div>
 
                   <div
-                    className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate"
+                    className="text-sm font-semibold text-slate-100 truncate"
                     title={item.opponent}
                   >
                     {item.opponent}
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1.5 font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                    <div className="flex items-center justify-between gap-1.5 font-mono text-xs tabular-nums text-slate-400">
                       <span className="truncate">
                         {item.opponentRank !== null
                           ? `#${item.opponentRank}${item.opponentPpg !== null ? ` · ${item.opponentPpg.toFixed(2)} PPG` : ''}`
@@ -188,8 +184,8 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
                       <span
                         className={`shrink-0 font-semibold ${
                           item.difficultyTier === 'Cup/Non-League'
-                            ? 'text-amber-800 dark:text-amber-300'
-                            : 'text-slate-500 dark:text-slate-400'
+                            ? 'text-amber-300'
+                            : 'text-slate-400'
                         }`}
                         title={item.competition}
                       >

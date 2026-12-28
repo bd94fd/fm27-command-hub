@@ -29,17 +29,17 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
   return (
     <section
       aria-label="Squad pressing leaders"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-1">
-            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="section" className="text-white">
               Pressing Leaders (Per 90)
             </SectionHeading>
             <MetricInfoPopover metricId="xg_xa_pressures" />
           </div>
-          <p className="type-body text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-400">
             {isFastSync && leaderboard.rows.length === 0
               ? 'Fast Sync skipped season match stats. Run Full Sync to populate pressing intensity and win rates.'
               : leaderboard.headline}
@@ -60,7 +60,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
       </div>
 
       {leaderboard.rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 surface-recessed p-4 text-xs text-slate-500 dark:text-slate-400">
+        <div className="rounded-lg border border-dashed border-slate-700 surface-recessed p-4 text-xs text-slate-400">
           {isFastSync
             ? 'Pressing stats were skipped during Fast Sync to keep decoding fast. Run Full Sync to rank outfielders by per-90 pressures and win percentage.'
             : 'No competitive pressing stats decoded yet. Once outfielders log pressures in your FM27 save, their per-90 rate and win percentage will rank here.'}
@@ -89,21 +89,17 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
                     <span className="font-mono type-meta text-slate-400 w-4 shrink-0 tabular-nums">
                       {idx + 1}.
                     </span>
-                    <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                      {row.name}
-                    </span>
-                    <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.25 type-meta font-mono text-slate-600 dark:text-slate-300 shrink-0">
+                    <span className="font-semibold text-slate-100 truncate">{row.name}</span>
+                    <span className="rounded-md bg-slate-800 px-1.5 py-0.25 type-meta font-mono text-slate-300 shrink-0">
                       {row.position}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 font-mono type-meta tabular-nums">
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {row.pressuresPer90.toFixed(1)}/90
-                    </span>
-                    <span className="type-meta text-slate-500 dark:text-slate-400">{pctBadge}</span>
+                    <span className="font-bold text-white">{row.pressuresPer90.toFixed(1)}/90</span>
+                    <span className="type-meta text-slate-400">{pctBadge}</span>
                   </div>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className={`h-full rounded-full ${barTone}`}
                     style={{ width: `${widthPct}%` }}

@@ -69,17 +69,17 @@ const CATEGORY_STYLES: Record<TrainingSlotCategory, { badge: string; dot: string
       label: 'Defending',
     },
     physical: {
-      badge: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300',
+      badge: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
       dot: 'bg-rose-400',
       label: 'Physical',
     },
     set_pieces: {
-      badge: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-300',
+      badge: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
       dot: 'bg-sky-400',
       label: 'Set Pieces',
     },
     recovery: {
-      badge: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+      badge: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
       dot: 'bg-emerald-400',
       label: 'Recovery',
     },
@@ -259,7 +259,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
         <div
           role="group"
           aria-label="Squad Training Views"
-          className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
+          className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-900/70 border border-slate-800"
         >
           {TRAINING_SUB_TABS.map((tab) => {
             const isActive = activeSubTab === tab.id;
@@ -271,8 +271,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 onClick={() => setActiveSubTab(tab.id)}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isActive
-                    ? 'bg-white dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-800/70'
+                    ? 'bg-slate-800/70 border-slate-700 text-white shadow-xs'
+                    : 'border-transparent text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
                 }`}
               >
                 {tab.label}
@@ -280,21 +280,21 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             );
           })}
         </div>
-        <div className="flex items-center gap-2 type-meta font-mono text-slate-600 dark:text-slate-400">
+        <div className="flex items-center gap-2 type-meta font-mono text-slate-400">
           <span
             aria-hidden="true"
             className={`inline-block h-1.5 w-1.5 rounded-full ${
               auditSummary.intensityAlertCount > 0 ? 'bg-amber-400' : 'bg-emerald-400'
             }`}
           />
-          <span className="text-slate-900 dark:text-slate-100">
+          <span className="text-slate-100">
             {auditSummary.intensityAlertCount} Intensity{' '}
             {auditSummary.intensityAlertCount === 1 ? 'Alert' : 'Alerts'}
           </span>
           <span aria-hidden="true" className="text-slate-400">
             ·
           </span>
-          <span className="text-slate-900 dark:text-slate-100">
+          <span className="text-slate-100">
             {auditSummary.traitActionCount} Trait{' '}
             {auditSummary.traitActionCount === 1 ? 'Action' : 'Actions'}
           </span>
@@ -316,20 +316,16 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
           dialogSubtitle="Switch between Team Schedule & Mentoring and Individual Focus & Traits."
           className="w-full"
         />
-        <div className="flex flex-wrap items-center gap-2 type-meta font-mono text-slate-600 dark:text-slate-400 px-1">
+        <div className="flex flex-wrap items-center gap-2 type-meta font-mono text-slate-400 px-1">
           <span
             aria-hidden="true"
             className={`inline-block h-1.5 w-1.5 rounded-full ${
               auditSummary.intensityAlertCount > 0 ? 'bg-amber-400' : 'bg-emerald-400'
             }`}
           />
-          <span className="text-slate-900 dark:text-slate-100">
-            {auditSummary.intensityAlertCount} Alerts
-          </span>
+          <span className="text-slate-100">{auditSummary.intensityAlertCount} Alerts</span>
           <span aria-hidden="true">·</span>
-          <span className="text-slate-900 dark:text-slate-100">
-            {auditSummary.traitActionCount} Traits
-          </span>
+          <span className="text-slate-100">{auditSummary.traitActionCount} Traits</span>
           <span aria-hidden="true">·</span>
           <span>{auditSummary.totalAudited} Audited</span>
         </div>
@@ -340,7 +336,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
           <LazyBoundary
             scopeLabel="Individual Focus & Traits Audit"
             fallback={
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-center text-xs text-slate-400">
                 Loading Individual Focus &amp; Traits audit...
               </div>
             }
@@ -369,17 +365,13 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             />
 
             {/* 7-Day FM27 Training Planner (Mon-Sun, 3 slots/day, Mobile Day-by-Day + fm27-trainer JSON/CSV Import) */}
-            <div className="p-4 sm:p-5 surface-elevated border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
-              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="p-4 sm:p-5 surface-elevated border border-slate-800 rounded-xl space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-800">
                 <div className="flex items-start gap-3">
-                  <Calendar className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <Calendar className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <SectionHeading
-                        level={2}
-                        scale="section"
-                        className="text-slate-900 dark:text-slate-100"
-                      >
+                      <SectionHeading level={2} scale="section" className="text-slate-100">
                         7-Day Training Planner &amp; Recovery ({saveDate})
                       </SectionHeading>
                       {importedSchedule && (
@@ -388,7 +380,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                         </StatusBadge>
                       )}
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-400 mt-0.5">
                       {importedSchedule
                         ? `Active Custom Schedule: ${importedSchedule.sourceLabel}`
                         : `Auto-periodised from ${upcomingFixtures.length} upcoming fixtures · Mandatory Post-Match Rest`}
@@ -411,7 +403,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                   <button
                     type="button"
                     onClick={() => importFileInputRef.current?.click()}
-                    className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     <Upload aria-hidden="true" className="h-3.5 w-3.5" />
                     Import Schedule JSON/CSV
@@ -430,7 +422,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                           updateImportedSchedule(priorSchedule);
                         });
                       }}
-                      className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                      className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition cursor-pointer"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       Reset Auto
@@ -442,14 +434,14 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               <StatusBanner
                 severity="error"
                 message={importError}
-                className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
+                className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
               />
 
               {/* Intensity & Fatigue Summary Bar */}
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3">
+              <div className="rounded-xl border border-slate-800 surface-recessed p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-slate-200">
-                    <Activity className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
+                    <Activity className="h-4 w-4 text-emerald-400" />
                     Weekly Intensity &amp; Fatigue Summary
                   </div>
                   <StatusBadge
@@ -466,7 +458,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                   </StatusBadge>
                 </div>
 
-                <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-[width] ${
                       loadSummary.fatigueIndex >= 72
@@ -479,20 +471,12 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 type-meta text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 type-meta text-slate-400">
                   <div className="flex flex-wrap gap-3 font-mono">
-                    <span className="text-amber-700 dark:text-amber-300">
-                      High: {loadSummary.highCount}
-                    </span>
-                    <span className="text-sky-700 dark:text-sky-300">
-                      Med: {loadSummary.mediumCount}
-                    </span>
-                    <span className="text-emerald-700 dark:text-emerald-300">
-                      Low: {loadSummary.lowCount}
-                    </span>
-                    <span className="text-slate-700 dark:text-slate-300">
-                      Rest: {loadSummary.restCount}
-                    </span>
+                    <span className="text-amber-300">High: {loadSummary.highCount}</span>
+                    <span className="text-sky-300">Med: {loadSummary.mediumCount}</span>
+                    <span className="text-emerald-300">Low: {loadSummary.lowCount}</span>
+                    <span className="text-slate-300">Rest: {loadSummary.restCount}</span>
                   </div>
                   <span>{loadSummary.summaryNote}</span>
                 </div>
@@ -508,8 +492,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                       onClick={() => setSelectedMobileDay(idx)}
                       className={`min-w-[44px] flex-1 min-h-[44px] shrink-0 rounded-lg border px-1 py-2 text-center type-meta font-semibold transition cursor-pointer ${
                         selectedMobileDay === idx
-                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                          : 'surface-recessed text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : 'surface-recessed text-slate-400 border-slate-800'
                       }`}
                     >
                       {day.dayShort}
@@ -520,15 +504,15 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 {(() => {
                   const activeDay = activeWeeklyDays[selectedMobileDay] ?? activeWeeklyDays[0];
                   return (
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3">
+                    <div className="rounded-xl border border-slate-800 surface-recessed p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-sm font-bold text-slate-900 dark:text-white">
+                          <div className="text-sm font-bold text-white">
                             {activeDay.dayFull}
                             {activeDay.dateLabel ? ` · ${activeDay.dateLabel}` : ''}
                           </div>
                           {activeDay.fixtureContext && (
-                            <div className="type-meta text-emerald-700 dark:text-emerald-400 mt-0.5">
+                            <div className="type-meta text-emerald-400 mt-0.5">
                               {activeDay.fixtureContext}
                             </div>
                           )}
@@ -538,7 +522,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                             type="button"
                             aria-label="Previous day"
                             onClick={() => setSelectedMobileDay((d) => (d + 6) % 7)}
-                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 cursor-pointer"
+                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 cursor-pointer"
                           >
                             <ChevronLeft className="h-4 w-4" />
                           </button>
@@ -546,7 +530,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                             type="button"
                             aria-label="Next day"
                             onClick={() => setSelectedMobileDay((d) => (d + 1) % 7)}
-                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 cursor-pointer"
+                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 cursor-pointer"
                           >
                             <ChevronRight className="h-4 w-4" />
                           </button>
@@ -575,7 +559,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                       </div>
 
                       {activeDay.directive && (
-                        <p className="type-body text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-2">
+                        <p className="type-body text-slate-400 border-t border-slate-800 pt-2">
                           {activeDay.directive}
                         </p>
                       )}
@@ -589,22 +573,20 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 {activeWeeklyDays.map((day) => (
                   <div
                     key={day.dayShort}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 flex flex-col gap-2"
+                    className="rounded-xl border border-slate-800 surface-recessed p-3 flex flex-col gap-2"
                   >
-                    <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
+                    <div className="border-b border-slate-800 pb-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">
-                          {day.dayShort}
-                        </span>
+                        <span className="text-xs font-bold text-white">{day.dayShort}</span>
                         {day.dateLabel && (
-                          <span className="font-mono type-meta text-slate-500 dark:text-slate-400">
+                          <span className="font-mono type-meta text-slate-400">
                             {day.dateLabel}
                           </span>
                         )}
                       </div>
                       {day.fixtureContext && (
                         <div
-                          className="type-meta text-emerald-700 dark:text-emerald-400 truncate mt-0.5"
+                          className="type-meta text-emerald-400 truncate mt-0.5"
                           title={day.fixtureContext}
                         >
                           {day.fixtureContext}
@@ -635,22 +617,18 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             </div>
 
             {/* FM27 Tactical Effectiveness — 4-Pillar Weekly Training Focus */}
-            <div className="surface-elevated border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
+            <div className="surface-elevated border border-slate-800 rounded-xl p-4 sm:p-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
                 <div>
-                  <SectionHeading
-                    level={2}
-                    scale="section"
-                    className="text-slate-900 dark:text-slate-100"
-                  >
+                  <SectionHeading level={2} scale="section" className="text-slate-100">
                     FM27 Tactical Effectiveness — 4-Pillar Training Guide
                   </SectionHeading>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-400">
                     Target your weakest Tactical Effectiveness pillar each week to raise matchday
                     execution.
                   </p>
                 </div>
-                <span className="type-meta font-mono text-emerald-700 dark:text-emerald-400">
+                <span className="type-meta font-mono text-emerald-400">
                   FM27 {VERIFIED_FM27_PATCH_LABEL}
                 </span>
               </div>
@@ -680,17 +658,11 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 ].map((item) => (
                   <div
                     key={item.pillar}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1.5"
+                    className="rounded-lg border border-slate-800 surface-recessed p-3 space-y-1.5"
                   >
-                    <div className="heading-card text-slate-900 dark:text-slate-100">
-                      {item.pillar}
-                    </div>
-                    <div className="type-meta font-medium text-emerald-700 dark:text-emerald-400">
-                      {item.sessions}
-                    </div>
-                    <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">
-                      {item.cue}
-                    </p>
+                    <div className="heading-card text-slate-100">{item.pillar}</div>
+                    <div className="type-meta font-medium text-emerald-400">{item.sessions}</div>
+                    <p className="type-body text-slate-400 leading-relaxed">{item.cue}</p>
                   </div>
                 ))}
               </div>

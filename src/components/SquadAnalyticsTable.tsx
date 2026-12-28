@@ -782,19 +782,15 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
         </SectionHeading>
       )}
       <div className="hidden sm:flex items-center justify-between sm:justify-start gap-2 min-w-0">
-        <SectionHeading
-          level={isMobileSm ? 2 : 1}
-          scale="page"
-          className="text-slate-900 dark:text-slate-100 truncate"
-        >
+        <SectionHeading level={isMobileSm ? 2 : 1} scale="page" className="text-slate-100 truncate">
           {sectionTitle}
         </SectionHeading>
         {players.length > 0 && (
           <div className="flex shrink-0 items-center gap-1">
-            <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5 type-meta font-mono font-semibold text-slate-700 dark:text-slate-200">
+            <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 type-meta font-mono font-semibold text-slate-200">
               {firstTeamCount} 1st Team
             </span>
-            <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 type-meta font-mono font-semibold text-slate-600 dark:text-slate-300">
+            <span className="rounded-md bg-slate-800 px-2 py-0.5 type-meta font-mono font-semibold text-slate-300">
               {squadPoolCounts.fullPool} Pool
             </span>
           </div>

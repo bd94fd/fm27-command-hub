@@ -129,15 +129,15 @@ const SQUAD_SORT_COLUMNS: ReadonlyArray<{ key: SquadSortKey; label: string; alig
 
 function getGradeBadgeClasses(grade: SeasonGradeLetter): string {
   if (grade === 'S' || grade === 'A') {
-    return 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300';
+    return 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
   }
   if (grade === 'B') {
-    return 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300';
+    return 'bg-sky-500/15 border-sky-500/40 text-sky-300';
   }
   if (grade === 'C') {
-    return 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300';
+    return 'bg-amber-500/15 border-amber-500/40 text-amber-300';
   }
-  return 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300';
+  return 'bg-rose-500/15 border-rose-500/40 text-rose-300';
 }
 
 function getScoreBarColor(grade: SeasonGradeLetter): string {
@@ -148,10 +148,10 @@ function getScoreBarColor(grade: SeasonGradeLetter): string {
 }
 
 function getRatingTextClass(rating: number | null): string {
-  if (rating === null) return 'text-slate-500 dark:text-slate-400';
-  if (rating >= 7.15) return 'text-emerald-700 dark:text-emerald-300';
-  if (rating >= 6.85) return 'text-slate-900 dark:text-slate-100';
-  return 'text-slate-600 dark:text-slate-400';
+  if (rating === null) return 'text-slate-400';
+  if (rating >= 7.15) return 'text-emerald-300';
+  if (rating >= 6.85) return 'text-slate-100';
+  return 'text-slate-400';
 }
 
 function matchesGradeFilter(grade: SeasonGradeLetter, filter: GradeFilterValue): boolean {
@@ -506,20 +506,18 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   const renderSideSummaryCards = () => (
     <aside aria-label="Season recap highlights" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {topFormationRank && formationComparison && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-2 min-w-0">
-            <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-              Best XI Formation Leader
-            </div>
+            <div className="type-label uppercase text-slate-400">Best XI Formation Leader</div>
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge tone="info" size="sm" className="font-mono">
                 {topFormationRank.formation}
               </StatusBadge>
-              <div className="font-mono text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+              <div className="font-mono text-lg font-bold text-slate-100 tabular-nums">
                 {topFormationRank.totalScore} pts
               </div>
             </div>
-            <p className="font-mono type-meta text-emerald-700 dark:text-emerald-300">
+            <p className="font-mono type-meta text-emerald-300">
               {topFormationRank.isActiveTactic
                 ? `Matches active ${formationComparison.activeFormation}`
                 : `${topFormationRank.deltaVsActive >= 0 ? '+' : ''}${topFormationRank.deltaVsActive} vs active ${formationComparison.activeFormation}`}
@@ -528,27 +526,23 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           <button
             type="button"
             onClick={() => handleTabChange('best_xi', 'side_card')}
-            className="min-h-[44px] desktop-shell:min-h-[32px] max-w-full text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[32px] max-w-full text-left font-mono type-meta font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
           >
             Compare all {formationCount} formations →
           </button>
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-3">
+      <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="type-label uppercase text-slate-500 dark:text-slate-400">
-              Loaned-Out Top Performer
-            </span>
+            <span className="type-label uppercase text-slate-400">Loaned-Out Top Performer</span>
             <PlaneTakeoff className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
           </div>
           {topLoanedOutPlayer ? (
             <>
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {topLoanedOutPlayer.name}
-              </div>
-              <p className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
+              <div className="text-sm font-semibold text-slate-100">{topLoanedOutPlayer.name}</div>
+              <p className="font-mono type-meta text-slate-400 tabular-nums">
                 {topLoanedOutPlayer.position} ·{' '}
                 {topLoanedOutPlayer.rating !== null
                   ? `${topLoanedOutPlayer.rating.toFixed(2)} Avg Rating`
@@ -557,7 +551,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               </p>
             </>
           ) : (
-            <p className="type-body text-slate-500 dark:text-slate-400">
+            <p className="type-body text-slate-400">
               {report.statsPending
                 ? 'Loaned-out season stats await a Full Sync.'
                 : 'No club-owned players currently away on loan.'}
@@ -568,7 +562,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           <button
             type="button"
             onClick={() => handleTabChange('loaned_out', 'side_card')}
-            className="min-h-[44px] desktop-shell:min-h-[32px] max-w-full text-left font-mono type-meta font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[32px] max-w-full text-left font-mono type-meta font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
           >
             View in Loaned Out ({loanedOutGrades.length}) →
           </button>
@@ -580,25 +574,21 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   return (
     <section
       aria-label="Season Recap and Awards"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3 sm:p-4 space-y-3"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4 space-y-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Trophy className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
-            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="section" className="text-white">
               Season Recap &amp; Awards
             </SectionHeading>
             <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 font-mono type-meta text-slate-300">
               {formatDisplayDate(report.saveDate)}
             </span>
           </div>
-          <p className="text-xs text-slate-700 dark:text-slate-200 font-medium">
-            {report.headline}
-          </p>
-          {report.financeLine && (
-            <p className="type-body text-slate-500 dark:text-slate-400">{report.financeLine}</p>
-          )}
+          <p className="text-xs text-slate-200 font-medium">{report.headline}</p>
+          {report.financeLine && <p className="type-body text-slate-400">{report.financeLine}</p>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 max-w-full">
@@ -607,9 +597,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             onClick={() => void handleExportHtml()}
             disabled={exportingFormat !== null}
             aria-busy={exportingFormat === 'html'}
-            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-700 bg-slate-800 text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
             <span>Export HTML</span>
           </button>
           <button
@@ -617,19 +607,16 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             onClick={() => void handleExportMarkdown()}
             disabled={exportingFormat !== null}
             aria-busy={exportingFormat === 'markdown'}
-            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-700 bg-slate-800 text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
           >
-            <FileText
-              className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
-              aria-hidden="true"
-            />
+            <FileText className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
             <span>Export Markdown</span>
           </button>
           {onAskAnalyst && (
             <button
               type="button"
               onClick={() => onAskAnalyst(buildSeasonRecapPrompt(report))}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               <span>AI Season Story</span>
@@ -641,29 +628,27 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {/* Compact Competitive Summary Strip (fluid auto-fit holds 2x2 on 100% mobile and collapses to 1-col at 200% zoom) */}
       {report.record.played > 0 && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] sm:grid-cols-4 gap-2 text-center">
-          <div className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
-            <div className="type-label uppercase text-slate-500 dark:text-slate-400">Record</div>
-            <div className="mt-0.5 type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
+            <div className="type-label uppercase text-slate-400">Record</div>
+            <div className="mt-0.5 type-kpi-value text-slate-100 tabular-nums">
               {report.record.wins}-{report.record.draws}-{report.record.losses}
             </div>
           </div>
-          <div className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
-            <div className="type-label uppercase text-slate-500 dark:text-slate-400">PPG</div>
-            <div className="mt-0.5 type-kpi-value text-emerald-700 dark:text-emerald-300 tabular-nums">
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
+            <div className="type-label uppercase text-slate-400">PPG</div>
+            <div className="mt-0.5 type-kpi-value text-emerald-300 tabular-nums">
               {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'}
             </div>
           </div>
-          <div className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
-            <div className="type-label uppercase text-slate-500 dark:text-slate-400">Goals</div>
-            <div className="mt-0.5 type-kpi-value text-slate-900 dark:text-slate-100 tabular-nums">
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
+            <div className="type-label uppercase text-slate-400">Goals</div>
+            <div className="mt-0.5 type-kpi-value text-slate-100 tabular-nums">
               {report.record.goalsFor}:{report.record.goalsAgainst}
             </div>
           </div>
-          <div className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-2">
-            <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-              Clean Sheets
-            </div>
-            <div className="mt-0.5 type-kpi-value text-sky-700 dark:text-sky-300 tabular-nums">
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
+            <div className="type-label uppercase text-slate-400">Clean Sheets</div>
+            <div className="mt-0.5 type-kpi-value text-sky-300 tabular-nums">
               {report.record.cleanSheets}
             </div>
           </div>
@@ -673,7 +658,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {/* 7-Tab Horizontal Navigation Bar */}
       <div
         {...tablist.getTablistProps()}
-        className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar"
+        className="flex items-center gap-2 border-b border-slate-800 overflow-x-auto no-scrollbar"
       >
         {RECAP_TAB_IDS.map((tabId, index) => {
           const isSelected = activeTab === tabId;
@@ -683,8 +668,8 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               {...tablist.getTabProps(tabId, index)}
               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 font-mono text-xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 isSelected
-                  ? 'border-sky-500 text-sky-600 dark:text-sky-400'
-                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'border-sky-500 text-sky-400'
+                  : 'border-transparent text-slate-400 hover:text-slate-100'
               }`}
             >
               {tabLabels[tabId]}
@@ -705,24 +690,22 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 const isInteractive = Boolean(matchedGradedPlayer);
                 const awardBody = (
                   <>
-                    <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-500 dark:text-amber-400">
+                    <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-400">
                       <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{award.title}</span>
                     </div>
-                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 heading-card text-slate-900 dark:text-slate-100">
+                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 heading-card text-slate-100">
                       <span className="break-words">{award.winnerName}</span>
                       {award.position ? (
-                        <span className="font-mono type-meta font-normal text-slate-500 dark:text-slate-400 break-words">
+                        <span className="font-mono type-meta font-normal text-slate-400 break-words">
                           ({award.position})
                         </span>
                       ) : null}
                     </div>
-                    <div className="font-mono type-meta text-emerald-700 dark:text-emerald-300">
+                    <div className="font-mono type-meta text-emerald-300">
                       {award.statHighlight}
                     </div>
-                    <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">
-                      {award.rationale}
-                    </p>
+                    <p className="type-body text-slate-400 leading-relaxed">{award.rationale}</p>
                   </>
                 );
 
@@ -736,7 +719,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                           resetFiltersIfHidden: true,
                         })
                       }
-                      className="w-full min-w-0 text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1 transition-colors hover:border-sky-500/50 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="w-full min-w-0 text-left rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-1 transition-colors hover:border-sky-500/50 hover:bg-slate-800/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       {awardBody}
                     </button>
@@ -746,7 +729,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 return (
                   <div
                     key={award.id}
-                    className="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-1"
+                    className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-1"
                   >
                     {awardBody}
                   </div>
@@ -765,7 +748,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               telemetrySource="season_recap"
             />
           ) : (
-            <p className="type-body text-slate-500 dark:text-slate-400">
+            <p className="type-body text-slate-400">
               No season awards recorded yet. Play competitive fixtures to unlock club awards.
             </p>
           )}
@@ -773,31 +756,24 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           {conquestSummary && conquestSummary.totalMatches > 0 && (
             <div
               data-purpose="season-recap-conquest-summary"
-              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-2"
+              className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <ShieldCheck
-                    className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <SectionHeading
-                    level={3}
-                    scale="card"
-                    className="text-slate-900 dark:text-slate-100"
-                  >
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <SectionHeading level={3} scale="card" className="text-slate-100">
                     Opponent Conquest &amp; Nemesis
                   </SectionHeading>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
+                  <span className="font-mono type-meta text-slate-400 tabular-nums">
                     {conquestSummary.totalOpponents} clubs faced
                   </span>
                   {onOpenConquestDex && (
                     <button
                       type="button"
                       onClick={onOpenConquestDex}
-                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 font-mono type-meta font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 font-mono type-meta font-semibold text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       Open Conquest Dex →
                     </button>
@@ -806,31 +782,25 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
-                  <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-                    Clubs Beaten
-                  </div>
-                  <div className="type-kpi-value text-emerald-700 dark:text-emerald-300">
+                <div className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
+                  <div className="type-label uppercase text-slate-400">Clubs Beaten</div>
+                  <div className="type-kpi-value text-emerald-300">
                     {conquestSummary.beatenCount} / {conquestSummary.totalOpponents}
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
-                  <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-                    Away Conquered
-                  </div>
-                  <div className="type-kpi-value text-sky-700 dark:text-sky-300">
+                <div className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
+                  <div className="type-label uppercase text-slate-400">Away Conquered</div>
+                  <div className="type-kpi-value text-sky-300">
                     {conquestSummary.awayConqueredCount}
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
-                  <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-                    Current Nemesis
-                  </div>
+                <div className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
+                  <div className="type-label uppercase text-slate-400">Current Nemesis</div>
                   {conquestSummary.nemesis ? (
                     (() => {
                       const nemesisText = `${conquestSummary.nemesis.opponent} (${conquestSummary.nemesis.wins}W-${conquestSummary.nemesis.draws}D-${conquestSummary.nemesis.losses}L)`;
                       return (
-                        <div className="flex items-center gap-1.5 type-kpi-value text-amber-700 dark:text-amber-300 min-w-0">
+                        <div className="flex items-center gap-1.5 type-kpi-value text-amber-300 min-w-0">
                           <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
                           <span className="truncate" title={nemesisText}>
                             {nemesisText}
@@ -839,19 +809,17 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       );
                     })()
                   ) : (
-                    <div className="type-kpi-value text-slate-600 dark:text-slate-400">None</div>
+                    <div className="type-kpi-value text-slate-400">None</div>
                   )}
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
-                  <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-                    Streaks
-                  </div>
-                  <div className="type-kpi-value flex flex-wrap items-baseline gap-x-1.5 text-slate-800 dark:text-slate-200">
-                    <span className="text-emerald-700 dark:text-emerald-300">
+                <div className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between gap-1.5">
+                  <div className="type-label uppercase text-slate-400">Streaks</div>
+                  <div className="type-kpi-value flex flex-wrap items-baseline gap-x-1.5 text-slate-200">
+                    <span className="text-emerald-300">
                       {conquestSummary.longestUnbeatenStreak} unbeaten
                     </span>
                     <span className="text-slate-400">·</span>
-                    <span className="text-rose-700 dark:text-rose-300">
+                    <span className="text-rose-300">
                       {conquestSummary.longestWinlessStreak} winless
                     </span>
                   </div>
@@ -870,14 +838,12 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               }`.trim()}
             >
               {topFormationRank && formationComparison && (
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="space-y-1">
-                    <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-                      Top Best XI Formation
-                    </div>
-                    <div className="heading-card text-slate-900 dark:text-slate-100">
+                    <div className="type-label uppercase text-slate-400">Top Best XI Formation</div>
+                    <div className="heading-card text-slate-100">
                       {topFormationRank.formation}{' '}
-                      <span className="font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      <span className="font-mono text-emerald-300 tabular-nums">
                         ({topFormationRank.totalScore} pts)
                       </span>
                     </div>
@@ -885,7 +851,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                   <button
                     type="button"
                     onClick={() => handleTabChange('best_xi', 'side_card')}
-                    className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 font-mono type-meta font-semibold text-sky-700 dark:text-sky-300 cursor-pointer"
+                    className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 font-mono type-meta font-semibold text-sky-300 cursor-pointer"
                   >
                     Open Best XI Lab →
                   </button>
@@ -893,14 +859,12 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               )}
 
               {topLoanedOutPlayer && (
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="space-y-1">
-                    <div className="type-label uppercase text-slate-500 dark:text-slate-400">
-                      Loaned-Out Leader
-                    </div>
-                    <div className="heading-card text-slate-900 dark:text-slate-100">
+                    <div className="type-label uppercase text-slate-400">Loaned-Out Leader</div>
+                    <div className="heading-card text-slate-100">
                       {topLoanedOutPlayer.name}{' '}
-                      <span className="font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      <span className="font-mono text-emerald-300 tabular-nums">
                         ({topLoanedOutPlayer.grade} · {topLoanedOutPlayer.score})
                       </span>
                     </div>
@@ -908,7 +872,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                   <button
                     type="button"
                     onClick={() => handleTabChange('loaned_out', 'side_card')}
-                    className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 font-mono type-meta font-semibold text-amber-700 dark:text-amber-300 cursor-pointer"
+                    className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 font-mono type-meta font-semibold text-amber-300 cursor-pointer"
                   >
                     View Loaned Out ({loanedOutGrades.length}) →
                   </button>
@@ -997,9 +961,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               />
             </LazyBoundary>
           ) : (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-1">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-center space-y-1">
               <Users className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <p className="text-xs font-semibold text-slate-200">
                 Need at least 11 active squad players to compare Best XI formations.
               </p>
             </div>
@@ -1011,7 +975,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {activeTab === 'squad_grades' && (
         <div {...tablist.getPanelProps('squad_grades')} className="space-y-3">
           {/* Toolbar: Grade chips + Position group + Sort */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
             <div role="group" aria-label="Filter by grade tier" className="flex flex-wrap gap-1">
               {gradeFilterOptions.map((opt) => {
                 const isActive = gradeFilter === opt.id;
@@ -1023,8 +987,8 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     onClick={() => handleGradeFilterChange(opt.id)}
                     className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
                       isActive
-                        ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300 font-semibold'
-                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-semibold'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-100'
                     }`}
                   >
                     {opt.label}
@@ -1037,7 +1001,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               <div
                 role="group"
                 aria-label="Filter by position group"
-                className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1"
+                className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1"
               >
                 {POSITION_FILTER_OPTIONS.map((opt) => {
                   const isActive = positionFilter === opt.id;
@@ -1048,8 +1012,8 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       onClick={() => handlePositionFilterChange(opt.id)}
                       className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                         isActive
-                          ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                          ? 'bg-sky-500/15 text-sky-300 font-semibold'
+                          : 'text-slate-400 hover:text-slate-100'
                       }`}
                     >
                       {opt.label}
@@ -1066,7 +1030,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 id="season-recap-grade-sort"
                 value={sortBy}
                 onChange={(e) => handleSortSelectChange(e.target.value as SquadSortKey)}
-                className="min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 font-mono type-meta text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 font-mono type-meta text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <option value="score">Sort: Score</option>
                 <option value="rating">Sort: Avg Rating</option>
@@ -1077,14 +1041,14 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="type-meta font-mono text-slate-500 dark:text-slate-400">
+            <div className="type-meta font-mono text-slate-400">
               Showing {filteredSquadGrades.length} of {squadGrades.length} active squad players
             </div>
             {filteredSquadGrades.length > 0 && (
               <button
                 type="button"
                 onClick={() => openSquadPlayerInSpotlight(filteredSquadGrades[0]?.id ?? null)}
-                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15 font-mono type-meta font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15 font-mono type-meta font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <UserRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>View One by One</span>
@@ -1113,36 +1077,36 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               telemetrySource="season_recap"
             />
           ) : filteredSquadGrades.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-2">
-              <p className="text-xs text-slate-600 dark:text-slate-300">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-center space-y-2">
+              <p className="text-xs text-slate-300">
                 No squad players match the selected grade and position filters.
               </p>
               <button
                 type="button"
                 onClick={handleResetGradeFilters}
-                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-100 cursor-pointer"
               >
                 Reset filters
               </button>
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
               <ScrollableTableRegion label="Active squad season grades">
                 <table className="w-full text-left border-collapse">
                   <caption className="sr-only">
                     Active squad season grades and performance rationale
                   </caption>
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
+                    <tr className="border-b border-slate-800 bg-slate-900/70">
                       <th
                         scope="col"
-                        className="py-1 desktop-shell:py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
+                        className="py-1 desktop-shell:py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-400"
                       >
                         Player &amp; Position
                       </th>
                       <th
                         scope="col"
-                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400 text-center"
+                        className="py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-400 text-center"
                       >
                         Grade
                       </th>
@@ -1157,12 +1121,12 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                                 : 'ascending'
                               : 'none'
                           }
-                          className={`py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400${col.alignRight ? ' text-right' : ''}`}
+                          className={`py-1 desktop-shell:py-2 px-2 font-mono type-label uppercase whitespace-nowrap text-slate-400${col.alignRight ? ' text-right' : ''}`}
                         >
                           <button
                             type="button"
                             onClick={() => handleColumnSort(col.key)}
-                            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center${col.alignRight ? ' justify-end' : ''} gap-1 uppercase whitespace-nowrap hover:text-slate-900 dark:hover:text-white cursor-pointer`}
+                            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 px-1.5 inline-flex items-center${col.alignRight ? ' justify-end' : ''} gap-1 uppercase whitespace-nowrap hover:text-white cursor-pointer`}
                           >
                             <span>{col.label}</span>
                             <ArrowUpDown className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -1171,18 +1135,18 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       ))}
                       <th
                         scope="col"
-                        className="py-1 desktop-shell:py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-500 dark:text-slate-400"
+                        className="py-1 desktop-shell:py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-400"
                       >
                         Rationale
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
+                  <tbody className="divide-y divide-slate-800/70">
                     {filteredSquadGrades.map((player) => (
                       <tr
                         key={player.id}
                         onClick={() => openSquadPlayerInSpotlight(player.id)}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer"
+                        className="hover:bg-slate-900/50 transition-colors cursor-pointer"
                       >
                         <td className="py-3 px-3 whitespace-nowrap">
                           <div className="flex items-center gap-2">
@@ -1192,7 +1156,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                                 event.stopPropagation();
                                 openSquadPlayerInSpotlight(player.id);
                               }}
-                              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-100 hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                             >
                               {player.name}
                             </button>
@@ -1215,11 +1179,11 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                         </td>
                         <td className="py-3 px-2 whitespace-nowrap">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
+                            <span className="font-mono text-xs font-semibold text-slate-100 tabular-nums w-6 text-right">
                               {player.score}
                             </span>
                             <div
-                              className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                              className="w-16 h-1.5 rounded-full bg-slate-800 overflow-hidden"
                               aria-hidden="true"
                             >
                               <div
@@ -1234,15 +1198,13 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                         >
                           {player.rating !== null ? player.rating.toFixed(2) : '--'}
                         </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-400 tabular-nums">
                           {player.minutes.toLocaleString()}
                         </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-100 tabular-nums whitespace-nowrap">
                           {player.goals} / {player.assists}
                         </td>
-                        <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400">
-                          {player.rationale}
-                        </td>
+                        <td className="py-3 px-3 type-body text-slate-400">{player.rationale}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1273,13 +1235,13 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             ) : (
               <div
                 data-testid="season-recap-loans-empty"
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 text-center space-y-1"
+                className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-center space-y-1"
               >
                 <PlaneTakeoff className="w-5 h-5 mx-auto text-slate-400" aria-hidden="true" />
-                <p className="heading-card text-slate-800 dark:text-slate-100">
+                <p className="heading-card text-slate-100">
                   No loaned-out players recorded in this save.
                 </p>
-                <p className="type-body text-slate-500 dark:text-slate-400">
+                <p className="type-body text-slate-400">
                   Club-owned players sent out on loan appear here separately from active squad Best
                   XI and season awards.
                 </p>
@@ -1288,83 +1250,83 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="type-meta font-mono text-slate-500 dark:text-slate-400">
+                <div className="type-meta font-mono text-slate-400">
                   Showing {loanedOutGrades.length} loaned-out{' '}
                   {loanedOutGrades.length === 1 ? 'player' : 'players'}
                 </div>
                 <button
                   type="button"
                   onClick={() => openLoaneeInSpotlight(loanedOutGrades[0]?.uid ?? null)}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15 font-mono type-meta font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15 font-mono type-meta font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   <UserRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>View One by One</span>
                 </button>
               </div>
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
                 <ScrollableTableRegion label="Loaned-out players season grades">
                   <table className="w-full text-left border-collapse">
                     <caption className="sr-only">
                       Loaned-out players season grades and performance rationale
                     </caption>
                     <thead>
-                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
+                      <tr className="border-b border-slate-800 bg-slate-900/70">
                         <th
                           scope="col"
-                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                          className="py-3 px-3 font-mono type-label uppercase text-slate-400"
                         >
                           Player &amp; Position
                         </th>
                         <th
                           scope="col"
-                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                          className="py-3 px-3 font-mono type-label uppercase text-slate-400"
                         >
                           Loan Club &amp; End
                         </th>
                         <th
                           scope="col"
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-center"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-400 text-center"
                         >
                           Grade
                         </th>
                         <th
                           scope="col"
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-400"
                         >
                           Score
                         </th>
                         <th
                           scope="col"
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-400 text-right"
                         >
                           Avg Rating
                         </th>
                         <th
                           scope="col"
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-400 text-right"
                         >
                           Apps / Mins
                         </th>
                         <th
                           scope="col"
-                          className="py-3 px-2 font-mono type-label uppercase text-slate-500 dark:text-slate-400 text-right"
+                          className="py-3 px-2 font-mono type-label uppercase text-slate-400 text-right"
                         >
                           G / A
                         </th>
                         <th
                           scope="col"
-                          className="py-3 px-3 font-mono type-label uppercase text-slate-500 dark:text-slate-400"
+                          className="py-3 px-3 font-mono type-label uppercase text-slate-400"
                         >
                           Rationale
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
+                    <tbody className="divide-y divide-slate-800/70">
                       {loanedOutGrades.map((loanee) => (
                         <tr
                           key={loanee.uid}
                           onClick={() => openLoaneeInSpotlight(loanee.uid)}
-                          className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer"
+                          className="hover:bg-slate-900/50 transition-colors cursor-pointer"
                         >
                           <td className="py-3 px-3 whitespace-nowrap">
                             <div className="flex items-center gap-2">
@@ -1374,7 +1336,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                                   event.stopPropagation();
                                   openLoaneeInSpotlight(loanee.uid);
                                 }}
-                                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-100 hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                               >
                                 {loanee.name}
                               </button>
@@ -1384,11 +1346,11 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                             </div>
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap">
-                            <div className="text-xs font-medium text-slate-900 dark:text-slate-100">
+                            <div className="text-xs font-medium text-slate-100">
                               {loanee.loanClub ?? 'Loan Club'}
                             </div>
                             {loanee.loanEnd && (
-                              <div className="font-mono type-meta text-slate-500 dark:text-slate-400">
+                              <div className="font-mono type-meta text-slate-400">
                                 Ends {loanee.loanEnd}
                               </div>
                             )}
@@ -1402,11 +1364,11 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                           </td>
                           <td className="py-3 px-2 whitespace-nowrap">
                             <div className="flex items-center gap-2">
-                              <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums w-6 text-right">
+                              <span className="font-mono text-xs font-semibold text-slate-100 tabular-nums w-6 text-right">
                                 {loanee.score}
                               </span>
                               <div
-                                className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+                                className="w-16 h-1.5 rounded-full bg-slate-800 overflow-hidden"
                                 aria-hidden="true"
                               >
                                 <div
@@ -1421,13 +1383,13 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                           >
                             {loanee.rating !== null ? loanee.rating.toFixed(2) : '--'}
                           </td>
-                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
                             {loanee.appearances} · {loanee.minutes.toLocaleString()}m
                           </td>
-                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                          <td className="py-3 px-2 text-right font-mono text-xs text-slate-100 tabular-nums whitespace-nowrap">
                             {loanee.goals} / {loanee.assists}
                           </td>
-                          <td className="py-3 px-3 type-body text-slate-600 dark:text-slate-400 max-w-xs">
+                          <td className="py-3 px-3 type-body text-slate-400 max-w-xs">
                             {loanee.rationale}
                           </td>
                         </tr>

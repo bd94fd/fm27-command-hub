@@ -70,24 +70,24 @@ function intensityBadgeStyle(severity: IntensityAuditStatus['severity']): {
   if (severity === 'critical') {
     return {
       tone: 'critical',
-      dot: 'bg-rose-500 dark:bg-rose-400',
+      dot: 'bg-rose-400',
     };
   }
   if (severity === 'warning') {
     return {
       tone: 'warning',
-      dot: 'bg-amber-500 dark:bg-amber-400',
+      dot: 'bg-amber-400',
     };
   }
   if (severity === 'optimal') {
     return {
       tone: 'positive',
-      dot: 'bg-emerald-500 dark:bg-emerald-400',
+      dot: 'bg-emerald-400',
     };
   }
   return {
     tone: 'neutral',
-    dot: 'bg-slate-400 dark:bg-slate-500',
+    dot: 'bg-slate-500',
   };
 }
 
@@ -246,12 +246,12 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   return (
     <div className="space-y-4 desktop-shell:space-y-3">
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated px-4 py-2 desktop-shell:px-3 desktop-shell:py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 surface-elevated px-4 py-2 desktop-shell:px-3 desktop-shell:py-1.5">
         <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           <div
             role="group"
             aria-label="Squad Unit Filter"
-            className="inline-flex flex-wrap items-center gap-0.5 max-w-full rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-0.5"
+            className="inline-flex flex-wrap items-center gap-0.5 max-w-full rounded-lg border border-slate-800 surface-recessed p-0.5"
           >
             {UNIT_OPTIONS.map((opt) => {
               const active = unitFilter === opt.id;
@@ -264,8 +264,8 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                   onClick={() => handleUnitFilterChange(opt.id)}
                   className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     active
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-slate-800 text-slate-100 shadow-xs'
+                      : 'text-slate-400 hover:text-slate-100'
                   }`}
                 >
                   {opt.label}
@@ -280,8 +280,8 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
             onClick={handleToggleFlaggedOnly}
             className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
               flaggedOnly
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
-                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/40'
+                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/20'
+                : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-amber-500/40'
             }`}
           >
             <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -301,7 +301,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
             onChange={(e) => handleSearchChange(e.target.value)}
             aria-label="Search player, focus, or trait"
             placeholder="Search player, focus, or trait..."
-            className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed pl-9 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="min-h-[44px] desktop-shell:min-h-[36px] w-full rounded-lg border border-slate-800 surface-recessed pl-9 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
           />
         </div>
       </div>
@@ -313,11 +313,11 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
       />
 
       {filteredRows.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-6 text-center space-y-2">
-          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <div className="rounded-xl border border-slate-800 surface-elevated p-6 text-center space-y-2">
+          <p className="text-sm font-semibold text-slate-100">
             No players match the current audit filters.
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-400">
             {flaggedOnly
               ? 'No players in this unit currently have an unsafe training intensity mismatch.'
               : 'Try broadening your unit filter or clearing your search text.'}
@@ -325,7 +325,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           <button
             type="button"
             onClick={handleResetFilters}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors cursor-pointer"
           >
             Reset filters
           </button>
@@ -333,12 +333,12 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
       ) : (
         <>
           {/* Desktop 6-Column Squad Audit Table */}
-          <div className="hidden md:block rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated overflow-hidden">
+          <div className="hidden md:block rounded-xl border border-slate-800 surface-elevated overflow-hidden">
             <ScrollableTableRegion label="Squad individual training audit">
               <table className="w-full text-left border-collapse">
                 <caption className="sr-only">Squad individual training audit</caption>
                 <thead>
-                  <tr className="surface-strip text-slate-500 dark:text-slate-400 type-label uppercase tracking-wider">
+                  <tr className="surface-strip text-slate-400 type-label uppercase tracking-wider">
                     <th scope="col" className="py-2 desktop-shell:py-1.5 px-4 font-semibold">
                       Player
                     </th>
@@ -362,7 +362,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-xs">
+                <tbody className="divide-y divide-slate-800/80 text-xs">
                   {filteredRows.map((row) => {
                     const posCode = getPrimaryPositionCode(row.player.position);
                     const ageNatFitWarning =
@@ -376,14 +376,14 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                     const hiddenTraitActions = allTraitActions.slice(2);
                     const playerIdentity = (
                       <>
-                        <span className="inline-flex items-center justify-center min-w-[32px] h-5 px-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 type-meta font-semibold text-slate-700 dark:text-slate-200">
+                        <span className="inline-flex items-center justify-center min-w-[32px] h-5 px-1 rounded-md bg-slate-800 border border-slate-700 type-meta font-semibold text-slate-200">
                           {posCode}
                         </span>
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          <div className="font-semibold text-slate-100 truncate">
                             {row.player.name}
                           </div>
-                          <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
+                          <div className="type-meta text-slate-400 truncate">
                             {row.primaryRoleName}
                           </div>
                         </div>
@@ -394,9 +394,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                         key={row.player.id}
                         onClick={interactive ? () => onSelectPlayer?.(row.player) : undefined}
                         className={`transition-colors ${
-                          interactive
-                            ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/70'
-                            : ''
+                          interactive ? 'cursor-pointer hover:bg-slate-800/70' : ''
                         }`}
                       >
                         {/* Player */}
@@ -430,7 +428,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                               {row.naturalFitness ?? MISSING_VALUE}
                             </StatusBadge>
                           ) : (
-                            <span className="inline-flex items-center font-mono tabular-nums px-2 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-200">
+                            <span className="inline-flex items-center font-mono tabular-nums px-2 py-0.5 text-xs font-medium text-slate-200">
                               {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
                               {row.naturalFitness ?? MISSING_VALUE}
                             </span>
@@ -439,7 +437,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
 
                         {/* Live Plan */}
                         <td className="py-2 px-3 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 type-meta font-medium text-slate-700 dark:text-slate-200">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-700 bg-slate-800 type-meta font-medium text-slate-200">
                             {row.intensity.livePlanLabel ?? 'Not set'}
                           </span>
                         </td>
@@ -456,10 +454,10 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                               {row.recommendedFocus.map((focus) => (
                                 <span
                                   key={focus.key}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 surface-recessed type-meta text-slate-600 dark:text-slate-300"
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700 surface-recessed type-meta text-slate-300"
                                 >
                                   <span>{focus.label}</span>
-                                  <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                                  <span className="font-mono font-semibold text-slate-100 tabular-nums">
                                     {focus.value}
                                   </span>
                                 </span>
@@ -517,7 +515,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
               return (
                 <div
                   key={row.player.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 surface-elevated p-3 space-y-2"
+                  className="rounded-xl border border-slate-800 surface-elevated p-3 space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <button
@@ -526,14 +524,14 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                       disabled={!onSelectPlayer}
                       className="min-h-[44px] flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
                     >
-                      <span className="inline-flex items-center justify-center min-w-[32px] h-6 px-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 type-meta font-semibold text-slate-700 dark:text-slate-200 shrink-0">
+                      <span className="inline-flex items-center justify-center min-w-[32px] h-6 px-1 rounded-md bg-slate-800 border border-slate-700 type-meta font-semibold text-slate-200 shrink-0">
                         {posCode}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <div className="text-sm font-semibold text-slate-100 truncate">
                           {row.player.name}
                         </div>
-                        <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
+                        <div className="type-meta text-slate-400 truncate">
                           {row.primaryRoleName}
                         </div>
                       </div>
@@ -548,7 +546,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 type-meta font-medium text-slate-700 dark:text-slate-200">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-700 bg-slate-800 type-meta font-medium text-slate-200">
                       {row.intensity.livePlanLabel ?? 'Not set'}
                     </span>
                     {renderIntensityPopover(row)}
@@ -559,10 +557,10 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                       {row.recommendedFocus.map((focus) => (
                         <span
                           key={focus.key}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 surface-recessed type-meta text-slate-600 dark:text-slate-300"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700 surface-recessed type-meta text-slate-300"
                         >
                           <span>{focus.label}</span>
-                          <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                          <span className="font-mono font-semibold text-slate-100 tabular-nums">
                             {focus.value}
                           </span>
                         </span>
@@ -571,7 +569,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                   )}
 
                   {row.hasTraitActions && (
-                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800">
                       {row.traitsToLearn.map((rec) =>
                         renderTraitPopover(
                           row.player.name,

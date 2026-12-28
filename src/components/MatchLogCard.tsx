@@ -301,10 +301,10 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
 
   const resultHairlineBorder =
     m.result === 'W'
-      ? 'border-emerald-500/30 dark:border-emerald-500/25'
+      ? 'border-emerald-500/25'
       : m.result === 'D'
-        ? 'border-amber-500/30 dark:border-amber-500/25'
-        : 'border-rose-500/30 dark:border-rose-500/25';
+        ? 'border-amber-500/25'
+        : 'border-rose-500/25';
 
   const hasShots = Boolean(m.shotsFor && m.shotsFor !== '—' && m.shotsFor !== '-');
   const hasMetrics = hasXg || m.possession !== null || hasShots || m.passCompletion !== null;
@@ -323,18 +323,18 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
       {/* Top Row: Clean unboxed metadata + crisp scoreline badge */}
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta text-slate-600 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta text-slate-400">
             <span className="font-mono tabular-nums">{formatDisplayDate(m.date)}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-slate-700 dark:text-slate-300">{seasonLabel}</span>
+            <span className="font-mono text-slate-300">{seasonLabel}</span>
             <span aria-hidden="true">·</span>
             <span
               className={`font-semibold truncate max-w-[165px] sm:max-w-none ${
                 compBucket === 'league'
-                  ? 'text-slate-700 dark:text-slate-300'
+                  ? 'text-slate-300'
                   : compBucket === 'cup'
-                    ? 'text-sky-700 dark:text-sky-300'
-                    : 'text-amber-700 dark:text-amber-300'
+                    ? 'text-sky-300'
+                    : 'text-amber-300'
               }`}
             >
               {m.competition}
@@ -342,29 +342,27 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
-              vs {m.opponent}
-            </span>
-            <span className="type-meta font-medium text-slate-500 dark:text-slate-400">
+            <span className="text-sm font-bold text-white leading-snug">vs {m.opponent}</span>
+            <span className="type-meta font-medium text-slate-400">
               {m.venue === 'H' ? 'Home' : 'Away'}
             </span>
             {normalizedFormation && (
-              <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 type-meta font-medium text-slate-700 dark:text-slate-200">
+              <span className="rounded-md border border-slate-700 bg-slate-800/70 px-2 py-0.5 type-meta font-medium text-slate-200">
                 {normalizedFormation}
               </span>
             )}
             {xgDelta !== null && (
               <>
-                <span aria-hidden="true" className="type-meta text-slate-400 dark:text-slate-400">
+                <span aria-hidden="true" className="type-meta text-slate-400">
                   ·
                 </span>
                 <span
                   className={`type-meta font-mono font-bold tabular-nums ${
                     xgDelta >= 0.35
-                      ? 'text-emerald-800 dark:text-emerald-300'
+                      ? 'text-emerald-300'
                       : xgDelta <= -0.35
-                        ? 'text-rose-700 dark:text-rose-300'
-                        : 'text-slate-600 dark:text-slate-300'
+                        ? 'text-rose-300'
+                        : 'text-slate-300'
                   }`}
                 >
                   xG {xgDelta >= 0 ? '+' : ''}
@@ -383,7 +381,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
       </div>
 
       {cupOutcomeNote && (
-        <div className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-3 py-1.5 type-meta text-sky-900 dark:text-sky-200 leading-snug">
+        <div className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-3 py-1.5 type-meta text-sky-200 leading-snug">
           {cupOutcomeNote}
         </div>
       )}
@@ -391,12 +389,12 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
       {/* Mobile (< sm): Compact unboxed 1-line stat strip + Action controls */}
       {hasMetrics ? (
         <>
-          <div className="desktop-shell:hidden flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300 min-w-0">
+          <div className="desktop-shell:hidden flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/70">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono tabular-nums text-slate-300 min-w-0">
               {hasXg && (
                 <span>
                   xG{' '}
-                  <strong className="text-slate-900 dark:text-slate-100">
+                  <strong className="text-slate-100">
                     {m.xGFor?.toFixed(2)}–{m.xGAgainst?.toFixed(2)}
                   </strong>
                 </span>
@@ -404,7 +402,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               {hasShots && (
                 <span>
                   Sh{' '}
-                  <strong className="text-slate-900 dark:text-slate-100">
+                  <strong className="text-slate-100">
                     {m.shotsFor}
                     {m.shotsAgainst && m.shotsAgainst !== '—' ? `/${m.shotsAgainst}` : ''}
                   </strong>
@@ -412,7 +410,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               )}
               {m.possession !== null && (
                 <span>
-                  <strong className="text-slate-900 dark:text-slate-100">
+                  <strong className="text-slate-100">
                     {Number(m.possession).toFixed(Number.isInteger(m.possession) ? 0 : 1)}%
                   </strong>{' '}
                   poss
@@ -420,10 +418,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               )}
               {m.passCompletion !== null && (
                 <span>
-                  <strong className="text-slate-900 dark:text-slate-100">
-                    {m.passCompletion}%
-                  </strong>{' '}
-                  pass
+                  <strong className="text-slate-100">{m.passCompletion}%</strong> pass
                 </span>
               )}
             </div>
@@ -435,8 +430,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                   onClick={handleOpenEdit}
                   className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     isEditing
-                      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                      : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                      : 'bg-slate-900/70 text-slate-200 border-slate-700'
                   }`}
                 >
                   <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -447,7 +442,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onDeleteMatch(m.id)}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-500/40 transition cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-300 hover:text-rose-400 hover:border-rose-500/40 transition cursor-pointer whitespace-nowrap"
                 >
                   <Trash2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>Delete</span>
@@ -459,11 +454,11 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 onClick={handleToggleDebriefClick}
                 className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap max-w-full ${
                   isDebriefOpen
-                    ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                    : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-500/40'
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                    : 'bg-slate-900/70 text-slate-200 border-slate-700 hover:border-emerald-500/40'
                 }`}
               >
-                <Sparkles className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <Sparkles className="w-3 h-3 text-emerald-400 shrink-0" />
                 <span>{isDebriefOpen ? 'Hide' : 'Debrief'}</span>
                 {isDebriefOpen ? (
                   <ChevronUp className="w-3 h-3 shrink-0" />
@@ -477,15 +472,15 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           {/* Desktop (desktop-shell): Complete 4-column Match Stat Grid */}
           <div className="hidden desktop-shell:grid desktop-shell:grid-cols-4 gap-1.5">
             <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
-              <div className="type-label text-slate-500 dark:text-slate-400">xG Battle</div>
-              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white truncate">
+              <div className="type-label text-slate-400">xG Battle</div>
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-white truncate">
                 {hasXg ? `${m.xGFor?.toFixed(2)} – ${m.xGAgainst?.toFixed(2)}` : MISSING_VALUE}
               </div>
             </div>
 
             <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
-              <div className="type-label text-slate-500 dark:text-slate-400">Shots</div>
-              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white truncate">
+              <div className="type-label text-slate-400">Shots</div>
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-white truncate">
                 {hasShots
                   ? `${m.shotsFor}${
                       m.shotsAgainst && m.shotsAgainst !== '—' ? ` vs ${m.shotsAgainst}` : ''
@@ -495,8 +490,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             </div>
 
             <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
-              <div className="type-label text-slate-500 dark:text-slate-400">Possession</div>
-              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white truncate">
+              <div className="type-label text-slate-400">Possession</div>
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-white truncate">
                 {m.possession !== null
                   ? `${Number(m.possession).toFixed(Number.isInteger(m.possession) ? 0 : 1)}%`
                   : MISSING_VALUE}
@@ -504,16 +499,16 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             </div>
 
             <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
-              <div className="type-label text-slate-500 dark:text-slate-400">Pass Acc.</div>
-              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white truncate">
+              <div className="type-label text-slate-400">Pass Acc.</div>
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-white truncate">
                 {m.passCompletion !== null ? `${m.passCompletion}%` : MISSING_VALUE}
               </div>
             </div>
           </div>
         </>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
-          <span className="type-meta text-slate-600 dark:text-slate-400 truncate">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/70">
+          <span className="type-meta text-slate-400 truncate">
             Scoreline recorded · Detailed stats unavailable in save
           </span>
           <div className="desktop-shell:hidden flex items-center gap-1.5 shrink-0">
@@ -522,7 +517,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 expanded={isEditing}
                 controlsId={editPanelId}
                 onClick={handleOpenEdit}
-                className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-200 cursor-pointer"
               >
                 <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Edit</span>
@@ -532,7 +527,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               <button
                 type="button"
                 onClick={() => onDeleteMatch(m.id)}
-                className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-300 hover:text-rose-400 cursor-pointer"
               >
                 <Trash2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Delete</span>
@@ -542,7 +537,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               expanded={isDebriefOpen}
               controlsId={debrief ? debriefPanelId : undefined}
               onClick={handleToggleDebriefClick}
-              className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 shrink-0 cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-200 shrink-0 cursor-pointer"
             >
               <span>{isDebriefOpen ? 'Hide' : 'Debrief'}</span>
             </DisclosureButton>
@@ -559,8 +554,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             onClick={handleOpenEdit}
             className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
               isEditing
-                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-500/40'
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                : 'bg-slate-900/70 text-slate-200 border-slate-700 hover:border-emerald-500/40'
             }`}
           >
             <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -571,7 +566,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           <button
             type="button"
             onClick={() => onDeleteMatch(m.id)}
-            className="min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 hover:border-rose-500/40 transition cursor-pointer whitespace-nowrap"
+            className="min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-rose-400 hover:border-rose-500/40 transition cursor-pointer whitespace-nowrap"
           >
             <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Delete</span>
@@ -583,11 +578,11 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           onClick={handleToggleDebriefClick}
           className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
             isDebriefOpen
-              ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-              : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-500/40'
+              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+              : 'bg-slate-900/70 text-slate-200 border-slate-700 hover:border-emerald-500/40'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           <span>{isDebriefOpen ? 'Hide Post-Match Debrief' : 'Post-Match Debrief'}</span>
           {isDebriefOpen ? (
             <ChevronUp className="w-3.5 h-3.5 shrink-0" />
@@ -606,13 +601,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             className="rounded-lg border border-emerald-500/60 surface-recessed px-3 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
           >
             <div className="flex items-center gap-2 flex-1 min-w-0">
-              <Pencil
-                className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
-                aria-hidden="true"
-              />
-              <span className="type-label text-slate-500 dark:text-slate-400 shrink-0">
-                Manager Note:
-              </span>
+              <Pencil className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+              <span className="type-label text-slate-400 shrink-0">Manager Note:</span>
               <input
                 ref={quickNoteInputRef}
                 type="text"
@@ -627,11 +617,11 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                   }
                 }}
                 placeholder="One-line tactical takeaway (max 160 chars)..."
-                className="flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-700 surface-elevated px-3 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="font-mono type-meta tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-mono type-meta tabular-nums text-slate-400">
                 {quickNoteDraft.length}/{MANAGER_NOTE_MAX_LENGTH}
               </span>
               <PrimaryButton type="submit" size="sm">
@@ -640,7 +630,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               <button
                 type="button"
                 onClick={handleCancelQuickNote}
-                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg border border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Cancel
               </button>
@@ -652,22 +642,14 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             className="rounded-lg border surface-recessed px-3 py-2 flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <Pencil
-                className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0"
-                aria-hidden="true"
-              />
-              <span className="type-label text-slate-500 dark:text-slate-400 shrink-0">
-                Manager Note:
-              </span>
+              <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+              <span className="type-label text-slate-400 shrink-0">Manager Note:</span>
               {m.managerNote ? (
-                <span
-                  title={m.managerNote}
-                  className="text-xs text-slate-800 dark:text-slate-200 truncate"
-                >
+                <span title={m.managerNote} className="text-xs text-slate-200 truncate">
                   {m.managerNote}
                 </span>
               ) : (
-                <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                <span className="text-xs text-slate-400 truncate">
                   Add a one-line match takeaway...
                 </span>
               )}
@@ -677,7 +659,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 ref={editNoteButtonRef}
                 type="button"
                 onClick={handleOpenQuickNote}
-                className="min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold text-emerald-300 hover:underline shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 {m.managerNote ? 'Edit Note' : 'Add Note'}
               </button>
@@ -693,46 +675,38 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           data-purpose="inline-edit-panel"
           className="rounded-xl border surface-recessed p-4 space-y-3"
         >
-          <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-            Edit Match Details
-          </div>
+          <div className="text-xs font-semibold text-slate-200">Edit Match Details</div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                Opponent
-              </span>
+              <span className="block type-meta font-medium text-slate-400">Opponent</span>
               <input
                 type="text"
                 value={draft.opponent}
                 onChange={(e) => setDraft((prev) => ({ ...prev, opponent: e.target.value }))}
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                Score
-              </span>
+              <span className="block type-meta font-medium text-slate-400">Score</span>
               <input
                 type="text"
                 value={draft.score}
                 onChange={(e) => setDraft((prev) => ({ ...prev, score: e.target.value }))}
                 placeholder="2 - 1"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                Venue
-              </span>
+              <span className="block type-meta font-medium text-slate-400">Venue</span>
               <select
                 value={draft.venue}
                 onChange={(e) =>
                   setDraft((prev) => ({ ...prev, venue: e.target.value === 'H' ? 'H' : 'A' }))
                 }
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               >
                 <option value="H">Home</option>
                 <option value="A">Away</option>
@@ -740,9 +714,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                Result
-              </span>
+              <span className="block type-meta font-medium text-slate-400">Result</span>
               <select
                 value={draft.result}
                 onChange={(e) =>
@@ -751,7 +723,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                     result: e.target.value === 'W' || e.target.value === 'L' ? e.target.value : 'D',
                   }))
                 }
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               >
                 <option value="W">Win (W)</option>
                 <option value="D">Draw (D)</option>
@@ -760,16 +732,14 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1 col-span-2 sm:col-span-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                Formation
-              </span>
+              <span className="block type-meta font-medium text-slate-400">Formation</span>
               <input
                 type="text"
                 list={formationListId}
                 value={draft.formation}
                 onChange={(e) => setDraft((prev) => ({ ...prev, formation: e.target.value }))}
                 placeholder="Untagged (e.g. 4-3-3 DM Wide)"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
               <datalist id={formationListId}>
                 {formationSuggestions.map((f) => (
@@ -779,9 +749,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                xG For
-              </span>
+              <span className="block type-meta font-medium text-slate-400">xG For</span>
               <input
                 type="number"
                 step="0.01"
@@ -789,14 +757,12 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 value={draft.xGFor}
                 onChange={(e) => setDraft((prev) => ({ ...prev, xGFor: e.target.value }))}
                 placeholder="—"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                xG Against
-              </span>
+              <span className="block type-meta font-medium text-slate-400">xG Against</span>
               <input
                 type="number"
                 step="0.01"
@@ -804,14 +770,12 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 value={draft.xGAgainst}
                 onChange={(e) => setDraft((prev) => ({ ...prev, xGAgainst: e.target.value }))}
                 placeholder="—"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                Possession %
-              </span>
+              <span className="block type-meta font-medium text-slate-400">Possession %</span>
               <input
                 type="number"
                 step="1"
@@ -820,14 +784,12 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 value={draft.possession}
                 onChange={(e) => setDraft((prev) => ({ ...prev, possession: e.target.value }))}
                 placeholder="—"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                Pass Acc. %
-              </span>
+              <span className="block type-meta font-medium text-slate-400">Pass Acc. %</span>
               <input
                 type="number"
                 step="1"
@@ -836,38 +798,34 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 value={draft.passCompletion}
                 onChange={(e) => setDraft((prev) => ({ ...prev, passCompletion: e.target.value }))}
                 placeholder="—"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                Shots For
-              </span>
+              <span className="block type-meta font-medium text-slate-400">Shots For</span>
               <input
                 type="text"
                 value={draft.shotsFor}
                 onChange={(e) => setDraft((prev) => ({ ...prev, shotsFor: e.target.value }))}
                 placeholder="e.g. 16 (6)"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
-                Shots Against
-              </span>
+              <span className="block type-meta font-medium text-slate-400">Shots Against</span>
               <input
                 type="text"
                 value={draft.shotsAgainst}
                 onChange={(e) => setDraft((prev) => ({ ...prev, shotsAgainst: e.target.value }))}
                 placeholder="e.g. 7 (2)"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
             <label className="block space-y-1 col-span-2 sm:col-span-3 lg:col-span-5">
-              <span className="flex items-center justify-between gap-2 type-meta font-medium text-slate-600 dark:text-slate-400">
+              <span className="flex items-center justify-between gap-2 type-meta font-medium text-slate-400">
                 <span>Manager Note</span>
                 <span className="font-mono tabular-nums">
                   {draft.managerNote.length}/{MANAGER_NOTE_MAX_LENGTH}
@@ -879,14 +837,14 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 value={draft.managerNote}
                 onChange={(e) => setDraft((prev) => ({ ...prev, managerNote: e.target.value }))}
                 placeholder="One-line tactical takeaway (max 160 chars)..."
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
           </div>
 
           {discardConfirm.armed && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 min-w-0 max-w-full">
-              <p className="text-xs font-medium text-amber-800 dark:text-amber-200 min-w-0">
+              <p className="text-xs font-medium text-amber-200 min-w-0">
                 You have unsaved match edits. Discard them?
               </p>
               <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
@@ -902,7 +860,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 <button
                   type="button"
                   onClick={handleKeepEditing}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition cursor-pointer"
                 >
                   Keep Editing
                 </button>
@@ -915,7 +873,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               ref={discardConfirm.triggerRef}
               type="button"
               onClick={handleCancelEdit}
-              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition cursor-pointer"
             >
               Cancel
             </button>
@@ -932,17 +890,15 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="font-bold text-emerald-800 dark:text-emerald-300">
+              <div className="font-bold text-emerald-300">
                 <AnalystInlineMarkdown text={debrief.headlineVerdict} inheritTone />
               </div>
-              <div className="type-meta font-mono text-slate-600 dark:text-slate-400 mt-0.5">
+              <div className="type-meta font-mono text-slate-400 mt-0.5">
                 <AnalystInlineMarkdown text={debrief.xgAndExecutionAudit} inheritTone />
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
-                {debrief.source}
-              </span>
+              <span className="type-meta font-mono text-slate-400">{debrief.source}</span>
               {!hasAiDebrief && (
                 <PrimaryButton
                   size="sm"
@@ -966,7 +922,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           )}
 
           {Array.isArray(debrief.accuracyWarnings) && debrief.accuracyWarnings.length > 0 && (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-2">
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 type-meta text-amber-300 flex items-center gap-2">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 break-words">
                 Notice: {debrief.accuracyWarnings.join(' · ')}
@@ -976,10 +932,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
             <div className="rounded-lg border surface-elevated p-3 space-y-1">
-              <div className="type-label text-rose-700 dark:text-rose-300">
-                Primary Tactical Flaws
-              </div>
-              <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
+              <div className="type-label text-rose-300">Primary Tactical Flaws</div>
+              <ul className="list-disc pl-4 space-y-1 type-meta text-slate-300">
                 {(Array.isArray(debrief.primaryTacticalFlaws)
                   ? debrief.primaryTacticalFlaws
                   : []
@@ -992,8 +946,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             </div>
 
             <div className="rounded-lg border surface-elevated p-3 space-y-1">
-              <div className="type-label text-sky-700 dark:text-sky-300">Dual-Phase Role Audit</div>
-              <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
+              <div className="type-label text-sky-300">Dual-Phase Role Audit</div>
+              <ul className="list-disc pl-4 space-y-1 type-meta text-slate-300">
                 {(Array.isArray(debrief.subOptimalRoleCombinations)
                   ? debrief.subOptimalRoleCombinations
                   : []
@@ -1006,10 +960,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             </div>
 
             <div className="rounded-lg border surface-elevated p-3 space-y-1">
-              <div className="type-label text-emerald-800 dark:text-emerald-300">
-                In-Game Adjustments
-              </div>
-              <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
+              <div className="type-label text-emerald-300">In-Game Adjustments</div>
+              <ul className="list-disc pl-4 space-y-1 type-meta text-slate-300">
                 {(Array.isArray(debrief.inGameAdjustmentRecommendations)
                   ? debrief.inGameAdjustmentRecommendations
                   : []
@@ -1026,18 +978,15 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             const debriefCitations = normalizeAnalystCitations(debrief.sourceCitations);
             if (debriefCitations.length === 0) return null;
             return (
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 type-label text-slate-500 dark:text-slate-400">
-                  <BookOpen
-                    className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                    aria-hidden="true"
-                  />
+              <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 type-label text-slate-400">
+                  <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
                   Grounded in
                 </span>
                 {debriefCitations.map((citation) => (
                   <span
                     key={citation}
-                    className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 type-meta text-slate-700 dark:text-slate-300"
+                    className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 type-meta text-slate-300"
                   >
                     {citation}
                   </span>

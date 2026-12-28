@@ -140,9 +140,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
       title="Imported Routine Audit"
       headerContent={
         <div className="space-y-1.5 mt-1.5">
-          <div className="font-mono text-xs text-slate-600 dark:text-slate-300 truncate">
-            {displayFilename}
-          </div>
+          <div className="font-mono text-xs text-slate-300 truncate">{displayFilename}</div>
           {audit && activeRoutine && (
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <StatusBadge tone="neutral" size="xs">
@@ -173,23 +171,20 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         {error ? (
           <div
             role="alert"
-            className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-slate-900/70 p-4 space-y-3"
+            className="rounded-xl border border-rose-800 bg-slate-900/70 p-4 space-y-3"
           >
             <div className="flex items-start gap-3">
-              <FileWarning
-                className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
+              <FileWarning className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-1 min-w-0">
-                <div className="text-sm font-semibold text-rose-800 dark:text-rose-300">
+                <div className="text-sm font-semibold text-rose-300">
                   Could not import set-piece file
                 </div>
-                <p className="text-xs text-slate-700 dark:text-slate-300 break-words leading-relaxed">
+                <p className="text-xs text-slate-300 break-words leading-relaxed">
                   {error.message}
                 </p>
               </div>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-400 leading-relaxed">
               Select a valid FM27 set-piece archive (.acspr, .dcspr, .afkspr, .dfkspr, .tispr, or
               .fmf). Your current squad and saved routines were not modified.
             </p>
@@ -204,23 +199,23 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
             {entryErrors.length > 0 && (
               <div
                 role="status"
-                className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-slate-900/70 p-3 space-y-2"
+                className="rounded-xl border border-amber-800 bg-slate-900/70 p-3 space-y-2"
               >
                 <div className="flex items-start gap-2">
                   <AlertTriangle
-                    className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5"
+                    className="h-4 w-4 text-amber-400 shrink-0 mt-0.5"
                     aria-hidden="true"
                   />
                   <div className="min-w-0 space-y-1">
-                    <div className="text-xs font-semibold text-amber-900 dark:text-amber-300">
+                    <div className="text-xs font-semibold text-amber-300">
                       {entryErrors.length === 1
                         ? '1 routine in this pack could not be read'
                         : `${entryErrors.length} routines in this pack could not be read`}
                     </div>
-                    <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                    <ul className="space-y-1 text-xs text-slate-300">
                       {entryErrors.map((entryError, idx) => (
                         <li key={`${entryError.entryName}-${idx}`} className="break-words">
-                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                          <span className="font-semibold text-slate-100">
                             {entryError.entryName}
                             {entryError.extension}
                           </span>
@@ -235,12 +230,12 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
 
             {/* Pack Summary & Routine Switcher */}
             {isPackOrMulti && (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3 space-y-3">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-semibold text-slate-100">
                     Pack Routines ({routines.length} of {totalPackEntries})
                   </span>
-                  <span className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums">
+                  <span className="font-mono type-meta text-slate-300 tabular-nums">
                     {audit.totalMatchedCount} of {audit.totalPackSlots} total slots matched
                   </span>
                 </div>
@@ -266,16 +261,14 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                         }}
                         className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                           isSelected
-                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            : 'bg-slate-900 border-slate-700 text-slate-100 hover:bg-slate-800'
                         }`}
                       >
                         <span className="truncate max-w-[180px]">{entry.categoryLabel}</span>
                         <span
                           className={`font-mono type-meta tabular-nums ${
-                            isSelected
-                              ? 'text-emerald-700 dark:text-emerald-300'
-                              : 'text-slate-600 dark:text-slate-300'
+                            isSelected ? 'text-emerald-300' : 'text-slate-300'
                           }`}
                         >
                           {entry.matchedCount}/{entry.totalSlots}
@@ -288,38 +281,33 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
             )}
 
             {/* Routine Name & Read-Only Banner */}
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 min-w-0">
-                <Shield
-                  className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                  {displayRoutineTitle}
-                </span>
+                <Shield className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+                <span className="font-semibold text-slate-100 truncate">{displayRoutineTitle}</span>
               </div>
-              <span className="type-meta text-slate-600 dark:text-slate-400 shrink-0">
+              <span className="type-meta text-slate-400 shrink-0">
                 {previewModeLabel} · {clubName}
               </span>
             </div>
 
             {/* Compact 3-Column Summary Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-900/70 border border-slate-800">
               <div className="space-y-0.5 min-w-0">
-                <div className="type-meta text-slate-600 dark:text-slate-400">Delivery</div>
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
+                <div className="type-meta text-slate-400">Delivery</div>
+                <div className="text-xs font-semibold text-slate-100 break-words">
                   {activeRoutine.deliveryLabel}
                 </div>
               </div>
-              <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-3">
-                <div className="type-meta text-slate-600 dark:text-slate-400">Taker Foot</div>
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
+              <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-800 sm:pl-3">
+                <div className="type-meta text-slate-400">Taker Foot</div>
+                <div className="text-xs font-semibold text-slate-100 break-words">
                   {activeRoutine.takerFootLabel}
                 </div>
               </div>
-              <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-3">
-                <div className="type-meta text-slate-600 dark:text-slate-400">Fit Score</div>
-                <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+              <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-800 sm:pl-3">
+                <div className="type-meta text-slate-400">Fit Score</div>
+                <div className="text-xs font-semibold text-emerald-400 tabular-nums">
                   {activeRoutine.matchedCount} of {activeRoutine.totalSlots} Slots Matched
                 </div>
               </div>
@@ -328,20 +316,20 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
             {/* Side-by-Side Slot Comparison List */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                <span className="font-semibold text-slate-100">
                   Imported Role Slots vs. Squad Specialists
                 </span>
-                <span className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
+                <span className="font-mono type-meta text-slate-400 tabular-nums">
                   {activeRoutine.matchedCount} Match · {activeRoutine.gapCount} Gap
                 </span>
               </div>
 
               {activeRoutine.rows.length === 0 ? (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 text-xs text-slate-600 dark:text-slate-400">
+                <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs text-slate-400">
                   No active role slots were found in this routine file.
                 </div>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-900/70 overflow-hidden">
+                <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl bg-slate-900/70 overflow-hidden">
                   {activeRoutine.rows.map((row, idx) => (
                     <div
                       key={`${row.slotCode}-${row.instruction}-${idx}`}
@@ -350,24 +338,24 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
+                            <span className="font-mono text-xs font-bold text-emerald-400 tabular-nums shrink-0">
                               {row.slotCode}
                             </span>
-                            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
+                            <span className="text-xs font-semibold text-slate-100 break-words">
                               {row.roleGroup}
                             </span>
                           </div>
-                          <div className="text-xs text-slate-600 dark:text-slate-400 break-words">
+                          <div className="text-xs text-slate-400 break-words">
                             {row.instruction}
                           </div>
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:justify-end sm:shrink-0">
                           <div className="min-w-0 text-left sm:text-right">
-                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
+                            <div className="text-xs font-semibold text-slate-100 break-words">
                               {row.specialistName}
                             </div>
-                            <div className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums break-words">
+                            <div className="font-mono type-meta text-slate-300 tabular-nums break-words">
                               {row.visibleMetrics}
                             </div>
                           </div>
@@ -387,7 +375,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                         </div>
                       </div>
 
-                      <div className="type-meta text-slate-600 dark:text-slate-400 leading-snug break-words">
+                      <div className="type-meta text-slate-400 leading-snug break-words">
                         {row.fitReason}
                       </div>
                     </div>
@@ -400,13 +388,13 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
       </div>
 
       {/* Drawer Footer */}
-      <div className="px-5 py-4 short-viewport:py-2 pb-[calc(1rem+env(safe-area-inset-bottom))] short-viewport:pb-[calc(0.5rem+env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="px-5 py-4 short-viewport:py-2 pb-[calc(1rem+env(safe-area-inset-bottom))] short-viewport:pb-[calc(0.5rem+env(safe-area-inset-bottom))] border-t border-slate-800 bg-slate-900/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
         {overwriteConfirm.armed && activeOverwriteTarget && (
           <div
             data-testid="audit-overwrite-confirm"
             className="w-full rounded-xl border border-amber-500/45 bg-amber-500/10 px-3 py-2 space-y-2"
           >
-            <p className="text-xs font-medium text-amber-900 dark:text-amber-200 leading-relaxed">
+            <p className="text-xs font-medium text-amber-200 leading-relaxed">
               {activeRoutine?.categoryLabel} already has {activeOverwriteTarget.variantCount}{' '}
               variants. Loading will replace &ldquo;{activeOverwriteTarget.replacedVariantName}
               &rdquo;.
@@ -425,7 +413,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
               <button
                 type="button"
                 onClick={() => overwriteConfirm.cancel()}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Cancel
               </button>
@@ -440,7 +428,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         <button
           type="button"
           onClick={onImportAnother}
-          className="flex-1 min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="flex-1 min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-100 hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Import Another File</span>
@@ -459,7 +447,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         <button
           type="button"
           onClick={onClose}
-          className="flex-1 min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="flex-1 min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-100 hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           Close Audit
         </button>

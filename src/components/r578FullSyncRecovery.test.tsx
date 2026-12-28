@@ -253,7 +253,7 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     );
     assert.doesNotMatch(syncOptionsDrawer.className, /\bhidden\b/);
     const statusEl = screen.getByText('Full Sync Ready · Server Upload Ready');
-    assert.match(statusEl.className, /text-emerald-700/);
+    assert.match(statusEl.className, /text-emerald-400/);
   });
 
   test('resolveComposerSyncStatus surfaces Fast Sync Active when enabled and Full Sync Ready after recovery', () => {

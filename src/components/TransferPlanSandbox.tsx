@@ -68,12 +68,12 @@ const Field: React.FC<{
   children: React.ReactNode;
 }> = ({ id, label, hint, children }) => (
   <div className="min-w-0">
-    <label htmlFor={id} className="block type-label text-slate-500 dark:text-slate-400">
+    <label htmlFor={id} className="block type-label text-slate-400">
       {label}
     </label>
     <div className="mt-1">{children}</div>
     {hint && (
-      <p id={`${id}-hint`} className="mt-1 type-body text-slate-500 dark:text-slate-400">
+      <p id={`${id}-hint`} className="mt-1 type-body text-slate-400">
         {hint}
       </p>
     )}
@@ -81,7 +81,7 @@ const Field: React.FC<{
 );
 
 const inputClass =
-  'w-full min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 text-base sm:text-sm text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500';
+  'w-full min-h-11 rounded-lg border border-slate-700 surface-recessed px-3 py-2 text-base sm:text-sm text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500';
 
 /**
  * A planning board for transfers, sales, releases and wage changes. It stacks any number of
@@ -290,15 +290,11 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
     <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <SectionHeading
-            level={3}
-            scale="card"
-            className="text-slate-900 dark:text-white flex items-center gap-1.5"
-          >
+          <SectionHeading level={3} scale="card" className="text-white flex items-center gap-1.5">
             <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             Plan several moves
           </SectionHeading>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             Stack signings, sales, releases and wage changes and see the combined effect. The plan
             is kept on this device and never changes your save.
           </p>
@@ -331,8 +327,8 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
             }}
             className={`min-h-11 rounded-lg px-3 py-1.5 text-xs font-semibold border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
               kind === option
-                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/45'
-                : 'bg-slate-100 dark:bg-slate-900/70 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-800 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/45'
+                : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'
             }`}
           >
             {PLAN_MOVE_LABELS[option]}
@@ -446,7 +442,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         type="button"
         onClick={addMove}
         disabled={!canAdd}
-        className="w-full min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-500/45 px-3 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 transition disabled:bg-slate-800/70 disabled:border-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+        className="w-full min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-500/45 px-3 text-xs font-bold text-amber-300 hover:bg-amber-500/30 transition disabled:bg-slate-800/70 disabled:border-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
       >
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         Add to plan
@@ -456,26 +452,24 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         severity="warning"
         as="p"
         message={savedNote}
-        className="type-body text-amber-700 dark:text-amber-300"
+        className="type-body text-amber-300"
       />
 
       {moves.length === 0 ? (
-        <p className="rounded-lg border border-slate-300 dark:border-slate-800 surface-recessed px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+        <p className="rounded-lg border border-slate-800 surface-recessed px-3 py-2 text-xs text-slate-400">
           No moves planned yet. Add one above and the combined effect appears here.
         </p>
       ) : (
-        <div className="rounded-xl border border-slate-300 dark:border-slate-800 overflow-hidden">
-          <div className="px-3 py-1.5 surface-recessed type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <div className="rounded-xl border border-slate-800 overflow-hidden">
+          <div className="px-3 py-1.5 surface-recessed type-label font-bold uppercase tracking-wider text-slate-400">
             Planned moves ({moves.length})
           </div>
-          <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+          <ul className="divide-y divide-slate-800">
             {impact.moves.map((row) => (
               <li key={row.moveId} className="flex items-start justify-between gap-2 px-3 py-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-900 dark:text-white break-words">
-                    {row.label}
-                  </div>
-                  <div className="mt-0.5 type-meta text-slate-500 dark:text-slate-400 break-words">
+                  <div className="text-xs font-semibold text-white break-words">{row.label}</div>
+                  <div className="mt-0.5 type-meta text-slate-400 break-words">
                     {row.wageDeltaWeekly === 0
                       ? 'no wage change'
                       : formatSignedWeeklyWageDelta(row.wageDeltaWeekly, currencySymbol, 'compact')}
@@ -488,7 +482,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
                   type="button"
                   onClick={() => removeMove(row.moveId)}
                   aria-label={`Remove ${row.label} from the plan`}
-                  className="shrink-0 inline-flex items-center justify-center h-11 w-11 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-rose-600 dark:hover:text-rose-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  className="shrink-0 inline-flex items-center justify-center h-11 w-11 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-rose-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -507,9 +501,9 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
               hint={`was ${formatWeeklyWage(impact.squadWageBefore, currencySymbol)}`}
               tone={
                 impact.wageDeltaWeekly > 0
-                  ? 'text-rose-600 dark:text-rose-300'
+                  ? 'text-rose-300'
                   : impact.wageDeltaWeekly < 0
-                    ? 'text-emerald-600 dark:text-emerald-300'
+                    ? 'text-emerald-300'
                     : undefined
               }
             />
@@ -524,8 +518,8 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
               tone={
                 impact.finance.wageHeadroomAfterWeekly !== null &&
                 impact.finance.wageHeadroomAfterWeekly < 0
-                  ? 'text-rose-600 dark:text-rose-300'
-                  : 'text-emerald-600 dark:text-emerald-300'
+                  ? 'text-rose-300'
+                  : 'text-emerald-300'
               }
             />
             <Stat
@@ -536,15 +530,15 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
               }
               tone={
                 impact.finance.statusAfter === 'Critical'
-                  ? 'text-rose-600 dark:text-rose-300'
+                  ? 'text-rose-300'
                   : impact.finance.statusAfter === 'Warning'
-                    ? 'text-amber-600 dark:text-amber-300'
-                    : 'text-emerald-600 dark:text-emerald-300'
+                    ? 'text-amber-300'
+                    : 'text-emerald-300'
               }
             />
           </div>
 
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          <p className="text-xs text-slate-400 font-mono tabular-nums">
             Cash after the plan: balance {impact.finance.balanceAfterLabel} · monthly net{' '}
             {impact.finance.monthlyNetAfterLabel}
           </p>
@@ -552,7 +546,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
           <p
             role="status"
             aria-live="polite"
-            className="rounded-lg border border-slate-300 dark:border-slate-700 surface-recessed px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+            className="rounded-lg border border-slate-700 surface-recessed px-3 py-2 text-xs text-slate-200"
           >
             {impact.verdict}
             {!impact.finance.available && impact.finance.unavailableReason
@@ -566,14 +560,14 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
                 key={row.group}
                 className={`rounded-lg border px-2 py-1.5 min-w-0 ${
                   row.warning
-                    ? 'border-amber-500/45 bg-amber-50 dark:bg-amber-950/30'
-                    : 'border-slate-300 dark:border-slate-800 surface-recessed'
+                    ? 'border-amber-500/45 bg-amber-950/30'
+                    : 'border-slate-800 surface-recessed'
                 }`}
               >
-                <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <div className="type-label uppercase tracking-wider text-slate-400">
                   {row.label}
                 </div>
-                <div className="font-mono text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
+                <div className="font-mono text-sm sm:text-base font-bold text-white tabular-nums">
                   {row.before} → {row.after}
                 </div>
               </div>
@@ -583,10 +577,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
           {impact.warnings.length > 0 && (
             <ul className="space-y-1">
               {impact.warnings.map((warning) => (
-                <li
-                  key={warning}
-                  className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300"
-                >
+                <li key={warning} className="flex items-start gap-1.5 text-xs text-amber-300">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{warning}</span>
                 </li>
@@ -597,7 +588,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       )}
 
       {moves.length > 0 && (
-        <p className="type-body text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
+        <p className="type-body text-slate-400 flex items-start gap-1.5">
           <Trash2 className="h-3 w-3 shrink-0 mt-0.5" aria-hidden="true" />
           Plans are estimates: they use the wages and fees you enter, not anything the game would
           charge.

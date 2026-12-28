@@ -404,7 +404,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         playerCount: players.length,
       });
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-xl border p-2 border-slate-800 bg-slate-900">
         <EmptyStatePanel
           copy={
             effectiveCoverage === 'squad_view'
@@ -416,33 +416,29 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           isLoadingSampleClub={isLoadingSampleClub}
           isColdStartHydrated={isColdStartHydrated}
           icon={<Calendar className="h-5 w-5" />}
-          className="border-0 dark:bg-transparent"
+          className="border-0 bg-transparent"
         />
       </div>
     );
   }
 
   return (
-    <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+    <div className="p-6 bg-slate-900 border border-slate-800 rounded-xl space-y-5">
       {/* Header: Real Next Opponent + Standing */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
         <div>
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-emerald-500" />
-            <span className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">
+            <span className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold">
               Matchday Prep Card
             </span>
           </div>
-          <SectionHeading
-            level={2}
-            scale="section"
-            className="text-slate-900 dark:text-slate-100 mt-0.5"
-          >
+          <SectionHeading level={2} scale="section" className="text-slate-100 mt-0.5">
             {nextFixtureObj ? (
               <>
                 {clubName && clubName !== '--' ? clubName : 'Managed Club'} vs{' '}
                 {nextFixtureObj.opponent}{' '}
-                <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 ml-1">
+                <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 ml-1">
                   {nextFixtureObj.venue === 'H' ? 'HOME' : 'AWAY'}
                 </span>
               </>
@@ -451,7 +447,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             )}
           </SectionHeading>
           {nextFixtureObj && (
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 tabular-nums">
+            <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
               {formatDisplayDate(nextFixtureObj.dateIso || nextFixtureObj.dateDmy)} ·{' '}
               {nextFixtureObj.competition}
             </p>
@@ -460,9 +456,9 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
 
         <div className="flex flex-wrap gap-2 text-xs font-mono tabular-nums">
           {opponentStanding && (
-            <div className="px-3 py-1.5 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800">
+            <div className="px-3 py-1.5 rounded-lg surface-recessed border border-slate-800">
               <div className="type-meta text-slate-500">Opponent Standing</div>
-              <div className="font-bold text-slate-900 dark:text-slate-100">
+              <div className="font-bold text-slate-100">
                 #{opponentStanding.position} · {opponentStanding.points} pts (
                 {opponentStanding.goalDiff >= 0 ? '+' : ''}
                 {opponentStanding.goalDiff} GD)
@@ -470,9 +466,9 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             </div>
           )}
           {leagueStanding && (
-            <div className="px-3 py-1.5 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800">
+            <div className="px-3 py-1.5 rounded-lg surface-recessed border border-slate-800">
               <div className="type-meta text-slate-500">Our Standing</div>
-              <div className="font-bold text-emerald-700 dark:text-emerald-400">
+              <div className="font-bold text-emerald-400">
                 #{leagueStanding.position}/{leagueStanding.totalTeams} · {leagueStanding.points} pts
               </div>
             </div>
@@ -492,16 +488,12 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       {oppositionIntel && (
         <section
           data-testid="opponent-scouting-report"
-          className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3"
+          className="p-4 rounded-xl surface-recessed border border-slate-800 space-y-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
             <div className="flex items-center gap-2 min-w-0">
-              <BarChart3 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-              <SectionHeading
-                level={3}
-                scale="card"
-                className="text-slate-900 dark:text-slate-100 truncate"
-              >
+              <BarChart3 className="w-4 h-4 text-sky-400 shrink-0" />
+              <SectionHeading level={3} scale="card" className="text-slate-100 truncate">
                 Opponent Scouting Report: {oppositionIntel.oppName}
               </SectionHeading>
             </div>
@@ -541,14 +533,14 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           {!oppositionIntel.hasFullScout ? (
             <div
               data-testid="opponent-scout-fallback"
-              className="rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 p-4 text-xs text-amber-950 dark:text-amber-200 space-y-1"
+              className="rounded-xl border border-amber-500/35 bg-amber-950/25 p-4 text-xs text-amber-200 space-y-1"
             >
-              <div className="font-semibold text-amber-900 dark:text-amber-300">
+              <div className="font-semibold text-amber-300">
                 {isFastSync
                   ? 'Full Sync required for detailed opponent scouting'
                   : 'Detailed opponent scouting not present in this save'}
               </div>
-              <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+              <p className="text-slate-300 leading-relaxed">
                 {isFastSync
                   ? 'Fast Sync skips opponent squad, recent form, and injury/suspension lookups to stay fast. Run Full Sync to load the next opponent’s last 5 results, unavailable players, and visible 1-20 outfield attribute matchups.'
                   : 'Table context and the 8-match fixture run-in remain available above. Run a Full Sync of a complete .fm save to populate opponent form, absences, and visible 1-20 outfield attribute comparisons.'}
@@ -572,10 +564,10 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               {oppositionIntel.truncated && (
                 <div
                   data-testid="opponent-scout-truncated-caveat"
-                  className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 p-3 text-xs text-amber-950 dark:text-amber-200"
+                  className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-950/25 p-3 text-xs text-amber-200"
                 >
                   <AlertTriangle
-                    className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                    className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
                     aria-hidden="true"
                   />
                   <span>
@@ -588,12 +580,10 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                 {/* Left Column: Last 5 Form + Unavailable Players */}
                 <div className="lg:col-span-5 flex flex-col gap-3">
                   {/* Last 5 Form */}
-                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                        Last 5 Form
-                      </span>
-                      <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                      <span className="text-xs font-bold text-slate-100">Last 5 Form</span>
+                      <span className="font-mono text-xs tabular-nums text-slate-400">
                         {oppositionIntel.last5Results.length > 0
                           ? `${oppositionIntel.last5Points} pts / ${oppositionIntel.last5MaxPoints}`
                           : MISSING_VALUE}
@@ -604,10 +594,10 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                         {oppositionIntel.last5Results.slice(0, 5).map((entry, idx) => {
                           const pillCls =
                             entry.result === 'W'
-                              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
+                              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
                               : entry.result === 'L'
-                                ? 'bg-rose-500/15 border-rose-500/35 text-rose-800 dark:text-rose-300'
-                                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300';
+                                ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                                : 'bg-slate-800 border-slate-700 text-slate-300';
                           return (
                             <div
                               key={`${entry.dateIso ?? idx}-${entry.opponent}-${idx}`}
@@ -622,25 +612,23 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                         })}
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                      <p className="text-xs text-slate-400">
                         No recent played results found for {oppositionIntel.oppName} in this save.
                       </p>
                     )}
                   </div>
 
                   {/* Unavailable Players */}
-                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex-1 space-y-2">
+                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex-1 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                        Unavailable Players
-                      </span>
+                      <span className="text-xs font-bold text-slate-100">Unavailable Players</span>
                       <span
                         className={`font-mono text-xs font-semibold tabular-nums ${
                           oppositionIntel.absences.length > 0
-                            ? 'text-rose-700 dark:text-rose-400'
+                            ? 'text-rose-400'
                             : oppositionIntel.truncated
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-slate-500 dark:text-slate-400'
+                              ? 'text-amber-300'
+                              : 'text-slate-400'
                         }`}
                       >
                         {oppositionIntel.truncated
@@ -652,7 +640,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                     </div>
                     {oppositionIntel.absences.length > 0 ? (
                       <div
-                        className="divide-y divide-slate-200 dark:divide-slate-800"
+                        className="divide-y divide-slate-800"
                         data-testid="opponent-absences-list"
                       >
                         {oppositionIntel.absences.map((absence, idx) => (
@@ -662,16 +650,16 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                           >
                             <div className="min-w-0 flex-1 basis-36">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
+                                <span className="text-xs font-semibold text-slate-100 break-words">
                                   {absence.playerName}
                                 </span>
                                 {absence.position && (
-                                  <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-xs text-slate-600 dark:text-slate-300 shrink-0">
+                                  <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-xs text-slate-300 shrink-0">
                                     {absence.position}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-slate-600 dark:text-slate-400 break-words">
+                              <div className="text-xs text-slate-400 break-words">
                                 {absence.detail}
                                 {absence.expectedReturn
                                   ? ` · Return ${absence.expectedReturn}`
@@ -689,7 +677,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                      <p className="text-xs text-slate-400">
                         {oppositionIntel.truncated
                           ? `Opponent scan stopped early — injury and suspension availability for ${oppositionIntel.oppName} could not be fully verified.`
                           : `No active injuries or suspensions recorded for ${oppositionIntel.oppName}.`}
@@ -699,20 +687,20 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                 </div>
 
                 {/* Right Column: Visible 1-20 Outfield Attribute Comparison */}
-                <div className="lg:col-span-7 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
+                <div className="lg:col-span-7 p-3 rounded-xl bg-slate-900 border border-slate-800 flex flex-col justify-between gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    <span className="text-xs font-bold text-slate-100">
                       Outfield Attribute Comparison (Visible 1-20)
                     </span>
                     <div className="flex items-center gap-3 font-mono text-xs">
-                      <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1.5 text-emerald-400">
                         <span
                           className="w-2.5 h-2.5 rounded-full bg-emerald-500"
                           aria-hidden="true"
                         />
                         Our XI
                       </span>
-                      <span className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-400">
+                      <span className="inline-flex items-center gap-1.5 text-sky-400">
                         <span className="w-2.5 h-2.5 rounded-full bg-sky-500" aria-hidden="true" />
                         Opponent Fit XI
                       </span>
@@ -752,25 +740,23 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                         return (
                           <div key={key} className="space-y-1">
                             <div className="flex items-center justify-between font-mono text-xs">
-                              <span className="text-slate-900 dark:text-slate-100 font-semibold">
-                                {label}
-                              </span>
+                              <span className="text-slate-100 font-semibold">{label}</span>
                               <div className="flex items-center gap-2 tabular-nums">
                                 <span
                                   className={
                                     ourVal !== null
-                                      ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
-                                      : 'text-slate-500 dark:text-slate-400 font-semibold'
+                                      ? 'text-emerald-400 font-semibold'
+                                      : 'text-slate-400 font-semibold'
                                   }
                                 >
                                   {ourVal !== null ? ourVal.toFixed(1) : MISSING_VALUE}
                                 </span>
-                                <span className="text-slate-500 dark:text-slate-400">vs</span>
+                                <span className="text-slate-400">vs</span>
                                 <span
                                   className={
                                     oppVal !== null
-                                      ? 'text-sky-700 dark:text-sky-400 font-semibold'
-                                      : 'text-slate-500 dark:text-slate-400 font-semibold'
+                                      ? 'text-sky-400 font-semibold'
+                                      : 'text-slate-400 font-semibold'
                                   }
                                 >
                                   {oppVal !== null ? oppVal.toFixed(1) : MISSING_VALUE}
@@ -778,15 +764,15 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                               </div>
                             </div>
                             <div className="space-y-1">
-                              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                              <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
                                 <div
-                                  className={`h-full rounded-full ${ourVal !== null ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+                                  className={`h-full rounded-full ${ourVal !== null ? 'bg-emerald-500' : 'bg-slate-700'}`}
                                   style={{ width: `${ourPct}%` }}
                                 />
                               </div>
-                              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                              <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
                                 <div
-                                  className={`h-full rounded-full ${oppVal !== null ? 'bg-sky-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+                                  className={`h-full rounded-full ${oppVal !== null ? 'bg-sky-500' : 'bg-slate-700'}`}
                                   style={{ width: `${oppPct}%` }}
                                 />
                               </div>
@@ -796,7 +782,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                       })}
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                    <p className="text-xs text-slate-400">
                       Visible outfield attribute averages are unavailable for this matchup.
                     </p>
                   )}
@@ -810,13 +796,13 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       {/* 3-Column Matchday Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* 1. Active XI Availability & Fitness Warnings */}
-        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+        <div className="p-4 rounded-xl surface-recessed border border-slate-800 space-y-3">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
             <AlertTriangle className="w-4 h-4 text-amber-500" />
             Active XI Warnings ({xiWarnings.length})
           </div>
           {xiWarnings.length === 0 ? (
-            <p className="text-xs text-emerald-700 dark:text-emerald-400">
+            <p className="text-xs text-emerald-400">
               All 11 starters are uninjured, eligible for this match, and carry no durability or
               sharpness warnings.
             </p>
@@ -827,8 +813,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   key={`${w.playerId}-${w.badge}-${idx}`}
                   className={`p-2 rounded-md border flex flex-wrap items-center justify-between gap-2 ${
                     w.severity === 'error'
-                      ? 'bg-rose-500/10 border-rose-500/40 text-rose-800 dark:text-rose-200'
-                      : 'bg-amber-500/10 border-amber-500/40 text-amber-900 dark:text-amber-200'
+                      ? 'bg-rose-500/10 border-rose-500/40 text-rose-200'
+                      : 'bg-amber-500/10 border-amber-500/40 text-amber-200'
                   }`}
                 >
                   {onSelectPlayer ? (
@@ -851,7 +837,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                       type="button"
                       onClick={onJumpToPitch}
                       aria-label={`Jump to pitch lineup for ${w.player}`}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-current/30 bg-white/40 dark:bg-slate-900/50 px-2 py-1 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-current/30 bg-slate-900/50 px-2 py-1 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       Pitch
                     </button>
@@ -863,16 +849,14 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         </div>
 
         {/* 2. 62' & 75' Stamina Substitution Scripts */}
-        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+        <div className="p-4 rounded-xl surface-recessed border border-slate-800 space-y-3">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
             <Timer className="w-4 h-4 text-emerald-500" />
             62&apos; &amp; 75&apos; Stamina Sub Script
           </div>
-          <div className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
+          <div className="space-y-2 text-xs text-slate-300">
             <div>
-              <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                Window 1 (62&apos;)
-              </div>
+              <div className="font-mono font-bold text-emerald-400">Window 1 (62&apos;)</div>
               {subScripts.window62.length > 0 ? (
                 subScripts.window62.map((line, i) => (
                   <div key={i} className="mt-0.5">
@@ -884,9 +868,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               )}
             </div>
             <div>
-              <div className="font-mono font-bold text-sky-700 dark:text-sky-400">
-                Window 2 (75&apos;)
-              </div>
+              <div className="font-mono font-bold text-sky-400">Window 2 (75&apos;)</div>
               {subScripts.window75.length > 0 ? (
                 subScripts.window75.map((line, i) => (
                   <div key={i} className="mt-0.5">
@@ -901,16 +883,16 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         </div>
 
         {/* 3. Set-Piece Takers & Match Cues */}
-        <div className="p-4 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 space-y-3">
+        <div className="p-4 rounded-xl surface-recessed border border-slate-800 space-y-3">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
               <Flag className="w-4 h-4 text-sky-500" />
               Set-Piece Takers (Active XI)
             </div>
             <div className="grid grid-cols-1 gap-1 text-xs font-mono">
               <div>
                 <span className="text-slate-500">Corners:</span>{' '}
-                <strong className="text-slate-900 dark:text-slate-100">
+                <strong className="text-slate-100">
                   {setPieceTakers.corners
                     ? `${setPieceTakers.corners.name} (${setPieceTakers.corners.attributes.corners ?? '--'})`
                     : '--'}
@@ -918,7 +900,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               </div>
               <div>
                 <span className="text-slate-500">Penalties:</span>{' '}
-                <strong className="text-slate-900 dark:text-slate-100">
+                <strong className="text-slate-100">
                   {setPieceTakers.penalties
                     ? `${setPieceTakers.penalties.name} (${setPieceTakers.penalties.attributes.penalties ?? '--'})`
                     : '--'}
@@ -926,7 +908,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               </div>
               <div>
                 <span className="text-slate-500">Free Kicks:</span>{' '}
-                <strong className="text-slate-900 dark:text-slate-100">
+                <strong className="text-slate-100">
                   {setPieceTakers.freeKicks
                     ? `${setPieceTakers.freeKicks.name} (${setPieceTakers.freeKicks.attributes.freeKicks ?? '--'})`
                     : '--'}
@@ -935,16 +917,13 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+          <div className="pt-2 border-t border-slate-800 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
               <Compass className="w-4 h-4 text-emerald-500" />
               Match Cues
             </div>
             {tacticalCues.map((cue, idx) => (
-              <div
-                key={idx}
-                className="flex items-start gap-1.5 type-meta text-slate-600 dark:text-slate-400"
-              >
+              <div key={idx} className="flex items-start gap-1.5 type-meta text-slate-400">
                 <Shield className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                 <span>{cue}</span>
               </div>

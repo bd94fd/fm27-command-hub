@@ -524,9 +524,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                         </div>
                       )}
                       {shortlistAdvice.bidEstimate.fifaMinorWarning && (
-                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200 type-meta leading-relaxed flex items-start gap-2">
                           <AlertTriangle
-                            className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                            className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5"
                             aria-hidden="true"
                           />
                           <span>{shortlistAdvice.bidEstimate.fifaMinorWarning}</span>
@@ -543,9 +543,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                       }).fifaMinorWarning;
                       if (!eligibilityWarning) return null;
                       return (
-                        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-200 type-meta leading-relaxed flex items-start gap-2">
                           <AlertTriangle
-                            className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                            className="h-4 w-4 text-amber-400 shrink-0 mt-0.5"
                             aria-hidden="true"
                           />
                           <span>{eligibilityWarning}</span>

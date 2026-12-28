@@ -17,10 +17,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
 const StripDivider = () => (
-  <span
-    aria-hidden="true"
-    className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
-  >
+  <span aria-hidden="true" className="text-slate-700 shrink-0 hidden 2xl:inline">
     |
   </span>
 );
@@ -112,14 +109,12 @@ export function ClubBaselineStrip({
           isDemoMode ? 'border-emerald-500/35' : ''
         }`}
       >
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-600 dark:text-slate-400 min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-400 min-w-0">
           <div className="flex items-center gap-2 min-w-0 max-w-full">
             <span
               aria-hidden="true"
               className={`w-2 h-2 rounded-full inline-block shrink-0 ${
-                partialKind
-                  ? 'bg-amber-500 dark:bg-amber-400'
-                  : 'bg-emerald-500 dark:bg-emerald-400'
+                partialKind ? 'bg-amber-400' : 'bg-emerald-400'
               }`}
             />
             {ownsPrimaryHeading && (
@@ -129,7 +124,7 @@ export function ClubBaselineStrip({
             )}
             <span
               aria-hidden={ownsPrimaryHeading ? 'true' : undefined}
-              className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate"
+              className="font-display text-sm font-semibold text-white truncate"
             >
               {clubTitle}
             </span>
@@ -149,7 +144,7 @@ export function ClubBaselineStrip({
 
           <div className="shrink-0">
             <span>Save Date: </span>
-            <strong className="font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200">
+            <strong className="font-mono font-medium tabular-nums text-slate-200">
               {displaySaveDate}
             </strong>
           </div>
@@ -158,9 +153,7 @@ export function ClubBaselineStrip({
 
           <div className="shrink-0">
             <span>Next Fixture: </span>
-            <strong className="font-medium text-slate-800 dark:text-slate-200">
-              {nextFixture}
-            </strong>
+            <strong className="font-medium text-slate-200">{nextFixture}</strong>
           </div>
 
           <StripDivider />
@@ -171,22 +164,16 @@ export function ClubBaselineStrip({
               onClick={onOpenLeagueReport}
               aria-current={isLeagueActive ? 'page' : undefined}
               className={`shrink-0 tabular-nums inline-flex items-center gap-1 min-h-6 rounded-md px-1.5 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                isLeagueActive
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                  : 'hover:bg-slate-200/70 dark:hover:bg-slate-800/70'
+                isLeagueActive ? 'bg-emerald-500/10 text-emerald-400' : 'hover:bg-slate-800/70'
               }`}
             >
               <span>League: </span>
-              <strong className="font-medium text-emerald-700 dark:text-emerald-400">
-                {leagueSummary}
-              </strong>
+              <strong className="font-medium text-emerald-400">{leagueSummary}</strong>
             </button>
           ) : (
             <div className="shrink-0 tabular-nums">
               <span>League: </span>
-              <strong className="font-medium text-emerald-700 dark:text-emerald-400">
-                {leagueSummary}
-              </strong>
+              <strong className="font-medium text-emerald-400">{leagueSummary}</strong>
             </div>
           )}
 
@@ -195,12 +182,10 @@ export function ClubBaselineStrip({
           <div className="shrink-0 tabular-nums flex items-center gap-2">
             <span>
               <span>Wages: </span>
-              <strong className="font-medium text-slate-800 dark:text-slate-200">
-                {wageSpend}
-              </strong>
+              <strong className="font-medium text-slate-200">{wageSpend}</strong>
             </span>
             <span
-              className="rounded-md border border-slate-300 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 font-mono type-meta font-medium tracking-wide text-slate-600 dark:text-slate-300"
+              className="rounded-md border border-slate-700/80 bg-slate-800/70 px-2 py-0.5 font-mono type-meta font-medium tracking-wide text-slate-300"
               title="Active save currency"
             >
               {currencyBadge}
@@ -219,7 +204,7 @@ export function ClubBaselineStrip({
                   captureEvent('full_sync_cta_clicked', { source: 'baseline_strip' });
                   onRequestFullSync();
                 }}
-                className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Upgrade to Full Sync
               </button>
@@ -228,7 +213,7 @@ export function ClubBaselineStrip({
               <button
                 type="button"
                 onClick={onExitDemoMode}
-                className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-200 font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Exit Demo
               </button>
@@ -240,8 +225,8 @@ export function ClubBaselineStrip({
                 aria-current={isDataAndSaveActive ? 'page' : undefined}
                 className={`shrink-0 inline-flex items-center min-h-[32px] px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isDataAndSaveActive
-                    ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400'
+                    ? 'text-emerald-400 bg-emerald-500/10'
+                    : 'text-slate-400 hover:text-emerald-400'
                 }`}
               >
                 Data &amp; Save

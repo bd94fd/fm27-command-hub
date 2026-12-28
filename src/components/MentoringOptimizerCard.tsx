@@ -842,7 +842,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   return (
     <section
       aria-label="FM27 Mentoring Group Optimiser"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3"
     >
       <div {...resetToAutoConfirm.statusRegionProps} className="sr-only">
         {resetToAutoConfirm.statusMessage}
@@ -850,11 +850,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Users
-              className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-              aria-hidden="true"
-            />
-            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+            <Users className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <SectionHeading level={2} scale="section" className="text-white">
               Mentoring Group Optimiser
             </SectionHeading>
             <StatusBadge tone="neutral" size="sm">
@@ -871,7 +868,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               </StatusBadge>
             )}
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300">{plan.headline}</p>
+          <p className="text-xs text-slate-300">{plan.headline}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
@@ -880,12 +877,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               type="button"
               onClick={() => onOpenKnowledgeBase('mentoring personality')}
               aria-label="FM27 Why — Open FM27 Knowledge Base for Mentoring & Squad Dynamics"
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-400 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
             >
-              <BookOpen
-                className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
-                aria-hidden="true"
-              />
+              <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
               <span>FM27 Why</span>
             </button>
           )}
@@ -901,7 +895,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   'Review our FM27 Mentoring Group Optimiser plan. Which mentoring groups should I set up first, which bad-influence seniors should I keep out, and which U18/U21 prospects are worth promoting to First Team training?',
                 );
               }}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Ask Analyst</span>
@@ -923,8 +917,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                 onClick={handleResetToAuto}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                   resetToAutoConfirm.armed
-                    ? 'border-rose-500/50 bg-rose-500/15 text-rose-800 dark:text-rose-200 hover:bg-rose-500/25 font-semibold'
-                    : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'border-rose-500/50 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25 font-semibold'
+                    : 'border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800'
                 }`}
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -934,7 +928,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                 <button
                   type="button"
                   onClick={() => resetToAutoConfirm.cancel({ restoreFocus: true })}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -945,13 +939,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             <button
               type="button"
               onClick={() => void handleCopyPlan()}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               {copiedRecently ? (
-                <Check
-                  className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
-                  aria-hidden="true"
-                />
+                <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
               ) : (
                 <Copy className="w-3.5 h-3.5" aria-hidden="true" />
               )}
@@ -965,8 +956,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               onClick={handleToggleEditing}
               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                 isEditing
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25'
-                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800'
               }`}
             >
               <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
@@ -978,7 +969,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               type="button"
               onClick={() => setExpandedOnMobile((v) => !v)}
               aria-expanded={expandedOnMobile}
-              className="md:hidden min-h-[44px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="md:hidden min-h-[44px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <span>{expandedOnMobile ? 'Hide' : 'Details'}</span>
               {expandedOnMobile ? (
@@ -995,7 +986,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
         >
           <span className="font-medium">
             You have unsaved mentoring edits. Save your plan or discard changes before leaving edit
@@ -1009,7 +1000,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             <button
               type="button"
               onClick={handleDiscardAndExit}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-200 hover:bg-rose-500/20 text-xs font-semibold inline-flex items-center cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 text-xs font-semibold inline-flex items-center cursor-pointer"
             >
               Discard changes
             </button>
@@ -1019,7 +1010,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                 focusHandoff.requestFocus(['edit-toggle']);
                 setShowUnsavedExitPrompt(false);
               }}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
             >
               Keep editing
             </button>
@@ -1031,13 +1022,13 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         <div className="space-y-4">
           {/* 0. Two-Column Influence vs Personality Map + Sign a Mentor Market Finder (R605) */}
           {players.length > 0 && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed overflow-hidden">
+            <div className="rounded-xl border border-slate-800 surface-recessed overflow-hidden">
               <div
                 className={`flex items-center justify-between gap-2 px-3 py-2 ${
-                  explorerExpanded ? 'border-b border-slate-200 dark:border-slate-800' : ''
+                  explorerExpanded ? 'border-b border-slate-800' : ''
                 }`}
               >
-                <span className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                <span className="type-label font-bold uppercase tracking-wider text-slate-400">
                   Influence Map &amp; Mentor Market
                 </span>
                 <DisclosureButton
@@ -1049,7 +1040,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                       ? 'Collapse influence map and mentor market explorer'
                       : 'Expand influence map and mentor market explorer'
                   }
-                  className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-200 hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   {explorerExpanded ? (
                     <>
@@ -1086,7 +1077,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                       />
                     )}
                   </div>
-                  <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-200 dark:xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-200 dark:border-slate-800">
+                  <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-800">
                     <MentoringMarketFinder
                       key={snapshotResetNonce}
                       players={players}
@@ -1107,7 +1098,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 1. Bad Influences to Keep Out */}
           {plan.badInfluences.length > 0 && (
             <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 space-y-2">
-              <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300">
+              <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-rose-300">
                 <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Keep Out of Mentoring ({plan.badInfluences.length})</span>
               </div>
@@ -1118,9 +1109,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                     className="rounded-md border border-rose-500/30 surface-recessed p-3 space-y-1 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="font-semibold text-slate-100">
                         {b.name}{' '}
-                        <span className="font-mono type-meta text-slate-600 dark:text-slate-400">
+                        <span className="font-mono type-meta text-slate-400">
                           ({b.position}, {b.age}y)
                         </span>
                       </span>
@@ -1129,11 +1120,11 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                       </StatusBadge>
                     </div>
                     {b.inActiveGroup && (
-                      <div className="type-meta font-semibold text-amber-800 dark:text-amber-300">
+                      <div className="type-meta font-semibold text-amber-300">
                         Currently in {b.inActiveGroup} — remove from group
                       </div>
                     )}
-                    <p className="type-body text-slate-700 dark:text-slate-300">{b.reason}</p>
+                    <p className="type-body text-slate-300">{b.reason}</p>
                   </div>
                 ))}
               </div>
@@ -1143,27 +1134,23 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 2. Existing Group Audit */}
           {plan.existingGroupAudits.length > 0 && (
             <div className="space-y-1.5">
-              <div className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              <div className="type-label font-bold uppercase tracking-wider text-slate-400">
                 Current In-Game Groups ({plan.existingGroupAudits.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {plan.existingGroupAudits.map((g) => (
                   <div
                     key={g.groupNumber}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1 text-xs"
+                    className="rounded-lg border border-slate-800 surface-recessed p-3 space-y-1 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        {g.label}
-                      </span>
+                      <span className="font-semibold text-slate-100">{g.label}</span>
                       <StatusBadge tone={EXISTING_GROUP_AUDIT_BADGES[g.status].tone} size="xs">
                         {EXISTING_GROUP_AUDIT_BADGES[g.status].label}
                       </StatusBadge>
                     </div>
-                    <div className="type-meta text-slate-600 dark:text-slate-400">
-                      {g.members.join(', ')}
-                    </div>
-                    <p className="type-body text-slate-700 dark:text-slate-300">{g.note}</p>
+                    <div className="type-meta text-slate-400">{g.members.join(', ')}</div>
+                    <p className="type-body text-slate-300">{g.note}</p>
                   </div>
                 ))}
               </div>
@@ -1176,7 +1163,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               aria-label="Lifecycle Alerts"
               className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3"
             >
-              <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
+              <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-300">
                 <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
                 <span>Lifecycle Alerts ({plan.lifecycleAlerts.length})</span>
               </div>
@@ -1184,20 +1171,18 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                 {plan.lifecycleAlerts.map((alert) => (
                   <div
                     key={alert.id}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1.5 text-xs"
+                    className="rounded-lg border border-slate-800 surface-recessed p-3 space-y-1.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="type-meta font-medium text-slate-600 dark:text-slate-400">
+                      <span className="type-meta font-medium text-slate-400">
                         {LIFECYCLE_ALERT_LABELS[alert.kind]}
                       </span>
                       <StatusBadge tone="warning" size="sm" className="tabular-nums">
                         {alert.tag}
                       </StatusBadge>
                     </div>
-                    <div className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                      {alert.summary}
-                    </div>
-                    <p className="type-body text-slate-700 dark:text-slate-300">{alert.detail}</p>
+                    <div className="font-semibold tabular-nums text-slate-100">{alert.summary}</div>
+                    <p className="type-body text-slate-300">{alert.detail}</p>
                   </div>
                 ))}
               </div>
@@ -1206,12 +1191,12 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
           {/* 3. Recommended / Editable First-Team Groups */}
           {players.length > 0 && resolvedGroups.length === 0 && !isEditing && (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-slate-800 surface-recessed p-4 text-xs">
               <div className="space-y-1">
-                <div className="font-semibold text-slate-900 dark:text-slate-100">
+                <div className="font-semibold text-slate-100">
                   No auto-recommended mentoring groups
                 </div>
-                <p className="type-body text-slate-600 dark:text-slate-300">
+                <p className="type-body text-slate-300">
                   Create a custom mentoring group to pair senior role models and prospects manually.
                 </p>
               </div>
@@ -1224,14 +1209,14 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
           {players.length > 0 && (resolvedGroups.length > 0 || isEditing) && (
             <div className="space-y-2">
-              <div className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              <div className="type-label font-bold uppercase tracking-wider text-slate-400">
                 {hasSavedCustomPlan || hasUnsavedChanges
                   ? 'Custom First-Team Groups'
                   : 'Recommended First-Team Groups'}{' '}
                 ({resolvedGroups.length})
               </div>
               {resolvedGroups.length === 0 ? (
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-3 text-xs text-slate-600 dark:text-slate-300">
+                <div className="rounded-lg border border-slate-800 surface-recessed px-3 py-3 text-xs text-slate-300">
                   No mentoring groups in your draft plan. Click Add group below to create one, or
                   Reset to auto to restore recommendations.
                 </div>
@@ -1250,7 +1235,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                     return (
                       <article
                         key={g.id}
-                        className="flex flex-col justify-between rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3 text-xs"
+                        className="flex flex-col justify-between rounded-lg border border-slate-800 surface-recessed p-4 space-y-3 text-xs"
                       >
                         <div className="space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1265,16 +1250,16 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                     aria-label={`Group ${idx + 1} name`}
                                     onChange={(e) => handleRenameGroup(g.id, e.target.value)}
                                     onBlur={() => handleRenameGroupBlur(g.id, idx)}
-                                    className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[140px] flex-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100"
+                                    className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[140px] flex-1 rounded-md border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-100"
                                   />
-                                  <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
+                                  <span className="font-normal tabular-nums text-slate-400 shrink-0">
                                     {sizeText}
                                   </span>
                                 </div>
                               ) : (
-                                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                <span className="font-semibold text-slate-100">
                                   Group {idx + 1} · {displayLabel}{' '}
-                                  <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">
+                                  <span className="font-normal tabular-nums text-slate-400">
                                     {sizeText}
                                   </span>
                                 </span>
@@ -1286,12 +1271,12 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                               )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
-                              <label className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex cursor-pointer items-center gap-1.5 type-meta font-medium text-slate-700 dark:text-slate-300">
+                              <label className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex cursor-pointer items-center gap-1.5 type-meta font-medium text-slate-300">
                                 <input
                                   type="checkbox"
                                   checked={g.applied}
                                   onChange={() => handleToggleApplied(g.id)}
-                                  className="h-4 w-4 rounded-md border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-800 text-emerald-600 focus:ring-emerald-500/40"
+                                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-800 text-emerald-600 focus:ring-emerald-500/40"
                                 />
                                 <span>Applied in FM27</span>
                               </label>
@@ -1301,7 +1286,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                   type="button"
                                   aria-label={`Delete group ${displayLabel}`}
                                   onClick={() => handleDeleteGroup(g.id)}
-                                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-1 type-meta font-semibold text-rose-800 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-1 type-meta font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                   <span>Delete group</span>
@@ -1318,10 +1303,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                 items: g.mentors,
                                 badge: 'Senior',
                                 toggleLabel: 'Set as Mentee',
-                                labelCls: 'text-emerald-700 dark:text-emerald-400',
-                                rowCls:
-                                  'border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200',
-                                selectCls: 'border-emerald-500/40 dark:text-emerald-200',
+                                labelCls: 'text-emerald-400',
+                                rowCls: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200',
+                                selectCls: 'border-emerald-500/40 text-emerald-200',
                               },
                               {
                                 title: 'Prospects (Mentees)',
@@ -1329,10 +1313,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                 items: g.mentees,
                                 badge: 'Mentee',
                                 toggleLabel: 'Set as Mentor',
-                                labelCls: 'text-sky-700 dark:text-sky-400',
-                                rowCls:
-                                  'border-sky-500/35 bg-sky-500/10 text-sky-900 dark:text-sky-200',
-                                selectCls: 'border-sky-500/40 dark:text-sky-200',
+                                labelCls: 'text-sky-400',
+                                rowCls: 'border-sky-500/35 bg-sky-500/10 text-sky-200',
+                                selectCls: 'border-sky-500/40 text-sky-200',
                               },
                             ] as const
                           ).map((sec) => (
@@ -1341,9 +1324,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                 {sec.title}
                               </div>
                               {sec.items.length === 0 ? (
-                                <div className="type-meta text-slate-500 dark:text-slate-400">
-                                  {sec.empty}
-                                </div>
+                                <div className="type-meta text-slate-400">{sec.empty}</div>
                               ) : (
                                 <div className="flex flex-col gap-1.5">
                                   {sec.items.map((m) => (
@@ -1363,7 +1344,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                             type="button"
                                             aria-label={`${sec.toggleLabel}: ${m.name}`}
                                             onClick={() => handleToggleMemberRole(g.id, m.playerId)}
-                                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full desktop-shell:shrink-0 inline-flex items-center gap-1 rounded-md border bg-white dark:bg-slate-900 px-3 py-1 type-meta font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${sec.selectCls}`}
+                                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full desktop-shell:shrink-0 inline-flex items-center gap-1 rounded-md border bg-slate-900 px-3 py-1 type-meta font-medium text-slate-200 hover:bg-slate-800 cursor-pointer ${sec.selectCls}`}
                                           >
                                             <ArrowLeftRight
                                               className="w-3.5 h-3.5 shrink-0"
@@ -1380,7 +1361,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                             onChange={(e) =>
                                               handleReassignPlayer(m.playerId, e.target.value, g.id)
                                             }
-                                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full desktop-shell:shrink-0 rounded-md border bg-white dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 ${sec.selectCls}`}
+                                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full desktop-shell:shrink-0 rounded-md border bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 ${sec.selectCls}`}
                                           >
                                             {resolvedGroups.map((opt, optIdx) => (
                                               <option key={opt.id} value={opt.id}>
@@ -1412,15 +1393,13 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                             role="status"
                             className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs font-medium ${
                               g.health.status === 'invalid'
-                                ? 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-300'
-                                : 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-300'
+                                ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                                : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
                             }`}
                           >
                             <AlertTriangle
                               className={`h-4 w-4 shrink-0 mt-0.5 ${
-                                g.health.status === 'invalid'
-                                  ? 'text-rose-600 dark:text-rose-400'
-                                  : 'text-amber-600 dark:text-amber-400'
+                                g.health.status === 'invalid' ? 'text-rose-400' : 'text-amber-400'
                               }`}
                               aria-hidden="true"
                             />
@@ -1434,25 +1413,25 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                             </div>
                           </div>
                         ) : !g.health.hasDeterminationData ? (
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-700 bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-300">
                             <span>Determination data unavailable</span>
                             {detRange && (
-                              <span className="type-meta tabular-nums text-slate-600 dark:text-slate-400">
+                              <span className="type-meta tabular-nums text-slate-400">
                                 Min Det {detRange.min} · Max Det {detRange.max}
                               </span>
                             )}
                           </div>
                         ) : (
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300">
                             <span className="inline-flex items-center gap-2">
                               <Check
-                                className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                className="h-4 w-4 shrink-0 text-emerald-400"
                                 aria-hidden="true"
                               />
                               <span>No Det slip risk</span>
                             </span>
                             {detRange && (
-                              <span className="type-meta tabular-nums text-emerald-800 dark:text-emerald-300">
+                              <span className="type-meta tabular-nums text-emerald-300">
                                 Min Det {detRange.min} · Max Det {detRange.max}
                               </span>
                             )}
@@ -1466,20 +1445,20 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
               {/* Unassigned Pool Strip (Edit Mode) */}
               {isEditing && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 surface-recessed px-3 py-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="type-label font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    <span className="type-label font-semibold uppercase tracking-wider text-slate-400">
                       Unassigned Pool
                     </span>
                     {unassignedEligiblePlayers.length === 0 ? (
-                      <span className="type-meta text-slate-500 dark:text-slate-400">
+                      <span className="type-meta text-slate-400">
                         All eligible first-team players assigned
                       </span>
                     ) : (
                       unassignedEligiblePlayers.map((p) => (
                         <div
                           key={p.playerId}
-                          className="flex items-center gap-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 px-3 py-1 type-meta text-slate-800 dark:text-slate-200"
+                          className="flex items-center gap-2 rounded-md border border-slate-700 bg-slate-800/70 px-3 py-1 type-meta text-slate-200"
                         >
                           <span>{formatMemberLabel(p)}</span>
                           <select
@@ -1491,7 +1470,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                 handleReassignPlayer(p.playerId, e.target.value);
                               }
                             }}
-                            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-800 dark:text-slate-200"
+                            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-600 bg-slate-900 px-2 py-1 type-meta font-medium text-slate-200"
                           >
                             <option value="unassigned">Assign...</option>
                             {resolvedGroups.map((opt, optIdx) => (
@@ -1509,7 +1488,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                       ref={focusHandoff.registerTarget('add-group')}
                       type="button"
                       onClick={handleAddGroup}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Add group</span>
@@ -1523,19 +1502,19 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 4. U18 / U21 Youth Worth Promoting for Mentoring */}
           {plan.worthPromoting.length > 0 && (
             <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 space-y-2">
-              <div className="type-label font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
+              <div className="type-label font-bold uppercase tracking-wider text-sky-300">
                 Youth Worth Promoting to First-Team Training ({plan.worthPromoting.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {plan.worthPromoting.map((y) => (
                   <div
                     key={y.playerId}
-                    className="rounded-md border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1 text-xs"
+                    className="rounded-md border border-slate-800 surface-recessed p-3 space-y-1 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="font-semibold text-slate-100">
                         {y.name}{' '}
-                        <span className="font-mono type-meta text-slate-600 dark:text-slate-400">
+                        <span className="font-mono type-meta text-slate-400">
                           ({y.position}, {y.squadUnit}, {y.age}y)
                         </span>
                       </span>
@@ -1543,7 +1522,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         {y.suggestedGroupLabel}
                       </StatusBadge>
                     </div>
-                    <p className="type-body text-slate-700 dark:text-slate-300">{y.reason}</p>
+                    <p className="type-body text-slate-300">{y.reason}</p>
                   </div>
                 ))}
               </div>

@@ -49,19 +49,61 @@ test('R148: SharedReportView stays lazy and ingest-only helpers load dynamically
   assert.doesNotMatch(ingestSource, /^import\s+\{[^}]*compressImageFile/m);
 });
 
-test('R152: src/index.css loads only latin and latin-ext font subsets without cyrillic, greek, or vietnamese woff2', () => {
+test('R152: src/index.css loads only latin and latin-ext font subsets without cyrillic, greek, vietnamese, or outfit-extra woff2 and scopes Tailwind scanning', () => {
   const indexCss = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+
+  assert.match(indexCss, /@import\s+["']tailwindcss["']\s+source\(none\);/);
+  assert.match(indexCss, /@source\s+["']\.\.\/index\.html["'];/);
+  assert.match(indexCss, /@source\s+["']\.\/["'];/);
+  assert.match(indexCss, /@source\s+not\s+["']\.\/\*\*\/\*\.test\.\*["'];/);
 
   assert.doesNotMatch(indexCss, /@import\s+["']@fontsource-variable\/plus-jakarta-sans["']/);
   assert.doesNotMatch(indexCss, /@import\s+["']@fontsource-variable\/jetbrains-mono["']/);
-  assert.match(indexCss, /@import\s+["']@fontsource-variable\/outfit["'];/);
+  assert.doesNotMatch(indexCss, /@import\s+["']@fontsource-variable\/outfit["']/);
 
+  assert.match(indexCss, /outfit-latin-ext-wght-normal\.woff2/);
+  assert.match(indexCss, /outfit-latin-wght-normal\.woff2/);
   assert.match(indexCss, /plus-jakarta-sans-latin-ext-wght-normal\.woff2/);
   assert.match(indexCss, /plus-jakarta-sans-latin-wght-normal\.woff2/);
   assert.match(indexCss, /jetbrains-mono-latin-ext-wght-normal\.woff2/);
   assert.match(indexCss, /jetbrains-mono-latin-wght-normal\.woff2/);
 
-  assert.doesNotMatch(indexCss, /cyrillic|greek|vietnamese/i);
+  assert.doesNotMatch(indexCss, /cyrillic|greek|vietnamese|outfit-extra/i);
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (existsSync(distAssetsDir)) {
+    const assets = readdirSync(distAssetsDir);
+    const outfitExtraFonts = assets.filter((name) => /outfit-extra.*\.woff2$/i.test(name));
+    assert.deepEqual(
+      outfitExtraFonts,
+      [],
+      'dist/assets must omit outfit-extra-wght-normal-*.woff2',
+    );
+
+    const cssFiles = assets.filter((name) => name.endsWith('.css'));
+    assert.ok(cssFiles.length > 0, 'Expected emitted CSS asset in dist/assets');
+    for (const cssFile of cssFiles) {
+      const css = readFileSync(path.join(distAssetsDir, cssFile), 'utf8');
+      assert.doesNotMatch(
+        css,
+        /:where\(\.dark,\s*\.dark \*\)/,
+        `${cssFile} must emit zero :where(.dark,.dark *) rules`,
+      );
+      for (const deadSelector of ['.p-101', '.p-3001', '.m-2526', '.top-150']) {
+        assert.equal(
+          css.includes(deadSelector),
+          false,
+          `${cssFile} must not contain dead non-production selector ${deadSelector}`,
+        );
+      }
+    }
+  }
 });
 
 test('R155: fm27Roles.json stays out of squadData.ts and initial index.js, and secondary Hub panels stay lazy', () => {

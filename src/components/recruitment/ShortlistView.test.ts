@@ -563,7 +563,7 @@ test('SquadDataTable pins checkbox column at left-0 and offsets player column to
   );
   assert.match(
     withSelectionHtml,
-    /<td[^>]*sticky left-0 z-10[^>]*bg-white dark:bg-slate-900[^>]*>[\s\S]*?Select Callum Vance/,
+    /<td[^>]*sticky left-0 z-10[^>]*bg-slate-900[^>]*>[\s\S]*?Select Callum Vance/,
   );
   assert.match(withSelectionHtml, /<td[^>]*sticky left-11 z-10[^>]*>[\s\S]*?Callum Vance/);
 

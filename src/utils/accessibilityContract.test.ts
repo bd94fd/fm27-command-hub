@@ -27,7 +27,11 @@ test('keyboard focus has a ring that utility classes cannot remove', () => {
   }
   assert.ok(ruleIndex > -1);
 
-  assert.match(css, /outline-color:\s*#34d399/, 'dark mode needs its own ring colour');
+  assert.match(
+    rule![0],
+    /outline:\s*2px solid #34d399/,
+    'permanent dark mode focus ring uses #34d399',
+  );
   assert.match(css, /forced-colors:\s*active/, 'high-contrast mode needs a ring too');
 });
 
@@ -147,7 +151,7 @@ test('TSX components use Tailwind v4 placeholder:text-slate-* syntax instead of 
 
 test('the empty-state hint is not the muted grey that failed the contrast check', () => {
   const src = read('src/components/EmptyStatePanel.tsx');
-  assert.match(src, /text-slate-600 dark:text-slate-400/);
+  assert.match(src, /text-slate-400/);
   assert.doesNotMatch(src, /dark:text-slate-500/);
 });
 
@@ -327,7 +331,7 @@ test('R191 visual hierarchy: AppHeader has no h1, EmptyStatePanel supports headi
   assert.match(kpiTile, /font-mono tabular-nums/);
 
   const dataTable = read('src/components/DataTable.tsx');
-  assert.match(dataTable, /sticky top-0 z-20 bg-slate-100\/95 dark:bg-slate-900\/95/);
+  assert.match(dataTable, /sticky top-0 z-20 bg-slate-900\/95/);
   assert.match(dataTable, /sticky top-0 left-0 z-30/);
   assert.match(dataTable, /font-mono tabular-nums/);
 });
@@ -932,7 +936,7 @@ test('R236 status contrast contract: StatusBadge enforces rounded-md + 12px full
   );
 });
 
-test('R237 light-mode contrast: six migrated views avoid KpiTile text-white overrides and unpaired dark-only utilities', () => {
+test('R237 permanent dark-mode contrast: six migrated views avoid KpiTile text-white overrides, zero dark:* prefixes, and adopt statusTokens', () => {
   const migratedViews = [
     'src/components/MatchLogArchive.tsx',
     'src/components/analyst/AnalystComposer.tsx',
@@ -953,38 +957,15 @@ test('R237 light-mode contrast: six migrated views avoid KpiTile text-white over
   assert.deepEqual(
     kpiWhiteOffenders,
     [],
-    'KpiTile must inherit light-safe text-slate-900 dark:text-white instead of forcing text-white',
+    'KpiTile must inherit its default strong value ink instead of forcing text-white',
   );
 
-  // 2. No unpaired dark-only surfaces, pale semantic ink, or hover:text-slate-200 in the six views
-  const darkOnlySurface =
-    /(?:^|\s)bg-(?:slate-9[05]0|slate-800|(?:emerald|sky|amber|rose)-950)(?:\/\d+)?(?:\s|$)/;
-  const darkOnlyPaleInk =
-    /(?:^|\s)text-(?:(?:emerald|rose)-[23]00|(?:sky|amber)-[123]00|indigo-300)(?:\/\d+)?(?:\s|$)/;
-  const darkOnlyHover = /(?:^|\s)hover:text-slate-200(?:\s|$)/;
-
-  const offenders: string[] = [];
-  for (const rel of migratedViews) {
-    const src = read(rel);
-    const literals = src.matchAll(/(?:className\s*=\s*(?:"([^"]*)"|\{`([^`]*)`\}))|'([^']*)'/g);
-    for (const m of literals) {
-      const cls = (m[1] ?? m[2] ?? m[3] ?? '').trim();
-      if (!cls) continue;
-      if (darkOnlySurface.test(cls)) {
-        offenders.push(`${rel} [unpaired dark bg]: ${cls.slice(0, 120)}`);
-      }
-      if (darkOnlyPaleInk.test(cls)) {
-        offenders.push(`${rel} [unpaired pale ink]: ${cls.slice(0, 120)}`);
-      }
-      if (darkOnlyHover.test(cls)) {
-        offenders.push(`${rel} [unpaired hover:text-slate-200]: ${cls.slice(0, 120)}`);
-      }
-    }
-  }
+  // 2. Zero dark:* utility prefixes remain in the six views (app is permanently dark)
+  const darkPrefixOffenders = migratedViews.filter((rel) => /\bdark:/.test(read(rel)));
   assert.deepEqual(
-    offenders,
+    darkPrefixOffenders,
     [],
-    'Migrated views must pair dark-mode backgrounds, pale semantic ink, and hover states with light-mode counterparts',
+    'Migrated views must use direct dark-theme utilities without redundant dark:* prefixes',
   );
 
   // 3. Canonical statusTokens adoption in AnalystComposer, AutoSyncWorkspace, and SquadProgressionView

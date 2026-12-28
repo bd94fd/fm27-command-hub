@@ -1031,8 +1031,8 @@ test('R236/R364/R538/R646/R704/R770/R846/R878 surface, spacing & status-pill rat
   const HALF_STEP_CAP = 56;
   const DIRECTIONAL_HALF_STEP_CAP = 8;
   const HALF_STEP_GAP_SPACE_CAP = 37;
-  const DARK_BOX_CAP = 34;
-  const BARE_SLATE_950_CAP = 15;
+  const DARK_BOX_CAP = 19;
+  const BARE_SLATE_950_CAP = 30;
   const INLINE_PILL_CAP = 14;
 
   assert.ok(
@@ -1493,6 +1493,57 @@ test('R645 static currency literal guard: zero hardcoded £, €, or $ monetary 
     scanCurrencyLiterals(
       'src/utils/fakeHelper.ts',
       'export const tag = `+${currencySymbol}${wage}/wk`;',
+    ),
+    [],
+  );
+});
+
+test('permanent dark-mode Tailwind guard: zero dark:* utility tokens in production source files and zero @custom-variant dark in src/index.css', () => {
+  const darkUtilityRe = /(?:^|[\s'"`])(?:[a-z0-9@[\]_-]+:)*dark:[a-z0-9_:/.[\]()%-]+/gi;
+  const scanDarkUtilities = (relPath: string, source: string): string[] => {
+    const violations: string[] = [];
+    const lines = source.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      const trimmed = lines[i].trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) {
+        continue;
+      }
+      for (const match of lines[i].matchAll(darkUtilityRe)) {
+        violations.push(`${relPath}:${i + 1}: ${match[0].trim()}`);
+      }
+    }
+    return violations;
+  };
+
+  const repoViolations = sources()
+    .filter(({ file }) => /\.(?:ts|tsx)$/.test(file) && !file.includes('testUtils'))
+    .flatMap(({ file, text }) => scanDarkUtilities(file.replace(/\\/g, '/'), text));
+
+  assert.deepEqual(
+    repoViolations,
+    [],
+    'The app is permanently dark; write direct dark-theme Tailwind utilities without dark:* prefixes',
+  );
+
+  const indexCss = read('src/index.css');
+  assert.doesNotMatch(
+    indexCss,
+    /@custom-variant\s+dark\b/,
+    'src/index.css must not reintroduce @custom-variant dark',
+  );
+
+  // Synthetic positive/negative checks for the dark:* guard
+  assert.equal(
+    scanDarkUtilities(
+      'src/components/FakeDark.tsx',
+      '<div className="bg-white dark:bg-slate-900 md:dark:border-slate-800" />',
+    ).length,
+    2,
+  );
+  assert.deepEqual(
+    scanDarkUtilities(
+      'src/components/FakeClean.tsx',
+      '<div className="bg-slate-900 md:border-slate-800 text-slate-100" />',
     ),
     [],
   );

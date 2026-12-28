@@ -51,9 +51,9 @@ export interface OpponentConquestDexPanelProps {
 const DEFAULT_VISIBLE_ROWS = 8;
 
 const SECONDARY_BTN_CLASS =
-  'min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition';
+  'min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition';
 const NUM_CELL_CLASS =
-  'px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap';
+  'px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-200 whitespace-nowrap';
 
 const SORT_COLUMNS: ReadonlyArray<{
   key: OpponentConquestSortKey;
@@ -216,14 +216,10 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
         className="flex flex-wrap desktop-shell:flex-nowrap items-center justify-between gap-2 text-xs"
       >
         <div className="flex flex-wrap desktop-shell:flex-nowrap items-center gap-2 min-w-0">
-          <SectionHeading
-            level={2}
-            scale="section"
-            className="text-slate-900 dark:text-white desktop-shell:shrink-0"
-          >
+          <SectionHeading level={2} scale="section" className="text-white desktop-shell:shrink-0">
             Opponent Conquest Dex
           </SectionHeading>
-          <span className="font-mono type-meta text-emerald-700 dark:text-emerald-400 tabular-nums desktop-shell:shrink-0">
+          <span className="font-mono type-meta text-emerald-400 tabular-nums desktop-shell:shrink-0">
             {summary.beatenCount} / {summary.totalOpponents} Clubs Beaten
           </span>
           {nem && (
@@ -231,7 +227,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
               Nemesis: {nem.opponent} ({nem.wins}W-{nem.draws}D-{nem.losses}L)
             </StatusBadge>
           )}
-          <span className="font-mono type-meta tabular-nums text-slate-600 dark:text-slate-400 desktop-shell:shrink-0">
+          <span className="font-mono type-meta tabular-nums text-slate-400 desktop-shell:shrink-0">
             Unbeaten {summary.longestUnbeatenStreak} · Winless {summary.longestWinlessStreak}
           </span>
         </div>
@@ -244,7 +240,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
           expanded={expanded}
           controlsId={dexBodyId}
           onClick={onToggleExpanded}
-          className="target-min desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition cursor-pointer desktop-shell:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="target-min desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer desktop-shell:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <span>{expanded ? 'Hide Conquest Dex' : 'Expand Conquest Dex'}</span>
           {expanded ? (
@@ -256,13 +252,10 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
       </div>
 
       {expanded && (
-        <div
-          id={dexBodyId}
-          className="mt-2 pt-3 pb-1.5 border-t border-slate-200 dark:border-slate-800 space-y-3"
-        >
+        <div id={dexBodyId} className="mt-2 pt-3 pb-1.5 border-t border-slate-800 space-y-3">
           {/* Away Grounds Summary + Filter Chips */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
-            <span className="font-mono type-meta text-emerald-700 dark:text-emerald-400 tabular-nums">
+            <span className="font-mono type-meta text-emerald-400 tabular-nums">
               {summary.awayConqueredCount} Away Grounds Conquered
             </span>
 
@@ -281,8 +274,8 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                     onClick={() => handleStatusFilterChange(chip.id)}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-full border text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                        : 'surface-recessed text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                        : 'surface-recessed text-slate-300 hover:text-white'
                     }`}
                   >
                     {chip.label} ({chip.count})
@@ -306,15 +299,10 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                       : 'border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/15 hover:border-rose-500/60'
                   }`}
                 >
-                  <AlertTriangle
-                    className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0"
-                    aria-hidden="true"
-                  />
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" aria-hidden="true" />
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                    <span className="type-label text-rose-700 dark:text-rose-300">
-                      Nemesis Spotlight
-                    </span>
-                    <span className="text-xs text-slate-800 dark:text-slate-100 break-words">
+                    <span className="type-label text-rose-300">Nemesis Spotlight</span>
+                    <span className="text-xs text-slate-100 break-words">
                       <strong className="font-semibold">{nem.opponent}</strong> ·{' '}
                       <span className="font-mono tabular-nums">
                         {nem.wins}W-{nem.draws}D-{nem.losses}L ({formatSignedGoalDiff(nem.goalDiff)}{' '}
@@ -330,17 +318,12 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
               ) : (
                 <div
                   data-purpose="nemesis-neutral-state"
-                  className="h-full rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 flex items-center gap-3"
+                  className="h-full rounded-lg border border-slate-800 surface-recessed px-3 py-2 flex items-center gap-3"
                 >
-                  <ShieldCheck
-                    className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
-                    aria-hidden="true"
-                  />
+                  <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                    <span className="type-label text-slate-600 dark:text-slate-300">
-                      Nemesis Spotlight
-                    </span>
-                    <span className="type-meta text-slate-600 dark:text-slate-400">
+                    <span className="type-label text-slate-300">Nemesis Spotlight</span>
+                    <span className="type-meta text-slate-400">
                       {summary.totalMatches < NEMESIS_MIN_MEETINGS
                         ? 'Play at least 2 matches in this scope to track Nemesis clubs and streaks.'
                         : 'No active Nemesis: no opponent has held you winless across 2+ meetings in this scope.'}
@@ -353,7 +336,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
             <div className="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-2">
               <div
                 data-purpose="longest-unbeaten-chip"
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-semibold"
               >
                 <TrendingUp className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
@@ -366,7 +349,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
               </div>
               <div
                 data-purpose="longest-winless-chip"
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-semibold"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-300 text-xs font-semibold"
               >
                 <TrendingDown className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
@@ -382,14 +365,14 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
 
           {/* Sortable 7-Column Opponent Table */}
           {summary.rows.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-center">
-              <p className="type-meta text-slate-600 dark:text-slate-400">
+            <div className="rounded-lg border border-slate-800 surface-recessed p-4 text-center">
+              <p className="type-meta text-slate-400">
                 No opponent records in the active competition scope yet.
               </p>
             </div>
           ) : sortedRows.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 flex flex-wrap items-center justify-between gap-3">
-              <p className="type-meta text-slate-600 dark:text-slate-400">
+            <div className="rounded-lg border border-slate-800 surface-recessed p-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="type-meta text-slate-400">
                 No opponents match this conquest filter in the current scope.
               </p>
               <button
@@ -403,7 +386,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
           ) : (
             <ScrollableTableRegion
               label="Opponent conquest ledger"
-              className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed"
+              className="rounded-lg border border-slate-800 surface-recessed"
             >
               <table
                 id={tableId}
@@ -411,7 +394,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                 className="w-full text-left border-collapse"
               >
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/70">
+                  <tr className="border-b border-slate-800 bg-slate-900/70">
                     {SORT_COLUMNS.map((col, colIdx) => {
                       const isSorted = sortBy === col.key;
                       const ariaSort: 'ascending' | 'descending' | 'none' = isSorted
@@ -424,7 +407,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                           key={col.key}
                           scope="col"
                           aria-sort={ariaSort}
-                          className={`px-1.5 py-1 desktop-shell:py-2 type-label text-slate-600 dark:text-slate-400 whitespace-nowrap ${
+                          className={`px-1.5 py-1 desktop-shell:py-2 type-label text-slate-400 whitespace-nowrap ${
                             col.align === 'right' ? 'text-right' : 'text-left'
                           }`}
                         >
@@ -432,13 +415,9 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                             ref={colIdx === 0 ? registerTarget('table-first-sort') : undefined}
                             type="button"
                             onClick={() => handleSort(col.key)}
-                            className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-1.5 font-semibold uppercase tracking-wider text-xs transition cursor-pointer hover:text-slate-900 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
+                            className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-1.5 font-semibold uppercase tracking-wider text-xs transition cursor-pointer hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
                               col.align === 'right' ? 'justify-end ml-auto' : ''
-                            } ${
-                              isSorted
-                                ? 'text-emerald-700 dark:text-emerald-300'
-                                : 'text-slate-600 dark:text-slate-400'
-                            }`}
+                            } ${isSorted ? 'text-emerald-300' : 'text-slate-400'}`}
                           >
                             <span>{col.label}</span>
                             {isSorted ? (
@@ -459,7 +438,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                     })}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                <tbody className="divide-y divide-slate-800/70">
                   {displayedRows.map((row) => {
                     const isActive = activeOpponentKey === row.normalizedKey;
                     return (
@@ -469,8 +448,8 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                         onClick={() => onToggleOpponentFilter(row.normalizedKey, 'table_row')}
                         className={`cursor-pointer transition ${
                           isActive
-                            ? 'bg-emerald-500/15 text-emerald-900 dark:text-emerald-100'
-                            : 'hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200'
+                            ? 'bg-emerald-500/15 text-emerald-100'
+                            : 'hover:bg-slate-800/70 text-slate-200'
                         }`}
                       >
                         <td className="px-3 py-1">
@@ -481,7 +460,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                               event.stopPropagation();
                               onToggleOpponentFilter(row.normalizedKey, 'table_row');
                             }}
-                            className="w-full min-h-[44px] desktop-shell:min-h-[36px] text-left text-xs sm:text-sm font-semibold text-slate-900 dark:text-white hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                            className="w-full min-h-[44px] desktop-shell:min-h-[36px] text-left text-xs sm:text-sm font-semibold text-white hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
                           >
                             {row.opponent}
                           </button>
@@ -501,7 +480,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                             {row.status === 'beaten' ? 'Beaten' : 'Not Yet Beaten'}
                           </StatusBadge>
                         </td>
-                        <td className="px-3 py-2 type-meta text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        <td className="px-3 py-2 type-meta text-slate-400 whitespace-nowrap">
                           {formatOpponentHomeAwayLabel(row)}
                         </td>
                         <td className={NUM_CELL_CLASS}>{row.played}</td>
@@ -511,10 +490,10 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                         <td
                           className={`px-3 py-2 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
                             row.goalDiff > 0
-                              ? 'text-emerald-700 dark:text-emerald-400'
+                              ? 'text-emerald-400'
                               : row.goalDiff < 0
-                                ? 'text-rose-700 dark:text-rose-400'
-                                : 'text-slate-600 dark:text-slate-400'
+                                ? 'text-rose-400'
+                                : 'text-slate-400'
                           }`}
                         >
                           {formatSignedGoalDiff(row.goalDiff)}
@@ -530,7 +509,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
 
           {/* Footer Hint + Expand/Collapse */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="type-meta text-slate-600 dark:text-slate-400 flex items-center gap-2">
+            <p className="type-meta text-slate-400 flex items-center gap-2">
               <Info className="w-3.5 h-3.5 text-sky-500 shrink-0" aria-hidden="true" />
               <span>Click any opponent row to filter the Match Log below.</span>
             </p>

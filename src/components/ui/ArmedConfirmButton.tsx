@@ -40,9 +40,9 @@ export interface ArmedConfirmButtonProps extends UseArmedConfirmOptions {
 const BTN_BASE =
   'inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2';
 
-const DEFAULT_TRIGGER_CLASSES = `${BTN_BASE} gap-1.5 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 focus-visible:ring-amber-500 disabled:opacity-45 disabled:cursor-not-allowed`;
+const DEFAULT_TRIGGER_CLASSES = `${BTN_BASE} gap-1.5 border-slate-700 bg-slate-800/70 hover:bg-slate-700 text-slate-200 focus-visible:ring-amber-500 disabled:opacity-45 disabled:cursor-not-allowed`;
 
-const DEFAULT_CANCEL_CLASSES = `${BTN_BASE} border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 focus-visible:ring-slate-400`;
+const DEFAULT_CANCEL_CLASSES = `${BTN_BASE} border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 focus-visible:ring-slate-400`;
 
 /**
  * Inline armed-confirm guardrail control (R580).

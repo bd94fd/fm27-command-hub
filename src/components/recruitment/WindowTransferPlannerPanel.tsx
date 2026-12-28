@@ -471,15 +471,10 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
       {/* Header row: inline Auto-build and Expand/Collapse controls on desktop */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <SectionHeading
-            id={`${baseId}-heading`}
-            level={2}
-            scale="section"
-            className="text-slate-900 dark:text-white"
-          >
+          <SectionHeading id={`${baseId}-heading`} level={2} scale="section" className="text-white">
             Window Transfer Plan
           </SectionHeading>
-          <p className="type-meta text-slate-600 dark:text-slate-400">
+          <p className="type-meta text-slate-400">
             Shared-budget allocation across flagged squad gaps using visible attributes, role fit,
             and real fees.
           </p>
@@ -492,10 +487,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               confirmLabel="Confirm reset"
               cancelLabel="Cancel"
               triggerIcon={
-                <Zap
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400"
-                />
+                <Zap aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-amber-400" />
               }
               resetKey={confirmResetKey}
               onConfirm={handleAutoBuild}
@@ -503,7 +495,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               cancelledMessage="Reset to auto-build cancelled."
               confirmedMessage="Manual slot overrides reset to auto-build."
               heightClassName="min-h-[44px] desktop-shell:min-h-[36px]"
-              triggerClassName="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-normal text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+              triggerClassName="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-100 whitespace-normal text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               data-testid="window-plan-reset-confirm"
             />
           ) : (
@@ -512,12 +504,9 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               type="button"
               onClick={handleAutoBuild}
               data-testid="window-plan-auto-build-btn"
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-normal text-center transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-100 whitespace-normal text-center transition cursor-pointer"
             >
-              <Zap
-                aria-hidden="true"
-                className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400"
-              />
+              <Zap aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-amber-400" />
               <span>Auto-build window plan</span>
             </button>
           )}
@@ -529,8 +518,8 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
             data-testid="window-plan-toggle-btn"
             className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-normal text-center transition cursor-pointer ${
               isPlannerExpanded
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100'
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                : 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
             }`}
           >
             <span>{isPlannerExpanded ? 'Collapse' : 'Expand plan'}</span>
@@ -553,12 +542,12 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
       {!isPlannerExpanded && (
         <div
           data-testid="window-plan-summary-bar"
-          className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-3 text-xs"
+          className="rounded-xl border border-slate-800 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-3 text-xs"
         >
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <span
               data-testid="window-plan-filled-summary"
-              className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums"
+              className="font-mono font-semibold text-white tabular-nums"
             >
               {filledSlotsSummary}
             </span>
@@ -572,16 +561,11 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
             </StatusBadge>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
-            <span
-              data-testid="window-plan-summary-cash"
-              className="text-slate-600 dark:text-slate-400"
-            >
+            <span data-testid="window-plan-summary-cash" className="text-slate-400">
               {cashOver ? 'Cash:' : 'Cash left:'}{' '}
               <span
                 className={
-                  cashOver
-                    ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                    : 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                  cashOver ? 'text-rose-400 font-semibold' : 'text-emerald-400 font-semibold'
                 }
               >
                 {cashRemaining === null || !Number.isFinite(cashRemaining)
@@ -591,16 +575,11 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                     : formatCompactMoney(cashRemaining, currencySymbol)}
               </span>
             </span>
-            <span
-              data-testid="window-plan-summary-wage"
-              className="text-slate-600 dark:text-slate-400"
-            >
+            <span data-testid="window-plan-summary-wage" className="text-slate-400">
               Wage room:{' '}
               <span
                 className={
-                  wageOver
-                    ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                    : 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                  wageOver ? 'text-rose-400 font-semibold' : 'text-emerald-400 font-semibold'
                 }
               >
                 {wageRemaining === null || !Number.isFinite(wageRemaining)
@@ -622,7 +601,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
             role="region"
             aria-labelledby={`${baseId}-budget-heading`}
             data-testid="window-plan-budget-rail"
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3 min-w-0"
+            className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 min-w-0"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -630,7 +609,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                   id={`${baseId}-budget-heading`}
                   level={3}
                   scale="card"
-                  className="text-slate-900 dark:text-white"
+                  className="text-white"
                 >
                   Shared Window Budget
                 </SectionHeading>
@@ -645,7 +624,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               </div>
               <div
                 data-testid="window-plan-route-breakdown"
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-slate-300 tabular-nums"
               >
                 <span>{plan.routeCounts.free_agent} Free Agent</span>
                 <span>{plan.routeCounts.pre_contract} Pre-Contract</span>
@@ -658,10 +637,10 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               {/* Transfer Cash bar */}
               <div className="space-y-2 min-w-0">
                 <div className="space-y-1 text-xs">
-                  <div className="text-slate-600 dark:text-slate-400">Transfer Cash</div>
+                  <div className="text-slate-400">Transfer Cash</div>
                   <div
                     data-testid="window-plan-cash-summary"
-                    className="font-mono text-slate-900 dark:text-white tabular-nums"
+                    className="font-mono text-white tabular-nums"
                   >
                     {formatCompactCurrency(plan.totalTransferSpend, currencySymbol)} spent of{' '}
                     {cashStarting !== null
@@ -669,16 +648,14 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                       : MISSING_VALUE}{' '}
                     <span
                       className={
-                        cashOver
-                          ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                          : 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                        cashOver ? 'text-rose-400 font-semibold' : 'text-emerald-400 font-semibold'
                       }
                     >
                       ({formatRemainingCash(cashRemaining, currencySymbol)})
                     </span>
                   </div>
                 </div>
-                <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
+                <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
                   <div
                     className={`h-full transition-all duration-300 ${
                       cashOver ? 'bg-rose-500' : 'bg-amber-500'
@@ -697,10 +674,10 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               {/* Weekly Wage Room bar */}
               <div className="space-y-2 min-w-0">
                 <div className="space-y-1 text-xs">
-                  <div className="text-slate-600 dark:text-slate-400">Weekly Wage Room</div>
+                  <div className="text-slate-400">Weekly Wage Room</div>
                   <div
                     data-testid="window-plan-wage-summary"
-                    className="font-mono text-slate-900 dark:text-white tabular-nums"
+                    className="font-mono text-white tabular-nums"
                   >
                     +{formatCompactWeeklyWageOrZero(plan.totalWeeklyWageAdded, currencySymbol)} of{' '}
                     {wageStarting !== null
@@ -708,16 +685,14 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                       : MISSING_VALUE}{' '}
                     <span
                       className={
-                        wageOver
-                          ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                          : 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                        wageOver ? 'text-rose-400 font-semibold' : 'text-emerald-400 font-semibold'
                       }
                     >
                       ({formatRemainingWage(wageRemaining, currencySymbol)})
                     </span>
                   </div>
                 </div>
-                <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
+                <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
                   <div
                     className={`h-full transition-all duration-300 ${
                       wageOver ? 'bg-rose-500' : 'bg-amber-500'
@@ -738,10 +713,10 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               {plan.suggestedExits.length > 0 && (
                 <div
                   data-testid="window-plan-suggested-exits"
-                  className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-2"
+                  className="rounded-lg border border-slate-800 surface-recessed p-3 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                    <span className="text-xs font-semibold text-slate-200 tabular-nums">
                       Suggested Sales ({plan.includedExitCount}/{plan.suggestedExits.length}{' '}
                       included)
                     </span>
@@ -749,7 +724,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                       type="button"
                       onClick={handleToggleAllExits}
                       data-testid="window-plan-sales-toggle"
-                      className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-md border border-slate-300 dark:border-slate-700 bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-1 text-xs font-semibold text-slate-800 dark:text-slate-100 transition cursor-pointer"
+                      className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1 text-xs font-semibold text-slate-100 transition cursor-pointer"
                     >
                       {allExitsIncluded ? 'Clear all' : 'Select all'}
                     </button>
@@ -776,7 +751,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                           className={`flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1 transition-colors ${
                             exit.included
                               ? 'border-emerald-500/40 bg-emerald-500/15'
-                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70'
+                              : 'border-slate-700 bg-slate-900/70'
                           }`}
                         >
                           {onSelectPlayer ? (
@@ -784,12 +759,12 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                               type="button"
                               onClick={() => onSelectPlayer(exit.player)}
                               data-testid={`window-plan-exit-inspect-${exit.playerId}`}
-                              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-xs font-semibold text-slate-900 dark:text-slate-100 hover:underline underline-offset-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md px-1"
+                              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-xs font-semibold text-slate-100 hover:underline underline-offset-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md px-1"
                             >
                               {exit.player.name}
                             </button>
                           ) : (
-                            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 px-1">
+                            <span className="text-xs font-semibold text-slate-100 px-1">
                               {exit.player.name}
                             </span>
                           )}
@@ -799,8 +774,8 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                             data-testid={`window-plan-exit-toggle-${exit.playerId}`}
                             className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-semibold tabular-nums transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                               exit.included
-                                ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
-                                : 'border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
+                                ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
+                                : 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300'
                             }`}
                           >
                             {exit.included ? (
@@ -833,7 +808,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                     cancelledMessage="Export to Finance Sandbox cancelled."
                     confirmedMessage="Replaced Finance Sandbox moves with window plan."
                     heightClassName="min-h-[44px] desktop-shell:min-h-[36px]"
-                    triggerClassName="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200 whitespace-normal text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:opacity-45 disabled:cursor-not-allowed"
+                    triggerClassName="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-2 text-xs font-semibold text-amber-200 whitespace-normal text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:opacity-45 disabled:cursor-not-allowed"
                     data-testid="window-plan-export-confirm"
                   />
                 ) : (
@@ -860,8 +835,8 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                   data-testid="window-plan-export-status"
                   className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
                     exportStatus.tone === 'positive'
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                      : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                      : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
                   }`}
                 >
                   <div className="flex items-start gap-2 min-w-0">
@@ -873,7 +848,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                       type="button"
                       onClick={onOpenFinances}
                       data-testid="window-plan-open-finances-btn"
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-semibold text-emerald-900 dark:text-emerald-200 whitespace-nowrap shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-semibold text-emerald-200 whitespace-nowrap shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                     >
                       <span>Open Finance Sandbox</span>
                       <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -888,7 +863,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
           {plan.slots.length === 0 ? (
             <div
               data-testid="window-plan-empty"
-              className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-xs text-slate-600 dark:text-slate-400"
+              className="rounded-xl border border-slate-800 surface-recessed p-4 text-xs text-slate-400"
             >
               No urgent positional gaps, expiring starter slots, or succession shortages are
               currently flagged in your squad audit.
@@ -914,14 +889,14 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                     data-testid={`window-plan-slot-${slot.bucketCode}`}
                     className={`rounded-xl border p-4 space-y-3 transition-colors ${
                       isExpanded
-                        ? 'border-amber-500/60 bg-white dark:bg-slate-900/70'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'
+                        ? 'border-amber-500/60 bg-slate-900/70'
+                        : 'border-slate-800 bg-slate-900/70'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">
                             {slot.bucketCode} · {slot.primaryIssueLabel}
                           </span>
                           {pick ? (
@@ -942,22 +917,22 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                                 type="button"
                                 onClick={() => onOpenShortlistTarget(pick.advice.target)}
                                 data-testid={`window-plan-inspect-pick-${slot.bucketCode}`}
-                                className="min-h-[44px] desktop-shell:min-h-[28px] inline-flex items-center text-left text-sm font-semibold text-slate-900 dark:text-white hover:underline underline-offset-2 break-words cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md"
+                                className="min-h-[44px] desktop-shell:min-h-[28px] inline-flex items-center text-left text-sm font-semibold text-white hover:underline underline-offset-2 break-words cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md"
                               >
                                 Picked: {pick.playerName} (Age {formatAge(pick.age)})
                               </button>
                             ) : (
-                              <span className="text-sm font-semibold text-slate-900 dark:text-white break-words">
+                              <span className="text-sm font-semibold text-white break-words">
                                 Picked: {pick.playerName} (Age {formatAge(pick.age)})
                               </span>
                             )}
-                            <span className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums break-words">
+                            <span className="font-mono text-xs text-slate-400 tabular-nums break-words">
                               {feeLabel} fee · {wageLabel} · Role Fit {pick.roleFitPct}%
                               {pick.dnaFitPct !== null ? ` · DNA ${pick.dnaFitPct}%` : ''}
                             </span>
                           </div>
                         ) : (
-                          <div className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <div className="text-sm font-medium text-slate-300">
                             No affordable shortlisted target picked
                           </div>
                         )}
@@ -976,8 +951,8 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                           data-testid={`window-plan-swap-btn-${slot.bucketCode}`}
                           className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
                             isExpanded
-                              ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                              : 'border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100'
+                              ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                              : 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
                           }`}
                         >
                           {isExpanded
@@ -990,11 +965,11 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                     {slot.warning && (
                       <div
                         data-testid={`window-plan-warning-${slot.bucketCode}`}
-                        className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+                        className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
                       >
                         <AlertTriangle
                           aria-hidden="true"
-                          className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
+                          className="h-4 w-4 shrink-0 mt-0.5 text-amber-400"
                         />
                         <span className="min-w-0 break-words">{slot.warning}</span>
                       </div>
@@ -1004,13 +979,13 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                       <div
                         id={drawerId}
                         data-testid={`window-plan-alternatives-${slot.bucketCode}`}
-                        className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed overflow-hidden"
+                        className="rounded-lg border border-slate-800 surface-recessed overflow-hidden"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 px-3 py-2">
-                          <span className="font-mono text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3 py-2">
+                          <span className="font-mono text-xs font-medium text-slate-400">
                             Ranked Shortlisted Backups · {slot.bucketCode}
                           </span>
-                          <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                          <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-400 tabular-nums">
                             {slot.totalAlternativeCount > slot.alternatives.length && (
                               <span data-testid={`window-plan-alternatives-cap-${slot.bucketCode}`}>
                                 Showing top {slot.alternatives.length} of{' '}
@@ -1020,7 +995,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                             <span>Sorted by Fit &amp; Affordability</span>
                           </div>
                         </div>
-                        <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
+                        <div className="divide-y divide-slate-800/80">
                           {slot.alternatives.map((alt, idx) => {
                             const altFee =
                               alt.estimatedFee > 0
@@ -1037,7 +1012,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                               >
                                 <div className="min-w-0 flex-1 space-y-1">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                                    <span className="font-mono text-xs text-slate-400 tabular-nums">
                                       #{idx + 1}
                                     </span>
                                     {onOpenShortlistTarget ? (
@@ -1045,12 +1020,12 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                                         type="button"
                                         onClick={() => onOpenShortlistTarget(alt.advice.target)}
                                         data-testid={`window-plan-inspect-alt-${slot.bucketCode}-${idx + 1}`}
-                                        className="min-h-[44px] desktop-shell:min-h-[28px] inline-flex items-center text-left text-sm font-medium text-slate-900 dark:text-white hover:underline underline-offset-2 break-words cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md"
+                                        className="min-h-[44px] desktop-shell:min-h-[28px] inline-flex items-center text-left text-sm font-medium text-white hover:underline underline-offset-2 break-words cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md"
                                       >
                                         {alt.playerName} (Age {formatAge(alt.age)})
                                       </button>
                                     ) : (
-                                      <span className="text-sm font-medium text-slate-900 dark:text-white break-words">
+                                      <span className="text-sm font-medium text-white break-words">
                                         {alt.playerName} (Age {formatAge(alt.age)})
                                       </span>
                                     )}
@@ -1059,13 +1034,13 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                                     </StatusBadge>
                                   </div>
                                   {alt.blockedReason && (
-                                    <p className="text-xs text-amber-700 dark:text-amber-300 break-words">
+                                    <p className="text-xs text-amber-300 break-words">
                                       {alt.blockedReason}
                                     </p>
                                   )}
                                 </div>
                                 <div className="flex flex-wrap items-center gap-3">
-                                  <span className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                                  <span className="font-mono text-xs text-slate-400 tabular-nums">
                                     Role Fit {alt.roleFitPct}% · {altFee} · {altWage}
                                   </span>
                                   <button
@@ -1075,7 +1050,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                                     }
                                     data-testid={`window-plan-pick-${slot.bucketCode}-${idx + 1}`}
                                     aria-label={`Pick ${alt.playerName} for ${slot.bucketCode}`}
-                                    className="min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 transition cursor-pointer"
+                                    className="min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1 text-xs font-semibold text-slate-100 transition cursor-pointer"
                                   >
                                     Pick
                                   </button>

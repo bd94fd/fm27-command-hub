@@ -145,10 +145,7 @@ test('muted informational labels were bumped off text-slate-500', () => {
   assert.match(positional, /type-meta text-slate-400 italic/);
 
   const progression = readSrc('src/components/squad/SquadProgressionView.tsx');
-  assert.equal(
-    (progression.match(/type-meta text-slate-500 dark:text-slate-400 mt-0\.5/g) ?? []).length,
-    4,
-  );
+  assert.equal((progression.match(/type-meta text-slate-400 mt-0\.5/g) ?? []).length, 4);
 
   const diff = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
   assert.match(diff, /type-meta text-slate-400/);
@@ -156,10 +153,7 @@ test('muted informational labels were bumped off text-slate-500', () => {
   assert.match(diff, /type-meta text-slate-400 pt-0\.5/);
 
   const archive = readSrc('src/components/MatchLogArchive.tsx');
-  assert.match(
-    archive,
-    /className="mt-1 (?:text-xs|type-meta) text-slate-600 dark:text-slate-400"/,
-  );
+  assert.match(archive, /className="mt-1 (?:text-xs|type-meta) text-slate-400"/);
 });
 
 test('Staff and Finances functional labels stay at 11px or above', () => {
@@ -172,7 +166,7 @@ test('Staff and Finances functional labels stay at 11px or above', () => {
   assert.match(staff, /CompactListToolbar/);
   assert.match(staff, /<KpiTile\b/);
   assert.match(toolbar, /placeholder:text-slate-400/);
-  assert.match(kpiTile, /type-label text-slate-500 dark:text-slate-400 leading-tight/);
+  assert.match(kpiTile, /type-label text-slate-400 leading-tight/);
   assert.match(staff, /grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2/);
 
   const hub =

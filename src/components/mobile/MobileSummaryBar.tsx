@@ -33,13 +33,10 @@ const HIDE_AT_CLASSES: Record<MobileSummaryHideAt, string> = {
 };
 
 const TONE_CLASSES: Record<MobileSummaryTone, string> = {
-  neutral:
-    'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 text-slate-800 dark:text-slate-200',
-  emerald:
-    'border-emerald-500/35 bg-emerald-500/10 dark:bg-emerald-950/25 text-emerald-900 dark:text-emerald-200',
-  amber:
-    'border-amber-500/40 bg-amber-500/10 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200',
-  rose: 'border-rose-500/40 bg-rose-500/10 dark:bg-rose-950/25 text-rose-900 dark:text-rose-200',
+  neutral: 'border-slate-800 bg-slate-900/70 text-slate-200',
+  emerald: 'border-emerald-500/35 bg-emerald-950/25 text-emerald-200',
+  amber: 'border-amber-500/40 bg-amber-950/20 text-amber-200',
+  rose: 'border-rose-500/40 bg-rose-950/25 text-rose-200',
 };
 
 export function MobileSummaryBar({
@@ -63,7 +60,7 @@ export function MobileSummaryBar({
       <span title={summaryTitle} className="flex items-center gap-1.5 min-w-0 truncate">
         {summaryContent}
       </span>
-      <span className="inline-flex items-center gap-1 text-micro font-mono shrink-0 text-emerald-700 dark:text-emerald-300">
+      <span className="inline-flex items-center gap-1 text-micro font-mono shrink-0 text-emerald-300">
         {expanded ? 'Hide' : 'Summary'}
         {expanded ? (
           <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />

@@ -18,7 +18,7 @@ import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 const AMBER_PRIMARY_BTN_CLS =
   'shadow-sm whitespace-normal text-center max-w-full min-w-0 break-words';
 const AMBER_SECONDARY_BTN_CLS =
-  'px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-amber-600/40 dark:border-amber-400/40 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-normal text-center max-w-full min-w-0 break-words';
+  'px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-amber-400/40 bg-slate-900/70 hover:bg-amber-900/50 text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-normal text-center max-w-full min-w-0 break-words';
 const ICON_DISMISS_BTN_CLS =
   'p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg transition-colors cursor-pointer';
 
@@ -31,16 +31,14 @@ const AmberWarningBanner: React.FC<{
   <div data-testid={testId}>
     <StatusBanner
       severity="warning"
-      className="w-full rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/60 px-4 py-3 flex flex-col desktop-shell:flex-row desktop-shell:items-center justify-between gap-3 shadow-sm dark:shadow-lg dark:shadow-amber-950/20"
+      className="w-full rounded-xl border border-amber-500/40 bg-amber-950/60 px-4 py-3 flex flex-col desktop-shell:flex-row desktop-shell:items-center justify-between gap-3 shadow-lg shadow-amber-950/20"
       bodyClassName="flex items-start desktop-shell:items-center gap-3 min-w-0 flex-1"
       actionsClassName="flex flex-wrap items-center gap-2 self-stretch w-full max-w-full min-w-0 desktop-shell:w-auto desktop-shell:self-center desktop-shell:shrink-0"
-      icon={
-        <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 desktop-shell:mt-0" />
-      }
+      icon={<AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5 desktop-shell:mt-0" />}
       message={
         <div className="text-xs leading-snug min-w-0">
-          <p className="font-semibold text-amber-950 dark:text-amber-100">{title}</p>
-          <p className="text-amber-800 dark:text-amber-200 mt-0.5">{body}</p>
+          <p className="font-semibold text-amber-100">{title}</p>
+          <p className="text-amber-200 mt-0.5">{body}</p>
         </div>
       }
       actions={actions}
@@ -224,18 +222,18 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
               role="alert"
               aria-live="assertive"
               data-testid="storage-warning-banner"
-              className="w-full rounded-xl border border-rose-500/40 bg-rose-50 dark:bg-rose-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm dark:shadow-lg dark:shadow-rose-950/20"
+              className="w-full rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg shadow-rose-950/20"
             >
               <div className="flex items-start sm:items-center gap-3 min-w-0">
                 <AlertTriangle
                   aria-hidden="true"
-                  className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5 sm:mt-0"
+                  className="w-5 h-5 text-rose-400 shrink-0 mt-0.5 sm:mt-0"
                 />
                 <div className="text-xs leading-snug min-w-0">
-                  <p className="font-semibold text-rose-950 dark:text-rose-100">
+                  <p className="font-semibold text-rose-100">
                     Autosave paused — browser storage is full
                   </p>
-                  <p className="text-rose-800 dark:text-rose-200 mt-0.5">
+                  <p className="text-rose-200 mt-0.5">
                     Your latest edits are only in memory. Export a backup before closing this tab.
                   </p>
                 </div>
@@ -256,7 +254,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                     type="button"
                     aria-label="Dismiss warning banner"
                     onClick={onDismissStorageWarning}
-                    className={`${ICON_DISMISS_BTN_CLS} text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 hover:bg-rose-200/70 dark:hover:bg-rose-900/50`}
+                    className={`${ICON_DISMISS_BTN_CLS} text-rose-300 hover:text-rose-100 hover:bg-rose-900/50`}
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -270,13 +268,11 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
             <div
               role="status"
               aria-live="polite"
-              className="rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/60 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-950 dark:text-amber-100"
+              className="rounded-xl border border-amber-500/40 bg-amber-950/60 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-100"
             >
-              <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <WifiOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <p className="leading-snug">
-                <span className="font-semibold text-amber-900 dark:text-amber-200">
-                  Offline mode —{' '}
-                </span>
+                <span className="font-semibold text-amber-200">Offline mode — </span>
                 {hasLoadedSave
                   ? `showing the ${clubName} save stored on this device${
                       saveDate ? `, last updated in game on ${saveDate}` : ''
@@ -291,15 +287,13 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
             <div
               role="status"
               aria-live="polite"
-              className="rounded-xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/60 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-100"
+              className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-100"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <RefreshCw className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <RefreshCw className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span className="leading-snug">
-                  <strong className="font-semibold text-emerald-900 dark:text-emerald-200">
-                    New version ready
-                  </strong>{' '}
-                  — refresh when convenient to load the latest updates.
+                  <strong className="font-semibold text-emerald-200">New version ready</strong> —
+                  refresh when convenient to load the latest updates.
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -310,7 +304,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                   type="button"
                   aria-label="Dismiss update notice"
                   onClick={onDismissUpdate}
-                  className={`${ICON_DISMISS_BTN_CLS} text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-200/70 dark:hover:bg-emerald-900/60`}
+                  className={`${ICON_DISMISS_BTN_CLS} text-emerald-300 hover:text-white hover:bg-emerald-900/60`}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -329,19 +323,19 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
           <div
             role="region"
             aria-label="Install FM27 Command Hub"
-            className="pointer-events-auto max-h-[22dvh] short-viewport:max-h-[60px] overflow-y-auto rounded-xl border border-sky-500/35 bg-white dark:bg-slate-900/95 px-3 py-2 short-viewport:py-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800 dark:text-slate-200 shadow-lg backdrop-blur-sm"
+            className="pointer-events-auto max-h-[22dvh] short-viewport:max-h-[60px] overflow-y-auto rounded-xl border border-sky-500/35 bg-slate-900/95 px-3 py-2 short-viewport:py-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-200 shadow-lg backdrop-blur-sm"
           >
             <div className="flex items-center gap-2 min-w-0 flex-1">
               {canPromptInstall ? (
-                <Download className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                <Download className="w-4 h-4 text-sky-400 shrink-0" />
               ) : (
-                <Share className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                <Share className="w-4 h-4 text-sky-400 shrink-0" />
               )}
               <div className="min-w-0 flex-1 leading-snug">
-                <div className="font-semibold text-slate-900 dark:text-white truncate">
+                <div className="font-semibold text-white truncate">
                   Install FM27 Hub on your phone
                 </div>
-                <p className="short-viewport:hidden text-xs leading-snug text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-1">
+                <p className="short-viewport:hidden text-xs leading-snug text-slate-400 mt-0.5 line-clamp-1">
                   {canPromptInstall
                     ? 'Full-screen offline access and home-screen shortcuts.'
                     : isIosSafari
@@ -366,7 +360,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                 type="button"
                 aria-label="Dismiss install prompt"
                 onClick={onDismissInstall}
-                className={`${ICON_DISMISS_BTN_CLS} text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800`}
+                className={`${ICON_DISMISS_BTN_CLS} text-slate-400 hover:text-white hover:bg-slate-800`}
               >
                 <X className="w-4 h-4" />
               </button>

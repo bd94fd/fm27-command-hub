@@ -263,8 +263,8 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = React.memo(
               key={p.id}
               className={`rounded-xl border transition overflow-hidden ${
                 isCardSelected
-                  ? 'border-emerald-500/70 bg-emerald-950/20 dark:bg-emerald-950/20'
-                  : 'border-slate-200 dark:border-slate-800 surface-recessed hover:border-emerald-500/50 dark:hover:bg-slate-800/70'
+                  ? 'border-emerald-500/70 bg-emerald-950/20'
+                  : 'border-slate-800 surface-recessed hover:border-emerald-500/50 hover:bg-slate-800/70'
               }`}
             >
               <div className="flex items-start">
@@ -292,10 +292,8 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = React.memo(
                           #{row.shirtNumber}
                         </span>
                       )}
-                      <span className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
-                        {p.name}
-                      </span>
-                      <span className="rounded-md bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-slate-700 dark:text-slate-200">
+                      <span className="font-bold text-sm text-slate-100 truncate">{p.name}</span>
+                      <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-slate-200">
                         {p.position}
                       </span>
                       {p.age > 0 && (
@@ -306,14 +304,14 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = React.memo(
                     </div>
                     <div className="shrink-0 font-mono text-xs font-bold text-amber-500 tabular-nums">
                       {formatStarRating(p.ability)}
-                      <span className="text-slate-600 dark:text-slate-400 font-normal">
+                      <span className="text-slate-400 font-normal">
                         /{formatStarRating(p.potential)}
                       </span>
                     </div>
                   </div>
 
                   {(p.ipRole || p.oopRole) && (
-                    <div className="mt-1 type-meta text-slate-500 dark:text-slate-400 truncate max-w-full">
+                    <div className="mt-1 type-meta text-slate-400 truncate max-w-full">
                       {p.ipRole}
                       {p.oopRole ? ` / ${p.oopRole}` : ''}
                     </div>
@@ -337,13 +335,11 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = React.memo(
                 )}
 
                 {/* Full rationale stays visible on sm+ desktop */}
-                <div className="hidden sm:flex items-start justify-between gap-2 type-meta pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
-                  <span className="truncate text-slate-600 dark:text-slate-300 leading-snug">
+                <div className="hidden sm:flex items-start justify-between gap-2 type-meta pt-1.5 border-t border-slate-800/70">
+                  <span className="truncate text-slate-300 leading-snug">
                     <strong className={toneText}>{cardEval.verdictLabel}</strong>
                     <span className="text-slate-500"> · </span>
-                    <span className="text-slate-500 dark:text-slate-400">
-                      {cardEval.inlineRationale}
-                    </span>
+                    <span className="text-slate-400">{cardEval.inlineRationale}</span>
                   </span>
                 </div>
               </div>
@@ -354,15 +350,15 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = React.memo(
                 className="w-full text-left px-3 pb-3 sm:px-4 sm:pb-4 cursor-pointer"
               >
                 {/* Desktop 4-KPI Preset Metric Grid (sm+) */}
-                <div className="hidden sm:grid sm:grid-cols-4 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80 gap-1.5">
+                <div className="hidden sm:grid sm:grid-cols-4 mt-2.5 pt-2 border-t border-slate-800/80 gap-1.5">
                   {completeColumns.map((colId) => {
                     const meta = SQUAD_COLUMNS[colId];
                     return (
                       <div
                         key={colId}
-                        className="rounded-lg border border-slate-200/80 dark:border-slate-800/90 bg-white/75 dark:bg-slate-900/70 px-2 py-1.5 min-w-0"
+                        className="rounded-lg border border-slate-800/90 bg-slate-900/70 px-2 py-1.5 min-w-0"
                       >
-                        <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                        <div className="type-label uppercase tracking-wider text-slate-400 truncate">
                           {meta.shortLabel}
                         </div>
                         <div className="mt-0.5 text-sm sm:text-base leading-tight">
@@ -375,38 +371,29 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = React.memo(
 
                 {/* Desktop Season & Contract Context Strip (sm+) */}
                 {(showAppsFooter || showGoalsFooter || showValueFooter || showExpiryFooter) && (
-                  <div className="hidden sm:flex mt-2 flex-wrap items-center gap-x-3 gap-y-1 type-meta font-mono text-slate-500 dark:text-slate-400">
+                  <div className="hidden sm:flex mt-2 flex-wrap items-center gap-x-3 gap-y-1 type-meta font-mono text-slate-400">
                     {showAppsFooter && (
                       <span>
-                        Apps{' '}
-                        <strong className="text-slate-700 dark:text-slate-200">
-                          {p.apps || 0}
-                        </strong>{' '}
-                        ({p.minutes || 0}m)
+                        Apps <strong className="text-slate-200">{p.apps || 0}</strong> (
+                        {p.minutes || 0}m)
                       </span>
                     )}
                     {showGoalsFooter && (p.goals > 0 || p.assists > 0) && (
                       <span>
                         G/A{' '}
-                        <strong className="text-slate-700 dark:text-slate-200">
+                        <strong className="text-slate-200">
                           {p.goals}/{p.assists}
                         </strong>
                       </span>
                     )}
                     {showValueFooter && (
                       <span>
-                        Val{' '}
-                        <strong className="text-slate-700 dark:text-slate-200">
-                          {marketValueText}
-                        </strong>
+                        Val <strong className="text-slate-200">{marketValueText}</strong>
                       </span>
                     )}
                     {showExpiryFooter && row.expiryYear && (
                       <span>
-                        Exp{' '}
-                        <strong className="text-slate-700 dark:text-slate-200">
-                          {row.expiryYear}
-                        </strong>
+                        Exp <strong className="text-slate-200">{row.expiryYear}</strong>
                       </span>
                     )}
                   </div>

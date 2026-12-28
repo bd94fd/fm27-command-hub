@@ -62,20 +62,17 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
 
   if (layout === 'stacked') {
     return (
-      <dl
-        aria-label={ariaLabel}
-        className={`divide-y divide-slate-200/80 dark:divide-slate-800/80 ${className}`.trim()}
-      >
+      <dl aria-label={ariaLabel} className={`divide-y divide-slate-800/80 ${className}`.trim()}>
         {items.map((item) => (
           <div
             key={item.id}
             className={`py-2 first:pt-0 last:pb-0 min-w-0 ${item.className ?? ''}`.trim()}
           >
-            <dt className="type-label text-slate-500 dark:text-slate-400">{item.label}</dt>
+            <dt className="type-label text-slate-400">{item.label}</dt>
             <dd
               title={resolveAutoTitle(item.value, item.valueTitle)}
               className={`mt-0.5 ${valueScaleClass} break-words ${
-                item.valueClassName ?? 'text-slate-900 dark:text-white'
+                item.valueClassName ?? 'text-white'
               }`}
             >
               {item.value}
@@ -84,7 +81,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
               <dd
                 title={resolveAutoTitle(item.sublabel, item.sublabelTitle)}
                 className={`mt-0.5 type-meta leading-snug break-words ${
-                  item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
+                  item.sublabelClassName ?? 'text-slate-400'
                 }`}
               >
                 {item.sublabel}
@@ -99,20 +96,20 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
   return (
     <dl
       aria-label={ariaLabel}
-      className={`grid ${gridClassName} gap-x-4 gap-y-2 py-1.5 border-y border-slate-200/80 dark:border-slate-800/80 ${className}`.trim()}
+      className={`grid ${gridClassName} gap-x-4 gap-y-2 py-1.5 border-y border-slate-800/80 ${className}`.trim()}
     >
       {items.map((item) => (
         <div key={item.id} className={`min-w-0 ${item.className ?? ''}`.trim()}>
           <dt
             title={resolveAutoTitle(item.label)}
-            className="type-label text-slate-500 dark:text-slate-400 break-words"
+            className="type-label text-slate-400 break-words"
           >
             {item.label}
           </dt>
           <dd
             title={resolveAutoTitle(item.value, item.valueTitle)}
             className={`mt-0.5 ${valueScaleClass} break-words ${
-              item.valueClassName ?? 'text-slate-900 dark:text-white'
+              item.valueClassName ?? 'text-white'
             }`}
           >
             {item.value}
@@ -121,7 +118,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
             <dd
               title={resolveAutoTitle(item.sublabel, item.sublabelTitle)}
               className={`mt-0.5 type-meta leading-snug break-words ${
-                item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
+                item.sublabelClassName ?? 'text-slate-400'
               }`}
             >
               {item.sublabel}

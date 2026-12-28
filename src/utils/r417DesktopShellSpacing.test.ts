@@ -40,7 +40,7 @@ test('R417: InteractivePitchBuilder merges Pitch view lens, Game phase stage, an
   // Ensure Avg XI Fit uses type-meta rather than legacy text-micro
   assert.match(
     src,
-    /<span className="type-meta font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0 md:ml-auto">\s*Avg XI Fit:/,
+    /<span className="type-meta font-mono text-slate-400 tabular-nums shrink-0 md:ml-auto">\s*Avg XI Fit:/,
   );
   assert.doesNotMatch(src, /text-micro[^"]*">\s*Avg XI Fit:/);
   // Preserve roving keyboard navigation and aria-pressed semantics

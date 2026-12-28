@@ -150,17 +150,17 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col"
       >
         {/* Secondary Controls: Next Opponent, Summary Metrics, Ask Analyst, Filters & Search */}
-        <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-800 bg-slate-900/70 space-y-3 shrink-0">
           {(standing?.isNextOpponent || summaryBits.length > 0 || onAskAnalyst) && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1 space-y-1">
                 {standing?.isNextOpponent && (
-                  <span className="inline-flex px-2 py-0.5 rounded-md text-xs font-medium bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                  <span className="inline-flex px-2 py-0.5 rounded-md text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
                     Next Opponent
                   </span>
                 )}
                 {summaryBits.length > 0 && (
-                  <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400 break-words">
+                  <p className="text-xs font-mono tabular-nums text-slate-400 break-words">
                     {summaryBits.join(' · ')}
                   </p>
                 )}
@@ -170,12 +170,9 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                 <button
                   type="button"
                   onClick={onAskAnalyst}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
-                  <BarChart3
-                    aria-hidden="true"
-                    className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                  />
+                  <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
                   <span>Ask Analyst</span>
                 </button>
               )}
@@ -187,7 +184,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
             <div
               role="group"
               aria-label="Filter rival squad by position group"
-              className="inline-flex flex-wrap max-w-full items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+              className="inline-flex flex-wrap max-w-full items-center rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
             >
               {POSITION_FILTERS.map((grp) => (
                 <button
@@ -197,8 +194,8 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                   onClick={() => setPosFilter(grp)}
                   className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] px-3 py-1 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     posFilter === grp
-                      ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-slate-800/70 text-white font-semibold'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   {grp}
@@ -209,7 +206,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
             <div className="relative flex-1 min-w-[160px] sm:max-w-xs">
               <Search
                 aria-hidden="true"
-                className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               />
               <input
                 type="text"
@@ -217,13 +214,13 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label={`Filter ${rival.clubName} players`}
                 placeholder="Filter player..."
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 pl-8 pr-3 py-1 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900/70 pl-8 pr-3 py-1 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
           </div>
 
           {rivalAgreedDeals.length > 0 && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
               <span className="font-semibold">Agreed incoming from {rival.clubName}:</span>{' '}
               {rivalAgreedDeals
                 .map(
@@ -265,7 +262,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
             >
               <table className="w-full text-left border-collapse text-xs">
                 <caption className="sr-only">{rival.clubName} visible rival squad roster</caption>
-                <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-mono uppercase">
+                <thead className="sticky top-0 z-10 bg-slate-900/95 border-b border-slate-800 text-slate-400 font-mono uppercase">
                   <tr>
                     <th scope="col" className="py-2 pr-2">
                       Pos
@@ -295,7 +292,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                <tbody className="divide-y divide-slate-800/70">
                   {filteredRoster.map((player) => {
                     const isTracked = trackedTargetUids.has(player.uid);
                     const resolveTarget = () =>
@@ -309,17 +306,17 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                     return (
                       <tr
                         key={`${rival.clubUid ?? rival.clubName}-${player.uid}-${player.name}`}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+                        className="hover:bg-slate-800/70 transition-colors"
                       >
-                        <td className="py-2 pr-2 font-mono font-semibold text-sky-700 dark:text-sky-400 whitespace-nowrap">
+                        <td className="py-2 pr-2 font-mono font-semibold text-sky-400 whitespace-nowrap">
                           {player.position}
                         </td>
-                        <td className="py-2 px-2 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                        <td className="py-2 px-2 font-medium text-slate-100 whitespace-nowrap">
                           {onOpenShortlistTarget ? (
                             <button
                               type="button"
                               onClick={() => onOpenShortlistTarget(resolveTarget())}
-                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-medium text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-medium text-slate-100 hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
                             >
                               {player.name}
                             </button>
@@ -327,23 +324,23 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                             player.name
                           )}
                         </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-400">
                           {player.age !== null ? player.age : MISSING_VALUE}
                         </td>
-                        <td className="py-2 px-2 text-center font-mono tabular-nums text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                        <td className="py-2 px-2 text-center font-mono tabular-nums text-amber-300 whitespace-nowrap">
                           {typeof player.abilityStars === 'number'
                             ? formatStarRating(player.abilityStars)
                             : MISSING_VALUE}
                         </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap">
                           {player.wagePw && player.wagePw > 0
                             ? formatWeeklyWage(player.wagePw, currencySymbol)
                             : MISSING_VALUE}
                         </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-400 whitespace-nowrap">
                           {formatContractYear(player.contractEnd)}
                         </td>
-                        <td className="py-2 pl-3 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        <td className="py-2 pl-3 font-mono tabular-nums text-slate-300 whitespace-nowrap">
                           {player.keyAttributes.length > 0
                             ? player.keyAttributes.map((a) => `${a.label} ${a.value}`).join(' · ')
                             : MISSING_VALUE}
@@ -356,7 +353,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                                   type="button"
                                   onClick={() => onOpenShortlistTarget(resolveTarget())}
                                   aria-label={`Inspect ${player.name}`}
-                                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 px-2 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-2 py-1 text-xs font-semibold text-slate-200 hover:border-sky-500/50 hover:text-sky-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
                                   <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                   <span>Inspect</span>
@@ -374,8 +371,8 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                                   onClick={() => onToggleTrackTarget(resolveTarget())}
                                   className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                     isTracked
-                                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-500/25'
-                                      : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300'
+                                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                                      : 'border-slate-700 bg-slate-900/70 text-slate-200 hover:border-sky-500/50 hover:text-sky-300'
                                   }`}
                                 >
                                   {isTracked ? (
@@ -411,11 +408,11 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
 
         {/* Footer Link to Relegated Club Raids (scrolls with body on mobile, sticky on desktop-shell) */}
         {onOpenRelegatedRaids && (
-          <div className="mt-auto desktop-shell:sticky desktop-shell:bottom-0 desktop-shell:z-10 px-4 sm:px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 flex items-center justify-between gap-2 shrink-0">
+          <div className="mt-auto desktop-shell:sticky desktop-shell:bottom-0 desktop-shell:z-10 px-4 sm:px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-slate-800 bg-slate-900/95 flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               onClick={onOpenRelegatedRaids}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
             >
               <TrendingDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
               <span>
@@ -425,10 +422,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                   : ''}
               </span>
             </button>
-            <ChevronRight
-              aria-hidden="true"
-              className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
-            />
+            <ChevronRight aria-hidden="true" className="w-4 h-4 text-slate-400 shrink-0" />
           </div>
         )}
       </div>

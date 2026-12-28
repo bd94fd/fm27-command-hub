@@ -287,7 +287,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
             <div
               role="group"
               aria-label="Sell-high signal filter"
-              className="inline-flex flex-wrap max-w-full items-center rounded-lg border border-slate-200 dark:border-slate-700/80 surface-recessed p-1"
+              className="inline-flex flex-wrap max-w-full items-center rounded-lg border border-slate-700/80 surface-recessed p-1"
             >
               <button
                 type="button"
@@ -295,8 +295,8 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                 onClick={() => setSellHighFilter('all')}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
                   sellHighFilter === 'all'
-                    ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/40'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
+                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
                 }`}
               >
                 All {sellHighTotalSignals} Signals
@@ -307,8 +307,8 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                 onClick={() => setSellHighFilter('multi')}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
                   sellHighFilter === 'multi'
-                    ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/40'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
+                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
                 }`}
               >
                 Multi-Save Only
@@ -319,7 +319,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
               <button
                 type="button"
                 onClick={onViewSaveDiff}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg px-3 text-xs font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg px-3 text-xs font-medium text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
               >
                 <span>View in Save Diff</span>
                 <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -328,7 +328,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
           </div>
 
           {sellHighVisibleCandidates.length === 0 ? (
-            <div className="rounded-xl surface-recessed p-4 text-center text-xs text-slate-600 dark:text-slate-400">
+            <div className="rounded-xl surface-recessed p-4 text-center text-xs text-slate-400">
               {sellHighFilter === 'multi'
                 ? sellHighReport?.hasMultiSaveHistory
                   ? 'No owned players currently have a cross-snapshot value drawdown or stalled-growth spike.'
@@ -336,7 +336,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                 : 'No permanent owned players currently trigger sell-high timing signals.'}
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 divide-y divide-slate-200/80 dark:divide-slate-800/80 overflow-hidden">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 divide-y divide-slate-800/80 overflow-hidden">
               {sellHighVisibleCandidates.map((candidate, idx) => {
                 const rankLabel = String(idx + 1).padStart(2, '0');
                 const visibleSignals = candidate.signals.slice(0, 3);
@@ -347,30 +347,30 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                 return (
                   <div
                     key={candidate.player.id}
-                    className="px-4 py-3 grid grid-cols-1 lg:grid-cols-12 items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+                    className="px-4 py-3 grid grid-cols-1 lg:grid-cols-12 items-center gap-3 hover:bg-slate-800 transition"
                   >
                     <div className="lg:col-span-4 flex items-center gap-3 min-w-0">
-                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400 w-5 shrink-0 tabular-nums">
+                      <span className="font-mono text-xs text-slate-400 w-5 shrink-0 tabular-nums">
                         {rankLabel}
                       </span>
                       <div className="min-w-0">
                         <button
                           type="button"
                           onClick={() => onSelectPlayer(candidate.player)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left text-sm font-semibold text-slate-900 dark:text-white hover:text-sky-700 dark:hover:text-sky-300 truncate max-w-full cursor-pointer"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left text-sm font-semibold text-white hover:text-sky-300 truncate max-w-full cursor-pointer"
                         >
                           {candidate.player.name}
                         </button>
-                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-slate-400 tabular-nums">
                           <span>{candidate.player.position}</span>
-                          <span aria-hidden="true" className="text-slate-400 dark:text-slate-400">
+                          <span aria-hidden="true" className="text-slate-400">
                             |
                           </span>
                           <span>Age {formatAge(candidate.player.age)}</span>
-                          <span aria-hidden="true" className="text-slate-400 dark:text-slate-400">
+                          <span aria-hidden="true" className="text-slate-400">
                             |
                           </span>
-                          <span className="text-amber-600 dark:text-amber-300">
+                          <span className="text-amber-300">
                             {formatStarRating(candidate.player.ability)}/
                             {formatStarRating(candidate.player.potential)}
                           </span>
@@ -379,27 +379,27 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                     </div>
 
                     <div className="lg:col-span-2 lg:text-right font-mono text-xs tabular-nums">
-                      <div className="font-semibold text-slate-900 dark:text-white">
+                      <div className="font-semibold text-white">
                         {formatCompactCurrency(candidate.currentValue, currencySymbol)}
                       </div>
                       {candidate.drawdownPct !== null && candidate.peakValue !== null ? (
-                        <div className="text-rose-600 dark:text-rose-400 mt-0.5">
+                        <div className="text-rose-400 mt-0.5">
                           Peak {formatCompactCurrency(candidate.peakValue, currencySymbol)} (-
                           {candidate.drawdownPct}%)
                         </div>
                       ) : candidate.stalledDays !== null &&
                         candidate.stalledValueRisePct !== null ? (
-                        <div className="text-amber-600 dark:text-amber-300 mt-0.5">
+                        <div className="text-amber-300 mt-0.5">
                           +{candidate.stalledValueRisePct}% · Stalled {candidate.stalledDays}d
                         </div>
                       ) : candidate.contractMonthsLeft !== null &&
                         candidate.contractMonthsLeft <= 12 ? (
-                        <div className="text-slate-600 dark:text-slate-400 mt-0.5">
+                        <div className="text-slate-400 mt-0.5">
                           Exp {candidate.contractMonthsLeft}m ·{' '}
                           {formatWeeklyWage(candidate.player.wagePw, currencySymbol)}
                         </div>
                       ) : (
-                        <div className="text-slate-500 dark:text-slate-400 mt-0.5">
+                        <div className="text-slate-400 mt-0.5">
                           {formatWeeklyWage(candidate.player.wagePw, currencySymbol)}
                         </div>
                       )}
@@ -420,7 +420,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
 
                     <div className="lg:col-span-2 flex flex-wrap items-center justify-between lg:justify-end gap-2">
                       <span
-                        className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                        className="font-mono text-xs font-semibold text-white tabular-nums px-2 py-1 rounded-lg bg-slate-800 border border-slate-700"
                         title={`${candidate.signalCount} of ${sellHighTotalSignals} sell-high timing signals triggered`}
                       >
                         {candidate.signalCount}/{sellHighTotalSignals}
@@ -429,7 +429,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onFindSimilar(candidate.player)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition whitespace-normal text-center cursor-pointer"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-100 transition whitespace-normal text-center cursor-pointer"
                         >
                           Find Similar
                         </button>
@@ -542,10 +542,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
   ];
 
   return (
-    <div
-      className="divide-y divide-slate-200/80 dark:divide-slate-800/80"
-      data-testid="transfer-decisions-view"
-    >
+    <div className="divide-y divide-slate-800/80" data-testid="transfer-decisions-view">
       <WindowTransferPlannerPanel
         audit={audit}
         shortlistByBucketCode={shortlistByBucketCode}
@@ -578,13 +575,13 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                 type="button"
                 onClick={() => toggleQueue(queue.id)}
                 aria-expanded={isOpen}
-                className="w-full min-h-[48px] surface-strip px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/70 transition cursor-pointer"
+                className="w-full min-h-[48px] surface-strip px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-800/70 transition cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   {queue.icon}
                   <div className="min-w-0">
-                    <div className="text-slate-900 dark:text-white break-words">{queue.title}</div>
-                    <div className="type-meta font-sans font-normal tracking-normal text-slate-600 dark:text-slate-400 break-words">
+                    <div className="text-white break-words">{queue.title}</div>
+                    <div className="type-meta font-sans font-normal tracking-normal text-slate-400 break-words">
                       {queue.subtitle}
                     </div>
                   </div>

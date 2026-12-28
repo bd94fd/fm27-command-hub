@@ -20,7 +20,7 @@ const DEFAULT_CACHE_STATS: SaveCacheStats = {
 };
 
 const ROW_CLASS =
-  'rounded-lg bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 px-3 py-2 flex items-start justify-between gap-3 text-xs min-w-0';
+  'rounded-lg bg-slate-800/70 border border-slate-700 px-3 py-2 flex items-start justify-between gap-3 text-xs min-w-0';
 
 function ToggleSwitch({
   checked,
@@ -46,12 +46,12 @@ function ToggleSwitch({
       onClick={onClick}
       className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
         disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
-      } ${checked ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+      } ${checked ? 'bg-emerald-500' : 'bg-slate-600'}`}
     >
       <span
         aria-hidden="true"
         className={`pointer-events-none inline-block h-5 w-5 rounded-full shadow transition-transform ${
-          checked ? 'translate-x-5 bg-slate-950' : 'translate-x-0 bg-white dark:bg-slate-200'
+          checked ? 'translate-x-5 bg-slate-950' : 'translate-x-0 bg-slate-200'
         }`}
       />
     </button>
@@ -163,55 +163,46 @@ export default function DesktopPrivacyDiagnostics({
     <div className="space-y-3">
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 shrink-0">
-            Local Storage
-          </span>
-          <span
-            title={compactSummaryText}
-            className="text-xs text-slate-600 dark:text-slate-400 text-right min-w-0"
-          >
+          <span className="text-xs font-semibold text-slate-100 shrink-0">Local Storage</span>
+          <span title={compactSummaryText} className="text-xs text-slate-400 text-right min-w-0">
             {compactSummaryText}
           </span>
         </div>
-        <p className="text-xs leading-snug text-slate-600 dark:text-slate-400">
-          {cacheSummary.subline}
-        </p>
+        <p className="text-xs leading-snug text-slate-400">{cacheSummary.subline}</p>
         <div className="space-y-2">
           <div className={ROW_CLASS}>
-            <span className="text-slate-600 dark:text-slate-400 shrink-0">Cached Saves</span>
+            <span className="text-slate-400 shrink-0">Cached Saves</span>
             <span
               title={savesValueText}
-              className="font-semibold text-slate-900 dark:text-slate-100 text-right break-words min-w-0"
+              className="font-semibold text-slate-100 text-right break-words min-w-0"
             >
               {savesValueText}
             </span>
           </div>
           <div className={ROW_CLASS}>
-            <span className="text-slate-600 dark:text-slate-400 shrink-0">Save Journey</span>
+            <span className="text-slate-400 shrink-0">Save Journey</span>
             <span
               title={snapshotsValueText}
-              className="font-semibold text-slate-900 dark:text-slate-100 text-right break-words min-w-0"
+              className="font-semibold text-slate-100 text-right break-words min-w-0"
             >
               {snapshotsValueText}
             </span>
           </div>
           <div className={ROW_CLASS}>
-            <span className="text-slate-600 dark:text-slate-400 shrink-0">Storage Protection</span>
+            <span className="text-slate-400 shrink-0">Storage Protection</span>
             <span
               title={protectionValueText}
               className={`font-semibold text-right break-words min-w-0 ${
                 cacheSummary.storagePersistence === 'persisted'
-                  ? 'text-emerald-700 dark:text-emerald-300'
-                  : 'text-slate-900 dark:text-slate-100'
+                  ? 'text-emerald-300'
+                  : 'text-slate-100'
               }`}
             >
               {protectionValueText}
             </span>
           </div>
         </div>
-        <p className="text-xs leading-snug text-slate-600 dark:text-slate-400">
-          {cacheSummary.offlineNote}
-        </p>
+        <p className="text-xs leading-snug text-slate-400">{cacheSummary.offlineNote}</p>
         {!isDemoMode && cacheSummary.hasLocalData && onResetMemory && (
           <button
             type="button"
@@ -222,7 +213,7 @@ export default function DesktopPrivacyDiagnostics({
             title={
               isClearingMemory ? 'Clearing saved data…' : 'Clear saved campaign data on this device'
             }
-            className="w-full min-h-[36px] px-3 py-2 rounded-lg border border-rose-300 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 flex items-center justify-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="w-full min-h-[36px] px-3 py-2 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 flex items-center justify-center gap-2 text-xs font-semibold text-rose-300 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {isClearingMemory ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
@@ -236,15 +227,15 @@ export default function DesktopPrivacyDiagnostics({
 
       {onToggleDeveloperDiagnostics && (
         <>
-          <div role="separator" className="border-t border-slate-200 dark:border-slate-800" />
+          <div role="separator" className="border-t border-slate-800" />
           <div className="flex items-center justify-between gap-3 py-1">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+              <div className="text-xs font-semibold text-slate-100 leading-snug">
                 Developer diagnostics
               </div>
               <div
                 id="desktop-developer-diagnostics-note"
-                className="text-xs text-slate-600 dark:text-slate-400 leading-snug mt-1"
+                className="text-xs text-slate-400 leading-snug mt-1"
               >
                 Show save verification cards and calibration lab
               </div>

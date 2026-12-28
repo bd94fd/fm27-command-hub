@@ -142,13 +142,13 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
   return (
     <div data-testid="league-trajectory-chart" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+        <div className="text-xs text-slate-400 font-mono tabular-nums">
           {competitionName} · Matchday {currentMd} of {maxMd}
         </div>
         <div
           role="group"
           aria-label="Season trajectory chart mode"
-          className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+          className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
         >
           <button
             type="button"
@@ -156,8 +156,8 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
             onClick={() => setMode('points')}
             className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               mode === 'points'
-                ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                : 'text-slate-400 hover:text-white'
             }`}
           >
             Points Race
@@ -168,8 +168,8 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
             onClick={() => setMode('position')}
             className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               mode === 'position'
-                ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                : 'text-slate-400 hover:text-white'
             }`}
           >
             Matchday Position
@@ -225,7 +225,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                         y1={y}
                         x2={padL + plotW}
                         y2={y}
-                        className="stroke-slate-200 dark:stroke-slate-800"
+                        className="stroke-slate-800"
                         strokeWidth={1}
                       />
                       <text
@@ -233,7 +233,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                         y={y + 4}
                         textAnchor="end"
                         fontSize={12}
-                        className="fill-slate-500 dark:fill-slate-400 font-mono"
+                        className="fill-slate-400 font-mono"
                       >
                         {tick}
                       </text>
@@ -247,7 +247,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                   y1={padT}
                   x2={xForMd(currentMd)}
                   y2={padT + plotH}
-                  className="stroke-slate-400 dark:stroke-slate-600"
+                  className="stroke-slate-600"
                   strokeWidth={1}
                   strokeDasharray="3,3"
                 />
@@ -256,7 +256,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                   y={padT - 4}
                   textAnchor="middle"
                   fontSize={12}
-                  className="fill-slate-600 dark:fill-slate-300 font-mono"
+                  className="fill-slate-300 font-mono"
                 >
                   MD{currentMd}
                 </text>
@@ -282,7 +282,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                     y={padT + plotH + 18}
                     textAnchor="middle"
                     fontSize={12}
-                    className="fill-slate-500 dark:fill-slate-400 font-mono"
+                    className="fill-slate-400 font-mono"
                   >
                     {md}
                   </text>
@@ -332,7 +332,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                           cy={yForVal(mode === 'points' ? activePt.points : activePt.position)}
                           r={s.isManagedClub ? 4 : 3}
                           fill={s.color}
-                          className="stroke-white dark:stroke-slate-900"
+                          className="stroke-slate-900"
                           strokeWidth={1.5}
                         />
                       )}
@@ -366,7 +366,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
         </ResponsiveChartFrame>
 
         {/* Interactive Tooltip Summary Strip & Companion Keyboard Stepper */}
-        <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div
             data-testid="trajectory-tooltip"
             role="status"
@@ -374,17 +374,13 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
             aria-atomic="true"
             className="min-w-0 flex-1 flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums"
           >
-            <span className="font-semibold text-slate-900 dark:text-white">
-              Matchday {activeMd}
-            </span>
+            <span className="font-semibold text-white">Matchday {activeMd}</span>
             <div className="flex flex-wrap items-center gap-3">
               {tooltipRows.map((row) => (
                 <span
                   key={row.clubUid}
                   className={
-                    row.isManagedClub
-                      ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                      : 'text-slate-700 dark:text-slate-300'
+                    row.isManagedClub ? 'font-semibold text-emerald-400' : 'text-slate-300'
                   }
                 >
                   {row.clubName}:{' '}
@@ -416,17 +412,17 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-slate-400">
         <div className="flex flex-wrap items-center gap-3">
           {styledSeries.map((s) => (
             <span
               key={`leg-${s.clubUid}`}
               className={`inline-flex items-center gap-1.5 ${
                 s.isManagedClub
-                  ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                  ? 'font-semibold text-emerald-400'
                   : s.isNextOpponent
-                    ? 'font-semibold text-amber-700 dark:text-amber-400'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'font-semibold text-amber-400'
+                    : 'text-slate-300'
               }`}
             >
               <span
@@ -441,7 +437,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
           ))}
         </div>
         {mode === 'points' && managedSeries?.projectedPoints !== null && maxMd > currentMd && (
-          <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1.5 text-emerald-400">
             <span
               aria-hidden="true"
               className="inline-block w-3 h-0 border-t-2 border-dashed border-emerald-500"

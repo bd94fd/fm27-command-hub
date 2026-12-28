@@ -86,13 +86,13 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 space-y-3">
+    <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 sm:p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+          <SectionHeading level={2} scale="section" className="text-white">
             Pitch Zone Strength Heatmap
           </SectionHeading>
-          <p className="type-body text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-400">
             Select any zone to inspect real squad cover &amp; top star rating
           </p>
         </div>
@@ -141,13 +141,13 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
 
         {/* Selected Zone Drill-Down */}
         {activeZone && (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-3">
+          <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                <div className="text-sm font-bold text-white">
                   {activeZone.label} ({activeZone.code})
                 </div>
-                <div className="type-meta font-mono text-slate-500 dark:text-slate-400">
+                <div className="type-meta font-mono text-slate-400">
                   {activeZone.count} player{activeZone.count === 1 ? '' : 's'}
                   {activeZone.avgStars !== null ? ` · Avg ${activeZone.avgStars.toFixed(1)}★` : ''}
                 </div>
@@ -158,7 +158,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
             </div>
 
             {activeZone.players.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-400">
                 No squad players currently cover {activeZone.label} in this save.
               </p>
             ) : (
@@ -168,13 +168,11 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
                     key={p.id}
                     type="button"
                     onClick={() => onSelectPlayer?.(p)}
-                    className="w-full min-h-[44px] rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition"
+                    className="w-full min-h-[44px] rounded-lg border border-slate-800 bg-slate-900 hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {p.name}
-                      </div>
-                      <div className="type-meta font-mono text-slate-500 dark:text-slate-400 truncate">
+                      <div className="text-xs font-bold text-white truncate">{p.name}</div>
+                      <div className="type-meta font-mono text-slate-400 truncate">
                         {p.position} · {formatAge(p.age)}y ·{' '}
                         {formatWeeklyWage(p.wagePw, currencySymbol)}
                       </div>

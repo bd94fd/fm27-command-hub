@@ -206,7 +206,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
   return (
     <form
       onSubmit={onSubmit}
-      className="sticky bottom-0 z-10 desktop-shell:static bg-white/95 dark:bg-slate-900/95 desktop-shell:bg-transparent desktop-shell:dark:bg-transparent backdrop-blur desktop-shell:backdrop-blur-none pt-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] desktop-shell:p-0 space-y-1.5 desktop-shell:space-y-2"
+      className="sticky bottom-0 z-10 desktop-shell:static bg-slate-900/95 desktop-shell:bg-transparent backdrop-blur desktop-shell:backdrop-blur-none pt-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] desktop-shell:p-0 space-y-1.5 desktop-shell:space-y-2"
     >
       <div className="flex items-end gap-1.5 sm:gap-2">
         <input
@@ -233,16 +233,14 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
             controlsId="analyst-composer-attach-menu"
             className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               attachMenuOpen
-                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
-                : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700'
+                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                : 'text-slate-200 bg-slate-800 hover:bg-slate-700 border-slate-700'
             }`}
           >
             <Plus
               aria-hidden="true"
               className={`w-5 h-5 transition-transform ${
-                attachMenuOpen
-                  ? 'rotate-45 text-emerald-600 dark:text-emerald-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
+                attachMenuOpen ? 'rotate-45 text-emerald-400' : 'text-emerald-400'
               }`}
             />
           </DisclosureButton>
@@ -254,7 +252,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
               role="menu"
               aria-label="Attach or paste"
               tabIndex={-1}
-              className="absolute left-0 bottom-full mb-2 z-50 w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-black/20 dark:shadow-black/60 p-1.5 space-y-1 focus:outline-none"
+              className="absolute left-0 bottom-full mb-2 z-50 w-52 rounded-xl border border-slate-700 bg-slate-900 shadow-xl shadow-black/60 p-1.5 space-y-1 focus:outline-none"
             >
               <button
                 type="button"
@@ -264,12 +262,9 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
                   handleImportClick();
                 }}
                 aria-label="Import .fm / View / Image"
-                className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
-                <Upload
-                  aria-hidden="true"
-                  className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-                />
+                <Upload aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>Import .fm / View / Image</span>
               </button>
               <button
@@ -280,12 +275,9 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
                   onPasteButtonClick();
                 }}
                 aria-label="Paste text or screenshot"
-                className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
-                <ClipboardPaste
-                  aria-hidden="true"
-                  className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"
-                />
+                <ClipboardPaste aria-hidden="true" className="w-4 h-4 text-sky-400 shrink-0" />
                 <span>Paste</span>
               </button>
             </div>
@@ -298,9 +290,9 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           onClick={handleImportClick}
           aria-label="Import .fm / View / Image"
           title="Import .fm save, exported squad view (.html, .rtf, .csv), or screenshot"
-          className="hidden desktop-shell:inline-flex min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg cursor-pointer transition shrink-0"
+          className="hidden desktop-shell:inline-flex min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg cursor-pointer transition shrink-0"
         >
-          <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <Upload className="w-4 h-4 text-emerald-400" />
           <span>Import .fm / View / Image</span>
         </button>
 
@@ -309,9 +301,9 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           onClick={onPasteButtonClick}
           aria-label="Paste text or screenshot"
           title="Paste text or a screenshot from your clipboard"
-          className="hidden desktop-shell:inline-flex min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg cursor-pointer transition shrink-0"
+          className="hidden desktop-shell:inline-flex min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg cursor-pointer transition shrink-0"
         >
-          <ClipboardPaste className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+          <ClipboardPaste className="w-4 h-4 text-sky-400" />
           <span className="hidden desktop-shell:inline">Paste</span>
         </button>
 
@@ -329,7 +321,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           onChange={(e) => updateMessageInput(e.target.value)}
           onKeyDown={handleTextareaKeyDown}
           onPaste={onTextareaPaste}
-          className="flex-1 min-w-0 min-h-[62px] short-viewport:min-h-[44px] desktop-shell:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base desktop-shell:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+          className="flex-1 min-w-0 min-h-[62px] short-viewport:min-h-[44px] desktop-shell:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base desktop-shell:text-xs leading-snug bg-slate-950 border border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
         />
 
         <PrimaryButton
@@ -346,16 +338,14 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
 
       {hasLoadedSave && (
         <div className="space-y-1.5">
-          <p className="type-meta text-slate-600 dark:text-slate-400 leading-snug">
-            {PRIVACY_COPY.analystCloudNotice}
-          </p>
+          <p className="type-meta text-slate-400 leading-snug">{PRIVACY_COPY.analystCloudNotice}</p>
           <div className="flex items-center justify-between gap-2 type-meta">
             <button
               type="button"
               onClick={() => setShowSyncOptions((prev) => !prev)}
               aria-expanded={showSyncOptions}
               aria-controls="analyst-composer-sync-options"
-              className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>
@@ -365,8 +355,8 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
                 syncStatusWarning
                   ? `${getStatusTextClass('warning')} font-medium`
                   : fullSyncHighlighted
-                    ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'text-emerald-400 font-semibold'
+                    : 'text-slate-400'
               }`}
             >
               {syncStatusLabel}
@@ -377,12 +367,12 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
             id="analyst-composer-sync-options"
             className={`${
               showSyncOptions ? 'flex' : 'hidden'
-            } flex-wrap items-center justify-between gap-2 type-meta text-slate-600 dark:text-slate-400`}
+            } flex-wrap items-center justify-between gap-2 type-meta text-slate-400`}
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <label
                 htmlFor="fm-ondevice-composer-toggle"
-                className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
+                className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-200"
               >
                 <input
                   id="fm-ondevice-composer-toggle"
@@ -395,7 +385,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
               </label>
               <label
                 htmlFor="fm-fast-sync-composer-toggle"
-                className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
+                className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-200"
               >
                 <input
                   id="fm-fast-sync-composer-toggle"
@@ -409,9 +399,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
               </label>
             </div>
             {decodeTarget === 'server' && (
-              <p className="w-full type-meta text-amber-700 dark:text-amber-300">
-                {DECODE_HELP.server}
-              </p>
+              <p className="w-full type-meta text-amber-300">{DECODE_HELP.server}</p>
             )}
           </div>
         </div>

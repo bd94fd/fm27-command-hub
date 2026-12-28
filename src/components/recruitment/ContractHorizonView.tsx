@@ -113,7 +113,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
             No players in the selected contract horizon tier.
           </div>
         ) : (
-          <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
+          <div className="divide-y divide-slate-800/80">
             {visibleList.map((item) => {
               const p = item.player;
               const horizonTone =

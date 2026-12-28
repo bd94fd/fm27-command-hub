@@ -53,15 +53,15 @@ export const KpiTile: React.FC<KpiTileProps> = ({
   badge,
   size = 'primary',
   valueTitle,
-  valueClassName = 'text-slate-900 dark:text-white',
-  sublabelClassName = 'text-slate-500 dark:text-slate-400',
+  valueClassName = 'text-white',
+  sublabelClassName = 'text-slate-400',
   className = '',
 }) => (
   <div
     className={`rounded-xl border surface-recessed p-3 sm:p-4 min-w-0 flex flex-col justify-between ${className}`.trim()}
   >
     <div className="flex items-center justify-between gap-1.5 min-w-0">
-      <div className="flex items-center gap-1.5 min-w-0 flex-1 type-label text-slate-500 dark:text-slate-400 leading-tight">
+      <div className="flex items-center gap-1.5 min-w-0 flex-1 type-label text-slate-400 leading-tight">
         {icon && <span className="shrink-0">{icon}</span>}
         <span
           className="whitespace-normal break-words sm:truncate"

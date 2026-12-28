@@ -145,13 +145,13 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-2.5">
+    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2.5">
       {/* Categorical Row 1: Position Group & Squad Status */}
       <div className="flex flex-wrap items-center gap-2">
         <div
           role="group"
           aria-label="Position group filter"
-          className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full overflow-x-auto"
+          className="flex items-center gap-1 p-0.5 bg-slate-800 rounded-lg max-w-full overflow-x-auto"
         >
           {(['ALL', 'GK', 'DEF', 'MID', 'FWD'] as const).map((grp) => (
             <ToggleButton
@@ -160,8 +160,8 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               onClick={() => setPosFilter(grp)}
               className={`target-min inline-flex items-center justify-center px-2 py-1 type-meta font-semibold rounded-md transition cursor-pointer ${
                 posFilter === grp
-                  ? 'bg-white dark:bg-slate-900 text-emerald-500 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-slate-900 text-emerald-500 shadow-xs'
+                  : 'text-slate-400 hover:text-slate-100'
               }`}
             >
               {grp}
@@ -172,7 +172,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
         <div
           role="group"
           aria-label="Squad status filter"
-          className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full overflow-x-auto"
+          className="flex items-center gap-1 p-0.5 bg-slate-800 rounded-lg max-w-full overflow-x-auto"
         >
           {(['ALL', 'Starter', 'Rotation', 'Youth', 'Surplus'] as const).map((st) => (
             <ToggleButton
@@ -181,8 +181,8 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               onClick={() => setStatusFilter(st)}
               className={`target-min inline-flex items-center justify-center px-2 py-1 type-meta font-medium rounded-md transition whitespace-nowrap cursor-pointer ${
                 statusFilter === st
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-slate-900 text-slate-100 shadow-xs'
+                  : 'text-slate-400 hover:text-slate-100'
               }`}
             >
               {st}
@@ -196,7 +196,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
         <div
           role="group"
           aria-label="Availability filter"
-          className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full overflow-x-auto"
+          className="flex items-center gap-1 p-0.5 bg-slate-800 rounded-lg max-w-full overflow-x-auto"
         >
           {(
             [
@@ -212,8 +212,8 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               onClick={() => setAvailabilityFilter(opt.id)}
               className={`target-min inline-flex items-center justify-center px-2 py-1 type-meta font-medium rounded-md transition whitespace-nowrap cursor-pointer ${
                 availabilityFilter === opt.id
-                  ? 'bg-white dark:bg-slate-900 text-emerald-500 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-slate-900 text-emerald-500 shadow-xs'
+                  : 'text-slate-400 hover:text-slate-100'
               }`}
             >
               {opt.label}
@@ -226,7 +226,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
             aria-label="Filter by contract expiry year"
             value={expiryYearFilter}
             onChange={(e) => setExpiryYearFilter(e.target.value)}
-            className="target-min px-2.5 py-1 type-meta font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg max-w-full"
+            className="target-min px-2.5 py-1 type-meta font-medium bg-slate-900 text-slate-100 border border-slate-700 rounded-lg max-w-full"
           >
             <option value="ALL">Expiry: All Years</option>
             {availableExpiryYears.map((yr) => (
@@ -238,7 +238,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
         )}
       </div>
 
-      <hr className="border-slate-200 dark:border-slate-800" />
+      <hr className="border-slate-800" />
 
       {/* Section 1 & 2: Core Numeric Ranges & Dual-Phase FM27 Roles */}
       <div className="space-y-2 text-xs">
@@ -261,7 +261,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
         />
       </div>
 
-      <hr className="border-slate-200 dark:border-slate-800" />
+      <hr className="border-slate-800" />
 
       {/* Section 3: Composable 47-Attribute Threshold Rules + Reset */}
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -276,7 +276,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
           <button
             type="button"
             onClick={handleResetFilters}
-            className="target-min px-3 py-1 rounded-lg border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 dark:text-rose-300 text-xs font-semibold transition cursor-pointer shrink-0"
+            className="target-min px-3 py-1 rounded-lg border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-semibold transition cursor-pointer shrink-0"
           >
             Reset Filters
           </button>

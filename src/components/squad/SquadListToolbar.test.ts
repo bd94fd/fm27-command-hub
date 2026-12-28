@@ -185,7 +185,7 @@ test('R744: SquadListToolbar removes lg:flex-nowrap, enforces Search/Sort deskto
   assert.ok(unitGroupMatch, 'Expected Squad unit filter group markup');
   assert.match(
     unitGroupMatch[0],
-    /aria-pressed="true"[^>]*bg-emerald-600\/15 dark:bg-emerald-600\/20 border-emerald-500\/60 text-emerald-800 dark:text-emerald-300/,
+    /aria-pressed="true"[^>]*bg-emerald-600\/20 border-emerald-500\/60 text-emerald-300/,
   );
   assert.doesNotMatch(unitGroupMatch[0], /\bbg-emerald-700\b/);
   assert.doesNotMatch(unitGroupMatch[0], /\bdark:bg-emerald-500\b/);

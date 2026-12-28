@@ -267,11 +267,11 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   const strategyAndMetricsBlock = (
     <div className="space-y-3">
       {layoutMode === 'rail' && !hideRailHeading && (
-        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80">
-          <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
+          <SectionHeading level={2} scale="section" className="text-white">
             Club Strategy &amp; Finances
           </SectionHeading>
-          <span className="type-meta font-mono text-slate-500 dark:text-slate-400">{saveDate}</span>
+          <span className="type-meta font-mono text-slate-400">{saveDate}</span>
         </div>
       )}
 
@@ -293,7 +293,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               {clubProfile.strategyHeadline}
             </span>
           </div>
-          <ul className="space-y-0.5 type-meta text-slate-600 dark:text-slate-300">
+          <ul className="space-y-0.5 type-meta text-slate-300">
             {clubProfile.strategyBullets.map((b, idx) => (
               <li key={idx} className="flex items-start gap-1.5">
                 <span className="text-slate-500">•</span>
@@ -366,24 +366,24 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       />
 
       {competitionRules && registrationCheck && hasPlayers && (
-        <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1 text-xs">
+        <div className="pt-2 border-t border-slate-800/80 space-y-1 text-xs">
           <div className="flex flex-wrap items-center gap-1.5 font-semibold">
-            <span className="type-label text-slate-500 dark:text-slate-400">
+            <span className="type-label text-slate-400">
               Registration · {competitionRules.competitionName || 'League'}
             </span>
             {competitionRules.maxSquadSize !== null && (
-              <span className="font-mono text-slate-700 dark:text-slate-200">
+              <span className="font-mono text-slate-200">
                 {registrationCheck.countableSenior} / {competitionRules.maxSquadSize} Senior
                 {competitionRules.u21Exempt ? ` (${registrationCheck.u21Count} U21)` : ''}
               </span>
             )}
           </div>
           {registrationCheck.overLimit && (
-            <p className="text-rose-700 dark:text-rose-300 text-xs font-bold">
+            <p className="text-rose-300 text-xs font-bold">
               OVER LIMIT — trim or loan senior squad before registration lock
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 type-meta font-mono text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 type-meta font-mono text-slate-400">
             {competitionRules.minHomegrownClub !== null && (
               <span>Min HGC: {competitionRules.minHomegrownClub}</span>
             )}
@@ -470,7 +470,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 <SectionHeading
                   level={isMobileMd && !showMobileStrategy ? 2 : 1}
                   scale="page"
-                  className="text-slate-900 dark:text-white flex items-center gap-2 truncate"
+                  className="text-white flex items-center gap-2 truncate"
                 >
                   <Briefcase className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-400 shrink-0" />
                   <span className="truncate">
@@ -490,7 +490,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                     <div
                       role="group"
                       aria-label="Squad audit scope"
-                      className="flex flex-wrap items-center gap-0.5 p-0.5 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800 min-w-0 max-w-full desktop-shell:shrink-0"
+                      className="flex flex-wrap items-center gap-0.5 p-0.5 rounded-lg surface-recessed border border-slate-800 min-w-0 max-w-full desktop-shell:shrink-0"
                     >
                       <button
                         type="button"
@@ -498,8 +498,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                         onClick={() => setIncludeYouthInAudit(false)}
                         className={`min-h-[44px] desktop-shell:min-h-[32px] max-w-full px-2 py-1 rounded-md border type-meta font-semibold transition cursor-pointer whitespace-normal text-center leading-tight ${
                           !includeYouthInAudit
-                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                            : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            : 'border-transparent text-slate-400 hover:text-slate-200'
                         }`}
                       >
                         First Team ({firstTeamPlayers.length})
@@ -510,8 +510,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                         onClick={() => setIncludeYouthInAudit(true)}
                         className={`min-h-[44px] desktop-shell:min-h-[32px] max-w-full px-2 py-1 rounded-md border type-meta font-semibold transition cursor-pointer whitespace-normal text-center leading-tight ${
                           includeYouthInAudit
-                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                            : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            : 'border-transparent text-slate-400 hover:text-slate-200'
                         }`}
                       >
                         All Squad ({players.length})
@@ -524,7 +524,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                       type="button"
                       onClick={() => onOpenKnowledgeBase('recruitment SCR contracts')}
                       aria-label="FM27 Why — Open FM27 Knowledge Base for Recruitment, SCR & Contracts"
-                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white type-meta font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:text-white type-meta font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <BookOpen className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                       <span>FM27 Why</span>
@@ -554,7 +554,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               summaryContent={
                 <>
                   {clubProfile.isInDebt && (
-                    <TrendingDown className="h-3.5 w-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                    <TrendingDown className="h-3.5 w-3.5 text-rose-400 shrink-0" />
                   )}
                   <span className="font-mono tabular-nums shrink-0">
                     {clubProfile.balanceLabel}
@@ -581,7 +581,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   }
 
   return (
-    <div className="rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2 sm:p-5 flex flex-col gap-2 sm:gap-4">
+    <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2 sm:p-5 flex flex-col gap-2 sm:gap-4">
       {isMobileMd && !showMobileStrategy && (
         <SectionHeading level={1} scale="page" className="sr-only desktop-shell:hidden">
           {sectionTitle}
@@ -603,7 +603,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           summaryContent={
             <>
               {clubProfile.isInDebt && (
-                <TrendingDown className="h-3.5 w-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                <TrendingDown className="h-3.5 w-3.5 text-rose-400 shrink-0" />
               )}
               <span className="font-mono tabular-nums shrink-0">{clubProfile.balanceLabel}</span>
               <span className="text-slate-400 shrink-0">·</span>
@@ -658,7 +658,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   onClick={() => setIncludeYouthInAudit(false)}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     !includeYouthInAudit
-                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
                       : 'border border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -669,7 +669,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   onClick={() => setIncludeYouthInAudit(true)}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     includeYouthInAudit
-                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
                       : 'border border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >

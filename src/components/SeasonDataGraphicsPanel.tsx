@@ -67,14 +67,11 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* Chart 1: Match-by-Match Goal Margin Strip */}
-      <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
+      <article className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Flame
-              className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-              aria-hidden="true"
-            />
-            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+            <Flame className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <SectionHeading level={3} scale="card" className="text-white">
               Match-by-Match Goal Margin
             </SectionHeading>
           </div>
@@ -86,7 +83,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
         </div>
 
         {graphics.goalMargins.length === 0 ? (
-          <p className="type-body text-slate-500 dark:text-slate-400 py-8 text-center">
+          <p className="type-body text-slate-400 py-8 text-center">
             {statsPending
               ? 'Match-by-match goal margins await a Full Sync.'
               : 'No competitive match scores recorded for the active season yet.'}
@@ -217,13 +214,13 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               <div
                 role="status"
                 aria-live="polite"
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
               >
-                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <span className="text-xs font-semibold text-slate-100">
                   M{activeGoalMargin.matchNumber} vs {activeGoalMargin.opponent} (
                   {activeGoalMargin.venue})
                 </span>
-                <span className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums">
+                <span className="font-mono type-meta text-slate-300 tabular-nums">
                   {activeGoalMargin.score} ({formatMargin(activeGoalMargin.margin)}) ·{' '}
                   {formatDisplayDate(activeGoalMargin.date)}
                 </span>
@@ -249,14 +246,11 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
       </article>
 
       {/* Chart 2: Monthly Points Bars */}
-      <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
+      <article className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BarChart3
-              className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"
-              aria-hidden="true"
-            />
-            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+            <BarChart3 className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
+            <SectionHeading level={3} scale="card" className="text-white">
               Monthly Points Breakdown
             </SectionHeading>
           </div>
@@ -268,7 +262,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
         </div>
 
         {graphics.monthlyPoints.length === 0 ? (
-          <p className="type-body text-slate-500 dark:text-slate-400 py-8 text-center">
+          <p className="type-body text-slate-400 py-8 text-center">
             {statsPending
               ? 'Monthly points totals await a Full Sync.'
               : 'No dated competitive matches available for monthly grouping.'}
@@ -399,12 +393,12 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               <div
                 role="status"
                 aria-live="polite"
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
               >
-                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <span className="text-xs font-semibold text-slate-100">
                   {activeMonth.label} ({activeMonth.wins}-{activeMonth.draws}-{activeMonth.losses})
                 </span>
-                <span className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums">
+                <span className="font-mono type-meta text-slate-300 tabular-nums">
                   {activeMonth.points} pts · {activeMonth.ppg.toFixed(2)} PPG · GF{' '}
                   {activeMonth.goalsFor}:GA {activeMonth.goalsAgainst}
                 </span>
@@ -430,14 +424,11 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
       </article>
 
       {/* Chart 3: 6-Match Rolling PPG Wave */}
-      <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
+      <article className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <TrendingUp
-              className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-              aria-hidden="true"
-            />
-            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+            <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <SectionHeading level={3} scale="card" className="text-white">
               6-Match Rolling PPG Wave
             </SectionHeading>
           </div>
@@ -449,7 +440,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
         </div>
 
         {graphics.rollingPpg.length === 0 ? (
-          <p className="type-body text-slate-500 dark:text-slate-400 py-8 text-center">
+          <p className="type-body text-slate-400 py-8 text-center">
             {statsPending
               ? '6-match rolling PPG awaits match records from a Full Sync.'
               : `Play at least ${graphics.rollingWindowSize} competitive matches to chart the 6-match rolling PPG wave (${graphics.competitiveCount} logged so far).`}
@@ -600,7 +591,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               }}
             </ResponsiveChartFrame>
 
-            <div className="flex flex-wrap items-center gap-3 font-mono type-meta text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-3 font-mono type-meta text-slate-400">
               <span className="inline-flex items-center gap-1">
                 <span className="w-3 h-0.5 bg-emerald-400 inline-block" aria-hidden="true" />
                 Rolling 6M
@@ -623,12 +614,12 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               <div
                 role="status"
                 aria-live="polite"
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
               >
-                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <span className="text-xs font-semibold text-slate-100">
                   M{activeRolling.matchNumber} vs {activeRolling.opponent} ({activeRolling.score})
                 </span>
-                <span className="font-mono type-meta text-emerald-700 dark:text-emerald-300 tabular-nums">
+                <span className="font-mono type-meta text-emerald-300 tabular-nums">
                   {activeRolling.rollingPpg.toFixed(2)} PPG ({activeRolling.windowPoints} pts / 6M)
                 </span>
               </div>
@@ -653,11 +644,11 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
       </article>
 
       {/* Chart 4: League GF vs GA Attack/Defence Scatter */}
-      <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
+      <article className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Crosshair className="w-4 h-4 text-amber-500 shrink-0" aria-hidden="true" />
-            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+            <SectionHeading level={3} scale="card" className="text-white">
               League Attack vs Defence (GF vs GA)
             </SectionHeading>
           </div>
@@ -669,7 +660,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
         </div>
 
         {graphics.attackDefenceScatter.length < 2 ? (
-          <p className="type-body text-slate-500 dark:text-slate-400 py-8 text-center">
+          <p className="type-body text-slate-400 py-8 text-center">
             {statsPending
               ? 'League attack vs defence comparison awaits full league table data from a Full Sync.'
               : 'Load a save with full league table rows to compare your attack (GF) and defence (GA) against the division.'}
@@ -837,7 +828,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
 
             <div
               data-testid="attack-defence-scatter-legend"
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono type-meta text-slate-500 dark:text-slate-400"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono type-meta text-slate-400"
             >
               <span className="inline-flex items-center gap-1.5">
                 <span
@@ -867,7 +858,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                 />
                 Median lines
               </span>
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-slate-400">
                 Top-right = high GF, low GA (lower GA is better)
               </span>
             </div>
@@ -876,13 +867,13 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               <div
                 role="status"
                 aria-live="polite"
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
               >
-                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <span className="text-xs font-semibold text-slate-100">
                   #{activeScatterClub.position} {activeScatterClub.clubName}
                   {activeScatterClub.isManagedClub ? ' (You)' : ''}
                 </span>
-                <span className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums">
+                <span className="font-mono type-meta text-slate-300 tabular-nums">
                   GF {activeScatterClub.goalsFor} · GA {activeScatterClub.goalsAgainst} ·{' '}
                   {activeScatterClub.points} pts
                 </span>

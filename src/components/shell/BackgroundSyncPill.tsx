@@ -29,8 +29,8 @@ export const BackgroundSyncPill = React.memo(function BackgroundSyncPill({
         <RefreshCw
           className={`w-3.5 h-3.5 shrink-0 ${
             status.paused
-              ? 'text-amber-500 dark:text-amber-400'
-              : 'text-emerald-600 dark:text-emerald-400 animate-spin motion-reduce:animate-none'
+              ? 'text-amber-400'
+              : 'text-emerald-400 animate-spin motion-reduce:animate-none'
           }`}
         />
         <span className="truncate">
@@ -44,8 +44,8 @@ export const BackgroundSyncPill = React.memo(function BackgroundSyncPill({
         onClick={() => onOpenSync()}
         className={`shrink-0 min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2.5 py-1 rounded-lg md:rounded-md type-meta font-semibold border cursor-pointer whitespace-nowrap ${
           status.paused
-            ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-100 border-amber-500/40'
-            : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-900 dark:text-emerald-100 border-emerald-500/40'
+            ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border-amber-500/40'
+            : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-100 border-emerald-500/40'
         }`}
       >
         {status.paused ? 'Resume' : 'View Sync'}

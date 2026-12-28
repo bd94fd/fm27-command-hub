@@ -64,8 +64,8 @@ export function DataTable<T>({
   rowAriaCurrent,
   containerClassName = 'overflow-x-auto overflow-y-auto max-h-[70vh]',
   tableClassName = 'w-full text-left text-xs border-collapse',
-  theadClassName = 'sticky top-0 z-20 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs type-label text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800',
-  tbodyClassName = 'divide-y divide-slate-200 dark:divide-slate-800/80',
+  theadClassName = 'sticky top-0 z-20 bg-slate-900/95 backdrop-blur-xs type-label text-slate-400 border-b border-slate-800',
+  tbodyClassName = 'divide-y divide-slate-800/80',
   scrollContainerRef,
   onScroll,
   bare = false,
@@ -132,11 +132,11 @@ export function DataTable<T>({
             const isRight = col.align === 'right';
             const stickyCls = col.stickyLeft
               ? col.stickyLeftBreakpoint === 'sm'
-                ? `sticky top-0 ${col.stickyLeftClassName ?? 'sm:left-0'} z-20 sm:z-30 bg-slate-100/95 dark:bg-slate-900/95`
+                ? `sticky top-0 ${col.stickyLeftClassName ?? 'sm:left-0'} z-20 sm:z-30 bg-slate-900/95`
                 : col.stickyLeftClassName
-                  ? `sticky top-0 ${col.stickyLeftClassName} z-30 bg-slate-100/95 dark:bg-slate-900/95`
-                  : 'sticky top-0 left-0 z-30 bg-slate-100/95 dark:bg-slate-900/95'
-              : 'sticky top-0 z-20 bg-slate-100/95 dark:bg-slate-900/95';
+                  ? `sticky top-0 ${col.stickyLeftClassName} z-30 bg-slate-900/95`
+                  : 'sticky top-0 left-0 z-30 bg-slate-900/95'
+              : 'sticky top-0 z-20 bg-slate-900/95';
             return (
               <th
                 key={col.id}

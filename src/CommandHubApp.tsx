@@ -1694,7 +1694,7 @@ export function CommandHubApp({
       >
         <RecruitmentDossierProvider value={recruitmentDossier}>
           <CompareTrayProvider>
-            <div className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+            <div className="min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col">
               <AppHeaderChrome
                 anyOverlayOpen={anyOverlayOpen}
                 isKeyboardOpen={isKeyboardOpen}
@@ -1918,7 +1918,7 @@ export function CommandHubApp({
                 onRemovePlayersFromShortlist={recruitment.removePlayersFromShortlist}
               />
 
-              <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex-row items-center justify-between gap-2">
+              <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-800 text-xs text-slate-400 flex-row items-center justify-between gap-2">
                 <span>
                   FM27 Command Hub · Football Manager 27 ({VERIFIED_FM27_PATCH_LABEL} Verified
                   Knowledge Base)

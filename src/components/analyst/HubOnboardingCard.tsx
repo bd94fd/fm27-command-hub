@@ -31,9 +31,7 @@ import { InlineAiErrorBanner } from '../InlineAiErrorBanner';
 export const SquadViewExportGuideBody: React.FC<{ inline?: boolean }> = ({ inline = false }) => (
   <div
     className={
-      inline
-        ? 'space-y-3 type-body text-slate-600 dark:text-slate-400'
-        : 'space-y-3 px-4 pb-4 type-body text-slate-400'
+      inline ? 'space-y-3 type-body text-slate-400' : 'space-y-3 px-4 pb-4 type-body text-slate-400'
     }
   >
     <ol className="list-decimal pl-4 space-y-1.5">
@@ -48,12 +46,12 @@ export const SquadViewExportGuideBody: React.FC<{ inline?: boolean }> = ({ inlin
         download={STARTER_CSV_TEMPLATE_FILENAME}
         className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 ${
           inline
-            ? 'desktop-shell:min-h-[36px] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-500 text-slate-800 dark:text-slate-100 focus-visible:ring-emerald-500'
+            ? 'desktop-shell:min-h-[36px] border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-slate-500 text-slate-100 focus-visible:ring-emerald-500'
             : 'border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-slate-500 text-slate-100 focus-visible:ring-emerald-400'
         }`}
       >
         <Download
-          className={`w-4 h-4 shrink-0 ${inline ? 'text-emerald-600 dark:text-emerald-400' : 'text-emerald-400'}`}
+          className={`w-4 h-4 shrink-0 ${inline ? 'text-emerald-400' : 'text-emerald-400'}`}
           aria-hidden="true"
         />
         <span>Download Starter CSV Template</span>
@@ -319,7 +317,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                   onClick={() => onChangeDecodeTarget(target)}
                   className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-semibold rounded-lg border transition cursor-pointer ${
                     decodeTarget === target
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                       : 'border-transparent text-slate-300 hover:text-white'
                   }`}
                 >
@@ -334,7 +332,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             {needsServerWarning && (
               <div
                 role="status"
-                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 space-y-2 type-body leading-relaxed text-amber-800 dark:text-amber-200"
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 space-y-2 type-body leading-relaxed text-amber-200"
               >
                 <p>
                   {needsOfflineWarning

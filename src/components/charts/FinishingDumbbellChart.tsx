@@ -70,16 +70,16 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
   const expectedLabel = mode === 'goals' ? 'xG' : 'xA';
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4">
+    <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1">
-            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="section" className="text-white">
               Finishing &amp; Creativity Dumbbells
             </SectionHeading>
             <MetricInfoPopover metricId="xg_xa_pressures" />
           </div>
-          <p className="type-body text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-400">
             Hollow dot = Expected ({expectedLabel}) · Solid dot = Actual ({actualLabel})
           </p>
         </div>
@@ -92,8 +92,8 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
             {...dumbbellTablist.getTabProps('goals', 0)}
             className={`min-h-[44px] desktop-shell:min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
               mode === 'goals'
-                ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
-                : 'text-slate-600 dark:text-slate-400 border border-transparent'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                : 'text-slate-400 border border-transparent'
             }`}
           >
             Goals vs xG
@@ -102,8 +102,8 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
             {...dumbbellTablist.getTabProps('assists', 1)}
             className={`min-h-[44px] desktop-shell:min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
               mode === 'assists'
-                ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
-                : 'text-slate-600 dark:text-slate-400 border border-transparent'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                : 'text-slate-400 border border-transparent'
             }`}
           >
             Assists vs xA
@@ -114,14 +114,14 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
       {rows.length === 0 ? (
         <div
           {...dumbbellTablist.getPanelProps(mode)}
-          className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
+          className="rounded-xl border border-dashed border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
         >
-          <p className="heading-card text-slate-700 dark:text-slate-300">
+          <p className="heading-card text-slate-300">
             {isFastSync
               ? `${mode === 'goals' ? 'Goals & xG' : 'Assists & xA'} skipped in Fast Sync`
               : `No ${mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet`}
           </p>
-          <p className="type-body text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-400">
             {isFastSync
               ? 'Fast Sync skipped season match stats to keep decoding fast. Run Full Sync to populate finishing and creativity dumbbells.'
               : 'Once competitive matches are played in your save, clinical overperformers and cold streaks appear here automatically.'}
@@ -145,15 +145,13 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0 flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                      {row.player.name}
-                    </span>
-                    <span className="type-meta font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                    <span className="text-xs font-bold text-white truncate">{row.player.name}</span>
+                    <span className="type-meta font-mono text-slate-400 shrink-0">
                       {row.player.position}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 font-mono tabular-nums">
-                    <span className="type-meta text-slate-600 dark:text-slate-300">
+                    <span className="type-meta text-slate-300">
                       {row.actual} {actualLabel} / {row.expected.toFixed(2)} {expectedLabel}
                     </span>
                     <StatusBadge tone={TREND_TONE[row.trend]} className="font-mono">
@@ -164,7 +162,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
 
                 {/* Horizontal two-dot dumbbell track */}
                 <div className="relative h-4 flex items-center">
-                  <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800" />
+                  <div className="w-full h-1.5 rounded-full bg-slate-800" />
                   <div
                     className={`absolute h-1.5 rounded-full ${TREND_BAR[row.trend]}`}
                     style={{ left: `${barLeft}%`, width: `${barWidth}%` }}
@@ -172,7 +170,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
                   {/* Expected hollow dot */}
                   <span
                     aria-hidden="true"
-                    className="absolute w-3 h-3 -ml-1.5 rounded-full border-2 border-slate-500 dark:border-slate-300 bg-white dark:bg-slate-900"
+                    className="absolute w-3 h-3 -ml-1.5 rounded-full border-2 border-slate-300 bg-slate-900"
                     style={{ left: `${expectedPct}%` }}
                   />
                   {/* Actual solid dot */}

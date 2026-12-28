@@ -70,17 +70,17 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
   return (
     <section
       aria-label="3-tier squad depth verdicts"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1">
-            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="section" className="text-white">
               3-Tier Squad Depth Verdicts
             </SectionHeading>
             <MetricInfoPopover metricId="three_tier_depth" />
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{depth.headline}</p>
+          <p className="text-xs text-slate-300 mt-0.5">{depth.headline}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge tone="positive" size="sm">
@@ -99,16 +99,14 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
         {depth.rows.map((row) => (
           <div
             key={row.code}
-            className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-3 space-y-2"
+            className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-2"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="rounded-md surface-recessed border border-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-slate-200">
                   {row.code}
                 </span>
-                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {row.label}
-                </span>
+                <span className="text-xs font-semibold text-slate-100 truncate">{row.label}</span>
               </div>
               <StatusBadge
                 tone={verdictBadgeTone(row.verdict)}
@@ -126,7 +124,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
               {renderSlot(row.development, 'Development', 'No U22')}
             </div>
 
-            <p className="type-body text-slate-600 dark:text-slate-400">{row.explanation}</p>
+            <p className="type-body text-slate-400">{row.explanation}</p>
           </div>
         ))}
       </div>
