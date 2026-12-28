@@ -342,6 +342,9 @@ test('R370: chronicle_chapters CRUD supports create, edit, reorder, club scope i
     assert.equal((await listChronicleChapters('Ajax')).length, 0);
     assert.equal((await listChronicleChapters('PSV')).length, 1);
     assert.equal(normalizeChronicleClubScope('  KVV Zelzate!  '), 'kvv_zelzate');
+    const { normalizeChronicleClubScope: normalizeLeaf } = await import('./chronicleScope.ts');
+    assert.equal(normalizeLeaf('  KVV Zelzate!  '), 'kvv_zelzate');
+    assert.equal(normalizeLeaf('   '), 'default_club');
   } finally {
     mock.restore();
   }

@@ -32,12 +32,15 @@ import type {
 import { useCurrency } from '../context/CurrencyContext';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useRovingTablist } from '../hooks/useRovingTablist';
-import { useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
+import { buildSeasonRecapInput, useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import { feedback } from '../utils/feedbackBus';
 import { formatDisplayDate } from '../utils/formatting';
 import type { ManagerFinancesSnapshot } from '../utils/managerReportCard';
 import {
+  buildManagerReportCardInput,
+  buildSeasonDataGraphicsInput,
   buildSeasonRecapPrompt,
+  enrichSeasonRecapForExport,
   type GradedLoanedOutPlayer,
   type GradedSquadPlayer,
   type SeasonGradeLetter,
@@ -218,22 +221,55 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   const exportInFlightRef = useRef(false);
   const pendingFocusTabRef = useRef<RecapTabId | null>(null);
 
-  const report = useSeasonRecapReport({
-    clubName,
-    saveDate,
-    players,
-    matches,
-    loansOut,
-    leagueStanding,
-    bankBalance,
-    finances,
-    governance,
-    divisionBenchmarks,
-    runwayLabel,
-    tacticFormation,
-    currencySymbol,
-    isFastSync: Boolean(isFastSync),
-  });
+  const recapInput = useMemo(
+    () =>
+      buildSeasonRecapInput(
+        {
+          clubName,
+          saveDate,
+          players,
+          matches,
+          loansOut,
+          leagueStanding,
+          bankBalance,
+          finances,
+          governance,
+          divisionBenchmarks,
+          runwayLabel,
+          tacticFormation,
+          currencySymbol,
+          isFastSync: Boolean(isFastSync),
+        },
+        currencySymbol,
+      ),
+    [
+      clubName,
+      saveDate,
+      players,
+      matches,
+      loansOut,
+      leagueStanding,
+      bankBalance,
+      finances,
+      governance,
+      divisionBenchmarks,
+      runwayLabel,
+      tacticFormation,
+      currencySymbol,
+      isFastSync,
+    ],
+  );
+
+  const report = useSeasonRecapReport(recapInput);
+
+  const managerReportCardInput = useMemo(
+    () => buildManagerReportCardInput(recapInput, report),
+    [recapInput, report],
+  );
+  const dataGraphicsInput = useMemo(
+    () => buildSeasonDataGraphicsInput(recapInput, report),
+    [recapInput, report],
+  );
 
   const handleTabChange = (nextTab: RecapTabId, source: SeasonRecapTabSourceValue) => {
     if (nextTab === activeTab) return;
@@ -428,13 +464,14 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         import('../utils/chronicleExport'),
         import('../utils/reportDelivery'),
       ]);
+      const exportReport = await enrichSeasonRecapForExport(report, recapInput);
       const exportOptions = {
         isDemoMode,
         selectedFormation: activeBestXiLineup?.formation ?? selectedFormation,
       };
       const content = isHtml
-        ? buildSeasonRecapHtml(report, exportOptions)
-        : buildSeasonRecapMarkdown(report, exportOptions);
+        ? buildSeasonRecapHtml(exportReport, exportOptions)
+        : buildSeasonRecapMarkdown(exportReport, exportOptions);
       const filename = buildChronicleExportFilename(
         report.clubName,
         report.saveDate,
@@ -898,13 +935,14 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               telemetrySource="season_recap"
             />
           )}
-          {report.managerReportCard ? (
+          {report.managerReportCard || managerReportCardInput ? (
             <LazyBoundary
               scopeLabel="Manager Report Card"
               fallback={<InlineLazyFallback label="Manager Report Card" tall />}
             >
               <ManagerReportCardPanel
                 reportCard={report.managerReportCard}
+                reportCardInput={managerReportCardInput}
                 clubName={report.clubName}
               />
             </LazyBoundary>
@@ -927,13 +965,14 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               telemetrySource="season_recap"
             />
           )}
-          {report.dataGraphics ? (
+          {report.dataGraphics || dataGraphicsInput ? (
             <LazyBoundary
               scopeLabel="Season Data Graphics"
               fallback={<InlineLazyFallback label="Season Data Graphics" tall />}
             >
               <SeasonDataGraphicsPanel
                 graphics={report.dataGraphics}
+                graphicsInput={dataGraphicsInput}
                 statsPending={report.statsPending}
               />
             </LazyBoundary>

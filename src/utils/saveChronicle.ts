@@ -15,7 +15,7 @@ import type {
   CompactPlayerSnapshot,
   SaveHistoryPoint,
 } from '../services/saveCache';
-import { normalizeChronicleClubScope } from '../services/saveCache';
+import { normalizeChronicleClubScope } from './chronicleScope';
 import type { SeasonRecapReport } from './seasonRecapAwards';
 import { selectBestXiLineup, type BestXiLineup } from './bestXiPitch';
 import { parseSaveDateMs } from './saveJourneyTimeline';

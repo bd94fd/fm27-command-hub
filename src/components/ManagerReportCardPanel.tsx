@@ -12,17 +12,20 @@ import { Award, Compass, TrendingDown, TrendingUp } from 'lucide-react';
 import { CHART_COLORS } from '../design/chartTokens';
 import type { SemanticTone } from '../design/statusTokens';
 import { MISSING_VALUE } from '../utils/formatting';
-import type {
-  ManagerGradeLetter,
-  ManagerReportCard,
-  ManagerSubjectGrade,
+import {
+  buildManagerReportCard,
+  type ManagerGradeLetter,
+  type ManagerReportCard,
+  type ManagerReportCardInput,
+  type ManagerSubjectGrade,
 } from '../utils/managerReportCard';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 
 export interface ManagerReportCardPanelProps {
-  reportCard: ManagerReportCard;
+  reportCard?: ManagerReportCard | null;
+  reportCardInput?: ManagerReportCardInput | null;
   clubName: string;
 }
 
@@ -111,14 +114,19 @@ function renderSubjectCard(subject: ManagerSubjectGrade): React.ReactNode {
 }
 
 export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
-  reportCard,
+  reportCard: providedReportCard,
+  reportCardInput,
   clubName,
 }) => {
+  const reportCard = useMemo(
+    () => providedReportCard ?? (reportCardInput ? buildManagerReportCard(reportCardInput) : null),
+    [providedReportCard, reportCardInput],
+  );
   const [hoveredAxisId, setHoveredAxisId] = useState<string | null>(null);
   const [pinnedAxisId, setPinnedAxisId] = useState<string | null>(null);
 
   const activeAxisId = pinnedAxisId ?? hoveredAxisId;
-  const axes = reportCard.fingerprint.axes;
+  const axes = useMemo(() => reportCard?.fingerprint.axes ?? [], [reportCard]);
 
   const activeAxis = useMemo(
     () => axes.find((axis) => axis.id === activeAxisId) ?? null,
@@ -126,9 +134,12 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
   );
 
   const radarSummaryLabel = useMemo(() => {
+    if (!reportCard) return '';
     const parts = axes.map((axis) => `${axis.label} ${axis.value}`).join(', ');
     return `${clubName} Manager Style Fingerprint (${reportCard.fingerprint.archetype}): ${parts}.`;
-  }, [axes, clubName, reportCard.fingerprint.archetype]);
+  }, [axes, clubName, reportCard]);
+
+  if (!reportCard) return null;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">

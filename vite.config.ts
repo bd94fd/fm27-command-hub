@@ -335,7 +335,7 @@ for arg in sys.argv[1:]:
                 cacheName: 'fm-app-chunks',
                 cacheableResponse: { statuses: [200] },
                 expiration: {
-                  maxEntries: 120,
+                  maxEntries: 180,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                   purgeOnQuotaError: true,
                 },
@@ -753,7 +753,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:saveCache|snapshotHistoryStorage)\.ts|utils[\\/](?:decoderVersion|saveJourneyReport|saveJourneyTimeline)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:saveCache|snapshotHistoryStorage)\.ts|utils[\\/](?:decoderVersion|saveJourneyReport)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -837,7 +837,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:seasonRecapAwards|bestXiPitch|managerReportCard|seasonDataGraphics|opponentConquest)|hooks[\\/]useSeasonRecapReport)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/]seasonRecapAwards|hooks[\\/]useSeasonRecapReport)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -1296,7 +1296,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:SaveChroniclePanel|BestXiPitchCard)\.tsx|utils[\\/]saveChronicle\.ts|services[\\/]chronicleStorage\.ts|hooks[\\/]useChronicleStorage\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]SaveChroniclePanel\.tsx|utils[\\/](?:saveChronicle|chronicleScope)\.ts|services[\\/]chronicleStorage\.ts|hooks[\\/]useChronicleStorage\.ts)$/.test(
                       moduleId,
                     )
                   ) {

@@ -27,11 +27,8 @@ import {
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { SemanticTone } from '../design/statusTokens';
 import { useCurrency } from '../context/CurrencyContext';
-import {
-  normalizeChronicleClubScope,
-  type ChronicleChapter,
-  type SaveHistoryPoint,
-} from '../services/saveCache';
+import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
+import { normalizeChronicleClubScope } from '../utils/chronicleScope';
 import { useChronicleStorage } from '../hooks/useChronicleStorage';
 import { useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import {

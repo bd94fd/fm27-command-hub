@@ -708,6 +708,8 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-recruitment-engines-/,
         /^shared-lazy-player-analytics-/,
         /^shared-lazy-compare-/,
+        /^shared-lazy-season-recap-/,
+        /^formationCoords-/,
         /^shared-lazy-tactics-data-/,
         ...SPLIT_FINANCES_STAFF_PATTERNS,
         /^postDealBudgetLedger-/,
@@ -1015,10 +1017,13 @@ if (fs.existsSync(assetsDir)) {
       // R789: Split from monolithic lazy-hub-journey; dynamic-imports report/chronicle exports and lazy-loads BestXiPitchCard.
       // R799: Adds ManagerReportCardPanel + SeasonDataGraphicsPanel + pure selectors grouped into existing chunks (+~8.4 KiB inc; zero precache increase).
       // R823: Lazy-loaded ManagerReportCardPanel & SeasonDataGraphicsPanel and decoupled initial overview from shared-lazy-ui (-31.2 KiB inc).
-      maxIncrementalGzipBytes: 56 * 1024,
+      // R906: Deferred managerReportCard & seasonDataGraphics out of eager overview path (~41.3 KiB inc baseline).
+      maxIncrementalGzipBytes: 50 * 1024,
       forbidden: [
         /^shared-lazy-ui-(?!primitives-)/,
         /^lazy-season-recap-panels-/,
+        /^managerReportCard-/,
+        /^seasonDataGraphics-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
         /^shared-lazy-recruitment-engines-/,
@@ -1037,8 +1042,12 @@ if (fs.existsSync(assetsDir)) {
       prefix: 'SaveChroniclePanel-',
       // R789: Split from monolithic lazy-hub-journey; dynamic-imports report/chronicle exports and isolates from SaveSnapshotDiffPanel.
       // R883: +~2.5 KiB inc for All Clubs scope toggle, Road to Here progression strip, and selectCareerClubSpells.
-      maxIncrementalGzipBytes: 107 * 1024,
+      // R906: Split lazy BestXiPitchCard out of SaveChroniclePanel chunk and decoupled pure club-scope/date/storage helpers from shared-lazy-save-cache (~53.2 KiB inc baseline).
+      maxIncrementalGzipBytes: 64 * 1024,
       forbidden: [
+        /^shared-lazy-ui-(?!primitives-)/,
+        /^shared-lazy-save-cache-/,
+        /^shared-lazy-save-utils-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-recruitment-engines-/,
         /^shared-lazy-knowledge-base-/,
@@ -1081,8 +1090,11 @@ if (fs.existsSync(assetsDir)) {
       // R789: Narrowed to click-only chronicleExport.ts (-24.2 KiB inc).
       // R799: Embeds 5 pure inline SVG renderers (seasonDataGraphicsSvg.ts) + Manager Report Card/Data Graphics export tables (+~8 KiB inc; decoupled from shared-lazy-ui).
       // R833: Adds Opponent Conquest & Nemesis summary to Season Recap HTML/Markdown exports (+~0.4 KiB inc).
-      maxIncrementalGzipBytes: 37 * 1024,
+      // R906: Split bestXiPitch out of shared-lazy-season-recap (~13.6 KiB inc baseline).
+      maxIncrementalGzipBytes: 20 * 1024,
       forbidden: [
+        /^shared-lazy-season-recap-/,
+        /^shared-lazy-leaf-helpers-/,
         /^shared-lazy-save-runtime-/,
         ...SPLIT_FINANCES_STAFF_PATTERNS,
         /^postDealBudgetLedger-/,

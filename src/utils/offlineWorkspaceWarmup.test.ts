@@ -87,18 +87,19 @@ test('readBrowserNetworkInformation returns null when navigator.connection is un
   assert.equal(readBrowserNetworkInformation(), null);
 });
 
-test('getCoreOfflineWorkspaceLoaders returns the 7 core offline workspace chunk loaders', async () => {
+test('getCoreOfflineWorkspaceLoaders returns the 6 core offline workspace chunk loaders without backupTransferRuntime', async () => {
   const loaders = getCoreOfflineWorkspaceLoaders();
-  assert.equal(loaders.length, 7);
+  assert.equal(loaders.length, 6);
   for (const loader of loaders) {
     assert.equal(typeof loader, 'function');
+    assert.doesNotMatch(loader.toString(), /backupTransferRuntime/);
   }
   const settled = await Promise.allSettled(loaders.map((load) => load()));
-  assert.equal(settled.length, 7);
+  assert.equal(settled.length, 6);
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
-test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, runs sequentially, swallows errors, and is one-shot', async () => {
+test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, swallows errors, and is one-shot', async () => {
   resetOfflineWorkspaceWarmupForTests();
 
   const calls: string[] = [];
@@ -137,7 +138,7 @@ test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, runs sequentially
   });
   noopCancel();
 
-  await new Promise((resolve) => setTimeout(resolve, 35));
+  await new Promise((resolve) => setTimeout(resolve, 60));
   assert.deepEqual(calls, ['squad', 'failing', 'tactics']);
   cancel();
 });
@@ -170,22 +171,24 @@ test('scheduleOfflineWorkspaceWarmup skips ineligible environments without latch
   assert.equal(invoked, false);
 });
 
-test('scheduleOfflineWorkspaceWarmup uses requestIdleCallback when available and cancels cleanly', async () => {
+test('scheduleOfflineWorkspaceWarmup yields one loader per requestIdleCallback turn and resets warmupStarted on early cancel', async () => {
   resetOfflineWorkspaceWarmupForTests();
   const originalWindow = globalThis.window;
-  let scheduledCb: (() => void) | null = null;
-  let cancelledId: number | null = null;
+  let nextHandleId = 41;
+  const scheduledCbs: Array<{ id: number; cb: () => void }> = [];
+  const cancelledIds: number[] = [];
 
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
       location: { pathname: '/', search: '' },
       requestIdleCallback: (cb: () => void) => {
-        scheduledCb = cb;
-        return 42;
+        nextHandleId += 1;
+        scheduledCbs.push({ id: nextHandleId, cb });
+        return nextHandleId;
       },
       cancelIdleCallback: (id: number) => {
-        cancelledId = id;
+        cancelledIds.push(id);
       },
     },
   });
@@ -205,19 +208,18 @@ test('scheduleOfflineWorkspaceWarmup uses requestIdleCallback when available and
         },
       ],
     });
-    assert.ok(scheduledCb !== null);
+    assert.equal(scheduledCbs.length, 1);
     cancel();
-    assert.equal(cancelledId, 42);
+    assert.deepEqual(cancelledIds, [42]);
     assert.deepEqual(calls, []);
 
-    // Force a second run and execute the idle callback.
+    // Early cancel before completion resets warmupStarted so a subsequent call runs WITHOUT force: true.
     const calls2: string[] = [];
-    scheduledCb = null;
+    scheduledCbs.length = 0;
     const cancel2 = scheduleOfflineWorkspaceWarmup({
       hasLoadedSave: true,
       onLine: true,
       connection: null,
-      force: true,
       loaders: [
         async () => {
           calls2.push('c');
@@ -225,13 +227,46 @@ test('scheduleOfflineWorkspaceWarmup uses requestIdleCallback when available and
         async () => {
           calls2.push('d');
         },
+        async () => {
+          calls2.push('e');
+        },
       ],
     });
-    assert.ok(scheduledCb !== null);
-    (scheduledCb as () => void)();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(scheduledCbs.length, 1);
+
+    // First idle turn runs only loader 'c', then schedules a separate idle turn for 'd'.
+    scheduledCbs.shift()!.cb();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(calls2, ['c']);
+    assert.equal(scheduledCbs.length, 1);
+
+    // Second idle turn runs only loader 'd', then schedules a separate idle turn for 'e'.
+    scheduledCbs.shift()!.cb();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(calls2, ['c', 'd']);
+    assert.equal(scheduledCbs.length, 1);
+
+    // Third idle turn runs loader 'e' and completes warmup without scheduling more turns.
+    scheduledCbs.shift()!.cb();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(calls2, ['c', 'd', 'e']);
+    assert.equal(scheduledCbs.length, 0);
+
+    // Cancelling after completion must NOT reset warmupStarted.
     cancel2();
+    const calls3: string[] = [];
+    scheduleOfflineWorkspaceWarmup({
+      hasLoadedSave: true,
+      onLine: true,
+      connection: null,
+      loaders: [
+        async () => {
+          calls3.push('should-not-run');
+        },
+      ],
+    });
+    assert.equal(scheduledCbs.length, 0);
+    assert.deepEqual(calls3, []);
   } finally {
     if (originalWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;
@@ -240,6 +275,111 @@ test('scheduleOfflineWorkspaceWarmup uses requestIdleCallback when available and
         configurable: true,
         value: originalWindow,
       });
+    }
+    resetOfflineWorkspaceWarmupForTests();
+  }
+});
+
+test('scheduleOfflineWorkspaceWarmup aborts remaining loaders when navigator.onLine becomes false mid-pass', async () => {
+  resetOfflineWorkspaceWarmupForTests();
+  const originalWindow = globalThis.window;
+  const originalNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let online = true;
+  let saveData = false;
+  let nextHandleId = 100;
+  const scheduledCbs: Array<{ id: number; cb: () => void }> = [];
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      location: { pathname: '/', search: '' },
+      requestIdleCallback: (cb: () => void) => {
+        nextHandleId += 1;
+        scheduledCbs.push({ id: nextHandleId, cb });
+        return nextHandleId;
+      },
+      cancelIdleCallback: () => {},
+    },
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      get onLine() {
+        return online;
+      },
+      get connection() {
+        return { saveData, effectiveType: '4g' };
+      },
+    },
+  });
+
+  try {
+    const calls: string[] = [];
+    const cancel = scheduleOfflineWorkspaceWarmup({
+      hasLoadedSave: true,
+      loaders: [
+        async () => {
+          calls.push('first');
+          online = false;
+        },
+        async () => {
+          calls.push('second');
+        },
+      ],
+    });
+    assert.equal(scheduledCbs.length, 1);
+    scheduledCbs.shift()!.cb();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(calls, ['first']);
+    assert.equal(scheduledCbs.length, 0);
+    cancel();
+
+    // Also verify mid-pass Save-Data toggle halts remaining loaders.
+    online = true;
+    saveData = false;
+    const callsSaveData: string[] = [];
+    const cancel2 = scheduleOfflineWorkspaceWarmup({
+      hasLoadedSave: true,
+      force: true,
+      loaders: [
+        async () => {
+          callsSaveData.push('one');
+          saveData = true;
+        },
+        async () => {
+          callsSaveData.push('two');
+        },
+      ],
+    });
+    assert.equal(scheduledCbs.length, 1);
+    scheduledCbs.shift()!.cb();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(callsSaveData, ['one']);
+    assert.equal(scheduledCbs.length, 0);
+    cancel2();
+
+    // Empty loaders list completes cleanly without scheduling any callbacks.
+    saveData = false;
+    const cancelEmpty = scheduleOfflineWorkspaceWarmup({
+      hasLoadedSave: true,
+      force: true,
+      loaders: [],
+    });
+    assert.equal(scheduledCbs.length, 0);
+    cancelEmpty();
+  } finally {
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: originalWindow,
+      });
+    }
+    if (originalNavigatorDesc) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigatorDesc);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
     }
     resetOfflineWorkspaceWarmupForTests();
   }

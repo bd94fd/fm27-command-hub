@@ -38,16 +38,23 @@ import {
   type BestXiFormationComparison,
   type BestXiLineup,
 } from './bestXiPitch';
-import {
-  buildManagerReportCard,
-  mapScoreToSeasonGrade,
-  type ManagerFinancesSnapshot,
-  type ManagerReportCard,
+import type {
+  ManagerFinancesSnapshot,
+  ManagerReportCard,
+  ManagerReportCardInput,
 } from './managerReportCard';
-import { buildSeasonDataGraphics, type SeasonDataGraphics } from './seasonDataGraphics';
+import type { SeasonDataGraphics, SeasonDataGraphicsInput } from './seasonDataGraphics';
 import { buildOpponentConquestSummary, type OpponentConquestSummary } from './opponentConquest';
 
-export { mapScoreToSeasonGrade };
+export function mapScoreToSeasonGrade(score: number): SeasonGradeLetter {
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  if (clamped >= 88) return 'S';
+  if (clamped >= 78) return 'A';
+  if (clamped >= 68) return 'B';
+  if (clamped >= 56) return 'C';
+  if (clamped >= 44) return 'D';
+  return 'F';
+}
 
 const SEASON_RECAP_QUERY_PATTERN =
   /\b(season\s*(?:recap|review|summary|awards?|grades?|report\s*card)|end[- ]of[- ]season|player\s+of\s+the\s+(?:season|year)|young\s+player\s+of\s+the\s+(?:season|year)|golden\s+boot|top\s+(?:performers?|graded)|manager\s+report\s+card|club\s+awards?|awards?\s+(?:summary|review|list|winners?)|loanee\s+(?:review|grades?|recap|summary|standouts?)|loaned[- ]out\s+(?:review|grades?|performers?|standouts?))\b/i;
@@ -749,36 +756,6 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
         ? `${clubName} sit ${leagueLine} with a ${wins}W-${draws}D-${losses}L competitive record (${ppg?.toFixed(2) ?? '--'} PPG).`
         : `${clubName} hold a ${wins}W-${draws}D-${losses}L competitive record across ${played} matches (${ppg?.toFixed(2) ?? '--'} PPG).`;
 
-  const managerReportCard =
-    includeDetailedGrades && hasData
-      ? buildManagerReportCard({
-          clubName,
-          saveDate,
-          players: input.players,
-          record: { played, wins, draws, losses, ppg },
-          leagueStanding: normalizedLeagueStanding,
-          finances: normalizedFinances,
-          bankBalance: normalizedBankBalance,
-          runwayLabel: normalizedRunwayLabel,
-          governance: normalizedGovernance,
-          divisionBenchmarks: normalizedDivisionBenchmarks,
-          loanedOutGrades,
-          rawLoaneeCount: rawLoansOut.length,
-          isFastSync,
-          currencySymbol: normalizedCurrency,
-        })
-      : null;
-
-  const dataGraphics =
-    includeDetailedGrades && hasData
-      ? buildSeasonDataGraphics({
-          clubName,
-          saveDate,
-          matches: input.matches,
-          leagueRows: normalizedLeagueStanding?.rows ?? null,
-        })
-      : null;
-
   const report: SeasonRecapReport = {
     clubName,
     saveDate,
@@ -802,8 +779,8 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     formationComparison,
     squadGrades,
     loanedOutGrades,
-    managerReportCard,
-    dataGraphics,
+    managerReportCard: null,
+    dataGraphics: null,
     conquestSummary,
   };
 
@@ -836,6 +813,98 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
   });
 
   return report;
+}
+
+/**
+ * Builds the pure input payload for `buildManagerReportCard` from a
+ * `SeasonRecapInput` + computed `SeasonRecapReport`, preserving Fast Sync
+ * gating and raw loanee counts without eagerly importing `managerReportCard.ts`.
+ */
+export function buildManagerReportCardInput(
+  input: SeasonRecapInput,
+  report: Pick<SeasonRecapReport, 'hasData' | 'record' | 'loanedOutGrades'>,
+): ManagerReportCardInput | null {
+  if (input.includeDetailedGrades === false || !report.hasData) return null;
+  const clubName = (input.clubName || 'Your Club').trim() || 'Your Club';
+  const saveDate = (input.saveDate || '--').trim() || '--';
+  const rawLoansOut = Array.isArray(input.loansOut) ? input.loansOut : [];
+  return {
+    clubName,
+    saveDate,
+    players: input.players,
+    record: {
+      played: report.record.played,
+      wins: report.record.wins,
+      draws: report.record.draws,
+      losses: report.record.losses,
+      ppg: report.record.ppg,
+    },
+    leagueStanding: input.leagueStanding ?? null,
+    finances: input.finances ?? null,
+    bankBalance: input.bankBalance ?? null,
+    runwayLabel: input.runwayLabel ?? null,
+    governance: input.governance ?? null,
+    divisionBenchmarks: input.divisionBenchmarks ?? null,
+    loanedOutGrades: report.loanedOutGrades ?? [],
+    rawLoaneeCount: rawLoansOut.length,
+    isFastSync: Boolean(input.isFastSync),
+    currencySymbol: input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL,
+  };
+}
+
+/**
+ * Builds the pure input payload for `buildSeasonDataGraphics` without eagerly
+ * importing `seasonDataGraphics.ts`.
+ */
+export function buildSeasonDataGraphicsInput(
+  input: SeasonRecapInput,
+  report: Pick<SeasonRecapReport, 'hasData'>,
+): SeasonDataGraphicsInput | null {
+  if (input.includeDetailedGrades === false || !report.hasData) return null;
+  const clubName = (input.clubName || 'Your Club').trim() || 'Your Club';
+  const saveDate = (input.saveDate || '--').trim() || '--';
+  return {
+    clubName,
+    saveDate,
+    matches: input.matches,
+    leagueRows: input.leagueStanding?.rows ?? null,
+  };
+}
+
+/**
+ * Lazily computes and attaches `managerReportCard` and `dataGraphics` onto a
+ * `SeasonRecapReport` on demand (used by HTML/Markdown export handlers so the
+ * overview bundle stays free of inactive sub-tab compute modules).
+ */
+export async function enrichSeasonRecapForExport(
+  report: SeasonRecapReport,
+  input: SeasonRecapInput,
+): Promise<SeasonRecapReport> {
+  if (!report.hasData || input.includeDetailedGrades === false) {
+    return report;
+  }
+  const needsManagerCard = !report.managerReportCard;
+  const needsDataGraphics = !report.dataGraphics;
+  if (!needsManagerCard && !needsDataGraphics) {
+    return report;
+  }
+  const managerInput = needsManagerCard ? buildManagerReportCardInput(input, report) : null;
+  const graphicsInput = needsDataGraphics ? buildSeasonDataGraphicsInput(input, report) : null;
+  const [managerMod, graphicsMod] = await Promise.all([
+    managerInput ? import('./managerReportCard') : Promise.resolve(null),
+    graphicsInput ? import('./seasonDataGraphics') : Promise.resolve(null),
+  ]);
+  return {
+    ...report,
+    managerReportCard:
+      managerInput && managerMod
+        ? managerMod.buildManagerReportCard(managerInput)
+        : report.managerReportCard,
+    dataGraphics:
+      graphicsInput && graphicsMod
+        ? graphicsMod.buildSeasonDataGraphics(graphicsInput)
+        : report.dataGraphics,
+  };
 }
 
 function formatConquestSummaryLine(conquest?: OpponentConquestSummary | null): string | null {

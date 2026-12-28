@@ -620,6 +620,15 @@ test('R883: ChronicleStorageAdapter.listAllChapters lists all clubs in real Inde
       allReal.map((c) => c.id),
       ['coventry-1', 'wrexham-1'],
     );
+    const wrexhamReal = await realAdapter.listChapters('Wrexham AFC');
+    assert.deepEqual(
+      wrexhamReal.map((c) => c.id),
+      ['wrexham-1'],
+    );
+    assert.equal(await realAdapter.saveChaptersOrder('Wrexham AFC', ['wrexham-1']), true);
+    assert.equal(await realAdapter.deleteChapter('coventry-1'), true);
+    assert.equal(await realAdapter.clearChapters('Wrexham AFC'), true);
+    assert.deepEqual(await realAdapter.listHistoryPoints(), []);
 
     const openCountBeforeDemo = env.getIdbOpenCount();
     const memoryStorage = createMemoryStorage();
