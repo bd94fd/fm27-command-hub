@@ -209,6 +209,18 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
       `R823: globIgnores must exclude non-offline-critical asset ${excluded}`,
     );
   }
+  for (const allowlisted of [
+    'PwaStatusBanners-*',
+    'fmSaveImportRuntime-*',
+    'FmUploadProgressCard-*',
+    'lucide-lazy-icons-*',
+    'shared-lazy-ui-primitives-*',
+  ]) {
+    assert.ok(
+      globIgnoresMatch[1].includes(allowlisted),
+      `R908: globIgnores allowlist must include offline-critical chunk ${allowlisted}`,
+    );
+  }
 
   const swPath = path.join(repoRoot, 'dist', 'sw.js');
   if (process.env.REQUIRE_DIST_BUNDLE_CHECKS === '1') {
@@ -226,6 +238,19 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
       /url:["']assets\/react-[^"']+\.js["']/,
       'dist/sw.js must keep React core precached for offline boot',
     );
+    for (const requiredPattern of [
+      /url:["']assets\/PwaStatusBanners-[^"']+\.js["']/,
+      /url:["']assets\/fmSaveImportRuntime-[^"']+\.js["']/,
+      /url:["']assets\/FmUploadProgressCard-[^"']+\.js["']/,
+      /url:["']assets\/lucide-lazy-icons-[^"']+\.js["']/,
+      /url:["']assets\/shared-lazy-ui-primitives-[^"']+\.js["']/,
+    ]) {
+      assert.match(
+        swSrc,
+        requiredPattern,
+        `R908: dist/sw.js must precache offline-critical chunk matching ${requiredPattern}`,
+      );
+    }
     for (const omittedPattern of [
       /url:["']icons\/icon-[^"']+\.png["']/,
       /url:["']sample-club-fixture\.json["']/,

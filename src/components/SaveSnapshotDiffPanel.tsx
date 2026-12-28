@@ -10,11 +10,12 @@ import {
 } from '../utils/apiResponse';
 import { captureEvent, reportStorageWriteFailure } from '../utils/telemetry';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
+import { LazyBoundary } from './LazyBoundary';
 import { SectionHeading } from './ui/SectionHeading';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { ToggleButton } from './ToggleButton';
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -1505,7 +1506,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           </span>
                         </div>
                       )}
-                      <Suspense
+                      <LazyBoundary
+                        scopeLabel="AI Journey Briefing"
                         fallback={
                           <div
                             className="h-24 rounded-lg surface-recessed animate-pulse"
@@ -1517,7 +1519,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           aiBriefing={aiBriefing}
                           briefingCitations={normalizeAnalystCitations(aiBriefing.sourceCitations)}
                         />
-                      </Suspense>
+                      </LazyBoundary>
                     </div>
                   )}
                 </div>
