@@ -115,6 +115,7 @@ export function sanitizeAnalystPlayerUpdate(
 
   const ipRole = scrubbedText(value.ipRole);
   const oopRole = scrubbedText(value.oopRole);
+  const rawStatus = scrubbedText(value.status);
   const status = parseStatus(value.status);
   if (ipRole) {
     if (isRetiredFm24Role(ipRole)) {
@@ -143,6 +144,8 @@ export function sanitizeAnalystPlayerUpdate(
   if (status) {
     update.status = status;
     hasValidNonNoteField = true;
+  } else if (rawStatus) {
+    issues?.push(`dropped unrecognized status "${rawStatus}" for ${name}`);
   }
 
   const condition = finite(value.condition);

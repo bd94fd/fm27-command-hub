@@ -19,7 +19,7 @@ interface AiRouteResponseContract {
   optionalStringArrays: readonly string[];
 }
 
-const AI_ROUTE_RESPONSE_CONTRACTS: Record<AiRouteContractKey, AiRouteResponseContract> = {
+export const AI_ROUTE_RESPONSE_CONTRACTS: Record<AiRouteContractKey, AiRouteResponseContract> = {
   'tactical-chat': {
     routeLabel: 'Tactical Analyst',
     requiredNonEmptyStrings: ['analysisMarkdown'],

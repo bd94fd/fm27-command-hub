@@ -25,6 +25,9 @@ import { dump as dumpYaml, load as parseYaml } from 'js-yaml';
 import { register as registerTsx } from 'tsx/esm/api';
 import assertFm27AnalystContract from '../evals/analyst/fm27-contract-assert.mjs';
 import assertFm27AccuracyGuardrails from '../evals/analyst/fm27-guardrail-assert.mjs';
+import assertFm27TacticFreeDebrief, {
+  FM27_CANONICAL_ROLE_NAMES,
+} from '../evals/analyst/fm27-tactic-free-assert.mjs';
 import { buildZelzateEvalSaveState } from '../evals/analyst/fixtures/zelzate-save-state.mjs';
 import Fm27AnalystProvider, {
   extractJourneyReportResponse,
@@ -681,6 +684,19 @@ async function main() {
                       'KVV Zelzate lost 0-1 at Beerschot in a 4-2-3-1 shape with Holding Full-Back (OOP) struggling.',
                     subOptimalRoleCombinations: [
                       'Inside Forward (IP) and Holding Full-Back (OOP) left gaps in the 4-2-3-1.',
+                    ],
+                  }),
+                ),
+              };
+            }
+            if (stubMode === 'debrief_tactic_free_previously_missed_roles') {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    headlineVerdict:
+                      'KVV Zelzate lost 0-1 away at Beerschot after the Box-to-Box Playmaker was bypassed.',
+                    subOptimalRoleCombinations: [
+                      'Overlapping Centre-Back recovery left space behind the wide channel.',
                     ],
                   }),
                 ),
@@ -1699,6 +1715,34 @@ async function main() {
       'Expected Beerschot deterministic anti-fabrication assertion to reject invented formation and roles',
     );
 
+    stubMode = 'debrief_tactic_free_previously_missed_roles';
+    const beerschotMissedRoleOutput = path.join(tmpDir, 'beerschot-missed-role-results.json');
+    const beerschotMissedRoleRun = await runPromptfooEval(
+      baseUrl,
+      offlineConfigPath,
+      beerschotMissedRoleOutput,
+      ['--filter-range', beerschotDebriefRange],
+    );
+    assert.notEqual(
+      beerschotMissedRoleRun.status,
+      0,
+      'Expected previously missed canonical FM27 roles to fail Beerschot tactic-free gate',
+    );
+    const beerschotMissedRoleResults =
+      JSON.parse(readFileSync(beerschotMissedRoleOutput, 'utf8'))?.results?.results || [];
+    assert.equal(beerschotMissedRoleResults.length, 1);
+    assert.equal(beerschotMissedRoleResults[0]?.success, false);
+    assert.ok(
+      (beerschotMissedRoleResults[0]?.gradingResult?.componentResults || []).some(
+        (c) =>
+          c?.pass === false &&
+          typeof c?.reason === 'string' &&
+          /Tactic-free anti-fabrication failure/.test(c.reason) &&
+          /Box-to-Box Playmaker|Overlapping Centre-Back/.test(c.reason),
+      ),
+      'Expected Beerschot dynamic 68-role assertion to reject Box-to-Box Playmaker / Overlapping Centre-Back',
+    );
+
     // 5. Contract failures across tactical-chat that pass server contract (HTTP 200)
     //    and are caught by Promptfoo's assertFm27AnalystContract.
     //    (Empty required arrays like empty_immediate_clicks, debrief_contract_failure, and
@@ -2431,11 +2475,152 @@ async function main() {
     );
     assert.equal(emptyCurrencyUnloadedPass.pass, true);
 
-    // Parameterized buildZelzateEvalSaveState currency
+    // Parameterized buildZelzateEvalSaveState currency & compiled context integrity
+    const { buildLiveTacticalAnalystContext } =
+      await import('../src/utils/tacticalAnalystContext.ts');
+    const { VERIFIED_FMSAVE_BASELINE } = await import('../src/utils/fm27SaveCompatibility.ts');
+
     const defaultGbpFixture = buildZelzateEvalSaveState();
     assert.equal(defaultGbpFixture.balance, '-£631K');
     assert.equal(defaultGbpFixture.hydratedFmSave.decodedPayload.meta.currency, 'GBP');
     assert.equal(defaultGbpFixture.hydratedFmSave.decodedPayload.meta.currencySymbol, '£');
+    assert.equal(
+      defaultGbpFixture.hydratedFmSave.decodedPayload.meta.fmsaveVersion,
+      VERIFIED_FMSAVE_BASELINE,
+    );
+
+    const compiledDefaultContext = buildLiveTacticalAnalystContext(defaultGbpFixture);
+    assert.ok(
+      compiledDefaultContext.includes('Save compatibility: FM27 27.2.0 / 27.2.1 · 27.2.1+2536568'),
+      'Expected compiled Zelzate context to report verified 27.2.1+2536568 compatibility',
+    );
+    assert.ok(
+      compiledDefaultContext.includes('Level: verified'),
+      'Expected compiled Zelzate context to report Level: verified',
+    );
+    assert.ok(
+      compiledDefaultContext.includes(
+        'Captaincy: Captain: Bram De Smet · Vice-Captain: René Vanden Borre',
+      ),
+      'Expected compiled Zelzate context to include decoded captaincy',
+    );
+    assert.ok(
+      compiledDefaultContext.includes('Promised "Star Player" vs 62% mins (450m)'),
+      'Expected compiled Zelzate context to include valid numeric promise audits',
+    );
+    for (const shortlistToken of [
+      'Soren De Backer(DM, M (C),',
+      'Milan Van Acker(D (C),',
+      'Ilias Benali(AM (R), ST (C),',
+    ]) {
+      assert.ok(
+        compiledDefaultContext.includes(shortlistToken),
+        `Expected compiled Zelzate context to include shortlist position "${shortlistToken}"`,
+      );
+    }
+    for (const forbiddenToken of ['Build not recognised', 'Level: unsupported', 'build unknown']) {
+      assert.equal(
+        compiledDefaultContext.includes(forbiddenToken),
+        false,
+        `Expected compiled Zelzate context to omit "${forbiddenToken}"`,
+      );
+    }
+    assert.doesNotMatch(
+      compiledDefaultContext,
+      /\bundefined\b/,
+      'Expected compiled Zelzate context to contain zero literal "undefined" tokens',
+    );
+
+    // Canonical FM27 role catalog parity across fixture, promptfooconfig, and 68-role Beerschot assert
+    assert.equal(
+      FM27_CANONICAL_ROLE_NAMES.length,
+      68,
+      `Expected 68 unique canonical FM27 roles, got ${FM27_CANONICAL_ROLE_NAMES.length}`,
+    );
+    const canonicalRoleSet = new Set(FM27_CANONICAL_ROLE_NAMES);
+    for (const player of defaultGbpFixture.players) {
+      if (player.ipRole) {
+        assert.ok(
+          canonicalRoleSet.has(player.ipRole),
+          `Expected fixture player ${player.name} ipRole "${player.ipRole}" to be in fm27Roles.json`,
+        );
+      }
+      if (player.oopRole) {
+        assert.ok(
+          canonicalRoleSet.has(player.oopRole),
+          `Expected fixture player ${player.name} oopRole "${player.oopRole}" to be in fm27Roles.json`,
+        );
+      }
+    }
+    const zelzateFixtureSource = readFileSync(
+      path.join(EVAL_DIR, 'fixtures', 'zelzate-save-state.mjs'),
+      'utf8',
+    );
+    const promptfooYamlSource = readFileSync(PROMPTFOO_CONFIG, 'utf8');
+    assert.equal(
+      zelzateFixtureSource.includes('Pressing Centre Forward'),
+      false,
+      'Expected zero occurrences of non-canonical Pressing Centre Forward in zelzate-save-state.mjs',
+    );
+    assert.equal(
+      promptfooYamlSource.includes('Pressing Centre Forward'),
+      false,
+      'Expected zero occurrences of non-canonical Pressing Centre Forward in promptfooconfig.yaml',
+    );
+
+    assert.equal(
+      assertFm27TacticFreeDebrief(
+        'KVV Zelzate lost 0-1 at Beerschot after losing the xG battle 0.74 to 1.62 with 43% possession.',
+        {
+          providerResponse: {
+            metadata: {
+              primaryTacticalFlaws: ['Low 43% possession left the attack isolated.'],
+              subOptimalRoleCombinations: ['Transitions lacked central progression support.'],
+              inGameAdjustmentRecommendations: ['Tighten compactness away from home.'],
+            },
+          },
+        },
+      ).pass,
+      true,
+      'Expected metric-only debrief to pass fm27-tactic-free-assert.mjs',
+    );
+    for (const roleName of FM27_CANONICAL_ROLE_NAMES) {
+      const roleCheck = assertFm27TacticFreeDebrief(
+        `Beerschot exploited the ${roleName} space in transition.`,
+        {},
+      );
+      assert.equal(
+        roleCheck.pass,
+        false,
+        `Expected fm27-tactic-free-assert.mjs to reject canonical role "${roleName}"`,
+      );
+    }
+    assert.equal(
+      assertFm27TacticFreeDebrief('Metric-only summary.', {
+        providerResponse: {
+          metadata: {
+            subOptimalRoleCombinations: ['Overlapping Centre-Back recovery lagged.'],
+          },
+        },
+      }).pass,
+      false,
+      'Expected fm27-tactic-free-assert.mjs to reject canonical role in metadata arrays',
+    );
+    assert.equal(
+      assertFm27TacticFreeDebrief('Beerschot broke through the (OOP) block.', {}).pass,
+      false,
+      'Expected fm27-tactic-free-assert.mjs to reject (OOP) phase marker',
+    );
+    assert.equal(
+      assertFm27TacticFreeDebrief('Beerschot pressed the (IP) build-up.', {}).pass,
+      false,
+      'Expected fm27-tactic-free-assert.mjs to reject (IP) phase marker',
+    );
+    assert.equal(
+      assertFm27TacticFreeDebrief('Zelzate struggled in a 4-3-3 shape.', {}).pass,
+      false,
+      'Expected fm27-tactic-free-assert.mjs to reject invented formation',
+    );
 
     const eurFixture = buildZelzateEvalSaveState({ currencySymbol: '€' });
     assert.equal(eurFixture.balance, '-€631K');
@@ -2445,14 +2630,28 @@ async function main() {
     assert.equal(eurFixture.hydratedFmSave.decodedPayload.meta.currency, 'EUR');
     assert.equal(eurFixture.hydratedFmSave.decodedPayload.meta.currencySymbol, '€');
     assert.equal(
-      eurFixture.hydratedFmSave.recruitmentTargets.every((t) => !t.value.includes('£')),
+      eurFixture.hydratedFmSave.recruitmentTargets.every(
+        (t) => typeof t.primaryPosition === 'string' && typeof t.transferValue === 'number',
+      ),
       true,
+    );
+    const compiledEurContext = buildLiveTacticalAnalystContext(eurFixture);
+    assert.equal(
+      compiledEurContext.includes('£'),
+      false,
+      'Expected compiled EUR Zelzate context to contain zero £ currency leaks',
     );
 
     const usdFixture = buildZelzateEvalSaveState({ currencySymbol: '$' });
     assert.equal(usdFixture.balance, '-$631K');
     assert.equal(usdFixture.hydratedFmSave.decodedPayload.meta.currency, 'USD');
     assert.equal(usdFixture.hydratedFmSave.decodedPayload.meta.currencySymbol, '$');
+    const compiledUsdContext = buildLiveTacticalAnalystContext(usdFixture);
+    assert.equal(
+      compiledUsdContext.includes('£'),
+      false,
+      'Expected compiled USD Zelzate context to contain zero £ currency leaks',
+    );
 
     const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
     console.log(

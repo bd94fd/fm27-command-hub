@@ -1,5 +1,6 @@
 import { Type, type Schema } from '@google/genai';
 import { ANALYST_CITATION_SECTIONS } from '../src/utils/analystCitations.ts';
+import { ANALYST_SQUAD_STATUSES } from '../src/utils/analystResponse.ts';
 import { resolveFm27PatchLabel } from '../src/utils/fm27SaveCompatibility.ts';
 import { sanitizeActiveBuild } from './prompts.ts';
 
@@ -34,6 +35,7 @@ export function buildTacticalChatSchema(activeBuild?: string | null): Schema {
       },
       immediateClicks: {
         type: Type.ARRAY,
+        minItems: '1',
         items: { type: Type.STRING },
         description:
           '3 concrete in-game clicks/actions tailored to this exact turn. Do NOT prefix items with "1.", "2.", "3." because the UI renders them in a numbered list.',
@@ -41,6 +43,7 @@ export function buildTacticalChatSchema(activeBuild?: string | null): Schema {
       sourceCitations: SOURCE_CITATIONS_SCHEMA,
       followUpQuestions: {
         type: Type.ARRAY,
+        minItems: '1',
         items: { type: Type.STRING },
         description:
           '3 smart, context-aware follow-up questions or tactical scenarios the manager can click next to continue this conversation',
@@ -109,6 +112,7 @@ export function buildTacticalChatSchema(activeBuild?: string | null): Schema {
             },
             status: {
               type: Type.STRING,
+              enum: [...ANALYST_SQUAD_STATUSES],
               description:
                 'Updated squad status if changed: Starter, Rotation, Youth, Surplus, or Injured',
             },
@@ -173,11 +177,13 @@ export function buildMatchDebriefSchema(options?: {
       },
       primaryTacticalFlaws: {
         type: Type.ARRAY,
+        minItems: '1',
         items: { type: Type.STRING },
         description: '2-3 specific tactical or transition flaws detected from the match metrics',
       },
       subOptimalRoleCombinations: {
         type: Type.ARRAY,
+        minItems: '1',
         items: { type: Type.STRING },
         description: hasTacticContext
           ? `2-3 FM27 ${patchLabel} Dual-Phase IP/OOP role pairing warnings or improvements`
@@ -185,6 +191,7 @@ export function buildMatchDebriefSchema(options?: {
       },
       inGameAdjustmentRecommendations: {
         type: Type.ARRAY,
+        minItems: '1',
         items: { type: Type.STRING },
         description: '3 actionable in-game tactical adjustments for the next fixture',
       },
@@ -217,18 +224,21 @@ export function buildJourneyReportSchema(activeBuild?: string | null): Schema {
       },
       whatImproved: {
         type: Type.ARRAY,
+        minItems: '1',
         items: { type: Type.STRING },
         description:
           '3-5 concrete improvements backed by exact numbers/player names from the snapshot delta',
       },
       whatWorsened: {
         type: Type.ARRAY,
+        minItems: '1',
         items: { type: Type.STRING },
         description:
           '2-4 concrete regressions, warning signs, or dips backed by exact numbers/player names',
       },
       thingsToNote: {
         type: Type.ARRAY,
+        minItems: '1',
         items: { type: Type.STRING },
         description:
           '3-4 notable tactical shifts, contract cliffs, squad turnover, or breakout trends',
@@ -244,6 +254,7 @@ export function buildJourneyReportSchema(activeBuild?: string | null): Schema {
       },
       priorityNextActions: {
         type: Type.ARRAY,
+        minItems: '1',
         items: { type: Type.STRING },
         description: '3-4 prioritized in-game actions to take next based on the journey trajectory',
       },
