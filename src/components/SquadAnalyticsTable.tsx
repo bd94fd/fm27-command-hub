@@ -249,6 +249,10 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     workspace: 'squad',
     activeSubtab: viewMode,
     emitOnMount: Boolean(externalViewRequest && externalViewRequest.requestId > 0),
+    mountRequestKey:
+      externalViewRequest && externalViewRequest.requestId > 0
+        ? `squad:${externalViewRequest.requestId}`
+        : null,
   });
   const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const [activePresetId, setActivePresetId] = useState<SquadViewPresetId>('overview');

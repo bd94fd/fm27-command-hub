@@ -243,6 +243,10 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   useSubtabTelemetry({
     activeSubtab: activeView,
     emitOnMount: Boolean(externalViewRequest && externalViewRequest.requestId > 0),
+    mountRequestKey:
+      externalViewRequest && externalViewRequest.requestId > 0
+        ? `staff:${externalViewRequest.requestId}`
+        : null,
     emit: (view) => captureEvent('staff_view_changed', { view }),
   });
   const [hireTargetDeepLink, setHireTargetDeepLink] = useState<HireTargetDeepLink | null>(null);

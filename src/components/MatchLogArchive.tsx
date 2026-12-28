@@ -687,6 +687,9 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     workspace: 'matches',
     activeSubtab: mobileSection,
     emitOnMount: Boolean(externalViewRequest?.requestId),
+    mountRequestKey: externalViewRequest?.requestId
+      ? `matches:${externalViewRequest.requestId}`
+      : null,
   });
   const handleSelectMobileSection = useCallback(
     (next: MatchesPanel) => {

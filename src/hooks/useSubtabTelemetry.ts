@@ -6,23 +6,45 @@
 import { useEffect, useRef } from 'react';
 import {
   captureEvent,
+  registerTelemetryTestResetHook,
   type WorkspaceSubtabValue,
   type WorkspaceSubtabWorkspaceValue,
 } from '../utils/telemetry';
 
 const UNTRACKED = Symbol('untracked');
+const MAX_EMITTED_MOUNT_KEYS = 256;
+const emittedMountRequestKeys = new Set<string>();
+
+function recordEmittedMountRequestKey(key: string): void {
+  if (emittedMountRequestKeys.has(key)) return;
+  if (emittedMountRequestKeys.size >= MAX_EMITTED_MOUNT_KEYS) {
+    const oldest = emittedMountRequestKeys.values().next().value;
+    if (oldest !== undefined) {
+      emittedMountRequestKeys.delete(oldest);
+    }
+  }
+  emittedMountRequestKeys.add(key);
+}
+
+export function resetSubtabTelemetryForTests(): void {
+  emittedMountRequestKeys.clear();
+}
+
+registerTelemetryTestResetHook(resetSubtabTelemetryForTests);
 
 export type UseSubtabTelemetryOptions<T extends string> =
   | {
       workspace: WorkspaceSubtabWorkspaceValue;
       activeSubtab: T & WorkspaceSubtabValue;
       emitOnMount?: boolean;
+      mountRequestKey?: string | null;
       emit?: undefined;
     }
   | {
       workspace?: undefined;
       activeSubtab: T;
       emitOnMount?: boolean;
+      mountRequestKey?: string | null;
       emit: (subtab: T) => void;
     };
 
@@ -32,12 +54,16 @@ export type UseSubtabTelemetryOptions<T extends string> =
  *
  * When `emitOnMount` is `true` (e.g. explicit `externalViewRequest`,
  * `externalShortlistDrilldown`, or non-default `initialSubTab`), the initial
- * sub-tab emits once on mount. Otherwise the ref is seeded with the initial
- * sub-tab so default workspace mounts stay silent.
+ * sub-tab emits once on mount. When `mountRequestKey` is supplied, emitted
+ * keys are tracked in a bounded module-level registry so remounting a
+ * workspace with the same request key emits at most once. Otherwise the ref is
+ * seeded with the initial sub-tab so default workspace mounts stay silent.
  */
 export function useSubtabTelemetry<T extends string>(options: UseSubtabTelemetryOptions<T>): void {
-  const { activeSubtab, emitOnMount = false } = options;
-  const lastTrackedRef = useRef<T | typeof UNTRACKED>(emitOnMount ? UNTRACKED : activeSubtab);
+  const { activeSubtab, emitOnMount = false, mountRequestKey = null } = options;
+  const shouldEmitOnMount =
+    emitOnMount && (!mountRequestKey || !emittedMountRequestKeys.has(mountRequestKey));
+  const lastTrackedRef = useRef<T | typeof UNTRACKED>(shouldEmitOnMount ? UNTRACKED : activeSubtab);
   const emitSubtab =
     options.emit ??
     ((subtab: T) => {
@@ -51,7 +77,18 @@ export function useSubtabTelemetry<T extends string>(options: UseSubtabTelemetry
 
   useEffect(() => {
     if (lastTrackedRef.current === activeSubtab) return;
+    if (
+      lastTrackedRef.current === UNTRACKED &&
+      mountRequestKey &&
+      emittedMountRequestKeys.has(mountRequestKey)
+    ) {
+      lastTrackedRef.current = activeSubtab;
+      return;
+    }
+    if (mountRequestKey) {
+      recordEmittedMountRequestKey(mountRequestKey);
+    }
     lastTrackedRef.current = activeSubtab;
     emitRef.current(activeSubtab);
-  }, [activeSubtab]);
+  }, [activeSubtab, mountRequestKey]);
 }

@@ -639,6 +639,11 @@ describe('PostHog dashboard specification (R494)', () => {
       (t) => t.slug === 'fm27-retention-league-views-by-mode',
     );
     assert.match(leagueViewsTile?.description ?? '', /bargain_markets/);
+    assert.match(leagueViewsTile?.description ?? '', /player_leaders/);
+    assertR714TrendsTile('fm27-retention-player-leaders-engagement', [
+      'league_player_leaders_filtered',
+      'league_player_leaders_drilldown',
+    ]);
     const fullSyncTile = primary.tiles.find((t) => t.slug === 'fm27-full-sync-cta-by-source');
     assert.match(fullSyncTile?.description ?? '', /club_governance/);
     const storageTile = primary.tiles.find(
@@ -1076,6 +1081,7 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'fm27-navigation-subtabs-by-workspace',
       'fm27-navigation-subtabs-by-subtab',
       'fm27-retention-league-views-by-mode',
+      'fm27-retention-player-leaders-engagement',
       'fm27-retention-feature-adoption',
       'fm27-youth-intake-radar-by-scope',
       'fm27-youth-intake-radar-availability',

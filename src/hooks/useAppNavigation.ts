@@ -186,6 +186,13 @@ export function useAppNavigation(
   matchesSubTabRef.current = matchesSubTab;
   const staffSubTabRef = useRef<StaffPanel>(initial.staffPanel);
   staffSubTabRef.current = staffSubTab;
+  const hasInitialSubPanelRequest = Boolean(
+    initial.explicitRecruitmentPanel ||
+    initial.explicitSquadPanel ||
+    initial.explicitMatchesPanel ||
+    initial.explicitStaffPanel,
+  );
+  const nextSubPanelRequestIdRef = useRef<number>(hasInitialSubPanelRequest ? 1 : 0);
   const [subPanelRequest, setSubPanelRequest] = useState<
     | { tab: 'recruitment'; view: RecruitmentPanel; requestId: number }
     | { tab: 'squad'; view: SquadPanel; requestId: number }
@@ -303,19 +310,18 @@ export function useAppNavigation(
         staffSubTabRef.current = view as StaffPanel;
         setStaffSubTabState(view as StaffPanel);
       }
-      setSubPanelRequest(
-        (prev) =>
-          ({
-            tab,
-            view,
-            requestId: (prev?.requestId ?? 0) + 1,
-            ...(tab === 'matches' && focus ? { focus } : {}),
-          }) as
-            | { tab: 'recruitment'; view: RecruitmentPanel; requestId: number }
-            | { tab: 'squad'; view: SquadPanel; requestId: number }
-            | { tab: 'matches'; view: MatchesPanel; requestId: number; focus?: MatchesFocusTarget }
-            | { tab: 'staff'; view: StaffPanel; requestId: number },
-      );
+      const requestId = nextSubPanelRequestIdRef.current + 1;
+      nextSubPanelRequestIdRef.current = requestId;
+      setSubPanelRequest({
+        tab,
+        view,
+        requestId,
+        ...(tab === 'matches' && focus ? { focus } : {}),
+      } as
+        | { tab: 'recruitment'; view: RecruitmentPanel; requestId: number }
+        | { tab: 'squad'; view: SquadPanel; requestId: number }
+        | { tab: 'matches'; view: MatchesPanel; requestId: number; focus?: MatchesFocusTarget }
+        | { tab: 'staff'; view: StaffPanel; requestId: number });
     },
     [],
   );
@@ -330,6 +336,8 @@ export function useAppNavigation(
       if (tab === 'tactics' && panel) setTacticsSubTabState(panel as TacticsPanel);
       if (tab === 'recruitment' || tab === 'squad' || tab === 'matches' || tab === 'staff') {
         syncSubPanel(tab, panel);
+      } else {
+        setSubPanelRequest(null);
       }
       if (typeof mobileHome === 'boolean') setMobileHomeOpen(mobileHome);
       scrollToTop();
@@ -380,6 +388,8 @@ export function useAppNavigation(
         descriptor.panel
       ) {
         syncSubPanel(descriptor.tab, descriptor.panel);
+      } else {
+        setSubPanelRequest(null);
       }
       const target: NavSection = {
         ...resolveTabTarget(
@@ -466,6 +476,7 @@ export function useAppNavigation(
     (panel: RecruitmentPanel) => {
       if (!isValidPanel('recruitment', panel) || recruitmentSubTabRef.current === panel) return;
       recruitmentSubTabRef.current = panel;
+      setSubPanelRequest(null);
       setMobileHomeOpen(false);
       setRecruitmentSubTabState(panel);
       pushSection({ tab: 'recruitment', panel, mobileHome: false });
@@ -477,6 +488,7 @@ export function useAppNavigation(
     (panel: SquadPanel) => {
       if (!isValidPanel('squad', panel) || squadSubTabRef.current === panel) return;
       squadSubTabRef.current = panel;
+      setSubPanelRequest(null);
       setMobileHomeOpen(false);
       setSquadSubTabState(panel);
       pushSection({ tab: 'squad', panel, mobileHome: false });
@@ -488,6 +500,7 @@ export function useAppNavigation(
     (panel: MatchesPanel) => {
       if (!isValidPanel('matches', panel) || matchesSubTabRef.current === panel) return;
       matchesSubTabRef.current = panel;
+      setSubPanelRequest(null);
       setMobileHomeOpen(false);
       setMatchesSubTabState(panel);
       pushSection({ tab: 'matches', panel, mobileHome: false });
@@ -499,6 +512,7 @@ export function useAppNavigation(
     (panel: StaffPanel) => {
       if (!isValidPanel('staff', panel) || staffSubTabRef.current === panel) return;
       staffSubTabRef.current = panel;
+      setSubPanelRequest(null);
       setMobileHomeOpen(false);
       setStaffSubTabState(panel);
       pushSection({ tab: 'staff', panel, mobileHome: false });

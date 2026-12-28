@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { parseSync } from 'oxc-parser';
+import { USAGE_FEATURES, USAGE_SECTIONS, USAGE_TRANSPORTS } from '../types/usageSignals.ts';
 import { POSTHOG_PROPERTY_DENYLIST } from './posthogPrivacy.ts';
 import { scrubSentryEvent, scrubSentrySpan } from './sentryEventScrubber.ts';
 import {
@@ -5349,5 +5351,413 @@ describe('telemetry', () => {
       cleared_to_auto: false,
     });
     assert.equal(captured.length, 2);
+  });
+
+  test('deduplicates per-tab singleton lifecycle events (pwa_app_installed) across post-init, pre-init queue, opt-out, and test reset', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const createLoader = () => ({
+      loadPostHog: async () => ({
+        init: () => {},
+        capture: (event: string, properties?: Record<string, unknown>) => {
+          captured.push({ event, properties });
+        },
+        opt_out_capturing: () => {},
+        opt_in_capturing: () => {},
+      }),
+    });
+
+    // 1. Pre-init queue dedup: multiple pwa_app_installed calls before init flush only once
+    captureEvent('pwa_app_installed');
+    captureEvent('pwa_app_installed');
+    // Non-singleton events pass through without deduplication
+    captureEvent('pwa_install_prompt_available');
+    captureEvent('pwa_install_prompt_available');
+
+    await initTelemetry({ posthogKey: 'phc_singleton_dedup_key' }, createLoader());
+    assert.deepEqual(
+      captured.map((entry) => entry.event),
+      ['pwa_app_installed', 'pwa_install_prompt_available', 'pwa_install_prompt_available'],
+    );
+
+    // 2. Post-init dedup: subsequent pwa_app_installed in the same tab is ignored
+    captureEvent('pwa_app_installed');
+    captureEvent('pwa_install_prompt_outcome', { outcome: 'accepted' });
+    captureEvent('pwa_install_prompt_outcome', { outcome: 'dismissed' });
+    assert.deepEqual(
+      captured.map((entry) => entry.event),
+      [
+        'pwa_app_installed',
+        'pwa_install_prompt_available',
+        'pwa_install_prompt_available',
+        'pwa_install_prompt_outcome',
+        'pwa_install_prompt_outcome',
+      ],
+    );
+
+    // 3. Reset clears singleton dedup state
+    resetTelemetryStateForTests();
+    captured.length = 0;
+
+    // 4. Opt-out / blocked calls do NOT mark singleton event as emitted
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('pwa_app_installed');
+    await initTelemetry({ posthogKey: 'phc_singleton_optout_key' }, createLoader());
+    assert.equal(captured.length, 0);
+
+    // Opting back in allows pwa_app_installed to emit once
+    setUsageSignalsEnabled(true, storage);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    captureEvent('pwa_app_installed');
+    captureEvent('pwa_app_installed');
+    assert.deepEqual(
+      captured.map((entry) => entry.event),
+      ['pwa_app_installed'],
+    );
+
+    // 5. Pre-init queue cleared by opt-out does NOT block later opt-in emission
+    resetTelemetryStateForTests();
+    captured.length = 0;
+    captureEvent('pwa_app_installed');
+    setUsageSignalsEnabled(false, storage);
+    await initTelemetry({ posthogKey: 'phc_singleton_queue_optout_key' }, createLoader());
+    assert.equal(captured.length, 0);
+    setUsageSignalsEnabled(true, storage);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    captureEvent('pwa_app_installed');
+    captureEvent('pwa_app_installed');
+    assert.deepEqual(
+      captured.map((entry) => entry.event),
+      ['pwa_app_installed'],
+    );
+
+    // 6. Unconfigured PostHog key does NOT mark singleton event as emitted
+    resetTelemetryStateForTests();
+    captured.length = 0;
+    await initTelemetry({}, createLoader());
+    captureEvent('pwa_app_installed');
+    assert.equal(captured.length, 0);
+  });
+
+  test('Player Leaders view_mode, filter, and drilldown events sanitize strictly and honor opt-out', async () => {
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('league_report_view_changed', {
+        view_mode: 'player_leaders',
+        clubName: 'KVV Zelzate',
+      }),
+      { view_mode: 'player_leaders' },
+    );
+
+    assert.equal(isAllowListedAnalyticsEvent('league_player_leaders_filtered'), true);
+    assert.equal(isAllowListedAnalyticsEvent('league_player_leaders_drilldown'), true);
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('league_player_leaders_filtered', {
+        control: 'metric',
+        scope: 'my_club',
+        position: 'FWD',
+        min_minutes: 450,
+        metric: 'finishing_vs_xg',
+        result_count: 14,
+        playerName: 'Hidden Name',
+        clubName: 'Hidden Club',
+      }),
+      {
+        control: 'metric',
+        scope: 'my_club',
+        position: 'FWD',
+        min_minutes: 450,
+        metric: 'finishing_vs_xg',
+        result_count: 14,
+      },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('league_player_leaders_filtered', {
+        control: 'invalid',
+        scope: 'unknown',
+        position: 'WB',
+        min_minutes: -10,
+        metric: 'raw_ca',
+        result_count: -1,
+      }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('league_player_leaders_drilldown', {
+        surface: 'table_row',
+        source: 'external',
+        metric: 'peer_adjusted_rating',
+        playerUid: 12345,
+        playerName: 'External Target',
+      }),
+      {
+        surface: 'table_row',
+        source: 'external',
+        metric: 'peer_adjusted_rating',
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('league_player_leaders_drilldown', {
+        surface: 'summary_card',
+        source: 'my_club',
+        metric: 'top_scorers',
+      }),
+      {
+        surface: 'summary_card',
+        source: 'my_club',
+        metric: 'top_scorers',
+      },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('league_player_leaders_drilldown', {
+        surface: 'modal',
+        source: 'rival',
+        metric: 'invalid_metric',
+      }),
+      undefined,
+    );
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_player_leaders_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('league_report_view_changed', { view_mode: 'player_leaders' });
+    captureEvent('league_player_leaders_filtered', {
+      control: 'scope',
+      scope: 'external',
+      position: 'ALL',
+      min_minutes: 450,
+      metric: 'finishing_vs_xg',
+      result_count: 9,
+    });
+    captureEvent('league_player_leaders_drilldown', {
+      surface: 'table_row',
+      source: 'external',
+      metric: 'finishing_vs_xg',
+    });
+    assert.equal(captured.length, 3);
+    assert.equal(captured[0].properties?.view_mode, 'player_leaders');
+
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('league_report_view_changed', { view_mode: 'player_leaders' });
+    captureEvent('league_player_leaders_filtered', {
+      control: 'reset',
+      scope: 'everyone',
+      position: 'ALL',
+      min_minutes: 0,
+      metric: 'finishing_vs_xg',
+      result_count: 20,
+    });
+    captureEvent('league_player_leaders_drilldown', {
+      surface: 'summary_card',
+      source: 'my_club',
+      metric: 'finishing_vs_xg',
+    });
+    assert.equal(captured.length, 3);
+  });
+
+  test('TS-to-runtime enum parity: every string-literal union in AnalyticsEventProperties matches ANALYTICS_EVENT_CATALOG', () => {
+    const catalogSource = readFileSync(new URL('./telemetryCatalog.ts', import.meta.url), 'utf8');
+    const parsed = parseSync('telemetryCatalog.ts', catalogSource);
+    assert.equal(
+      parsed.errors.length,
+      0,
+      `Failed to parse telemetryCatalog.ts: ${parsed.errors.map((e) => e.message).join('; ')}`,
+    );
+
+    type AstNode = Record<string, unknown>;
+    const typeAliases = new Map<string, AstNode>();
+    const constStringArrays = new Map<string, readonly string[]>([
+      ['USAGE_SECTIONS', USAGE_SECTIONS],
+      ['USAGE_FEATURES', USAGE_FEATURES],
+      ['USAGE_TRANSPORTS', USAGE_TRANSPORTS],
+    ]);
+
+    const unwrapExpr = (node: AstNode | null | undefined): AstNode | null => {
+      let cur = node ?? null;
+      while (
+        cur &&
+        (cur.type === 'TSAsExpression' ||
+          cur.type === 'TSTypeAssertion' ||
+          cur.type === 'TSSatisfiesExpression' ||
+          cur.type === 'ParenthesizedExpression')
+      ) {
+        cur = (cur.expression as AstNode | null) ?? null;
+      }
+      return cur;
+    };
+
+    const body = parsed.program.body as unknown as AstNode[];
+    for (const stmt of body) {
+      const decl =
+        stmt.type === 'ExportNamedDeclaration' ? (stmt.declaration as AstNode | null) : stmt;
+      if (!decl) continue;
+      if (decl.type === 'TSTypeAliasDeclaration') {
+        const id = decl.id as AstNode;
+        typeAliases.set(String(id.name), decl.typeAnnotation as AstNode);
+      } else if (decl.type === 'VariableDeclaration') {
+        for (const declarator of (decl.declarations as AstNode[]) ?? []) {
+          const id = declarator.id as AstNode;
+          const init = unwrapExpr(declarator.init as AstNode | null);
+          if (id?.type === 'Identifier' && init?.type === 'ArrayExpression') {
+            const elements = (init.elements as Array<AstNode | null>) ?? [];
+            const strings: string[] = [];
+            if (
+              elements.length > 0 &&
+              elements.every((el) => el?.type === 'Literal' && typeof el.value === 'string')
+            ) {
+              for (const el of elements) {
+                strings.push(String(el?.value));
+              }
+              constStringArrays.set(String(id.name), strings);
+            }
+          }
+        }
+      }
+    }
+
+    const resolveStringUnion = (node: AstNode | null | undefined): string[] | null => {
+      if (!node) return null;
+      if (node.type === 'TSParenthesizedType') {
+        return resolveStringUnion(node.typeAnnotation as AstNode);
+      }
+      if (node.type === 'TSLiteralType') {
+        const lit = node.literal as AstNode;
+        if (lit?.type === 'Literal' && typeof lit.value === 'string') {
+          return [lit.value];
+        }
+        return null;
+      }
+      if (node.type === 'TSUnionType') {
+        const values: string[] = [];
+        for (const member of (node.types as AstNode[]) ?? []) {
+          if (member.type === 'TSUndefinedKeyword' || member.type === 'TSNullKeyword') {
+            continue;
+          }
+          const resolved = resolveStringUnion(member);
+          if (!resolved) return null;
+          values.push(...resolved);
+        }
+        return values.length > 0 ? values : null;
+      }
+      if (node.type === 'TSTypeReference') {
+        const typeName = node.typeName as AstNode;
+        const name = typeName?.type === 'Identifier' ? String(typeName.name) : '';
+        if (name === 'UsageSection') return [...USAGE_SECTIONS];
+        if (name === 'UsageFeature') return [...USAGE_FEATURES];
+        if (name === 'UsageTransport') return [...USAGE_TRANSPORTS];
+        if (typeAliases.has(name)) {
+          return resolveStringUnion(typeAliases.get(name));
+        }
+        return null;
+      }
+      if (node.type === 'TSIndexedAccessType') {
+        const objType = node.objectType as AstNode;
+        const idxType = node.indexType as AstNode;
+        if (
+          idxType?.type === 'TSNumberKeyword' &&
+          objType?.type === 'TSTypeQuery' &&
+          (objType.exprName as AstNode)?.type === 'Identifier'
+        ) {
+          const arrName = String((objType.exprName as AstNode).name);
+          const arr = constStringArrays.get(arrName);
+          if (arr) return [...arr];
+        }
+        return null;
+      }
+      return null;
+    };
+
+    const propsType = typeAliases.get('AnalyticsEventProperties');
+    assert.ok(propsType && propsType.type === 'TSTypeLiteral', 'Expected AnalyticsEventProperties');
+
+    let checkedEnumFields = 0;
+    const mismatches: string[] = [];
+    const seenEvents = new Set<string>();
+
+    const getKeyName = (keyNode: AstNode): string => {
+      if (keyNode.type === 'Identifier') return String(keyNode.name);
+      if (keyNode.type === 'Literal') return String(keyNode.value);
+      return '';
+    };
+
+    for (const member of (propsType.members as AstNode[]) ?? []) {
+      if (member.type !== 'TSPropertySignature') continue;
+      const eventName = getKeyName(member.key as AstNode);
+      seenEvents.add(eventName);
+      const runtimeSchema = ANALYTICS_EVENT_CATALOG[eventName as AnalyticsEventName];
+      if (!runtimeSchema) {
+        mismatches.push(
+          `Event "${eventName}" exists in AnalyticsEventProperties but not in ANALYTICS_EVENT_CATALOG`,
+        );
+        continue;
+      }
+
+      const eventTypeAnn = (member.typeAnnotation as AstNode | null)?.typeAnnotation as
+        AstNode | undefined;
+      const tsEnumProps = new Set<string>();
+
+      if (eventTypeAnn?.type === 'TSTypeLiteral') {
+        for (const propMember of (eventTypeAnn.members as AstNode[]) ?? []) {
+          if (propMember.type !== 'TSPropertySignature') continue;
+          const propName = getKeyName(propMember.key as AstNode);
+          const propTypeNode = (propMember.typeAnnotation as AstNode | null)?.typeAnnotation as
+            AstNode | undefined;
+          const tsValues = resolveStringUnion(propTypeNode);
+          if (!tsValues) continue;
+
+          tsEnumProps.add(propName);
+          checkedEnumFields += 1;
+          const runtimeRule = runtimeSchema[propName];
+          if (!Array.isArray(runtimeRule)) {
+            mismatches.push(
+              `${eventName}.${propName}: TS defines enum [${tsValues.join(', ')}] but runtime rule is ${JSON.stringify(runtimeRule)}`,
+            );
+            continue;
+          }
+          const tsSorted = [...new Set(tsValues)].sort();
+          const runtimeSorted = [...new Set(runtimeRule)].sort();
+          if (JSON.stringify(tsSorted) !== JSON.stringify(runtimeSorted)) {
+            const missingInRuntime = tsSorted.filter((v) => !runtimeSorted.includes(v));
+            const extraInRuntime = runtimeSorted.filter((v) => !tsSorted.includes(v));
+            mismatches.push(
+              `${eventName}.${propName}: enum mismatch (missing in runtime: [${missingInRuntime.join(', ')}]; extra in runtime: [${extraInRuntime.join(', ')}])`,
+            );
+          }
+        }
+      }
+
+      for (const [propName, runtimeRule] of Object.entries(runtimeSchema)) {
+        if (Array.isArray(runtimeRule) && !tsEnumProps.has(propName)) {
+          mismatches.push(
+            `${eventName}.${propName}: runtime defines enum [${runtimeRule.join(', ')}] without matching TS string-literal union`,
+          );
+        }
+      }
+    }
+
+    for (const eventName of Object.keys(ANALYTICS_EVENT_CATALOG)) {
+      if (!seenEvents.has(eventName)) {
+        mismatches.push(
+          `Event "${eventName}" exists in ANALYTICS_EVENT_CATALOG but not in AnalyticsEventProperties`,
+        );
+      }
+    }
+
+    assert.ok(checkedEnumFields > 50, `Expected >50 enum fields checked, got ${checkedEnumFields}`);
+    assert.deepEqual(
+      mismatches,
+      [],
+      `TS-to-runtime enum parity failures:\n${mismatches.join('\n')}`,
+    );
   });
 });

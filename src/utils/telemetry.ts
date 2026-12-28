@@ -59,6 +59,12 @@ export type {
   FullSyncCtaSourceValue,
   HubPanelValue,
   JourneyDiffCtaSourceValue,
+  LeaguePlayerLeadersDrilldownSourceValue,
+  LeaguePlayerLeadersDrilldownSurfaceValue,
+  LeaguePlayerLeadersFilterControlValue,
+  LeaguePlayerLeadersMetricValue,
+  LeaguePlayerLeadersPositionValue,
+  LeaguePlayerLeadersScopeValue,
   LoanStrategyDrilldownSourceValue,
   MentoringPlanEditActionValue,
   RoleWeightEditorSourceValue,
@@ -257,6 +263,11 @@ let telemetryCatalogApi: {
   isAllowListedAnalyticsEvent: typeof IsAllowListedAnalyticsEventFn;
   sanitizeAnalyticsProperties: typeof SanitizeAnalyticsPropertiesFn;
 } | null = null;
+const SINGLETON_TAB_LIFECYCLE_EVENTS: ReadonlySet<AnalyticsEventName> = new Set([
+  'pwa_app_installed',
+]);
+const emittedSingletonEvents = new Set<AnalyticsEventName>();
+const telemetryTestResetHooks = new Set<() => void>();
 let queuedEvents: QueuedTelemetryEvent[] = [];
 let queuedExceptions: QueuedSentryException[] = [];
 let pendingSentryInit: (() => void) | null = null;
@@ -346,8 +357,17 @@ function flushQueuedEvents(): void {
     pending,
     (item) => {
       if (!catalog.isAllowListedAnalyticsEvent(item.event)) return;
+      if (
+        SINGLETON_TAB_LIFECYCLE_EVENTS.has(item.event) &&
+        emittedSingletonEvents.has(item.event)
+      ) {
+        return;
+      }
       const sanitizedProperties = catalog.sanitizeAnalyticsProperties(item.event, item.properties);
       send(item.event, sanitizedProperties);
+      if (SINGLETON_TAB_LIFECYCLE_EVENTS.has(item.event)) {
+        emittedSingletonEvents.add(item.event);
+      }
     },
     () => {
       queuedEvents = [];
@@ -456,6 +476,8 @@ export function captureEvent<E extends AnalyticsEventName>(
   properties?: AnalyticsEventProperties[E],
 ): void {
   if (isTelemetryBlocked()) return;
+  const isSingleton = SINGLETON_TAB_LIFECYCLE_EVENTS.has(event);
+  if (isSingleton && emittedSingletonEvents.has(event)) return;
   const rawProperties: Record<string, unknown> = {
     app_version: DEFAULT_CLIENT_APP_VERSION,
     ...(properties && typeof properties === 'object' ? properties : undefined),
@@ -465,14 +487,20 @@ export function captureEvent<E extends AnalyticsEventName>(
   }
   if (!posthogInitialized || !telemetryCatalogApi) {
     if (posthogUnavailable) return;
+    if (isSingleton && queuedEvents.some((item) => item.event === event)) return;
     preferenceSubscription.ensure();
     pushBounded(queuedEvents, { event, properties: rawProperties }, USAGE_QUEUE_LIMIT);
     return;
   }
   if (!telemetryCatalogApi.isAllowListedAnalyticsEvent(event)) return;
   const sanitizedProperties = telemetryCatalogApi.sanitizeAnalyticsProperties(event, rawProperties);
+  const send = posthogClient?.capture;
+  if (!send) return;
   try {
-    posthogClient?.capture?.(event, sanitizedProperties);
+    send(event, sanitizedProperties);
+    if (isSingleton) {
+      emittedSingletonEvents.add(event);
+    }
   } catch {
     // Analytics must never interrupt the user's action.
   }
@@ -770,6 +798,10 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
   return initTelemetry(config, loaders);
 }
 
+export function registerTelemetryTestResetHook(hook: () => void): void {
+  telemetryTestResetHooks.add(hook);
+}
+
 export function resetTelemetryStateForTests(): void {
   sentryInitialized =
     sentryInitializing =
@@ -787,6 +819,10 @@ export function resetTelemetryStateForTests(): void {
       null;
   queuedEvents = [];
   queuedExceptions = [];
+  emittedSingletonEvents.clear();
+  for (const hook of telemetryTestResetHooks) {
+    hook();
+  }
   preferenceSubscription.reset();
   unregisterUsageSignalBridge?.();
   unregisterUsageSignalBridge = null;

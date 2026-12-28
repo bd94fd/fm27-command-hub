@@ -343,13 +343,17 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'recruitmentView', view);
   }, [view]);
+  const recruitmentMountRequestKey =
+    externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0
+      ? `recruitment:drilldown:${externalShortlistDrilldown.requestId}`
+      : externalViewRequest && externalViewRequest.requestId > 0
+        ? `recruitment:view:${externalViewRequest.requestId}`
+        : null;
   useSubtabTelemetry({
     workspace: 'recruitment',
     activeSubtab: view,
-    emitOnMount: Boolean(
-      (externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0) ||
-      (externalViewRequest && externalViewRequest.requestId > 0),
-    ),
+    emitOnMount: Boolean(recruitmentMountRequestKey),
+    mountRequestKey: recruitmentMountRequestKey,
   });
   const [shortlistDrilldown, setShortlistDrilldown] = useState<ShortlistDrilldownState>(() =>
     externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0

@@ -2316,7 +2316,7 @@
         {
           "slug": "fm27-retention-league-views-by-mode",
           "name": "Retention features: League Report view modes",
-          "description": "Breaks down league_report_view_changed by view_mode (standings, finances, all, projections, charts, bargain_markets).",
+          "description": "Breaks down league_report_view_changed by view_mode (standings, finances, all, projections, charts, bargain_markets, player_leaders).",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-retention-league-views-by-mode"
@@ -2357,6 +2357,52 @@
               },
               "trendsFilter": {
                 "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-retention-player-leaders-engagement",
+          "name": "Retention features: Player Leaders filters & drill-downs",
+          "description": "Tracks league_player_leaders_filtered and league_player_leaders_drilldown totals across League Report Player Leaders.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-retention-player-leaders-engagement"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "league_player_leaders_filtered",
+                  "name": "Player leaders filtered",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "league_player_leaders_drilldown",
+                  "name": "Player leaders drill-down",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
                 "showLegend": true
               }
             }

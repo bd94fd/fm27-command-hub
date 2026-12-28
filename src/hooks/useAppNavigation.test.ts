@@ -467,3 +467,99 @@ test('R901: selectTab forwards conquest-dex focus to matchesPanelRequest without
   assert.equal(result.current.matchesPanelRequest?.focus, undefined);
   assert.equal(scrollCalls, 1, 'Normal Matches navigation must call scrollToTop');
 });
+
+test('useAppNavigation clears subPanelRequest on plain selectTab, non-subpanel applySection, and manual sub-tab changes with monotonic requestIds', (t) => {
+  const env = createDomTestEnv({ url: 'https://fm27.test/?tab=matches&panel=trends' });
+  t.after(env.cleanup);
+  env.window.scrollTo = () => {};
+
+  const { result, unmount, act } = renderHook(() => useAppNavigation(() => false, false), { env });
+  t.after(unmount);
+  const current = () => result.current;
+
+  // Initial deep link creates requestId 1
+  assert.equal(current().matchesPanelRequest?.view, 'trends');
+  assert.equal(current().matchesPanelRequest?.requestId, 1);
+
+  // Plain selectTab to Hub clears subPanelRequest
+  act(() => {
+    current().selectTab('sync');
+  });
+  assert.equal(current().activeTab, 'sync');
+  assert.equal(current().matchesPanelRequest, null);
+  assert.equal(current().squadPanelRequest, null);
+  assert.equal(current().recruitmentPanelRequest, null);
+  assert.equal(current().staffPanelRequest, null);
+
+  // Plain selectTab back to Matches leaves matchesPanelRequest null
+  act(() => {
+    current().selectTab('matches');
+  });
+  assert.equal(current().activeTab, 'matches');
+  assert.equal(current().matchesPanelRequest, null);
+
+  // Next explicit panel request gets strictly increasing requestId (2, never reusing 1)
+  act(() => {
+    current().selectTab({ tab: 'squad', panel: 'analytics' });
+  });
+  assert.equal(current().squadPanelRequest?.view, 'analytics');
+  assert.equal(current().squadPanelRequest?.requestId, 2);
+
+  // Manual squad sub-tab change clears squadPanelRequest
+  act(() => {
+    current().changeSquadSubTab('training');
+  });
+  assert.equal(current().squadSubTab, 'training');
+  assert.equal(current().squadPanelRequest, null);
+
+  // Explicit recruitment request gets requestId 3; manual recruitment change clears it
+  act(() => {
+    current().selectTab({ tab: 'recruitment', panel: 'shortlist' });
+  });
+  assert.equal(current().recruitmentPanelRequest?.requestId, 3);
+  act(() => {
+    current().changeRecruitmentSubTab('audit');
+  });
+  assert.equal(current().recruitmentPanelRequest, null);
+
+  // Explicit matches request gets requestId 4; manual matches change clears it
+  act(() => {
+    current().selectTab({ tab: 'matches', panel: 'matches' });
+  });
+  assert.equal(current().matchesPanelRequest?.requestId, 4);
+  act(() => {
+    current().changeMatchesSubTab('trends');
+  });
+  assert.equal(current().matchesPanelRequest, null);
+
+  // Explicit staff request gets requestId 5; manual staff change clears it
+  act(() => {
+    current().selectTab({ tab: 'staff', panel: 'chart' });
+  });
+  assert.equal(current().staffPanelRequest?.requestId, 5);
+  act(() => {
+    current().changeStaffSubTab('targets');
+  });
+  assert.equal(current().staffPanelRequest, null);
+
+  // Explicit request followed by applySection (popstate) outside the 4 workspaces clears subPanelRequest
+  act(() => {
+    current().selectTab({ tab: 'staff', panel: 'matrix' });
+  });
+  assert.equal(current().staffPanelRequest?.requestId, 6);
+  act(() => {
+    env.window.dispatchEvent(
+      new env.window.PopStateEvent('popstate', {
+        state: { __fm27Tab: 'tactics', __fm27Panel: 'pitch', __fm27MobileHome: false },
+      }),
+    );
+  });
+  assert.equal(current().activeTab, 'tactics');
+  assert.equal(current().staffPanelRequest, null);
+
+  // Subsequent openRecentView gets requestId 7
+  act(() => {
+    current().openRecentView('?tab=matches&panel=trends');
+  });
+  assert.equal(current().matchesPanelRequest?.requestId, 7);
+});
