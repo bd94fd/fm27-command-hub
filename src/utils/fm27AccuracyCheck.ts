@@ -346,7 +346,10 @@ const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{
     role,
     assignmentRegex: buildRoleAssignmentRegex(flexible),
     patterns: [
-      new RegExp(`\\b${flexible}\\b\\s*(?:role\\s*)?(?:\\(\\s*)?(?:IP|in[- ]possession)\\b`, 'i'),
+      new RegExp(
+        `\\b${flexible}\\b\\s*(?:(?:role\\s*)?(?:\\(\\s*)?IP\\b(?!\\s*[:=])|(?:role\\s+|\\(\\s*)in[- ]possession\\b|(?:role\\s*)?[:=\\-–—]\\s*(?:IP|in[- ]possession)\\b(?!\\s*[:=]))`,
+        'i',
+      ),
       new RegExp(
         `\\b(?:in[- ]possession|IP)\\s*(?:role\\s*)?(?:[:=\\-–—]|as\\s+an?)\\s*${flexible}\\b`,
         'i',
@@ -366,7 +369,7 @@ const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{
     assignmentRegex: buildRoleAssignmentRegex(flexible),
     patterns: [
       new RegExp(
-        `\\b${flexible}\\b\\s*(?:(?:role\\s*)?(?:\\(\\s*)?OOP\\b|(?:role\\s+|\\(\\s*)out[- ]of[- ]possession\\b|(?:role\\s*)?[:=\\-–—]\\s*(?:OOP|out[- ]of[- ]possession)\\b(?!\\s*[:=]))`,
+        `\\b${flexible}\\b\\s*(?:(?:role\\s*)?(?:\\(\\s*)?OOP\\b(?!\\s*[:=])|(?:role\\s+|\\(\\s*)out[- ]of[- ]possession\\b|(?:role\\s*)?[:=\\-–—]\\s*(?:OOP|out[- ]of[- ]possession)\\b(?!\\s*[:=]))`,
         'i',
       ),
       new RegExp(

@@ -177,3 +177,152 @@ test('R862: redacts single-underscore tokens, paired spelled-out ability labels,
     );
   }
 });
+
+test('R905: redacts parenthesized and dash-separated CA/PA phrasings across detector, scrubber, accuracy check, and response parser without false positives', async () => {
+  const { checkFm27ResponseWarnings } = await import('./fm27AccuracyCheck.ts');
+  const { parseAnalystChatResponse } = await import('./analystResponse.ts');
+
+  const bypassSamples = [
+    { input: 'Scout note: CA - 145 right now.', leakedDigits: ['145'] },
+    { input: 'Projected PA – 175 ceiling.', leakedDigits: ['175'] },
+    { input: 'Profile shows CA — 152 in this division.', leakedDigits: ['152'] },
+    { input: 'Summary lists CA/PA - 145/175 overall.', leakedDigits: ['145', '175'] },
+    { input: 'Report shows Current Ability (CA): 145 for the starter.', leakedDigits: ['145'] },
+    { input: 'Ceiling sits at Potential Ability (PA): 175 long term.', leakedDigits: ['175'] },
+    { input: 'His Current Ability (CA) is 145 right now.', leakedDigits: ['145'] },
+    {
+      input: 'Card reads Current/Potential Ability (CA/PA): 145/175.',
+      leakedDigits: ['145', '175'],
+    },
+    { input: 'Database entry: 145/175 (CA/PA) for the striker.', leakedDigits: ['145', '175'] },
+    { input: 'Rated 145 (CA) / 175 (PA) by scouts.', leakedDigits: ['145', '175'] },
+    { input: 'Wonderkid profile: 138 (CA) and -9 (PA).', leakedDigits: ['138', '-9'] },
+    {
+      input: 'Negative PA codes PA -9 and PA -8.5 remain fully redacted.',
+      leakedDigits: ['-9', '-8.5'],
+    },
+  ];
+
+  for (const { input, leakedDigits } of bypassSamples) {
+    assert.ok(
+      detectRawCaPaTokens(input).length > 0,
+      `Expected detectRawCaPaTokens to catch phrasing: "${input}"`,
+    );
+    const scrubbed = scrubRawCaPaTokens(input);
+    assert.ok(
+      scrubbed.includes('[redacted]'),
+      `Expected scrubRawCaPaTokens to redact phrasing: "${input}" -> "${scrubbed}"`,
+    );
+    for (const digits of leakedDigits) {
+      assert.equal(
+        scrubbed.includes(digits),
+        false,
+        `Expected zero leaked digits (${digits}) in scrubbed output: "${input}" -> "${scrubbed}"`,
+      );
+    }
+    assert.deepEqual(
+      detectRawCaPaTokens(scrubbed),
+      [],
+      `Expected zero remaining detections after scrubbing: "${scrubbed}"`,
+    );
+
+    const accuracy = checkFm27ResponseWarnings(input);
+    assert.equal(
+      accuracy.passed,
+      false,
+      `Expected checkFm27ResponseWarnings to flag phrasing: "${input}"`,
+    );
+    assert.ok(
+      accuracy.warnings.some((w) => w.includes('raw numeric CA/PA')),
+      `Expected raw numeric CA/PA warning for "${input}", got: ${JSON.stringify(accuracy.warnings)}`,
+    );
+
+    const parsed = parseAnalystChatResponse({ analysisMarkdown: input });
+    for (const digits of leakedDigits) {
+      assert.equal(
+        parsed.analysisMarkdown.includes(digits),
+        false,
+        `Expected parseAnalystChatResponse to scrub "${digits}" in "${input}" -> "${parsed.analysisMarkdown}"`,
+      );
+    }
+  }
+
+  const safeSamples = [
+    'Match ended 2-1 after a 3 - 2 first leg.',
+    'Target age band is 18-21 and ideal height is 180-185 cm.',
+    'Rated CA - 4 stars and Current Ability (CA): 4/5 stars by coaches.',
+    'Wing-back shows PA - 85% pass completion and 3.5★ current ability.',
+    'Lowercase shorthands ca - 12 and Pa=14 stay untouched.',
+  ];
+
+  for (const safe of safeSamples) {
+    assert.deepEqual(
+      detectRawCaPaTokens(safe),
+      [],
+      `Expected safe sample to have zero detections: "${safe}"`,
+    );
+    assert.equal(
+      scrubRawCaPaTokens(safe),
+      safe,
+      `Expected safe sample to remain intact: "${safe}"`,
+    );
+    const accuracy = checkFm27ResponseWarnings(safe);
+    assert.equal(
+      accuracy.warnings.some((w) => w.includes('raw numeric CA/PA')),
+      false,
+      `Expected zero CA/PA warnings for safe sample "${safe}", got: ${JSON.stringify(accuracy.warnings)}`,
+    );
+  }
+});
+
+test('R905: table-header-aware privacy detects and scrubs raw CA/PA cells in pipe-delimited and Markdown tables while preserving stars, ragged rows, and non-CA columns', () => {
+  const pipeTable = [
+    'Name | Pos | Age | CA | PA | Pac',
+    'Bukayo Saka | AM (R) | 25 | 172 | 184 | 16',
+    'Ethan Nwaneri | AM (C) | 19 | 132 | -9.5 | 15',
+    'Short Row | ST (C) | 21',
+    '',
+    'Post-table prose with age 25 and 180-185 cm stays untouched.',
+  ].join('\n');
+
+  const pipeDetected = detectRawCaPaTokens(pipeTable);
+  assert.ok(pipeDetected.some((m) => m.includes('172')));
+  assert.ok(pipeDetected.some((m) => m.includes('184')));
+  assert.ok(pipeDetected.some((m) => m.includes('132')));
+  assert.ok(pipeDetected.some((m) => m.includes('-9.5')));
+
+  const pipeScrubbed = scrubRawCaPaTokens(pipeTable);
+  assert.ok(pipeScrubbed.includes('Bukayo Saka | AM (R) | 25 | [redacted] | [redacted] | 16'));
+  assert.ok(pipeScrubbed.includes('Ethan Nwaneri | AM (C) | 19 | [redacted] | [redacted] | 15'));
+  assert.ok(pipeScrubbed.includes('Short Row | ST (C) | 21'));
+  assert.ok(pipeScrubbed.includes('Post-table prose with age 25 and 180-185 cm stays untouched.'));
+  assert.deepEqual(detectRawCaPaTokens(pipeScrubbed), []);
+
+  const markdownTable = [
+    '| Player | Current Ability | Potential Ability | CA/PA | Passing |',
+    '| --- | ---: | ---: | :---: | ---: |',
+    '| Martin Odegaard | 168 | 182 | 168/182 | 18 |',
+    '| Myles Lewis-Skelly | 128 | -9 | 128/-9 | 14 | extra |',
+  ].join('\n');
+
+  const mdDetected = detectRawCaPaTokens(markdownTable);
+  assert.ok(mdDetected.length >= 6);
+  const mdScrubbed = scrubRawCaPaTokens(markdownTable);
+  assert.ok(mdScrubbed.includes('| Martin Odegaard | [redacted] | [redacted] | [redacted] | 18 |'));
+  assert.ok(
+    mdScrubbed.includes(
+      '| Myles Lewis-Skelly | [redacted] | [redacted] | [redacted] | 14 | extra |',
+    ),
+  );
+  assert.deepEqual(detectRawCaPaTokens(mdScrubbed), []);
+
+  const safeStarAndAttrTable = [
+    '| Player | Ability | Potential | Pa | Pass % |',
+    '| --- | --- | --- | --- | --- |',
+    '| Bukayo Saka | 4.5 | 5.0 | 15 | 86% |',
+    '| Ethan Nwaneri | 3.5★ | 4/5 stars | 14 | 82% |',
+  ].join('\n');
+
+  assert.deepEqual(detectRawCaPaTokens(safeStarAndAttrTable), []);
+  assert.equal(scrubRawCaPaTokens(safeStarAndAttrTable), safeStarAndAttrTable);
+});
