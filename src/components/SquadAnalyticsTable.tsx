@@ -83,7 +83,7 @@ import {
 } from '../utils/viewPreferences';
 import { coerceSquadViewMode } from './squad/squadTableConfig';
 import { SquadListView } from './squad/SquadListView';
-import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
+import { LazySelectionCompareDock } from './recruitment/LazySelectionCompareDock';
 import { SquadSubViewSkeleton } from './WorkspaceSkeletons';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 
@@ -1023,7 +1023,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
       </WorkspaceViewShell>
       {/* Same shared tray as Transfers, hidden on Squad Compare to avoid duplicate controls. */}
       {viewMode !== 'compare' && (
-        <SelectionCompareDock auditPlayers={players} onAskAnalyst={onAskAnalyst} />
+        <LazySelectionCompareDock auditPlayers={players} onAskAnalyst={onAskAnalyst} />
       )}
     </div>
   );

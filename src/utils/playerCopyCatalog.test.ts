@@ -471,6 +471,7 @@ test('R243: player-facing components and hooks contain zero denylisted jargon or
     'src/components/MatchLogArchive.tsx',
     'src/components/MatchdayCompanionView.tsx',
     'src/components/MatchLogCard.tsx',
+    'src/components/MatchLogDebriefPanel.tsx',
     'src/components/KnowledgeBasePanel.tsx',
     'src/components/SetPiecesAndTraining.tsx',
     'src/components/player-detail/ContractTab.tsx',
@@ -501,7 +502,8 @@ test('R243: player-facing components and hooks contain zero denylisted jargon or
   assert.match(matchArchiveSrc, /Goals & Clean Sheets/);
   assert.match(matchArchiveSrc, /Rest-Defence Base/);
 
-  const matchCardSrc = readSrc('src/components/MatchLogCard.tsx');
+  const matchCardSrc =
+    readSrc('src/components/MatchLogCard.tsx') + readSrc('src/components/MatchLogDebriefPanel.tsx');
   assert.match(matchCardSrc, /Analysing…/);
 
   const kbSrc = readSrc('src/components/KnowledgeBasePanel.tsx');

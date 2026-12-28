@@ -375,7 +375,12 @@ describe('R583: Unified Compare Tray across Squad Compare and Shortlist', () => 
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Seed Tray' }));
-    assert.ok(screen.getByText('Compare Tray (2/3)'));
+    await waitFor(
+      () => {
+        assert.ok(screen.getByText('Compare Tray (2/3)'));
+      },
+      { timeout: 5000 },
+    );
 
     // Switch to Squad -> Compare: floating dock should be hidden
     fireEvent.click(screen.getByRole('tab', { name: 'Compare' }));

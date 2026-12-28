@@ -156,7 +156,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       );
 
       fireEvent.click(screen.getAllByRole('button', { name: /Debrief/i })[0]);
-      fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+      fireEvent.click(await screen.findByRole('button', { name: /Deep AI Debrief/i }));
 
       await waitFor(() => {
         assert.ok(events.some((e) => e.event === 'ai_match_debrief_incomplete'));
@@ -255,7 +255,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     );
 
     fireEvent.click(screen.getAllByRole('button', { name: /Debrief/i })[0]);
-    fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Deep AI Debrief/i }));
 
     await waitFor(() => {
       assert.ok(harness.fetchStub.calls.some((c) => c.url.includes('/api/fm27/match-debrief')));
@@ -2528,6 +2528,69 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
     } finally {
       harness.window.HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
       harness.window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  test('lazy-loads AI debrief helpers on click, surfaces offline errors cleanly, and renders citations and accuracy warnings', async () => {
+    const hydrated = makeComponentHydratedSave();
+    const singleMatch = hydrated.updatedMatches.slice(0, 1);
+    const originalOnLineDesc = Object.getOwnPropertyDescriptor(globalThis.navigator, 'onLine');
+
+    try {
+      render(
+        <MatchLogArchive
+          matches={singleMatch}
+          clubName="KVV Zelzate"
+          saveDate={hydrated.saveDateLabel}
+          importCoverage="full_save"
+        />,
+      );
+
+      // Expand debrief lazily
+      fireEvent.click(screen.getAllByRole('button', { name: /Debrief/i })[0]);
+      const aiBtn = await screen.findByRole('button', { name: /Deep AI Debrief/i });
+
+      // 1. Offline click surfaces an offline error without calling fetch
+      Object.defineProperty(globalThis.navigator, 'onLine', {
+        configurable: true,
+        value: false,
+      });
+      fireEvent.click(aiBtn);
+      await waitFor(() => {
+        assert.ok(screen.getByText(/offline/i));
+      });
+      assert.equal(harness.fetchStub.calls.length, 0);
+
+      // 2. Back online -> clicking Deep AI Debrief dynamically loads helpers & renders response
+      Object.defineProperty(globalThis.navigator, 'onLine', {
+        configurable: true,
+        value: true,
+      });
+      harness.fetchStub.respondJson('/api/fm27/match-debrief', {
+        headlineVerdict: 'Sharp vertical counters broke the mid-block',
+        xgAndExecutionAudit: '2.40 xG vs 0.65 xGA',
+        primaryTacticalFlaws: ['Right half-space left open on transition'],
+        subOptimalRoleCombinations: ['Inverted Wing-Back overlapped into Winger lane'],
+        inGameAdjustmentRecommendations: ['Switch to Counter-Press after 65m'],
+        sourceCitations: ['FM27 Pressing Guide'],
+        accuracyWarnings: ['Estimated xG split from match summary'],
+      });
+      fireEvent.click(aiBtn);
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Sharp vertical counters broke the mid-block/));
+      });
+      assert.ok(screen.getByText(/Estimated xG split from match summary/));
+      assert.ok(screen.getByText(/FM27 Pressing Guide/));
+    } finally {
+      if (originalOnLineDesc) {
+        Object.defineProperty(globalThis.navigator, 'onLine', originalOnLineDesc);
+      } else {
+        Object.defineProperty(globalThis.navigator, 'onLine', {
+          configurable: true,
+          value: true,
+        });
+      }
     }
   });
 });

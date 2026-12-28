@@ -32,7 +32,7 @@ import { useBottomOverlayOffset } from '../../hooks/useViewportScrollOffset';
 
 type TraySheetMode = 'h2h' | ComparisonChartMode;
 
-interface SelectionCompareDockProps {
+export interface SelectionCompareDockProps {
   auditPlayers: PlayerRecord[];
   shortlistAdviceByUid?: ReadonlyMap<number, ShortlistTargetAdvice>;
   trackedTargets?: RecruitmentTarget[];

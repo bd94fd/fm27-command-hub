@@ -299,10 +299,9 @@ test('R284: checkFm27ResponseWarnings respects clause-level negative context, fl
     path.resolve(process.cwd(), 'src/components/MatchLogArchive.tsx'),
     'utf8',
   );
-  const matchCardSrc = readFileSync(
-    path.resolve(process.cwd(), 'src/components/MatchLogCard.tsx'),
-    'utf8',
-  );
+  const matchCardSrc =
+    readFileSync(path.resolve(process.cwd(), 'src/components/MatchLogCard.tsx'), 'utf8') +
+    readFileSync(path.resolve(process.cwd(), 'src/components/MatchLogDebriefPanel.tsx'), 'utf8');
   const snapshotSrc = readFileSync(
     path.resolve(process.cwd(), 'src/components/SaveSnapshotDiffPanel.tsx'),
     'utf8',
