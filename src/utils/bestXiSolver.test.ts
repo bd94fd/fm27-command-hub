@@ -2055,3 +2055,61 @@ test('R861: applyCustomSlotOverrides enforces minSharpness, minCondition, exclud
     }
   }
 });
+
+test('R904: solveBestXi keeps unrated zero-sharpness players eligible under minSharpness while excluding genuinely low-sharpness players', () => {
+  const unratedZeroSharpSt = makePlayer('st_unrated_zero', 'Unrated Zero Sharp ST', 'ST', {
+    ability: 4.5,
+    sharpness: 0,
+    positionRatings: { ST: 20 },
+    attributes: {},
+  });
+  const decodedZeroSharpSt = makePlayer('st_decoded_zero', 'Decoded Zero Sharp ST', 'ST', {
+    ability: 4.5,
+    sharpness: 0,
+    positionRatings: { ST: 20 },
+    attributes: { stamina: 14 },
+  });
+  const decodedLowSharpSt = makePlayer('st_decoded_low', 'Decoded Low Sharp ST', 'ST', {
+    ability: 4.5,
+    sharpness: 45,
+    positionRatings: { ST: 20 },
+    attributes: { naturalFitness: 13 },
+  });
+  const missingPhysicalsPositiveLowSharpSt = makePlayer(
+    'st_pos_low_no_phys',
+    'Missing Phys Low Sharp ST',
+    'ST',
+    {
+      ability: 4.5,
+      sharpness: 45,
+      positionRatings: { ST: 20 },
+      attributes: {},
+    },
+  );
+
+  assert.equal(computeDurabilityProfile(unratedZeroSharpSt).label, 'Unrated');
+  assert.equal(computeDurabilityProfile(unratedZeroSharpSt).sharpness, null);
+
+  const squad = [
+    ...buildFullSquad().filter((p) => p.id !== 'p12'),
+    unratedZeroSharpSt,
+    decodedZeroSharpSt,
+    decodedLowSharpSt,
+    missingPhysicalsPositiveLowSharpSt,
+  ];
+
+  const result = solveBestXi(squad, {
+    shape: '4-3-3 DM Wide',
+    minSharpness: 60,
+  });
+
+  const excludedMap = new Map(result.excludedPlayers.map((e) => [e.player.id, e.reasons]));
+  assert.equal(
+    excludedMap.has('st_unrated_zero'),
+    false,
+    'Unrated player with sharpness 0 and missing stamina/naturalFitness must stay eligible',
+  );
+  assert.deepEqual(excludedMap.get('st_decoded_zero'), ['Sharpness 0% < 60%']);
+  assert.deepEqual(excludedMap.get('st_decoded_low'), ['Sharpness 45% < 60%']);
+  assert.deepEqual(excludedMap.get('st_pos_low_no_phys'), ['Sharpness 45% < 60%']);
+});

@@ -11,6 +11,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { computeMedian, MISSING_VALUE } from './formatting';
+import { canRenewPlayerContract } from './loanSemantics';
 import {
   classifyPositionGroup,
   type PositionGroup,
@@ -142,6 +143,10 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+function readNonNegativeNumber(value: unknown): number | null {
+  return isFiniteNumber(value) && value >= 0 ? value : null;
+}
+
 function normalizePositiveUid(uid: unknown): number | null {
   if (typeof uid !== 'number' || !Number.isFinite(uid)) return null;
   const rounded = Math.trunc(uid);
@@ -261,6 +266,9 @@ export function normalizePlayerLeaderboardRows({
   const drafts: DraftRow[] = [];
 
   for (const player of players) {
+    if (!canRenewPlayerContract(player)) {
+      continue;
+    }
     const uid = normalizePositiveUid(player.uid);
     if (uid !== null) {
       ownClubUids.add(uid);
@@ -268,19 +276,16 @@ export function normalizePlayerLeaderboardRows({
     const minutes =
       isFiniteNumber(player.minutes) && player.minutes > 0 ? Math.round(player.minutes) : 0;
     const hasMinutes = minutes > 0;
-    const goals = hasMinutes && isFiniteNumber(player.goals) ? player.goals : null;
-    const expectedGoals = hasMinutes && isFiniteNumber(player.xG) ? player.xG : null;
-    const assists = hasMinutes && isFiniteNumber(player.assists) ? player.assists : null;
+    const goals = hasMinutes ? readNonNegativeNumber(player.goals) : null;
+    const expectedGoals = hasMinutes ? readNonNegativeNumber(player.xG) : null;
+    const assists = hasMinutes ? readNonNegativeNumber(player.assists) : null;
     const averageRating =
       hasMinutes && isFiniteNumber(player.rating) && player.rating > 0 ? player.rating : null;
     const goalsPer90 = hasMinutes && goals !== null ? (goals * 90) / minutes : null;
     const assistsPer90 = hasMinutes && assists !== null ? (assists * 90) / minutes : null;
     const goalsMinusXg =
       hasMinutes && goals !== null && expectedGoals !== null ? goals - expectedGoals : null;
-    const tacklesIntPer90 =
-      hasMinutes && isFiniteNumber(player.intPer90) && player.intPer90 >= 0
-        ? player.intPer90
-        : null;
+    const tacklesIntPer90 = hasMinutes ? readNonNegativeNumber(player.intPer90) : null;
 
     drafts.push({
       key: uid !== null ? `uid-${uid}` : `own-${player.id}`,
@@ -324,24 +329,23 @@ export function normalizePlayerLeaderboardRows({
       hasMinutes && stats && isFiniteNumber(stats.averageRating) && stats.averageRating > 0
         ? stats.averageRating
         : null;
-    const goals = hasMinutes && stats && isFiniteNumber(stats.goals) ? stats.goals : null;
-    const expectedGoals =
-      hasMinutes && stats && isFiniteNumber(stats.expectedGoals) ? stats.expectedGoals : null;
-    const assists = hasMinutes && stats && isFiniteNumber(stats.assists) ? stats.assists : null;
-    const goalsPer90 = hasMinutes
-      ? stats && isFiniteNumber(stats.goalsPer90)
-        ? stats.goalsPer90
-        : goals !== null
+    const goals = hasMinutes && stats ? readNonNegativeNumber(stats.goals) : null;
+    const expectedGoals = hasMinutes && stats ? readNonNegativeNumber(stats.expectedGoals) : null;
+    const assists = hasMinutes && stats ? readNonNegativeNumber(stats.assists) : null;
+    const rawGoalsPer90 = hasMinutes && stats ? readNonNegativeNumber(stats.goalsPer90) : null;
+    const goalsPer90 =
+      rawGoalsPer90 !== null
+        ? rawGoalsPer90
+        : hasMinutes && goals !== null
           ? (goals * 90) / minutes
-          : null
-      : null;
-    const assistsPer90 = hasMinutes
-      ? stats && isFiniteNumber(stats.assistsPer90)
-        ? stats.assistsPer90
-        : assists !== null
+          : null;
+    const rawAssistsPer90 = hasMinutes && stats ? readNonNegativeNumber(stats.assistsPer90) : null;
+    const assistsPer90 =
+      rawAssistsPer90 !== null
+        ? rawAssistsPer90
+        : hasMinutes && assists !== null
           ? (assists * 90) / minutes
-          : null
-      : null;
+          : null;
     const goalsMinusXg = hasMinutes
       ? stats && isFiniteNumber(stats.goalsMinusXg)
         ? stats.goalsMinusXg
@@ -349,24 +353,34 @@ export function normalizePlayerLeaderboardRows({
           ? goals - expectedGoals
           : null
       : null;
-    const keyPassesPer90 = hasMinutes
-      ? stats && isFiniteNumber(stats.keyPassesPer90)
-        ? stats.keyPassesPer90
-        : stats && isFiniteNumber(stats.keyPasses)
-          ? (stats.keyPasses * 90) / minutes
-          : null
-      : null;
-    const tacklesIntPer90 = hasMinutes
-      ? stats && isFiniteNumber(stats.tacklesIntPer90)
-        ? stats.tacklesIntPer90
-        : stats && isFiniteNumber(stats.tacklesCompleted) && isFiniteNumber(stats.interceptions)
-          ? ((stats.tacklesCompleted + stats.interceptions) * 90) / minutes
-          : null
-      : null;
+    const rawKeyPassesPer90 =
+      hasMinutes && stats ? readNonNegativeNumber(stats.keyPassesPer90) : null;
+    const rawKeyPasses = hasMinutes && stats ? readNonNegativeNumber(stats.keyPasses) : null;
+    const keyPassesPer90 =
+      rawKeyPassesPer90 !== null
+        ? rawKeyPassesPer90
+        : hasMinutes && rawKeyPasses !== null
+          ? (rawKeyPasses * 90) / minutes
+          : null;
+    const rawTacklesIntPer90 =
+      hasMinutes && stats ? readNonNegativeNumber(stats.tacklesIntPer90) : null;
+    const rawTacklesCompleted =
+      hasMinutes && stats ? readNonNegativeNumber(stats.tacklesCompleted) : null;
+    const rawInterceptions =
+      hasMinutes && stats ? readNonNegativeNumber(stats.interceptions) : null;
+    const tacklesIntPer90 =
+      rawTacklesIntPer90 !== null
+        ? rawTacklesIntPer90
+        : hasMinutes && rawTacklesCompleted !== null && rawInterceptions !== null
+          ? ((rawTacklesCompleted + rawInterceptions) * 90) / minutes
+          : null;
     const ratingVsLeaguePeer = hasMinutes
       ? stats && isFiniteNumber(stats.ratingVsLeaguePeer)
         ? stats.ratingVsLeaguePeer
-        : averageRating !== null && stats && isFiniteNumber(stats.leaguePeerMedianRating)
+        : averageRating !== null &&
+            stats &&
+            isFiniteNumber(stats.leaguePeerMedianRating) &&
+            stats.leaguePeerMedianRating > 0
           ? averageRating - stats.leaguePeerMedianRating
           : null
       : null;

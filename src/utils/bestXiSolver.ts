@@ -43,6 +43,19 @@ export interface PlayerDurabilityProfile {
   summary: string;
 }
 
+function normalizePlayerSharpness(
+  player: PlayerRecord,
+  stamina: number | null = readPlayerAttribute(player, 'stamina'),
+  naturalFitness: number | null = readPlayerAttribute(player, 'naturalFitness'),
+): number | null {
+  const rawSharpness =
+    typeof player.sharpness === 'number' && Number.isFinite(player.sharpness)
+      ? Math.round(player.sharpness)
+      : null;
+  // Treat undecoded sharpness === 0 sentinel as absent when physical durability attributes are missing.
+  return stamina === null && naturalFitness === null && rawSharpness === 0 ? null : rawSharpness;
+}
+
 /**
  * Longer-term FM27 durability & match-readiness metric combining Stamina,
  * Natural Fitness, Match Sharpness, and Injury-Proneness instead of volatile
@@ -51,13 +64,7 @@ export interface PlayerDurabilityProfile {
 export function computeDurabilityProfile(player: PlayerRecord): PlayerDurabilityProfile {
   const stamina = readPlayerAttribute(player, 'stamina');
   const naturalFitness = readPlayerAttribute(player, 'naturalFitness');
-  const rawSharpness =
-    typeof player.sharpness === 'number' && Number.isFinite(player.sharpness)
-      ? Math.round(player.sharpness)
-      : null;
-  // Treat undecoded sharpness === 0 sentinel as absent when physical durability attributes are missing.
-  const sharpness =
-    stamina === null && naturalFitness === null && rawSharpness === 0 ? null : rawSharpness;
+  const sharpness = normalizePlayerSharpness(player, stamina, naturalFitness);
   const isInjuryProne = Boolean(
     player.scoutBadges?.some((b) => b.toLowerCase().includes('injury')),
   );
@@ -1366,12 +1373,11 @@ function getPlayerExclusionReasons(
   ) {
     reasons.push(`Condition ${player.condition}% < ${config.minCondition}%`);
   }
-  if (
-    typeof config.minSharpness === 'number' &&
-    typeof player.sharpness === 'number' &&
-    player.sharpness < config.minSharpness
-  ) {
-    reasons.push(`Sharpness ${player.sharpness}% < ${config.minSharpness}%`);
+  if (typeof config.minSharpness === 'number') {
+    const sharpness = normalizePlayerSharpness(player);
+    if (sharpness !== null && sharpness < config.minSharpness) {
+      reasons.push(`Sharpness ${sharpness}% < ${config.minSharpness}%`);
+    }
   }
   return reasons;
 }

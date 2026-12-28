@@ -216,6 +216,9 @@ export interface SnapshotDiffSummary {
 const toFiniteNumber = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 
+const toPositiveFiniteNumber = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+
 const calcPpg = (s: SaveHistoryPoint): number | null =>
   typeof s.played === 'number' && s.played > 0 && typeof s.points === 'number'
     ? s.points / s.played
@@ -306,7 +309,7 @@ export function diffSaveHistoryPoints(
         abilityDelta,
         currentMarketValue,
         marketValueDelta,
-        currentWagePw: toFiniteNumber(matched?.wagePw),
+        currentWagePw: toPositiveFiniteNumber(matched?.wagePw),
         seasonStats: matched?.seasonStats ?? null,
       });
     }
@@ -380,8 +383,12 @@ export function diffSaveHistoryPoints(
 
     const prevExpires = (prev.expires || '--').trim();
     const currExpires = (curr.expires || '--').trim();
+    const prevPositiveWage = toPositiveFiniteNumber(prev.wagePw);
+    const currPositiveWage = toPositiveFiniteNumber(curr.wagePw);
     const wageDeltaPw =
-      Number.isFinite(curr.wagePw) && Number.isFinite(prev.wagePw) ? curr.wagePw - prev.wagePw : 0;
+      prevPositiveWage !== null && currPositiveWage !== null
+        ? currPositiveWage - prevPositiveWage
+        : 0;
     if (prevExpires !== currExpires || wageDeltaPw !== 0) {
       contractChanges.push({
         uid: curr.uid,
@@ -663,7 +670,13 @@ export function buildDeepJourneyReport(
   }
 
   // 1. League standing & PPG (only compare league position & PPG directly when same season)
-  if (sameSeason && previous.leaguePosition != null && current.leaguePosition != null) {
+  if (
+    sameSeason &&
+    previous.leaguePosition != null &&
+    previous.leaguePosition > 0 &&
+    current.leaguePosition != null &&
+    current.leaguePosition > 0
+  ) {
     const posChange = previous.leaguePosition - current.leaguePosition; // positive = climbed
     if (posChange !== 0) {
       const climbed = posChange > 0;
