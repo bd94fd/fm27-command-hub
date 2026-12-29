@@ -333,6 +333,61 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
       assert.equal(drainedCloseCalled, true);
       assert.equal(drainEntry.fileHandle, null);
     });
+
+    it('swallows handle close and in-flight open rejections during closeUploadHandle and closing-race acquire', async () => {
+      const filePath = await writeTempFile('close-reject.fm', 'initial');
+
+      // 1. acquireUploadFileHandle closes late-opened handle even when fh.close() rejects
+      const raceEntry = makeEntry(filePath);
+      let raceCloseAttempts = 0;
+      const rejectingCloseHandle = {
+        close: async () => {
+          raceCloseAttempts += 1;
+          throw new Error('EBADF: already closed');
+        },
+      } as unknown as fs.promises.FileHandle;
+
+      let resolveRaceOpen!: (fh: fs.promises.FileHandle) => void;
+      const raceOpen = (() =>
+        new Promise<fs.promises.FileHandle>((resolve) => {
+          resolveRaceOpen = resolve;
+        })) as unknown as typeof fs.promises.open;
+
+      const raceAcquire = acquireUploadFileHandle(raceEntry, raceOpen);
+      const raceClose = closeUploadHandle(raceEntry);
+      resolveRaceOpen(rejectingCloseHandle);
+      assert.equal(await raceAcquire, null);
+      await raceClose;
+      assert.equal(raceCloseAttempts, 1);
+
+      // 2. closeUploadHandle resolves cleanly when in-flight fileHandleOpening rejects
+      const openRejectEntry = makeEntry(filePath);
+      let rejectOpen!: (err: Error) => void;
+      const failingSlowOpen = (() =>
+        new Promise<fs.promises.FileHandle>((_resolve, reject) => {
+          rejectOpen = reject;
+        })) as unknown as typeof fs.promises.open;
+
+      const pendingAcquire = acquireUploadFileHandle(openRejectEntry, failingSlowOpen);
+      const closeDuringReject = closeUploadHandle(openRejectEntry);
+      rejectOpen(new Error('ENOENT: removed mid-open'));
+      await assert.rejects(() => pendingAcquire, /ENOENT/);
+      await closeDuringReject;
+      assert.equal(openRejectEntry.fileHandle, null);
+
+      // 3. closeUploadHandle clears entry.fileHandle and resolves when fh.close() rejects
+      const directCloseEntry = makeEntry(filePath);
+      let directCloseAttempts = 0;
+      directCloseEntry.fileHandle = {
+        close: async () => {
+          directCloseAttempts += 1;
+          throw new Error('EIO: close failed');
+        },
+      } as unknown as fs.promises.FileHandle;
+      await closeUploadHandle(directCloseEntry);
+      assert.equal(directCloseAttempts, 1);
+      assert.equal(directCloseEntry.fileHandle, null);
+    });
   });
 
   describe('subprocess, timeout, stdout cap, and stream fault injection', () => {
