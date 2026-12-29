@@ -529,9 +529,17 @@ test('unified matrix merges pitch, scouting, and medical onto one star scale', (
   const rows = buildUnifiedStaffMatrix([manager, scout, physio]);
   assert.equal(rows.length, 11);
   assert.equal(rows.filter((r) => r.group === 'Pitch Training').length, 9);
+  assert.equal(rows.find((r) => r.key === 'att_tech')?.leadStaffId, manager.id);
+  assert.equal(rows.find((r) => r.key === 'scouting')?.leadStaffId, scout.id);
   assert.equal(rows.find((r) => r.key === 'scouting')?.leadStaffName, 'Chief Scout');
+  assert.equal(rows.find((r) => r.key === 'medical')?.leadStaffId, physio.id);
   assert.equal(rows.find((r) => r.key === 'medical')?.leadStaffName, 'Head Physio');
   assert.equal(rows.find((r) => r.key === 'scouting')?.workload, 'n/a');
+
+  const unassignedRows = buildUnifiedStaffMatrix([]);
+  assert.equal(unassignedRows.find((r) => r.key === 'att_tech')?.leadStaffId, null);
+  assert.equal(unassignedRows.find((r) => r.key === 'scouting')?.leadStaffId, null);
+  assert.equal(unassignedRows.find((r) => r.key === 'medical')?.leadStaffId, null);
 });
 
 test('Staff KPI summary reuses payroll, expiry, and department selectors', () => {

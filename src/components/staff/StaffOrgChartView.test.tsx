@@ -129,4 +129,37 @@ describe('R723 StaffOrgChartView interactions', () => {
     fireEvent.click(collapseBtn);
     assert.equal(Boolean(screen.queryByText('Pieter Expired')), false);
   });
+
+  test('renders interactive missing-role buttons when onFindMissingRole is provided and passive badges when omitted', () => {
+    const staff = buildOrgStaffRoster();
+
+    // Without onFindMissingRole: passive badges (no "Find hire targets for ..." buttons)
+    const passiveView = render(
+      <StaffOrgChartView staff={staff} saveDate="15/08/2026" onSelectStaff={() => {}} />,
+    );
+    assert.equal(
+      passiveView.container.querySelectorAll('button[aria-label^="Find hire targets for"]').length,
+      0,
+    );
+    passiveView.unmount();
+
+    // With onFindMissingRole: interactive buttons invoke handler with (role, departmentLabel)
+    const calls: Array<{ role: string; department: string }> = [];
+    const interactiveView = render(
+      <StaffOrgChartView
+        staff={staff}
+        saveDate="15/08/2026"
+        onSelectStaff={() => {}}
+        onFindMissingRole={(role, department) => calls.push({ role, department })}
+      />,
+    );
+    const missingRoleBtns = interactiveView.container.querySelectorAll<HTMLButtonElement>(
+      'button[aria-label^="Find hire targets for"]',
+    );
+    assert.ok(missingRoleBtns.length > 0, 'expected interactive missing-role buttons');
+    fireEvent.click(missingRoleBtns[0]!);
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0]!.role.length > 0);
+    assert.ok(calls[0]!.department.length > 0);
+  });
 });

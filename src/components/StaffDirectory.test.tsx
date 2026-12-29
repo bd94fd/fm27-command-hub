@@ -469,4 +469,71 @@ describe('StaffDirectory hook stability and state transition tests', () => {
       }
     });
   }
+
+  test('syncs Open Market Vacancies Show/Hide, shows +N more beyond 12, and switches to Job Market', async () => {
+    const vacancies = Array.from({ length: 15 }, (_, idx) => ({
+      role: 'Manager',
+      club: `Club ${idx + 1}`,
+      verifiedOpenManager: true,
+    }));
+    const viewChanges: string[] = [];
+
+    render(
+      <StaffDirectory
+        staff={SAMPLE_STAFF}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        jobVacancies={vacancies}
+        onSelectStaff={() => {}}
+        onViewChange={(view) => viewChanges.push(view)}
+      />,
+    );
+
+    const summaryText = screen.getByText(/Open Market Vacancies \(15\)/);
+    const summaryEl = summaryText.closest('summary');
+    assert.ok(summaryEl, 'expected summary element');
+    assert.match(summaryEl.textContent || '', /Show/);
+
+    fireEvent.click(summaryEl);
+    assert.match(summaryEl.textContent || '', /Hide/);
+    assert.ok(screen.getByText('+3 more'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Job Market' }));
+    assert.equal(viewChanges.at(-1), 'jobs');
+  });
+
+  test('Org Chart missing roles and Training Matrix lead/upgrade actions wire to Hire Targets and StaffDetailModal', async () => {
+    const selected: StaffRecord[] = [];
+    const viewChanges: string[] = [];
+
+    render(
+      <StaffDirectory
+        staff={SAMPLE_STAFF}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={(member) => selected.push(member)}
+        onViewChange={(view) => viewChanges.push(view)}
+      />,
+    );
+
+    // Switch to Matrix -> click lead name to open StaffDetailModal, then click Find Upgrade -> switches to targets
+    fireEvent.click(screen.getByRole('tab', { name: /Training & Dept Matrix/i }));
+    const leadButtons = screen.getAllByRole('button', { name: SAMPLE_STAFF[0]!.name });
+    assert.ok(leadButtons.length > 0, 'expected clickable matrix lead button');
+    fireEvent.click(leadButtons[0]!);
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0]!.id, SAMPLE_STAFF[0]!.id);
+
+    const upgradeBtns = screen.getAllByRole('button', { name: /^Find Upgrade for /i });
+    assert.ok(upgradeBtns.length > 0, 'expected matrix Find Upgrade buttons');
+    fireEvent.click(upgradeBtns[0]!);
+    assert.equal(viewChanges.at(-1), 'targets');
+
+    // Switch to Org Chart -> click a missing role button -> switches to targets
+    fireEvent.click(screen.getByRole('tab', { name: /Org Chart/i }));
+    const missingBtns = screen.getAllByRole('button', { name: /^Find hire targets for/i });
+    assert.ok(missingBtns.length > 0, 'expected interactive missing-role buttons in Org Chart');
+    fireEvent.click(missingBtns[0]!);
+    assert.equal(viewChanges.at(-1), 'targets');
+  });
 });

@@ -22,6 +22,7 @@ import {
   makeComponentStaff,
 } from '../../test/componentFixtures';
 import type { PendingBackupRestore } from '../../hooks/useBackupTransfer';
+import type { StaffRecord } from '../../types/fm27';
 import type { AppOverlaysProps } from './AppOverlays';
 import { AppOverlays } from './AppOverlays';
 import { FeedbackToastHost } from '../FeedbackToast';
@@ -388,6 +389,87 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     });
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.deepEqual(staffSelected, [null]);
+
+    // 3b. StaffDetailModal with external market candidate falls back to staffMarket and respects selectedStaffList
+    const marketFirst = {
+      ...makeComponentStaff({
+        id: 'mkt-a',
+        name: 'Marco Market',
+        club: 'Free Agent',
+        wagePw: null,
+        expires: '',
+      }),
+      availability: 'free_agent' as const,
+      contractExpiryMonths: null,
+    };
+    const marketSecond = {
+      ...makeComponentStaff({
+        id: 'mkt-b',
+        name: 'Elena Market',
+        club: 'Club Brugge',
+        wagePw: 900,
+        expires: '30/06/2027',
+      }),
+      availability: 'expiring' as const,
+      contractExpiryMonths: 4,
+    };
+    const marketSelected: Array<StaffRecord | null> = [];
+    rerender(
+      <CompareTrayProvider>
+        <AppOverlays
+          {...makeBaseOverlayProps({
+            selectedStaff: marketFirst,
+            hydratedFmSave: {
+              decodedPayload: {
+                staffMarket: [marketFirst, marketSecond],
+              },
+            } as unknown as AppOverlaysProps['hydratedFmSave'],
+            onSetSelectedStaff: (s) => marketSelected.push(s),
+          })}
+        />
+      </CompareTrayProvider>,
+    );
+    await waitFor(() => {
+      assert.ok(screen.getByRole('heading', { name: 'Marco Market' }));
+      assert.ok(screen.getByRole('button', { name: 'Next staff member' }));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Next staff member' }));
+    assert.equal(marketSelected[0]?.id, 'mkt-b');
+
+    // Explicitly passed selectedStaffList takes precedence over staffMarket
+    const scopedSelected: Array<StaffRecord | null> = [];
+    const marketThird = {
+      ...makeComponentStaff({
+        id: 'mkt-c',
+        name: 'Luca Scoped',
+        club: 'Free Agent',
+        wagePw: null,
+        expires: '',
+      }),
+      availability: 'free_agent' as const,
+      contractExpiryMonths: null,
+    };
+    rerender(
+      <CompareTrayProvider>
+        <AppOverlays
+          {...makeBaseOverlayProps({
+            selectedStaff: marketFirst,
+            selectedStaffList: [marketFirst, marketThird],
+            hydratedFmSave: {
+              decodedPayload: {
+                staffMarket: [marketFirst, marketSecond],
+              },
+            } as unknown as AppOverlaysProps['hydratedFmSave'],
+            onSetSelectedStaff: (s) => scopedSelected.push(s),
+          })}
+        />
+      </CompareTrayProvider>,
+    );
+    await waitFor(() => {
+      assert.ok(screen.getByRole('button', { name: 'Next staff member' }));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Next staff member' }));
+    assert.equal(scopedSelected[0]?.id, 'mkt-c');
 
     // 4. KnowledgeBasePanel
     rerender(

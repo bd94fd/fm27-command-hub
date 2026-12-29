@@ -158,4 +158,79 @@ describe('StaffDetailModal', () => {
       .filter((value) => value === '--');
     assert.equal(mutedPlaceholders.length, 23);
   });
+
+  test('displays Free Agent Unattached metadata and Expiring club/expiry badges with market switcher subtitles', () => {
+    const freeAgent = {
+      ...makeFullStaff({
+        id: 'mkt-1',
+        name: 'Marco Free',
+        role: 'Set Piece Coach',
+        club: 'Free Agent',
+        wagePw: null,
+        expires: '',
+      }),
+      availability: 'free_agent' as const,
+      contractExpiryMonths: null,
+    };
+    const expiring = {
+      ...makeFullStaff({
+        id: 'mkt-2',
+        name: 'Elena Expiring',
+        role: 'Scout',
+        club: 'Club Brugge',
+        wagePw: 850,
+        expires: '30/06/2027',
+      }),
+      availability: 'expiring' as const,
+      contractExpiryMonths: 3,
+    };
+
+    const selected: StaffRecord[] = [];
+    const view = render(
+      <StaffDetailModal
+        staff={freeAgent}
+        staffList={[freeAgent, expiring]}
+        onSelectStaff={(member) => selected.push(member)}
+        onClose={() => {}}
+      />,
+    );
+
+    const freeText = view.container.textContent || '';
+    assert.match(freeText, /Free Agent/);
+    assert.match(freeText, /Unattached/);
+    assert.doesNotMatch(freeText, /\(exp --\)/);
+
+    // Open picker to verify switcher subtitles include availability and club context
+    const pickerTrigger = view.container.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="false"]',
+    );
+    assert.ok(pickerTrigger, 'expected picker trigger button');
+    fireEvent.click(pickerTrigger);
+    const bodyText = document.body.textContent || '';
+    assert.match(bodyText, /Set Piece Coach · Free Agent · Unattached/);
+    assert.match(bodyText, /Scout · Club Brugge · Expiring ≤3m/);
+
+    // Switch to expiring candidate via Next button
+    const nextButton = view.container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Next staff member"]',
+    );
+    assert.ok(nextButton, 'expected Next staff member button');
+    fireEvent.click(nextButton);
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].id, 'mkt-2');
+
+    // Rerender with expiring candidate selected
+    view.rerender(
+      <StaffDetailModal
+        staff={expiring}
+        staffList={[freeAgent, expiring]}
+        onSelectStaff={(member) => selected.push(member)}
+        onClose={() => {}}
+      />,
+    );
+    const expiringText = view.container.textContent || '';
+    assert.match(expiringText, /Expiring ≤3m/);
+    assert.match(expiringText, /Club Brugge/);
+    assert.match(expiringText, /2027-06-30/);
+  });
 });

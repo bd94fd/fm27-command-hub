@@ -12,6 +12,7 @@ import type { PlayerRecord } from '../../types/fm27';
 import type { JobVacancyEntry } from '../../types/fmSave';
 import type { SemanticTone } from '../../design/statusTokens';
 import { useCurrency } from '../../context/CurrencyContext';
+import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { formatWeeklyWage, MISSING_VALUE } from '../../utils/formatting';
 import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
@@ -67,6 +68,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('compact');
+  const focusHandoff = useInlineFocusHandoff();
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState<JobMarketFilter>('all');
@@ -156,6 +158,12 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
       has_search: Boolean(search.trim()),
       result_count: rows.length,
     });
+  };
+
+  const handleResetFilters = () => {
+    focusHandoff.requestFocus(['search-input']);
+    setSearch('');
+    setFilter('all');
   };
 
   const handleSelectVacancy = (job: JobVacancyEntry, surface: JobMarketSelectionSurfaceValue) => {
@@ -338,6 +346,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
               aria-hidden="true"
             />
             <input
+              ref={focusHandoff.registerTarget('search-input')}
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -417,13 +426,20 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
           </div>
 
           {rows.length === 0 ? (
-            <div className="p-8 text-center space-y-1">
+            <div className="p-8 text-center space-y-2">
               <div className="text-sm font-semibold text-slate-300">
                 No open manager roles match your filters
               </div>
               <p className="text-xs text-slate-400">
                 Try switching back to All Open or clearing your club search.
               </p>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-3 py-1 text-xs font-semibold text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                Reset Filters
+              </button>
             </div>
           ) : (
             <>

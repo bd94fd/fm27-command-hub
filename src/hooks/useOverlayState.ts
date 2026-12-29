@@ -61,8 +61,25 @@ export function useOverlayState() {
   const [calibrationLabOpen, setCalibrationLabOpen] = useState(false);
   const [calibrationLabTab, setCalibrationLabTab] = useState<CalibrationLabTab>('roles');
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerRecord | null>(null);
-  const [selectedStaff, setSelectedStaff] = useState<StaffRecord | null>(null);
+  const [selectedStaff, setSelectedStaffState] = useState<StaffRecord | null>(null);
+  const [selectedStaffList, setSelectedStaffList] = useState<readonly StaffRecord[] | null>(null);
   const [findSimilarPlayer, setFindSimilarPlayer] = useState<PlayerRecord | null>(null);
+
+  const setSelectedStaff = useCallback(
+    (staff: StaffRecord | null, staffList?: readonly StaffRecord[]) => {
+      setSelectedStaffState(staff);
+      if (!staff) {
+        setSelectedStaffList(null);
+      } else if (staffList !== undefined) {
+        setSelectedStaffList(staffList);
+      } else {
+        setSelectedStaffList((prev) =>
+          prev && prev.some((member) => member.id === staff.id) ? prev : null,
+        );
+      }
+    },
+    [],
+  );
   const [selectedShortlistTarget, setSelectedShortlistTarget] = useState<RecruitmentTarget | null>(
     null,
   );
@@ -161,6 +178,7 @@ export function useOverlayState() {
     selectedPlayer,
     setSelectedPlayer,
     selectedStaff,
+    selectedStaffList,
     setSelectedStaff,
     findSimilarPlayer,
     setFindSimilarPlayer,

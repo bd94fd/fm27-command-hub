@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
-import { Star, UserCheck } from 'lucide-react';
+import { Clock, Star, UserCheck } from 'lucide-react';
 import { StaffAttributes, StaffJobRatings, StaffRecord } from '../types/fm27';
+import type { StaffMarketCandidate } from '../types/fmSave';
 import {
   calculateAllStaffRoleRatings,
   formatStars,
@@ -20,7 +21,7 @@ import { StatusBadge } from './ui/StatusBadge';
 
 interface StaffDetailModalProps {
   staff: StaffRecord | null;
-  staffList?: StaffRecord[];
+  staffList?: readonly StaffRecord[];
   onSelectStaff?: (staff: StaffRecord) => void;
   onClose: () => void;
 }
@@ -78,6 +79,66 @@ function attrColor(val: number): string {
   return 'text-slate-400';
 }
 
+function readMarketCandidateMeta(member: StaffRecord): {
+  availability: StaffMarketCandidate['availability'] | null;
+  contractExpiryMonths: number | null;
+  clubLabel: string | null;
+} {
+  const candidate = member as Partial<StaffMarketCandidate>;
+  const availability =
+    candidate.availability === 'free_agent' || candidate.availability === 'expiring'
+      ? candidate.availability
+      : null;
+  const contractExpiryMonths =
+    typeof candidate.contractExpiryMonths === 'number' &&
+    Number.isFinite(candidate.contractExpiryMonths)
+      ? candidate.contractExpiryMonths
+      : null;
+  const rawClub = typeof member.club === 'string' ? member.club.trim() : '';
+  const clubLabel =
+    rawClub &&
+    rawClub !== '--' &&
+    rawClub.toLowerCase() !== 'free agent' &&
+    rawClub.toLowerCase() !== 'unattached'
+      ? rawClub
+      : null;
+  return { availability, contractExpiryMonths, clubLabel };
+}
+
+function formatExpiryAvailabilityLabel(contractExpiryMonths: number | null): string {
+  return contractExpiryMonths !== null ? `Expiring ≤${contractExpiryMonths}m` : 'Expiring';
+}
+
+function isFreeAgentWithoutContractTerms(member: StaffRecord, isFreeAgent: boolean): boolean {
+  if (!isFreeAgent) return false;
+  const hasWage =
+    typeof member.wagePw === 'number' && Number.isFinite(member.wagePw) && member.wagePw > 0;
+  const rawExpiry = typeof member.expires === 'string' ? member.expires.trim() : '';
+  const hasExpiry =
+    Boolean(rawExpiry) && rawExpiry !== '--' && rawExpiry.toLowerCase() !== 'free agent';
+  return !hasWage && !hasExpiry;
+}
+
+function buildStaffSwitcherSubtitle(
+  member: StaffRecord,
+  currencySymbol: Parameters<typeof formatWeeklyWage>[1],
+): string {
+  const { availability, contractExpiryMonths, clubLabel } = readMarketCandidateMeta(member);
+  if (availability === 'free_agent') {
+    return `${member.role} · Free Agent · Unattached`;
+  }
+  if (availability === 'expiring') {
+    const parts = [member.role];
+    if (clubLabel) parts.push(clubLabel);
+    parts.push(formatExpiryAvailabilityLabel(contractExpiryMonths));
+    parts.push(formatWeeklyWage(member.wagePw, currencySymbol));
+    return parts.join(' · ');
+  }
+  return clubLabel
+    ? `${member.role} · ${clubLabel} · ${formatWeeklyWage(member.wagePw, currencySymbol)}`
+    : `${member.role} · ${formatWeeklyWage(member.wagePw, currencySymbol)}`;
+}
+
 export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
   staff,
   staffList = [],
@@ -90,7 +151,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
       staffList.map((member) => ({
         id: member.id,
         name: member.name,
-        subtitle: `${member.role} · ${formatWeeklyWage(member.wagePw, currencySymbol)}`,
+        subtitle: buildStaffSwitcherSubtitle(member, currencySymbol),
       })),
     [staffList, currencySymbol],
   );
@@ -99,6 +160,11 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
 
   const allRatings = calculateAllStaffRoleRatings(staff.attributes);
   const headline = getStaffHeadlineDisplay(staff);
+  const marketMeta = readMarketCandidateMeta(staff);
+  const unattachedFreeAgent = isFreeAgentWithoutContractTerms(
+    staff,
+    marketMeta.availability === 'free_agent',
+  );
 
   return (
     <MobileSheetFrame
@@ -143,6 +209,15 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
                     2nd job: {staff.secondaryJob}
                   </span>
                 )}
+                {marketMeta.availability === 'free_agent' ? (
+                  <StatusBadge tone="positive" size="sm">
+                    Free Agent
+                  </StatusBadge>
+                ) : marketMeta.availability === 'expiring' ? (
+                  <StatusBadge tone="warning" size="sm" icon={<Clock className="h-3 w-3" />}>
+                    {formatExpiryAvailabilityLabel(marketMeta.contractExpiryMonths)}
+                  </StatusBadge>
+                ) : null}
                 {headline.stars === null ? (
                   <StatusBadge tone="neutral" size="sm">
                     Dept: {headline.label}
@@ -154,9 +229,20 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Age {formatAge(staff.age)} · {formatNation(staff.nation)} ·{' '}
-                {formatWeeklyWage(staff.wagePw, currencySymbol)} (exp{' '}
-                {formatContractExpiry(staff.expires)})
+                Age {formatAge(staff.age)} · {formatNation(staff.nation)}
+                {unattachedFreeAgent ? (
+                  ' · Unattached'
+                ) : (
+                  <>
+                    {marketMeta.availability === 'free_agent'
+                      ? ' · Unattached'
+                      : marketMeta.clubLabel
+                        ? ` · ${marketMeta.clubLabel}`
+                        : ''}{' '}
+                    · {formatWeeklyWage(staff.wagePw, currencySymbol)} (exp{' '}
+                    {formatContractExpiry(staff.expires)})
+                  </>
+                )}
               </p>
             </div>
           </div>

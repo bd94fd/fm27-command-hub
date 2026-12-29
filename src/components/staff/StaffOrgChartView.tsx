@@ -27,6 +27,7 @@ interface StaffOrgChartViewProps {
   staff: StaffRecord[];
   saveDate: string;
   onSelectStaff: (member: StaffRecord) => void;
+  onFindMissingRole?: (role: string, department: string) => void;
 }
 
 /** Departments longer than this start collapsed, so a phone is not a 2,000px scroll. */
@@ -105,7 +106,8 @@ const DepartmentCard: React.FC<{
   department: StaffOrgDepartment;
   staffById: Map<string, StaffRecord>;
   onSelectStaff: (member: StaffRecord) => void;
-}> = ({ department, staffById, onSelectStaff }) => {
+  onFindMissingRole?: (role: string, department: string) => void;
+}> = ({ department, staffById, onSelectStaff, onFindMissingRole }) => {
   const { currencySymbol } = useCurrency();
   const [expanded, setExpanded] = useState(false);
   const visible = expanded
@@ -210,13 +212,25 @@ const DepartmentCard: React.FC<{
         )}
 
         {department.id !== 'board' && department.missingRoles.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <span className="type-label text-slate-400">Not filled</span>
-            {department.missingRoles.map((role) => (
-              <StatusBadge key={role} tone="warning" wrap={false} className="font-semibold">
-                {role}
-              </StatusBadge>
-            ))}
+            {department.missingRoles.map((role) =>
+              onFindMissingRole ? (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => onFindMissingRole(role, department.label)}
+                  aria-label={`Find hire targets for ${role} (${department.label})`}
+                  className="min-h-11 desktop-shell:min-h-9 inline-flex items-center rounded-lg border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  {role}
+                </button>
+              ) : (
+                <StatusBadge key={role} tone="warning" wrap={false} className="font-semibold">
+                  {role}
+                </StatusBadge>
+              ),
+            )}
           </div>
         )}
 
@@ -252,6 +266,7 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
   staff,
   saveDate,
   onSelectStaff,
+  onFindMissingRole,
 }) => {
   const chart: StaffOrgChart = useMemo(
     () => buildStaffOrgChart(staff, saveDate),
@@ -300,6 +315,7 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
           department={department}
           staffById={staffById}
           onSelectStaff={onSelectStaff}
+          onFindMissingRole={onFindMissingRole}
         />
       ))}
     </div>

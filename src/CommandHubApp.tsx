@@ -300,6 +300,7 @@ export function CommandHubApp({
     selectedPlayer,
     setSelectedPlayer,
     selectedStaff,
+    selectedStaffList,
     setSelectedStaff,
     findSimilarPlayer,
     setFindSimilarPlayer,
@@ -1921,6 +1922,7 @@ export function CommandHubApp({
                     calibrationLabTab={calibrationLabTab}
                     selectedPlayer={selectedPlayer}
                     selectedStaff={selectedStaff}
+                    selectedStaffList={selectedStaffList}
                     onOpenShortlistTarget={handleOpenShortlistTarget}
                     onFindSimilar={setFindSimilarPlayer}
                     findSimilarPlayer={findSimilarPlayer}
